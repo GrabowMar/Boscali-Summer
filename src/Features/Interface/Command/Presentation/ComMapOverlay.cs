@@ -9,6 +9,8 @@ using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
@@ -24,7 +26,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private FrontlineGraphic frontlineGraphic;
         private Texture2D overlayTexture;
         private TacticalSectorGrid sectorGrid;
-        private TerritoryControlView territory;
 
         private float nextGridUpdate;
         private FactionHQ gridHq;
@@ -81,10 +82,9 @@ namespace BoscaliSummer.Modules.Command.Presentation
             SyncSettings();
         }
 
-        public void Configure(CommandSettings config, TerritoryControlView control)
+        public void Configure(CommandSettings config)
         {
             settings = config;
-            territory = control;
 
             float cell = settings.GridCellSizeMetres.Value;
             sectorGrid = new TacticalSectorGrid(cell > 0f ? cell : TacticalSectorGrid.DefaultCellSize, 100000f);
@@ -376,7 +376,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     return;
                 }
 
-                TacticalSectorGrid current = territory.Read(localHq);
+                TacticalSectorGrid current = ModuleServices.TryGet(out ITerritoryIngress territory) ? territory.Read(localHq) : null;
                 if (current == null)
                 {
                     if (frontlineGraphic != null) frontlineGraphic.SetSource(null);

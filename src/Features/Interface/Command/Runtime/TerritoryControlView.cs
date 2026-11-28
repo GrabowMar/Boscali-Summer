@@ -4,7 +4,8 @@ using System.Threading.Tasks;
 using BoscaliSummer.Modules.Command.Domain;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Game;
 using UnityEngine;
 using BoscaliSummer.Core.Territory;
 
@@ -34,7 +35,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         }
 
         private readonly Dictionary<FactionHQ, Field> fields = new Dictionary<FactionHQ, Field>();
-        private MissionMapCompatibilityEngine compatibility;
         private float cellSize;
 
         private struct SharedObservation
@@ -59,17 +59,16 @@ namespace BoscaliSummer.Modules.Command.Runtime
             int count = units != null ? Math.Min(units.Count, SharedScanCap) : 0;
             for (int i = 0; i < count; i++)
             {
-                if (!MissionMapCompatibilityEngine.TryGetGroundObservation(units[i], out Vector3 p,
+                if (!TryGetGroundObservation(units[i], out Vector3 p,
                     out float weight, out FactionHQ owner) || owner == null) continue;
                 sharedScan[sharedScanCount++] = new SharedObservation
                     { X = p.x, Z = p.z, Weight = weight, OwnerId = owner.GetInstanceID() };
             }
         }
 
-        internal void Configure(MissionMapCompatibilityEngine adapter, float cellSizeMetres)
-        { compatibility = adapter; cellSize = cellSizeMetres; }
+        internal void Configure(float cellSizeMetres) => cellSize = cellSizeMetres;
 
-        internal TacticalSectorGrid Read(FactionHQ hq)
+        public TacticalSectorGrid Read(FactionHQ hq)
         {
             var map = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
             if (hq == null || map == null || FactionRegistry.airbaseLookup == null) return null;
@@ -93,13 +92,13 @@ namespace BoscaliSummer.Modules.Command.Runtime
             float now = Time.timeSinceLevelLoad;
             if (field.Updated >= 0 && now - field.Updated < 0.5f) return field.Grid;
 
-            if (!field.SeaMasked && MfdTerrainRelief.TryGetHeightField(out TerrainHeightField terrain))
+            if (!field.SeaMasked && ModuleServices.TryGet(out ITerrainLandMask mask) && mask.TryGetIsLand(out Func<float, float, bool> isLand))
             {
                 field.SeaMasked = true;
-                field.Back.SetSeaMask(terrain.IsLand);
-                field.Grid.SetSeaMask(terrain.IsLand);
+                field.Back.SetSeaMask(isLand);
+                field.Grid.SetSeaMask(isLand);
             }
-            compatibility.ReconcileMissionNodes(field.Grid, hq);
+            ReconcileMissionNodes(field.Grid, hq);
             ulong snapshot = field.Grid.ComputeNodeHash() ^ (field.SeaMasked ? 0x5EAUL : 0UL);
             field.Observations.Clear();
             ScanShared(now);
@@ -121,7 +120,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             field.Snapshot = snapshot;
 
             field.Back.Clear();
-            compatibility.ReconcileMissionNodes(field.Back, hq);
+            ReconcileMissionNodes(field.Back, hq);
             bool first = !field.Evaluated;
             field.Evaluated = true;
             if (first)
@@ -156,6 +155,41 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 return;
             }
             field.Grid.CopyResultFrom(field.Back);
+        }
+
+        private static void ReconcileMissionNodes(TacticalSectorGrid grid, FactionHQ playerHq)
+        {
+            if (grid == null || playerHq == null) return;
+            int examined = 0;
+            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+            {
+                if (++examined > TacticalSectorGrid.MaximumNodes) break;
+
+                if (airbase == null || airbase.AttachedAirbase || airbase.UnitDestroyed()) continue;
+                Transform anchor = airbase.center != null ? airbase.center : airbase.transform;
+                Vector3 pos = anchor.GlobalPosition().AsVector3();
+                SectorControl faction = airbase.CurrentHQ == null ? SectorControl.Neutral
+                    : airbase.CurrentHQ == playerHq ? SectorControl.Friendly : SectorControl.Hostile;
+                grid.RegisterNode(airbase.GetInstanceID(), airbase.name, pos.x, pos.z, faction, 0f, true);
+            }
+        }
+
+        private static bool TryGetGroundObservation(Unit unit, out Vector3 position, out float weight, out FactionHQ owner)
+        {
+            position = default;
+            weight = 0f;
+            owner = null;
+
+            if (unit == null || unit.disabled || unit.NetworkHQ == null ||
+                !(unit is GroundVehicle || unit is Building)) return false;
+            owner = unit.NetworkHQ;
+
+            position = unit.GlobalPosition().AsVector3();
+
+            bool defensive = unit is Building &&
+                unit.definition is BuildingDefinition building && building.buildingType == BuildingType.DEF;
+            weight = TacticalSectorGrid.GroundObservationWeight(defensive);
+            return true;
         }
 
         private static ulong HashObservation(ulong hash, float x, float z, bool hostile, float gridCellSize)
@@ -209,6 +243,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             fields.Clear();
             sharedScanStamp = -1f;
+            TheaterFrame.Invalidate();
         }
         private void OnDestroy() => ResetForScene();
     }

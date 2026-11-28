@@ -61,11 +61,11 @@ namespace BoscaliSummer.Modules.Command
             context.AddClientKey("MAP HOLD KEY", "Hold to enlarge the tactical quick map in flight (scroll/+/- zoom, N north-up).", context.Settings.Command.MapHoldKey, false);
             context.AddService<IRadialMenuPage>(new TargetPresetRadialPage());
             context.AddService<IVisorTerrainSettings>(context.Settings.Command);
+            context.AddService<ITerrainLandMask>(new TerrainLandMask());
             context.AddService<ITacticalLog>(new TacticalLog());
 
             PoliticsWire.Posted += headline => TacticalLog.Add(TacticalLogEntry.News, headline);
 
-            MissionMapCompatibilityEngine compat = context.AddSceneService<MissionMapCompatibilityEngine>(51);
             CommandManager manager = context.AddSceneService<CommandManager>(52);
             context.AddService<IFactionMoraleView>(manager);
             context.AddService<ITheaterCensusSource>(manager);
@@ -94,10 +94,10 @@ namespace BoscaliSummer.Modules.Command
             context.AddSceneService<MapHoldKey>(62).Configure(context.Settings.Command);
 
             TerritoryControlView territory = context.AddSceneService<TerritoryControlView>(52);
-            territory.Configure(compat, context.Settings.Command.GridCellSizeMetres.Value);
+            territory.Configure(context.Settings.Command.GridCellSizeMetres.Value);
             context.AddService<ITerritoryIngress>(territory);
             manager.Configure(moraleNet, territory);
-            overlay.Configure(context.Settings.Command, territory);
+            overlay.Configure(context.Settings.Command);
             threats.Configure(context.Settings.Command);
         }
     }

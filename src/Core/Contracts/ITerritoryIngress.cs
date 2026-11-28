@@ -1,7 +1,11 @@
+using BoscaliSummer.Core.Territory;
+
 namespace BoscaliSummer.Core.Contracts
 {
     internal interface ITerritoryIngress
     {
+        TacticalSectorGrid Read(FactionHQ hq);
+
         bool TryNearestEdge(int factionId, float playerX, float playerZ, out float x, out float z);
 
         bool TryGetHoldStrength(int factionId, float x, float z, out float hold);

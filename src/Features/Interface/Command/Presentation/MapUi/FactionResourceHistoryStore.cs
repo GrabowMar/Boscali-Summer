@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Command.Runtime;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
@@ -47,12 +48,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static float Morale(FactionHQ hq)
         {
-            if (hq == null || CommandManager.Active == null) return float.NaN;
-            float stored;
-            bool ok = GameAccess.IsServer()
-                ? CommandManager.Active.Morale.TryGet(hq.GetInstanceID(), out stored)
-                : CommandManager.Active.TryGetRemoteMorale(hq.faction?.factionName, out stored);
-            return ok ? stored : float.NaN;
+            return hq != null && ModuleServices.TryGet(out IFactionMoraleView view) &&
+                view.TryGetShownMorale(hq.GetInstanceID(), out float morale, out _) ? morale : float.NaN;
         }
 
         internal static void Clear() => histories.Clear();

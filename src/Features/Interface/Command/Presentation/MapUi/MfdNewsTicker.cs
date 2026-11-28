@@ -4,6 +4,9 @@ using BoscaliSummer.Modules.Command.Runtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Modules.Command.Domain;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
@@ -34,6 +37,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static float builtBadgeWidth;
 
         private static readonly MfdNewsFeed feed = new MfdNewsFeed();
+        private static readonly TacticalTheaterState theaterState = new TacticalTheaterState();
         private static float xOffset;
         private static float textWidth;
         private static float totalCycleDistance;
@@ -347,10 +351,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static void PollTheaterState()
         {
-            var cm = CommandManager.Active;
-            if (cm == null || cm.TheaterState == null) return;
+            if (!ModuleServices.TryGet(out ITheaterCensusSource source)) return;
+            source.TryGetLatest(out TheaterCensus census, out _);
+            CensusBag.Apply(theaterState, census);
 
-            var state = cm.TheaterState;
+            var state = theaterState;
             MfdNewsFeed.HeadlineItem breaking = feed.UpdateTheaterStatus(
                 Time.unscaledTime,
                 state.DefconLevel,

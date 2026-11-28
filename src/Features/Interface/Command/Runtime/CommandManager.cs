@@ -13,8 +13,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 {
     internal sealed class CommandManager : MonoBehaviour, ISceneService, IFactionMoraleView, ITheaterCensusSource
     {
-        public static CommandManager Active { get; internal set; }
-
         private const float CensusSeconds = 1f;
 
         private const float LocalMeasureSeconds = 10f;
@@ -27,9 +25,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private float nextCensus, nextLocalMeasure;
         private TheaterCensus localCensus = TheaterCensus.Unmeasured;
 
-        internal TheaterCensus LastCensus { get; private set; } = TheaterCensus.Unmeasured;
+        private TheaterCensus lastCensus = TheaterCensus.Unmeasured;
 
-        internal float LastCensusAt { get; private set; } = -1f;
+        private float lastCensusAt = -1f;
 
         private void Update()
         {
@@ -82,24 +80,44 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return true;
         }
 
-        public readonly TacticalTheaterState TheaterState = new TacticalTheaterState();
         internal readonly FactionMoraleState Morale = new FactionMoraleState();
 
         private readonly Dictionary<int, bool> emitterCache = new Dictionary<int, bool>(64);
 
         private const int EmitterCacheLimit = 512;
 
-        internal bool TryGetRemoteMorale(string factionName, out float morale)
+        public bool TryGetShownMorale(int factionId, out float morale, out float contractMultiplier)
         {
             morale = 0f;
-            return moraleNet != null && moraleNet.TryGet(factionName, out morale);
+            contractMultiplier = 1f;
+            bool known = GameAccess.IsServer()
+                ? Morale.TryGet(factionId, out morale)
+                : moraleNet != null && moraleNet.TryGet(FactionName(factionId), out morale);
+            if (known) contractMultiplier = FactionMoraleState.ContractMultiplier(morale);
+            return known;
+        }
+
+        private static string FactionName(int factionId)
+        {
+            var hqs = FactionRegistry.GetAllHQs();
+            if (hqs == null) return null;
+            foreach (FactionHQ hq in hqs)
+                if (hq != null && hq.GetInstanceID() == factionId)
+                    return hq.faction != null ? hq.faction.factionName : null;
+            return null;
+        }
+
+        public bool TryGetLatest(out TheaterCensus census, out float appliedAtUnscaled)
+        {
+            census = lastCensus;
+            appliedAtUnscaled = lastCensusAt;
+            return census.Known && appliedAtUnscaled >= 0f;
         }
 
         public void Configure(FactionMoraleNet network, TerritoryControlView control)
         {
             moraleNet = network;
             territory = control;
-            Active = this;
             Plugin.Logger?.LogInfo("[COM] Faction Morale ready: host-owned, 0–100; new contract rewards scale from 0.8x to 1.1x.");
         }
 
@@ -113,9 +131,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
             warHost = null;
             nextCensus = nextLocalMeasure = 0f;
             localCensus = TheaterCensus.Unmeasured;
-            LastCensus = TheaterCensus.Unmeasured;
-            LastCensusAt = -1f;
-            TheaterState.Reset();
+            lastCensus = TheaterCensus.Unmeasured;
+            lastCensusAt = -1f;
             Morale.Reset();
             moraleNet?.ResetScene();
             emitterCache.Clear();
@@ -127,7 +144,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
             if (warHost != null) warHost.MoraleAwarded -= OnOperationMorale;
             moraleNet?.ResetScene();
-            if (Active == this) Active = null;
         }
 
         private void TickCensus(float now)
@@ -153,12 +169,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
             ApplyCensus(TheaterCensus.Unmeasured, now);
         }
 
-        internal void ApplyCensus(in TheaterCensus c, float now)
+        private void ApplyCensus(in TheaterCensus c, float now)
         {
-            LastCensus = c;
-            LastCensusAt = c.Known ? now : -1f;
-
-            CensusBag.Apply(TheaterState, c);
+            lastCensus = c;
+            lastCensusAt = c.Known ? now : -1f;
         }
 
         public bool TryMeasure(FactionHQ hq, out TheaterCensus census)
