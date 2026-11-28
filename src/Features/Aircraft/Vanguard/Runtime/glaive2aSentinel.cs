@@ -3,6 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Networking;
 using BoscaliSummer.Features.Vanguard.Presentation;
 
