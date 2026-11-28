@@ -131,18 +131,9 @@
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74n.bundle')" LogicalName="BoscaliSummer.Vanguard.sa74n.bundle" />
   </ItemGroup>
   <ItemGroup Label="KY-44 Groza artwork">
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.mesh.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.mesh.gz')">
-      <LogicalName>BoscaliSummer.Megaplane.megaplane.mesh.gz</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.lod.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.lod.gz')">
-      <LogicalName>BoscaliSummer.Megaplane.megaplane.lod.gz</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.skin.gz" LogicalName="BoscaliSummer.Megaplane.megaplane.skin.gz" />
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.wreck.gz" LogicalName="BoscaliSummer.Megaplane.megaplane.wreck.gz" />
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_*.png">
-      <LogicalName>BoscaliSummer.Megaplane.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">
     <EmbeddedResource Include="src\Ui\Assets\avionics-ui.bundle" Condition="Exists('src\Ui\Assets\avionics-ui.bundle')">
