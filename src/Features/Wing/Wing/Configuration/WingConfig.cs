@@ -84,7 +84,6 @@ namespace BoscaliSummer.Features.Wing.Configuration
         public ConfigEntry<KeyboardShortcut> AnswerNo { get; }
         public ConfigEntry<bool> VerboseLogging { get; }
         public ConfigEntry<bool> DevTools { get; }
-        public ConfigEntry<bool> Overlay { get; }
 
         ChatterLevel IChatterSettings.Radio => (ChatterLevel)System.Math.Min(2, System.Math.Max(0, (int)Radio.Value));
         string IChatterSettings.VoicePacks => VoicePacks.Value;
@@ -227,7 +226,7 @@ namespace BoscaliSummer.Features.Wing.Configuration
                 "Log a landing and rotor trace of each wingman every 10 seconds.",
                 null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 70 }));
 
-            Overlay = c.Bind("Debug", "Overlay", false, new ConfigDescription(
+            c.Bind("Debug", "Overlay", false, new ConfigDescription(
                 "Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false }));
 
             c.Bind("Debug", "ExportLogs", false, new ConfigDescription(
