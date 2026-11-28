@@ -31,13 +31,6 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             }
         }
 
-        public static string Clock(float seconds)
-        {
-            if (!float.IsFinite(seconds) || seconds < 0f) seconds = 0f;
-            int s = (int)System.Math.Ceiling(seconds);
-            return (s / 60).ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + (s % 60).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
-        }
-
         internal static bool MissionTime(float value) => float.IsFinite(value) && value >= 0f;
 
         internal static bool Coordinate(float value) => float.IsFinite(value) && System.Math.Abs(value) <= 10000000f;

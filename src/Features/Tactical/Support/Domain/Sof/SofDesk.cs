@@ -31,7 +31,7 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
             switch (outcome)
             {
                 case SofOutcome.None: return "";
-                case SofOutcome.Raised: return "TEAM RAISING — DEPLOYS AT THE CAMP IN " + SpaceRules.Clock(detail);
+                case SofOutcome.Raised: return "TEAM RAISING — DEPLOYS AT THE CAMP IN " + FrontRules.Clock(detail);
                 case SofOutcome.Ordered: return "ORDER SENT";
                 case SofOutcome.Sent: return "TEAM TASKED — MOVING OUT";
                 case SofOutcome.Diverted: return "TEAM DIVERTED";
@@ -49,12 +49,12 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
                 case SofOutcome.RateLimited: return "NEGATIVE: RATE LIMITED — SLOW DOWN";
                 case SofOutcome.BadOrder: return "NEGATIVE: ORDER NOT POSSIBLE NOW — CHECK THE TEAM STATE";
                 case SofOutcome.OutOfTheater: return "NEGATIVE: OUT OF THE THEATER — PICK A POINT ON THE MAP";
-                case SofOutcome.Raising: return "NEGATIVE: TEAM STILL RAISING — DEPLOYS IN " + SpaceRules.Clock(detail);
+                case SofOutcome.Raising: return "NEGATIVE: TEAM STILL RAISING — DEPLOYS IN " + FrontRules.Clock(detail);
                 case SofOutcome.TrainOnly: return "NEGATIVE: TEAMS COME FROM THE TRAIN TEAM PROGRAMME — FUND IT FROM THE SOF FRONT";
                 case SofOutcome.Controlled: return "NEGATIVE: TEAM TASKED BY ANOTHER OPERATOR — USE ANOTHER TEAM";
                 case SofOutcome.Swept: return "QRF ROLLING — ON THE HOSTILE TEAMS IN " + Math.Max(0, detail) + " S";
                 case SofOutcome.NothingToSweep: return "NEGATIVE: NO HOSTILE TEAM DETECTED NEAR OUR SITES — NOTHING TO SWEEP";
-                case SofOutcome.SweepCooling: return detail > 0 ? "NEGATIVE: QRF REFITTING — READY IN " + SpaceRules.Clock(detail) : "NEGATIVE: THE QRF IS ALREADY ROLLING";
+                case SofOutcome.SweepCooling: return detail > 0 ? "NEGATIVE: QRF REFITTING — READY IN " + FrontRules.Clock(detail) : "NEGATIVE: THE QRF IS ALREADY ROLLING";
                 case SofOutcome.CampFull: return "NEGATIVE: CAMPS FULL — BUILD ANOTHER CAMP";
                 default: return "NEGATIVE: SOF OFFLINE — NO CAMP STANDING";
             }
