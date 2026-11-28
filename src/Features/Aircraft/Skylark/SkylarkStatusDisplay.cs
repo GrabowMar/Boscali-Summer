@@ -180,16 +180,14 @@ namespace BoscaliSummer.Features.Skylark
     [HarmonyPatch]
     internal static class SkylarkNozzleGaugePatch
     {
-        private static readonly FieldInfo SourceName = AccessTools.Field(typeof(NozzleGauge), "sourceName");
-        private static readonly FieldInfo InputRange = AccessTools.Field(typeof(NozzleGauge), "inputRange");
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(NozzleGauge), nameof(NozzleGauge.Initialize));
-        private static bool Prepare() => TargetMethod() != null && SourceName?.FieldType == typeof(string) && InputRange?.FieldType == typeof(float);
+        private static bool Prepare() => TargetMethod() != null;
 
-        private static void Prefix(NozzleGauge __instance, Aircraft aircraft)
+        private static void Prefix(NozzleGauge __instance, Aircraft aircraft, ref string ___sourceName, ref float ___inputRange)
         {
             if (aircraft == null || ((Unit)aircraft).definition == null || ((Unit)aircraft).definition.jsonKey != SkylarkTemplate.Key) return;
-            SourceName.SetValue(__instance, SkylarkTemplate.Key);
-            InputRange.SetValue(__instance, -90f);
+            ___sourceName = SkylarkTemplate.Key;
+            ___inputRange = -90f;
             if (__instance.TryGetComponent(out SkylarkTacticalVector vector)) vector.Bind(aircraft);
         }
     }

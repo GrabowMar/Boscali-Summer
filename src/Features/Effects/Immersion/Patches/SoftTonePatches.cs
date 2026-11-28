@@ -108,26 +108,25 @@ namespace BoscaliSummer.Features.Immersion.Patches
 
         private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.Inner(typeof(ThreatList), "MissileAlarm"), "Setup");
 
-        private static void Prefix(object __instance)
+        private static void Prefix(object __instance, ref AudioClip[] ___alarmClips, ref AudioClip ___alertClip)
         {
-            Traverse alarm = Traverse.Create(__instance);
             if (!vanilla.TryGetValue(__instance, out Vanilla original))
             {
-                original = new Vanilla { Clips = alarm.Field("alarmClips").GetValue<AudioClip[]>(), Alert = alarm.Field("alertClip").GetValue<AudioClip>() };
+                original = new Vanilla { Clips = ___alarmClips, Alert = ___alertClip };
                 vanilla.Add(__instance, original);
             }
             if (original.Clips == null || original.Clips.Length == 0) return;
             if (!SoftTones.On)
             {
-                alarm.Field("alarmClips").SetValue(original.Clips);
-                alarm.Field("alertClip").SetValue(original.Alert);
+                ___alarmClips = original.Clips;
+                ___alertClip = original.Alert;
                 return;
             }
             var clips = new AudioClip[original.Clips.Length];
             for (int i = 0; i < clips.Length; i++)
                 clips[i] = SfxClips.Get(i == 0 ? "missile-alarm-0" : i == 1 ? "missile-alarm-1" : "missile-alarm-2") ?? original.Clips[i];
-            alarm.Field("alarmClips").SetValue(clips);
-            alarm.Field("alertClip").SetValue(SfxClips.Get("missile-alert") ?? original.Alert);
+            ___alarmClips = clips;
+            ___alertClip = SfxClips.Get("missile-alert") ?? original.Alert;
         }
     }
 

@@ -50,19 +50,16 @@ namespace BoscaliSummer.Features.Maps.Patches
     [HarmonyPatch(typeof(MissionEditorNewMenuV2), "Awake")]
     internal static class NewMissionTilesPatch
     {
-        private static void Prefix(MissionEditorNewMenuV2 __instance)
+        private static void Prefix(MapLoader ___mapLoader, ref NewMissionMapButton[] ___mapButtons, NewMissionMapButton ___mapButtonPrefab, RectTransform ___mapListParent)
         {
             try
             {
-                Traverse screen = Traverse.Create(__instance);
-                var loader = screen.Field("mapLoader").GetValue<MapLoader>();
-                var buttons = screen.Field("mapButtons").GetValue<NewMissionMapButton[]>();
+                MapLoader loader = ___mapLoader;
+                NewMissionMapButton[] buttons = ___mapButtons;
                 MapCatalog.EnsureListed(loader);
                 if (loader == null || buttons == null || buttons.Length == 0) return;
-                var prefab = screen.Field("mapButtonPrefab").GetValue<NewMissionMapButton>();
-                var list = screen.Field("mapListParent").GetValue<RectTransform>();
-                NewMissionMapButton source = prefab != null ? prefab : buttons[0];
-                Transform parent = list != null ? list : buttons[0].transform.parent;
+                NewMissionMapButton source = ___mapButtonPrefab != null ? ___mapButtonPrefab : buttons[0];
+                Transform parent = ___mapListParent != null ? ___mapListParent : buttons[0].transform.parent;
                 var tiles = buttons.ToList();
                 for (int i = tiles.Count; i < loader.Maps.Length; i++)
                 {
@@ -71,7 +68,7 @@ namespace BoscaliSummer.Features.Maps.Patches
                     tile.SetMap(loader.Maps[i]);
                     tiles.Add(tile);
                 }
-                screen.Field("mapButtons").SetValue(tiles.ToArray());
+                ___mapButtons = tiles.ToArray();
             }
             catch (Exception e) { PatchGuard.Report("Maps.NewMissionTiles", e); }
         }

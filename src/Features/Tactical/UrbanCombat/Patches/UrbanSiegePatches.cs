@@ -36,17 +36,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
     [HarmonyPatch]
     internal static class SiegeFloorPatch
     {
-        private static readonly FieldInfo TargetField = AccessTools.Field(typeof(Capture), "target");
         private static readonly Dictionary<int, float> floorLogAt = new Dictionary<int, float>();
-        internal static bool Available => TargetField != null;
 
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(Capture), "ApplyChange");
-        private static bool Prepare() => TargetMethod() != null && Available;
+        private static bool Prepare() => TargetMethod() != null;
 
-        private static void Prefix(Capture __instance, ref float change)
+        private static void Prefix(Capture __instance, ref float change, ICapturable ___target)
         {
             if (__instance == null || change >= 0f || !ZoneGarrisonManager.SiegeActive) return;
-            if (!(TargetField.GetValue(__instance) is Airbase airbase)) return;
+            if (!(___target is Airbase airbase)) return;
             if (airbase.CurrentHQ == null) return;
             int nests = ZoneGarrisonManager.IntactNestsFor(airbase);
             float floor = SiegeMath.SiegeFloor(ZoneGarrisonManager.TierFor(airbase),

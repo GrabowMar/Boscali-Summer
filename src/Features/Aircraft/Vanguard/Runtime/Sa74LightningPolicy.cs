@@ -1,4 +1,3 @@
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
@@ -9,12 +8,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     [HarmonyPatch(typeof(Lightning), "Update")]
     internal static class Sa74LightningPatch
     {
-        private static readonly FieldInfo Flash = AccessTools.Field(typeof(Lightning), "flashLight");
-
-        private static bool Prefix(Lightning __instance)
+        private static bool Prefix(Light ___flashLight)
         {
             if (!NuclearAftermath.Active) return true;
-            if (Flash?.GetValue(__instance) is Light flash && flash.enabled) flash.enabled = false;
+            if (___flashLight != null && ___flashLight.enabled) ___flashLight.enabled = false;
             return false;
         }
     }

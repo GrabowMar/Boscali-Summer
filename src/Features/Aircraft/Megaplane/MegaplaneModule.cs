@@ -87,14 +87,14 @@ namespace BoscaliSummer.Features.Megaplane
     [HarmonyPatch(typeof(AeroPart), "AeroPart_OnInitialize")]
     internal static class MegaplaneAeroInitializePatch
     {
-        private static void Prefix(AeroPart __instance)
+        private static void Prefix(AeroPart __instance, ref Vector3 ___collisionSize, ref Vector3 ___centerOfLift)
         {
             if (!MegaplaneModule.Is(__instance.parentUnit)) return;
             var bounds = new Bounds(__instance.transform.position, Vector3.one * .02f);
             foreach (MegaplaneHitbox h in __instance.parentUnit.GetComponentsInChildren<MegaplaneHitbox>(true))
                 if (h.Owner == __instance) bounds.Encapsulate(h.GetComponent<Collider>().bounds);
-            AccessTools.Field(typeof(UnitPart), "collisionSize").SetValue(__instance, Vector3.Max(bounds.extents, Vector3.one * .01f));
-            AccessTools.Field(typeof(AeroPart), "centerOfLift").SetValue(__instance, Vector3.zero);
+            ___collisionSize = Vector3.Max(bounds.extents, Vector3.one * .01f);
+            ___centerOfLift = Vector3.zero;
         }
     }
 
@@ -104,7 +104,7 @@ namespace BoscaliSummer.Features.Megaplane
         private static bool Prefix(Aircraft __instance)
         {
             if (!MegaplaneModule.Is(__instance)) return !MegaplaneCapture.FlyingCapture(__instance);
-            Traverse.Create(__instance).Field<bool>("simplePhysics").Value = true;
+            __instance.simplePhysics = true;
             Rigidbody rb = __instance.GetComponent<Rigidbody>();
             rb.mass = __instance.definition.mass;
             rb.ResetCenterOfMass();
