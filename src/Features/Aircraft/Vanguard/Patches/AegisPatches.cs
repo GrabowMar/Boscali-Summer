@@ -43,16 +43,6 @@ namespace BoscaliSummer.Features.Vanguard.Patches
     [HarmonyPatch]
     internal static class AegisCountermeasureOrderPatch
     {
-        internal static readonly FieldInfo StationsField = AccessTools.Field(typeof(CountermeasureManager), "countermeasureStations");
-        private static FieldInfo nameField;
-
-        internal static string StationName(object station)
-        {
-            if (station == null) return null;
-            nameField ??= AccessTools.Field(station.GetType(), "displayName");
-            return nameField?.GetValue(station) as string;
-        }
-
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(CountermeasureManager), nameof(CountermeasureManager.RegisterCountermeasure));
         private static bool Prepare() => TargetMethod() != null;
 
@@ -60,11 +50,11 @@ namespace BoscaliSummer.Features.Vanguard.Patches
         {
             try
             {
-                if (__instance == null || !(StationsField?.GetValue(__instance) is IList stations) || stations.Count <= 1) return;
+                if (!(AircraftReadout.Stations(__instance) is IList stations) || stations.Count <= 1) return;
                 int aegisIndex = -1;
                 for (int i = 0; i < stations.Count; i++)
                 {
-                    if (StationName(stations[i]) == AegisIntercept.DisplayName)
+                    if (AircraftReadout.StationName(stations[i]) == AegisIntercept.DisplayName)
                     {
                         aegisIndex = i;
                         break;
@@ -88,18 +78,18 @@ namespace BoscaliSummer.Features.Vanguard.Patches
     internal static class AegisCountermeasureRemovalPatch
     {
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(CountermeasureManager), "DeregisterCountermeasure");
-        private static bool Prepare() => TargetMethod() != null && AegisCountermeasureOrderPatch.StationsField != null;
+        private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(CountermeasureManager __instance, Countermeasure countermeasure)
         {
             if (!(countermeasure is AegisCountermeasure)) return;
             try
             {
-                if (!(AegisCountermeasureOrderPatch.StationsField.GetValue(__instance) is IList stations) || __instance.activeIndex == byte.MaxValue) return;
+                if (!(AircraftReadout.Stations(__instance) is IList stations) || __instance.activeIndex == byte.MaxValue) return;
                 bool selectionRemoved = __instance.activeIndex >= stations.Count;
                 if (selectionRemoved)
                     __instance.activeIndex = stations.Count > 0 ? (byte)0 : byte.MaxValue;
-                if (selectionRemoved || AegisCountermeasureOrderPatch.StationName(stations[__instance.activeIndex]) == AegisIntercept.DisplayName)
+                if (selectionRemoved || AircraftReadout.StationName(stations[__instance.activeIndex]) == AegisIntercept.DisplayName)
                     AegisCombatHudPatch.RefreshSelection(__instance, requirePod: false);
             }
             catch (Exception error)
@@ -176,8 +166,8 @@ namespace BoscaliSummer.Features.Vanguard.Patches
 
             Countermeasure active = AircraftReadout.ActiveCountermeasure(aircraft);
             if (active == null) return;
-            if (AegisCountermeasureOrderPatch.StationsField?.GetValue(manager) is IList stations && manager.activeIndex < stations.Count &&
-                AegisCountermeasureOrderPatch.StationName(stations[manager.activeIndex]) != active.displayName)
+            if (AircraftReadout.Stations(manager) is IList stations && manager.activeIndex < stations.Count &&
+                AircraftReadout.StationName(stations[manager.activeIndex]) != active.displayName)
                 active.UpdateHUD();
             else manager.UpdateHUD();
         }

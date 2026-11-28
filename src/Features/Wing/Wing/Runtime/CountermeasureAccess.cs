@@ -1,57 +1,36 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Reflection;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal static class CountermeasureAccess
     {
-        private static readonly Dictionary<Type, MethodInfo> firstCountermeasureMethods =
-            new Dictionary<Type, MethodInfo>();
-
-        private static FieldInfo stationsField;
-        private static bool initialised;
-
-        public static bool Available { get; private set; }
-
-        public static void Initialise()
-        {
-            if (initialised) return;
-            initialised = true;
-            stationsField = typeof(CountermeasureManager).GetField(
-                "countermeasureStations", BindingFlags.Instance | BindingFlags.NonPublic);
-            Available = stationsField != null;
-
-            if (!Available)
-                WingLog.Logger.LogWarning(
-                    "Countermeasure station access unavailable; panic ECM support is disabled.");
-        }
+        private static bool warned;
 
         public static bool TryFindRadarJammer(CountermeasureManager manager, out int index,
                                               out string reason)
         {
             index = -1;
             reason = null;
-            if (!initialised) Initialise();
-            if (!Available || manager == null)
-            {
-                reason = "native countermeasure station list is unavailable";
-                return false;
-            }
-
             try
             {
-                IList stations = stationsField.GetValue(manager) as IList;
+                IList stations = AircraftReadout.Stations(manager);
                 if (stations == null)
                 {
-                    reason = "native countermeasure station list is unreadable";
+                    reason = "native countermeasure station list is unavailable";
+                    if (manager != null && !warned)
+                    {
+                        warned = true;
+                        WingLog.Logger.LogWarning(
+                            "Countermeasure station access unavailable; panic ECM support is disabled.");
+                    }
                     return false;
                 }
 
                 for (int i = 0; i < stations.Count; i++)
                 {
-                    if (!(FirstCountermeasure(stations[i]) is RadarJammer)) continue;
+                    if (!(AircraftReadout.FirstCountermeasure(stations[i]) is RadarJammer)) continue;
                     index = i;
                     return true;
                 }
@@ -63,21 +42,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 reason = e.GetType().Name + " - " + e.Message;
                 return false;
             }
-        }
-
-        private static Countermeasure FirstCountermeasure(object station)
-        {
-            if (station == null) return null;
-
-            Type type = station.GetType();
-            if (!firstCountermeasureMethods.TryGetValue(type, out MethodInfo method))
-            {
-                method = type.GetMethod(
-                    "GetFirstCountermeasure", BindingFlags.Instance | BindingFlags.Public);
-                firstCountermeasureMethods[type] = method;
-            }
-
-            return method?.Invoke(station, null) as Countermeasure;
         }
     }
 }

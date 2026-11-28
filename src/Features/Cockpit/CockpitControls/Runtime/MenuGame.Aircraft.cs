@@ -20,8 +20,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         private static Aircraft flareOwner;
         private static FlareEjector[] flareEjectors;
 
-        private static readonly FieldInfo CmStations = AccessTools.Field(typeof(CountermeasureManager), "countermeasureStations");
-        private static FieldInfo cmStationName;
 
         private static Action Bind(MenuRow row) => BindVanilla(row) ?? BindContracts(row);
 
@@ -134,7 +132,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         {
             if (!TryAircraft(out Aircraft a)) return;
             CountermeasureManager cm = a.countermeasureManager;
-            IList stations = cm != null && CmStations != null ? CmStations.GetValue(cm) as IList : null;
+            IList stations = AircraftReadout.Stations(cm);
 
             Countermeasure active = cm != null && (stations == null || cm.activeIndex < stations.Count) ? cm.GetActiveCountermeasure() : null;
             w.HasCountermeasures = cm != null && active != null;
@@ -179,12 +177,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             if (chaff != null && chaff.Fitted) { w.HasChaff = true; w.Chaff = chaff.Ammo; w.ChaffMax = chaff.MaxAmmo; }
         }
 
-        private static string StationName(object station)
-        {
-            if (station == null) return "";
-            cmStationName ??= AccessTools.Field(station.GetType(), "displayName");
-            return cmStationName?.GetValue(station) as string ?? "";
-        }
+        private static string StationName(object station) => AircraftReadout.StationName(station) ?? "";
 
         private static FlareEjector[] FlaresOf(Aircraft a)
         {

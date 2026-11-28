@@ -24,6 +24,18 @@ namespace BoscaliSummer.Core.Game
         private static FieldInfo stationName;
         private static FieldInfo stationParts;
 
+        public static IList Stations(CountermeasureManager manager) => manager != null ? CountermeasureStations?.GetValue(manager) as IList : null;
+
+        public static string StationName(object station)
+        {
+            if (station == null) return null;
+            stationName ??= AccessTools.Field(station.GetType(), "displayName");
+            return stationName?.GetValue(station) as string;
+        }
+
+        public static Countermeasure FirstCountermeasure(object station) =>
+            station != null && (stationParts ??= AccessTools.Field(station.GetType(), "countermeasures"))?.GetValue(station) is List<Countermeasure> parts && parts.Count > 0 ? parts[0] : null;
+
         public static void AddRegisteredCountermeasures(Aircraft aircraft, List<Countermeasure> parts)
         {
             CountermeasureManager manager = aircraft != null ? aircraft.countermeasureManager : null;
@@ -46,9 +58,7 @@ namespace BoscaliSummer.Core.Game
             for (int i = 0; i < stations.Count && n < names.Length; i++)
             {
                 object station = stations[i];
-                if (station == null) continue;
-                stationName ??= AccessTools.Field(station.GetType(), "displayName");
-                names[n++] = stationName?.GetValue(station) as string;
+                if (station != null) names[n++] = StationName(station);
             }
             return n;
         }

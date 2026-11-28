@@ -7,6 +7,7 @@ using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.CockpitControls.Configuration;
 using BoscaliSummer.Features.CockpitControls.Domain;
@@ -37,7 +38,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         private static readonly FieldInfo BundleTime = AccessTools.Field(typeof(RadarChaff), "chaffTime");
         private static readonly FieldInfo BundleDragField = AccessTools.Field(typeof(RadarChaff), "drag");
         private static readonly FieldInfo BundleParticles = AccessTools.Field(typeof(RadarChaff), "chaffParticles");
-        private static readonly FieldInfo Stations = AccessTools.Field(typeof(CountermeasureManager), "countermeasureStations");
 
         private static readonly bool Supported =
             FlarePorts != null && FlareVelocity != null && FlareVariance != null && FlareSound != null && FlareVolume != null &&
@@ -71,7 +71,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         {
             if (ejector == null || owner == null || manager != owner.countermeasureManager) return false;
             if (Selected) { Selected = false; return false; }
-            if (!(Stations?.GetValue(manager) is ICollection stations) || !ChaffRules.NextIsChaff(manager.activeIndex, stations.Count)) return false;
+            if (!(AircraftReadout.Stations(manager) is ICollection stations) || !ChaffRules.NextIsChaff(manager.activeIndex, stations.Count)) return false;
             if (owner.countermeasureTrigger) owner.Countermeasures(false, manager.activeIndex);
             Selected = true;
             ShowSelected();
