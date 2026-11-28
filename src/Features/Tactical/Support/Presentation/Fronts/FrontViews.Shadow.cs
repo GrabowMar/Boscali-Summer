@@ -30,13 +30,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         {
             switch (t.State)
             {
-                case TeamState.Raising: case TeamState.Recovering: return SpaceRules.Clock(t.EndsAt - now);
-                case TeamState.OnSite: return t.Mission == MissionKind.Lase ? "HOLDING" : "ON SITE " + SpaceRules.Clock(t.EndsAt - now);
-                case TeamState.Pinned: return "LOST IN " + SpaceRules.Clock(t.EndsAt - now);
+                case TeamState.Raising: case TeamState.Recovering: return FrontRules.Clock(t.EndsAt - now);
+                case TeamState.OnSite: return t.Mission == MissionKind.Lase ? "HOLDING" : "ON SITE " + FrontRules.Clock(t.EndsAt - now);
+                case TeamState.Pinned: return "LOST IN " + FrontRules.Clock(t.EndsAt - now);
                 case TeamState.Moving: case TeamState.Returning:
                     if (t.Carried) return "IN HELO";
                     float speed = SofRules.SpeedMetresPerSecond * (t.Push ? SofRules.PushSpeedFactor : 1f);
-                    return "ETA " + SpaceRules.Clock(SofRules.Distance(t.X, t.Z, t.DestX, t.DestZ) / speed);
+                    return "ETA " + FrontRules.Clock(SofRules.Distance(t.X, t.Z, t.DestX, t.DestZ) / speed);
                 case TeamState.Ready: return t.LiftWaiting ? "LIFT ASKED" : "AT CAMP";
                 default: return "";
             }
@@ -394,8 +394,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             if (t.Carried) return "IN A HELO · +20 ODDS";
             switch (t.State)
             {
-                case TeamState.Raising: return "TRAINING · READY IN " + SpaceRules.Clock(t.EndsAt - now);
-                case TeamState.Recovering: return "WIA · RECOVERS IN " + SpaceRules.Clock(t.EndsAt - now);
+                case TeamState.Raising: return "TRAINING · READY IN " + FrontRules.Clock(t.EndsAt - now);
+                case TeamState.Recovering: return "WIA · RECOVERS IN " + FrontRules.Clock(t.EndsAt - now);
                 case TeamState.Pinned: return "PINNED · TAKES NO ORDERS";
                 case TeamState.Lost: return "LOST · NO CONTACT";
                 case TeamState.OnSite: return "HOLD HIDES · EXFIL ABANDONS";

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
@@ -224,7 +225,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             if (!MightCarryHeadline(rawLine)) return false;
 
-            string clean = CleanTags(rawLine).Trim();
+            string clean = TextClean.Plain(rawLine).Trim();
             if (clean.Length == 0) return false;
 
             HeadlineItem parsed = ParseEvent(clean);
@@ -561,21 +562,5 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return false;
         }
 
-        internal static string CleanTags(string input)
-        {
-            if (string.IsNullOrEmpty(input)) return "";
-
-            if (input.IndexOf('<') < 0) return input;
-            var sb = new StringBuilder(input.Length);
-            bool insideTag = false;
-            for (int i = 0; i < input.Length; i++)
-            {
-                char c = input[i];
-                if (c == '<') insideTag = true;
-                else if (c == '>') insideTag = false;
-                else if (!insideTag) sb.Append(c);
-            }
-            return sb.ToString();
-        }
     }
 }

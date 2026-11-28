@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.TheaterOps.Domain
 {
@@ -19,8 +20,6 @@ namespace BoscaliSummer.Features.TheaterOps.Domain
         internal const float DescribeRadius = 8000f;
         private const int MaximumId = 95;
 
-        private static readonly string[] Octants = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-
         internal static string SectorKey(string placeId) => Key(SectorPrefix, placeId);
 
         internal static string BaseKey(string placeId) => Key(BasePrefix, placeId);
@@ -31,26 +30,7 @@ namespace BoscaliSummer.Features.TheaterOps.Domain
             return prefix + (placeId.Length > MaximumId ? placeId.Substring(0, MaximumId) : placeId);
         }
 
-        internal static string StripTags(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return "";
-            var builder = new StringBuilder(text.Length);
-            bool gap = false;
-            for (int i = 0; i < text.Length; i++)
-            {
-                char c = text[i];
-                if (c == '<')
-                {
-                    int close = text.IndexOf('>', i + 1);
-                    if (close >= 0) { i = close; continue; }
-                }
-                if (char.IsWhiteSpace(c)) { gap = builder.Length > 0; continue; }
-                if (char.IsControl(c)) continue;
-                if (gap) { builder.Append(' '); gap = false; }
-                builder.Append(c);
-            }
-            return builder.ToString();
-        }
+        internal static string StripTags(string text) => TextClean.Plain(text);
 
         internal static string Clip(string name, int max = MaximumName)
         {
@@ -110,9 +90,7 @@ namespace BoscaliSummer.Features.TheaterOps.Domain
         internal static string Compass(float eastMeters, float northMeters)
         {
             if (!IsFinite(eastMeters) || !IsFinite(northMeters)) return "";
-            double degrees = Math.Atan2(eastMeters, northMeters) * 180d / Math.PI;
-            int octant = (int)Math.Floor((degrees + 22.5d) / 45d);
-            return Octants[((octant % 8) + 8) % 8];
+            return Scalar.Point8((float)(Math.Atan2(eastMeters, northMeters) * 180d / Math.PI));
         }
 
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

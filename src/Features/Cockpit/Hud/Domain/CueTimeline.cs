@@ -31,7 +31,7 @@ namespace BoscaliSummer.Features.Hud.Domain
 
         public static float FadeT(float age, float life) => Scalar.Clamp01((age - (life - FadeSeconds)) / FadeSeconds);
 
-        private static float EaseOut(float t) { t = 1f - Scalar.Clamp01(t); return 1f - t * t * t; }
+        internal static float EaseOut(float t) { t = 1f - Scalar.Clamp01(t); return 1f - t * t * t; }
 
         public static float BracketOffset(float age, float life)
         {

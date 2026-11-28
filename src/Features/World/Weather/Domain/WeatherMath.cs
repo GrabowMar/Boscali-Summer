@@ -5,11 +5,7 @@ namespace BoscaliSummer.Features.Weather.Domain
 {
     internal static class WeatherMath
     {
-        public static float Smoothstep(float edge0, float edge1, float x)
-        {
-            float t = Scalar.Clamp01((x - edge0) / (edge1 - edge0));
-            return t * t * (3f - 2f * t);
-        }
+        public static float Smoothstep(float edge0, float edge1, float x) => Scalar.SmoothStep(edge0, edge1, x);
 
         public static float Envelope(float x, float riseStart, float riseEnd, float fallStart, float fallEnd)
             => Smoothstep(riseStart, riseEnd, x) * (1f - Smoothstep(fallStart, fallEnd, x));
@@ -36,13 +32,7 @@ namespace BoscaliSummer.Features.Weather.Domain
         public static float VectorToHeading(float x, float z)
         {
             float h = (float)Math.Atan2(x, z) * Scalar.Rad2Deg;
-            return WrapHeading(h);
-        }
-
-        public static float WrapHeading(float deg)
-        {
-            deg %= 360f;
-            return deg < 0f ? deg + 360f : deg;
+            return Scalar.Wrap360(h);
         }
 
         public static float ValueNoise(uint seed, float x, float y)

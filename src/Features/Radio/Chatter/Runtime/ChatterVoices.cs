@@ -8,6 +8,7 @@ using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.Networking;
 using BoscaliSummer.Core.Chatter;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Chatter.Runtime
 {
@@ -338,7 +339,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                     source.playOnAwake = false;
                     source.priority = 16;
                 }
-                uint h = Hash(line.SpeakerId);
+                uint h = Deterministic.HashString(line.SpeakerId);
                 source.outputAudioMixerGroup = sound.InterfaceMixer;
                 source.volume = Mathf.Clamp01(volume);
                 source.panStereo = ((h & 0xFF) / 255f - 0.5f) * 0.2f;
@@ -368,7 +369,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Count == 0 && !p.BuiltIn) scratch.Add(p);
             if (scratch.Count == 0)
                 foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Count == 0) scratch.Add(p);
-            pack = scratch.Count == 0 ? null : scratch[(int)(Hash(line.SpeakerId) % (uint)scratch.Count)];
+            pack = scratch.Count == 0 ? null : scratch[(int)(Deterministic.HashString(line.SpeakerId) % (uint)scratch.Count)];
             scratch.Clear();
             if (assigned.Count > 256) assigned.Clear();
             assigned[line.SpeakerId] = pack;
@@ -387,13 +388,6 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 return clip;
             }
             return null;
-        }
-
-        private static uint Hash(string value)
-        {
-            uint h = 2166136261;
-            foreach (char c in value) { h ^= c; h *= 16777619; }
-            return h;
         }
     }
 }

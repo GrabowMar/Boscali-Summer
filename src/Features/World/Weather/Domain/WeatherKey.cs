@@ -126,7 +126,7 @@ namespace BoscaliSummer.Features.Weather.Domain
 
         private static float Wrap(float degrees)
         {
-            float h = WeatherMath.WrapHeading(degrees);
+            float h = Scalar.Wrap360(degrees);
             return h >= 360f ? 0f : h;
         }
 

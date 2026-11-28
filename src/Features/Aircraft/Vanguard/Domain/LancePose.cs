@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Vanguard.Domain
 {
@@ -31,6 +32,6 @@ namespace BoscaliSummer.Features.Vanguard.Domain
             return v;
         }
 
-        public static float HeatBlend(float heat01) => LanceCapacitor.Smooth(0.5f, 1.1f, heat01);
+        public static float HeatBlend(float heat01) => Scalar.SmoothStep(0.5f, 1.1f, heat01);
     }
 }

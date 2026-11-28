@@ -16,6 +16,7 @@ using BoscaliSummer.Features.Support.Visuals;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Support.Presentation
 {
@@ -516,8 +517,6 @@ namespace BoscaliSummer.Features.Support.Presentation
             view.LookKm = widthMetres / 1000f;
         }
 
-        private static readonly string[] Points = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-
         private void FillTelemetry(BirdKind bird, Vector3 los, float footprint, bool haveSky, in WeatherViewSample sky)
         {
             bool sar = bird == BirdKind.Radar;
@@ -533,7 +532,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             {
                 Vector3 f = sun.transform.forward;
                 float height = Mathf.Asin(Mathf.Clamp(-f.y, -1f, 1f)) * Mathf.Rad2Deg;
-                t[3] = height <= 0f ? "SUN DOWN" : "SUN " + Mathf.RoundToInt(height) + "° · SHADOW " + Points[Mathf.RoundToInt(((Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg + 360f) % 360f) / 45f) % 8];
+                t[3] = height <= 0f ? "SUN DOWN" : "SUN " + Mathf.RoundToInt(height) + "° · SHADOW " + Scalar.Point8(Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg);
             }
             if (sar) { t[4] = "ALL WEATHER"; return; }
             if (!haveSky) { t[4] = "SKY UNKNOWN"; return; }

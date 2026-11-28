@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Spooktober.Domain
 {
@@ -156,7 +157,7 @@ namespace BoscaliSummer.Features.Spooktober.Domain
                 if (float.IsPositiveInfinity(cost)) { arrivals[i] = 1f; continue; }
                 VisitedCells++;
                 arrivals[i] = Clamp01(cost / FinalCost);
-                coverage[i] = 1f - Smooth(Clamp01((cost - EdgeCost) / (FinalCost - EdgeCost)));
+                coverage[i] = 1f - SmoothStep(EdgeCost, FinalCost, cost);
             }
         }
 
@@ -183,8 +184,6 @@ namespace BoscaliSummer.Features.Spooktober.Domain
         internal static float Phase(float now, float born) =>
             float.IsFinite(now) && float.IsFinite(born) ? Clamp01((now - born) / Duration) : 0f;
         internal static float ContactDelay(SampleValue point) => point.Coverage >= .2f ? point.Arrival * (Duration - 2f) + 1f : float.PositiveInfinity;
-        private static float Clamp01(float value) => Math.Max(0f, Math.Min(1f, value));
-        private static float Smooth(float value) => value * value * (3f - 2f * value);
         private static float CellNoise(int seed, int index)
         {
             unchecked

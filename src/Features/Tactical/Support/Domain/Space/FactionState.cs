@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Support.Domain.Space
 {
@@ -9,8 +10,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         public static uint Of(string name)
         {
-            uint h = 2166136261u;
-            if (name != null) for (int i = 0; i < name.Length; i++) h = unchecked((h ^ name[i]) * 16777619u);
+            uint h = Deterministic.HashString(name);
             return h == 0u ? 1u : h;
         }
 

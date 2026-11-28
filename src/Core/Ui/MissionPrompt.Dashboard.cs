@@ -427,23 +427,15 @@ namespace BoscaliSummer.Core.Ui
             for (int i = 0; i < 72; i++)
             {
                 float a = i * Mathf.PI / 36, b = (i + 1) * Mathf.PI / 36;
-                Segment(vh, centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius,
-                    centre + new Vector2(Mathf.Cos(b), Mathf.Sin(b)) * radius, .7f, line);
+                AvMesh.Segment(vh, centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius,
+                    centre + new Vector2(Mathf.Cos(b), Mathf.Sin(b)) * radius, .35f, line, 0f);
             }
             for (int i = 0; i < 8; i++)
             {
                 float angle = i * Mathf.PI / 4;
                 Vector2 axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                Segment(vh, centre + axis * (radius - 4), centre + axis * (radius + 4), 1, line);
+                AvMesh.Segment(vh, centre + axis * (radius - 4), centre + axis * (radius + 4), .5f, line, 0f);
             }
-        }
-        private static void Segment(VertexHelper vh, Vector2 a, Vector2 b, float width, Color color)
-        {
-            Vector2 d = (b - a).normalized, n = new Vector2(-d.y, d.x) * width * .5f;
-            int start = vh.currentVertCount;
-            vh.AddVert(a - n, color, Vector2.zero); vh.AddVert(a + n, color, Vector2.zero);
-            vh.AddVert(b + n, color, Vector2.zero); vh.AddVert(b - n, color, Vector2.zero);
-            vh.AddTriangle(start, start + 1, start + 2); vh.AddTriangle(start, start + 2, start + 3);
         }
     }
 }

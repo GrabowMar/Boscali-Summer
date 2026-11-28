@@ -57,11 +57,5 @@ namespace BoscaliSummer.Features.Vanguard.Domain
 
         public static bool IsSignature(float pierce, float muzzleVelocity, float blast) =>
             Math.Abs(pierce - AssetPierce) < 0.01f && Math.Abs(muzzleVelocity - MuzzleVelocity) < 0.01f && Math.Abs(blast - AssetBlast) < 0.001f;
-
-        public static float Smooth(float edge0, float edge1, float x)
-        {
-            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
-            return t * t * (3f - 2f * t);
-        }
     }
 }

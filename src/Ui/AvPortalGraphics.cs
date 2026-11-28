@@ -26,6 +26,72 @@ namespace BoscaliSummer.Ui
             Quad(vh, r.xMin, r.yMin, r.xMax, r.yMin + 1f, c); Quad(vh, r.xMin, r.yMax - 1f, r.xMax, r.yMax, c);
             Quad(vh, r.xMin, r.yMin + 1f, r.xMin + 1f, r.yMax - 1f, c); Quad(vh, r.xMax - 1f, r.yMin + 1f, r.xMax, r.yMax - 1f, c);
         }
+
+        public static void Segment(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, Color32 ink, float cap = 0.5f)
+        {
+            Vector2 delta = b - a;
+            float length = delta.magnitude;
+            if (length < 1e-5f) return;
+            Vector2 side = new Vector2(-delta.y, delta.x) / length * halfWidth;
+            Vector2 along = delta / length * (halfWidth * cap);
+            Quad(vh, a - along - side, a - along + side, b + along + side, b + along - side, ink);
+        }
+
+        public static void Quad(VertexHelper vh, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 ink)
+        {
+            UIVertex vertex = UIVertex.simpleVert;
+            vertex.color = ink;
+            int index = vh.currentVertCount;
+            vertex.position = a;
+            vh.AddVert(vertex);
+            vertex.position = b;
+            vh.AddVert(vertex);
+            vertex.position = c;
+            vh.AddVert(vertex);
+            vertex.position = d;
+            vh.AddVert(vertex);
+            vh.AddTriangle(index, index + 1, index + 2);
+            vh.AddTriangle(index, index + 2, index + 3);
+        }
+
+        public static void Disc(VertexHelper vh, Vector2 centre, float radius, Color32 ink, int segments = 12)
+        {
+            UIVertex vertex = UIVertex.simpleVert;
+            vertex.color = ink;
+            int start = vh.currentVertCount;
+            vertex.position = centre;
+            vh.AddVert(vertex);
+            for (int i = 0; i <= segments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / segments;
+                vertex.position = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+                vh.AddVert(vertex);
+            }
+            for (int i = 0; i < segments; i++) vh.AddTriangle(start, start + 1 + i, start + 2 + i);
+        }
+
+        public static void Ring(VertexHelper vh, Vector2 centre, float radius, float halfWidth, Color32 ink, int segments = 32)
+        {
+            Vector2 previous = centre + new Vector2(radius, 0f);
+            for (int i = 1; i <= segments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / segments;
+                Vector2 next = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+                Segment(vh, previous, next, halfWidth, ink);
+                previous = next;
+            }
+        }
+
+        public static void Dashed(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, float dash, float gap, Color32 ink)
+        {
+            Vector2 delta = b - a;
+            float length = delta.magnitude;
+            if (length < 1e-5f || dash <= 0f) return;
+            Vector2 unit = delta / length;
+            int budget = 256;
+            for (float t = 0f; t < length && budget-- > 0; t += dash + gap)
+                Segment(vh, a + unit * t, a + unit * Mathf.Min(length, t + dash), halfWidth, ink);
+        }
     }
 
     public sealed class AvHazardGraphic : MaskableGraphic

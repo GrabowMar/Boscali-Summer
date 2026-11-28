@@ -10,6 +10,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
@@ -30,7 +31,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static void Game(string rich)
         {
-            string plain = MfdNewsFeed.CleanTags(rich).Trim();
+            string plain = TextClean.Plain(rich).Trim();
             if (plain.Length == 0) return;
             Add(killCategory ?? Classify(plain), plain, killPlaced, killAt.x, killAt.z);
             EndKill();
@@ -39,7 +40,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static void Add(string category, string text, bool placed = false, float x = 0f, float z = 0f)
         {
-            text = MfdNewsFeed.CleanTags(text).Trim();
+            text = TextClean.Plain(text).Trim();
             if (text.Length == 0) return;
             string stamp = MissionTimeSource.TryNow(out float time) ? AvNum.Clock(time) : "--:--";
             entries.Insert(0, new TacticalLogEntry(stamp, category, text, placed, x, z));

@@ -1,4 +1,5 @@
 using System;
+using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Hud.Domain
 {
@@ -257,7 +258,6 @@ namespace BoscaliSummer.Features.Hud.Domain
         public static bool Typed(BootLine line, float t) => t >= line.StartS + TypeS;
 
         public static float Ease(float k) => 1f - (1f - k) * (1f - k);
-        private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
     }
 
     internal sealed class VisorBootClock

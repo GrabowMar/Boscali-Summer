@@ -1,5 +1,6 @@
 using System;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Hud.Domain
 {
@@ -202,12 +203,6 @@ namespace BoscaliSummer.Features.Hud.Domain
             return radarAltM < LowAglM && -climbMps > LowSinkMps ? TerrainCue.Low : TerrainCue.None;
         }
 
-        private static readonly string[] Points = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-
-        public static string Cardinal(float headingDeg)
-        {
-            float h = ((headingDeg % 360f) + 360f) % 360f;
-            return Points[(int)((h + 22.5f) / 45f) % 8];
-        }
+        public static string Cardinal(float headingDeg) => Scalar.Point8(headingDeg);
     }
 }

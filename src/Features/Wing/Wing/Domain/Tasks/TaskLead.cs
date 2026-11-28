@@ -100,7 +100,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Tasks
             BankDeg = Slew.Step(BankDeg, 0f, RollRateDps, dt);
             GammaDeg = 0f;
             climb = float.IsNaN(altitude) ? 0f : Scalar.Clamp((altitude - Position.Y) / HoverClimbTau, -HoverClimbRate, HoverClimbRate);
-            HeadingDeg = Wrap360(HeadingDeg + Scalar.Clamp(Scalar.Wrap180(headingDeg - HeadingDeg), -HoverYawDps * dt, HoverYawDps * dt));
+            HeadingDeg = Scalar.Wrap360(HeadingDeg + Scalar.Clamp(Scalar.Wrap180(headingDeg - HeadingDeg), -HoverYawDps * dt, HoverYawDps * dt));
             Position += Velocity * dt;
         }
 
@@ -126,18 +126,17 @@ namespace BoscaliSummer.Features.Wing.Domain.Tasks
                 float bankCmd = Scalar.Clamp(bankFeedDeg + CourseGain * error, -MaxBankDeg, MaxBankDeg);
                 BankDeg = Slew.Step(BankDeg, bankCmd, RollRateDps, dt);
                 float turn = Scalar.G * (float)Math.Tan(BankDeg * Scalar.Deg2Rad) / vh * Scalar.Rad2Deg;
-                HeadingDeg = Wrap360(HeadingDeg + turn * dt);
+                HeadingDeg = Scalar.Wrap360(HeadingDeg + turn * dt);
             }
             else
             {
                 BankDeg = Slew.Step(BankDeg, 0f, RollRateDps, dt);
-                HeadingDeg = Wrap360(HeadingDeg + Scalar.Clamp(error, -HoverYawDps * dt, HoverYawDps * dt));
+                HeadingDeg = Scalar.Wrap360(HeadingDeg + Scalar.Clamp(error, -HoverYawDps * dt, HoverYawDps * dt));
             }
             Position += Velocity * dt;
         }
 
         private static float Cos(float deg) => (float)Math.Cos(deg * Scalar.Deg2Rad);
         private static float Sin(float deg) => (float)Math.Sin(deg * Scalar.Deg2Rad);
-        private static float Wrap360(float deg) => deg < 0f ? deg + 360f : deg >= 360f ? deg - 360f : deg;
     }
 }

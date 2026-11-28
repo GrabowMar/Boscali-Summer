@@ -151,7 +151,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
                 float k = now - strikeDoneAt;
                 if (k >= 0f && k < 1f)
                 {
-                    g.Ring(CX, CY, 3f + 22f * ScopeCanvas.EaseOut(k), Hi, 1f - k);
+                    g.Ring(CX, CY, 3f + 22f * CueTimeline.EaseOut(k), Hi, 1f - k);
                     if (k < 0.3f) g.Ring(CX, CY, 5f, Hi, 1f, 1f, Hi, 0.7f);
                 }
             }

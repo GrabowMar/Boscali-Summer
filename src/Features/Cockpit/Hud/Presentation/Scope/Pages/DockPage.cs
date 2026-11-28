@@ -267,7 +267,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             {
                 float u = ScopeCanvas.Seg(t, enterAt[gate], enterAt[gate] + 0.9f);
                 if (u <= 0f || u >= 1f) continue;
-                g.Ring(Cx, Cy, 8f + (R - 8f) * ScopeCanvas.EaseOut(u), Hi, 1f - u);
+                g.Ring(Cx, Cy, 8f + (R - 8f) * CueTimeline.EaseOut(u), Hi, 1f - u);
                 g.Stamp(gate == 3 ? "CONTACT" : Words[gate], Cx, Cy - (gate == 3 ? 80f : 38f), Hi, 14f, 0f, 1f - 0.7f * u);
             }
 

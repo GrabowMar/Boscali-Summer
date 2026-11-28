@@ -1,5 +1,6 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal enum PortraitBody
@@ -196,8 +197,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Personnel
 
         public static PortraitSelection Select(string identity, PortraitRole role, int faction = -1)
         {
-            uint hash = 2166136261;
-            foreach (char c in identity ?? "WingCommand") hash = unchecked((hash ^ c) * 16777619);
+            uint hash = Deterministic.HashString(identity ?? "WingCommand");
             var random = new Random(unchecked((int)hash));
             PortraitBody body = random.Next(2) == 0 ? PortraitBody.Male : PortraitBody.Female;
             int face = random.Next(FacesPerBody);

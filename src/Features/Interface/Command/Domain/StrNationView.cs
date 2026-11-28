@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
+using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Command.Domain
 {
@@ -99,7 +100,5 @@ namespace BoscaliSummer.Features.Command.Domain
                     return arms[i].Name + " LOW (" + arms[i].Count.ToString(CultureInfo.InvariantCulture) + "/" + arms[i].Target.ToString(CultureInfo.InvariantCulture) + ")";
             return "";
         }
-
-        private static float Clamp01(float x) => x < 0f ? 0f : x > 1f ? 1f : x;
     }
 }

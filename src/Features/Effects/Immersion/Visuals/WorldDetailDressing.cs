@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
@@ -149,22 +150,22 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                             return;
                         }
                         cells.Add(cell);
-                        uint seed = Hash(unchecked((uint)gx * 73856093u ^ (uint)gz * 19349663u));
+                        uint seed = Deterministic.Avalanche(unchecked((uint)gx * 73856093u ^ (uint)gz * 19349663u));
                         float ax = gx * CellSize + 6 + Unit(seed) * 20;
-                        float az = gz * CellSize + 6 + Unit(Hash(seed)) * 20;
+                        float az = gz * CellSize + 6 + Unit(Deterministic.Avalanche(seed)) * 20;
                         for (int j = 0; j < PerCell; j++)
                         {
-                            uint h = Hash(seed + (uint)j * 2654435761u);
-                            float px = ax + (Unit(h) - .5f) * 9f, pz = az + (Unit(Hash(h)) - .5f) * 9f;
+                            uint h = Deterministic.Avalanche(seed + (uint)j * 2654435761u);
+                            float px = ax + (Unit(h) - .5f) * 9f, pz = az + (Unit(Deterministic.Avalanche(h)) - .5f) * 9f;
                             if (!placement.TryGround(px, pz, out GlobalPosition at, out Vector3 normal)) continue;
                             Vector3 global = at.AsVector3();
                             if (Burned(global)) continue;
                             int kind = j < 3 ? (int)(h % 3u) : j < 5 ? WorldDetailMeshes.Rock : WorldDetailMeshes.Log;
 
                             if (kind == WorldDetailMeshes.Log && (h & 3u) != 0u) continue;
-                            float scale = kind < 3 ? Mathf.Lerp(.8f, 1.45f, Unit(Hash(h + 4))) :
-                                kind == WorldDetailMeshes.Rock ? Mathf.Lerp(.7f, 1.65f, Unit(Hash(h + 4))) : 1f;
-                            float yaw = Unit(Hash(h + 9)) * 360;
+                            float scale = kind < 3 ? Mathf.Lerp(.8f, 1.45f, Unit(Deterministic.Avalanche(h + 4))) :
+                                kind == WorldDetailMeshes.Rock ? Mathf.Lerp(.7f, 1.65f, Unit(Deterministic.Avalanche(h + 4))) : 1f;
+                            float yaw = Unit(Deterministic.Avalanche(h + 9)) * 360;
                             Quaternion rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, normal, .6f)) *
                                 Quaternion.Euler(0, yaw, 0);
                             global.y -= kind == WorldDetailMeshes.Rock ? .2f * scale : .025f;
@@ -224,7 +225,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             foliage = solid = null;
             Visible = DrawCalls = 0;
         }
-        private static uint Hash(uint value) { unchecked { value ^= value >> 16; value *= 0x7feb352du; value ^= value >> 15; value *= 0x846ca68bu; return value ^ (value >> 16); } }
         private static float Unit(uint value) => (value & 65535u) / 65535f;
     }
 }

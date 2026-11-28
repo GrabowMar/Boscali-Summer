@@ -324,8 +324,8 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             if (m.Arh && m.PitbullS < 0.8f)
             {
                 float u = m.PitbullS / 0.8f;
-                g.Ring(mx, my, 4f + 30f * ScopeCanvas.EaseOut(u), Hi, 1f - u, 2f);
-                g.Ring(mx, my, 4f + 18f * ScopeCanvas.EaseOut(u), Hi, (1f - u) * 0.6f);
+                g.Ring(mx, my, 4f + 30f * CueTimeline.EaseOut(u), Hi, 1f - u, 2f);
+                g.Ring(mx, my, 4f + 18f * CueTimeline.EaseOut(u), Hi, (1f - u) * 0.6f);
             }
         }
 
@@ -417,17 +417,17 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
                 {
                     float a = i * 36f + 12f;
                     ScopeCanvas.Polar(a, 3f + 7f * u, out float q0x, out float q0y);
-                    ScopeCanvas.Polar(a, 6f + 20f * ScopeCanvas.EaseOut(u) + (i % 2) * 6f, out float q1x, out float q1y);
+                    ScopeCanvas.Polar(a, 6f + 20f * CueTimeline.EaseOut(u) + (i % 2) * 6f, out float q1x, out float q1y);
                     g.Line(x + q0x, y + q0y, x + q1x, y + q1y, Hi, 1f - u, 2f);
                 }
-                g.Ring(x, y, 4f + 26f * ScopeCanvas.EaseOut(u), Hi, (1f - u) * 0.7f);
+                g.Ring(x, y, 4f + 26f * CueTimeline.EaseOut(u), Hi, (1f - u) * 0.7f);
                 g.Fill(Mathf.Round(x) - 3f, Mathf.Round(y) - 3f, 7f, 7f, Hi, 1f - u);
             }
             if (r.State == ShotState.Defeated)
             {
                 float u = Math.Min(1f, r.AgeS / 0.8f);
                 g.Cross(x, y, 9f, Amber, fade, 2f);
-                g.Ring(x, y, 8f + 14f * ScopeCanvas.EaseOut(u), Amber, (1f - u) * fade);
+                g.Ring(x, y, 8f + 14f * CueTimeline.EaseOut(u), Amber, (1f - u) * fade);
             }
             else if (r.State == ShotState.Miss) g.Cross(x, y, 7f, Dim, fade, 1f);
 

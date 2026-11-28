@@ -64,8 +64,6 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope
 
         public static float Seg(float t, float a, float b) => Scalar.Clamp01((t - a) / (b - a));
 
-        public static float EaseOut(float t) { t = 1f - Scalar.Clamp01(t); return 1f - t * t * t; }
-
         public static float Pulse(float t, float hz) => 0.5f + 0.5f * Mathf.Sin(t * hz * 6.28318f);
 
         public static bool Blink(float t, float hz, float duty = 0.5f) => (t * hz % 1f + 1f) % 1f < duty;

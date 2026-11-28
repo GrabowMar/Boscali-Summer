@@ -1,4 +1,5 @@
 using System;
+using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Vanguard.Domain
 {
@@ -13,15 +14,9 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public const float FastPoseSeconds = 30f, ThrottledPoseInterval = .05f;
 
         public static float Growth(float age) => 1f - (float)Math.Exp(-Math.Max(0f, age) / GrowthTau);
-        public static float StemFactor(float age) => .50f + .50f * Smooth(StemSettleStart, StemSettleEnd, age);
+        public static float StemFactor(float age) => .50f + .50f * SmoothStep(StemSettleStart, StemSettleEnd, age);
 
-        public static float TorusMorph(float age) => Smooth(FireballMorphStart, FireballMorphEnd, age);
+        public static float TorusMorph(float age) => SmoothStep(FireballMorphStart, FireballMorphEnd, age);
         public static float PoseInterval(float age) => age < FastPoseSeconds ? 0f : ThrottledPoseInterval;
-
-        private static float Smooth(float from, float to, float value)
-        {
-            float t = Math.Max(0f, Math.Min(1f, (value - from) / (to - from)));
-            return t * t * (3f - 2f * t);
-        }
     }
 }

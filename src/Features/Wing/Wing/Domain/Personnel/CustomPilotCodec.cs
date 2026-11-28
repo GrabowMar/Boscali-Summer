@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Wing.Domain.Personnel
@@ -173,52 +174,33 @@ namespace BoscaliSummer.Features.Wing.Domain.Personnel
 
         public static string Encode(IEnumerable<CustomPilotRecord> pilots)
         {
-            var sb = new StringBuilder();
-            sb.AppendLine("{");
-            sb.AppendLine("  \"pilots\": [");
-
-            bool firstPilot = true;
+            var list = new JArray();
             if (pilots != null)
             {
                 foreach (CustomPilotRecord p in pilots)
                 {
                     if (p == null || string.IsNullOrWhiteSpace(p.Callsign)) continue;
-                    if (!firstPilot) sb.AppendLine(",");
-                    firstPilot = false;
-
-                    sb.AppendLine("    {");
-                    sb.AppendLine($"      \"name\": \"{MiniJson.Escape(p.Name)}\",");
-                    sb.AppendLine($"      \"callsign\": \"{MiniJson.Escape(p.Callsign)}\",");
-                    sb.AppendLine($"      \"dialogueTag\": \"{MiniJson.Escape(p.ResolvedDialogueTag)}\",");
-                    sb.AppendLine($"      \"persona\": \"{p.Persona}\",");
-                    sb.AppendLine($"      \"background\": \"{MiniJson.Escape(p.Background)}\",");
-                    sb.AppendLine($"      \"xp\": {p.Xp},");
-                    sb.AppendLine($"      \"kills\": {p.Kills},");
-                    sb.AppendLine($"      \"sorties\": {p.Sorties},");
-                    sb.Append($"      \"missions\": {p.Missions}");
-
+                    var pilot = new JObject
+                    {
+                        ["name"] = p.Name ?? "", ["callsign"] = p.Callsign, ["dialogueTag"] = p.ResolvedDialogueTag ?? "",
+                        ["persona"] = p.Persona.ToString(), ["background"] = p.Background ?? "",
+                        ["xp"] = p.Xp, ["kills"] = p.Kills, ["sorties"] = p.Sorties, ["missions"] = p.Missions,
+                    };
                     if (p.HasCustomPortrait)
                     {
                         PortraitSelection selection = p.Selection;
-                        sb.AppendLine(",");
-                        sb.AppendLine("      \"portraitVersion\": 3,");
-                        sb.AppendLine($"      \"body\": \"{PilotPortraitGenerator.BodyLabel(selection.Body).ToLowerInvariant()}\",");
-                        sb.AppendLine($"      \"face\": {selection.Face},");
-                        sb.AppendLine($"      \"hair\": {selection.Hair},");
-                        sb.AppendLine($"      \"uniform\": {selection.Uniform},");
-                        sb.AppendLine($"      \"accessory\": {selection.Accessory},");
-                        sb.Append($"      \"backdrop\": {selection.Backdrop}");
+                        pilot["portraitVersion"] = 3;
+                        pilot["body"] = PilotPortraitGenerator.BodyLabel(selection.Body).ToLowerInvariant();
+                        pilot["face"] = selection.Face;
+                        pilot["hair"] = selection.Hair;
+                        pilot["uniform"] = selection.Uniform;
+                        pilot["accessory"] = selection.Accessory;
+                        pilot["backdrop"] = selection.Backdrop;
                     }
-                    sb.AppendLine();
-                    sb.Append("    }");
+                    list.Add(pilot);
                 }
             }
-            sb.AppendLine();
-            sb.Append("  ]");
-
-            sb.AppendLine();
-            sb.AppendLine("}");
-            return sb.ToString();
+            return new JObject { ["pilots"] = list }.ToString(Formatting.Indented) + Environment.NewLine;
         }
     }
 }

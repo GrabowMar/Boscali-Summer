@@ -37,5 +37,11 @@ namespace BoscaliSummer.Core.Math
             else if (degrees <= -180f) degrees += 360f;
             return degrees;
         }
+
+        public static float Wrap360(float degrees) => (degrees % 360f + 360f) % 360f;
+
+        public static readonly string[] Compass8 = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+
+        public static string Point8(float degrees) => Compass8[(int)((Wrap360(degrees) + 22.5f) / 45f) % 8];
     }
 }

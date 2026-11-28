@@ -12,17 +12,8 @@ namespace BoscaliSummer.Features.Support.Visuals
         public static void Play(Vector3 point, float footprint)
         {
             if (GameManager.IsHeadless || active.Count >= Max) return;
-            StagedBlastEffect e;
-            if (free.Count > 0) e = free.Pop();
-            else
-            {
-                var go = new GameObject("BoscaliSummer.StagedBlast");
-                e = go.AddComponent<StagedBlastEffect>();
-            }
-            e.transform.SetParent(Datum.origin, false);
+            StagedBlastEffect e = SupportParticles.Rent(active, free, "BoscaliSummer.StagedBlast");
             e.transform.position = point;
-            active.Add(e);
-            e.gameObject.SetActive(true);
             e.Begin(Mathf.Clamp(footprint, 6f, 40f));
         }
 
@@ -171,17 +162,7 @@ namespace BoscaliSummer.Features.Support.Visuals
         public static void Play(Unit target, FactionHQ owner, float seconds)
         {
             if (GameManager.IsHeadless || target == null || active.Count >= Max) return;
-            LaseEffect e;
-            if (free.Count > 0) e = free.Pop();
-            else
-            {
-                var go = new GameObject("BoscaliSummer.Lase");
-                e = go.AddComponent<LaseEffect>();
-            }
-            e.transform.SetParent(Datum.origin, false);
-            active.Add(e);
-            e.gameObject.SetActive(true);
-            e.Begin(target, owner, Mathf.Clamp(seconds, 2f, 300f));
+            SupportParticles.Rent(active, free, "BoscaliSummer.Lase").Begin(target, owner, Mathf.Clamp(seconds, 2f, 300f));
         }
 
         internal static void Release(LaseEffect e) => SupportParticles.Recycle(active, free, e);

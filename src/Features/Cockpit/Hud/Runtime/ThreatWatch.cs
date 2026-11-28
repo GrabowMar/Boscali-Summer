@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -162,7 +163,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
         {
             Vector3 f = own.forward;
             float heading = Mathf.Atan2(f.x, f.z);
-            return ThreatMath.Norm360((Mathf.Atan2(rel.x, rel.z) - heading) * Mathf.Rad2Deg);
+            return Scalar.Wrap360((Mathf.Atan2(rel.x, rel.z) - heading) * Mathf.Rad2Deg);
         }
 
         internal static float Tti(float range, float closure, float speed)

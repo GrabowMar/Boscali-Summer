@@ -205,7 +205,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
         {
             bool locked = d.Mode == CamMode.Locked;
             ScopeTone tone = warn ? Amber : locked ? Hi : Ink;
-            float u = (now - lockAt) / 0.5f, c = locked && u >= 0f && u < 1f ? 1f + 1.4f * (1f - ScopeCanvas.EaseOut(u)) : 1f, h2 = half * c;
+            float u = (now - lockAt) / 0.5f, c = locked && u >= 0f && u < 1f ? 1f + 1.4f * (1f - CueTimeline.EaseOut(u)) : 1f, h2 = half * c;
             float x = Mathf.Round(tx - h2), y = Mathf.Round(ty - h2), side = Mathf.Round(h2 * 2f), len = Math.Max(6f, Mathf.Round(h2 * 0.35f));
             float alpha = warn && ScopeCanvas.Blink(now, 3f, 0.7f) ? 0.45f : 1f, lw = locked ? 2f : 1f, dash = locked ? 0f : 3f;
             for (int i = 0; i < 4; i++)

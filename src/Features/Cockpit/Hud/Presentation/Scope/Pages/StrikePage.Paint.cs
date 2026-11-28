@@ -78,7 +78,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
         {
             float u = ScopeCanvas.Seg(k, 0f, 0.9f);
             if (u >= 1f) return;
-            g.Ring(x, y, 3f + 15f * ScopeCanvas.EaseOut(u), tone, 1f - u);
+            g.Ring(x, y, 3f + 15f * CueTimeline.EaseOut(u), tone, 1f - u);
             if (u < 0.35f) g.Ring(x, y, 6f * (1f - u / 0.35f) + 2f, tone, 1f, 1f, tone, 0.7f);
         }
 
@@ -143,7 +143,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             else if (arc)
             {
                 Launcher(g, X0, gy - 3f, tone);
-                if (elapsed >= 0f && elapsed < 0.6f) g.Ring(X0, gy - 8f, 3f + 12f * ScopeCanvas.EaseOut(elapsed / 0.6f), Hi, 1f - elapsed / 0.6f);
+                if (elapsed >= 0f && elapsed < 0.6f) g.Ring(X0, gy - 8f, 3f + 12f * CueTimeline.EaseOut(elapsed / 0.6f), Hi, 1f - elapsed / 0.6f);
             }
             else g.Jet(X0 + 2f, gy - 17f * kv, 90f, 7f, tone);
 
@@ -326,7 +326,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
                     g.Ring(x, ny, 12f, Faint, 1f, 2f);
                     g.Arc(x, ny, 12f, 0f, Math.Max(1f, 360f * prog), Hi, 1f, 2f);
                 }
-                if (i == held - 1 && since >= 0f && since < 0.8f) g.Ring(x, ny, 6f + 12f * ScopeCanvas.EaseOut(since / 0.8f), Hi, 1f - since / 0.8f);
+                if (i == held - 1 && since >= 0f && since < 0.8f) g.Ring(x, ny, 6f + 12f * CueTimeline.EaseOut(since / 0.8f), Hi, 1f - since / 0.8f);
                 g.Text(OpsScopeWords.Node(kind), x, 233f, nt, 12f, ScopeAlign.Center, target);
             }
 

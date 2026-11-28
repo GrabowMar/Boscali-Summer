@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Ares.Domain
 {
@@ -96,7 +97,7 @@ namespace BoscaliSummer.Features.Ares.Domain
 
         public static void Barrage(int seed, int index, float radius, out float x, out float z)
         {
-            uint h = Hash((uint)seed * 2654435761u ^ (uint)index * 40503u);
+            uint h = Deterministic.Avalanche((uint)seed * 2654435761u ^ (uint)index * 40503u);
             double angle = (h & 0xffff) / 65536.0 * Math.PI * 2.0;
             double r = Math.Sqrt(((h >> 16) & 0xffff) / 65536.0) * radius;
             x = (float)(Math.Cos(angle) * r);
@@ -108,13 +109,6 @@ namespace BoscaliSummer.Features.Ares.Domain
             float h = ((hour % 24f) + 24f) % 24f;
             int whole = (int)h;
             return whole.ToString("00") + ":" + ((int)((h - whole) * 60f)).ToString("00");
-        }
-
-        private static uint Hash(uint v)
-        {
-            v ^= v >> 16; v *= 0x7feb352d;
-            v ^= v >> 15; v *= 0x846ca68b;
-            return v ^ (v >> 16);
         }
     }
 }

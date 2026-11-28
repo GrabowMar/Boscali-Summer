@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Vanguard.Runtime;
+using BoscaliSummer.Features.Vanguard.Domain;
 
 namespace BoscaliSummer.Features.Vanguard.Presentation
 {
@@ -211,7 +212,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             for (int i = 0; i < layer.Buffer.Length; i++)
             {
                 uint seed = unchecked(id * 7919u + (uint)i * 104729u + (uint)layer.Kind * 4937u);
-                float a = Hash(seed), b = Hash(seed + 7u), c = Hash(seed + 37u);
+                float a = Sa74Firestorm.Hash(seed), b = Sa74Firestorm.Hash(seed + 7u), c = Sa74Firestorm.Hash(seed + 37u);
                 float angle = i * 2.39996323f + a * .7f;
                 Vector3 position = Vector3.zero, velocity = Vector3.zero;
                 Color color = Color.white;
@@ -394,11 +395,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         }
 
         private static Vector3 Ring(float angle, float radius, float height) => new Vector3(Mathf.Cos(angle) * radius, height, Mathf.Sin(angle) * radius);
-        private static float Hash(uint value)
-        {
-            unchecked { value ^= value >> 16; value *= 0x7feb352du; value ^= value >> 15; value *= 0x846ca68bu; value ^= value >> 16; }
-            return (value & 0x00ffffffu) / 16777215f;
-        }
 
         private static void Bind(Material material, Texture texture, Color color)
         {

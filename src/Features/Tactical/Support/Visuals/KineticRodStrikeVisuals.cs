@@ -36,13 +36,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             int big = 0;
             for (int i = 0; i < impacts.Count; i++) if (!impacts[i].Small) big++;
             if (small ? impacts.Count - big >= 6 : big >= 2) return;
-            RodImpactFx fx;
-            if (FreeImpacts.Count > 0) fx = FreeImpacts.Pop();
-            else { var go = new GameObject("BoscaliSummer.RodImpact"); fx = go.AddComponent<RodImpactFx>(); }
-            fx.transform.SetParent(Datum.origin, false);
-            fx.gameObject.SetActive(true);
-            impacts.Add(fx);
-            fx.Begin(impactPosition, small ? Mathf.Max(0.3f, scale) : 1f);
+            SupportParticles.Rent(impacts, FreeImpacts, "BoscaliSummer.RodImpact").Begin(impactPosition, small ? Mathf.Max(0.3f, scale) : 1f);
         }
 
         internal static void Release(RodImpactFx fx) => SupportParticles.Recycle(impacts, FreeImpacts, fx);
@@ -79,16 +73,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             }
         }
 
-        internal static RodTrailFx RentTrail()
-        {
-            RodTrailFx t;
-            if (FreeTrails.Count > 0) t = FreeTrails.Pop();
-            else { var go = new GameObject("BoscaliSummer.RodTrail"); t = go.AddComponent<RodTrailFx>(); }
-            t.transform.SetParent(Datum.origin, false);
-            t.gameObject.SetActive(true);
-            trails.Add(t);
-            return t;
-        }
+        internal static RodTrailFx RentTrail() => SupportParticles.Rent(trails, FreeTrails, "BoscaliSummer.RodTrail");
 
         internal static void Release(RodTrailFx t) => SupportParticles.Recycle(trails, FreeTrails, t);
     }

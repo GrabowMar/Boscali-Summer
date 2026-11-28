@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Features.Support.Domain.Calls;
 using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
@@ -45,7 +46,7 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
                 case CyberOutcome.AlreadyPosted: return "NEGATIVE: ALREADY POSTED — THAT PACKAGE IS ON THE BOARD, CLAIM IT OR DROP THE NODE";
                 case CyberOutcome.PurgeStarted: return "PURGE RUNNING — ENEMY HOLDS CUT IN " + Math.Max(0, detail) + " S";
                 case CyberOutcome.NothingToPurge: return "NEGATIVE: NO ENEMY HOLD ON OUR NETWORK — NOTHING TO PURGE";
-                case CyberOutcome.PurgeCooling: return detail > 0 ? "NEGATIVE: PURGE RECHARGING — READY IN " + SpaceRules.Clock(detail) : "NEGATIVE: A PURGE IS ALREADY RUNNING";
+                case CyberOutcome.PurgeCooling: return detail > 0 ? "NEGATIVE: PURGE RECHARGING — READY IN " + FrontRules.Clock(detail) : "NEGATIVE: A PURGE IS ALREADY RUNNING";
                 default: return "NEGATIVE: CYBER OFFLINE — NO EW ASSETS";
             }
         }
