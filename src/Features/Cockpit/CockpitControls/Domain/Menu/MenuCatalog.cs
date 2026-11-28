@@ -1,0 +1,789 @@
+using System;
+using System.Collections.Generic;
+using BoscaliSummer.Core.Contracts;
+
+namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
+{
+    internal static class MenuCatalog
+    {
+        public const int MaxLabel = 22, MaxState = 30;
+
+        public static readonly string[] BoardScopes = { "ON", "OFF" };
+
+        public static readonly string[] BoardShades = { "OFF", "LOW", "MED", "HIGH" }, BoardSizes = { "SMALL", "NORMAL", "LARGE" }, Ghosts = { "OFF", "FAINT", "CLEAR" };
+        public static readonly float[] ShadeSteps = { 0f, 0.35f, 0.7f, 1f }, SizeSteps = { 0.8f, 1f, 1.2f }, GhostSteps = { 0f, 0.35f, 0.8f };
+
+        public static readonly MenuSwitch[] BoardParts =
+        {
+            new MenuSwitch("stores", "STORES + POWER", "WEAPON, POWER AND COUNTERMEASURE PANELS"),
+            new MenuSwitch("status", "LAMPS + GAUGES", "STATUS LAMPS AND GAUGE ROW; SYSTEMS ALWAYS ON"),
+            new MenuSwitch("notices", "NOTICES", "LEFT NOTICE LINE; NEEDS MAP + FEED ON"),
+            new MenuSwitch("corners", "MAP + FEED", "MAP FRAME AND KILL FEED, ALSO WITH BOARD OFF"),
+        };
+
+        public static readonly MenuSwitch[] ArParts =
+        {
+            new MenuSwitch("alerts", "COMBAT ALERTS", "WARNING BANNER, THREAT RING, HIT CALLOUTS"),
+            new MenuSwitch("missiles", "MISSILE LINES", "YOUR SHOTS TO TARGET, INBOUND BOXED"),
+            new MenuSwitch("beacons", "BEACONS", "HOME ON LOW FUEL OR DAMAGE, CONTRACT ZONE"),
+            new MenuSwitch("fx", "HUD REACTIONS", "LOCK SPIN-IN, GLITCH WHEN HIT", enable: true),
+        };
+
+        public static int ScopeIndex(BoardScopeMode mode) => mode == BoardScopeMode.Off ? 1 : 0;
+
+        public static BoardScopeMode ScopeAt(int index) => index == 1 ? BoardScopeMode.Off : BoardScopeMode.Auto;
+
+        public static int Nearest(float[] steps, float value)
+        {
+            int best = 0;
+            for (int i = 1; i < steps.Length; i++) if (Math.Abs(steps[i] - value) < Math.Abs(steps[best] - value)) best = i;
+            return best;
+        }
+        private const string D = MenuText.Dot;
+        private const string X = MenuText.Times;
+
+        public static MenuModel Build(MenuWorld w, Func<MenuRow, Action> bind = null)
+        {
+            var b = new Builder(bind);
+            var model = new MenuModel { AircraftName = MenuText.Upper(w.Aircraft, MaxLabel) };
+
+            model.Categories.Add(Weapons(w, b));
+            model.Categories.Add(Targets(w, b));
+            model.Categories.Add(Defence(w, b));
+            model.Categories.Add(Wing(w, b));
+            model.Categories.Add(Support(w, b));
+            model.Categories.Add(Comms(w, b));
+            model.Categories.Add(Cockpit(w, b));
+            model.Categories.Add(View(w, b));
+            model.Categories.Add(Hud(w, b));
+            model.Categories.Add(Flight(w, b));
+            foreach (MenuCategory c in model.Categories)
+                if (c.Rows.Count == 0)
+                {
+                    c.Available = false;
+                    if (c.Reason.Length == 0) c.Reason = "NONE";
+                    if (c.EmptyTitle.Length == 0) c.EmptyTitle = c.Reason;
+                    if (c.EmptyBody.Length == 0) c.EmptyBody = "NOT AVAILABLE RIGHT NOW";
+                    c.Badge = c.Reason; c.BadgeShow = true; c.BadgeAlert = false;
+                }
+            return model;
+        }
+
+        private sealed class Builder
+        {
+            private readonly Func<MenuRow, Action> bind;
+            public Builder(Func<MenuRow, Action> bind) { this.bind = bind; }
+
+            public MenuRow Reg(MenuRow row)
+            {
+                if (bind != null) row.Run = bind(row);
+                if (row.Children != null) foreach (MenuRow child in row.Children) Reg(child);
+                return row;
+            }
+        }
+
+        private static MenuFace F(string label, string state, string desc, string toast = null, MenuTone tone = MenuTone.Normal) =>
+            new MenuFace(label, Cut(state, MaxState), desc, toast, tone);
+
+        private static string Cut(string text, int max) => MenuText.Upper(text, max);
+
+        private static MenuCategory Cat(string id, string label, float angle, string key, string context) =>
+            new MenuCategory(id, label, angle, key, id) { Context = context };
+
+        private static void Badge(MenuCategory c, string text, bool show = false, bool alert = false)
+        {
+            c.Badge = MenuText.Upper(text, MenuModel.BadgeChars);
+            c.BadgeShow = show;
+            c.BadgeAlert = alert;
+        }
+
+        private static string StationName(WorldStation s) => MenuText.Upper(s.Name, 14);
+
+        private static string StationAmmo(WorldStation s) => X + MenuText.Ammo(s.Ammo);
+
+        private static string StationTag(WorldStation s, int room)
+        {
+            string word = MenuText.FirstWord(s.Name, 64);
+            if (word.Length <= room) return word;
+            switch (s.Class)
+            {
+                case StationClass.Gun: return "GUN";
+                case StationClass.Bomb: return "BOMB";
+                case StationClass.Turret: return "TUR";
+                case StationClass.Missile: return "MSL";
+                case StationClass.Agm: return "AGM";
+                default: return "STA";
+            }
+        }
+
+        private static string StationIcon(WorldStation s)
+        {
+            switch (s.Class)
+            {
+                case StationClass.Gun: return "gun";
+                case StationClass.Missile: return "aam";
+                case StationClass.Agm: return "agm";
+                case StationClass.Bomb: return "bomb";
+                case StationClass.Turret: return "turret";
+                default: return "hardpoint";
+            }
+        }
+
+        private static MenuCategory Weapons(MenuWorld w, Builder b)
+        {
+            int n = w.Stations.Count;
+            var c = Cat("weapons", "WEAPONS", 18f, "1", "LOADOUT" + D + MenuText.Plural(n, "STATION", "STATIONS"));
+            if (w.DronePiloting)
+                c.Rows.Add(b.Reg(MenuRow.Action("weapons/drones/return", "drone-screen", "RETURN TO AIRCRAFT", "REMOTE PILOT",
+                    "HAND THE DRONE BACK TO AUTONOMOUS FLIGHT", "AIRCRAFT CONTROL", MenuTone.Caution)));
+            if (n == 0)
+            {
+                MenuRow emptyDrones = DroneLink(w);
+                if (emptyDrones != null) c.Rows.Add(b.Reg(emptyDrones));
+                if (w.HasFighterBay) c.Rows.Add(b.Reg(FighterBay(w)));
+                if (w.DronePiloting) Badge(c, "DRONE", show: true, alert: true);
+                return c;
+            }
+            int active = Math.Max(0, Math.Min(n - 1, w.ActiveStation));
+            WorldStation now = w.Stations[active];
+            if (n > 1)
+            {
+                int next = (active + 1) % n;
+                c.Rows.Add(b.Reg(MenuRow.Action("weapons/next", "station-next", "NEXT STATION", "NEXT: STA " + (next + 1) + D + StationName(w.Stations[next]) + " " + StationAmmo(w.Stations[next]),
+                    "STEP FORWARD THROUGH THE LOADOUT", "STA " + (next + 1) + D + StationName(w.Stations[next]))));
+            }
+            if (n > 2)
+            {
+                var picks = new List<MenuRow>(n);
+                for (int i = 0; i < n; i++)
+                {
+                    WorldStation s = w.Stations[i];
+                    bool empty = s.Ammo <= 0;
+                    MenuRow pick = MenuRow.Pick("weapons/select/st" + (i + 1), StationIcon(s), "STA " + (i + 1) + D + StationName(s),
+                        empty ? "AMMO: EMPTY" : "AMMO: " + StationAmmo(s), empty ? "ACTIVE" + D + "EMPTY" : "ACTIVE" + D + StationAmmo(s),
+                        i == active, empty ? "STATION EMPTY, NOTHING TO FIRE" : "MAKE THIS THE ACTIVE WEAPON",
+                        "STA " + (i + 1) + D + StationName(s), empty ? MenuTone.Dim : MenuTone.Normal, hatched: empty);
+                    pick.Index = i;
+                    picks.Add(pick);
+                }
+                c.Rows.Add(b.Reg(MenuRow.Submenu("weapons/select", "station-select", "SELECT STATION",
+                    "ACTIVE: " + StationName(now) + " " + StationAmmo(now), "CHOOSE A HARDPOINT", Cut(w.Aircraft, 14) + D + MenuText.Plural(n, "STATION", "STATIONS"), "STATIONS", picks)));
+            }
+
+            MenuRow drones = DroneLink(w);
+            if (drones != null) c.Rows.Add(b.Reg(drones));
+            if (w.HasMultipleGuns)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("weapons/link", "link-guns", w.GunsLinked,
+                    F("LINK GUNS", "GUNS: SEPARATE", "FIRE ALL GUNS TOGETHER", "GUNS LINKED"),
+                    F("UNLINK GUNS", "GUNS: LINKED", "FIRE THE ACTIVE GUN ONLY", "GUNS UNLINKED"))));
+            if (w.HasTurrets)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("weapons/turret", "turret-auto", w.TurretAuto,
+                    F("ENABLE TURRET AUTO", "TURRET: MANUAL", "TURRET TRACKS SELECTED TARGETS", "TURRET AUTO ON"),
+                    F("DISABLE TURRET AUTO", "TURRET: AUTO", "YOU AIM THE TURRET", "TURRET AUTO OFF"))));
+            if (w.HasBayDoors)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("weapons/bay", "bay-doors", w.BayDoorsOpen,
+                    F("OPEN BAY DOORS", "BAY DOORS: AUTO", "HOLD THE WEAPON BAY OPEN", "BAY DOORS OPEN"),
+                    F("CLOSE BAY DOORS", "BAY DOORS: HELD OPEN", "LET THE BAY CLOSE AND WORK ON ITS OWN", "BAY DOORS CLOSING", MenuTone.Active), checkbox: false)));
+            MenuRow cargo = Cargo(w);
+            if (cargo != null) c.Rows.Add(b.Reg(cargo));
+            if (w.HasFighterBay) c.Rows.Add(b.Reg(FighterBay(w)));
+            if (n == 1 && c.Rows.Count == 0)
+            {
+                c.Reason = "1 STATION";
+                c.EmptyTitle = "SINGLE STATION";
+                c.EmptyBody = "ONLY ONE WEAPON STATION IS FITTED";
+            }
+
+            if (w.DronePiloting) Badge(c, "DRONE", show: true, alert: true);
+            else
+            {
+                string tail = X + MenuText.Ammo(now.Ammo);
+                Badge(c, StationTag(now, MenuModel.BadgeChars - 1 - tail.Length) + " " + tail, show: now.Ammo <= 0, alert: now.Ammo <= 0);
+            }
+            return c;
+        }
+
+        private static MenuRow FighterBay(MenuWorld w)
+        {
+            var launch = MenuRow.Action("weapons/fighters/launch", "station-next", "LAUNCH NEXT FIGHTER", w.FighterBaySlots,
+                "LOWER THE NEXT SERVICED FIGHTER", "LAUNCH REQUESTED");
+            launch.Blocked = w.LaunchFighterBlocked;
+            var recall = MenuRow.Action("weapons/fighters/recall", "bay-doors", "RECALL FIGHTERS", w.FighterBaySlots,
+                "CALL RELEASED FIGHTERS TO THE APPROACH GATE", "RECOVERY REQUESTED");
+            recall.Blocked = w.RecallFightersBlocked;
+            var waveOff = MenuRow.Action("weapons/fighters/waveoff", "mark-clear", "WAVE OFF APPROACH", w.FighterBaySlots,
+                "CLEAR APPROACHING FIGHTERS FROM THE BAY", "WAVE OFF REQUESTED");
+            waveOff.Blocked = w.WaveOffBlocked;
+            return MenuRow.Submenu("weapons/fighters", "bay-doors", "FIGHTER BAY", w.FighterBaySlots,
+                "LAUNCH AND RECOVER THE CARRIED FIGHTERS", "FIGHTER BAY", "FIGHTERS", new List<MenuRow> { launch, recall, waveOff });
+        }
+
+        private static MenuRow Cargo(MenuWorld w)
+        {
+            int loads = 0;
+            foreach (WorldStation station in w.Stations) if (station.Cargo != CargoKind.None) loads++;
+            if (loads == 0 || !w.CargoZoneAvailable || !w.CargoZoneCapable) return null;
+            var kids = new List<MenuRow>(3);
+            MenuRow set = MenuRow.Action("weapons/cargo/setzone", "camera-mark", "SET DZ AT TARGET",
+                w.CargoFixAvailable ? "FIX: " + Cut(w.CargoFixName, 25) : "FIX: NO GROUND TARGET",
+                "AIM FUTURE DROPS AT THE DESIGNATED GROUND FIX", "DROP ZONE SET");
+            if (!w.CargoFixAvailable) set.Blocked = "DESIGNATE A GROUND TARGET";
+            kids.Add(set);
+            MenuRow clear = MenuRow.Action("weapons/cargo/clearzone", "mark-clear", "CLEAR DROP ZONE",
+                w.CargoZoneSet ? "DZ: " + Cut(w.CargoZoneLeg, 26) : "DZ: NONE",
+                "FUTURE DROPS FOLLOW THEIR DESIGNATION", "DROP ZONE CLEARED");
+            if (!w.CargoZoneSet) clear.Blocked = "NO DROP ZONE SET";
+            kids.Add(clear);
+            if (w.MapAvailable)
+                kids.Add(MenuRow.Action("weapons/cargo/map", "map", "OPEN DROP ZONE MAP",
+                    "MAP TOOLS" + D + "LANDING ZONE", "OPEN MAP TOOLS TO PLACE A LANDING ZONE", "MAP OPEN"));
+            return MenuRow.Submenu("weapons/cargo", "hardpoint", "DROP ZONE",
+                w.CargoZoneSet ? "DZ: " + Cut(w.CargoZoneLeg, 26) : "DZ: NOT SET",
+                "SET OR CLEAR THE AIRDROP LANDING ZONE", "DROP ZONE", "DROP ZONE", kids);
+        }
+
+        private static MenuRow DroneLink(MenuWorld w)
+        {
+            int n = w.DroneNames.Count;
+            if (!w.HasDrones || n == 0) return null;
+            int linked = w.DroneLinked >= 0 && w.DroneLinked < n ? w.DroneLinked : -1;
+            string name = linked >= 0 ? w.DroneNames[linked] : w.DroneNames[0];
+            var kids = new List<MenuRow>();
+            if (w.OwnDrones || w.DronesStriking)
+            {
+                MenuRow attack = MenuRow.Toggle("weapons/drones/attack", "drone-strike", w.DronesStriking,
+                    F("ATTACK MY TARGET", "DRONES ESCORTING", "DIRECT YOUR DRONES TO YOUR SELECTED TARGET", "DRONES ATTACKING"),
+                    F("CALL OFF ATTACK", "DRONES ATTACKING", "RETURN YOUR DRONES TO ESCORT", "DRONES ESCORTING", MenuTone.Caution), checkbox: false);
+                attack.IconOn = "drone-screen";
+                if (!w.DronesStriking && !w.DronesCanStrike) attack.Blocked = "NO TARGET SELECTED";
+                kids.Add(attack);
+            }
+            if (!w.DronePiloting && linked >= 0 && w.DroneCanPilot)
+                kids.Add(MenuRow.Action("weapons/drones/pilot", "drone-screen", "PILOT LINKED DRONE", "LINK: " + Cut(name, 24),
+                    "TAKE REMOTE CONTROL OF THE LINKED DRONE", "PILOTING " + Cut(name, 13)));
+            kids.Add(MenuRow.Toggle("weapons/drones/feed", "missile-view", w.DroneFeed,
+                F("SHOW DRONE FEED", "HUD FEED: OFF", "THE LINKED DRONE'S CAMERA ON YOUR HUD", "DRONE FEED ON"),
+                F("HIDE DRONE FEED", "HUD FEED: ON", "HIDE THE FEED CARD", "DRONE FEED OFF")));
+            if (w.DroneFeed && w.DroneLookWord.Length > 0)
+                kids.Add(MenuRow.Action("weapons/drones/look", "night-vision", "SWITCH DRONE SENSOR", "SENSOR: " + Cut(w.DroneLookWord, 22),
+                    "TOGGLE DRONE CAMERA VIEW MODE", "SENSOR SWITCHED"));
+            if (w.DroneFeed && w.DroneZoomWord.Length > 0)
+                kids.Add(MenuRow.Action("weapons/drones/zoom", "resize", "CYCLE DRONE ZOOM", "ZOOM: " + Cut(w.DroneZoomWord, 24),
+                    "STEP THE DRONE CAMERA MAGNIFICATION", "ZOOM CHANGED"));
+            if (n > 1)
+            {
+                int nextIdx = linked >= 0 ? (linked + 1) % n : 0;
+                string nextName = w.DroneNames[nextIdx];
+                kids.Add(MenuRow.Action("weapons/drones/next", "station-select", "LINK " + Cut(nextName, 17),
+                    linked >= 0 ? "DRONE: " + Cut(name, 23) : "DRONE: NONE",
+                    "SWITCH THE ACTIVE DRONE LINK", "LINK: " + Cut(nextName, 22)));
+            }
+            if (w.DroneRamMode || w.OwnRemora)
+                kids.Add(MenuRow.Toggle("weapons/drones/ram", "drone-strike", w.DroneRamMode,
+                    F("REMORA RAM MODE", "REMORAS: MISSILES", "RAM AIRCRAFT AND MISSILES, SAVE AAMS", "REMORAS RAMMING"),
+                    F("REMORA MISSILE MODE", "REMORAS: RAMMING", "FIRE AAMS FIRST, NORMAL INTERCEPT", "REMORAS ON MISSILES", MenuTone.Caution), checkbox: false));
+            kids.Add(MenuRow.Action("weapons/drones/map", "map", "OPEN DRONES PANEL", MenuText.Plural(n, "DRONE", "DRONES"),
+                "LOCATE, PILOT AND SHARE DRONES ON MAP", "DRONES"));
+            return MenuRow.Submenu("weapons/drones", "drone-strike", "DRONES",
+                w.DronesStriking ? "ATTACKING" + D + MenuText.Plural(n, "DRONE", "DRONES")
+                    : linked >= 0 && linked < w.DroneStates.Count ? name + D + w.DroneStates[linked] : "ON LINK: " + n,
+                "WATCH, PILOT AND SHARE YOUR VANGUARD DRONES", "DRONES", "DRONES", kids);
+        }
+
+        private static MenuRow Switch(string prefix, MenuSwitch s, bool on)
+        {
+            string turnOn = s.Enable ? "ENABLE " : "SHOW ", turnOff = s.Enable ? "DISABLE " : "HIDE ";
+            return MenuRow.Toggle(prefix + s.Slug, null, on,
+                F(turnOn + s.Name, s.Name + ": OFF", s.Desc, s.Name + " ON"),
+                F(turnOff + s.Name, s.Name + ": ON", s.Desc, s.Name + " OFF", MenuTone.Active));
+        }
+
+        private static List<MenuRow> Switches(string prefix, string key, MenuSwitch[] table, HashSet<string> on, out int count)
+        {
+            var kids = new List<MenuRow>(table.Length + 1);
+            count = 0;
+            foreach (MenuSwitch s in table)
+            {
+                bool isOn = on.Contains(key + s.Slug);
+                if (isOn) count++;
+                kids.Add(Switch(prefix, s, isOn));
+            }
+            return kids;
+        }
+
+        public static readonly string[] SkylarkDrives = { "AUTO", "EV", "HYBRID" }, SkylarkVectors = { "DRONE", "PLANE" };
+        private const int SkylarkPlane = 1;
+
+        private static int Clamp(int index, string[] values) => Math.Max(0, Math.Min(values.Length - 1, index));
+
+        private static MenuCategory Hud(MenuWorld w, Builder b)
+        {
+            var c = Cat("hud", "HUD", 306f, "9", "VISOR" + D + "AR");
+            c.Reason = "NO VISOR"; c.EmptyTitle = "NO AR VISOR"; c.EmptyBody = "THE TAC BOARD IS NOT INSTALLED IN THIS COCKPIT";
+            if (w.BoardAvailable)
+            {
+                c.Rows.Add(b.Reg(MenuRow.Toggle("hud/board", "hud", w.BoardOn,
+                    F("SHOW TAC BOARD", "CURRENT: OFF", "RESTORE THE TAC BOARD", "TAC BOARD ON"),
+                    F("HIDE TAC BOARD", "CURRENT: ON", "GO BACK TO STOCK PANELS", "TAC BOARD OFF"), checkbox: false)));
+
+                MenuRow scope = MenuRow.Cycle("hud/scope", "station-select", "SET SCOPE", "SCOPE: ", BoardScopes, Clamp(w.BoardScope, BoardScopes), "SCOPE: ");
+                if (!w.BoardOn) scope.Blocked = "TAC BOARD: OFF";
+                c.Rows.Add(b.Reg(scope));
+            }
+
+            if (w.TerrainAvailable)
+                c.Rows.Add(b.Reg(MenuRow.Cycle("hud/grid", "shape", "SET TERRAIN GRID", "TERRAIN GRID: ", Ghosts, Clamp(w.TerrainGhost, Ghosts), "TERRAIN GRID: ")));
+            if (w.BoardAvailable)
+            {
+                List<MenuRow> ar = Switches("hud/ar/", "ar/", ArParts, w.ArSwitches, out int arOn);
+                c.Rows.Add(b.Reg(MenuRow.Submenu("hud/ar", "warning", "AR OVERLAYS",
+                    arOn + " OF " + ArParts.Length + " ON", "WORLD SYMBOLS, ALERTS AND HUD REACTIONS", "AR", "OVERLAYS", ar, iconless: true)));
+                List<MenuRow> parts = Switches("hud/parts/", "parts/", BoardParts, w.BoardSwitches, out int partsOn);
+                c.Rows.Add(b.Reg(MenuRow.Submenu("hud/parts", "hardpoint", "BOARD PARTS",
+                    partsOn + " OF " + BoardParts.Length + " ON", "SHOW OR HIDE WHOLE ELEMENTS OF THE VISOR", "VISOR", "PARTS", parts, iconless: true)));
+                MenuRow shade = MenuRow.Cycle("hud/shade", "lights", "SET SHADE", "SHADE: ", BoardShades, Clamp(w.BoardShade, BoardShades), "SHADE: ");
+                MenuRow size = MenuRow.Cycle("hud/size", "resize", "SET BOARD SIZE", "BOARD SIZE: ", BoardSizes, Clamp(w.BoardSize, BoardSizes), "BOARD SIZE: ");
+                MenuRow sway = Switch("hud/", new MenuSwitch("sway", "VISOR SWAY", "SYMBOLS HANG IN THE AIR OFF THE GLASS", enable: true), w.BoardSway);
+                var display = new List<MenuRow> { size, shade, sway };
+                if (!w.BoardOn) foreach (MenuRow row in display) row.Blocked = "TAC BOARD: OFF";
+                c.Rows.Add(b.Reg(MenuRow.Submenu("hud/display", "shape", "DISPLAY OPTIONS",
+                    "SIZE: " + BoardSizes[Clamp(w.BoardSize, BoardSizes)] + D + "SHADE: " + BoardShades[Clamp(w.BoardShade, BoardShades)], "SIZE, SHADE, SWAY", "DISPLAY", "OPTIONS", display)));
+                MenuRow reset = MenuRow.Action("hud/reset", "countermeasure-cycle", "RESET HUD", "EVERY OPTION TO DEFAULT", "PUT THE WHOLE VISOR BACK AS IT SHIPPED", "HUD RESET");
+                reset.HoldLabel = "HOLD TO RESET";
+                c.Rows.Add(b.Reg(reset));
+            }
+
+            if (w.BoardAvailable && !w.BoardOn) Badge(c, "OFF", show: true, alert: true);
+            else if (w.TerrainAvailable && w.TerrainGhost > 0) Badge(c, "GRID", show: true);
+            return c;
+        }
+
+        private static MenuCategory Flight(MenuWorld w, Builder b)
+        {
+            var c = Cat("flight", "FLIGHT", 342f, "0", "OWN AIRCRAFT");
+            bool moving = w.Gear == GearPhase.Extending || w.Gear == GearPhase.Retracting;
+            if (w.Airborne && w.Gear != GearPhase.None)
+            {
+                MenuRow gear = MenuRow.Toggle("flight/gear", "gear", w.Gear == GearPhase.Down || w.Gear == GearPhase.Extending,
+                    F("LOWER GEAR", "CURRENT: UP", "DEPLOY LANDING GEAR", "GEAR EXTENDING"),
+                    F("RAISE GEAR", "CURRENT: DOWN", "RETRACT LANDING GEAR", "GEAR RETRACTING"), checkbox: false);
+                if (moving) gear.Blocked = w.Gear == GearPhase.Extending ? "GEAR: EXTENDING" : "GEAR: RETRACTING";
+                c.Rows.Add(b.Reg(gear));
+            }
+            if (w.HasAutoland && (w.Airborne || w.AutolandEngaged))
+            {
+                MenuRow land = MenuRow.Toggle("flight/autoland", "autoland", w.AutolandEngaged,
+                    F("AUTOLAND", "AUTOLAND: READY", "FLY THE APPROACH TO THE NEAREST STRIP", "AUTOLAND ENGAGED"),
+                    F("CANCEL AUTOLAND", "AUTOLAND: ENGAGED", "ABORT THE APPROACH, TAKE THE STICK", "AUTOLAND CANCELLED", MenuTone.Active), checkbox: false);
+                land.IconOn = "autoland-cancel";
+
+                if (!w.AutolandEngaged) land.Blocked = w.SkylarkActive ? "VS-4: DESCEND IN DRONE HOVER" : w.AutolandBlock;
+                c.Rows.Add(b.Reg(land));
+            }
+            if (w.SkylarkActive)
+            {
+                c.Rows.Add(b.Reg(MenuRow.Cycle("flight/sk/vector", "auto-hover", "FLIGHT MODE", "MODE: ", SkylarkVectors, Clamp(w.SkylarkVector, SkylarkVectors), "MODE: ")));
+                string battery = string.IsNullOrEmpty(w.SkylarkBattery) ? "DRIVE: " : w.SkylarkBattery + D + "DRIVE: ";
+                c.Rows.Add(b.Reg(MenuRow.Cycle("flight/sk/drive", "engine", "SET DRIVE", battery, SkylarkDrives, Clamp(w.SkylarkDrive, SkylarkDrives), "DRIVE: ")));
+                c.Rows.Add(b.Reg(MenuRow.Toggle("flight/sk/mast", "radar", w.SkylarkMast,
+                    F("DEPLOY C2 MAST", "C2: OFFLINE", "REACH X1.5 AND CHEAPER CALLS, BIGGER RCS", "C2 MAST OUT"),
+                    F("STOW C2 MAST", "C2: ONLINE" + D + "REACH X1.5", "FOLD THE MAST AWAY: STEALTHIER, NO C2 BONUS", "C2 MAST STOWED", MenuTone.Active), checkbox: false)));
+            }
+            if (w.HasHover)
+            {
+                MenuRow hover = MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
+                    F("ENABLE AUTO-HOVER", "AUTO-HOVER: OFF", "HOLD POSITION AND ALTITUDE", "AUTO-HOVER ON"),
+                    F("DISABLE AUTO-HOVER", "AUTO-HOVER: ON", "RETURN VTOL CONTROL TO THE STICK", "AUTO-HOVER OFF"));
+
+                if (w.SkylarkActive && w.SkylarkVector == SkylarkPlane && !w.Hover) hover.Blocked = "VS-4 PLANE: SWITCH TO DRONE MODE";
+                c.Rows.Add(b.Reg(hover));
+            }
+            if (w.HasAssist)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("flight/assist", "flight-assist", w.Assist,
+                    F("ENABLE ASSIST", "FLIGHT ASSIST: OFF", "LIMIT PITCH TO PREVENT STALLS", "FLIGHT ASSIST ON"),
+                    F("DISABLE ASSIST", "FLIGHT ASSIST: ON", "REMOVE THE PITCH LIMITER", "FLIGHT ASSIST OFF"))));
+            MenuRow engine = MenuRow.Toggle("flight/engine", "engine", w.Ignition,
+                F("START ENGINE", "ENGINE: SHUT DOWN", "RELIGHT THE ENGINE", "ENGINE STARTING", MenuTone.Caution),
+                F("STOP ENGINE", "ENGINE: RUNNING", "CUTS FUEL IN FLIGHT", "ENGINE STOPPED"), checkbox: false);
+            if (w.Ignition && w.Airborne) engine.HoldLabel = "HOLD TO STOP";
+            c.Rows.Add(b.Reg(engine));
+            if (w.CanEject)
+                c.Rows.Add(b.Reg(MenuRow.Danger("flight/eject", "eject", "warning", "EJECT", "CONFIRM REQUIRED", "EJECT NOW, NO UNDO", "HOLD TO EJECT", "EJECTING")));
+
+            if (!w.Airborne) Badge(c, "GROUND", show: true);
+            else if (w.AutolandEngaged) Badge(c, "AUTOLAND", show: true);
+            else if (w.HasHover && w.Hover) Badge(c, "HOVER ON", show: true);
+            else if (w.HasAssist) Badge(c, w.Assist ? "ASSIST" : "FA OFF", show: !w.Assist, alert: !w.Assist);
+            else Badge(c, w.HasHover ? "HOVER OFF" : "");
+            return c;
+        }
+
+        private static MenuCategory Wing(MenuWorld w, Builder b)
+        {
+            var c = Cat("wing", "WING", 126f, "4", "WING" + D + MenuText.Plural(w.Wingmen, "SHIP", "SHIPS"));
+            c.Reason = "NO WING"; c.EmptyTitle = "NO WINGMEN"; c.EmptyBody = "ORDERS APPEAR WHEN AI WINGMEN JOIN YOUR FLIGHT";
+            if (w.Wingmen <= 0) return c;
+            string to = "TO: WING" + D + MenuText.Plural(w.Wingmen, "SHIP", "SHIPS");
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/engage", "engage", "ENGAGE TARGETS", w.Targets > 0 ? to + D + w.Targets + " TGT" : to, "WING ATTACKS YOUR SELECTED TARGETS", "ORDER: ENGAGE")));
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/six", "clear-six", "CLEAR MY SIX", "TO: WINGMAN", "WINGMAN CHASES BOGEYS OFF YOUR TAIL", "ORDER: CLEAR SIX")));
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/formup", "form-up", "FORM UP ON ME", to, "ALL WINGMEN JOIN FORMATION ON YOU", "ORDER: FORM UP")));
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/escort", "escort", "ESCORT ME", to, "WING GUARDS YOU WHILE YOU STRIKE", "ORDER: ESCORT")));
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/breakoff", "break-off", "BREAK OFF ATTACK", to, "WING DISENGAGES AND REJOINS YOU", "ORDER: BREAK OFF")));
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/dope", "bogey-dope", "ASK FOR BOGEY DOPE", "ANSWERS: WINGMAN", "WINGMAN CALLS BRA OF NEAREST AIR THREAT", "ASKED: BOGEY DOPE")));
+            if (w.Shapes.Count > 0) c.Rows.Add(b.Reg(ShapeMenu(w)));
+            c.Rows.Add(b.Reg(MenuRow.Action("wing/rtb", "rtb", "ORDER WING RTB", to, "WING RETURNS TO BASE AND LANDS", "ORDER: RTB")));
+            Badge(c, w.Shape.Length > 0 ? ShortShape(w.Shape) : "WING " + w.Wingmen);
+            return c;
+        }
+
+        private static MenuRow ShapeMenu(MenuWorld w)
+        {
+            var families = new List<string>(4);
+            foreach (WorldShape s in w.Shapes) if (!families.Contains(s.Family)) families.Add(s.Family);
+            var kids = new List<MenuRow>(w.Shapes.Count);
+            foreach (string family in families)
+                foreach (WorldShape s in w.Shapes)
+                {
+                    if (s.Family != family) continue;
+
+                    int paren = s.Name.EndsWith(')') ? s.Name.IndexOf(" (", StringComparison.Ordinal) : -1;
+                    string label = paren > 0 ? s.Name.Substring(0, paren) : s.Name, note = paren > 0 ? s.Name.Substring(paren + 2, s.Name.Length - paren - 3) : family;
+                    MenuRow pick = MenuRow.Pick("wing/shape/" + MenuText.Slug(s.Name), "shape", Cut(label, MaxLabel), Cut(note, MaxState), "ACTIVE" + D + Cut(note, MaxState - 9),
+                        s.Active, "FLY THE WING IN THIS FORMATION", "FORMATION: " + s.Name);
+                    pick.Group = family;
+                    kids.Add(pick);
+                }
+            string current = "FORMATION: " + (w.Shape.Length > 0 ? w.Shape : "NONE");
+            if (current.Length > MaxState) current = "FORMATION: " + ShortShape(w.Shape);
+            return MenuRow.Submenu("wing/shape", "shape", "FORMATION", current, "CHOOSE THE WING FORMATION", "WING", "FORMATIONS", kids, iconless: true);
+        }
+
+        internal static string ShortShape(string name)
+        {
+            string text = MenuText.Upper(name, 64);
+            int paren = text.IndexOf(" (", StringComparison.Ordinal);
+            if (paren > 0) text = text.Substring(0, paren);
+            string[] words = text.Replace(" FOUR", " 4").Split(' ');
+            while (string.Join(" ", words).Length > MenuModel.BadgeChars)
+            {
+                int longest = 0;
+                for (int i = 0; i < words.Length; i++) if (words[i].Length >= words[longest].Length) longest = i;
+                int over = string.Join(" ", words).Length - MenuModel.BadgeChars;
+                if (words[longest].Length <= 3) break;
+                words[longest] = words[longest].Substring(0, Math.Max(3, words[longest].Length - over));
+            }
+            return string.Join(" ", words);
+        }
+
+        private struct CallSpec
+        {
+            public string Label, Group, Icon, Ping, PingName, Desc;
+            public int Order;
+        }
+
+        private static readonly CallSpec[] Calls =
+        {
+            Call("NEED SUPPORT", "TACTICAL", 0, "call-tactical", "ping-help", "HELP", "REQUEST HELP AT MY POSITION"),
+            Call("ENGAGING", "TACTICAL", 1, "call-tactical", "ping-attack", "ATTACK", "ENGAGING TARGETS NEAR MY POSITION"),
+            Call("SPIKE", "TACTICAL", 2, "call-tactical", "ping-spike", "SPIKE", "ENEMY RADAR IS TRACKING ME"),
+            Call("SPLASH ONE", "TACTICAL", 3, "call-tactical", null, null, "TARGET DESTROYED"),
+            Call("ON MY WAY", "REPLY", 4, "call-chatter", "ping-rally", "RALLY", "MOVING TO SUPPORT"),
+            Call("COPY", "REPLY", 5, "call-chatter", null, null, "UNDERSTOOD"),
+            Call("NEGATIVE", "REPLY", 6, "call-chatter", null, null, "NO / UNABLE"),
+            Call("THANKS", "REPLY", 7, "call-chatter", null, null, "THANKS FOR THE HELP"),
+            Call("BINGO FUEL", "STATUS", 8, "call-logistics", null, null, "FUEL LOW, HEADING HOME SOON"),
+            Call("WINCHESTER", "STATUS", 9, "call-logistics", null, null, "OUT OF WEAPONS"),
+            Call("RTB", "STATUS", 10, "call-logistics", null, null, "RETURNING TO BASE"),
+            Call("GG", "STATUS", 11, "call-logistics", null, null, "GOOD GAME"),
+        };
+
+        private static CallSpec Call(string label, string group, int order, string icon, string ping, string pingName, string desc) =>
+            new CallSpec { Label = label, Group = group, Order = order, Icon = icon, Ping = ping, PingName = pingName, Desc = desc };
+
+        private static MenuCategory Comms(MenuWorld w, Builder b)
+        {
+            var c = Cat("comms", "COMMS", 198f, "6", "TEAM CALLS");
+            c.Iconless = true;
+            if (!w.CallsAvailable || w.CallLabels.Count == 0) return c;
+            var rows = new List<KeyValuePair<int, MenuRow>>(w.CallLabels.Count);
+            for (int i = 0; i < w.CallLabels.Count; i++)
+            {
+                string label = MenuText.Upper(w.CallLabels[i], MaxLabel);
+                CallSpec spec = Array.Find(Calls, s => s.Label == label);
+                bool known = spec.Label != null;
+                MenuRow row = MenuRow.Action("comms/c" + MenuText.Slug(label), known ? spec.Icon : "call-chatter", label,
+                    "TEAM" + D + (known && spec.Ping != null ? spec.PingName + " PING" : "NO PING"),
+                    known ? spec.Desc : "SEND THIS BREVITY CALL", "SENT: " + label);
+                row.Verb = "SEND";
+                row.Group = known ? spec.Group : "MORE";
+                row.Ping = known ? spec.Ping : null;
+                row.Index = i;
+                if (!w.CanCall) row.Blocked = "COMMS OFF";
+                rows.Add(new KeyValuePair<int, MenuRow>(known ? spec.Order : 100 + i, row));
+            }
+            rows.Sort((x, y) => x.Key.CompareTo(y.Key));
+            foreach (var pair in rows) c.Rows.Add(b.Reg(pair.Value));
+            Badge(c, w.CanCall ? "NET OPEN" : "NET OFF");
+            return c;
+        }
+
+        private static MenuRow In(string group, MenuRow row) { row.Group = group; return row; }
+
+        private static MenuCategory Cockpit(MenuWorld w, Builder b)
+        {
+            var c = Cat("cockpit", "COCKPIT", 234f, "7", "CABIN" + D + "RADIO");
+            string title = Cut(w.DeckTitle, 22), station = Cut(w.Station, 22);
+            if (w.HasNav || w.HasLandingLight)
+            {
+                string[] modes = { "OFF", "ON", "AUTO" };
+                int mode = Math.Clamp(w.LandingLight, 0, 2);
+                var kids = new List<MenuRow>(2);
+                if (w.HasNav)
+                    kids.Add(MenuRow.Toggle("cockpit/lights/nav", "nav-lights", w.NavOn,
+                        F("TURN NAV LIGHTS ON", "NAV LIGHTS: OFF", "SHOW POSITION LIGHTS TO FRIENDLIES", "NAV LIGHTS ON"),
+                        F("TURN NAV LIGHTS OFF", "NAV LIGHTS: ON", "GO DARK, HARDER TO SPOT AT NIGHT", "NAV LIGHTS OFF")));
+                if (w.HasLandingLight)
+                    kids.Add(MenuRow.Cycle("cockpit/lights/light", "landing-light", "SET LANDING LIGHT", "LANDING LIGHT: ", modes, mode, "LANDING LIGHT: "));
+                string state = (w.HasNav ? "NAV " + (w.NavOn ? "ON" : "OFF") : "") + (w.HasNav && w.HasLandingLight ? D : "") + (w.HasLandingLight ? "LANDING " + modes[mode] : "");
+                c.Rows.Add(b.Reg(In("CABIN", MenuRow.Submenu("cockpit/lights", "lights", "EXTERIOR LIGHTS", state, "NAV LIGHTS AND THE LANDING LIGHT", "EXTERIOR", "LIGHTS", kids))));
+            }
+            if (w.KneeboardAvailable)
+                c.Rows.Add(b.Reg(In("CABIN", MenuRow.Action("cockpit/kneeboard", "kneeboard", "NEXT KNEEBOARD CARD", "CARD: " + Cut(w.KneeboardCard, MaxState - 6),
+                    "FLIP TO THE NEXT CARD ON YOUR KNEE", "KNEEBOARD CARD CHANGED"))));
+            if (w.DeckAvailable)
+            {
+                c.Rows.Add(b.Reg(In("MUSIC DECK", MenuRow.Toggle("cockpit/music", "music", w.DeckPlaying,
+                    F("PLAY MUSIC", title.Length > 0 ? "PAUSED: " + title : "MUSIC: PAUSED", "RESUME THE MUSIC DECK", "MUSIC PLAYING"),
+                    F("PAUSE MUSIC", title.Length > 0 ? "CURRENT: " + title : "MUSIC: PLAYING", "PAUSE THE MUSIC DECK", "MUSIC PAUSED", MenuTone.Active), checkbox: false))));
+                c.Rows.Add(b.Reg(In("MUSIC DECK", MenuRow.Action("cockpit/trknext", "track-next", "PLAY NEXT TRACK", title.Length > 0 ? "CURRENT: " + title : "MUSIC DECK", "SKIP TO THE NEXT TRACK", "NEXT TRACK"))));
+                c.Rows.Add(b.Reg(In("MUSIC DECK", MenuRow.Action("cockpit/trkprev", "track-prev", "PLAY PREV TRACK", title.Length > 0 ? "CURRENT: " + title : "MUSIC DECK", "BACK TO THE LAST TRACK", "PREVIOUS TRACK"))));
+            }
+            if (w.ReceiverAvailable)
+            {
+                c.Rows.Add(b.Reg(In("RECEIVER", MenuRow.Toggle("cockpit/receiver", "receiver", w.ReceiverOn,
+                    F("TURN RECEIVER ON", "RECEIVER: OFF", "LISTEN TO THE LAST STATION", "RECEIVER ON"),
+                    F("TURN RECEIVER OFF", w.ReceiverOn && station.Length > 0 ? "TUNED: " + station : "RECEIVER: ON", "SILENCE THE BROADCAST RECEIVER", "RECEIVER OFF", MenuTone.Active)))));
+                c.Rows.Add(b.Reg(In("RECEIVER", MenuRow.Action("cockpit/seek", "seek", "SEEK NEXT STATION", w.ReceiverOn && station.Length > 0 ? "TUNED: " + station : "RECEIVER: OFF",
+                    "SCAN UP THE DIAL TO THE NEXT STATION", "STATION CHANGED"))));
+            }
+            if (w.DeckPlaying) Badge(c, "MUSIC", show: true);
+            else if (w.ReceiverAvailable && !w.ReceiverOn) Badge(c, "RX OFF", show: true);
+            else Badge(c, w.ReceiverOn ? MenuText.FirstWord(w.Station, MenuModel.BadgeChars) : "CABIN");
+            return c;
+        }
+
+        private static MenuCategory Support(MenuWorld w, Builder b)
+        {
+            var c = Cat("support", "SUPPORT", 162f, "5", "OPS");
+            if (w.CanExfil)
+                c.Rows.Add(b.Reg(MenuRow.Action("support/exfil", "exfil", "REQUEST SQUAD EXFIL", "SQUAD: IN ROPE RANGE",
+                    "LIFT THE SQUAD OUT ON THE ROPES", "EXFIL REQUESTED", MenuTone.Caution)));
+            int armed = 0, ready = 0;
+            if (w.PerksAvailable && w.Perks.Count > 0)
+            {
+                var kids = new List<MenuRow>(w.Perks.Count);
+                for (int i = 0; i < w.Perks.Count; i++)
+                {
+                    WorldPerk p = w.Perks[i];
+                    if (p.Armed) armed++; else if (p.Cooldown <= 0) ready++;
+                    string name = MenuText.Upper(p.Label, 14), front = MenuText.Upper(p.Front, 5);
+                    MenuRow perk = MenuRow.Toggle("support/perks/" + MenuText.Slug(p.Label), front.Length > 0 ? "front-" + front.ToLowerInvariant() : "perk", p.Armed,
+                        F("ARM " + name, p.Note, "ARM, THEN PRESS AGAIN TO FIRE", name + " ARMED"),
+                        F("EXECUTE " + name, "ARMED: PRESS AGAIN", "PRESS AGAIN TO FIRE AT YOUR AIM", name + " FIRED", MenuTone.Active), checkbox: false);
+                    perk.ArmedPip = true;
+                    perk.Index = i;
+                    if (front.Length > 0) perk.Group = front;
+                    if (p.Cooldown > 0 && !p.Armed) perk.Blocked = "COOLDOWN: " + p.Cooldown + " S";
+                    kids.Add(perk);
+                }
+                c.Rows.Add(b.Reg(MenuRow.Submenu("support/perks", "perk", "OPS PERKS", ready + " READY" + D + armed + " ARMED",
+                    "ARM A PERK, PRESS AGAIN TO FIRE", "OPS PERKS", "PERKS", kids)));
+            }
+            string markState = w.HasMark ? "MARK: SET" + D + (int)w.MarkAgeSeconds + " S AGO" : "MARK: NONE";
+            if (w.MarkAvailable)
+            {
+                MenuRow mark = MenuRow.Action("support/mark", "camera-mark", "MARK CAMERA POINT", markState, "MARK WHERE THE CAMERA IS LOOKING", "MARK SET");
+                if (!w.CanCapture) mark.Blocked = "NO SURFACE IN VIEW";
+                c.Rows.Add(b.Reg(mark));
+                MenuRow call = MenuRow.Action("support/callmark", "call-at-mark", "CALL AT MARK",
+                    w.Armed.Length > 0 ? "ARMED: " + w.Armed : "NOTHING ARMED", "SEND THE ARMED SUPPORT TO THE MARK", "SUPPORT CALLED AT MARK",
+                    w.Armed.Length > 0 ? MenuTone.Normal : MenuTone.Caution);
+                if (!w.CanCallAtMark) call.Blocked = !w.HasMark ? "MARK: NONE" : w.Armed.Length == 0 ? "NOTHING ARMED" : "NOT AVAILABLE";
+                c.Rows.Add(b.Reg(call));
+                MenuRow clear = MenuRow.Action("support/clearmark", "mark-clear", "CLEAR MARK", markState, "FORGET THE MARKED POINT", "MARK CLEARED");
+                if (!w.HasMark) clear.Blocked = "MARK: NONE";
+                c.Rows.Add(b.Reg(clear));
+            }
+            if (w.SkywellCarried)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("support/skywell", "skywell", w.SkywellDeployed,
+                    F("DEPLOY SKYWELL", Cut(w.SkywellStock, MaxState), "OPEN THE REFUEL AND REARM KIT", "SKYWELL DEPLOYED"),
+                    F("STOW SKYWELL", Cut(w.SkywellStock, MaxState), "CLOSE THE REFUEL AND REARM KIT", "SKYWELL STOWED", MenuTone.Active), checkbox: false)));
+            if (w.PitAvailable)
+            {
+                string[] ids = { "both", "fuel", "mun" }, labels = { "BOTH", "FUEL ONLY", "MUNITIONS ONLY" };
+                var kids = new List<MenuRow>();
+                for (int i = 0; i < labels.Length; i++)
+                    kids.Add(In("ORDER", MenuRow.Pick("support/pit/" + ids[i], i == 1 ? "engine" : "skywell", labels[i], "ORDER: " + labels[w.PitMode <= 2 ? w.PitMode : 0],
+                        "ACTIVE", w.PitMode == i, "SET THE STANDING SERVICE ORDER", "ORDER: " + labels[i])));
+                kids.Add(In("PRIORITY", MenuRow.Action("support/pit/auto", "station-select", "AUTO ORDER", "EMPTIEST STATION FIRST", "CLEAR THE STATION PRIORITY", "AUTO ORDER")));
+                for (int i = 0, n = Math.Min(w.PitStations.Count, 8); i < n; i++)
+                {
+                    WorldPitStation station = w.PitStations[i];
+                    MenuRow row = MenuRow.Pick("support/pit/station/" + station.Index, "station-select", Cut(station.Label, 14), Cut(station.State, MaxState),
+                        "FIRST", station.First, "HAND THIS STATION ITS ROUNDS FIRST", "HANDOFF FIRST");
+                    row.Index = station.Index;
+                    kids.Add(In("PRIORITY", row));
+                }
+                c.Rows.Add(b.Reg(MenuRow.Submenu("support/pit", "skywell", "PIT STOP", labels[w.PitMode <= 2 ? w.PitMode : 0],
+                    "SET THE ORDER AND FIRST STATION", "PIT STOP", "SERVICE", kids)));
+            }
+            if (w.CanExfil) Badge(c, "EXFIL", show: true, alert: true);
+            else if (armed > 0) Badge(c, armed + " ARMED", show: true, alert: true);
+            else if (w.SkywellDeployed) Badge(c, "SKYWELL", show: true);
+            else Badge(c, "OPS");
+            return c;
+        }
+
+        private static MenuCategory View(MenuWorld w, Builder b)
+        {
+            var c = Cat("view", "VIEW", 270f, "8", "CAMERA" + D + "OPTICS");
+            if (w.MissileViewActive)
+            {
+                string cam = Cut(w.MissileCurrent.Length > 0 ? w.MissileCurrent : "MISSILE POV", MaxState);
+                c.Rows.Add(b.Reg(MenuRow.Action("view/mslexit", "missile-exit", "BACK TO PLANE", "CAMERA: " + Cut(w.MissileCurrent.Length > 0 ? w.MissileCurrent : "MISSILE POV", MaxState - 8),
+                    "RETURN CAMERA TO YOUR AIRCRAFT", "BACK TO PLANE")));
+                if (w.Missiles > 1)
+                {
+                    c.Rows.Add(b.Reg(MenuRow.Action("view/mslnext", "missile-next", "NEXT MISSILE", cam, "SWITCH CAMERA TO THE NEXT MISSILE", "NEXT MISSILE")));
+                    c.Rows.Add(b.Reg(MenuRow.Action("view/mslprev", "missile-prev", "PREV MISSILE", cam, "SWITCH CAMERA TO THE PREVIOUS MISSILE", "PREVIOUS MISSILE")));
+                }
+                string[] words = w.MissileCurrent.Split(' ');
+                Badge(c, words.Length >= 2 ? words[0] + " " + words[1] : "MISSILE POV", show: true);
+                return c;
+            }
+            if (w.MapAvailable) c.Rows.Add(b.Reg(MenuRow.Action("view/map", "map", "OPEN MAP", "MAP: CLOSED", "FULL-SCREEN TACTICAL MAP", "MAP OPEN")));
+            if (w.CameraFollowing)
+            {
+                MenuRow cam = MenuRow.Toggle("view/cam", "external-view", w.Camera == ViewKind.Orbit,
+                    F("SWITCH TO EXTERNAL", "CURRENT: " + (w.Camera == ViewKind.Cockpit ? "COCKPIT" : "OTHER VIEW"), "ORBIT THE CAMERA AROUND YOUR JET", "EXTERNAL VIEW"),
+                    F("SWITCH TO COCKPIT", "CURRENT: EXTERNAL", "RETURN TO THE PILOT SEAT", "COCKPIT VIEW"), checkbox: false);
+                cam.IconOn = "cockpit-view";
+                if (w.Camera == ViewKind.Orbit && !w.HasCockpitPoint) cam.Blocked = "NO COCKPIT VIEW";
+                c.Rows.Add(b.Reg(cam));
+            }
+            if (w.HasNvg)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("view/nvg", "night-vision", w.NvgOn,
+                    F("ENABLE NIGHT VISION", "NIGHT VISION: OFF", "AMPLIFY LOW-LIGHT IMAGERY", "NIGHT VISION ON"),
+                    F("DISABLE NIGHT VISION", "NIGHT VISION: ON", "RETURN TO NORMAL VISION", "NIGHT VISION OFF"))));
+            if (w.HasNvg && w.NvgOn && w.HasNvgGain)
+                c.Rows.Add(b.Reg(MenuRow.Cycle("view/nvg-gain", "night-vision", "SET NVG GAIN", "NVG GAIN: ",
+                    new[] { "AUTO", "LOW", "MED", "HIGH" }, Math.Clamp(w.NvgGain, 0, 3), "NVG GAIN: ")));
+            if (w.MissileViewAvailable)
+            {
+                MenuRow view = MenuRow.Action("view/mslview", "missile-view", "MISSILE POV", Cut(w.MissileStatus, MaxState), "RIDE THE MISSILE NOSE CAMERA", "MISSILE POV");
+                if (!w.CanEnterMissileView) view.Blocked = "NO MISSILE IN FLIGHT";
+                c.Rows.Add(b.Reg(view));
+            }
+            if (w.CameraFollowing)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("view/cinematic", "external-view", w.CinematicCamera,
+                    F("ENABLE CINEMATIC CAM", "CINEMATIC CAM: OFF", "SWITCH VIEW GOES EXTERNAL, THEN CINEMATIC", "CINEMATIC CAM ON"),
+                    F("DISABLE CINEMATIC CAM", "CINEMATIC CAM: ON", "SWITCH VIEW SKIPS THE CINEMATIC CAMERA", "CINEMATIC CAM OFF"))));
+            if (w.Camera == ViewKind.Orbit) Badge(c, "EXTERNAL", show: true);
+            else if (w.Missiles > 0) Badge(c, w.Missiles + " MSL", show: true);
+            else if (w.HasNvg && w.NvgOn) Badge(c, "NVG ON", show: true);
+            else Badge(c, w.CameraFollowing ? "COCKPIT" : "");
+            return c;
+        }
+
+        private static MenuCategory Defence(MenuWorld w, Builder b)
+        {
+            var c = Cat("defence", "DEFENCE", 90f, "3", "COUNTERMEASURES");
+            if (w.HasCountermeasures && w.HasFlares && w.Airborne)
+            {
+                string state = w.FlaresMax > 0 ? "FLARES: " + w.Flares + " / " + w.FlaresMax : "FLARES: " + w.Flares;
+                MenuRow flares = MenuRow.Action("defence/flares", "flare", "POP FLARES", state, "DROP A FLARE SALVO, BREAKS IR LOCKS", "FLARES AWAY");
+                if (w.Flares <= 0) flares.Blocked = "FLARES: EMPTY";
+                c.Rows.Add(b.Reg(flares));
+            }
+            if (w.HasChaff && w.Airborne)
+            {
+                MenuRow chaff = MenuRow.Action("defence/chaff", "chaff", "POP CHAFF", "CHAFF: " + w.Chaff + " / " + w.ChaffMax, "CHAFF SALVO: BREAKS RADAR LOCKS ON THE BEAM", "CHAFF AWAY");
+                if (w.Chaff <= 0) chaff.Blocked = "CHAFF: EMPTY";
+                c.Rows.Add(b.Reg(chaff));
+            }
+            if (w.HasCountermeasures && w.Countermeasure.Length > 0 && w.NextCountermeasure.Length > 0)
+
+                c.Rows.Add(b.Reg(MenuRow.Cycle("defence/cm", "countermeasure-cycle", "SWITCH TO", "ACTIVE: ", new[] { Cut(w.Countermeasure, 12), Cut(w.NextCountermeasure, 12) }, 0, "COUNTERMEASURE: ")));
+            if (w.HasRadar)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("defence/radar", "radar", w.RadarOn,
+                    F("RADIATE", "RADAR: SILENT", "TURN THE RADAR ON, FIND TARGETS", "RADAR EMITTING"),
+                    F("GO SILENT", "RADAR: EMITTING", "STOP EMITTING, HARDER TO DETECT", "RADAR SILENT"), checkbox: false)));
+            if (w.HasRadar || w.HasNav || w.HasLandingLight)
+            {
+                var lit = new List<string>(3);
+                if (w.HasRadar && w.RadarOn) lit.Add("RADAR");
+                if (w.HasNav && w.NavOn) lit.Add("NAV");
+                if (w.HasLandingLight && w.LandingLight != 0) lit.Add("LDG");
+                MenuRow dark = MenuRow.Action("defence/dark", "dark", "GO DARK", lit.Count > 0 ? "SHOWING: " + string.Join(" + ", lit) : "SHOWING: NOTHING",
+                    "RADAR SILENT AND EVERY LIGHT OFF IN ONE PRESS", "GONE DARK");
+                if (lit.Count == 0) dark.Blocked = "ALREADY DARK";
+                c.Rows.Add(b.Reg(dark));
+            }
+            if (w.HasFlares && w.Airborne && w.Flares <= 0) Badge(c, "FLR 0", show: true, alert: true);
+            else if (w.HasChaff && w.Airborne && w.Chaff <= 0) Badge(c, "CHF 0", show: true, alert: true);
+            else if (w.CountermeasureIndex > 0 && w.Countermeasure.Length > 0) Badge(c, w.Countermeasure.Substring(w.Countermeasure.LastIndexOf(' ') + 1), show: true);
+            else if (w.HasRadar && !w.RadarOn) Badge(c, "SILENT", show: true);
+            else if (w.HasFlares && w.FlaresMax > 0) Badge(c, "FLR " + w.Flares);
+            else Badge(c, w.HasCountermeasures ? "READY" : "");
+            return c;
+        }
+
+        private static MenuCategory Targets(MenuWorld w, Builder b)
+        {
+            var c = Cat("targets", "TARGETS", 54f, "2", "SELECTED TARGETS");
+            if (!w.HudReady) return c;
+            string selected = "SELECTED: " + w.Targets;
+            MenuRow threat = MenuRow.Action("targets/threat", "threat-lock", "LOCK NEAREST THREAT",
+                w.Threats > 0 && w.ThreatKm >= 0f ? "HOSTILE AIR: " + w.Threats + D + MenuText.Distance(w.ThreatKm) : "HOSTILE AIR: NONE TRACKED",
+                "SELECT ONLY THE NEAREST HOSTILE AIRCRAFT", "NEAREST THREAT LOCKED");
+            if (w.Threats == 0) threat.Blocked = "NO HOSTILE AIR TRACKED";
+            c.Rows.Add(b.Reg(threat));
+            MenuRow inbound = MenuRow.Action("targets/inbound", "missile-lock", "TARGET INBOUND MSLS", "INBOUND: " + w.Inbound,
+                "ADD EVERY MISSILE TRACKING YOU TO THE TARGETS", "INBOUND MISSILES TARGETED");
+            if (w.Inbound == 0) inbound.Blocked = "NO MISSILE INBOUND";
+            c.Rows.Add(b.Reg(inbound));
+            MenuRow keep = MenuRow.Action("targets/keep", "target-keep", "KEEP NEAREST TARGET",
+                w.Targets > 0 && w.NearestKm >= 0f ? selected + D + "NEAREST " + MenuText.Distance(w.NearestKm) : selected, "DROP ALL BUT THE NEAREST TARGET", "KEPT NEAREST TARGET");
+            if (w.Targets < 2) keep.Blocked = w.Targets == 0 ? "NO TARGETS" : "ONLY ONE TARGET";
+            c.Rows.Add(b.Reg(keep));
+            if (w.Filters.Count > 0)
+            {
+                string active = "NONE";
+                var kids = new List<MenuRow>(w.Filters.Count);
+                for (int i = 0; i < w.Filters.Count; i++)
+                {
+                    WorldFilter f = w.Filters[i];
+                    string name = MenuText.Upper(f.Name, 14);
+                    if (f.Active) active = name;
+                    string slot = "SLOT " + (f.Slot > 0 ? f.Slot : i + 1);
+                    MenuRow pick = MenuRow.Pick("targets/filters/" + MenuText.Slug(f.Name), "target-filter", name, slot, "ACTIVE" + D + slot, f.Active,
+                        "APPLY THIS FILTER TO THE TARGET LIST", "FILTER: " + name);
+                    pick.Index = i;
+                    if (!f.Allowed) pick.Blocked = "NOT READY";
+                    kids.Add(pick);
+                }
+                c.Rows.Add(b.Reg(MenuRow.Submenu("targets/filters", "target-filter", "TARGET FILTERS", "ACTIVE: " + active, "APPLY A SAVED TARGET FILTER",
+                    "TGT QUICK SLOTS", "FILTERS", kids, iconless: true)));
+            }
+            MenuRow drop = MenuRow.Action("targets/droplast", "target-drop", "DROP LAST TARGET", selected, "REMOVE THE NEWEST SELECTION", "LAST TARGET DROPPED");
+            if (w.Targets == 0) drop.Blocked = "NO TARGETS";
+            c.Rows.Add(b.Reg(drop));
+            MenuRow clear = MenuRow.Action("targets/clear", "target-clear", "CLEAR ALL TARGETS", selected, "DESELECT EVERY TARGET", "TARGETS CLEARED");
+            if (w.Targets == 0) clear.Blocked = "NO TARGETS";
+            c.Rows.Add(b.Reg(clear));
+            if (w.Inbound > 0) Badge(c, w.Inbound + " INB", show: true, alert: true);
+            else Badge(c, w.Targets > 0 ? w.Targets + " SEL" : "NO SEL");
+            return c;
+        }
+    }
+}

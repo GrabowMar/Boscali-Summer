@@ -1,0 +1,298 @@
+weapons c 18.01 5.99 17.3 10.23 10.59 16.95 10.59 19.78 9.17 21.19 2.81 14.83 4.22 13.41 7.05 13.41 13.77 6.7
+hud c 3 6 21 6 21 14 17 18 7 18 3 14
+hud o 6 12 10 12
+hud o 14 12 18 12
+hud o 12 8 12 10
+hud f 11 11 13 11 13 13 11 13
+cockpit c 4 18 4 11 8 6 16 6 20 11 20 18
+cockpit o 4 13 20 13
+lights c 9.5 3 14.5 3 18 6.5 18 11.5 14.5 15 9.5 15 6 11.5 6 6.5
+lights o 9.5 18 14.5 18
+lights o 10.5 21 13.5 21
+resize o 4 10 4 4 10 4
+resize o 20 14 20 20 14 20
+resize o 5 5 19 19
+dark o 12 3 12 7
+dark o 12 17 12 21
+dark o 3 12 7 12
+dark o 17 12 21 12
+dark f 10.5 10.5 13.5 10.5 13.5 13.5 10.5 13.5
+dark o 5 19 19 5
+kneeboard c 6 3 18 3 18 21 6 21
+kneeboard o 9 8 15 8
+kneeboard o 9 12 15 12
+kneeboard o 9 16 13 16
+flight c 11 3 13 3 14 9 21 15 21 18 14 16 14 19 16 21 8 21 10 19 10 16 3 18 3 15 10 9
+wing c 12 3 15.5 10 8.5 10
+wing c 6 13 9.5 20 2.5 20
+wing c 18 13 21.5 20 14.5 20
+comms c 3 4 21 4 21 16 12 16 7 21 7 16 3 16
+comms o 7 8.5 17 8.5
+comms o 7 12 13 12
+radio c 3 8 21 8 21 20 3 20
+radio o 7 8 16 3
+radio f 14 11 18 11 18 15 14 15
+radio o 6 12 10 12
+radio o 6 16 10 16
+support c 3 11 3 7 7 3 17 3 21 7 21 11
+support o 9 3 9 11
+support o 15 3 15 11
+support o 5 11 10 17
+support o 19 11 14 17
+support f 9.5 17 14.5 17 14.5 21.5 9.5 21.5
+view c 3 12 7.5 7.5 16.5 7.5 21 12 16.5 16.5 7.5 16.5
+view f 10 10 14 10 14 14 10 14
+defence c 5 4 19 4 19 13 12 21 5 13
+targets c 8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8
+targets o 12 3 12 7
+targets o 12 17 12 21
+targets o 3 12 7 12
+targets o 17 12 21 12
+targets f 10.5 10.5 13.5 10.5 13.5 13.5 10.5 13.5
+aircraft c 11 3 13 3 14 9 21 15 21 18 14 16 14 19 16 21 8 21 10 19 10 16 3 18 3 15 10 9
+gear o 12 3 12 11
+gear o 7 8 17 8
+gear c 10 11 14 11 17 14 17 18 14 21 10 21 7 18 7 14
+gear f 11 15 13 15 13 17 11 17
+flight-assist c 3 18 3 12 7 6 17 6 21 12 21 18
+flight-assist o 12 17 15.5 10.5
+auto-hover o 2 5 20 5
+auto-hover o 11 5 11 8
+auto-hover c 4 14 4 11 7 8 13 8 16 12 16 16 6 16
+auto-hover o 16 12 22 12
+auto-hover o 21 9 21 15
+auto-hover o 5 20 17 20
+auto-hover o 8 16 8 20
+auto-hover o 13 16 13 20
+autoland c 8 21 10 10 14 10 16 21
+autoland o 12 2 12 7
+autoland o 9.5 4.5 12 7 14.5 4.5
+autoland-cancel c 8 21 10 11 14 11 16 21
+autoland-cancel o 9 3 15 8
+autoland-cancel o 15 3 9 8
+engine c 11 3.5 16 9 16 11.5 18.5 9 18.5 15 15 20.5 9 20.5 5.5 16 5.5 12 8 14 8 7.5
+eject o 12 14 12 4
+eject o 7 9 12 4 17 9
+eject o 5 20 5 17 19 17 19 20
+warning c 12 4.5 20.5 19.5 3.5 19.5
+warning o 12 9.5 12 14
+warning f 11 15.5 13 15.5 13 17.5 11 17.5
+nav-lights o 12 4 12 19
+nav-lights o 5 12 19 12
+nav-lights f 2 10.5 5 10.5 5 13.5 2 13.5
+nav-lights f 19 10.5 22 10.5 22 13.5 19 13.5
+nav-lights f 10.5 19 13.5 19 13.5 22 10.5 22
+landing-light c 4 8 10 8 13 11 13 13 10 16 4 16
+landing-light o 16 12 21 12
+landing-light o 15.5 7.5 19.5 4.5
+landing-light o 15.5 16.5 19.5 19.5
+night-vision c 5 9.5 9 9.5 11.5 12 11.5 16 9 18.5 5 18.5 2.5 16 2.5 12
+night-vision c 15 9.5 19 9.5 21.5 12 21.5 16 19 18.5 15 18.5 12.5 16 12.5 12
+night-vision o 5 9.5 5 5 19 5 19 9.5
+station-next o 6 5 13 12 6 19
+station-next o 18 5 18 19
+station-prev o 18 5 11 12 18 19
+station-prev o 6 5 6 19
+station-select o 9 6 21 6
+station-select o 9 12 21 12
+station-select o 9 18 21 18
+station-select f 3 4.5 6 4.5 6 7.5 3 7.5
+station-select f 3 10.5 6 10.5 6 13.5 3 13.5
+station-select f 3 16.5 6 16.5 6 19.5 3 19.5
+hardpoint o 4 5 20 5
+hardpoint o 12 5 12 10
+hardpoint c 7 10 17 10 17 15 12 20 7 15
+link-guns o 10 8 6 8 3 11 3 13 6 16 10 16
+link-guns o 14 8 18 8 21 11 21 13 18 16 14 16
+link-guns o 8 12 16 12
+turret-auto o 4 20 20 20
+turret-auto o 7 20 7 14 10 11 14 11 17 14 17 20
+turret-auto o 12 11 12 3
+gun c 2 9 18 9 18 13 12 13 10 19 6 19 7 13 2 13
+gun o 18 11 22 11
+aam c 18.01 5.99 17.3 10.23 10.59 16.95 10.59 19.78 9.17 21.19 2.81 14.83 4.22 13.41 7.05 13.41 13.77 6.7
+agm c 18.01 18.01 13.77 17.3 7.05 10.59 4.22 10.59 2.81 9.17 9.17 2.81 10.59 4.22 10.59 7.05 17.3 13.77
+bomb c 12 21 8 17 8 11 10 9 14 9 16 11 16 17
+bomb c 9 3 15 3 14 9 10 9
+turret c 2 13 22 13 22 16 19 20 5 20 2 16
+turret o 7 13 7 9 14 9 14 13
+turret o 14 10.5 22 10.5
+target-keep o 3 8 3 3 8 3
+target-keep o 16 3 21 3 21 8
+target-keep o 21 16 21 21 16 21
+target-keep o 8 21 3 21 3 16
+target-keep o 8 12 11 15 16 9
+target-drop o 3 8 3 3 8 3
+target-drop o 16 3 21 3 21 8
+target-drop o 21 16 21 21 16 21
+target-drop o 8 21 3 21 3 16
+target-drop o 8 12 16 12
+target-clear o 3 8 3 3 8 3
+target-clear o 16 3 21 3 21 8
+target-clear o 21 16 21 21 16 21
+target-clear o 8 21 3 21 3 16
+target-clear o 8.5 8.5 15.5 15.5
+target-clear o 15.5 8.5 8.5 15.5
+target-filter c 3 4 21 4 21 6 14 13 14 20 10 18 10 13 3 6
+threat-lock o 3 8 3 3 8 3
+threat-lock o 16 3 21 3 21 8
+threat-lock o 21 16 21 21 16 21
+threat-lock o 8 21 3 21 3 16
+threat-lock c 12 7 17 12 12 17 7 12
+missile-lock o 3 8 3 3 8 3
+missile-lock o 16 3 21 3 21 8
+missile-lock o 21 16 21 21 16 21
+missile-lock o 8 21 3 21 3 16
+missile-lock c 12 6.5 14 9.5 14 16.5 10 16.5 10 9.5
+bay-doors o 3 7 21 7
+bay-doors o 7 7 4 15
+bay-doors o 17 7 20 15
+bay-doors o 12 10 12 16
+bay-doors f 10.5 16 13.5 16 13.5 19 10.5 19
+chaff o 5 5 8 8
+chaff o 15 4 18 7
+chaff o 10 10 13 13
+chaff o 4 14 7 17
+chaff o 17 12 20 15
+chaff o 11 17 14 20
+chaff f 18 18 20.5 18 20.5 20.5 18 20.5
+flare o 12 3 12 8
+flare o 12 16 12 21
+flare o 3 12 8 12
+flare o 16 12 21 12
+flare o 5.5 5.5 9 9
+flare o 15 15 18.5 18.5
+flare o 18.5 5.5 15 9
+flare o 9 15 5.5 18.5
+flare f 10.5 10.5 13.5 10.5 13.5 13.5 10.5 13.5
+countermeasure-cycle o 19 11 19 16 16 19 8 19 5 16 5 8.5 8 5.5 15.5 5.5
+countermeasure-cycle o 12.5 2.5 15.5 5.5 12.5 8.5
+radar c 8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8
+radar o 12 12 17.5 6.5
+radar f 11 11 13 11 13 13 11 13
+radar f 7 14 9 14 9 16 7 16
+drone-strike o 7 7 17 17
+drone-strike o 17 7 7 17
+drone-strike f 3 3 7 3 7 7 3 7
+drone-strike f 17 3 21 3 21 7 17 7
+drone-strike f 3 17 7 17 7 21 3 21
+drone-strike f 17 17 21 17 21 21 17 21
+drone-strike f 10 10 14 10 14 14 10 14
+drone-screen c 5 4 19 4 19 13 12 21 5 13
+drone-screen f 8 8 10.5 8 10.5 10.5 8 10.5
+drone-screen f 13.5 8 16 8 16 10.5 13.5 10.5
+drone-screen f 10.75 12 13.25 12 13.25 14.5 10.75 14.5
+cockpit-view c 4 18 4 11 8 6 16 6 20 11 20 18
+cockpit-view o 4 13 20 13
+external-view c 3 7 7 7 9 4 15 4 17 7 21 7 21 20 3 20
+external-view c 9.5 10.5 14.5 10.5 14.5 15.5 9.5 15.5
+map c 3 6 9 4 15 6 21 4 21 18 15 20 9 18 3 20
+map o 9 4 9 18
+map o 15 6 15 20
+missile-view o 12 2 12 9
+missile-view o 12 15 12 22
+missile-view o 2 12 9 12
+missile-view o 15 12 22 12
+missile-view f 11 11 13 11 13 13 11 13
+missile-next o 4 12 19 12
+missile-next o 13 5 20 12 13 19
+missile-prev o 20 12 5 12
+missile-prev o 11 5 4 12 11 19
+missile-exit o 9 14 4 9 9 4
+missile-exit o 4 9 17 9 20 12 20 17 17 20 11 20
+camera-mark c 12 21 5.5 13 5.5 7 9 3.5 15 3.5 18.5 7 18.5 13
+camera-mark f 10.5 7.5 13.5 7.5 13.5 10.5 10.5 10.5
+call-at-mark f 10.5 10.5 13.5 10.5 13.5 13.5 10.5 13.5
+call-at-mark o 8 7 5 12 8 17
+call-at-mark o 16 7 19 12 16 17
+mark-clear c 3.5 15.5 13 6 19.5 12.5 13 19 7 19
+mark-clear o 8.5 10.5 15 17
+mark-clear o 13 19 21 19
+exfil o 12 21 12 8
+exfil o 7 13 12 8 17 13
+exfil o 4 4 20 4
+skywell o 2 11 22 11
+skywell o 12 4 12 19
+skywell o 9 19 15 19
+skywell f 10.5 6 13.5 6 13.5 9 10.5 9
+perk c 12 3.5 14.35 9.26 20.56 9.72 15.8 13.74 17.29 19.78 12 16.5 6.71 19.78 8.2 13.74 3.44 9.72 9.65 9.26
+front-space c 9.5 9.5 14.5 9.5 14.5 14.5 9.5 14.5
+front-space c 2 9 7 9 7 15 2 15
+front-space c 17 9 22 9 22 15 17 15
+front-space o 7 12 9.5 12
+front-space o 14.5 12 17 12
+front-space o 12 9.5 12 6
+front-space o 9 3 12 6 15 3
+front-cyber c 3 4 21 4 21 20 3 20
+front-cyber o 7 9 10 12 7 15
+front-cyber o 12 15 17 15
+front-sof c 9 3 15 3 17 5 17 9 15 11 9 11 7 9 7 5
+front-sof o 4 21 4 18 7 15 17 15 20 18 20 21
+music o 9 18 9 5 19 5 19 16
+music f 5 16 10 16 10 20 5 20
+music f 15 14 20 14 20 18 15 18
+track-next c 5 5 14 12 5 19
+track-next o 18 5 18 19
+track-prev c 19 5 10 12 19 19
+track-prev o 6 5 6 19
+receiver o 12 21 12 11
+receiver o 7 21 17 21
+receiver f 10.5 7 13.5 7 13.5 10 10.5 10
+receiver o 7 4 4 8.5 7 13
+receiver o 17 4 20 8.5 17 13
+seek o 2 12 5 6 9 6 15 18 19 18 22 12
+stop-audio c 5 5 19 5 19 19 5 19
+call-tactical o 4 4 20 20
+call-tactical o 20 4 4 20
+call-tactical o 13.5 18.5 18.5 13.5
+call-tactical o 10.5 18.5 5.5 13.5
+call-logistics c 2 6 14 6 14 17 2 17
+call-logistics o 14 10 19 10 22 13 22 17 14 17
+call-logistics f 5 17 9 17 9 20.5 5 20.5
+call-logistics f 16 17 20 17 20 20.5 16 20.5
+call-chatter c 3 4 21 4 21 16 12 16 7 21 7 16 3 16
+call-chatter o 7 8.5 17 8.5
+call-chatter o 7 12 13 12
+ping-help c 8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8
+ping-help o 12 7 12 13
+ping-help f 11 15 13 15 13 17 11 17
+ping-attack o 12 2 12 9
+ping-attack o 12 15 12 22
+ping-attack o 2 12 9 12
+ping-attack o 15 12 22 12
+ping-attack f 11 11 13 11 13 13 11 13
+ping-spike o 2.94 10.3 4.44 12.9 9.9 14.37 15.1 11.37 16.56 5.9 15.06 3.3
+ping-spike c 7.2 6.69 9.8 5.19 11.3 7.79 8.7 9.29
+ping-spike o 12 14 12 20
+ping-spike o 7 20 17 20
+ping-rally o 5 22 5 3
+ping-rally o 5 4 19 4 16 8.5 19 13 5 13
+form-up f 10 3.5 14 3.5 14 8.5 10 8.5
+form-up o 7 21 7 14 9 12 15 12 17 14 17 21
+form-up f 2 7 5 7 5 10 2 10
+form-up o 3 19 3 13.5 4.5 13.5
+form-up f 19 7 22 7 22 10 19 10
+form-up o 21 19 21 13.5 19.5 13.5
+engage o 4 4 20 20
+engage o 20 4 4 20
+engage o 13.5 18.5 18.5 13.5
+engage o 10.5 18.5 5.5 13.5
+break-off o 9 14 4 9 9 4
+break-off o 4 9 17 9 20 12 20 17 17 20 11 20
+clear-six c 8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8
+clear-six o 12 12 12 18
+clear-six f 11 10 13 10 13 12 11 12
+bogey-dope c 12 3.5 20.5 12 12 20.5 3.5 12
+bogey-dope o 12 9 12 15
+bogey-dope o 9 12 15 12
+escort c 5 4 19 4 19 13 12 21 5 13
+escort o 12 8 12 15
+escort o 8.5 11.5 15.5 11.5
+shape c 12 3 20 7.5 12 12 4 7.5
+shape o 4 12 12 16.5 20 12
+shape o 4 16.5 12 21 20 16.5
+rtb o 3 11 12 3 21 11
+rtb o 6 9 6 20 18 20 18 9
+rtb o 10 20 10 14 14 14 14 20
+back o 20 12 5 12
+back o 11 5 4 12 11 19

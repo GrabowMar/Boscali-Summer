@@ -1,0 +1,191 @@
+using System.Collections.Generic;
+using BoscaliSummer.Core.Contracts;
+
+namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
+{
+    internal enum GearPhase : byte { None, Up, Down, Extending, Retracting }
+
+    internal enum ViewKind : byte { Other, Cockpit, Orbit }
+
+    internal enum StationClass : byte { Other, Gun, Missile, Agm, Bomb, Turret }
+
+    internal sealed class WorldStation
+    {
+        public string Name = "";
+        public int Ammo;
+        public StationClass Class;
+        public CargoKind Cargo;
+    }
+
+    internal sealed class WorldPerk
+    {
+        public string Label = "";
+
+        public string Note = "";
+        public bool Armed;
+
+        public string Front = "";
+
+        public int Cooldown;
+    }
+
+    internal sealed class WorldShape
+    {
+        public string Name = "";
+
+        public string Family = "";
+        public bool Active;
+    }
+
+    internal sealed class WorldPitStation
+    {
+        public int Index;
+        public string Label = "", State = "";
+        public bool First;
+    }
+
+    internal sealed class WorldFilter
+    {
+        public string Name = "";
+        public bool Active;
+        public bool Allowed = true;
+
+        public int Slot;
+    }
+
+    internal sealed class MenuWorld
+    {
+        public string Aircraft = "SELF";
+
+        public bool Airborne = true;
+        public int Targets;
+
+        public float NearestKm = -1f;
+        public bool HudReady = true;
+
+        public int Threats;
+        public float ThreatKm = -1f;
+
+        public int Inbound;
+
+        public GearPhase Gear = GearPhase.Up;
+        public bool HasAssist, Assist, HasHover, Hover;
+        public bool HasAutoland, AutolandEngaged;
+
+        public string AutolandBlock;
+        public bool Ignition = true;
+        public bool CanEject = true;
+
+        public bool HasNav, NavOn;
+        public bool HasLandingLight;
+
+        public int LandingLight;
+        public bool KneeboardAvailable;
+        public string KneeboardCard = "";
+
+        public bool HasNvg, NvgOn;
+
+        public bool HasNvgGain;
+        public int NvgGain;
+
+        public List<WorldStation> Stations = new List<WorldStation>();
+        public int ActiveStation;
+        public bool HasMultipleGuns;
+        public bool GunsLinked;
+        public bool HasTurrets;
+        public bool TurretAuto;
+
+        public bool HasBayDoors, BayDoorsOpen;
+        public bool HasFighterBay;
+        public string FighterBaySlots, LaunchFighterBlocked, RecallFightersBlocked, WaveOffBlocked;
+
+        public bool CargoZoneAvailable, CargoZoneSet, CargoZoneCapable, CargoFixAvailable;
+        public string CargoZoneLeg = "", CargoFixName = "";
+
+        public bool HasCountermeasures;
+
+        public bool HasFlares;
+        public int Flares, FlaresMax;
+
+        public string Countermeasure = "";
+
+        public string NextCountermeasure = "";
+
+        public int CountermeasureIndex;
+        public bool HasRadar, RadarOn;
+
+        public bool HasChaff;
+        public int Chaff, ChaffMax;
+
+        public bool HasDrones, OwnDrones, OwnRemora, DronesStriking, DronesCanStrike;
+
+        public List<string> DroneNames = new List<string>(), DroneStates = new List<string>();
+        public int DroneLinked = -1;
+        public bool DronePiloting, DroneFeed, DroneRamMode, DroneCanPilot;
+        public string DroneLookWord = "", DroneZoomWord = "";
+
+        public bool CameraFollowing = true;
+        public ViewKind Camera = ViewKind.Cockpit;
+        public bool HasCockpitPoint = true;
+
+        public bool CinematicCamera = true;
+        public bool MapAvailable = true;
+        public bool MissileViewAvailable;
+        public bool MissileViewActive;
+        public bool CanEnterMissileView;
+        public int Missiles;
+        public string MissileStatus = "";
+        public string MissileCurrent = "";
+
+        public bool TerrainAvailable;
+
+        public int TerrainGhost;
+
+        public bool BoardAvailable;
+        public bool BoardOn;
+
+        public int BoardScope;
+
+        public int BoardShade, BoardSize = 1;
+        public bool BoardSway = true, CentreAlerts = true;
+
+        public HashSet<string> BoardSwitches = new HashSet<string>();
+
+        public HashSet<string> ArSwitches = new HashSet<string>();
+
+        public bool MarkAvailable;
+        public bool HasMark;
+        public float MarkAgeSeconds;
+        public bool CanCapture;
+        public bool CanCallAtMark;
+
+        public string Armed = "";
+        public bool PerksAvailable;
+        public List<WorldPerk> Perks = new List<WorldPerk>();
+        public bool SkywellCarried, SkywellDeployed;
+
+        public bool SkylarkActive, SkylarkMast;
+        public int SkylarkDrive, SkylarkVector;
+        public string SkylarkBattery = "";
+        public string SkywellStock = "";
+        public bool PitAvailable;
+        public byte PitMode;
+        public List<WorldPitStation> PitStations = new List<WorldPitStation>();
+        public bool CanExfil;
+
+        public bool DeckAvailable, DeckPlaying;
+        public string DeckTitle = "";
+        public bool ReceiverAvailable, ReceiverOn;
+        public string Station = "";
+
+        public bool CallsAvailable, CanCall;
+        public List<string> CallLabels = new List<string>();
+
+        public int Wingmen;
+        public string Shape = "";
+
+        public List<WorldShape> Shapes = new List<WorldShape>();
+
+        public List<WorldFilter> Filters = new List<WorldFilter>();
+    }
+}

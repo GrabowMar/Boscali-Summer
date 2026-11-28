@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
+
+namespace BoscaliSummer.Features.CockpitControls.Runtime
+{
+    internal static partial class MenuGame
+    {
+        private const int MaxCalls = 12, MaxFilters = 8;
+        private const string FilterOn = " [ON]";
+
+        private static void ReadSkylark(MenuWorld w)
+        {
+            ISkylarkControl skylark = Service<ISkylarkControl>();
+            if (skylark == null || !skylark.Active) return;
+            w.SkylarkActive = true;
+            w.SkylarkDrive = skylark.Drive;
+            w.SkylarkVector = skylark.Vector;
+            w.SkylarkMast = skylark.MastDeployed;
+            w.SkylarkBattery = skylark.Battery ?? "";
+        }
+
+        private static void ReadSupport(MenuWorld w)
+        {
+            ICameraTargetService camera = Service<ICameraTargetService>();
+            if (camera != null && camera.Available)
+            {
+                w.MarkAvailable = true;
+                w.HasMark = camera.HasMark;
+                w.MarkAgeSeconds = camera.AgeSeconds;
+                w.CanCapture = camera.CanCapture;
+                w.CanCallAtMark = camera.CanCallAtMark;
+                w.Armed = MenuText.Upper(camera.ArmedActionName, 18);
+            }
+            IOpsPerks perks = Service<IOpsPerks>();
+            if (perks != null)
+            {
+                w.PerksAvailable = true;
+                int count = Math.Min(perks.PerkCount, IOpsPerks.MaxPerks);
+                for (int i = 0; i < count; i++)
+                {
+                    string label = perks.PerkLabel(i);
+                    if (string.IsNullOrEmpty(label)) continue;
+                    w.Perks.Add(new WorldPerk { Label = label, Note = MenuText.Upper(perks.PerkNote(i), 30), Armed = perks.PerkArmed(i), Front = perks.PerkFront(i) ?? "", Cooldown = perks.PerkCooldown(i) });
+                }
+            }
+            ISkywellControl kit = Service<ISkywellControl>();
+            if (kit != null && kit.Carried) { w.SkywellCarried = true; w.SkywellDeployed = kit.Deployed; w.SkywellStock = kit.Stock ?? ""; }
+            if (kit != null && kit.PitAvailable)
+            {
+                w.PitAvailable = true;
+                w.PitMode = kit.PitMode;
+                for (int i = 0, n = Math.Min(kit.PitStationCount, 8); i < n; i++)
+                {
+                    int station = kit.PitStationAt(i);
+                    string label = kit.PitStationLabel(station);
+                    if (station < 0 || string.IsNullOrEmpty(label)) continue;
+                    string state = kit.PitStationStatus(station) ?? "";
+                    w.PitStations.Add(new WorldPitStation { Index = station, Label = label, State = state, First = state.EndsWith("FIRST", StringComparison.Ordinal) });
+                }
+            }
+            w.CanExfil = Service<IAirAssaultOrders>()?.CanRequestExfil == true;
+        }
+
+        private sealed class Flag<T>
+        {
+            public Flag(Func<T, bool> get, Action<T, bool> set) { Get = get; Set = set; }
+            public Func<T, bool> Get { get; }
+            public Action<T, bool> Set { get; }
+        }
+
+        private static readonly Dictionary<string, Flag<ITacBoardSettings>> BoardFlags = new Dictionary<string, Flag<ITacBoardSettings>>
+        {
+            ["parts/stores"] = new Flag<ITacBoardSettings>(b => b.ShowStores, (b, v) => b.ShowStores = v),
+            ["parts/status"] = new Flag<ITacBoardSettings>(b => b.ShowLamps || b.ShowGauges, (b, v) => b.ShowLamps = b.ShowGauges = v),
+            ["parts/notices"] = new Flag<ITacBoardSettings>(b => b.ShowTicker, (b, v) => b.ShowTicker = v),
+            ["parts/corners"] = new Flag<ITacBoardSettings>(b => b.Corners, (b, v) => b.Corners = v),
+        };
+
+        private static readonly Dictionary<string, Flag<ITacBoardSettings>> ArFlags = new Dictionary<string, Flag<ITacBoardSettings>>
+        {
+            ["ar/alerts"] = new Flag<ITacBoardSettings>(b => b.CentreAlerts, (b, v) => b.CentreAlerts = v),
+            ["ar/missiles"] = new Flag<ITacBoardSettings>(b => b.ArMissiles, (b, v) => b.ArMissiles = v),
+            ["ar/beacons"] = new Flag<ITacBoardSettings>(b => b.ArBeacons, (b, v) => b.ArBeacons = v),
+            ["ar/fx"] = new Flag<ITacBoardSettings>(b => b.HudFx, (b, v) => b.HudFx = v),
+        };
+
+        private static void ReadBoard(MenuWorld w)
+        {
+            ITacBoardSettings board = Service<ITacBoardSettings>();
+            if (board == null) return;
+            w.BoardAvailable = true;
+            w.BoardOn = board.Enabled;
+            w.BoardShade = MenuCatalog.Nearest(MenuCatalog.ShadeSteps, board.Shade);
+            w.BoardSize = MenuCatalog.Nearest(MenuCatalog.SizeSteps, board.Scale);
+            w.BoardScope = MenuCatalog.ScopeIndex(board.ScopeMode);
+            w.BoardSway = board.Sway;
+            foreach (KeyValuePair<string, Flag<ITacBoardSettings>> flag in BoardFlags) if (flag.Value.Get(board)) w.BoardSwitches.Add(flag.Key);
+            foreach (KeyValuePair<string, Flag<ITacBoardSettings>> flag in ArFlags) if (flag.Value.Get(board)) w.ArSwitches.Add(flag.Key);
+        }
+
+        private static void ReadCabin(MenuWorld w)
+        {
+            IKneeboardGallery cards = Service<IKneeboardGallery>();
+            if (cards != null && cards.Count > 1) { w.KneeboardAvailable = true; w.KneeboardCard = cards.Name(cards.Selected) ?? ""; }
+            IVisorTerrainSettings terrain = Service<IVisorTerrainSettings>();
+            if (terrain != null)
+            {
+                w.TerrainAvailable = true;
+                w.TerrainGhost = MenuCatalog.Nearest(MenuCatalog.GhostSteps, terrain.TerrainGhost);
+            }
+        }
+
+        private static void ReadRadio(MenuWorld w)
+        {
+            IRadioRemote radio = Service<IRadioRemote>();
+            if (radio == null) return;
+            w.DeckAvailable = radio.DeckAvailable;
+            w.DeckPlaying = radio.DeckPlaying;
+            w.DeckTitle = radio.DeckTitle ?? "";
+            w.ReceiverAvailable = radio.ReceiverAvailable;
+            w.ReceiverOn = radio.ReceiverOn;
+            w.Station = radio.ReceiverStation ?? "";
+        }
+
+        private static void ReadComms(MenuWorld w)
+        {
+            IQuickCalls calls = Service<IQuickCalls>();
+            if (calls == null) return;
+            w.CallsAvailable = true;
+            w.CanCall = calls.CanCall;
+            int count = Math.Min(calls.CallCount, MaxCalls);
+            for (int i = 0; i < count; i++) w.CallLabels.Add(calls.CallLabel(i) ?? "");
+        }
+
+        private static void ReadWing(MenuWorld w)
+        {
+            IWingOrders wing = Service<IWingOrders>();
+            if (wing == null) return;
+            w.Wingmen = wing.Members;
+            w.Shape = MenuText.Upper(wing.Shape, 40);
+            for (int i = 0, n = wing.ShapeCount; i < n; i++)
+                w.Shapes.Add(new WorldShape { Name = wing.ShapeLabel(i), Family = wing.ShapeFamily(i), Active = wing.ShapeActive(i) });
+        }
+
+        private static void ReadFilters(MenuWorld w)
+        {
+            IRadialMenuPage page = Service<IRadialMenuPage>();
+            if (page == null) return;
+            int count = Math.Min(page.EntryCount, MaxFilters);
+            for (int i = 0; i < count; i++)
+            {
+                string label = page.EntryLabel(i);
+                if (string.IsNullOrEmpty(label)) continue;
+                w.Filters.Add(new WorldFilter { Name = FilterName(label), Active = label.EndsWith(FilterOn, StringComparison.Ordinal), Allowed = page.EntryAllowed(i), Slot = i + 1 });
+            }
+        }
+
+        private static string FilterName(string label) => label.EndsWith(FilterOn, StringComparison.Ordinal) ? label.Substring(0, label.Length - FilterOn.Length) : label;
+
+        private static Action BySlug<T>(string id, string prefix, Func<T, int> count, Func<T, int, string> label, Action<T, int> press) where T : class
+        {
+            string slug = id.Substring(prefix.Length);
+            return () =>
+            {
+                T owner = Service<T>();
+                if (owner == null) return;
+                for (int i = 0, n = count(owner); i < n; i++)
+                    if (MenuText.Slug(label(owner, i) ?? "") == slug) { press(owner, i); return; }
+            };
+        }
+
+        private static Action BindContracts(MenuRow row)
+        {
+            int index = row.Index;
+            switch (row.Id)
+            {
+                case "wing/formup": return () => Service<IWingOrders>()?.FormUp();
+                case "wing/engage": return () => Service<IWingOrders>()?.Engage();
+                case "wing/breakoff": return () => Service<IWingOrders>()?.BreakOff();
+                case "wing/six": return () => Service<IWingOrders>()?.ClearMySix();
+                case "wing/dope": return () => Service<IWingOrders>()?.BogeyDope();
+                case "wing/escort": return () => Service<IWingOrders>()?.EscortMe();
+                case "wing/rtb": return () => Service<IWingOrders>()?.ReturnToBase();
+                case "cockpit/music": return () => Service<IRadioRemote>()?.DeckTogglePlayback();
+                case "cockpit/trknext": return () => Service<IRadioRemote>()?.DeckNext();
+                case "cockpit/trkprev": return () => Service<IRadioRemote>()?.DeckPrevious();
+                case "cockpit/receiver": return () => Service<IRadioRemote>()?.ReceiverToggle();
+                case "cockpit/seek": return () => Service<IRadioRemote>()?.ReceiverSeek(1);
+                case "cockpit/kneeboard": return () => { IKneeboardGallery cards = Service<IKneeboardGallery>(); if (cards != null) cards.Selected = cards.Selected + 1; };
+                case "hud/grid": return () => { IVisorTerrainSettings t = Service<IVisorTerrainSettings>(); if (t != null) t.TerrainGhost = Next(MenuCatalog.GhostSteps, t.TerrainGhost); };
+                case "support/mark": return () => Service<ICameraTargetService>()?.Capture();
+                case "support/callmark": return () => Service<ICameraTargetService>()?.CallAtMark();
+                case "support/clearmark": return () => Service<ICameraTargetService>()?.Clear();
+                case "flight/sk/drive": return () => { ISkylarkControl s = Service<ISkylarkControl>(); if (s != null) s.SetDrive((s.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
+                case "flight/sk/vector": return () => { ISkylarkControl s = Service<ISkylarkControl>(); if (s != null) s.SetVector((s.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
+                case "flight/sk/mast": return () => Service<ISkylarkControl>()?.ToggleMast();
+                case "support/skywell": return () => Service<ISkywellControl>()?.Toggle();
+                case "support/pit/both": return () => Service<ISkywellControl>()?.SetPitMode(0);
+                case "support/pit/fuel": return () => Service<ISkywellControl>()?.SetPitMode(1);
+                case "support/pit/mun": return () => Service<ISkywellControl>()?.SetPitMode(2);
+                case "support/pit/auto": return () => Service<ISkywellControl>()?.PrioritiseStation(-1);
+                case "support/exfil": return () => Service<IAirAssaultOrders>()?.RequestExfil();
+                case "view/mslview": return () => Service<IMissileView>()?.Enter();
+                case "view/mslnext": return () => Service<IMissileView>()?.Next();
+                case "view/mslprev": return () => Service<IMissileView>()?.Prev();
+                case "view/mslexit": return () => Service<IMissileView>()?.Exit();
+                case "hud/board": return OnBoard(board => board.Enabled = !board.Enabled);
+                case "hud/scope": return OnBoard(board => CycleScope(board));
+                case "hud/shade": return OnBoard(board => board.Shade = Next(MenuCatalog.ShadeSteps, board.Shade));
+                case "hud/size": return OnBoard(board => board.Scale = Next(MenuCatalog.SizeSteps, board.Scale));
+                case "hud/sway": return OnBoard(board => board.Sway = !board.Sway);
+                case "hud/reset": return OnBoard(board => board.ResetToDefaults());
+                case "weapons/drones/attack": return StrikeOrScreen;
+                case "weapons/drones/pilot": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.LinkedIndex >= 0) d.Pilot(d.LinkedIndex); };
+                case "weapons/drones/ram": return () => Service<IDroneCommand>()?.ToggleRamMode();
+                case "weapons/drones/return": return () => Service<IDroneCommand>()?.StopPiloting();
+                case "weapons/drones/feed": return () => Service<IDroneCommand>()?.ToggleFeed();
+                case "weapons/drones/look": return () => Service<IDroneCommand>()?.ToggleLook();
+                case "weapons/drones/zoom": return () => Service<IDroneCommand>()?.CycleZoom();
+                case "weapons/drones/next": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.Linkable > 0) d.Link((d.LinkedIndex + 1 + d.Linkable) % d.Linkable); };
+                case "weapons/drones/map": return () => { OpenMap(); BoscaliSummer.Ui.Fui.AvConsole.Open(MfdSlots.Drones, "DRONES"); };
+            }
+            if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => Service<IQuickCalls>()?.Call(index);
+            if (row.Id.StartsWith("support/pit/station/", StringComparison.Ordinal)) return () => Service<ISkywellControl>()?.PrioritiseStation(index);
+            const string Parts = "hud/parts/";
+            if (row.Id.StartsWith(Parts, StringComparison.Ordinal) && BoardFlags.TryGetValue(row.Id.Substring(4), out Flag<ITacBoardSettings> part))
+                return OnBoard(board => part.Set(board, !part.Get(board)));
+            if (row.Id.StartsWith("hud/ar/", StringComparison.Ordinal) && ArFlags.TryGetValue(row.Id.Substring(4), out Flag<ITacBoardSettings> overlay))
+                return OnBoard(board => overlay.Set(board, !overlay.Get(board)));
+            const string Perks = "support/perks/", Filters = "targets/filters/", Shapes = "wing/shape/";
+            if (row.Id.StartsWith(Perks, StringComparison.Ordinal)) return BySlug<IOpsPerks>(row.Id, Perks, p => p.PerkCount, (p, i) => p.PerkLabel(i), (p, i) => p.PerkPress(i));
+            if (row.Id.StartsWith(Filters, StringComparison.Ordinal))
+                return BySlug<IRadialMenuPage>(row.Id, Filters, p => Math.Min(p.EntryCount, MaxFilters), (p, i) => FilterName(p.EntryLabel(i) ?? ""), (p, i) => p.InvokeEntry(i));
+            if (row.Id.StartsWith(Shapes, StringComparison.Ordinal)) return BySlug<IWingOrders>(row.Id, Shapes, o => o.ShapeCount, (o, i) => o.ShapeLabel(i), (o, i) => o.SelectShape(i));
+            return null;
+        }
+
+        private static float Next(float[] steps, float value) => steps[(MenuCatalog.Nearest(steps, value) + 1) % steps.Length];
+
+        private static void CycleScope(ITacBoardSettings board) =>
+            board.ScopeMode = MenuCatalog.ScopeAt((MenuCatalog.ScopeIndex(board.ScopeMode) + 1) % MenuCatalog.BoardScopes.Length);
+
+        private static Action OnBoard(Action<ITacBoardSettings> run) =>
+            () => { ITacBoardSettings board = Service<ITacBoardSettings>(); if (board != null) run(board); };
+
+        private static void StrikeOrScreen()
+        {
+            IDroneCommand drones = Service<IDroneCommand>();
+            if (drones == null) return;
+            if (drones.Striking) drones.Screen(); else drones.Strike();
+        }
+    }
+}
