@@ -14,47 +14,9 @@ namespace BoscaliSummer.Core.Game
         {
             if (resolved) return cached;
             resolved = true;
-            cached = Default;
-
-            try
-            {
-                MapSettings mapSettings = Object.FindObjectOfType<MapSettings>();
-                if (mapSettings != null && mapSettings.MapSize.x > 1000f && mapSettings.MapSize.y > 1000f)
-                {
-                    cached = mapSettings.MapSize;
-                    return cached;
-                }
-            }
-            catch (System.Exception e) { Debug.LogWarning("[BoscaliSummer] TheaterFrame MapSettings read failed: " + e.Message); }
-
-            try
-            {
-                DynamicMap dynamicMap = map != null ? map : SceneSingleton<DynamicMap>.i;
-                if (dynamicMap != null && dynamicMap.mapImage != null)
-                {
-                    RectTransform rect = dynamicMap.mapImage.GetComponent<RectTransform>();
-                    if (rect != null && rect.sizeDelta.x > 100f && rect.sizeDelta.y > 100f)
-                    {
-                        float szX = (rect.sizeDelta.x / 900f) * 81920f;
-                        float szY = (rect.sizeDelta.y / 900f) * 81920f;
-                        if (szX > 1000f && szY > 1000f)
-                        {
-                            cached = new Vector2(szX, szY);
-                            return cached;
-                        }
-                    }
-                }
-            }
-            catch (System.Exception e) { Debug.LogWarning("[BoscaliSummer] TheaterFrame DynamicMap read failed: " + e.Message); }
-
-            try
-            {
-                LevelInfo levelInfo = NetworkSceneSingleton<LevelInfo>.i;
-                if (levelInfo != null && levelInfo.mapSize > 1000f)
-                    cached = new Vector2(levelInfo.mapSize * 2f, levelInfo.mapSize);
-            }
-            catch (System.Exception e) { Debug.LogWarning("[BoscaliSummer] TheaterFrame LevelInfo read failed: " + e.Message); }
-
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            MapSettings settings = level != null ? level.LoadedMapSettings : null;
+            cached = settings != null && settings.MapSize.x > 1000f && settings.MapSize.y > 1000f ? settings.MapSize : Default;
             return cached;
         }
     }
