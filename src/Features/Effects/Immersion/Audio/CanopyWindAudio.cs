@@ -50,7 +50,7 @@ namespace BoscaliSummer.Features.Immersion.Audio
             if (!routed) return;
 
             var (targetVolume, targetPitch, targetPan, targetCutoff) = CanopyWindMath.Target(airspeedMps, gustMps,
-                Isa.Density(altitudeM) / Isa.SeaLevelDensity, moisture, Time.unscaledTime, slip01, turbulence01);
+                LevelInfo.GetAirDensity(altitudeM) / Isa.SeaLevelDensity, moisture, Time.unscaledTime, slip01, turbulence01);
             dt = Mathf.Clamp(dt, 0f, 0.05f);
             windFilter.cutoffFrequency = Mathf.MoveTowards(windFilter.cutoffFrequency,
                 targetCutoff, dt * 3000f);
