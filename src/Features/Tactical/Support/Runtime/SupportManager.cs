@@ -264,7 +264,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             state = null;
             return space != null && space.TryGetStateCoarse(owner, out state);
         }
-        public bool BypassRequirements => !OpsAutomation.Strict && bypassRequirements != null && bypassRequirements.Value;
+        public bool BypassRequirements => bypassRequirements != null && bypassRequirements.Value;
         public bool DisableCooldowns => disableCooldowns != null && disableCooldowns.Value;
         public bool RequestPending => pending;
         internal void AbandonPending() => pending = false;
@@ -469,8 +469,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             BypassRequirements || !CallSheet.TryGet(action.Id, out CallRow row) || CallGate.Open(row, LocalGrade(row.FrontWord));
 
         private static int LocalGrade(string system) =>
-            Math.Max(OpsAutomation.GradeFloor,
-                ModuleServices.TryGet<IProgressionView>(out IProgressionView view) && view != null ? view.Grade(system) : 1);
+            ModuleServices.TryGet<IProgressionView>(out IProgressionView view) && view != null ? view.Grade(system) : 1;
 
         private readonly int[] localGrades = new int[FrontRules.FrontCount];
 
@@ -846,7 +845,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private bool HostAuthorised(Player player, SupportActionDefinition action) =>
             !CallSheet.TryGet(action.Id, out CallRow row) ||
-            CallGate.Open(row, Math.Max(OpsAutomation.GradeFloor, perks.Grade(PlayerIdentity.Of(player), row.FrontWord)));
+            CallGate.Open(row, perks.Grade(PlayerIdentity.Of(player), row.FrontWord));
 
         internal float ServerCooldownFor(Player player, SupportActionId action) => CooldownFor(player, action);
 

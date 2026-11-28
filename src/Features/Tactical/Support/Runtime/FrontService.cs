@@ -138,24 +138,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
-        internal bool EnemyReadout(FactionHQ viewer, out int queued, out int superioritySum, out float hostBudget)
-        {
-            queued = superioritySum = 0; hostBudget = 0f;
-            if (viewer != null && factions.TryGetValue(viewer, out FactionFront mine))
-                for (int i = 0; i < FrontRules.FrontCount; i++) hostBudget += mine.Book.Side((Front)i).Budget;
-            foreach (FactionFront f in order)
-            {
-                if (f.Owner == viewer) continue;
-                for (int i = 0; i < FrontRules.FrontCount; i++)
-                {
-                    FrontSide side = f.Book.Side((Front)i);
-                    queued += side.Queue.Count; superioritySum += side.Superiority;
-                }
-                return true;
-            }
-            return false;
-        }
-
         private bool Enabled => manager?.Settings != null && manager.Settings.Enabled.Value;
 
         private void Update()
