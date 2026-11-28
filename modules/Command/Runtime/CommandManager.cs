@@ -78,8 +78,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return GameAccess.IsServer() && Morale.TryGet(factionId, out morale);
         }
 
-        public void AwardMorale(int factionId, float delta) => OnOperationMorale(factionId, delta);
-
         public bool TryGetContractMultiplier(int factionId, out float multiplier)
         {
             multiplier = 1f;

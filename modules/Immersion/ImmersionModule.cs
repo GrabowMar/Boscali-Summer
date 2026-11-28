@@ -41,7 +41,6 @@ namespace BoscaliSummer.Modules.Immersion
             ImmersionManager immersion = context.AddSceneService<ImmersionManager>(47);
             immersion.Configure(context.Settings.Immersion);
             context.AddClientEffect(immersion);
-            context.AddService<IImmersionSettings>(immersion);
             CockpitPilot pilot = context.AddSceneService<CockpitPilot>(48);
             pilot.Configure(context.Settings.Immersion, context.Logger);
             context.AddClientEffect(pilot);

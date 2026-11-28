@@ -22,7 +22,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
     /// - Data-driven sun lens glare with occlusion
     /// - Verified MFD night glow and supported cockpit damage cues
     /// </summary>
-    internal sealed class ImmersionManager : MonoBehaviour, ISceneService, IClientEffect, IImmersionSettings
+    internal sealed class ImmersionManager : MonoBehaviour, ISceneService, IClientEffect
     {
         public static ImmersionManager Live { get; private set; }
 
@@ -134,84 +134,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         {
             get => settings != null && settings.Enabled.Value;
             set { if (settings != null) settings.Enabled.Value = value; if (!value) ResetForScene(); }
-        }
-
-        public bool HeadMotionEnabled
-        {
-            get => settings != null && settings.HeadMotionEnabled.Value;
-            set { if (settings != null) settings.HeadMotionEnabled.Value = value; }
-        }
-
-        public float HeadMotionStrength
-        {
-            get => settings != null ? settings.HeadMotionStrength.Value : 1f;
-            set { if (settings != null) settings.HeadMotionStrength.Value = Mathf.Clamp(value, 0f, 2f); }
-        }
-
-        public bool ExtraShakeEnabled
-        {
-            get => settings != null && settings.ExtraShakeEnabled.Value;
-            set { if (settings != null) settings.ExtraShakeEnabled.Value = value; }
-        }
-
-        public float ShakeStrength
-        {
-            get => settings != null ? settings.ShakeStrength.Value : 1f;
-            set { if (settings != null) settings.ShakeStrength.Value = Mathf.Clamp(value, 0f, 2f); }
-        }
-
-        public bool ComfortMotionEnabled
-        {
-            get => settings != null && settings.ComfortMotionEnabled.Value;
-            set { if (settings != null) settings.ComfortMotionEnabled.Value = value; }
-        }
-
-        public bool SunGlareEnabled
-        {
-            get => settings != null && settings.SunGlareEnabled.Value;
-            set { if (settings != null) settings.SunGlareEnabled.Value = value; }
-        }
-
-        public bool MfdGlowEnabled
-        {
-            get => settings != null && settings.MfdGlowEnabled.Value;
-            set { if (settings != null) settings.MfdGlowEnabled.Value = value; }
-        }
-
-        public bool AirframeAudioEnabled
-        {
-            get => settings != null && settings.AirframeAudioEnabled.Value;
-            set { if (settings != null) settings.AirframeAudioEnabled.Value = value; }
-        }
-
-        public bool SurfaceImmersionEnabled
-        {
-            get => settings != null && settings.SurfaceImmersionEnabled.Value;
-            set { if (settings != null) settings.SurfaceImmersionEnabled.Value = value; }
-        }
-
-        public bool WindAudioEnabled
-        {
-            get => settings != null && settings.WindAudioEnabled.Value;
-            set { if (settings != null) settings.WindAudioEnabled.Value = value; }
-        }
-
-        public bool HelmetVisorEnabled
-        {
-            get => settings != null && settings.HelmetVisorEnabled.Value;
-            set { if (settings != null) settings.HelmetVisorEnabled.Value = value; }
-        }
-
-        public bool MachBuffetEnabled
-        {
-            get => settings != null && settings.MachBuffetEnabled.Value;
-            set { if (settings != null) settings.MachBuffetEnabled.Value = value; }
-        }
-
-        public bool PilotBreathingEnabled
-        {
-            get => settings != null && settings.PilotBreathingEnabled.Value;
-            set { if (settings != null) settings.PilotBreathingEnabled.Value = value; }
         }
 
         public void ResetForScene()

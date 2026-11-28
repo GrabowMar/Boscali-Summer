@@ -9,7 +9,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
     /// <summary>
     /// The scenery kit <c>mapkit.bskit</c> (rocks, ice, trees, huts, towers ...): opened on first use, from
     /// <c>&lt;plugin folder&gt;/Maps/mapkit.bskit</c> when that file exists, else from the embedded copy. It serves every
-    /// map of the mod and, through <c>Core.Contracts.MapKit</c>, any module on any map. A missing or broken kit is
+    /// map of the mod. A missing or broken kit is
     /// reported once and then reads as empty.
     /// </summary>
     internal static class MapKitCatalog
@@ -23,7 +23,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         internal static Texture2D NativeTreeSurface => nativeTreeSurface;
         private static GameObject root;
         private static KitManifest manifest;
-        private static string[] names = new string[0];
         private static bool tried, dressed;
         private static bool triedInstanceShader;
 
@@ -65,13 +64,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 Open();
                 return manifest ?? none;
             }
-        }
-
-        /// <summary>Every kind name in the kit.</summary>
-        public static string[] Kinds()
-        {
-            Open();
-            return names;
         }
 
         /// <summary>The inactive template of a kind's variant, to Instantiate; null when the kit lacks it.</summary>
@@ -158,7 +150,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             triedInstanceShader = false;
             root = null;
             manifest = null;
-            names = new string[0];
             tried = dressed = false;
         }
 
@@ -183,8 +174,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     return;
                 }
                 manifest.kinds = manifest.kinds.Where(k => k != null && !string.IsNullOrEmpty(k.name)).ToArray();
-                names = manifest.kinds.Select(k => k.name).ToArray();
-                Plugin.Logger?.LogInfo("[Maps] Scenery kit opened from " + source + ": " + names.Length + " kinds, " + manifest.kinds.Sum(k => k.variants) + " shapes.");
+                Plugin.Logger?.LogInfo("[Maps] Scenery kit opened from " + source + ": " + manifest.kinds.Length + " kinds, " + manifest.kinds.Sum(k => k.variants) + " shapes.");
             }
             catch (Exception error)
             {
