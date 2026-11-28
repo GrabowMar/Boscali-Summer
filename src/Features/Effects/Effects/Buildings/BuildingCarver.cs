@@ -1080,8 +1080,6 @@ namespace BoscaliSummer.Features.Effects.Buildings
             MaxCarveMs = MaxApplyMs = LastCarveMs = MaxJoinMs = MaxApplyFrameMs = 0; CarveCount = MaxAppliesPerFrame = 0;
         }
 
-        internal void ResetMetrics() { MaxCarveMs = MaxApplyMs = MaxJoinMs = MaxApplyFrameMs = 0; MaxAppliesPerFrame = 0; }
-
         private int StubTriangles()
         {
             int n = 0;

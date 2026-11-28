@@ -50,14 +50,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 byShell[entry.Shell.GetInstanceID()] = entry;
         }
 
-        public static bool TryGetShell(Building nest, out GameObject shell)
-        {
-            shell = null;
-            if (nest == null || !byNest.TryGetValue(nest.GetInstanceID(), out Entry entry)) return false;
-            shell = entry.Shell;
-            return shell != null;
-        }
-
         public static bool IsStrongpointShell(MapBuilding shell)
         {
             if (shell == null) return false;

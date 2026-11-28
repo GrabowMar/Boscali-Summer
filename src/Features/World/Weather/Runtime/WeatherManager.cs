@@ -775,15 +775,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
             BroadcastSync(missionTime);
         }
 
-        private void SnapNatives(float missionTime)
-        {
-            LevelInfo level = LevelInfo.i;
-            if (level == null) return;
-            UpdateField(missionTime);
-            UpdateNativeTargets();
-            if (targetsReady) SnapToTargets(level);
-        }
-
         public void ClearManualOverride()
         {
             if (fieldKey == null || !RequireClock("resume", out float missionTime)) return;

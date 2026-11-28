@@ -250,9 +250,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 return index;
             }
 
-            internal int CopyVertex(int source, Vector3 normal, Vector2 uv) =>
-                Vertex(Positions[source], normal, colours[source], uv);
-
             internal void Triangle(int a, int b, int c, Vector3 outward)
             {
                 if (Vector3.Dot(Vector3.Cross(Positions[b] - Positions[a], Positions[c] - Positions[a]), outward) < 0f)

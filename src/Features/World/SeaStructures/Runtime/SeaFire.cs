@@ -33,8 +33,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             return new SeaFire(fire, smoke, ball);
         }
 
-        internal bool HasFire => fire != null || smoke != null;
-
         internal GameObject Attach(Transform parent, Vector3 local, float scale, bool flame, UnitPart part = null)
         {
             GameObject prefab = flame ? fire : smoke;

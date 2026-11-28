@@ -120,19 +120,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (marking != null) marking.SetShellDamage(frac);
         }
 
-        internal static MapBuilding AnyStrongpointShell(out Building nest)
-        {
-            nest = null;
-            if (Instance == null) return null;
-            foreach (ShellState state in Instance.shellStates.Values)
-                if (state.Map != null && state.Defense != null && !state.Defense.disabled)
-                {
-                    nest = state.Defense;
-                    return state.Map;
-                }
-            return null;
-        }
-
         internal static bool MightBeStrongpointHit(MapBuilding shell)
         {
             if (shell == null || Instance == null || !SiegeActive) return false;
