@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Pure;
@@ -384,5 +383,11 @@ namespace BoscaliSummer.Features.Wing.Presentation
             ladderVersion = -1;
             shownMembers = 0;
         }
+    }
+
+    internal static class WingHudShow
+    {
+        public static bool ShouldShow(bool hudUp, int members, bool boardShowsWing, bool autopilot, bool chordHeld) =>
+            hudUp && ((members > 0 && !boardShowsWing) || autopilot || chordHeld);
     }
 }

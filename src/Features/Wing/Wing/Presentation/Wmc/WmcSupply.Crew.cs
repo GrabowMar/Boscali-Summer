@@ -2,12 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Pure;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
 using BoscaliSummer.Features.Wing.Runtime.Personnel;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using System;
+using System.Globalization;
+using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
 
 namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
@@ -256,5 +258,33 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             WingPilotRoster.Select(free[PilotPick.Step(i, free.Count, dir)]);
             WmcPanel.Instance?.Refresh();
         }
+    }
+
+    internal static class LegMath
+    {
+        public static string Clock(float seconds)
+        {
+            if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f) return "—";
+            int s = (int)Math.Round(seconds);
+            return (s / 60).ToString(CultureInfo.InvariantCulture) + ":" + (s % 60).ToString("00", CultureInfo.InvariantCulture);
+        }
+    }
+
+    internal static class AdoptRow
+    {
+        public const int NoteChars = 38;
+
+        public static bool Visible(int n, bool client) => n > 0 && !client;
+
+        public static string Ask(int n, float price) => "Adopt " + N(n) + " aircraft for " + Credits.Price(price) + "? Press ADOPT again";
+
+        public static string Note(int skipped, string reason)
+        {
+            if (skipped <= 0) return "FRIENDLY AI SELECTED ON THE MAP";
+            string head = "+" + N(skipped) + " CANNOT JOIN";
+            return string.IsNullOrEmpty(reason) ? head : WmcText.Cut(head + " · " + reason.ToUpperInvariant(), NoteChars);
+        }
+
+        public static string Key(IReadOnlyList<uint> ids) => string.Join(",", ids);
     }
 }

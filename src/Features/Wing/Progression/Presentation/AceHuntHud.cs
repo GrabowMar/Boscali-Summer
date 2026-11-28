@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Progression.Domain;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Pure;
 
@@ -408,5 +407,22 @@ namespace BoscaliSummer.Features.Progression.Presentation
         }
 
         private void OnDestroy() => ResetForScene();
+    }
+
+    internal static class AceHuntHudCopy
+    {
+        public static string Flight(string wingName, int alive, int members)
+        {
+            string wing = string.IsNullOrEmpty(wingName) ? "" : wingName.ToUpperInvariant();
+            string up = members > 0 ? alive + "/" + members : "";
+            return wing.Length > 0 && up.Length > 0 ? wing + " · " + up : wing + up;
+        }
+
+        public static string Line(string flight, string range)
+        {
+            string line = flight ?? "";
+            if (!string.IsNullOrEmpty(range)) line += (line.Length > 0 ? " · " : "") + range;
+            return line;
+        }
     }
 }

@@ -319,4 +319,13 @@ namespace BoscaliSummer.Features.Wing.Runtime.Personnel
         private static void Postfix(PilotDismounted __instance, Unit capturingUnit) =>
             WingSearchAndRescue.Captured(__instance, capturingUnit);
     }
+
+    internal static class SarRules
+    {
+        public const float Floor = 10f, Share = 0.5f;
+
+        public static float LocalCost(float value, bool sandbox) => sandbox ? 0f : Bounty(value);
+
+        public static float Bounty(float value) => (float)System.Math.Round(System.Math.Max(value, Floor) * Share, System.MidpointRounding.AwayFromZero);
+    }
 }

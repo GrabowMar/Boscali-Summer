@@ -7,6 +7,7 @@ using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Runtime;
+using System;
 
 namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
@@ -311,6 +312,21 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
                     return w.Sandbox ? "no surcharge in the sandbox"
                         : "×" + ShopRules.SurchargeMultiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " cost";
             }
+        }
+    }
+
+    internal static class AirframeCatalogPolicy
+    {
+        public static bool IsHiddenFromPanels(string unitName, string code = null, string jsonKey = null) =>
+            IsQuestionMarkPlaceholder(unitName) || IsQuestionMarkPlaceholder(code) || IsQuestionMarkPlaceholder(jsonKey)
+            || string.Equals(jsonKey, "UFO", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsQuestionMarkPlaceholder(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            for (int i = 0; i < value.Length; i++)
+                if (value[i] != '?') return false;
+            return true;
         }
     }
 }

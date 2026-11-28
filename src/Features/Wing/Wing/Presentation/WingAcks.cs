@@ -4,8 +4,8 @@ using UnityEngine;
 using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Domain.Pure;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
+using System.Text;
 
 
 namespace BoscaliSummer.Features.Wing.Presentation
@@ -32,6 +32,21 @@ namespace BoscaliSummer.Features.Wing.Presentation
                         first = first == 0 ? m.Number : Math.Min(first, m.Number);
                     }
             return AckWords.Who((byte)s.Kind, s.Element, first, count);
+        }
+    }
+
+    internal static class LogRows
+    {
+        internal static string Words(string pascal)
+        {
+            var sb = new StringBuilder(pascal.Length + 4);
+            for (int i = 0; i < pascal.Length; i++)
+            {
+                char c = pascal[i];
+                if (char.IsUpper(c) && i > 0) sb.Append(' ');
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            return sb.ToString();
         }
     }
 }
