@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.AirSurvival.Patches
         [HarmonyPostfix]
         private static void Postfix(Pilot pilot)
         {
-            Aircraft aircraft = pilot?.aircraft;
+            Aircraft aircraft = pilot != null ? pilot.aircraft : null;
             if (aircraft == null || aircraft.Player != null || pilot.dead || pilot.playerControlled ||
                 !aircraft.IsServer || !aircraft.LocalSim || aircraft.disabled ||
                 pilot.currentState is not AIPilotCombatModes || !GameAccess.IsServer())
@@ -61,7 +61,7 @@ namespace BoscaliSummer.Features.AirSurvival.Patches
                 aircraft.countermeasureTrigger || aircraft.countermeasureManager == null)
                 return;
             MissileWarning warning = aircraft.GetMissileWarningSystem();
-            List<Missile> missiles = warning?.knownMissiles;
+            List<Missile> missiles = warning != null ? warning.knownMissiles : null;
             if (missiles == null) return;
             if (missiles.Count == 0) { state.RecentCount = 0; return; }
 

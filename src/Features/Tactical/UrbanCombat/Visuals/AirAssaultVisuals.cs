@@ -85,8 +85,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 !Encyclopedia.WeaponLookup.TryGetValue(AirAssaultController.HaloMountKey, out WeaponMount mount) ||
                 mount == null || mount.prefab == null)
                 return false;
-            jumper = mount.prefab.transform.Find("AirborneJumper")?.gameObject;
-            canopy = mount.prefab.transform.Find("AirborneCanopy")?.gameObject;
+            Transform jumperRoot = mount.prefab.transform.Find("AirborneJumper");
+            Transform canopyRoot = mount.prefab.transform.Find("AirborneCanopy");
+            jumper = jumperRoot != null ? jumperRoot.gameObject : null;
+            canopy = canopyRoot != null ? canopyRoot.gameObject : null;
             return jumper != null && canopy != null;
         }
 
@@ -550,7 +552,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     }
                     if ((index % HaloGlidePlan.TeamSize) == 0 && sfx != null)
                     {
-                        AudioClip clip = SfxClips.Get("pilot-suit-vent") ?? SfxClips.Get("flare-burst-pop");
+                        AudioClip clip = SfxClips.Get("pilot-suit-vent");
+                        if (clip == null) clip = SfxClips.Get("flare-burst-pop");
                         if (clip != null) { sfx.transform.position = localPos; sfx.PlayOneShot(clip, 0.7f); }
                     }
                 }
@@ -722,7 +725,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 !Encyclopedia.WeaponLookup.TryGetValue(AirAssaultController.HaloMountKey, out WeaponMount mount) ||
                 mount == null || mount.prefab == null)
                 return false;
-            trooper = mount.prefab.transform.Find("AirborneTrooper")?.gameObject;
+            Transform trooperRoot = mount.prefab.transform.Find("AirborneTrooper");
+            trooper = trooperRoot != null ? trooperRoot.gameObject : null;
             return trooper != null;
         }
 
@@ -824,7 +828,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 {
                     GameObject body = template != null
                         ? Instantiate(template, transform)
-                        : VanillaSoldierFactory.CreateVisualSoldier(transform.position, Quaternion.identity, transform) ?? new GameObject();
+                        : VanillaSoldierFactory.CreateVisualSoldier(transform.position, Quaternion.identity, transform);
+                    if (body == null) body = new GameObject();
                     body.transform.SetParent(transform, true);
                     body.name = "Trooper_" + (i + 1);
                     body.SetActive(false);

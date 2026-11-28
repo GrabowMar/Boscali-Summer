@@ -70,7 +70,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 pair.Value.Observations?.Dispose();
             }
             Generation = Generation == int.MaxValue ? 1 : Generation + 1;
-            manager?.SpaceNet?.ResetForScene();
+            if (manager != null) manager.SpaceNet?.ResetForScene();
             watch.ResetForScene();
             intents.Clear();
             factions.Clear();
@@ -399,7 +399,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             desk = null;
             if (!GameAccess.IsServer() || player == null || player.HQ == null || PlayerIdentity.Of(player) == PlayerIdentity.None ||
-                manager?.Settings == null || !manager.Settings.Enabled.Value || !factions.TryGetValue(player.HQ, out FactionSpace faction)) return false;
+                manager == null || manager.Settings == null || !manager.Settings.Enabled.Value || !factions.TryGetValue(player.HQ, out FactionSpace faction)) return false;
             desk = faction.Tasked;
             return desk != null;
         }
@@ -531,7 +531,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private void Update()
         {
-            if (manager?.Settings == null || !manager.Settings.Enabled.Value)
+            if (manager == null || manager.Settings == null || !manager.Settings.Enabled.Value)
             {
                 if (factions.Count > 0) ResetForScene();
                 if (Time.unscaledTime >= nextCleanup)
@@ -582,7 +582,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             spawner.RetryCleanup();
 
             foreach (var pair in factions)
-                pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager?.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
+                pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager != null && manager.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
             var hqs = FactionRegistry.GetAllHQs();
             if (hqs == null) return;
             foreach (FactionHQ hq in hqs)
@@ -603,10 +603,10 @@ namespace BoscaliSummer.Features.Support.Runtime
             var links = new Unit[pads];
             var faction = new FactionSpace { State = new SpaceState(pads), Links = links, Baseline = new float[pads], SiteX = new float[pads], SiteZ = new float[pads],
                 View = Array.AsReadOnly(links), Observations = new SpaceObservations(owner) };
-            faction.Tasked = manager?.CreateTaskedDesk(this, owner, faction.Observations);
+            faction.Tasked = manager != null ? manager.CreateTaskedDesk(this, owner, faction.Observations) : null;
             SeedGeo(owner, faction.State);
             factions.Add(owner, faction);
-            SubscribeTasked(owner, (player, request, result) => manager?.SpaceNet?.OnTaskedResolved(owner, player, request, result));
+            SubscribeTasked(owner, (player, request, result) => { if (manager != null) manager.SpaceNet?.OnTaskedResolved(owner, player, request, result); });
             Plugin.Logger?.LogInfo("[Support.Space] " + owner.name + ": SPACE open, no pad and no satellite until built.");
             return faction;
         }

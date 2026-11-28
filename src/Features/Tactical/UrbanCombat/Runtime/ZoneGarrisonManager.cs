@@ -873,7 +873,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private static void DestroyNetworked(Building building)
         {
             if (building == null || !GameAccess.IsServer() ||
-                NetworkManagerNuclearOption.i?.ServerObjectManager == null) return;
+                NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return;
             NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(building.Identity, true);
         }
 

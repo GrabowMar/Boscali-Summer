@@ -138,7 +138,7 @@ namespace BoscaliSummer.Features.Support.Presentation
         {
             base.Build(host, height);
             AvConsole console = Console;
-            strip = new OrderStrip(console.Root, StripPress, () => { calls?.Disarm(); RefreshSoon(); });
+            strip = new OrderStrip(console.Root, StripPress, () => { if (calls != null) calls.Disarm(); RefreshSoon(); });
             console.Ticker.Register(strip);
             var bodyRect = (RectTransform)console.Page(0).Content.parent.parent;
             strip.Dock(AvGridTokens.Pad, console.Page(0).Inner, -bodyRect.anchoredPosition.y + 4f);
@@ -167,7 +167,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             float stripSpace = OrderStrip.Height - AvGridTokens.Gap;
             AvFlow p1 = console.Page(1);
             p1.Space(stripSpace);
-            cruisePart = p1.Add(new CruisePart(p1.Content, () => calls?.AddLeg(), () => calls?.CancelPick(), () => calls?.ClearRoute()));
+            cruisePart = p1.Add(new CruisePart(p1.Content, () => { if (calls != null) calls.AddLeg(); }, () => { if (calls != null) calls.CancelPick(); }, () => { if (calls != null) calls.ClearRoute(); }));
             cruisePart.SetShown(false);
             groups = new AvSection[FrontRules.FrontCount];
             for (int f = 0; f < FrontRules.FrontCount; f++)
@@ -184,7 +184,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private void OpenFront(Front front)
         {
-            fronts?.Open(front);
+            if (fronts != null) fronts.Open(front);
         }
 
         private void StripPress(bool fire, int id)
@@ -198,13 +198,13 @@ namespace BoscaliSummer.Features.Support.Presentation
         private void InspectPerk(SupportActionId id)
         {
             inspectedPerk = id;
-            calls?.Arm(id);
+            if (calls != null) calls.Arm(id);
             RefreshSoon();
         }
 
         private ConfigEntry<KeyboardShortcut> FavouriteKey(int slot)
         {
-            SupportSettings s = manager?.Settings;
+            SupportSettings s = manager != null ? manager.Settings : null;
             return slot == 0 ? s?.CallKey1 : slot == 1 ? s?.CallKey2 : slot == 2 ? s?.CallKey3 : s?.CallKey4;
         }
 

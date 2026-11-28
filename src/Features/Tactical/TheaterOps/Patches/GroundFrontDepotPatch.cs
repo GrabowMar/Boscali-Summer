@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.TheaterOps.Patches
         [HarmonyPostfix]
         private static void Postfix(GroundVehicle __instance)
         {
-            try { GroundFrontService.Active?.Enroll(__instance, true); }
+            try { if (GroundFrontService.Active != null) GroundFrontService.Active.Enroll(__instance, true); }
             catch (Exception error) { GroundFrontService.LogFault("depot enrolment", error); }
         }
     }

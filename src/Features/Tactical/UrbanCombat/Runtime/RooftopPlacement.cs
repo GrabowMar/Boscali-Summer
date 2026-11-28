@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         internal static BuildingDefinition ResolveDefinition(int slot, int seed, int tier)
         {
-            if (Encyclopedia.i?.buildings == null) return null;
+            if (Encyclopedia.i == null || Encyclopedia.i.buildings == null) return null;
             string key = Keys[GarrisonComposition.DefinitionIndex(slot, seed, tier, Keys.Length)];
             foreach (BuildingDefinition definition in Encyclopedia.i.buildings)
                 if (definition != null && definition.buildingType == BuildingType.DEF &&

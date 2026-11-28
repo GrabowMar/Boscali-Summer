@@ -145,9 +145,9 @@ namespace BoscaliSummer.Features.Support.Presentation
             sar = null;
             sarSerial = 0;
             sarCaptureAt = -1f;
-            cameraBaseline = cameraSeen = manager?.CameraSerial ?? 0;
-            radarBaseline = radarSeen = manager?.RadarScanSerial ?? 0;
-            imager?.SetApprovedContacts(null);
+            cameraBaseline = cameraSeen = manager != null ? manager.CameraSerial : 0;
+            radarBaseline = radarSeen = manager != null ? manager.RadarScanSerial : 0;
+            if (imager != null) imager.SetApprovedContacts(null);
             dirty = true;
         }
 

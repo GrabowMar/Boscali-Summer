@@ -108,7 +108,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
         {
             if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z)) return;
             if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
             local = point;
             localFrom = aircraft;
@@ -118,7 +119,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
 
         public void ClearLocal()
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
             local = null;
             localFrom = null;
@@ -136,7 +138,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
                 Apply(aircraft, hasZone, x, z);
                 return;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
             client.Send(new LandingZoneOrder
             {
@@ -153,7 +156,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
             Plugin.Logger.LogInfo(hasZone
                 ? $"[Landing Zone] {aircraft.name} aims at ({x:0}, {z:0})."
                 : $"[Landing Zone] {aircraft.name} cleared.");
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             server.SendToAll(new LandingZoneEvent
             {
@@ -167,8 +171,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
             if (Time.unscaledTime < nextRegistration) return;
             nextRegistration = Time.unscaledTime + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            ServerHandlers.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
-            ClientHandlers.Swap(network?.Client != null && network.Client.Active ? network.Client.MessageHandler : null);
+            ServerHandlers.Swap(network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
+            ClientHandlers.Swap(network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null);
             throttle.Prune(Time.unscaledTime);
         }
 

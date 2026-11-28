@@ -82,7 +82,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         public bool LaunchOffensive(FactionHQ hq, float x, float z, string by)
         {
-            if (!Authoritative || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) || war.HQ == null) return false;
+            if (!Authoritative || hq == null || hq.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) || war.HQ == null) return false;
 
             float best = float.MaxValue, sx = 0f, sz = 0f;
             float min = TheaterDrawLimits.MinimumMetres * TheaterDrawLimits.MinimumMetres, max = TheaterDrawLimits.MaximumMetres * TheaterDrawLimits.MaximumMetres;
@@ -99,7 +99,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         public bool TryMainEffort(FactionHQ hq, out string name)
         {
-            name = hq?.faction != null && wars.TryGetValue(hq.faction.factionName, out FactionWar war) && war.Active != null ? war.Active.Name : null;
+            name = hq != null && hq.faction != null && wars.TryGetValue(hq.faction.factionName, out FactionWar war) && war.Active != null ? war.Active.Name : null;
             return !string.IsNullOrEmpty(name);
         }
     }

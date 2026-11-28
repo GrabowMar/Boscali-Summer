@@ -188,7 +188,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private static void Sites(FrontRoomView v, in FrontInputs c)
         {
             SupportManager m = SupportManager.Active;
-            IReadOnlyList<BoscaliSummer.Features.Support.Domain.Ops.OpsSiteRow> own = m?.OpsMirror.Sites;
+            IReadOnlyList<BoscaliSummer.Features.Support.Domain.Ops.OpsSiteRow> own = m != null ? m.OpsMirror.Sites : null;
             IReadOnlyList<CyberNodeRow> foe = m != null && m.CyberMirror.Known ? m.CyberMirror.State.Nodes : null;
             int up = 0, n = own != null ? own.Count : 0;
             for (int i = 0; i < n; i++) if (own[i].State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Up) up++;

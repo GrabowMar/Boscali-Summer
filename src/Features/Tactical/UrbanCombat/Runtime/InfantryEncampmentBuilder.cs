@@ -131,7 +131,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 d.y = 0f;
                 if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; best = site; }
             }
-            if (best == null || !GameAccess.IsServer() || NetworkManagerNuclearOption.i?.ServerObjectManager == null) return false;
+            if (best == null || !GameAccess.IsServer() || NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return false;
             foreach (Building slot in best.Slots)
                 if (IsStanding(slot)) NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(slot.Identity, true);
             ActiveSites.Remove(best);

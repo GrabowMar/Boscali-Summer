@@ -183,20 +183,20 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             spaceFeedWanted = true;
             nextFeedKeep = Time.unscaledTime + FeedKeepSeconds;
-            network?.RequestSpace(new SpaceCommand(SupportNet.ProtocolVersion, SpaceCommandKind.OpenFeed, 0));
+            if (network != null) network.RequestSpace(new SpaceCommand(SupportNet.ProtocolVersion, SpaceCommandKind.OpenFeed, 0));
         }
 
         internal void SpaceCloseFeed()
         {
             spaceFeedWanted = false;
-            network?.RequestSpace(new SpaceCommand(SupportNet.ProtocolVersion, SpaceCommandKind.CloseFeed, 0));
+            if (network != null) network.RequestSpace(new SpaceCommand(SupportNet.ProtocolVersion, SpaceCommandKind.CloseFeed, 0));
         }
 
         internal void SpaceFeedActivity()
         {
             if (!spaceFeedWanted) return;
             nextFeedKeep = Time.unscaledTime + FeedKeepSeconds;
-            network?.RequestSpace(new SpaceCommand(SupportNet.ProtocolVersion, SpaceCommandKind.FeedActivity, 0));
+            if (network != null) network.RequestSpace(new SpaceCommand(SupportNet.ProtocolVersion, SpaceCommandKind.FeedActivity, 0));
         }
 
         internal int SpaceMark(int contactId) =>

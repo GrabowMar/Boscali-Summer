@@ -101,7 +101,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             root = new GameObject("BoscaliSummer.OccupiedRoof");
             root.transform.SetParent(transform, false);
             var definition = building.definition as BuildingDefinition;
-            float pit = Mathf.Max(2.3f, Mathf.Max(definition?.width ?? 4f, definition?.length ?? 4f) * 0.5f + 0.4f);
+            float pit = Mathf.Max(2.3f, Mathf.Max(definition != null ? definition.width : 4f, definition != null ? definition.length : 4f) * 0.5f + 0.4f);
             uint seed = Deterministic.HashString(building.NetworkUniqueName);
 
             var bags = new Geometry();

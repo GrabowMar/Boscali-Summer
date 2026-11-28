@@ -43,7 +43,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
             if (!context.Host.TryReserve(context.Owner, SupportPool.Strike)) return SupportResult.Busy;
 
             string unique = SupportNaming.Unique("Rod", context);
-            string guide = context.Player?.Aircraft != null ? context.Player.Aircraft.UniqueName : string.Empty;
+            string guide = context.Player != null && context.Player.Aircraft != null ? context.Player.Aircraft.UniqueName : string.Empty;
             var shots = new ArtilleryAction.Shot[count];
             for (int i = 0; i < count; i++)
                 shots[i] = new ArtilleryAction.Shot

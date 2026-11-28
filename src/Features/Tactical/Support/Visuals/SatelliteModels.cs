@@ -68,7 +68,8 @@ namespace BoscaliSummer.Features.Support.Visuals
         internal static Material[] Materials()
         {
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlit == null) unlit = Shader.Find("Unlit/Color");
             return new[]
             {
                 Make(lit, unlit, "BoscaliSatFoil", new Color(1f, 0.76f, 0.34f), 0.55f, 0.55f, FoilTexture()),

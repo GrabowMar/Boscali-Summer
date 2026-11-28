@@ -98,7 +98,7 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private void OnDestroy()
         {
-            fx?.Finish();
+            if (fx != null) fx.Finish();
             UnregisterFlareIr();
             Live.Remove(this);
         }
@@ -222,7 +222,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 yield return new WaitForSeconds(0.1f);
             }
 
-            fx?.Finish();
+            if (fx != null) fx.Finish();
             Destroy(gameObject, 5f);
         }
 
@@ -278,7 +278,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     GameObject flareObj = UnityEngine.Object.Instantiate(flarePrefab, spawnPos, rot, originParent);
                     if (flareObj == null) continue;
 
-                    fx?.Track(flareObj.transform, 12.5f);
+                    if (fx != null) fx.Track(flareObj.transform, 12.5f);
                     var irFlare = flareObj.GetComponent<IRFlare>();
                     if (irFlare != null)
                     {
@@ -311,7 +311,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     flareObj.transform.position = spawnPos;
                     if (originParent != null) flareObj.transform.SetParent(originParent, true);
 
-                    fx?.Track(flareObj.transform, 12.5f);
+                    if (fx != null) fx.Track(flareObj.transform, 12.5f);
                     var light = flareObj.AddComponent<Light>();
                     light.type = LightType.Point;
                     light.color = new Color(1f, 0.85f, 0.4f);
@@ -421,7 +421,7 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private static Aircraft FindCandidateAircraft(Vector3 impactPoint)
         {
-            if (GameManager.GetLocalPlayer<Player>(out Player player) && player?.Aircraft != null)
+            if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && player.Aircraft != null)
             {
                 return player.Aircraft;
             }
@@ -458,7 +458,7 @@ namespace BoscaliSummer.Features.Support.Visuals
 
             FieldInfo flarePrefabField = AccessTools.Field(typeof(FlareEjector), "flarePrefab");
 
-            if (Encyclopedia.i?.aircraft != null)
+            if (Encyclopedia.i != null && Encyclopedia.i.aircraft != null)
             {
                 for (int i = 0; i < Encyclopedia.i.aircraft.Count; i++)
                 {

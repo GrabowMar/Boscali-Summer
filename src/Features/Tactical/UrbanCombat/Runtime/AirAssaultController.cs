@@ -201,7 +201,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (Application.isBatchMode || launcher == null) return;
             if (!GameManager.GetLocalAircraft(out Aircraft me) || me != launcher || me.Player == null) return;
             if (ModuleServices.TryGet(out IHudBoard board)) board.Notice("urban.airborne", tone, title, detail);
-            else SceneSingleton<AircraftActionsReport>.i?.ReportText(title + " — " + detail, 5f);
+            else if (SceneSingleton<AircraftActionsReport>.i != null) SceneSingleton<AircraftActionsReport>.i.ReportText(title + " — " + detail, 5f);
         }
 
         private void DeployFastRope(Aircraft aircraft, MountedTroops troops, WeaponStation station)

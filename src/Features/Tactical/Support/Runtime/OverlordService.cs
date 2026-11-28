@@ -80,7 +80,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private SupportSettingsView SettingsView()
         {
-            var s = manager?.Settings;
+            var s = manager != null ? manager.Settings : null;
             return s == null ? default : new SupportSettingsView(s.Enabled.Value, s.WatchOfficerEnabled.Value, s.AiFactionsEnabled.Value, s.CyberEnabled.Value, s.SofEnabled.Value, s.OpsEnabled.Value);
         }
 

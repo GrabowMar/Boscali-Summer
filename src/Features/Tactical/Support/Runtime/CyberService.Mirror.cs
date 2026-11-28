@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             into.Active = false; into.DataCenterUp = false; into.IntrusionCap = 0; into.HeldTotal = 0;
             into.Anchors.Clear(); into.Nodes.Clear(); into.Intrusions.Clear(); into.Events.Clear(); into.Breaches.Clear(); into.PurgeEndsAt = into.PurgeReadyAt = 0f;
-            if (viewer == null || viewer.HQ == null || manager?.Settings == null || !manager.Settings.CyberEnabled.Value ||
+            if (viewer == null || viewer.HQ == null || manager == null || manager.Settings == null || !manager.Settings.CyberEnabled.Value ||
                 !factions.TryGetValue(viewer.HQ, out FactionCyber f)) return false;
             if (round == 0 || f.BaseRound != round) { BuildBase(f); f.BaseRound = round; }
             CyberStateData b = f.Base;

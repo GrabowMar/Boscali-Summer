@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal void OpsRefund(FactionHQ owner, ulong op, int cr)
         {
             if (cr <= 0 || BypassRequirements) return;
-            if (op == SpaceContacts.WatchOfficerId) { owner?.AddFunds(cr); return; }
+            if (op == SpaceContacts.WatchOfficerId) { if (owner != null) owner.AddFunds(cr); return; }
             RefundAllocation(FindPlayer(owner, op), cr);
         }
 

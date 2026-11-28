@@ -114,7 +114,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private void Update()
         {
-            if (manager?.Settings == null || !manager.Settings.Enabled.Value || !manager.Settings.CyberEnabled.Value)
+            if (manager == null || manager.Settings == null || !manager.Settings.Enabled.Value || !manager.Settings.CyberEnabled.Value)
             {
                 if (factions.Count > 0) ResetForScene();
                 if (Time.unscaledTime >= nextCleanup) { nextCleanup = Time.unscaledTime + 1f; spawner.RetryCleanup(); }

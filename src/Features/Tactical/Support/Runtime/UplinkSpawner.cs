@@ -177,7 +177,8 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private static bool TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam, out VehicleDefinition aaa)
         {
-            site = Find("RadarContainer1") ?? Find("RadarSAM1");
+            site = Find("RadarContainer1");
+            if (site == null) site = Find("RadarSAM1");
             sam = Find("RadarSAM1");
             aaa = Find("SPAAG1");
             return site != null && sam != null && aaa != null;
@@ -185,7 +186,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal static VehicleDefinition Find(string key)
         {
-            List<VehicleDefinition> definitions = Encyclopedia.i?.vehicles;
+            List<VehicleDefinition> definitions = Encyclopedia.i != null ? Encyclopedia.i.vehicles : null;
             if (definitions == null) return null;
             if (definitions.Count > 256) return null;
             for (int i = 0; i < definitions.Count && i < 256; i++)

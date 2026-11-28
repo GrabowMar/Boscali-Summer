@@ -270,7 +270,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         public string Claimant(int callId)
         {
-            FactionHQ owner = resolving != null ? resolving : current?.HQ;
+            FactionHQ owner = resolving != null ? resolving : current != null ? current.HQ : null;
             return owner != null && space.TryHolder(owner, callId, out ulong pilot) ? manager.PlayerLabel(owner, pilot) : "";
         }
 

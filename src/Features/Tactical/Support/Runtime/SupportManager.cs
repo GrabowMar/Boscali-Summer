@@ -231,7 +231,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             spaceNet = new SpaceNetHost(this, service, network);
         }
         int ISupportHost.OpenSpaceWindow(FactionHQ owner, GlobalPosition point, float radius, BirdKind source,
-            float minimumSpeed, float maximumSpeed) => space?.OpenWindow(owner, point, radius, source, minimumSpeed, maximumSpeed) ?? -1;
+            float minimumSpeed, float maximumSpeed) => space != null ? space.OpenWindow(owner, point, radius, source, minimumSpeed, maximumSpeed) : -1;
         int ISupportHost.OpenOpticalWindow(FactionHQ owner, GlobalPosition point, float baseRadius, out SupportResult refusal)
         {
             refusal = SupportResult.SpawnFailed;
@@ -240,7 +240,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal MarkVerdict ConfirmSpaceMark(Player player, int id)
         {
             if (!GameAccess.IsServer() || player == null || player.HQ == null) return MarkVerdict.NoContact;
-            return space?.ObservationsFor(player.HQ)?.Mark(PlayerIdentity.Of(player), id, true) ?? MarkVerdict.NoContact;
+            return space != null ? space.ObservationsFor(player.HQ)?.Mark(PlayerIdentity.Of(player), id, true) ?? MarkVerdict.NoContact : MarkVerdict.NoContact;
         }
         internal bool TryGetSpaceState(FactionHQ owner, out SpaceState state)
         {
@@ -289,10 +289,10 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             sceneGeneration = sceneGeneration == int.MaxValue ? 1 : sceneGeneration + 1;
             MissionTimeSource.Reset();
-            space?.ResetForScene();
-            cyber?.ResetForScene();
-            sof?.ResetForScene();
-            ops?.ResetForScene();
+            if (space != null) space.ResetForScene();
+            if (cyber != null) cyber.ResetForScene();
+            if (sof != null) sof.ResetForScene();
+            if (ops != null) ops.ResetForScene();
             Visuals.OpsFlightVisuals.Reset();
             Visuals.FrontEffectVisuals.Reset();
             Visuals.SatelliteLaunchVisuals.Reset();
@@ -459,7 +459,15 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal void ConfigureFronts(IFrontPower source) => fronts = source ?? new DefaultFrontPower();
 
-        public bool Online => GameAccess.IsServer() || GameAccess.NetworkManagerOrNull?.Client?.Active == true;
+        public bool Online
+        {
+            get
+            {
+                if (GameAccess.IsServer()) return true;
+                NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+                return networkManager != null && networkManager.Client != null && networkManager.Client.Active;
+            }
+        }
 
         public float LocalCooldownRemaining(SupportActionId id) =>
             DisableCooldowns || !localCooldownUntil.TryGetValue(id, out float until) ? 0f : Mathf.Max(0f, until - MissionNow());
@@ -668,7 +676,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             LastReplyAction = (SupportActionId)message.Action; LastReplyResult = result; LastReplyContacts = message.Contacts;
             SupportActionDefinition action = catalog.Find((SupportActionId)message.Action);
             string name = action != null ? action.Name : "Support";
-            calls?.Answer(message.RequestId, result == SupportResult.Accepted, result == SupportResult.Accepted ? name : CallWordsFor(message));
+            if (calls != null) calls.Answer(message.RequestId, result == SupportResult.Accepted, result == SupportResult.Accepted ? name : CallWordsFor(message));
             if (ModuleServices.TryGet<IChatter>(out var chatter))
                 chatter.Say(chatter.Station(BoscaliSummer.Core.Chatter.ChatterNet.Command, "SUPPORT CONTROL"), "support:" + message.RequestId,
                     result == SupportResult.Accepted ? name + " authorised. Request accepted." :

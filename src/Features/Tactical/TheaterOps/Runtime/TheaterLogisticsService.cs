@@ -66,7 +66,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         internal WaveQuote Quote(FactionHQ hq, in OperationFocus live, bool sortiesAvailable, bool switchedOff, float poolFactor)
         {
-            List<Faction.ConvoyGroup> groups = hq?.faction?.GetConvoyGroups();
+            List<Faction.ConvoyGroup> groups = hq != null && hq.faction != null ? hq.faction.GetConvoyGroups() : null;
             int count = groups == null ? 0 : Mathf.Min(groups.Count, MaximumCombatGroups);
             for (int i = 0; i < count; i++) reads[i] = ReadGroup(hq, groups[i], i);
             float pool = hq != null ? hq.factionFunds : float.NaN;
@@ -94,7 +94,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         internal bool Buy(FactionHQ hq, in WaveQuote quote, float grant, string source, out string why)
         {
             why = "";
-            List<Faction.ConvoyGroup> groups = hq?.faction?.GetConvoyGroups();
+            List<Faction.ConvoyGroup> groups = hq != null && hq.faction != null ? hq.faction.GetConvoyGroups() : null;
             if (!Authoritative || quote.Block != WaveBlock.None || quote.GroupIndex < 0 || groups == null || quote.GroupIndex >= groups.Count)
             { why = quote.Block != WaveBlock.None ? WaveText.Reason(quote.Block) : "NO GROUP"; return false; }
             Faction.ConvoyGroup group = groups[quote.GroupIndex];
@@ -127,7 +127,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             FactionHQ hq = null;
             foreach (FactionHQ candidate in FactionRegistry.GetAllHQs())
                 if (candidate != null && candidate.GetInstanceID() == factionInstanceId) { hq = candidate; break; }
-            List<Faction.ConvoyGroup> groups = hq?.faction?.GetConvoyGroups();
+            List<Faction.ConvoyGroup> groups = hq != null && hq.faction != null ? hq.faction.GetConvoyGroups() : null;
             if (!Authoritative || groups == null) { why = "NO FACTION"; return false; }
             if (hq.preventDonation) { why = WaveText.Reason(WaveBlock.MissionForbids); return false; }
             if (!hq.TryGetNearestDepot(Vector3.zero, float.MaxValue, out VehicleDepot depot) || depot == null || depot.disabled)
@@ -145,7 +145,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (!Buy(hq, quote, Mathf.Clamp(best - pool, 0f, Mathf.Max(0f, subsidy)), source, out why)) return false;
             group = groups[pick].Name;
             cost = Mathf.RoundToInt(best);
-            LivingFrontService.Active?.Desk.NoteConvoy(hq, WaveText.EventConvoy(group, cost));
+            if (LivingFrontService.Active != null) LivingFrontService.Active.Desk.NoteConvoy(hq, WaveText.EventConvoy(group, cost));
             return true;
         }
 

@@ -80,8 +80,8 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             nextRegistration = now + 0.5f;
 
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            MessageHandler server = network?.Server?.Active == true ? network.Server.MessageHandler : null;
-            MessageHandler client = network?.Client?.Active == true ? network.Client.MessageHandler : null;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            MessageHandler client = network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null;
 
             ServerHandlers.Swap(server);
             if (ClientHandlers.Swap(client)) queried = false;
@@ -96,7 +96,8 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             if (ClientHandlers.Current != null && !queried && !GameAccess.IsServer() &&
                 now - lastClientQuery >= ClientQueryInterval)
             {
-                NetworkClient transport = GameAccess.NetworkManagerOrNull?.Client;
+                NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+                NetworkClient transport = networkManager != null ? networkManager.Client : null;
                 if (transport != null && transport.Active && transport.IsConnected &&
                     transport.Player != null && transport.Player.IsAuthenticated)
                 {
@@ -131,7 +132,8 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
         internal void BroadcastState(string faction, PriorityDirective? directive)
         {
             if (!GameAccess.IsServer()) return;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             SendToFaction(server, faction, StateOf(faction, directive));
         }

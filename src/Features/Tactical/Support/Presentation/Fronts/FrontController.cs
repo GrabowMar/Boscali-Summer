@@ -102,7 +102,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             bool shown;
             try { Build(); shown = window.Open(view); }
             catch (System.Exception e) { Plugin.Logger?.LogError("OPS front window build failed: " + e); shown = false; }
-            if (!shown) { feed?.SetVisible(false); WantFeeds(false); Say("NEGATIVE: WINDOW COULD NOT OPEN", AvState.Danger); return false; }
+            if (!shown) { if (feed != null) feed.SetVisible(false); WantFeeds(false); Say("NEGATIVE: WINDOW COULD NOT OPEN", AvState.Danger); return false; }
             open = true;
             mapWasUp = DynamicMap.mapMaximized;
             ShowFeed();
@@ -113,21 +113,21 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public void Close()
         {
-            window?.Close();
+            if (window != null) window.Close();
         }
 
         private void Shut()
         {
             if (window != null && window.IsOpen) window.Close();
             open = false;
-            feed?.SetVisible(false);
+            if (feed != null) feed.SetVisible(false);
             if (feed != null) feed.ReportWatch = false;
         }
 
         private void OnClosed()
         {
             open = false;
-            feed?.SetVisible(false);
+            if (feed != null) feed.SetVisible(false);
             if (feed != null) feed.ReportWatch = false;
         }
 
@@ -478,7 +478,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             return false;
         }
 
-        public void Touch() { if (current == Front.Space) feed?.Touch(); }
+        public void Touch() { if (current == Front.Space) if (feed != null) feed.Touch(); }
 
         public void RelocateBird(int birdKind, float u, float v)
         {

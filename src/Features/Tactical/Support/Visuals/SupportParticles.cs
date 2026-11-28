@@ -24,8 +24,9 @@ namespace BoscaliSummer.Features.Support.Visuals
         {
             if (additive && glow != null) return glow;
             if (!additive && smoke != null) return smoke;
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default");
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
             var material = new Material(shader) { name = additive ? "Support.Glow" : "Support.Dust" };
             Configure(material, additive);
             if (additive) glow = material; else smoke = material;

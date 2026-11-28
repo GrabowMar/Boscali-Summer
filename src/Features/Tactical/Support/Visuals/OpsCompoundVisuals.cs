@@ -165,7 +165,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 camera.cameraVelocity = Vector3.zero;
                 camera.allowInputs = false;
                 camera.SetDesiredFoV(50f, 50f);
-                SceneSingleton<DynamicMap>.i?.Minimize();
+                if (SceneSingleton<DynamicMap>.i != null) SceneSingleton<DynamicMap>.i.Minimize();
             }
             return new Dictionary<string, object> { ["ok"] = true, ["count"] = rows.Count, ["dressed"] = rows,
                 ["controlIcons"] = controlIcons, ["controlShown"] = controlShown,
