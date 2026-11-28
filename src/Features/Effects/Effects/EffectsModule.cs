@@ -4,6 +4,7 @@ using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Modules.Effects.Buildings;
 using BoscaliSummer.Modules.Effects.Fire;
+using BoscaliSummer.Modules.Effects.NightVision;
 using BoscaliSummer.Modules.Effects.Runtime;
 
 namespace BoscaliSummer.Modules.Effects
@@ -17,7 +18,9 @@ namespace BoscaliSummer.Modules.Effects
             typeof(BuildingDestructPatch),
             typeof(BuildingDestructPatch.NativeRubbleCapture),
             typeof(BulletHitMarkPatch),
-            typeof(MissileScorchPatch)
+            typeof(MissileScorchPatch),
+            typeof(NightVisionChoicePatch),
+            typeof(NightVisionGainPatch)
         };
 
         public ModuleMetadata Metadata => Module;
@@ -42,6 +45,9 @@ namespace BoscaliSummer.Modules.Effects
             context.AddClientSetting("WORLD FX", "IMPACT SCORCH",
                 "Scorch marks and dust where explosive hits land on building walls. Client-local cosmetic; applies to new hits.",
                 fx.ImpactScorchEnabled, ClientPreset.Light);
+            context.AddSceneService<NightVisionLook>(55).Configure(fx);
+            context.AddClientChoice("FLIGHT AIDS", "NIGHT VISION", "GAME: native green. WHITE: clean mint-white phosphor with adaptive gain. FUSED: adds amber thermal contours.",
+                fx.NightVisionLook, new[] { "GAME", "WHITE", "FUSED" });
             Func<float, string> signed = v => Math.Round(v).ToString("+0;-0;0");
             context.AddClientSetting("COLOUR GRADE", "SKY DITHER",
                 "Reduce colour banding in sky and fog gradients. Uses a very fine noise pattern at final output.", fx.Dithering);

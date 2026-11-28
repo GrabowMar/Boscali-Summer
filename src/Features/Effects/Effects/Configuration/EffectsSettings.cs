@@ -1,5 +1,6 @@
 using BepInEx.Configuration;
 using BoscaliSummer.Modules.Effects.Domain;
+using BoscaliSummer.Modules.Effects.NightVision;
 
 namespace BoscaliSummer.Modules.Effects.Configuration
 {
@@ -17,6 +18,7 @@ namespace BoscaliSummer.Modules.Effects.Configuration
         public ConfigEntry<bool> SharpenEnabled { get; }
         public ConfigEntry<float> SharpenStrength { get; }
         public ConfigEntry<bool> ImpactScorchEnabled { get; }
+        public ConfigEntry<NvgLook> NightVisionLook { get; }
 
         public int MaximumPersistentRuins => 256;
         public int MaximumRuinSmokeVisuals => 24;
@@ -47,6 +49,8 @@ namespace BoscaliSummer.Modules.Effects.Configuration
             ImpactScorchEnabled = config.Bind("Buildings", "ImpactScorchEnabled", true,
                 "Stamp a scorch mark on a building wall where an explosive hit lands. " +
                 "Client-local cosmetic: nothing is tracked or sent to other players.");
+            NightVisionLook = config.Bind("QoL", "NightVisionLook", NvgLook.Fused,
+                "How night vision looks. Vanilla: the game's own green picture. WhitePhosphor: clean mint-white phosphor, fine signal grain and protected highlights; gain adapts to the view. Fused: the same with amber thermal contours on hot units.");
         }
     }
 }

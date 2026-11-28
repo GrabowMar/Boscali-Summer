@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Modules.QoL.Visuals
+namespace BoscaliSummer.Modules.Effects.NightVision
 {
     internal sealed class NvgPass : ScriptableRenderPass, IDisposable
     {

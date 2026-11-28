@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.QoL.Domain
+namespace BoscaliSummer.Modules.Effects.NightVision
 {
     internal enum NvgLook { Vanilla, WhitePhosphor, Fused }
 

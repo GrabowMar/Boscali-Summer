@@ -2,8 +2,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.QoL.Domain;
-using BoscaliSummer.Modules.QoL.Visuals;
+using BoscaliSummer.Modules.Effects.NightVision;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.QoL.Runtime

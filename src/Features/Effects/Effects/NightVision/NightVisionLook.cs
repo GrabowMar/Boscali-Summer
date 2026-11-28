@@ -1,13 +1,12 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.QoL.Configuration;
-using BoscaliSummer.Modules.QoL.Domain;
+using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Modules.QoL.Visuals
+namespace BoscaliSummer.Modules.Effects.NightVision
 {
     internal sealed class NightVisionLook : MonoBehaviour, ISceneService
     {
@@ -25,7 +24,7 @@ namespace BoscaliSummer.Modules.QoL.Visuals
         private readonly Dictionary<Unit, NvgPass.HotRenderer[]> renderers = new Dictionary<Unit, NvgPass.HotRenderer[]>();
         private readonly List<(float Distance, Unit Unit, float Heat)> candidates = new List<(float, Unit, float)>(64);
         private readonly HashSet<Renderer> seen = new HashSet<Renderer>();
-        private QoLSettings settings;
+        private EffectsSettings settings;
         private NvgPass pass;
         private readonly NvgOverlay overlay = new NvgOverlay();
         private Material phosphorMaterial, heatMaterial;
@@ -41,9 +40,9 @@ namespace BoscaliSummer.Modules.QoL.Visuals
         private float settleUntil;
 
         internal static NightVisionLook Live { get; private set; }
-        internal QoLSettings Settings => settings;
+        internal EffectsSettings Settings => settings;
 
-        public void Configure(QoLSettings config) => settings = config;
+        public void Configure(EffectsSettings config) => settings = config;
 
         private void Awake() => Live = this;
 

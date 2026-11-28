@@ -263,7 +263,7 @@
     <EmbeddedResource Include="src\Features\Interface\Command\Assets\relief.bundle" Condition="Exists('src\Features\Interface\Command\Assets\relief.bundle')">
       <LogicalName>BoscaliSummer.Command.relief.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Cockpit\QoL\Assets\nightvision.bundle" Condition="Exists('src\Features\Cockpit\QoL\Assets\nightvision.bundle')">
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\nightvision.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\nightvision.bundle')">
       <LogicalName>BoscaliSummer.QoL.nightvision.bundle</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
