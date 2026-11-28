@@ -1,9 +1,10 @@
 using System;
 using HarmonyLib;
+using BoscaliSummer.Modules.Autopilot.Runtime;
 
 #pragma warning disable IDE0051
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Modules.Autopilot.Patches
 {
     [HarmonyPatch(typeof(PilotPlayerState))]
     internal static class PlayerAutopilotPatches

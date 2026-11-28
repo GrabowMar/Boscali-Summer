@@ -106,6 +106,7 @@ namespace BoscaliSummer.Core.Config
                 Comms = new CommsSettings(config);
                 QoL = new QoLSettings(config);
                 Autopilot = new AutopilotSettings(config);
+                Autopilot.HoldKeys = new[] { Wing.KeyApLevel, Wing.KeyApHeading, Wing.KeyApAltitude, Wing.KeyApVerticalSpeed, Wing.KeyApSpeed, Wing.KeyApOff };
                 Immersion = new ImmersionSettings(config);
                 TacBoard = new HudSettings(config);
                 Diagnostics = new DiagnosticSettings(config);

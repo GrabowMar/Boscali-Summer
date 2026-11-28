@@ -54,12 +54,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (Down(s.KeyNextField)) WingCommands.NextField();
             if (Down(s.KeyMoveAhead)) WingCommands.MoveAhead();
             if (Down(s.KeyWmc)) WmcPanel.Instance?.Open();
-            if (Down(s.KeyApLevel)) WingCommands.Autopilot(AutopilotCommand.Level);
-            if (Down(s.KeyApHeading)) WingCommands.Autopilot(AutopilotCommand.Heading);
-            if (Down(s.KeyApAltitude)) WingCommands.Autopilot(AutopilotCommand.Altitude);
-            if (Down(s.KeyApVerticalSpeed)) WingCommands.Autopilot(AutopilotCommand.VerticalSpeed);
-            if (Down(s.KeyApSpeed)) WingCommands.Autopilot(AutopilotCommand.Speed);
-            if (Down(s.KeyApOff)) WingCommands.Autopilot(AutopilotCommand.Off);
             TickHotas(s);
         }
 

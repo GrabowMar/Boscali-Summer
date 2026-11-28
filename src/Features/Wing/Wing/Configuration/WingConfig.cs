@@ -198,6 +198,7 @@ namespace BoscaliSummer.Modules.Wing.Configuration
             KeyNextField = Key(c, "NextField", "Next airfield for landings and launches.", 46);
             KeyMoveAhead = Key(c, "MoveAhead", "The wing moves 10 km ahead of you, then orbits.", 46);
             KeyWmc = Key(c, "Wmc", "Open the WMC on the map: maximizes the map and shows the WMC screen (planning is on the main map).", 45);
+            // Bound here to keep the [Keys] order in the .cfg; the Autopilot module reads them.
             KeyApLevel = Key(c, "AutopilotLevel", "Autopilot: wings level.", 45);
             KeyApHeading = Key(c, "AutopilotHeading", "Autopilot: hold the current heading.", 44);
             KeyApAltitude = Key(c, "AutopilotAltitude", "Autopilot: hold the current altitude.", 43);

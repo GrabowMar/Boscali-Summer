@@ -2,6 +2,8 @@ using System;
 using BoscaliSummer.Modules.Autopilot.Configuration;
 using BoscaliSummer.Modules.Autopilot.Patches;
 using BoscaliSummer.Modules.Autopilot.Runtime;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Flight;
 using BoscaliSummer.Core.Modules;
 
 namespace BoscaliSummer.Modules.Autopilot
@@ -13,6 +15,7 @@ namespace BoscaliSummer.Modules.Autopilot
         private static readonly Type[] Patches =
         {
             typeof(AutopilotLandInputPatch),
+            typeof(PlayerAutopilotPatches),
             typeof(FlightAssistReportPatch),
             typeof(RadialMenuLifecyclePatches),
             typeof(MenuCancelSwallowPatch),
@@ -31,6 +34,12 @@ namespace BoscaliSummer.Modules.Autopilot
             AutopilotSettings settings = context.Settings.Autopilot;
             AutopilotLandController controller = context.AddSceneService<AutopilotLandController>(48);
             controller.Configure(settings);
+            FlightAccess.Initialise(context.Logger);
+            PlayerAutopilot holds = context.AddSceneService<PlayerAutopilot>(47);
+            holds.Configure(settings.HoldKeys, controller, context.Logger);
+            context.AddService<IPlayerAutopilot>(holds);
+            PlayerAutopilotGauge.Register();
+            context.OnTeardown(PlayerAutopilotGauge.Unregister);
             context.AddSceneService<ApproachScopeFeed>(49).Configure(settings, controller);
             var landGauge = new AutopilotScopeGauge();
             landGauge.Register();

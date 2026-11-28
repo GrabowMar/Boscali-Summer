@@ -6,7 +6,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Flight;
-using BoscaliSummer.Core.Services;
 
 namespace BoscaliSummer.Modules.Wing
 {
@@ -23,7 +22,6 @@ namespace BoscaliSummer.Modules.Wing
             typeof(BoscaliSummer.Modules.Wing.Presentation.WmcMapSelection.ClickIconPatch),
             typeof(BoscaliSummer.Modules.Wing.Runtime.BounceGuard),
             typeof(BoscaliSummer.Modules.Wing.Runtime.EjectGuard),
-            typeof(BoscaliSummer.Modules.Wing.Runtime.PlayerAutopilotPatches),
             typeof(BoscaliSummer.Modules.Wing.Runtime.RunwayLockPatch),
             typeof(BoscaliSummer.Modules.Wing.Runtime.SwitchStateGuard),
             typeof(BoscaliSummer.Modules.Wing.Runtime.WingEcmSpecialistPatch),
@@ -68,10 +66,6 @@ namespace BoscaliSummer.Modules.Wing
             runtime.Register(new WingPlans());
             runtime.Register(new WingChatter());
             runtime.Register(new SpawnService());
-            var autopilot = new PlayerAutopilot();
-            runtime.Register(autopilot);
-            context.AddService<IPlayerAutopilot>(autopilot);
-            context.OnTeardown(PlayerAutopilotGauge.Unregister);
             runtime.Register(new WingHotkeys());
             runtime.Register(new WingHudPanel());
             runtime.Register(new WingScopeFeed());

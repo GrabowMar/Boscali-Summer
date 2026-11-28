@@ -12,6 +12,7 @@ namespace BoscaliSummer.Modules.Autopilot.Configuration
         public ConfigEntry<bool> OnRadialBinding { get; }
         public ConfigEntry<UnityEngine.KeyCode> ChaffKey { get; }
         public ConfigEntry<bool> CinematicCamera { get; }
+        public ConfigEntry<KeyboardShortcut>[] HoldKeys { get; set; }
 
         public AutopilotSettings(ConfigFile config)
         {

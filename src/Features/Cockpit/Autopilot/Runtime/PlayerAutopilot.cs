@@ -1,19 +1,22 @@
 using System;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using NuclearOption.MissionEditorScripts;
 using UnityEngine;
-
-using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Core.Flight;
 using BoscaliSummer.Core.Contracts;
-namespace BoscaliSummer.Modules.Wing.Runtime
+using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Modules.Autopilot.Domain;
+
+namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    internal sealed class PlayerAutopilot : IWingService, IPlayerAutopilot
+    internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService, IPlayerAutopilot
     {
         public static float Aggression = 0.3f;
 
         public static PlayerAutopilot Instance { get; private set; }
 
-        public string Name => "Autopilot";
         public readonly AutopilotSession Session = new AutopilotSession();
 
         public readonly NavFollower Nav = new NavFollower();
@@ -31,44 +34,56 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private float navFloor = float.NaN, navFloorAt = float.NegativeInfinity;
 
-        public PlayerAutopilot()
+        private ConfigEntry<KeyboardShortcut>[] keys;
+        private AutopilotLandController land;
+        private ManualLogSource log;
+
+        public void Configure(ConfigEntry<KeyboardShortcut>[] holdKeys, AutopilotLandController landing, ManualLogSource logger)
         {
-            Instance = this;
-            PlayerAutopilotGauge.Register();
+            keys = holdKeys;
+            land = landing;
+            log = logger;
         }
 
-        internal void ReleaseInstance() { if (Instance == this) Instance = null; }
+        private void Awake() => Instance = this;
 
-        public void Activate() => Unbind();
+        private void OnDestroy() { if (Instance == this) Instance = null; }
 
-        public void Deactivate() => Unbind();
+        public void ResetForScene() => Unbind();
 
-        public void Tick(float dt)
+        private void Update()
         {
+            PollKeys();
             if (bound == null) return;
             Aircraft local = GameManager.GetLocalAircraft(out Aircraft a) ? a : null;
             if (local != bound || bound.disabled)
             {
-                if (Session.Engaged) WingToast.Show("Autopilot off");
+                if (Session.Engaged) Toast("Autopilot off");
                 Unbind();
             }
         }
 
-        public void FixedTick(float dt)
+        private void PollKeys()
         {
+            if (keys == null || GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField || MapTool.Typing()) return;
+            for (int i = 0; i < keys.Length; i++)
+                if (keys[i] != null && keys[i].Value.MainKey != KeyCode.None && keys[i].Value.IsDown()) Command((AutopilotCommand)i);
         }
 
         public bool Engaged => Session.Engaged;
 
         public bool NavActive => Session.Spec.Lateral == LateralHold.Nav;
 
-        public string Status => WingHudText.Autopilot(Session.Spec, Session.LateralOverride, Session.VerticalOverride, Nav.Index, Nav.Count);
+        public string Status => AutopilotText.Status(Session.Spec, Session.LateralOverride, Session.VerticalOverride, Nav.Index, Nav.Count);
 
-        public bool LandingEngaged => false;
+        public bool LandingEngaged => land != null && land.IsEngaged;
 
-        public bool CanLand => false;
+        public bool CanLand => land != null && GameManager.GetLocalAircraft(out Aircraft a) && land.CanEngage(a);
 
-        public void ToggleLanding() { }
+        public void ToggleLanding()
+        {
+            if (land != null) land.Toggle();
+        }
 
         public void Command(AutopilotCommand c)
         {
@@ -108,7 +123,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             if (points == null || count <= 0)
             {
-                WingToast.Show("NAV: draw a route first (ROUTE › DRAW, then right-click the map)");
+                Toast("NAV: draw a route first (ROUTE › DRAW, then right-click the map)");
                 return false;
             }
             if (!Prepare()) return false;
@@ -132,7 +147,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             Session.Off();
             throttleActive = false;
-            WingToast.Show("Autopilot off");
+            Toast("Autopilot off");
         }
 
         internal void AfterAxisControls(PilotPlayerState state)
@@ -161,7 +176,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 GearDown = a.gearState != LandingGear.GearState.LockedRetracted,
             };
             AutopilotTick t = Session.Step(last, pilotInputs, profile.MinimumSpeed(1f), dt);
-            if (t.Disengaged != ApDisengage.None) WingToast.Show("Autopilot: " + Describe(t.Disengaged));
+            if (t.Disengaged != ApDisengage.None) Toast("Autopilot: " + Describe(t.Disengaged));
             if (!Session.Engaged)
             {
                 lastApplied = hands;
@@ -178,7 +193,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     navFloor = TerrainProbe.LookAhead(last.Pos, last.Vel);
                 }
                 if (!Nav.Step(last.Pos, last.Speed, navFloor, profile.MinimumSpeed(1f) * NavSpeedMargin, ref Session.Spec))
-                    WingToast.Show("NAV: last point passed, holding heading");
+                    Toast("NAV: last point passed, holding heading");
             }
             GuidanceCommand g = HoldGuidance.Evaluate(Session.Spec, last, profile);
             var ctx = new LimitContext { FloorY = float.NaN, Clearance = 0f, Aggression = Aggression };
@@ -222,21 +237,21 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             faulted = true;
             Session.Off();
             throttleActive = false;
-            WingLog.Logger.LogError("[Autopilot] disabled for this mission after an error: " + e);
-            WingToast.Show("Autopilot failed and is off; see the log");
+            log.LogError("[Autopilot] disabled for this mission after an error: " + e);
+            Toast("Autopilot failed and is off; see the log");
         }
 
         private bool Prepare()
         {
             if (faulted)
             {
-                WingToast.Show("Autopilot unavailable after an error; see the log");
+                Toast("Autopilot unavailable after an error; see the log");
                 return false;
             }
             Aircraft a = GameManager.GetLocalAircraft(out Aircraft local) ? local : null;
             if (a == null || !Bind(a))
             {
-                WingToast.Show("Autopilot: fixed-wing aircraft only");
+                Toast("Autopilot: fixed-wing aircraft only");
                 return false;
             }
             if (!haveState)
@@ -258,7 +273,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             bound = a;
             sensor = new AircraftSensor();
             pipeline = new FixedWingPipeline();
-            profile = AirframeProfiles.For(a, WingLog.Logger);
+            profile = AirframeProfiles.For(a, log);
             return true;
         }
 
@@ -274,7 +289,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private void Announce()
         {
             string text = Status;
-            WingToast.Show(text.Length == 0 ? "Autopilot off" : text);
+            Toast(text.Length == 0 ? "Autopilot off" : text);
+        }
+
+        private static void Toast(string text)
+        {
+            MessageUI ui = SceneSingleton<MessageUI>.i;
+            if (ui != null) ui.GameMessage(text);
         }
 
         private static string Describe(ApDisengage reason)

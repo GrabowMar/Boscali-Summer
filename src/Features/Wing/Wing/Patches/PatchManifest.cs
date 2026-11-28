@@ -10,8 +10,6 @@ namespace BoscaliSummer.Modules.Wing.Patches
     {
         internal static readonly string[] Expected =
         {
-            "PilotPlayerState.PlayerAxisControls",
-            "PilotPlayerState.PlayerThrottleAxis1Controls",
             "Runway.IsAvailableForTakeoff",
             "Aircraft.StartEjectionSequence",
             "Pilot.SwitchState",

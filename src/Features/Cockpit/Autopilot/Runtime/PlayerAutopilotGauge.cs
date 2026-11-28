@@ -1,9 +1,8 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Flight;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
     internal static class PlayerAutopilotGauge
     {
