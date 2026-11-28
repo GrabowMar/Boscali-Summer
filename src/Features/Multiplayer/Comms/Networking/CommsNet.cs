@@ -239,16 +239,14 @@ namespace BoscaliSummer.Features.Comms.Networking
         };
 
         private static bool serializersInstalled;
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[COMMS]", " is missing; comms cannot replicate on this game build.");
 
         private static void InstallSerializers()
         {
             if (serializersInstalled) return;
             serializersInstalled = true;
-            Seams.Install<CommsUpMessage>((Action<NetworkWriter, CommsUpMessage>)CommsWire.WriteUp,
+            MirageSerializers.Install<CommsUpMessage>((Action<NetworkWriter, CommsUpMessage>)CommsWire.WriteUp,
             (Func<NetworkReader, CommsUpMessage>)CommsWire.ReadUp);
-            Seams.Install<CommsDownMessage>((Action<NetworkWriter, CommsDownMessage>)CommsWire.WriteDown,
+            MirageSerializers.Install<CommsDownMessage>((Action<NetworkWriter, CommsDownMessage>)CommsWire.WriteDown,
             (Func<NetworkReader, CommsDownMessage>)CommsWire.ReadDown);
         }
     }

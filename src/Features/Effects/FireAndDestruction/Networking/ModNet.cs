@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Reflection;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
@@ -9,6 +8,7 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Effects.Buildings;
@@ -193,24 +193,8 @@ namespace BoscaliSummer.Features.FireAndDestruction.Networking
         {
             if (serializersInstalled) return;
             serializersInstalled = true;
-            SetWriter<FireIgnitedMessage>(WriteFire);
-            SetReader<FireIgnitedMessage>(ReadFire);
-            SetWriter<RuinCreatedMessage>(WriteRuin);
-            SetReader<RuinCreatedMessage>(ReadRuin);
-            MessagePacker.RegisterMessage<FireIgnitedMessage>();
-            MessagePacker.RegisterMessage<RuinCreatedMessage>();
-        }
-
-        private static void SetWriter<T>(Action<NetworkWriter, T> writer)
-        {
-            PropertyInfo property = typeof(Writer<T>).GetProperty("Write", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            property?.SetValue(null, writer, null);
-        }
-
-        private static void SetReader<T>(Func<NetworkReader, T> reader)
-        {
-            PropertyInfo property = typeof(Reader<T>).GetProperty("Read", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            property?.SetValue(null, reader, null);
+            MirageSerializers.Install<FireIgnitedMessage>(WriteFire, ReadFire);
+            MirageSerializers.Install<RuinCreatedMessage>(WriteRuin, ReadRuin);
         }
 
         private static void WriteFire(NetworkWriter writer, FireIgnitedMessage message)

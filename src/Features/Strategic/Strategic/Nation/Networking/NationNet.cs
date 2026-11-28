@@ -56,7 +56,7 @@ namespace BoscaliSummer.Features.Strategic.Nation.Networking
         internal void Configure(NationService service)
         {
             owner = service;
-            MirageSerializers.Strict.Install<NationIntent>(
+            MirageSerializers.Install<NationIntent>(
                 (Action<NetworkWriter, NationIntent>)((w, m) => { w.WriteByte(m.Protocol); w.WriteByte(m.Verb); w.WritePackedInt32(m.A); w.WritePackedInt32(m.B); }),
                 (Func<NetworkReader, NationIntent>)(r =>
                 {
@@ -64,14 +64,14 @@ namespace BoscaliSummer.Features.Strategic.Nation.Networking
                     return protocol != ProtocolVersion ? new NationIntent { Protocol = protocol }
                         : new NationIntent { Protocol = protocol, Verb = r.ReadByte(), A = r.ReadPackedInt32(), B = r.ReadPackedInt32() };
                 }));
-            MirageSerializers.Strict.Install<NationReply>(
+            MirageSerializers.Install<NationReply>(
                 (Action<NetworkWriter, NationReply>)((w, m) => { w.WriteByte(m.Protocol); w.WriteByte(m.Outcome); }),
                 (Func<NetworkReader, NationReply>)(r =>
                 {
                     byte protocol = r.ReadByte();
                     return protocol != ProtocolVersion ? new NationReply { Protocol = protocol } : new NationReply { Protocol = protocol, Outcome = r.ReadByte() };
                 }));
-            MirageSerializers.Strict.Install<NationSnapshot>(
+            MirageSerializers.Install<NationSnapshot>(
                 (Action<NetworkWriter, NationSnapshot>)((w, m) =>
                 {
                     w.WriteByte(m.Protocol);

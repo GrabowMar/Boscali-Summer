@@ -65,7 +65,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         {
             instance = this;
             SkywellBoard.Changed = Broadcast;
-            MirageSerializers.Strict.Install<SkywellIntent>(
+            MirageSerializers.Install<SkywellIntent>(
                 (Action<NetworkWriter, SkywellIntent>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);
@@ -80,7 +80,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     return protocol != ProtocolVersion ? new SkywellIntent { Protocol = protocol }
                         : new SkywellIntent { Protocol = protocol, Action = r.ReadByte(), Tanker = r.ReadPackedUInt32(), Value = r.ReadByte(), Station = r.ReadByte() };
                 }));
-            MirageSerializers.Strict.Install<SkywellState>(
+            MirageSerializers.Install<SkywellState>(
                 (Action<NetworkWriter, SkywellState>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

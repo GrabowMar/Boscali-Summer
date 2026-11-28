@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<GlaiveState>(
+            MirageSerializers.Install<GlaiveState>(
                 (Action<NetworkWriter,GlaiveState>)((w,v) =>
                 {
                     w.WriteByte(v.Protocol);

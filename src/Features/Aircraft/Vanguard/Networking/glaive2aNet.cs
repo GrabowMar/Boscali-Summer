@@ -26,7 +26,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<SentinelState>(
+            MirageSerializers.Install<SentinelState>(
                 (Action<NetworkWriter, SentinelState>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

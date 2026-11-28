@@ -27,7 +27,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<RemoraState>(
+            MirageSerializers.Install<RemoraState>(
                 (Action<NetworkWriter, RemoraState>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

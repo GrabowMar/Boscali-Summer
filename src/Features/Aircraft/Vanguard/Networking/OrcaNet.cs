@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<OrcaNotice>(
+            MirageSerializers.Install<OrcaNotice>(
                 (Action<NetworkWriter, OrcaNotice>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

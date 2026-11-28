@@ -103,12 +103,10 @@ namespace BoscaliSummer.Features.Events.Networking
 
         private void OnDestroy() => ReleaseClient();
 
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[Events]", " is missing; world events cannot replicate on this game build.");
 
         private static void InstallSerializers()
         {
-            Seams.Install<ActiveEventChanged>((Action<NetworkWriter, ActiveEventChanged>)((w, v) =>
+            MirageSerializers.Install<ActiveEventChanged>((Action<NetworkWriter, ActiveEventChanged>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
                 w.WriteByte((byte)v.CatalogIndex);

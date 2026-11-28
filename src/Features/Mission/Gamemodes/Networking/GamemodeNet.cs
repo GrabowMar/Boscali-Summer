@@ -183,7 +183,7 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
 
         private static void InstallSerializers()
         {
-            MirageSerializers.Strict.Install<GamemodeQuery>((Action<NetworkWriter, GamemodeQuery>)((w, v) =>
+            MirageSerializers.Install<GamemodeQuery>((Action<NetworkWriter, GamemodeQuery>)((w, v) =>
             {
                 w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
                 w.WritePackedUInt32(v.Mission); w.WriteByte((byte)v.Mode);
@@ -192,7 +192,7 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
                 Protocol = r.ReadByte(), Scene = r.ReadPackedUInt32(), Token = r.ReadPackedUInt32(),
                 Mission = r.ReadPackedUInt32(), Mode = (GameModeKind)r.ReadByte()
             }));
-            MirageSerializers.Strict.Install<GamemodeReply>((Action<NetworkWriter, GamemodeReply>)((w, v) =>
+            MirageSerializers.Install<GamemodeReply>((Action<NetworkWriter, GamemodeReply>)((w, v) =>
             {
                 w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token); w.WritePackedUInt32(v.Mission);
                 GamemodeStatus s = v.Status;

@@ -44,10 +44,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<RopeExfilRequest>(
+            MirageSerializers.Install<RopeExfilRequest>(
                 (Action<NetworkWriter, RopeExfilRequest>)((writer, value) => writer.WriteByte(value.Protocol)),
                 (Func<NetworkReader, RopeExfilRequest>)(reader => new RopeExfilRequest { Protocol = reader.ReadByte() }));
-            MirageSerializers.Strict.Install<RopeExfilEvent>(
+            MirageSerializers.Install<RopeExfilEvent>(
                 (Action<NetworkWriter, RopeExfilEvent>)((writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);

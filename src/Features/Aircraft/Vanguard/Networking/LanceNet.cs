@@ -45,7 +45,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<LanceIntent>(
+            MirageSerializers.Install<LanceIntent>(
                 (Action<NetworkWriter, LanceIntent>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);
@@ -60,7 +60,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     return protocol != ProtocolVersion ? new LanceIntent { Protocol = protocol }
                         : new LanceIntent { Protocol = protocol, Station = r.ReadByte(), Kind = r.ReadByte(), Level = r.ReadByte(), Count = r.ReadByte() };
                 }));
-            MirageSerializers.Strict.Install<LanceFx>(
+            MirageSerializers.Install<LanceFx>(
                 (Action<NetworkWriter, LanceFx>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

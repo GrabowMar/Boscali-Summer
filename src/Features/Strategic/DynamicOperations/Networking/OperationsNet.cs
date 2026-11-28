@@ -209,11 +209,11 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
 
         private static void InstallSerializers()
         {
-            MirageSerializers.Strict.Install<OperationsQuery>((Action<NetworkWriter, OperationsQuery>)((w, v) =>
+            MirageSerializers.Install<OperationsQuery>((Action<NetworkWriter, OperationsQuery>)((w, v) =>
             { w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token); w.WritePackedInt32(v.OperationId); w.WriteByte(v.Action); }),
             (Func<NetworkReader, OperationsQuery>)(r =>
                 new OperationsQuery { Protocol = r.ReadByte(), Scene = r.ReadPackedUInt32(), Token = r.ReadPackedUInt32(), OperationId = r.ReadPackedInt32(), Action = r.ReadByte() }));
-            MirageSerializers.Strict.Install<OperationsSnapshot>((Action<NetworkWriter, OperationsSnapshot>)((w, v) =>
+            MirageSerializers.Install<OperationsSnapshot>((Action<NetworkWriter, OperationsSnapshot>)((w, v) =>
             {
                 w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
                 w.WriteString(Text(v.Status));

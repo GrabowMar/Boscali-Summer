@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using System.Collections.Generic;
 using Mirage;
 using Mirage.Serialization;
@@ -7,6 +6,7 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
@@ -575,24 +575,8 @@ namespace BoscaliSummer.Features.Support.Networking
             });
         }
 
-        private static void SetWriter<T>(Action<NetworkWriter, T> writer) =>
-            Bind(typeof(Writer<T>), "Write", writer);
+        private static void SetWriter<T>(Action<NetworkWriter, T> writer) => Writer<T>.Write = writer;
 
-        private static void SetReader<T>(Func<NetworkReader, T> reader) =>
-            Bind(typeof(Reader<T>), "Read", reader);
-
-        private static void Bind(Type holder, string property, object value)
-        {
-            PropertyInfo target = holder.GetProperty(
-                property, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (target == null)
-            {
-                Plugin.Logger.LogError(
-                    "[Support] Mirage serializer seam " + holder.Name + "." + property +
-                    " is missing; support requests cannot replicate on this game build.");
-                return;
-            }
-            target.SetValue(null, value, null);
-        }
+        private static void SetReader<T>(Func<NetworkReader, T> reader) => Reader<T>.Read = reader;
     }
 }

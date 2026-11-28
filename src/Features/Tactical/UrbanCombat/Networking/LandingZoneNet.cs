@@ -57,7 +57,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<LandingZoneOrder>(
+            MirageSerializers.Install<LandingZoneOrder>(
                 (Action<NetworkWriter, LandingZoneOrder>)((writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);
@@ -75,7 +75,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
                         X = reader.ReadSingle(), Z = reader.ReadSingle(),
                     };
                 }));
-            MirageSerializers.Strict.Install<LandingZoneEvent>(
+            MirageSerializers.Install<LandingZoneEvent>(
                 (Action<NetworkWriter, LandingZoneEvent>)((writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);

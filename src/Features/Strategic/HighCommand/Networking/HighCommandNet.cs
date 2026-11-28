@@ -188,7 +188,7 @@ namespace BoscaliSummer.Features.HighCommand.Networking
 
         private static void InstallSerializers()
         {
-            MirageSerializers.Strict.Install<HighCommandQuery>((Action<NetworkWriter, HighCommandQuery>)((w, v) =>
+            MirageSerializers.Install<HighCommandQuery>((Action<NetworkWriter, HighCommandQuery>)((w, v) =>
             {
                 w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
             }),
@@ -202,7 +202,7 @@ namespace BoscaliSummer.Features.HighCommand.Networking
                 };
             }));
 
-            MirageSerializers.Strict.Install<HighCommandSnapshot>((Action<NetworkWriter, HighCommandSnapshot>)((w, v) =>
+            MirageSerializers.Install<HighCommandSnapshot>((Action<NetworkWriter, HighCommandSnapshot>)((w, v) =>
             {
                 w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
                 w.WriteString(NetText.Clip(v.Status, 96)); w.WriteString(NetText.Clip(v.Signal, 96));

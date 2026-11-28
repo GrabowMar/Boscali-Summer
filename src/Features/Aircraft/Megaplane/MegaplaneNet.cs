@@ -206,18 +206,16 @@ namespace BoscaliSummer.Features.Megaplane
         }
 
         private static bool serializersInstalled;
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[Megaplane]", " is missing; the bay cannot replicate on this game build.");
 
         private static void InstallSerializers()
         {
             if (serializersInstalled) return;
             serializersInstalled = true;
-            Seams.Install<MegaplaneStateMessage>((Action<NetworkWriter, MegaplaneStateMessage>)MegaplaneWire.WriteState,
+            MirageSerializers.Install<MegaplaneStateMessage>((Action<NetworkWriter, MegaplaneStateMessage>)MegaplaneWire.WriteState,
                 (Func<NetworkReader, MegaplaneStateMessage>)MegaplaneWire.ReadState);
-            Seams.Install<MegaplaneAskMessage>((Action<NetworkWriter, MegaplaneAskMessage>)MegaplaneWire.WriteAsk,
+            MirageSerializers.Install<MegaplaneAskMessage>((Action<NetworkWriter, MegaplaneAskMessage>)MegaplaneWire.WriteAsk,
                 (Func<NetworkReader, MegaplaneAskMessage>)MegaplaneWire.ReadAsk);
-            Seams.Install<MegaplaneDamageSeed>((Action<NetworkWriter, MegaplaneDamageSeed>)MegaplaneDamageSeed.Write,
+            MirageSerializers.Install<MegaplaneDamageSeed>((Action<NetworkWriter, MegaplaneDamageSeed>)MegaplaneDamageSeed.Write,
                 (Func<NetworkReader, MegaplaneDamageSeed>)MegaplaneDamageSeed.Read);
         }
 

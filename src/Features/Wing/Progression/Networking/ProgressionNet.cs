@@ -345,14 +345,12 @@ namespace BoscaliSummer.Features.Progression.Networking
         }
 
         private static bool serializersInstalled;
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[Progression]", " is missing; perk state cannot replicate on this game build.");
 
         private static void InstallSerializers()
         {
             if (serializersInstalled) return;
             serializersInstalled = true;
-            Seams.Install<ProgressionSubmit>((writer, value) =>
+            MirageSerializers.Install<ProgressionSubmit>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol);
                 writer.WriteByte(value.Perk);
@@ -369,7 +367,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                     Perk = reader.ReadByte(), Scene = reader.ReadPackedUInt32(), Token = reader.ReadPackedUInt32(), Generation = reader.ReadPackedInt32()
                 };
             });
-            Seams.Install<ProgressionSnapshot>((writer, value) =>
+            MirageSerializers.Install<ProgressionSnapshot>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol);
                 writer.WritePackedUInt32(value.PerkMask);
@@ -399,7 +397,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                     PlaneId = reader.ReadPackedUInt32(), EngineMap = reader.ReadByte()
                 };
             });
-            Seams.Install<PlaneTuneRequest>((writer, value) =>
+            MirageSerializers.Install<PlaneTuneRequest>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol); writer.WritePackedUInt32(value.AircraftId); writer.WriteByte(value.Mode);
             },
@@ -409,7 +407,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                 if (protocol != ProtocolVersion) return new PlaneTuneRequest { Protocol = protocol };
                 return new PlaneTuneRequest { Protocol = protocol, AircraftId = reader.ReadPackedUInt32(), Mode = reader.ReadByte() };
             });
-            Seams.Install<PlaneTuneState>((writer, value) =>
+            MirageSerializers.Install<PlaneTuneState>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol); writer.WritePackedUInt32(value.AircraftId); writer.WriteByte(value.Mode);
                 writer.WriteByte(value.Accepted);
@@ -424,7 +422,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                     Accepted = reader.ReadByte()
                 };
             });
-            Seams.Install<CrestSubmit>((writer, value) =>
+            MirageSerializers.Install<CrestSubmit>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol);
                 writer.WriteByte(value.Shape); writer.WriteByte(value.Division); writer.WriteByte(value.Charge);
@@ -443,7 +441,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                     Ink = reader.ReadByte(), Number = reader.ReadByte(), Paint = reader.ReadByte()
                 };
             });
-            Seams.Install<CrestState>((writer, value) =>
+            MirageSerializers.Install<CrestState>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol); writer.WritePackedUInt64(value.Owner);
                 writer.WriteByte(value.Shape); writer.WriteByte(value.Division); writer.WriteByte(value.Charge);

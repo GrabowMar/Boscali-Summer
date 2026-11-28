@@ -308,12 +308,10 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 ? id == 0 && revision == 0 && posture <= (byte)TheaterWarPosture.Bold
                 : id > 0 && revision > 0 && posture == 0);
 
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[TheaterOps]", " is missing; living front cannot replicate.");
 
         private static void InstallSerializers()
         {
-            Seams.Install<LivingFrontQuery>(
+            MirageSerializers.Install<LivingFrontQuery>(
                 (Action<NetworkWriter, LivingFrontQuery>)((w, v) =>
                 { w.WriteByte(v.Protocol); w.WriteInt32(v.Session); }),
                 (Func<NetworkReader, LivingFrontQuery>)(r =>
@@ -322,7 +320,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                     if (protocol != ProtocolVersion) return default;
                     return new LivingFrontQuery { Protocol = protocol, Session = r.ReadInt32() };
                 }));
-            Seams.Install<LivingFrontIntent>(
+            MirageSerializers.Install<LivingFrontIntent>(
                 (Action<NetworkWriter, LivingFrontIntent>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol); w.WriteByte(v.Kind); w.WriteInt32(v.Id);
@@ -343,7 +341,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                         StartX = r.ReadSingle(), StartZ = r.ReadSingle(), FixX = r.ReadSingle(), FixZ = r.ReadSingle(),
                     };
                 }));
-            Seams.Install<LivingFrontResult>(
+            MirageSerializers.Install<LivingFrontResult>(
                 (Action<NetworkWriter, LivingFrontResult>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol); w.WriteString(NetText.Clip(v.Faction, LivingFrontWire.MaximumFaction));
@@ -352,7 +350,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                     w.WriteInt32(v.Session); w.WriteInt32(v.HostEpoch);
                 }),
                 (Func<NetworkReader, LivingFrontResult>)ReadResult);
-            Seams.Install<LivingFrontSnapshot>(
+            MirageSerializers.Install<LivingFrontSnapshot>(
                 (Action<NetworkWriter, LivingFrontSnapshot>)WriteSnapshot,
                 (Func<NetworkReader, LivingFrontSnapshot>)ReadSnapshot);
         }

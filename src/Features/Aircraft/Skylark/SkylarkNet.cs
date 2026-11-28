@@ -40,7 +40,7 @@ namespace BoscaliSummer.Features.Skylark
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<SkylarkIntent>(
+            MirageSerializers.Install<SkylarkIntent>(
                 (Action<NetworkWriter, SkylarkIntent>)((w, v) => { w.WriteByte(v.Protocol); w.WriteByte(v.Action); w.WriteByte(v.Value); }),
                 (Func<NetworkReader, SkylarkIntent>)(r =>
                 {
@@ -48,7 +48,7 @@ namespace BoscaliSummer.Features.Skylark
                     return protocol != ProtocolVersion ? new SkylarkIntent { Protocol = protocol }
                         : new SkylarkIntent { Protocol = protocol, Action = r.ReadByte(), Value = r.ReadByte() };
                 }));
-            MirageSerializers.Strict.Install<SkylarkState>(
+            MirageSerializers.Install<SkylarkState>(
                 (Action<NetworkWriter, SkylarkState>)((w, v) => { w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Aircraft); w.WriteByte(v.Drive); w.WriteByte(v.Mast); w.WriteByte(v.Charge); }),
                 (Func<NetworkReader, SkylarkState>)(r =>
                 {

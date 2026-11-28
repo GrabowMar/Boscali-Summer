@@ -1,40 +1,16 @@
 using System;
-using System.Reflection;
 using Mirage;
 using Mirage.Serialization;
 
 namespace BoscaliSummer.Core.Net
 {
-    internal sealed class MirageSerializers
+    internal static class MirageSerializers
     {
-        internal static readonly MirageSerializers Strict = new MirageSerializers(null, null);
-
-        private readonly string tag, missingTail;
-
-        internal MirageSerializers(string tag, string missingTail)
+        internal static void Install<T>(Action<NetworkWriter, T> write, Func<NetworkReader, T> read)
         {
-            this.tag = tag;
-            this.missingTail = missingTail;
-        }
-
-        internal void Install<T>(Action<NetworkWriter, T> write, Func<NetworkReader, T> read)
-        {
-            Bind(typeof(Writer<T>), "Write", write);
-            Bind(typeof(Reader<T>), "Read", read);
+            Writer<T>.Write = write;
+            Reader<T>.Read = read;
             MessagePacker.RegisterMessage<T>();
-        }
-
-        private void Bind(Type holder, string property, object value)
-        {
-            PropertyInfo target = holder.GetProperty(
-                property, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (target == null)
-            {
-                if (tag == null) throw new MissingMemberException(holder.FullName, property);
-                Plugin.Logger.LogError(tag + " Mirage serializer seam " + holder.Name + "." + property + missingTail);
-                return;
-            }
-            target.SetValue(null, value, null);
         }
     }
 

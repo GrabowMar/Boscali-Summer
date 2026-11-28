@@ -209,13 +209,13 @@ namespace BoscaliSummer.Features.Trenches.Networking
         {
             if (serializersInstalled) return;
             serializersInstalled = true;
-            MirageSerializers.Strict.Install<TrenchGeometryMessage>(
+            MirageSerializers.Install<TrenchGeometryMessage>(
                 (Action<NetworkWriter, TrenchGeometryMessage>)WriteGeometry,
                 (Func<NetworkReader, TrenchGeometryMessage>)ReadGeometry);
-            MirageSerializers.Strict.Install<TrenchStateMessage>(
+            MirageSerializers.Install<TrenchStateMessage>(
                 (Action<NetworkWriter, TrenchStateMessage>)WriteState,
                 (Func<NetworkReader, TrenchStateMessage>)ReadState);
-            MirageSerializers.Strict.Install<TrenchLineRemovedMessage>(
+            MirageSerializers.Install<TrenchLineRemovedMessage>(
                 (Action<NetworkWriter, TrenchLineRemovedMessage>)WriteRemoved,
                 (Func<NetworkReader, TrenchLineRemovedMessage>)ReadRemoved);
         }

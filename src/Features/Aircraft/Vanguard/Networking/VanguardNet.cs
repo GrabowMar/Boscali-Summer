@@ -67,7 +67,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<VanguardDroneOrder>(
+            MirageSerializers.Install<VanguardDroneOrder>(
                 (writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);
@@ -81,7 +81,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     return new VanguardDroneOrder { Protocol = protocol, Action = reader.ReadByte(), UnitId = reader.ReadPackedUInt32() };
                 });
 
-            MirageSerializers.Strict.Install<VanguardDroneState>(
+            MirageSerializers.Install<VanguardDroneState>(
                 (writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);
@@ -102,7 +102,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     };
                 });
 
-            MirageSerializers.Strict.Install<VanguardDroneControls>(
+            MirageSerializers.Install<VanguardDroneControls>(
                 (writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);

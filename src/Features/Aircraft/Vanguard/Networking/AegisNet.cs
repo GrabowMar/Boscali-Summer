@@ -32,7 +32,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<AegisEvent>(
+            MirageSerializers.Install<AegisEvent>(
                 (Action<NetworkWriter, AegisEvent>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

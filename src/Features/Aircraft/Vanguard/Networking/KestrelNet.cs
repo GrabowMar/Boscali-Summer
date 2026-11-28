@@ -24,7 +24,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<KestrelState>(
+            MirageSerializers.Install<KestrelState>(
                 (Action<NetworkWriter, KestrelState>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

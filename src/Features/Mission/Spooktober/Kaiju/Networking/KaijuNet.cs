@@ -36,7 +36,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<KaijuState>(
+            MirageSerializers.Install<KaijuState>(
                 (Action<NetworkWriter, KaijuState>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);
@@ -58,7 +58,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Networking
                         AimX = r.ReadSingle(), AimY = r.ReadSingle(), AimZ = r.ReadSingle(), HasAim = r.ReadBoolean(),
                     };
                 }));
-            MirageSerializers.Strict.Install<KaijuSpikes>(
+            MirageSerializers.Install<KaijuSpikes>(
                 (Action<NetworkWriter, KaijuSpikes>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

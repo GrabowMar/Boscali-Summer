@@ -123,7 +123,7 @@ namespace BoscaliSummer.Features.Squad.Networking
 
         private static void InstallSerializers()
         {
-            MirageSerializers.Strict.Install<SquadQuery>((Action<NetworkWriter, SquadQuery>)((w, v) =>
+            MirageSerializers.Install<SquadQuery>((Action<NetworkWriter, SquadQuery>)((w, v) =>
             { w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token); w.WriteUInt32(v.Revision); }),
             (Func<NetworkReader, SquadQuery>)(r =>
             {
@@ -131,7 +131,7 @@ namespace BoscaliSummer.Features.Squad.Networking
                 if (protocol != ProtocolVersion) return new SquadQuery { Protocol = protocol };
                 return new SquadQuery { Protocol = protocol, Scene = r.ReadPackedUInt32(), Token = r.ReadPackedUInt32(), Revision = r.ReadUInt32() };
             }));
-            MirageSerializers.Strict.Install<SquadSnapshot>((Action<NetworkWriter, SquadSnapshot>)((w, v) =>
+            MirageSerializers.Install<SquadSnapshot>((Action<NetworkWriter, SquadSnapshot>)((w, v) =>
             {
                 w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
                 w.WriteUInt32(v.Revision); w.WriteByte(v.Unchanged ? (byte)1 : (byte)0);

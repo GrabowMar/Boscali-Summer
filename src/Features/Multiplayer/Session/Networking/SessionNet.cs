@@ -456,7 +456,7 @@ namespace BoscaliSummer.Features.Session.Networking
             if (serializersInstalled) return;
             serializersInstalled = true;
 
-            MirageSerializers.Strict.Install<SessionHello>((Action<NetworkWriter, SessionHello>)((w, v) =>
+            MirageSerializers.Install<SessionHello>((Action<NetworkWriter, SessionHello>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
                 w.WriteString(NetText.Clip(v.Version, MaximumVersionLength));
@@ -473,7 +473,7 @@ namespace BoscaliSummer.Features.Session.Networking
                 };
             }));
 
-            MirageSerializers.Strict.Install<HostSettingsMessage>((Action<NetworkWriter, HostSettingsMessage>)((w, v) =>
+            MirageSerializers.Install<HostSettingsMessage>((Action<NetworkWriter, HostSettingsMessage>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
                 w.WriteString(NetText.Clip(v.Version, MaximumVersionLength));

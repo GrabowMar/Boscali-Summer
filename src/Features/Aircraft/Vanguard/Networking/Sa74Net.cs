@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         private float nextSnapshot;
         private void Awake()
         {
-            MirageSerializers.Strict.Install<Sa74State>(
+            MirageSerializers.Install<Sa74State>(
                 (Action<NetworkWriter, Sa74State>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol); w.WriteByte(v.Kind); w.WritePackedUInt32(v.Epoch); w.WritePackedUInt32(v.Id);

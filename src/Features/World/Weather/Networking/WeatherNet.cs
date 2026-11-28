@@ -21,8 +21,6 @@ namespace BoscaliSummer.Features.Weather.Networking
         private float resyncAt;
         private int resyncsLeft;
         private static bool serializersInstalled;
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[Weather]", " could not be resolved; network sync will fail.");
 
         public void Configure(WeatherManager owner)
         {
@@ -91,7 +89,7 @@ namespace BoscaliSummer.Features.Weather.Networking
             if (serializersInstalled) return;
             serializersInstalled = true;
 
-            Seams.Install<WeatherSyncMessage>((Action<NetworkWriter, WeatherSyncMessage>)((w, v) =>
+            MirageSerializers.Install<WeatherSyncMessage>((Action<NetworkWriter, WeatherSyncMessage>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
                 w.WriteSingle(v.TargetConditions);

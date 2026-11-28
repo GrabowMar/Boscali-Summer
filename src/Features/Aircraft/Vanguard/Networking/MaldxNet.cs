@@ -24,7 +24,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Awake()
         {
-            MirageSerializers.Strict.Install<MaldxEvent>(
+            MirageSerializers.Install<MaldxEvent>(
                 (Action<NetworkWriter, MaldxEvent>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

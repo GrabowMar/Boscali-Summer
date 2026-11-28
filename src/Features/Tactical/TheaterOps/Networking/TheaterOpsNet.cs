@@ -197,12 +197,10 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             ClientHandlers.Release();
         }
 
-        private static readonly MirageSerializers Seams = new MirageSerializers(
-            "[TheaterOps]", " is missing; theater priorities cannot replicate on this game build.");
 
         private static void InstallSerializers()
         {
-            Seams.Install<TheaterPriorityQuery>((Action<NetworkWriter, TheaterPriorityQuery>)((w, v) =>
+            MirageSerializers.Install<TheaterPriorityQuery>((Action<NetworkWriter, TheaterPriorityQuery>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
             }),
@@ -212,7 +210,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 return new TheaterPriorityQuery { Protocol = protocol };
             }));
 
-            Seams.Install<TheaterPriorityState>((Action<NetworkWriter, TheaterPriorityState>)((w, v) =>
+            MirageSerializers.Install<TheaterPriorityState>((Action<NetworkWriter, TheaterPriorityState>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
                 w.WriteByte(v.Active);

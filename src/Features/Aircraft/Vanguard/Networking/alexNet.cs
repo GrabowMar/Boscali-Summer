@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         private void Awake()
         {
             AlexBoard.Changed = Broadcast;
-            MirageSerializers.Strict.Install<AlexIntent>(
+            MirageSerializers.Install<AlexIntent>(
                 (Action<NetworkWriter, AlexIntent>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);
@@ -58,7 +58,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     return protocol != ProtocolVersion ? new AlexIntent { Protocol = protocol }
                         : new AlexIntent { Protocol = protocol, Action = r.ReadByte() };
                 }));
-            MirageSerializers.Strict.Install<AlexState>(
+            MirageSerializers.Install<AlexState>(
                 (Action<NetworkWriter, AlexState>)((w, v) =>
                 {
                     w.WriteByte(v.Protocol);

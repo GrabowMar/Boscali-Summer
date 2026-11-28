@@ -45,7 +45,7 @@ namespace BoscaliSummer.Features.Strategic.Networking
 
         private static void InstallSerializers()
         {
-            MirageSerializers.Strict.Install<FactionMoraleChanged>(
+            MirageSerializers.Install<FactionMoraleChanged>(
                 (Action<NetworkWriter, FactionMoraleChanged>)((writer, value) =>
                 {
                     writer.WriteByte(value.Protocol);
