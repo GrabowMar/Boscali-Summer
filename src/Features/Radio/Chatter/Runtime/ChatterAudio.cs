@@ -55,7 +55,8 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 SoundManager sound = SoundManager.i;
                 if (sound == null) return;
                 Prepare(sound);
-                AudioClip key = SfxClips.Get(Keys[keyTurn++ % Keys.Length]) ?? GameAssets.i?.radioStatic;
+                AudioClip key = SfxClips.Get(Keys[keyTurn++ % Keys.Length]);
+                if (key == null && GameAssets.i != null) key = GameAssets.i.radioStatic;
                 if (key != null && Time.unscaledTime - lastClick >= MinimumGap)
                 {
                     keySource.PlayOneShot(key);

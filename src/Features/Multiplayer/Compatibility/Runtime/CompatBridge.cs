@@ -122,7 +122,8 @@ namespace BoscaliSummer.Features.Compatibility.Runtime
         private static bool TrySky(out WeatherViewSample sky)
         {
             sky = default;
-            Camera cam = SceneSingleton<CameraStateManager>.i?.mainCamera;
+            CameraStateManager camState = SceneSingleton<CameraStateManager>.i;
+            Camera cam = camState != null ? camState.mainCamera : null;
             if (cam == null || !ModuleServices.TryGet(out IWeatherView view) || (view is Object lost && lost == null)) return false;
             GlobalPosition at = cam.transform.position.ToGlobalPosition();
             return view.TrySample(at.x, at.z, out sky);

@@ -169,10 +169,11 @@ namespace BoscaliSummer.Features.Session.Networking
             try { network = GameAccess.NetworkManagerOrNull; }
             catch { return; }
 
-            MessageHandler server = network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
             if (ServerHandlers.Swap(server)) peers.Clear();
 
-            MessageHandler client = network?.Client?.MessageHandler;
+            NetworkClient netClient = network != null ? network.Client : null;
+            MessageHandler client = netClient != null ? netClient.MessageHandler : null;
             if (ClientHandlers.Swap(client))
             {
                 if (sessionActive) EndSession("changed server");
@@ -228,7 +229,11 @@ namespace BoscaliSummer.Features.Session.Networking
 
         private static NetworkClient ClientOrNull()
         {
-            try { return GameAccess.NetworkManagerOrNull?.Client; }
+            try
+            {
+                NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+                return network != null ? network.Client : null;
+            }
             catch { return null; }
         }
 

@@ -10,7 +10,6 @@ using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Pure;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
@@ -19,7 +18,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
         private const int LabelMax = 12, SpinMax = 6, InboundMax = 6;
         private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, Bold = HudStroke.Heavy, PillarM = 800f, InboundLeadS = 2f, BoxHalf = 14f;
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<Missile, Unit> TargetRef = FieldRefs.OrNull<Missile, Unit>("target");
 
         private RectTransform root;
         private TMP_FontAsset font;
@@ -440,11 +438,11 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 Vector3 velocity = m.rb != null ? m.rb.velocity : Vector3.zero;
                 if (Project(pos, out float mx, out float my) && Project(pos + velocity * 0.2f, out float ax, out float ay))
                     AvStrokes.Chevron(b, mx, my, 9f, Mathf.Atan2(ay - my, ax - mx) * Mathf.Rad2Deg, 1.8f, ink);
-                Unit target = NativeRefs.Get(TargetRef, m);
+                Unit target = m.target;
                 if (target != null && !target.disabled)
                 {
                     bool first = true;
-                    for (int j = 0; j < i; j++) if (own[j] != null && NativeRefs.Get(TargetRef, own[j]) == target) first = false;
+                    for (int j = 0; j < i; j++) if (own[j] != null && own[j].target == target) first = false;
 
                     bool boxed = Anchor(target, out float tx, out float ty, out float half, out Vector3 to);
                     float range = Vector3.Distance(pos, to);

@@ -1,39 +1,19 @@
-using System.Reflection;
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonWeaponProjection
     {
-        private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponState = FieldRefs.OrNull<CombatHUD, HUDWeaponState>("weaponState");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Vector3> GunDirection = FieldRefs.OrNull<HUDBoresightState, Vector3>("gunDirectionRelative");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Boresight = FieldRefs.OrNull<HUDBoresightState, Image>("boresight");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Lead = FieldRefs.OrNull<HUDBoresightState, Image>("projectedPosition");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadTarget = FieldRefs.OrNull<HUDBoresightState, Image>("targetPosition");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadLine = FieldRefs.OrNull<HUDBoresightState, Image>("line");
-
-        private static readonly FieldInfo Controls = AccessTools.Field(typeof(HUDBoresightState), "controlsFilter");
-        private static readonly FieldInfo AimAssist = AccessTools.Field(typeof(ControlsFilter), "aimAssist");
-        private static readonly FieldInfo AimPoint = AccessTools.Field(AimAssist?.FieldType, "accurateAimpoint");
-        private static readonly AccessTools.FieldRef<HUDTurretState, HUDTurretCrosshair[]> TurretCrosshairs = FieldRefs.OrNull<HUDTurretState, HUDTurretCrosshair[]>("crosshairs");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Vector3> BombImpact = FieldRefs.OrNull<HUDBombingState, Vector3>("ccipImpactPointSmoothed");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombPipper = FieldRefs.OrNull<HUDBombingState, Image>("ccipPipper");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombLine = FieldRefs.OrNull<HUDBombingState, Image>("ccipLine");
-        private static readonly AccessTools.FieldRef<HUDBombingState, TextMeshProUGUI> BombFallTime = FieldRefs.OrNull<HUDBombingState, TextMeshProUGUI>("ccipFallTime");
-        private static readonly AccessTools.FieldRef<HUDBombingState, GlobalPosition> BombTarget = FieldRefs.OrNull<HUDBombingState, GlobalPosition>("averageTargetPosition");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombAlignment = FieldRefs.OrNull<HUDBombingState, Image>("alignmentBar");
 
         public static void Refresh(CombatHUD hud, Aircraft aircraft, Camera camera)
         {
-            HUDWeaponState state = NativeRefs.Get(WeaponState, hud);
+            HUDWeaponState state = hud.weaponState;
             if (state is HUDBoresightState gun) RefreshGun(gun, hud, aircraft, camera);
             else if (state is HUDTurretState turret)
             {
-                if (NativeRefs.Get(TurretCrosshairs, turret) is HUDTurretCrosshair[] crosshairs)
+                if (turret.crosshairs is HUDTurretCrosshair[] crosshairs)
                     foreach (HUDTurretCrosshair crosshair in crosshairs)
                         if (crosshair != null) crosshair.Refresh(camera, out _);
             }
@@ -49,22 +29,21 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
         private static void RefreshGun(HUDBoresightState state, CombatHUD hud, Aircraft aircraft, Camera camera)
         {
-            Image boresight = NativeRefs.Get(Boresight, state);
-            if (boresight == null || GunDirection == null) return;
-            Vector3 relativeDirection = GunDirection(state);
+            Image boresight = state.boresight;
+            if (boresight == null) return;
+            Vector3 relativeDirection = state.gunDirectionRelative;
             Vector3 direction = aircraft.transform.TransformDirection(relativeDirection);
             boresight.transform.position = ScreenPoint(camera, aircraft.transform.position + direction * 3000f);
             boresight.enabled = !aircraft.gearDeployed && Vector3.Dot(camera.transform.forward, direction) > 0f;
 
-            Image lead = NativeRefs.Get(Lead, state);
-            Image target = NativeRefs.Get(LeadTarget, state);
-            Image line = NativeRefs.Get(LeadLine, state);
+            Image lead = state.projectedPosition;
+            Image target = state.targetPosition;
+            Image line = state.line;
             var targets = hud.GetTargetList();
             if (lead == null || !lead.enabled || target == null || line == null ||
                 targets == null || targets.Count == 0 || targets[0] == null) return;
-            object controls = Controls?.GetValue(state);
-            object aimAssist = controls != null ? AimAssist?.GetValue(controls) : null;
-            if (aimAssist == null || !(AimPoint?.GetValue(aimAssist) is GlobalPosition aimPoint)) return;
+            ControlsFilter controls = state.controlsFilter;
+            if (controls == null || controls.aimAssist == null || !(controls.aimAssist.accurateAimpoint is GlobalPosition aimPoint)) return;
 
             target.transform.position = ScreenPoint(camera, targets[0].transform.position);
             Vector3 aim = ScreenPoint(camera, aimPoint.ToLocalPosition());
@@ -81,10 +60,10 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
         private static void RefreshBomb(HUDBombingState state, Aircraft aircraft, Camera camera)
         {
-            Image alignment = NativeRefs.Get(BombAlignment, state);
-            if (alignment != null && alignment.gameObject.activeSelf && BombTarget != null)
+            Image alignment = state.alignmentBar;
+            if (alignment != null && alignment.gameObject.activeSelf)
             {
-                GlobalPosition target = BombTarget(state);
+                GlobalPosition target = state.averageTargetPosition;
                 Vector3 delta = target - aircraft.GlobalPosition();
                 Vector3 horizontal = delta;
                 horizontal.y = 0f;
@@ -96,11 +75,11 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 alignment.transform.eulerAngles = new Vector3(0f, 0f, -Mathf.Atan2(screenDelta.x, screenDelta.y) * Mathf.Rad2Deg + 180f);
             }
 
-            Image pipper = NativeRefs.Get(BombPipper, state);
-            Image line = NativeRefs.Get(BombLine, state);
-            TextMeshProUGUI fallTime = NativeRefs.Get(BombFallTime, state);
-            if (pipper == null || line == null || fallTime == null || BombImpact == null) return;
-            Vector3 impact = BombImpact(state);
+            Image pipper = state.ccipPipper;
+            Image line = state.ccipLine;
+            TextMeshProUGUI fallTime = state.ccipFallTime;
+            if (pipper == null || line == null || fallTime == null) return;
+            Vector3 impact = state.ccipImpactPointSmoothed;
 
             if (!fallTime.enabled) { pipper.enabled = line.enabled = false; return; }
 

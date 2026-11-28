@@ -77,7 +77,7 @@ namespace BoscaliSummer.Features.Comms.Networking
             {
                 try
                 {
-                    NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+                    NetworkClient client = ClientOf(GameAccess.NetworkManagerOrNull);
                     return client != null && client.Active && client.IsConnected && client.Player != null && client.Player.IsAuthenticated;
                 }
                 catch { return false; }
@@ -102,16 +102,19 @@ namespace BoscaliSummer.Features.Comms.Networking
             try { network = GameAccess.NetworkManagerOrNull; }
             catch { return; }
 
-            MessageHandler server = network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
-            MessageHandler client = network?.Client?.MessageHandler;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            NetworkClient netClient = ClientOf(network);
+            MessageHandler client = netClient != null ? netClient.MessageHandler : null;
             if (ServerHandlers.Swap(server)) roster.Clear();
-            if (ClientHandlers.Swap(client) && client != null) manager?.OnTransportChanged();
+            if (ClientHandlers.Swap(client) && client != null && manager != null) manager.OnTransportChanged();
         }
+
+        private static NetworkClient ClientOf(NetworkManagerNuclearOption network) => network != null ? network.Client : null;
 
         public bool SendUp(CommsIntent intent)
         {
             NetworkClient client;
-            try { client = GameAccess.NetworkManagerOrNull?.Client; }
+            try { client = ClientOf(GameAccess.NetworkManagerOrNull); }
             catch { return false; }
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             client.Send(new CommsUpMessage
@@ -170,7 +173,7 @@ namespace BoscaliSummer.Features.Comms.Networking
             if (!roster.ContainsKey(id) && roster.Count >= MaxRoster) return;
             roster[id] = sender;
 
-            manager?.HandleRemote(player, new CommsIntent
+            if (manager != null) manager.HandleRemote(player, new CommsIntent
             {
                 Op = (CommsOp)message.Op,
                 Channel = (CommsChannel)message.Channel,
@@ -187,7 +190,7 @@ namespace BoscaliSummer.Features.Comms.Networking
         private void ReceiveDown(INetworkPlayer _, CommsDownMessage message)
         {
             if (GameAccess.IsServer() || message.Protocol != ProtocolVersion) return;
-            manager?.ApplyRemote(new CommsEnvelope
+            if (manager != null) manager.ApplyRemote(new CommsEnvelope
             {
                 Event = (CommsEvent)message.Event,
                 Id = message.Id,

@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.Comms.Runtime
             client.Clear();
             outbox.Clear();
             arrivals.Clear();
-            net?.ResetScene();
+            if (net != null) net.ResetScene();
             EndGesture();
             pressTracked = false;
             Tool = CommsTool.None;
@@ -269,7 +269,7 @@ namespace BoscaliSummer.Features.Comms.Runtime
             for (int i = 0; i < outbox.Count; i++)
             {
                 CommsOutbound outbound = outbox[i];
-                net?.Route(outbound);
+                if (net != null) net.Route(outbound);
                 if (!hasLocal || !outbound.Reaches(localId, faction)) continue;
                 Heard(outbound.Envelope, now);
                 client.Apply(outbound.Envelope, now);

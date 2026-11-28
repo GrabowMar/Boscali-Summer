@@ -1,14 +1,9 @@
-using HarmonyLib;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeCorner
     {
-        private static readonly AccessTools.FieldRef<CombatHUD, WeaponStatus> WeaponStatusRef = FieldRefs.OrNull<CombatHUD, WeaponStatus>("weaponStatus");
-        private static readonly AccessTools.FieldRef<CombatHUD, GameObject> CountermeasureRef = FieldRefs.OrNull<CombatHUD, GameObject>("countermeasureBackground");
-        private static readonly AccessTools.FieldRef<WeaponStatus, GameObject> WeaponPanelRef = FieldRefs.OrNull<WeaponStatus, GameObject>("weaponPanel");
 
         private CanvasGroup plate, weapon, countermeasures, capacitor;
         private Transform panel;
@@ -18,9 +13,9 @@ namespace BoscaliSummer.Features.Hud.Runtime
         {
             Dispose();
             panel = topRightPanel;
-            WeaponStatus status = NativeRefs.Get(WeaponStatusRef, hud);
-            weapon = Own(NativeRefs.Get(WeaponPanelRef, status), true);
-            countermeasures = Own(NativeRefs.Get(CountermeasureRef, hud), true);
+            WeaponStatus status = hud != null ? hud.weaponStatus : null;
+            weapon = Own(status != null ? status.weaponPanel : null, true);
+            countermeasures = Own(hud != null ? hud.countermeasureBackground : null, true);
             ChargeIndicator charge = topRightPanel != null ? topRightPanel.GetComponentInChildren<ChargeIndicator>(true) : null;
             capacitor = Own(charge != null ? charge.gameObject : null, true);
             boxes = (weapon != null ? 1 : 0) + (countermeasures != null ? 1 : 0) + (capacitor != null ? 1 : 0);

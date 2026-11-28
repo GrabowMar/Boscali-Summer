@@ -1,22 +1,13 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeFlightArcs
     {
-        private static readonly AccessTools.FieldRef<FuelGauge, Transform> FuelPivot = FieldRefs.OrNull<FuelGauge, Transform>("fuelReadingPivot");
-        private static readonly AccessTools.FieldRef<FuelGauge, Image> FuelArc = FieldRefs.OrNull<FuelGauge, Image>("fuelArc");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, Transform> ThrottlePivot = FieldRefs.OrNull<ThrottleGauge, Transform>("throttleReadingPivot");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, Transform> ThrottleBoundary = FieldRefs.OrNull<ThrottleGauge, Transform>("throttleBoundaryPivot");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, Image> ThrottleArc = FieldRefs.OrNull<ThrottleGauge, Image>("throttleArc");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, bool> ThrottleAfterburner = FieldRefs.OrNull<ThrottleGauge, bool>("afterburner");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, TextMeshProUGUI> ThrottleReading = FieldRefs.OrNull<ThrottleGauge, TextMeshProUGUI>("throttleReading");
 
         internal struct Arc
         {
@@ -35,14 +26,14 @@ namespace BoscaliSummer.Features.Hud.Runtime
             detent = float.NaN;
             throttleText = null;
             if (canvasRoot == null || !Find()) return false;
-            Transform fuelPivot = NativeRefs.Get(FuelPivot, fuel), throttlePivot = NativeRefs.Get(ThrottlePivot, throttle);
-            Image fuelImage = NativeRefs.Get(FuelArc, fuel), throttleImage = NativeRefs.Get(ThrottleArc, throttle);
+            Transform fuelPivot = fuel.fuelReadingPivot, throttlePivot = throttle.throttleReadingPivot;
+            Image fuelImage = fuel.fuelArc, throttleImage = throttle.throttleArc;
             if (fuelPivot == null || throttlePivot == null || !Up(fuelImage) || !Up(throttleImage)) return false;
             if (!Circle(canvasRoot, fuelPivot, fuelImage, FlightArcs.FuelNativeHalfDeg, out fuelArc)) return false;
             if (!Circle(canvasRoot, throttlePivot, throttleImage, FlightArcs.ThrottleNativeHalfDeg, out throttleArc)) return false;
-            Transform boundary = NativeRefs.Get(ThrottleBoundary, throttle);
-            if (boundary != null && NativeRefs.Get(ThrottleAfterburner, throttle)) detent = FlightArcs.DetentFraction(boundary.localEulerAngles.z);
-            TextMeshProUGUI reading = NativeRefs.Get(ThrottleReading, throttle);
+            Transform boundary = throttle.throttleBoundaryPivot;
+            if (boundary != null && throttle.afterburner) detent = FlightArcs.DetentFraction(boundary.localEulerAngles.z);
+            TextMeshProUGUI reading = throttle.throttleReading;
             throttleText = reading != null ? reading.text : null;
             return true;
         }

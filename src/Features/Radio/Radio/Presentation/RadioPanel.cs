@@ -72,31 +72,31 @@ namespace BoscaliSummer.Features.Radio.Presentation
             onAirPart = p.Add(new RadioOnAirPart(p.Content));
             onAirPart.Help = "Station music, adverts and news. Military communications use the independent channel below.";
             dialStrip = p.Add(new RadioStripPart(p.Content,
-                new RadioStripItem("PREV", () => manager?.SeekStation(-1), AvButtonStyle.Quiet, AvIcon.None),
-                new RadioStripItem("PLAY", () => manager?.TogglePlayback(), AvButtonStyle.Primary, AvIcon.None, 1.4f),
-                new RadioStripItem("NEXT", () => manager?.SeekStation(1), AvButtonStyle.Quiet, AvIcon.None),
-                new RadioStripItem("STOP", () => manager?.Stop(), AvButtonStyle.Danger, AvIcon.None)));
+                new RadioStripItem("PREV", () => { if (manager != null) manager.SeekStation(-1); }, AvButtonStyle.Quiet, AvIcon.None),
+                new RadioStripItem("PLAY", () => { if (manager != null) manager.TogglePlayback(); }, AvButtonStyle.Primary, AvIcon.None, 1.4f),
+                new RadioStripItem("NEXT", () => { if (manager != null) manager.SeekStation(1); }, AvButtonStyle.Quiet, AvIcon.None),
+                new RadioStripItem("STOP", () => { if (manager != null) manager.Stop(); }, AvButtonStyle.Danger, AvIcon.None)));
             dialStrip[0].Help = "Listen to the previous station."; dialStrip[2].Help = "Listen to the next station.";
             dialStrip[1].Help = "Play or pause this station."; dialStrip[3].Help = "Stop station programming. Military receive stays on.";
             volumeHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.Music, "BROADCAST VOLUME",
-                new AvControl.Spec("−", () => manager?.NudgeVolume(-.1f), AvButtonStyle.Quiet),
-                new AvControl.Spec("+", () => manager?.NudgeVolume(.1f), AvButtonStyle.Quiet)));
+                new AvControl.Spec("−", () => { if (manager != null) manager.NudgeVolume(-.1f); }, AvButtonStyle.Quiet),
+                new AvControl.Spec("+", () => { if (manager != null) manager.NudgeVolume(.1f); }, AvButtonStyle.Quiet)));
             volumeHeader[0].Help = "Lower station and music deck volume."; volumeHeader[1].Help = "Raise station and music deck volume.";
             militaryStrip = p.Add(new RadioStripPart(p.Content,
-                new RadioStripItem("MILITARY ON", () => manager?.ToggleMilitary(), AvButtonStyle.Toggle, AvIcon.None, 4f),
-                new RadioStripItem("VOL −", () => manager?.NudgeMilitaryVolume(-.1f), AvButtonStyle.Quiet, AvIcon.None),
-                new RadioStripItem("VOL +", () => manager?.NudgeMilitaryVolume(.1f), AvButtonStyle.Quiet, AvIcon.None)));
+                new RadioStripItem("MILITARY ON", () => { if (manager != null) manager.ToggleMilitary(); }, AvButtonStyle.Toggle, AvIcon.None, 4f),
+                new RadioStripItem("VOL −", () => { if (manager != null) manager.NudgeMilitaryVolume(-.1f); }, AvButtonStyle.Quiet, AvIcon.None),
+                new RadioStripItem("VOL +", () => { if (manager != null) manager.NudgeMilitaryVolume(.1f); }, AvButtonStyle.Quiet, AvIcon.None)));
             militaryStrip[0].Help = "Receive military speech independently of station playback. Off stops the current transmission.";
             militaryStrip[1].Help = "Lower military speech volume."; militaryStrip[2].Help = "Raise military speech volume.";
             presetHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.ListDetails, "STATIONS",
-                new AvControl.Spec(string.Empty, () => manager?.Rescan(), AvButtonStyle.Quiet, AvIcon.Refresh),
+                new AvControl.Spec(string.Empty, () => { if (manager != null) manager.Rescan(); }, AvButtonStyle.Quiet, AvIcon.Refresh),
                 new AvControl.Spec(string.Empty, () => { if (stationPage > 0) stationPage--; RefreshReceiver(); }, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
                 new AvControl.Spec(string.Empty, () => { stationPage++; RefreshReceiver(); }, AvButtonStyle.Quiet, AvIcon.ChevronRight)));
             presetHeader[0].Help = RescanTip; presetHeader[1].Help = "Previous station page."; presetHeader[2].Help = "Next station page.";
             for (int i = 0; i < PresetRows; i++)
             {
                 int slot = i;
-                stationRows[i] = p.Add(new AvRow(p.Content, () => manager?.SelectChannel(stationPage * presetShown + slot)));
+                stationRows[i] = p.Add(new AvRow(p.Content, () => { if (manager != null) manager.SelectChannel(stationPage * presetShown + slot); }));
                 stationRows[i].BadgeSlot = true;
             }
             p.Ticker.Add(TabReceiver, AvTickRate.Slow, RefreshReceiver);
@@ -141,7 +141,8 @@ namespace BoscaliSummer.Features.Radio.Presentation
                     active ? AvState.Ready : AvState.Info);
                 row.Armed = active; row.Interactable = true;
                 row.Help = "Listen to " + manager.GetChannelName(index) + ".";
-                row.SetBadge(RadioStationIconCache.Get(manager.GetChannelIconPath(index))?.texture);
+                Sprite badge = RadioStationIconCache.Get(manager.GetChannelIconPath(index));
+                row.SetBadge(badge != null ? badge.texture : null);
             }
             Console.Footer.Set(manager.Status, AvState.Inert);
         }
@@ -166,13 +167,13 @@ namespace BoscaliSummer.Features.Radio.Presentation
             deckBar.Help = "Playback position: elapsed and total time of the current track.";
 
             deckStrip = p.Add(new RadioStripPart(p.Content,
-                new RadioStripItem(string.Empty, () => manager?.DeckPrevious(), AvButtonStyle.Quiet, AvIcon.ChevronLeft),
-                new RadioStripItem("PLAY", () => manager?.DeckTogglePlayback(), AvButtonStyle.Primary, AvIcon.PlayerPlay, 1.9f),
-                new RadioStripItem(string.Empty, () => manager?.DeckNext(), AvButtonStyle.Quiet, AvIcon.ChevronRight),
-                new RadioStripItem(string.Empty, () => manager?.DeckStop(), AvButtonStyle.Danger, AvIcon.PlayerStop),
-                new RadioStripItem("SHUFFLE", () => manager?.DeckToggleShuffle(), AvButtonStyle.Toggle, AvIcon.None, 1.9f, true),
-                new RadioStripItem("REPEAT", () => manager?.DeckToggleRepeat(), AvButtonStyle.Toggle, AvIcon.None, 1.9f),
-                new RadioStripItem("STOP ALL", () => manager?.StopAll(), AvButtonStyle.Danger, AvIcon.None, 2.1f, true)));
+                new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckPrevious(); }, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
+                new RadioStripItem("PLAY", () => { if (manager != null) manager.DeckTogglePlayback(); }, AvButtonStyle.Primary, AvIcon.PlayerPlay, 1.9f),
+                new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckNext(); }, AvButtonStyle.Quiet, AvIcon.ChevronRight),
+                new RadioStripItem(string.Empty, () => { if (manager != null) manager.DeckStop(); }, AvButtonStyle.Danger, AvIcon.PlayerStop),
+                new RadioStripItem("SHUFFLE", () => { if (manager != null) manager.DeckToggleShuffle(); }, AvButtonStyle.Toggle, AvIcon.None, 1.9f, true),
+                new RadioStripItem("REPEAT", () => { if (manager != null) manager.DeckToggleRepeat(); }, AvButtonStyle.Toggle, AvIcon.None, 1.9f),
+                new RadioStripItem("STOP ALL", () => { if (manager != null) manager.StopAll(); }, AvButtonStyle.Danger, AvIcon.None, 2.1f, true)));
             deckStrip[0].Help = "Previous track in this folder.";
             deckStrip[1].Help = PlayTip;
             deckStrip[2].Help = "Next track in this folder.";
@@ -184,8 +185,8 @@ namespace BoscaliSummer.Features.Radio.Presentation
             folderHeader = p.Add(new AvKeyHeader(p.Content, AvIcon.Music, "MUSIC",
                 new AvControl.Spec(string.Empty, () => { NudgeFolder(-1); RefreshDeck(); }, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
                 new AvControl.Spec(string.Empty, () => { NudgeFolder(1); RefreshDeck(); }, AvButtonStyle.Quiet, AvIcon.ChevronRight),
-                new AvControl.Spec(string.Empty, () => manager?.Rescan(), AvButtonStyle.Quiet, AvIcon.Refresh),
-                new AvControl.Spec(string.Empty, () => manager?.OpenLibraryFolder(), AvButtonStyle.Quiet, AvIcon.Focus2)));
+                new AvControl.Spec(string.Empty, () => { if (manager != null) manager.Rescan(); }, AvButtonStyle.Quiet, AvIcon.Refresh),
+                new AvControl.Spec(string.Empty, () => { if (manager != null) manager.OpenLibraryFolder(); }, AvButtonStyle.Quiet, AvIcon.Focus2)));
             folderHeader[0].Help = FolderPreviousTip;
             folderHeader[1].Help = FolderNextTip;
             folderHeader[2].Help = RescanTip;

@@ -1,9 +1,7 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -35,10 +33,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private const float KeepEndedS = 10f;
         private const int MaxRecs = 24;
 
-        private static readonly AccessTools.FieldRef<Missile, Unit> TargetRef = FieldRefs.OrNull<Missile, Unit>("target");
-        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhCone = FieldRefs.OrNull<ARHSeeker, float>("maxTrackingAngle");
-        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhActiveRange = FieldRefs.OrNull<ARHSeeker, float>("terminalRange");
-        private static readonly AccessTools.FieldRef<SARHSeeker, float> SarhCone = FieldRefs.OrNull<SARHSeeker, float>("seekerAngle");
 
         private readonly ShotLedger ledger;
         private readonly List<ShotRec> recs = new List<ShotRec>(8);
@@ -73,13 +67,13 @@ namespace BoscaliSummer.Features.Hud.Runtime
             if (s is ARHSeeker arh)
             {
                 rec.Arh = rec.Radar = true;
-                rec.ConeDeg = NativeRefs.Get(ArhCone, arh);
-                rec.ActiveRangeM = NativeRefs.Get(ArhActiveRange, arh);
+                rec.ConeDeg = arh.maxTrackingAngle;
+                rec.ActiveRangeM = arh.terminalRange;
             }
             else if (s is SARHSeeker sarh)
             {
                 rec.Radar = true;
-                rec.ConeDeg = NativeRefs.Get(SarhCone, sarh);
+                rec.ConeDeg = sarh.seekerAngle;
             }
             recs.Add(rec);
             return rec;
@@ -137,7 +131,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
         public static Unit TargetOf(Missile m)
         {
-            Unit t = NativeRefs.Get(TargetRef, m);
+            Unit t = m != null ? m.target : null;
             return t != null && !t.disabled ? t : null;
         }
 

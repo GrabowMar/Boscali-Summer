@@ -1,5 +1,4 @@
 using System;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
@@ -9,13 +8,11 @@ using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 using BoscaliSummer.Features.Hud.Runtime;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed partial class StatusPanel
     {
-        private static readonly AccessTools.FieldRef<WeaponStatus, Image> WeaponImage = FieldRefs.OrNull<WeaponStatus, Image>("weaponImage");
 
         private readonly StoresHeader header = new StoresHeader();
 
@@ -41,7 +38,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         private static void TakeArtMaterial(WeaponStatus weaponStatus)
         {
-            Image image = NativeRefs.Get(WeaponImage, weaponStatus);
+            Image image = weaponStatus != null ? weaponStatus.weaponImage : null;
             Material material = image != null ? image.material : null;
             StoreIcons.Material = material != null && material != Canvas.GetDefaultCanvasMaterial() ? material : null;
         }

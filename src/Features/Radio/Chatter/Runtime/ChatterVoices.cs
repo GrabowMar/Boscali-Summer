@@ -324,7 +324,9 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (packs.Count == 0 || string.IsNullOrEmpty(line.SpeakerId)) return 0f;
             Pack pack = PackFor(line);
             if (pack == null) return 0f;
-            AudioClip clip = Clip(pack, pack.Exact, ChatterVoiceKeys.Line(line.LineId ?? "")) ?? Clip(pack, pack.Exact, line.Event) ?? Clip(pack, pack.Fallback, line.Event);
+            AudioClip clip = Clip(pack, pack.Exact, ChatterVoiceKeys.Line(line.LineId ?? ""));
+            if (clip == null) clip = Clip(pack, pack.Exact, line.Event);
+            if (clip == null) clip = Clip(pack, pack.Fallback, line.Event);
             if (clip == null) return 0f;
             try
             {

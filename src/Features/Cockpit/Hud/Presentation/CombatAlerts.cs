@@ -1,4 +1,3 @@
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
@@ -9,7 +8,6 @@ using BoscaliSummer.Features.Hud.Patches;
 using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Pure;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
@@ -22,7 +20,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
         private const float Flank = 40f, BaselineDrop = 0.25f;
 
         private const float IconGap = 8f, EdgeDepth = 90f, WordSpacing = 10f, LineSpacing = 2f;
-        private static readonly AccessTools.FieldRef<CombatHUD, ThreatList> ThreatListRef = FieldRefs.OrNull<CombatHUD, ThreatList>("threatList");
 
         private RectTransform canvasRoot, root, ring, line, callout;
 
@@ -470,7 +467,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
             if (nativeList == null)
             {
                 if (!hide) return;
-                ThreatList list = NativeRefs.Get(ThreatListRef, SceneSingleton<CombatHUD>.i);
+                CombatHUD hud = SceneSingleton<CombatHUD>.i;
+                ThreatList list = hud != null ? hud.threatList : null;
                 if (list == null || (nativeList = list.gameObject.AddComponent<CanvasGroup>()) == null) return;
                 nativeList.blocksRaycasts = false;
             }

@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using BoscaliSummer.Core;
@@ -18,31 +16,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
     {
         private const string DisplayName = "Chaff";
         private const float ServiceSeconds = 0.5f, BundleDrag = 0.02f;
-
-        private static readonly FieldInfo FlarePorts = AccessTools.Field(typeof(FlareEjector), "ejectionPoints");
-        private static readonly FieldInfo FlareVelocity = AccessTools.Field(typeof(FlareEjector), "ejectionVelocity");
-        private static readonly FieldInfo FlareVariance = AccessTools.Field(typeof(FlareEjector), "ejectionVelocityVariance");
-        private static readonly FieldInfo FlareSound = AccessTools.Field(typeof(FlareEjector), "ejectionSound");
-        private static readonly FieldInfo FlareVolume = AccessTools.Field(typeof(FlareEjector), "ejectionVolume");
-        private static readonly FieldInfo ChaffPorts = AccessTools.Field(typeof(ChaffEjector), "ejectionPoints");
-        private static readonly FieldInfo ChaffPrefab = AccessTools.Field(typeof(ChaffEjector), "chaffPrefab");
-        private static readonly FieldInfo ChaffVelocity = AccessTools.Field(typeof(ChaffEjector), "ejectionVelocity");
-        private static readonly FieldInfo ChaffVariance = AccessTools.Field(typeof(ChaffEjector), "ejectionVelocityVariance");
-        private static readonly FieldInfo ChaffSound = AccessTools.Field(typeof(ChaffEjector), "ejectionSound");
-        private static readonly FieldInfo ChaffVolume = AccessTools.Field(typeof(ChaffEjector), "ejectionVolume");
-        private static readonly FieldInfo ChaffDoors = AccessTools.Field(typeof(ChaffEjector), "flareDoors");
-        private static readonly FieldInfo ChaffInterval = AccessTools.Field(typeof(ChaffEjector), "ejectionInterval");
-        private static readonly FieldInfo ChaffGrouping = AccessTools.Field(typeof(ChaffEjector), "ejectionGrouping");
-        private static readonly FieldInfo ChaffMax = AccessTools.Field(typeof(ChaffEjector), "maxAmmo");
-        private static readonly FieldInfo BundleTime = AccessTools.Field(typeof(RadarChaff), "chaffTime");
-        private static readonly FieldInfo BundleDragField = AccessTools.Field(typeof(RadarChaff), "drag");
-        private static readonly FieldInfo BundleParticles = AccessTools.Field(typeof(RadarChaff), "chaffParticles");
-
-        private static readonly bool Supported =
-            FlarePorts != null && FlareVelocity != null && FlareVariance != null && FlareSound != null && FlareVolume != null &&
-            ChaffPorts != null && ChaffPrefab != null && ChaffVelocity != null && ChaffVariance != null && ChaffSound != null && ChaffVolume != null &&
-            ChaffDoors != null && ChaffInterval != null && ChaffGrouping != null && ChaffMax != null &&
-            BundleTime != null && BundleDragField != null && BundleParticles != null;
 
         private CockpitControlsSettings settings;
         private Aircraft owner;
@@ -100,7 +73,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         public void Configure(CockpitControlsSettings value)
         {
             settings = value;
-            if (!Supported) Plugin.Logger?.LogWarning("Cockpit: the game's chaff classes changed; the chaff dispenser is off.");
         }
 
         public void Pop()
@@ -127,7 +99,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
 
         private void Update()
         {
-            if (!Supported || settings == null) return;
+            if (settings == null) return;
             if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
             if (aircraft != owner) Fit(aircraft);
             if (ejector == null) return;
@@ -156,7 +128,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
 
         private static void Seduce(Aircraft aircraft)
         {
-            if (MissileSeekerField == null || SeekerTarget == null) return;
             MissileWarning warning = aircraft.GetMissileWarningSystem();
             List<Missile> known = warning != null ? warning.knownMissiles : null;
             Vector3 track = aircraft.rb != null ? aircraft.rb.velocity.normalized : aircraft.transform.forward;
@@ -169,9 +140,9 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 if (UnityEngine.Random.value >= ChaffRules.SeduceChance(los.magnitude, beam)) continue;
                 try
                 {
-                    var seeker = MissileSeekerField.GetValue(m) as MissileSeeker;
-                    if (seeker is SARHSeeker) SarhTransform?.SetValue(seeker, null);
-                    SeekerTarget.SetValue(seeker, null);
+                    MissileSeeker seeker = m.seeker;
+                    if (seeker is SARHSeeker sarh) sarh.targetTransform = null;
+                    seeker.targetUnit = null;
                     m.SetTarget(null);
                     m.SetProxyFuse(null, null);
                     Seduced++;
@@ -180,10 +151,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 catch (Exception e) { Plugin.Logger?.LogDebug("Chaff: seduction failed (" + e.Message + ")"); }
             }
         }
-
-        private static readonly FieldInfo MissileSeekerField = AccessTools.Field(typeof(Missile), "seeker");
-        private static readonly FieldInfo SeekerTarget = AccessTools.Field(typeof(MissileSeeker), "targetUnit");
-        private static readonly FieldInfo SarhTransform = AccessTools.Field(typeof(SARHSeeker), "targetTransform");
 
         private void Service(Aircraft aircraft)
         {
@@ -207,7 +174,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 if (flares.Length == 0) return;
                 FlareEjector flare = flares[0];
                 flareIcon = flare.displayImage;
-                var ports = FlarePorts.GetValue(flare) as FlareEjector.EjectionPoint[];
+                FlareEjector.EjectionPoint[] ports = flare.ejectionPoints;
                 GameObject round = Bundle();
                 if (ports == null || ports.Length == 0 || round == null) return;
 
@@ -224,16 +191,16 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 fitted.displayName = DisplayName;
                 fitted.displayImage = flareIcon;
                 fitted.ammo = load;
-                ChaffMax.SetValue(fitted, load);
-                ChaffPorts.SetValue(fitted, chaffPorts);
-                ChaffPrefab.SetValue(fitted, round);
-                ChaffDoors.SetValue(fitted, Array.CreateInstance(ChaffDoors.FieldType.GetElementType(), 0));
-                ChaffVelocity.SetValue(fitted, FlareVelocity.GetValue(flare));
-                ChaffVariance.SetValue(fitted, FlareVariance.GetValue(flare));
-                ChaffSound.SetValue(fitted, FlareSound.GetValue(flare));
-                ChaffVolume.SetValue(fitted, FlareVolume.GetValue(flare));
-                ChaffInterval.SetValue(fitted, ChaffRules.Interval * 0.5f);
-                ChaffGrouping.SetValue(fitted, ChaffRules.Grouping);
+                fitted.maxAmmo = load;
+                fitted.ejectionPoints = chaffPorts;
+                fitted.chaffPrefab = round;
+                fitted.flareDoors = Array.Empty<ChaffEjector.ChaffDoor>();
+                fitted.ejectionVelocity = flare.ejectionVelocity;
+                fitted.ejectionVelocityVariance = flare.ejectionVelocityVariance;
+                fitted.ejectionSound = flare.ejectionSound;
+                fitted.ejectionVolume = flare.ejectionVolume;
+                fitted.ejectionInterval = ChaffRules.Interval * 0.5f;
+                fitted.ejectionGrouping = ChaffRules.Grouping;
                 fitted.aircraft = aircraft;
                 ejector = fitted;
                 rearmPending = aircraft.HasRequestedRearm;
@@ -262,9 +229,9 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             visuals.Configure(particles, Datum.origin, ChaffRules.BundleSeconds);
 
             RadarChaff chaff = go.AddComponent<RadarChaff>();
-            BundleTime.SetValue(chaff, ChaffRules.BundleSeconds);
-            BundleDragField.SetValue(chaff, BundleDrag);
-            BundleParticles.SetValue(chaff, particles);
+            chaff.chaffTime = ChaffRules.BundleSeconds;
+            chaff.drag = BundleDrag;
+            chaff.chaffParticles = particles;
             bundle = go;
             return bundle;
         }

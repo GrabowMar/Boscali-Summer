@@ -1,4 +1,3 @@
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Hud.Runtime
@@ -13,8 +12,5 @@ namespace BoscaliSummer.Features.Hud.Runtime
             canvas = hud.iconLayer.GetComponentInParent<Canvas>();
             return canvas != null;
         }
-
-        public static F Get<T, F>(AccessTools.FieldRef<T, F> field, T owner) where T : class =>
-            field != null && owner != null ? field(owner) : default;
     }
 }

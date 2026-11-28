@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
@@ -99,7 +97,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             w.GunsLinked = CockpitStateProbe.GunsLinked(wm) ?? false;
             w.HasTurrets = wm.StationsWithTurrets() > 0 && CombatHUD.i != null;
             w.TurretAuto = CombatHUD.i != null && CombatHUD.i.turretAutoControl;
-            BayDoor[] doors = BayTimer != null ? a.GetComponentsInChildren<BayDoor>(true) : Array.Empty<BayDoor>();
+            BayDoor[] doors = a.GetComponentsInChildren<BayDoor>(true);
             w.HasBayDoors = doors.Length > 0;
             w.BayDoorsOpen = BayHeld(doors);
             if (Service<ICarrierBayControl>() is ICarrierBayControl bay && bay.TryRead(out CarrierBayStatus status))
@@ -229,9 +227,9 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             {
                 case "weapons/next": return With(a => a.weaponManager.NextWeaponStation());
                 case "weapons/link": return With(a => a.weaponManager.ToggleGunsLinked());
-                case "weapons/turret": return () => CombatHUD.i?.ToggleAutoControl();
+                case "weapons/turret": return () => { if (CombatHUD.i != null) CombatHUD.i.ToggleAutoControl(); };
                 case "cockpit/lights/nav": return With(a => a.ToggleNavLights());
-                case "cockpit/lights/light": return () => LandingLight.Instance?.Cycle();
+                case "cockpit/lights/light": return () => { if (LandingLight.Instance != null) LandingLight.Instance.Cycle(); };
 
                 case "view/nvg": return () => { if (GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); };
                 case "view/nvg-gain": return NightVisionLink.CycleGain;
@@ -245,10 +243,10 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "view/cam": return With(a => SwitchCamera(a, cockpit: InOrbit()));
                 case "view/map": return OpenMap;
                 case "view/cinematic": return () => { var s = Patches.CinematicViewPatch.Setting; if (s != null) s.Value = !s.Value; };
-                case "defence/flares": return With(a => { ChaffDispenser.Instance?.Deselect(); a.countermeasureManager.PopFlares(); });
+                case "defence/flares": return With(a => { if (ChaffDispenser.Instance != null) ChaffDispenser.Instance.Deselect(); a.countermeasureManager.PopFlares(); });
                 case "defence/cm": return With(a => a.countermeasureManager.NextCountermeasure());
                 case "defence/radar": return With(a => a.CmdToggleRadar());
-                case "defence/chaff": return () => ChaffDispenser.Instance?.Pop();
+                case "defence/chaff": return () => { if (ChaffDispenser.Instance != null) ChaffDispenser.Instance.Pop(); };
                 case "weapons/bay": return With(ToggleBayDoors);
                 case "weapons/fighters/launch": return () => Service<ICarrierBayControl>()?.Request(CarrierBayAction.Launch);
                 case "weapons/fighters/recall": return () => Service<ICarrierBayControl>()?.Request(CarrierBayAction.Recall);
@@ -259,8 +257,8 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "targets/threat": return With(LockNearestThreat);
                 case "targets/inbound": return With(TargetInbound);
                 case "targets/keep": return With(KeepNearest);
-                case "targets/droplast": return () => CombatHUD.i?.DeselectLast();
-                case "targets/clear": return () => CombatHUD.i?.DeselectAll(true);
+                case "targets/droplast": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectLast(); };
+                case "targets/clear": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectAll(true); };
             }
             if (row.Id.StartsWith("weapons/select/st", StringComparison.Ordinal)) return With(a => SelectStation(a, index));
             return null;
@@ -270,7 +268,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         {
             if (a.radar != null && a.radar.activated) a.CmdToggleRadar();
             if (CockpitStateProbe.NavLightsOn(a) == true) a.ToggleNavLights();
-            LandingLight.Instance?.SwitchOff();
+            if (LandingLight.Instance != null) LandingLight.Instance.SwitchOff();
         }
 
         private static void ToggleLanding()
@@ -292,7 +290,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         {
             if (a.weaponManager == null || a.weaponStations == null || index < 0 || index >= a.weaponStations.Count) return;
             a.SetActiveStation((byte)index);
-            CombatHUD.i?.ShowWeaponStation(a.weaponStations[index]);
+            if (CombatHUD.i != null) CombatHUD.i.ShowWeaponStation(a.weaponStations[index]);
         }
 
         private static bool TryCargoGroundFix(out GlobalPosition point, out string name)
@@ -371,19 +369,17 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 if (m != null && !m.disabled && !targets.Contains(m)) hud.SelectUnit(m);
         }
 
-        private static readonly FieldInfo BayTimer = AccessTools.Field(typeof(BayDoor), "openTimer");
         private const float BayHold = 1e9f, BayHeldAbove = 1e6f;
 
         private static bool BayHeld(BayDoor[] doors)
         {
             foreach (BayDoor door in doors)
-                if (door != null && (float)BayTimer.GetValue(door) > BayHeldAbove) return true;
+                if (door != null && door.openTimer > BayHeldAbove) return true;
             return false;
         }
 
         private static void ToggleBayDoors(Aircraft a)
         {
-            if (BayTimer == null) return;
             BayDoor[] doors = a.GetComponentsInChildren<BayDoor>(true);
             float timer = BayHeld(doors) ? 0f : BayHold;
             foreach (BayDoor door in doors)
