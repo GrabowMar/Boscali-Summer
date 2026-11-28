@@ -54,16 +54,6 @@ namespace BoscaliSummer.Core.Util
             }
         }
 
-        public static string Escape(string str)
-        {
-            if (string.IsNullOrEmpty(str)) return "";
-            return str.Replace("\\", "\\\\")
-                      .Replace("\"", "\\\"")
-                      .Replace("\n", "\\n")
-                      .Replace("\r", "\\r")
-                      .Replace("\t", "\\t");
-        }
-
         public static bool TryGetList(Dictionary<string, object> dict, string key, out List<object> list)
         {
             list = dict.TryGetValue(key, out object value) ? value as List<object> : null;
