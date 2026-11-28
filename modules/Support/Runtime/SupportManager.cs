@@ -1179,11 +1179,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        // ---- Ground readiness read-out -----------------------------------------------------
-
-        /// <summary>What Urban Combat may do on the ground for one faction: one position or camp.</summary>
-
-
         private static string FactionKey(FactionHQ hq)
         {
             string name = hq != null && hq.faction != null && !string.IsNullOrEmpty(hq.faction.factionName)
