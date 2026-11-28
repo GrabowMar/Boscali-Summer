@@ -22,11 +22,7 @@ namespace BoscaliSummer.Features.Megaplane
             byte[] manifest = EmbeddedResources.ReadAll(assembly, Prefix + "megaplane-status.txt", 4096);
             if (atlas == null || manifest == null) return donor;
             string[] names = Encoding.UTF8.GetString(manifest).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false)
-            {
-                name = "Groza damage schematic", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
-            };
-            if (!ImageConversion.LoadImage(texture, atlas, true) || names.Length == 0 || names[0] != "background" ||
+            if (!PngSprites.TryLoadTexture(atlas, 8192, "Groza damage schematic", out Texture2D texture) || names.Length == 0 || names[0] != "background" ||
                 texture.width != 8 * Tile || texture.height < (names.Length + 7) / 8 * Tile)
                 throw new System.IO.InvalidDataException("Invalid Groza damage schematic.");
 

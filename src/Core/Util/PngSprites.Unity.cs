@@ -6,8 +6,26 @@ namespace BoscaliSummer.Core.Util
     {
         internal static bool TryLoad(byte[] data, int maxDimension, string name, out Texture2D texture, out Sprite sprite)
         {
-            texture = null;
             sprite = null;
+            if (!TryLoadTexture(data, maxDimension, name, out texture)) return false;
+
+            Sprite created = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
+                new Vector2(0.5f, 0.5f), 100f);
+            if (created == null)
+            {
+                Object.Destroy(texture);
+                texture = null;
+                return false;
+            }
+            created.name = name + "Sprite";
+            sprite = created;
+            return true;
+        }
+
+        // RGBA32 sRGB, no mips, bilinear, clamp, non-readable.
+        internal static bool TryLoadTexture(byte[] data, int maxDimension, string name, out Texture2D texture)
+        {
+            texture = null;
             if (!IsSupported(data, maxDimension, out int width, out int height)) return false;
 
             var decoded = new Texture2D(2, 2, TextureFormat.RGBA32, false, false)
@@ -21,17 +39,7 @@ namespace BoscaliSummer.Core.Util
                 Object.Destroy(decoded);
                 return false;
             }
-
-            Sprite created = Sprite.Create(decoded, new Rect(0f, 0f, decoded.width, decoded.height),
-                new Vector2(0.5f, 0.5f), 100f);
-            if (created == null)
-            {
-                Object.Destroy(decoded);
-                return false;
-            }
-            created.name = name + "Sprite";
             texture = decoded;
-            sprite = created;
             return true;
         }
     }

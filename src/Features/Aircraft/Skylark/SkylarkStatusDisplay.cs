@@ -37,10 +37,8 @@ namespace BoscaliSummer.Features.Skylark
                 return;
             }
 
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "Skylark stores profile", wrapMode = TextureWrapMode.Clamp };
-            if (!ImageConversion.LoadImage(texture, png, true))
+            if (!PngSprites.TryLoadTexture(png, 8192, "Skylark stores profile", out Texture2D texture))
             {
-                Object.DestroyImmediate(texture);
                 Object.DestroyImmediate(display);
                 return;
             }
