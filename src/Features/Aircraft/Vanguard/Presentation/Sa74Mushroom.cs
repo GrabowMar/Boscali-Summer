@@ -4,12 +4,12 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
@@ -18,7 +18,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
     internal sealed class Sa74Mushroom : MonoBehaviour, ISceneService
     {
         private const string Resource = "BoscaliSummer.Vanguard.sa74-mushroom.bundle";
-        private static AssetBundle bundle;
         private static Shader shader;
         private static bool loaded;
         private static Sa74Mushroom instance;
@@ -72,8 +71,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (!loaded)
             {
                 loaded = true;
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(Sa74Mushroom).Assembly, Resource, 4 * 1024 * 1024);
-                bundle = bytes != null ? AssetBundle.LoadFromMemory(bytes) : null;
+                AssetBundle bundle = ModAssets.Bundle(Resource, 4 * 1024 * 1024);
                 if (bundle != null)
                     foreach (Shader candidate in bundle.LoadAllAssets<Shader>()) if (candidate.name == "Boscali/SA74Mushroom") shader = candidate;
                 if (shader == null) Debug.LogWarning("[Vanguard] SA-74N volumetric mushroom shader bundle is missing.");
