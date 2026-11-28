@@ -7,7 +7,7 @@ using NuclearOption.Effects;
 using UnityEngine;
 #endif
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Core.Game
 {
 #if NET8_0_OR_GREATER
     internal struct Vector2
@@ -46,7 +46,7 @@ namespace BoscaliSummer.Fire
             PositionCount = 0;
             occupied.Clear();
             points = Array.Empty<Vector2>();
-            cellSize = Math.Max(8f, requestedCellSize);
+            cellSize = System.Math.Max(8f, requestedCellSize);
 
             TreeRenderer[] renderers = Resources.FindObjectsOfTypeAll<TreeRenderer>();
             var validData = new List<byte[]>();
@@ -110,7 +110,7 @@ namespace BoscaliSummer.Fire
             PositionCount = 0;
             occupied.Clear();
             points = Array.Empty<Vector2>();
-            cellSize = Math.Max(8f, requestedCellSize);
+            cellSize = System.Math.Max(8f, requestedCellSize);
 
             if (pointList == null || pointList.Count == 0)
             {
@@ -172,9 +172,9 @@ namespace BoscaliSummer.Fire
         {
             if (!Ready) return false;
             float hitRadiusSq = hitRadius * hitRadius;
-            int cx = (int)Math.Floor(px / cellSize);
-            int cz = (int)Math.Floor(pz / cellSize);
-            int reach = (int)Math.Ceiling(hitRadius / cellSize);
+            int cx = (int)System.Math.Floor(px / cellSize);
+            int cz = (int)System.Math.Floor(pz / cellSize);
+            int reach = (int)System.Math.Ceiling(hitRadius / cellSize);
             for (int x = cx - reach; x <= cx + reach; x++)
             for (int z = cz - reach; z <= cz + reach; z++)
             {
@@ -195,8 +195,8 @@ namespace BoscaliSummer.Fire
         {
             if (!Ready || xyz == null) return 0;
             float radiusSq = radius * radius;
-            int cx = (int)Math.Floor(px / cellSize), cz = (int)Math.Floor(pz / cellSize);
-            int reach = (int)Math.Ceiling(radius / cellSize), written = 0, max = xyz.Length / 3;
+            int cx = (int)System.Math.Floor(px / cellSize), cz = (int)System.Math.Floor(pz / cellSize);
+            int reach = (int)System.Math.Ceiling(radius / cellSize), written = 0, max = xyz.Length / 3;
             for (int x = cx - reach; x <= cx + reach; x++)
             for (int z = cz - reach; z <= cz + reach; z++)
             {

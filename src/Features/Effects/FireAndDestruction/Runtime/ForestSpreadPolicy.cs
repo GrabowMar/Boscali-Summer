@@ -1,3 +1,5 @@
+using BoscaliSummer.Core.Game;
+
 namespace BoscaliSummer.Fire
 {
     internal static class ForestSpreadPolicy

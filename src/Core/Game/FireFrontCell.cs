@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Core.Game
 {
     internal sealed class FireFrontCell
     {
@@ -27,7 +27,7 @@ namespace BoscaliSummer.Fire
         }
         public static long Locate(float x, float z)
         {
-            int cx = (int)Math.Floor(x / Spacing), cz = (int)Math.Floor(z / Spacing);
+            int cx = (int)System.Math.Floor(x / Spacing), cz = (int)System.Math.Floor(z / Spacing);
             float best = float.MaxValue; long key = 0;
             for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
@@ -83,7 +83,7 @@ namespace BoscaliSummer.Fire
                     Point other = Seed(x + dx, z + dz);
                     float nx = other.X - Center.X, nz = other.Z - Center.Z;
                     float limit = (nx * nx + nz * nz) * 0.5f;
-                    float error = Math.Abs(a.X * nx + a.Z * nz - limit) + Math.Abs(b.X * nx + b.Z * nz - limit);
+                    float error = System.Math.Abs(a.X * nx + a.Z * nz - limit) + System.Math.Abs(b.X * nx + b.Z * nz - limit);
                     if (error < closest) { closest = error; Neighbours[i] = KeyOf(x + dx, z + dz); }
                 }
             }
@@ -92,12 +92,12 @@ namespace BoscaliSummer.Fire
         {
             Point other = Seed((int)(Neighbours[edge] >> 32), (int)Neighbours[edge]);
             float dx = other.X - Center.X, dz = other.Z - Center.Z;
-            float distance = (float)Math.Sqrt(dx * dx + dz * dz);
-            float wind = (float)Math.Sqrt(windX * windX + windZ * windZ);
+            float distance = (float)System.Math.Sqrt(dx * dx + dz * dz);
+            float wind = (float)System.Math.Sqrt(windX * windX + windZ * windZ);
             float alignment = wind > 0.25f ? (dx * windX + dz * windZ) / (distance * wind) : 0f;
             Point a = Vertices[edge], b = Vertices[(edge + 1) % Count];
-            float length = (float)Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
-            return alignment * Math.Min(wind / 6f, 1.8f) + length / Spacing * 0.45f +
+            float length = (float)System.Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+            return alignment * System.Math.Min(wind / 6f, 1.8f) + length / Spacing * 0.45f +
                 Deterministic.UnitFloat(Deterministic.Hash(X, Z, edge, attempt)) * 0.55f;
         }
     }

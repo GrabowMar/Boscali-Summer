@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Core.Game
 {
     internal static class TerrainProbeCache
     {
