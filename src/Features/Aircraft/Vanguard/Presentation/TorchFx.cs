@@ -1,4 +1,3 @@
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Fx;

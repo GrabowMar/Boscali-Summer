@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.CombatAdjust.Configuration;
 using BoscaliSummer.Features.CombatAdjust.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {

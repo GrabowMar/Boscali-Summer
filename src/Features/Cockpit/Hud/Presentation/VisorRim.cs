@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
     internal sealed class VisorRim
     {
         private const int Quads = 160;
-        private const float Stroke = HudStroke.Hairline, Alpha = HudInk.LineLow, TextAlpha = 1f, TextPt = HudType.Label, TextY = 1073f, TextInset = 34f;
+        private const float TextAlpha = 1f, TextPt = HudType.Label, TextY = 1073f, TextInset = 34f;
 
         private RectTransform canvasRoot, root;
 

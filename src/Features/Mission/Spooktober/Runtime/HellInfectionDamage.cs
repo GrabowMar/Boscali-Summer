@@ -249,8 +249,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             return true;
         }
 
-        private static bool Alive(Component subject) => subject != null && (subject is Building building ? !building.disabled :
-            subject is MapBuilding map && GameAccess.GetMapBuildingHitPoints(map) > 0f);
         private static void Demolish(Target target)
         {
             try

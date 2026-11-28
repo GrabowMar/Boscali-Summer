@@ -26,7 +26,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         private static readonly Vector2 Anchor = new Vector2(372f, 24f);
 
-        private const float ShadeMargin = 44f, BracketArm = 8f, ChromeStroke = 1.5f;
+        private const float ShadeMargin = 44f;
 
         public string Name => "HUD";
 

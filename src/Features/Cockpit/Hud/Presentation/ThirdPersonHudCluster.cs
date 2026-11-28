@@ -482,7 +482,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             AvStrokes.Ring(b, ballX, tubeY, 2.2f, 10, 4.4f, ink);
         }
 
-        private static int Code(Color? c) => c.HasValue ? Code(c.Value) : 0;
         private static int Code(Color c)
         {
             Color32 p = c;
