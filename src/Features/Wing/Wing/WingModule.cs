@@ -77,8 +77,6 @@ namespace BoscaliSummer.Features.Wing
             runtime.Register(new WingScopeFeed());
             runtime.Register(new WmcPanel());
             context.AddClientSetting("SCREENS", "WING PANEL", "The WMC wing panel on a map bezel button.", context.Settings.Wing.ShowWmc);
-            runtime.Register(new DevService());
-            context.AddComponent<BridgeState>();
             context.AddService<IWingSquad>(new WingSquadService());
             context.AddService<IWingOrders>(new WingRadialOrders());
             context.AddService<IMapWingMenu>(new WingMapMenu());

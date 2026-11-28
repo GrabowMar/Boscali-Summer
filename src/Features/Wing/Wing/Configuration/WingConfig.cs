@@ -241,12 +241,11 @@ namespace BoscaliSummer.Features.Wing.Configuration
                 null, new ConfigurationManagerAttributes { Order = 31 }));
 
             DevTools = c.Bind("Debug", "DevTools", false, new ConfigDescription(
-                "Enable developer tools: the debug overlay and the nomodkit bridge snapshot.",
+                "Log a landing and rotor trace of each wingman every 10 seconds.",
                 null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 70 }));
 
             Overlay = c.Bind("Debug", "Overlay", false, new ConfigDescription(
-                "With DevTools on, draw each wingman's slot (green), tracked reference (yellow), velocity command (cyan) " +
-                "and collision bias (red).", null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 69 }));
+                "Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false }));
 
             c.Bind("Debug", "ExportLogs", false, new ConfigDescription(
                 "Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false }));
