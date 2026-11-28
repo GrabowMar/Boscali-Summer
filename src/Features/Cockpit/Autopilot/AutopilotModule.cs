@@ -38,9 +38,6 @@ namespace BoscaliSummer.Features.Autopilot
             PlayerAutopilotGauge.Register();
             context.OnTeardown(PlayerAutopilotGauge.Unregister);
             context.AddSceneService<ApproachScopeFeed>(49).Configure(settings, controller);
-            var landGauge = new AutopilotScopeGauge();
-            landGauge.Register();
-            context.OnTeardown(landGauge.Unregister);
             context.AddClientSetting("FLIGHT AIDS", "ILS APPROACH",
                 "Gear down near a field: the TAC BOARD shows the APPROACH page (runway funnel, localizer, glideslope).",
                 settings.IlsHud);

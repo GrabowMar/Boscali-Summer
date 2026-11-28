@@ -167,10 +167,4 @@ namespace BoscaliSummer.Features.Hud.Domain
             return Missiles[n] ??= "M" + n;
         }
     }
-
-    internal static class VisorFrameMath
-    {
-        public static float LadderTop(float boardBottom) =>
-            boardBottom > 0f ? Math.Max(300f, (float)Math.Ceiling((boardBottom + 8f) / 50f) * 50f) : 300f;
-    }
 }

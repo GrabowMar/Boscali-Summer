@@ -13,9 +13,25 @@ namespace BoscaliSummer.Features.Autopilot.Runtime
         private static string lateral, vertical;
         private static int lateralKey = -1, verticalKey = -1;
 
-        public static void Register() => ScopeGauges.Register("ap", Read);
+        public static void Register()
+        {
+            ScopeGauges.Register("ap", Read);
+            ScopeGauges.Register("land", ReadLand);
+        }
 
-        public static void Unregister() => ScopeGauges.Unregister("ap", Read);
+        public static void Unregister()
+        {
+            ScopeGauges.Unregister("ap", Read);
+            ScopeGauges.Unregister("land", ReadLand);
+        }
+
+        private static bool ReadLand(out GaugeSpec gauge)
+        {
+            gauge = default;
+            if (!ScopeFeeds.TryRead(out ApproachScope d) || !d.Autoland) return false;
+            gauge = new GaugeSpec { Id = "land", Label = "AUTOPILOT", Kind = GaugeKind.Mode, Text = ApproachWords.Of(d.Stage, d.Pad), Sub = d.Pad ? d.Field : d.Runway, Value = 0f, Tone = ScopeTone.Ink, Rank = 45 };
+            return true;
+        }
 
         public static bool Read(out GaugeSpec gauge)
         {
