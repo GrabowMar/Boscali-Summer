@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             funds = FrontKit.Mono(b, "Funds", SecX + 2f, 26f, secW * 0.64f, 20f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
             alloc = FrontKit.Mono(b, "Alloc", SecX + secW * 0.64f, 26f, secW * 0.36f - 2f, 20f, 10.5f, TextAlignmentOptions.MidlineRight);
 
-            campHead = Head(b, "CampHead", CampY, secW);
+            campHead = Head(b, "CampHead", CampY);
             TMP_Text campNote = FrontKit.Mono(b, "CampNote", SecX + 150f, CampY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
             campNote.text = "HOLD " + FrontRules.TeamsPerBase + " TEAMS EACH";
             buildCamp = Button(b, "BUILD CAMP", SecX + secW - 8f - 150f, CampY + 4f, 150f, 24f, AvButtonStyle.Primary, () => Arm(PickMode.Camp),
@@ -54,14 +54,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             for (int i = 0; i < campCards.Length; i++) campCards[i] = new CampCard(this, b, CardX, CampY + 30f + i * CampStep, cardW, i);
             campHint = FrontKit.Mono(b, "CampHint", CardX + 2f, CampY + CampH - 22f, cardW - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
 
-            teamHead = Head(b, "TeamHead", TeamY, secW);
+            teamHead = Head(b, "TeamHead", TeamY);
             teamNote = FrontKit.Mono(b, "TeamNote", SecX + 150f, TeamY + 5f, 230f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
             train = Button(b, "TRAIN TEAM", SecX + secW - 8f - 150f, TeamY + 4f, 150f, 24f, AvButtonStyle.Primary, () => Do(() => actions.Queue(Front.Sof, ProgrammeId.TrainTeam, 0)),
                 "Queues a team: front funds pay, then it trains at a camp with room (or the FOB). Each standing camp holds " + FrontRules.TeamsPerBase + " teams, " + FrontRules.TeamCap + " at most.");
             for (int i = 0; i < cards.Length; i++) cards[i] = new Card(this, b, CardX, cardW);
             teamHint = FrontKit.Mono(b, "TeamHint", CardX + 2f, TeamY + TeamH - 22f, cardW - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
 
-            TMP_Text orderHead = Head(b, "OrderHead", OrderY, secW);
+            TMP_Text orderHead = Head(b, "OrderHead", OrderY);
             orderHead.text = "STANDING ORDERS";
             orderLock = FrontKit.Mono(b, "OrderLock", SecX + secW * 0.45f, OrderY + 5f, secW * 0.55f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
             float ow = (cardW - 12f) / 3f;
@@ -88,7 +88,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             g.Rect(x, y, 3f, h, RoomInk.Gold.WithAlpha(0.9f));
         }
 
-        private static TMP_Text Head(RectTransform p, string name, float y, float secW) =>
+        private static TMP_Text Head(RectTransform p, string name, float y) =>
             FrontKit.Mono(p, name, SecX + 10f, y + 5f, 140f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
 
         private void PaintBases(FrontRoomView v)

@@ -159,7 +159,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
         private void UpdateHeadline()
         {
             int key;
-            string text = null;
+            string text;
             ScopeTone tone = Dim;
             bool flash = false;
             if (TooFast) { key = 1; text = "TOO FAST"; tone = Amber; flash = true; }
@@ -234,7 +234,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
         private void Bullseye(ScopeCanvas g, float t)
         {
             int phase = (int)d.Phase;
-            float r = d.RangeM, cone = Cone, err = Err;
+            float r = d.RangeM, cone = Cone;
             bool bad = Bad, edge = Edge, pre = phase < 3;
             float hs = DockMath.SilhouetteScale(r), fade = DockMath.SilhouetteFade(hs);
             if (fade > 0.02f && r > 0f) Silhouette(g, hs, 0.55f * fade);
@@ -367,7 +367,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
         {
             int phase = (int)d.Phase;
             float r = d.RangeM, c = d.ClosureMps, err = Err, cone = Cone;
-            bool fast = TooFast, bad = Bad, edge = Edge, contact = phase >= 3;
+            bool fast = TooFast, edge = Edge, contact = phase >= 3;
             float ttc = d.ServiceZone ? 0f : DockMath.TtcS(r, c);
             g.FitText(d.Tanker ?? "SKYWELL", X0, 42f, 100f, Hi, 12f, 12f, ScopeAlign.Left, true);
             g.Text(Words[phase], X0 + W, 42f, phase == 0 ? Ink : Hi, 12f, ScopeAlign.Right, phase > 0);

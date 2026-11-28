@@ -317,7 +317,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 if (paintedGeo.Page.Present) PaintPages(fastPal, paintedGeo, fastFlash, slotMask);
                 if (shellToo)
                 {
-                    if (paintedGeo.Info.Present) PaintStatus(fastPal, paintedGeo, fastFlash);
+                    if (paintedGeo.Info.Present) PaintStatus(fastPal, paintedGeo);
                     PaintWing(fastPal, paintedGeo, fastFlash);
                     if (allow.ShowSystems && !underNative) PaintAirframe(fastPal, paintedGeo, fastFlash);
                     else Show(airframeRect, false);
@@ -385,7 +385,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 scopeBeat = false;
             }
             if (!geo.Info.Present) Show(statusRect, false);
-            else if (shellToo) PaintStatus(pal, geo, flashOn);
+            else if (shellToo) PaintStatus(pal, geo);
             if (!allow.ShowSystems || underNative) Show(airframeRect, false);
             if (shellToo)
             {

@@ -23,7 +23,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
         private static readonly FieldInfo TopRightPanelField = AccessTools.Field(typeof(CombatHUD), "topRightPanel");
         internal static readonly FieldInfo WeaponStatusField = AccessTools.Field(typeof(CombatHUD), "weaponStatus");
         internal static readonly FieldInfo NameTextField = AccessTools.Field(typeof(WeaponStatus), "nameText");
-        private static readonly FieldInfo SafetyField = AccessTools.Field(typeof(WeaponStatus), "safetyImage");
 
         private RectTransform dock;
         private Canvas rootCanvas;
@@ -86,8 +85,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
         {
             WeaponStatus weaponStatus = WeaponStatusField?.GetValue(hud) as WeaponStatus;
             Build(panelRect,
-                weaponStatus != null ? NameTextField?.GetValue(weaponStatus) as TextMeshProUGUI : null,
-                weaponStatus != null ? SafetyField?.GetValue(weaponStatus) as Image : null);
+                weaponStatus != null ? NameTextField?.GetValue(weaponStatus) as TextMeshProUGUI : null);
             TakeArtMaterial(weaponStatus);
 
             corner?.Dispose();
@@ -96,7 +94,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             FindCorners();
         }
 
-        private void Build(RectTransform panelRect, TextMeshProUGUI nameLabel, Image safety)
+        private void Build(RectTransform panelRect, TextMeshProUGUI nameLabel)
         {
             dock = panelRect;
             Canvas canvas = dock.GetComponentInParent<Canvas>();

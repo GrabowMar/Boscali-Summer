@@ -91,7 +91,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             return lane;
         }
 
-        private static string CellName(PerkView view, PerkDefinition definition) => view.Name.ToUpperInvariant();
+        private static string CellName(PerkView view) => view.Name.ToUpperInvariant();
 
         private void CommitSelected()
         {
@@ -229,7 +229,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             string help = perk.Unlocked ? perk.Name + " — held. " + perk.Description
                 : perk.Affordable || armed ? perk.Name + " — " + perk.Description
                 : perk.Name + " — " + BlockReason(perk);
-            row.Node.Paint(CellName(perk, definition), state, help);
+            row.Node.Paint(CellName(perk), state, help);
             row.Node.SetEffect("GRADE " + AvNum.Thousands(definition.Grade));
         }
 

@@ -149,7 +149,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             listMore = FrontKit.Mono(b, "ListMore", SecX + 10f, 0f, secW - 20f, 14f, 10f, TextAlignmentOptions.MidlineLeft);
             listEmpty = Wrapped(b, "ListEmpty", SecX + 10f, 0f, secW - 20f, 30f, 10.5f);
 
-            guideHead = SecHead(b, "GuideHead", guideY, secW);
+            guideHead = SecHead(b, "GuideHead", guideY);
             guideHead.text = "HOW A SESSION RUNS";
             guideText = Wrapped(b, "Guide", SecX + 10f, guideY + 24f, secW - 20f, GuideH - 28f, 10.5f);
             guideText.text = "1 · HOP A NODE IN REACH OF AN EW TRUCK: " + CyberRules.StartCost + " AP OPENS YOUR SESSION\n"
@@ -157,7 +157,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 + "3 · HOP ON FROM IT (" + (int)(CyberGraph.ChainReach / 1000f) + " KM) FOR FREE, UP TO " + CyberRules.MaxHeldPerIntrusion + " HELD\n"
                 + "4 · BURN A NODE FOR ITS STRIKE PACKAGE · DROP ALL BEFORE THE TRACE FILLS";
 
-            opsHead = SecHead(b, "OpsHead", opsY, secW);
+            opsHead = SecHead(b, "OpsHead", opsY);
             opsHead.text = "OPERATIONS";
             opsFunds = FrontKit.Mono(b, "OpsFunds", SecX + 190f, opsY + 5f, secW - 190f - 176f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
             zdLine = Wrapped(b, "ZeroDay", SecX + 10f, opsY + 31f, secW - 20f, 32f, 10.5f);

@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         public static int Convex(float[] xy, int n, float[] clip, int m, float[] dst, float[] tmp)
         {
-            float[] a = xy, to = dst;
+            float[] a = xy, to;
             int count = n;
             for (int e = 0; e < m && count > 0; e++)
             {

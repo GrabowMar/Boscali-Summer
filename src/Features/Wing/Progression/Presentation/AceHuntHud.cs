@@ -68,7 +68,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 lastK = k;
             }
             screenWidth = canvasRoot.rect.width / k;
-            Track(screenWidth);
+            Track();
             Animate(now);
         }
 
@@ -217,7 +217,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             if (rect.sizeDelta != s) rect.sizeDelta = s;
         }
 
-        private void Track(float screenW)
+        private void Track()
         {
             CameraStateManager state = SceneSingleton<CameraStateManager>.i;
             Camera cam = state != null ? state.mainCamera : null;

@@ -38,7 +38,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             rangeKm = ObjectiveMath.Range(rangeKm, ObjectiveMath.Need(d.Radius / 1000f, ownDist / 1000f));
             float sc = PlotR / rangeKm;
 
-            Plot(g, sc, ownDist, inZone);
+            Plot(g, sc, inZone);
             Plate(g);
             Timer(g);
             Range(g, ownDist, inZone);
@@ -92,7 +92,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             g.FillPoly(m, tone, alpha);
         }
 
-        private void Plot(ScopeCanvas g, float sc, float ownDist, bool inZone)
+        private void Plot(ScopeCanvas g, float sc, bool inZone)
         {
             float t = now;
             labelCount = 0;

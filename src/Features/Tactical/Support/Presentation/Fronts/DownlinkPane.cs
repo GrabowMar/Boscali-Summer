@@ -439,7 +439,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 bool changed = phase != was;
                 if (changed && phase == 0 && room.last != null)
                 {
-                    wideOk = FootView(room.last, f, pw, ph, out wideUv, out wideLook, out wideSize, out wideRadius);
+                    wideOk = FootView(f, pw, ph, out wideUv, out wideLook, out wideSize, out wideRadius);
                     s0 = Mathf.Clamp(wideSize.x, 0.12f, 1f);
                 }
                 Texture src = live ? f.Image : null;
@@ -604,9 +604,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                     : "ZOOM " + SpaceFeedRules.ZoomWord(zoom) + " · LOOK " + Km(f.LookKm) + " KM" + (stare ? " · STARE" : "");
                 FrontKit.Set(zoomWord, FrontKit.Fit(zoomWord, zw, 10.5f), stare ? Mc.Go : Mc.Steel);
 
-                wideOk = FootView(v, f, pw, ph, out wideUv, out wideLook, out wideSize, out wideRadius);
+                wideOk = FootView(f, pw, ph, out wideUv, out wideLook, out wideSize, out wideRadius);
                 s0 = Mathf.Clamp(wideSize.x, 0.12f, 1f);
-                bool insetOk = FootView(v, f, inset.width, inset.height, out Rect iuv, out Vector2 il, out Vector2 isz, out float ir) && live;
+                bool insetOk = FootView(f, inset.width, inset.height, out Rect iuv, out Vector2 il, out Vector2 isz, out float ir) && live;
                 Show(insetMap, insetOk && mapTex != null);
                 if (insetOk && mapTex != null)
                 {
@@ -644,7 +644,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 : m == DownlinkMode.Sar ? "SAR: the RADAR bird's strip from its last RECON PASS, through any weather."
                 : "STRIKE: the KINETIC bird watches its rod's impact: the ellipse, the rod clock, and a hold on the hit.";
 
-            private bool FootView(FrontRoomView v, SpaceFeedView f, float w, float h, out Rect uv, out Vector2 look, out Vector2 size, out float radius)
+            private bool FootView(SpaceFeedView f, float w, float h, out Rect uv, out Vector2 look, out Vector2 size, out float radius)
             {
                 uv = default; look = size = default; radius = 0f;
                 if (!f.HasLook || !room.TryBird((int)f.Source, out OrbitTrackView b) || !b.Alive || b.Radius <= 0f) return false;
@@ -877,7 +877,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 FeedBriefView b = f.Brief;
                 Color red = Mc.NoGo, steel = Mc.Steel;
                 string what, threat = "", stare = "", age = "";
-                Color whatInk = RoomInk.Engrave, stareInk = steel;
+                Color whatInk, stareInk = steel;
                 if (b.Has)
                 {
                     Vector2 at = new Vector2(b.X, b.Z);

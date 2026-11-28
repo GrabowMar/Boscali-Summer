@@ -230,7 +230,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     break;
                 default:
                     if (hamilcarPhase == HamilcarPhase.Husk && age - hamilcarPhaseAt >= HamilcarHusk) HamilcarRemove();
-                    else HamilcarPin(rb, here);
+                    else HamilcarPin(rb);
                     break;
             }
         }
@@ -303,7 +303,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             HamilcarPush(rb, Vector3.zero);
         }
 
-        private void HamilcarPin(Rigidbody rb, Vector3 here)
+        private void HamilcarPin(Rigidbody rb)
         {
             Vector3 rest = hamilcarRest.ToLocalPosition();
             rb.velocity = Vector3.zero;

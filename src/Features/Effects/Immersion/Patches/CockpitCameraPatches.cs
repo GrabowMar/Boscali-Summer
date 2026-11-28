@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Immersion.Patches
     [HarmonyPatch(typeof(CameraCockpitState), "LeaveState")]
     internal static class CockpitHeadResetPatch
     {
-        private static void Prefix(CameraStateManager cam)
+        private static void Prefix()
         {
             ImmersionManager.Live?.RemoveCameraOffset();
         }

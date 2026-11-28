@@ -361,9 +361,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             AvLay.Place(s.Tag.rectTransform, x, 0f, tw, h);
             x += tw > 0f ? tw + 8f : 0f;
             AvText.Set(s.Main, s.MainFull);
-            float mw = Mathf.Min(AvText.Width(s.Main) + 4f, Mathf.Max(0f, (right - x) * 0.55f));
-            AvText.Set(s.Main, s.MainFull);
-            mw = Mathf.Max(0f, Mathf.Min(AvText.Width(s.Main) + 4f, right - x));
+            float mw = Mathf.Max(0f, Mathf.Min(AvText.Width(s.Main) + 4f, right - x));
             AvLay.Place(s.Main.rectTransform, x, 0f, mw, h);
             x += mw > 0f ? mw + 8f : 0f;
             float sw = Mathf.Max(0f, right - x);
@@ -937,7 +935,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             AvText.Set(head, headFull);
             float hw = AvText.Width(head) + 4f;
             AvLay.Place(head.rectTransform, 2f, 0f, hw, HeadH);
-            float nw = Mathf.Max(0f, w - arrows - hw - 14f);
             AvText.Set(note, noteFull);
             AvLay.Place(note.rectTransform, hw + 8f, 0f, Mathf.Max(0f, w - arrows - hw - 10f), HeadH);
         }

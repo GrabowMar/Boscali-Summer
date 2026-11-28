@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             int sigR = Mix(throttleFill, FlightArcs.Quant(detent), !float.IsNaN(detent) && throttleFill * 0.01f > detent ? 1 : 0, 0, wordKey, (int)(thrRadius * 2f), (int)(throttleArc.AxisDeg * 2f), colours);
             if (sigR != right.Signature)
             {
-                PaintThrottle(right, thrRadius, throttleArc.AxisDeg, throttleFill * 0.01f, detent, word, ink, amber);
+                PaintThrottle(right, thrRadius, throttleArc.AxisDeg, throttleFill * 0.01f, detent, word, ink);
                 right.Signature = sigR;
             }
             FuelRadius = fuelArc.Radius;
@@ -184,9 +184,9 @@ namespace BoscaliSummer.Features.Hud.Presentation
             t.End();
         }
 
-        private void PaintThrottle(Side s, float radius, float axis, float fill, float detent, string word, Color ink, Color amber)
+        private void PaintThrottle(Side s, float radius, float axis, float fill, float detent, string word, Color ink)
         {
-            Rgba hi = Lift(ink).ToRgba(), dim = ink.ToRgba().WithAlpha(HudInk.LineMid);
+            Rgba hi = Lift().ToRgba(), dim = ink.ToRgba().WithAlpha(HudInk.LineMid);
             AvQuadBuffer b = s.Mesh.Buffer;
             b.Clear();
             Stroke(b, radius, false, fill, ink.ToRgba(), detent, hi, ink.ToRgba().WithAlpha(FlightArcs.UnlitAlpha));
@@ -197,7 +197,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             t.Begin();
             string w = word ?? "";
             bool pct = w.Length > 1 && w[w.Length - 1] == '%';
-            Ends(t, System.MemoryExtensions.AsSpan(w, 0, pct ? w.Length - 1 : w.Length), pct, "THROTTLE", axis, radius, false, Lift(ink), ink);
+            Ends(t, System.MemoryExtensions.AsSpan(w, 0, pct ? w.Length - 1 : w.Length), pct, "THROTTLE", axis, radius, false, Lift(), ink);
             t.End();
         }
 
@@ -255,7 +255,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         private static float devPerRef = 1f;
 
-        private static Color Lift(Color ink) => VanillaHudStyle.InkHi;
+        private static Color Lift() => VanillaHudStyle.InkHi;
 
         private static float Snap(float refPx) => Mathf.Round(refPx * devPerRef) / devPerRef;
 

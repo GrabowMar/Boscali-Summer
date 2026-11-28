@@ -162,7 +162,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
             Vector3 ground = Ground(at, out bool water);
             Quaternion rotation = Quaternion.Euler(0f, heading, 0f);
             string name = "ARES:" + (definition.jsonKey ?? "unit") + ":" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            Unit unit = null;
+            Unit unit;
             switch (definition)
             {
                 case AircraftDefinition aircraft:

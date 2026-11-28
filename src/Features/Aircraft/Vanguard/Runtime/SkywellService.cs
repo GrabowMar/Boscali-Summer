@@ -96,7 +96,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (now - kit.LastToggle < 0.75f) return;
             kit.LastToggle = now;
             if (kit.State == TenderState.Stowed) instance.TryDeploy(kit, now, true);
-            else if (!SkywellTender.Moving(kit.State)) instance.RequestStow(kit, now);
+            else if (!SkywellTender.Moving(kit.State)) instance.RequestStow(kit);
         }
 
         public static float FuelKg(Aircraft tanker) =>
@@ -154,7 +154,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (now >= kit.RefusedUntil) kit.RefusedUntil = 0f;
                     Publish(kit);
                 }
-                Limits(kit, now);
+                Limits(kit);
                 Tick(kit, now, scan);
             }
             for (int i = 0; i < drop.Count; i++)
@@ -170,7 +170,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             switch (kit.State)
             {
                 case TenderState.Stowed:
-                    if (scan) Restock(kit, now);
+                    if (scan) Restock(kit);
                     break;
                 case TenderState.Deploying:
                     if (now >= kit.StateEnd) Enter(kit, TenderState.Tow, 0f, now);
@@ -220,7 +220,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Enter(kit, TenderState.Deploying, now + SkywellTender.DeploySeconds, now);
         }
 
-        private void RequestStow(Kit kit, float now)
+        private void RequestStow(Kit kit)
         {
             if (kit.State == TenderState.Stowed || kit.State == TenderState.Stowing) return;
             kit.StowRequested = true;
@@ -228,7 +228,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             else Publish(kit);
         }
 
-        private void Limits(Kit kit, float now)
+        private void Limits(Kit kit)
         {
             if (kit.State == TenderState.Stowed || kit.State == TenderState.Stowing)
             {
@@ -249,7 +249,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!kit.StowRequested && (speed > SkywellZone.AutoReelSpeed || kit.Tanker.radarAlt < SkywellZone.StowAltitude))
             {
                 kit.Reeling = true;
-                RequestStow(kit, now);
+                RequestStow(kit);
             }
         }
 
@@ -266,7 +266,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
         }
 
-        private void Restock(Kit kit, float now)
+        private void Restock(Kit kit)
         {
             if (kit.FuelKg >= FuelStockKg - 1f && kit.Rounds >= SkywellMagazine.Rounds) return;
             Aircraft t = kit.Tanker;

@@ -276,7 +276,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
             PaintDomes(b, palette, eye, now, calm);
             PaintBeacons(b, palette, eye);
-            PaintMissiles(b, palette, tracker, threats, now, calm);
+            PaintMissiles(b, palette, tracker, threats);
             PaintSpins(f, palette, eye, now, calm);
             PaintGlitch(f, palette, now, calm);
 
@@ -428,7 +428,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             else AvStrokes.Fill(b, tx - 1.5f, ty - 1.5f, 3f, 3f, ink);
         }
 
-        private void PaintMissiles(AvQuadBuffer b, VanillaHudStyle.Palette palette, MissileTracker tracker, ThreatWatch threats, float now, bool calm)
+        private void PaintMissiles(AvQuadBuffer b, VanillaHudStyle.Palette palette, MissileTracker tracker, ThreatWatch threats)
         {
             OwnMissilesShown = InboundShown = 0;
             if (!showMissiles) return;

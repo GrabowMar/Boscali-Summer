@@ -172,8 +172,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             VanguardHudFeeds.DeclareChannel(TorchProfile.Channel, "TORCH");
             int lit = 0;
             float left = 0f, thrust = 0f;
-            Aircraft me = null;
-            bool now = GameManager.GetLocalAircraft(out me) && me != null && !me.disabled && TorchPod.Burn(me, out lit, out left, out thrust);
+            bool now = GameManager.GetLocalAircraft(out Aircraft me) && me != null && !me.disabled && TorchPod.Burn(me, out lit, out left, out thrust);
             if (!now)
             {
                 if (burning) board.Notice(TorchProfile.Channel, HudTone.Info, left > 0f ? "TORCH HOLD" : "TORCH SPENT",

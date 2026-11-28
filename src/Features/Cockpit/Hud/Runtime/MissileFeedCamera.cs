@@ -74,7 +74,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             if (!ReferenceEquals(last, riding))
             {
                 riding = last;
-                WeaponInfo info = null;
+                WeaponInfo info;
                 try { info = last.GetWeaponInfo(); } catch { info = null; }
                 Name = ShotBook.Short(info);
             }

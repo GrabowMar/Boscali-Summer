@@ -213,9 +213,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 uint seed = unchecked(id * 7919u + (uint)i * 104729u + (uint)layer.Kind * 4937u);
                 float a = Hash(seed), b = Hash(seed + 7u), c = Hash(seed + 37u);
                 float angle = i * 2.39996323f + a * .7f;
-                Vector3 position = Vector3.zero, velocity = Vector3.zero;
-                Color color = Color.white;
-                float size = 1f;
+                Vector3 position, velocity = Vector3.zero;
+                Color color;
+                float size;
                 switch (layer.Kind)
                 {
                     case Kind.PressureMist:

@@ -163,8 +163,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             scope.Refresh(c);
             scope.SetShown(c.Count > 0);
             bool host = c.CanOrder, changed = false;
-            WingDoctrine d = default;
-            live = host && c.ScopeDoctrine(out d) ? StanceDoctrine.Axes(d) : null;
+            live = host && c.ScopeDoctrine(out WingDoctrine d) ? StanceDoctrine.Axes(d) : null;
             lit = live != null ? WmcStanceActions.Matching(live) : null;
             nearMask = 0;
             nearest = lit ?? (live != null ? StanceWords.Closest(Book.All, live, out nearMask) : null);

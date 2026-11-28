@@ -321,8 +321,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
             Color ink = VanillaHudStyle.Ink;
             Color caution = VanillaHudStyle.Caution;
 
-            Color? spdLit = null, altLit = null;
-            Color fuelColor = ink;
+            Color? spdLit, altLit;
+            Color fuelColor;
             if (active)
             {
                 RectF spdRect = ThirdPersonHudLayout.SpeedBox(screenW, screenH, avoid);

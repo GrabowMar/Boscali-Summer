@@ -61,7 +61,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             if (trailN == 0 || now - trailAt >= TrailEvery) Sample();
             ReadAir(env);
             Phases();
-            ReadHeadline(env.Units);
+            ReadHeadline();
             primed = true;
             return true;
         }
@@ -152,7 +152,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
 
         private bool StrikeDone => d.Phases != null && d.PhaseCount > 1 && d.Phases[0].Status == ObjectivePhaseStatus.Done && d.Phases[0].Title == "STRIKE";
 
-        private void ReadHeadline(AvUnits units)
+        private void ReadHeadline()
         {
             ObjectiveLine line = ObjectiveMath.Line(d);
             float edge = d.HasMarker ? Math.Max(0f, ObjectiveMath.Distance(d.OwnX, d.OwnZ, d.X, d.Z) - d.Radius) : 0f;

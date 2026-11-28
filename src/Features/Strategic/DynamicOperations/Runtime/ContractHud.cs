@@ -229,7 +229,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         private bool Project(Camera camera, HudView hud, Vector3 world, float halfWidth, float halfHeight,
             out float x, out float y, out float bearing, out bool clamped)
         {
-            x = 0f; y = 0f; bearing = 0f; clamped = false;
+            x = 0f; y = 0f; clamped = false;
             if (canvas.Project(camera, hud, world, out Vector2 local))
             {
                 bearing = Mathf.Atan2(local.y, local.x) * Mathf.Rad2Deg;

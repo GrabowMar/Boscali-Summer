@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             funds = FrontKit.Mono(b, "Funds", SecX + 2f, 26f, secW * 0.64f, 20f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
             alloc = FrontKit.Mono(b, "Alloc", SecX + secW * 0.64f, 26f, secW * 0.36f - 2f, 20f, 10.5f, TextAlignmentOptions.MidlineRight);
 
-            dcHead = SecHead(b, "DcHead", DcY, secW);
+            dcHead = SecHead(b, "DcHead", DcY);
             dcNote = FrontKit.Mono(b, "DcNote", SecX + 190f, DcY + 5f, 170f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
             dcNote.text = "EACH RUNS ONE TRUCK";
             buildDc = Small(b, "BUILD DATA CENTER", SecX + secW - 8f - 190f, DcY + 4f, 190f, () => Arm(PickMode.Center),
@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             for (int i = 0; i < centerCards.Length; i++) centerCards[i] = new InfraCard(this, b, CardX, DcY + 32f + i * CardStep, cardW, false, i);
             dcHint = Wrapped(b, "DcHint", CardX + 2f, DcY + SecH - 32f, cardW - 4f, 30f, 10.5f);
 
-            trHead = SecHead(b, "TrHead", TrY, secW);
+            trHead = SecHead(b, "TrHead", TrY);
             trNote = FrontKit.Mono(b, "TrNote", SecX + 190f, TrY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
             trNote.text = "REACH = WHERE HACKS START";
             deploy = Small(b, "DEPLOY TRUCK", SecX + secW - 8f - 190f, TrY + 4f, 190f, () => Arm(PickMode.Truck),
@@ -62,7 +62,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             for (int i = 0; i < truckCards.Length; i++) truckCards[i] = new InfraCard(this, b, CardX, TrY + 32f + i * CardStep, cardW, true, i);
             trHint = Wrapped(b, "TrHint", CardX + 2f, TrY + SecH - 32f, cardW - 4f, 30f, 10.5f);
 
-            orderHead = SecHead(b, "OrderHead", OrderY, secW);
+            orderHead = SecHead(b, "OrderHead", OrderY);
             orderHead.text = "STANDING ORDERS";
             orderLock = FrontKit.Mono(b, "OrderLock", SecX + secW * 0.45f, OrderY + 5f, secW * 0.55f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
             float ow = (cardW - 12f) / 3f;
@@ -77,7 +77,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             TMP_Text orderNote = FrontKit.Mono(b, "OrderNote", CardX + 2f, OrderY + 80f, cardW - 4f, 16f, 10f, TextAlignmentOptions.MidlineLeft);
             orderNote.text = "WHEN NOBODY IS DRIVING · ANY PILOT ON YOUR SIDE MAY CHANGE IT";
 
-            TMP_Text keyHead = SecHead(b, "KeyHead", KeyY, secW);
+            TMP_Text keyHead = SecHead(b, "KeyHead", KeyY);
             keyHead.text = "ON THE MAP";
             string[] words = { "YOURS (DATA CENTER, TRUCK)", "QUEUED BUILD · ITS TIMER", "TRUCK REACH", "BREACHED · AN ENEMY INSIDE", "IN REACH · HOP IT", "HELD", "HOPPING", "OUT OF REACH" };
             var keyText = new TMP_Text[words.Length];
@@ -119,7 +119,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             }
         }
 
-        private static TMP_Text SecHead(RectTransform p, string name, float y, float secW) =>
+        private static TMP_Text SecHead(RectTransform p, string name, float y) =>
             FrontKit.Mono(p, name, SecX + 10f, y + 5f, 178f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
 
         private AvControl Small(RectTransform p, string label, float x, float y, float w, Action click, string help)
@@ -262,8 +262,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 else foreach (InfraCenterView c in n.Centers) if (c.Slot == slot) { center = c; has = true; break; }
                 bool sel = Standing && room.selOwn == OwnId;
                 if (lit != sel) { lit = sel; Restyle(); }
-                string nm = (truck ? "EW-" : "DC-") + (slot + 1), st, a = "", b = "";
-                Color k = PhosDim, sk = PhosDim, bk = PhosDim;
+                string nm = (truck ? "EW-" : "DC-") + (slot + 1), st, a, b = "";
+                Color k, sk = PhosDim, bk = PhosDim;
                 bool showBar = false, showAct = false, dashed = false, cross = false, flag = false;
                 float fill = 0f;
                 InfraState s = !has ? InfraState.Lost : truck ? unit.State : center.State;
