@@ -59,7 +59,7 @@ namespace BoscaliSummer.Ui.Fui
             c.SetLabelInsets(hasInlineIcon && !c.iconRight ? 24f : 8f, 0f, hasInlineIcon && c.iconRight ? 24f : 8f, 0f);
             if (spec.OnClick != null) c.Clicked += spec.OnClick;
             AvHit hit = c.hit = AvHit.On(c.frame);
-            hit.Hover = h => { c.hover = h; if (h && c.interactable) c.fx?.Play(AvFxKind.Shine, 0.15f); c.Restyle(); };
+            hit.Hover = h => { c.hover = h; if (h && c.interactable && c.fx != null) c.fx.Play(AvFxKind.Shine, 0.15f); c.Restyle(); };
             hit.Press = p => { c.pressed = p; c.Restyle(); };
             hit.Refuses = true;
             hit.Click = e =>
@@ -86,8 +86,8 @@ namespace BoscaliSummer.Ui.Fui
             Restyle();
         }
 
-        public bool Latched { get => latched; set { if (latched == value) return; latched = value; if (value) fx?.Play(AvFxKind.Shine, 0.2f); Restyle(); } }
-        public bool Armed { get => armed; set { if (armed == value) return; armed = value; fx?.Set(value ? AvFxKind.Glow : AvFxKind.None, 0.5f, 10f); Restyle(); } }
+        public bool Latched { get => latched; set { if (latched == value) return; latched = value; if (value && fx != null) fx.Play(AvFxKind.Shine, 0.2f); Restyle(); } }
+        public bool Armed { get => armed; set { if (armed == value) return; armed = value; if (fx != null) fx.Set(value ? AvFxKind.Glow : AvFxKind.None, 0.5f, 10f); Restyle(); } }
         public bool Interactable { get => interactable; set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); } }
         public string Label { get => text.text; set => AvText.Set(text, value); }
 

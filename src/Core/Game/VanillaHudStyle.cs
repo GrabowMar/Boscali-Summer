@@ -139,7 +139,8 @@ namespace BoscaliSummer.Core.Game
         {
             try
             {
-                ThemeGroup group = ThemeManager.Active ?? ThemeManager.Vanilla;
+                ThemeGroup group = ThemeManager.Active;
+                if (group == null) group = ThemeManager.Vanilla;
                 ColorTheme theme = group != null ? group.ColorTheme : null;
                 if (theme != null)
                     return new Palette
@@ -231,7 +232,8 @@ namespace BoscaliSummer.Core.Game
                     : null;
                 if (prefab == null) return false;
 
-                TextMeshProUGUI label = Typed<TextMeshProUGUI>(prefab, overlayInfoField) ?? Named<TextMeshProUGUI>(prefab, "ObjectiveInfo");
+                TextMeshProUGUI label = Typed<TextMeshProUGUI>(prefab, overlayInfoField);
+                if (label == null) label = Named<TextMeshProUGUI>(prefab, "ObjectiveInfo");
                 if (label == null) return false;
 
                 style = new CockpitStyle

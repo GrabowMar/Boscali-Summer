@@ -279,7 +279,11 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsServer()
         {
-            try { return NetworkManagerOrNull?.Server?.Active == true; }
+            try
+            {
+                NetworkManagerNuclearOption network = NetworkManagerOrNull;
+                return network != null && network.Server != null && network.Server.Active;
+            }
             catch { return false; }
         }
 

@@ -12,8 +12,9 @@ namespace BoscaliSummer.Core.Fx
 
         private static Material Make()
         {
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default");
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
             if (shader == null) return null;
             var m = new Material(shader) { name = "BoscaliSummer.Glow" };
             m.SetOverrideTag("RenderType", "Transparent");

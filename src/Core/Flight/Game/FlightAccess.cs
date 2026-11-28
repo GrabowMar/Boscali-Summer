@@ -169,7 +169,8 @@ namespace BoscaliSummer.Core.Flight.Game
         public static bool TryReadFlyByWire(Aircraft a, out float maxRollAngularVel, out float gLimit, out float cornerSpeed)
         {
             maxRollAngularVel = gLimit = cornerSpeed = 0f;
-            ControlsFilter.FlyByWire fbw = FlyByWireAvailable ? a.GetControlsFilter()?.GetFlyByWire() : null;
+            ControlsFilter filter = FlyByWireAvailable ? a.GetControlsFilter() : null;
+            ControlsFilter.FlyByWire fbw = filter != null ? filter.GetFlyByWire() : null;
             if (fbw == null) return false;
             maxRollAngularVel = fbwMaxRollRef(fbw);
             gLimit = fbwGLimitRef(fbw);

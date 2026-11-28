@@ -12,7 +12,8 @@ namespace BoscaliSummer.Core.Net
         {
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + 0.5f;
-            slot.Swap(GameAccess.NetworkManagerOrNull?.Client?.MessageHandler);
+            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+            slot.Swap(network != null && network.Client != null ? network.Client.MessageHandler : null);
         }
 
         internal static bool Poll(HandlerSlot server, HandlerSlot client, ref float next)
@@ -20,14 +21,15 @@ namespace BoscaliSummer.Core.Net
             if (Time.unscaledTime < next) return false;
             next = Time.unscaledTime + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            server.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
-            client.Swap(network?.Client?.MessageHandler);
+            server.Swap(network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
+            client.Swap(network != null && network.Client != null ? network.Client.MessageHandler : null);
             return true;
         }
 
         internal static void Broadcast<T>(T message)
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = network != null ? network.Server : null;
             if (server != null && server.Active) server.SendToAll(message, authenticatedOnly: true, excludeLocalPlayer: true);
         }
     }
