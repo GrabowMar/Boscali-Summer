@@ -53,20 +53,5 @@ namespace BoscaliSummer.Core.Assets
             m.shader = native;
             m.renderQueue = queue;
         }
-
-        // Needs a readable RGBA32 texture. Normals become DXT5nm (r=1, g=y, a=x): URP's UnpackNormalmapRGorAG does a*=r and reads .ag,
-        // so it decodes today's RGB (a=1) and this layout the same way.
-        internal static void CompressGpu(Texture2D texture, bool normal)
-        {
-            if (normal)
-            {
-                Color32[] pixels = texture.GetPixels32();
-                for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, pixels[i].g, 0, pixels[i].r);
-                texture.SetPixels32(pixels);
-            }
-            texture.Apply(true, false);
-            if (SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) texture.Compress(true);
-            texture.Apply(false, true);
-        }
     }
 }
