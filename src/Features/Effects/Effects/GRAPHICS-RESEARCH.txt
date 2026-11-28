@@ -10,20 +10,14 @@ Optional multi-preset cinematic grade (`ATMOSPHERIC` default, `REALISTIC`,
 `TACTICAL`), default off: sun- and weather-reactive cool shadows and golden-hour
 highlights (`SplitToning`, `ShadowsMidtonesHighlights`, `LiftGammaGain`,
 `ColorCurves` lum-vs-sat / sat-vs-sat rolloff), wide exposure-relative bloom
-(with night-bloom damping), horizontal HDR light streaks, and independent
+(with night-bloom damping), and independent
 `LENS VIGNETTE` / `FILM GRAIN` dials in SET > VISUALS > COLOUR GRADE. Weather
 also adds a client-local `ATMOS HAZE` dial under SET > VISUALS > SKY for
 low-altitude aerial mist, warm golden-hour horizon scatter and dawn/dusk sun
 shaft lift. No motion blur or depth of field.
-The streak pass runs on the world base camera before the final overlay's post.
 The native URP volume runs below night vision, and it never owns exposure or
-the saturation parameter used by G-LOC. Built-in RCAS sharpening and display
-.cube loading were already present and are reused.
-
-The streak shader is original project source, compiled alone into cinematic.bundle.
-Rebuild with nomodkit/mods/boscalisummer/tools/Build-CinematicAssets.ps1; the builder checks both visual
-behaviour and 18 GPU parity cases using the shader reloaded from that bundle.
-Source provenance and the supported passes are recorded in Assets/PROVENANCE.txt.
+the saturation parameter used by G-LOC. Built-in RCAS sharpening was already
+present and is reused. The light-streak pass and .cube LUT loader were removed.
 
 Further controls
 ----------------

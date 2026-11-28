@@ -27,13 +27,10 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private float nextBuild, nextUpload, blendStart;
         private int revision, generating, clearanceRevision;
         private ShadowResult ready;
-        private string failureReason;
         private bool attached;
         private float uploadedStrength = -1f, uploadedBlend = -1f;
 
         internal bool Active => attached && texture != null;
-        internal int UpdateCount { get; private set; }
-        internal string FailureReason => Volatile.Read(ref failureReason);
 
         internal void Update(LevelInfo level, WeatherField field, Camera camera)
         {
@@ -92,7 +89,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 centreZ = result.CentreZ;
                 blendStart = now;
                 nextUpload = 0f;
-                UpdateCount++;
             }
 
             float elevation = -light.transform.forward.y;
@@ -234,16 +230,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
                         }
                     }
                     if (requestRevision == Volatile.Read(ref revision))
-                    {
-                        Volatile.Write(ref failureReason, null);
                         Interlocked.Exchange(ref ready, new ShadowResult(requestRevision, cx, cz, pixels));
-                    }
                 }
-                catch (Exception error)
-                {
-                    if (requestRevision == Volatile.Read(ref revision))
-                        Volatile.Write(ref failureReason, error.GetType().Name + ": " + error.Message);
-                }
+                catch (Exception) { }
                 finally { Interlocked.Exchange(ref generating, 0); }
             });
         }

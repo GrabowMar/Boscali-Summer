@@ -69,10 +69,6 @@ namespace BoscaliSummer.Features.Performance
                 "Skip unused ambient occlusion on the relief map's fallback camera. " +
                 "The normal map path already avoids this work. World and sensor shading stay unchanged.",
                 context.Settings.Performance.SkipReliefAmbientOcclusion);
-            context.AddClientSetting("BASE GAME", "CHEAPER LIGHT STREAKS",
-                "Reduce rendering work for CINEMATIC light glow when supported. " +
-                "Only helps while cinematic light streaks are enabled; keeps the original path as fallback.",
-                context.Settings.Performance.OptimizeCinematicStreaks);
             ClientSettingToggle sharpen = context.AddClientSetting("BASE GAME", "INDEPENDENT SHARPEN",
                 "Sharpen the picture with native FidelityFX RCAS without enabling COLOUR GRADE. " +
                 "Can help a reduced render scale look clearer; adds GPU work. " +
