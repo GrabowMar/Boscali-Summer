@@ -1,12 +1,13 @@
 using System;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Features.Immersion.Configuration;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal static class PilotShaderBundle
     {
+        private const string Resource = "BoscaliSummer.Immersion.pilot.bundle", ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
         private static AssetBundle bundle, models;
         private static Shader body, reflection, visor, ink;
         private static readonly Mesh[] firstPerson = new Mesh[4];
@@ -39,8 +40,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         }
         internal static void Release()
         {
-            if (bundle != null) bundle.Unload(true);
-            if (models != null) models.Unload(true);
+            ModAssets.Release(Resource, true);
+            ModAssets.Release(ModelsResource, true);
             bundle = models = null; body = reflection = visor = null; attempted = false;
             ClearArt();
         }
@@ -57,10 +58,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             attempted = true;
             try
             {
-                byte[] data = EmbeddedResources.ReadAll(
-                    typeof(PilotShaderBundle).Assembly, "BoscaliSummer.Immersion.pilot.bundle", 4 * 1024 * 1024);
-                if (data == null) return;
-                bundle = AssetBundle.LoadFromMemory(data);
+                bundle = ModAssets.Bundle(Resource, 4 * 1024 * 1024);
                 if (bundle == null) return;
                 Shader[] shaders = bundle.LoadAllAssets<Shader>();
                 for (int i = 0; i < shaders.Length; i++)
@@ -74,15 +72,13 @@ namespace BoscaliSummer.Features.Immersion.Visuals
 
                 try
                 {
-                    byte[] modelData = EmbeddedResources.ReadAll(typeof(PilotShaderBundle).Assembly,
-                        "BoscaliSummer.Immersion.pilot-models.bundle", 24 * 1024 * 1024);
-                    if (modelData != null) models = AssetBundle.LoadFromMemory(modelData);
+                    models = ModAssets.Bundle(ModelsResource, 24 * 1024 * 1024);
                     if (models != null) LoadArt(models);
                 }
                 catch (Exception)
                 {
                     ClearArt();
-                    if (models != null) models.Unload(true);
+                    ModAssets.Release(ModelsResource, true);
                     models = null;
                 }
                 if (models == null)

@@ -1,0 +1,8 @@
+PASS: hell-meshes.bundle, 7 assets
+hell_arch.asset
+hell_spire_a.asset
+hell_spire_b.asset
+hell_vent.asset
+legion_scout.asset
+legion_sky.asset
+legion_tank.asset

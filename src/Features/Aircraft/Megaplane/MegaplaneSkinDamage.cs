@@ -1,28 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.IO.Compression;
 using UnityEngine;
 using UnityEngine.Rendering;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneSkinDamage
     {
-        private const string Resource = "BoscaliSummer.Megaplane.megaplane.skin.gz";
-        private const string MaterialName = "BS_Megaplane_DamageMarks";
-
-        private sealed class Entry
-        {
-            internal Vector3 Center;
-            internal int Offset;
-            internal Mesh Mesh;
-        }
-
-        private static byte[] bytes;
-        private static Dictionary<string, Entry> entries;
-        private static Dictionary<string, Material> palette;
         private static readonly string[] Groups = {
             "Fuselage_Center","Fuselage_Forward","Fuselage_Cockpit","Fuselage_Aft","Fuselage_TailCone","Fuselage_Hump",
             "Wing_Root_L","Wing_Inner_L","Wing_Mid_L","Wing_Outer_L","Wing_Tip_L",
@@ -35,37 +19,6 @@ namespace BoscaliSummer.Features.Megaplane
         };
 
         internal static int Stage(float hp) => hp <= 55f ? 2 : hp < 99.99f ? 1 : 0;
-
-        private static void Load()
-        {
-            if (entries != null) return;
-            byte[] packed = EmbeddedResources.ReadAll(typeof(MegaplaneSkinDamage).Assembly, Resource, 16 * 1024 * 1024);
-            if (packed == null) throw new InvalidDataException("Missing Groza surface damage artwork.");
-            using (var zipped = new GZipStream(new MemoryStream(packed), CompressionMode.Decompress))
-            using (var stream = new MemoryStream())
-            {
-                zipped.CopyTo(stream);
-                bytes = stream.ToArray();
-            }
-            var index = new Dictionary<string, Entry>();
-            using (var stream = new MemoryStream(bytes, false))
-            using (var input = new BinaryReader(stream))
-            {
-                if (input.ReadUInt32() != 0x31445347) throw new InvalidDataException("Invalid Groza surface damage artwork.");
-                int count = input.ReadInt32();
-                for (int i = 0; i < count; i++)
-                {
-                    string key = input.ReadString();
-                    var center = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
-                    int length = input.ReadInt32();
-                    index.Add(key, new Entry { Center = center, Offset = (int)stream.Position });
-                    stream.Seek(length, SeekOrigin.Current);
-                }
-                if (stream.Position != stream.Length) throw new InvalidDataException("Invalid Groza damage patch table.");
-            }
-            palette = new Dictionary<string, Material> { { MaterialName, MegaplaneArt.DamageMarks() } };
-            entries = index;
-        }
 
         internal sealed class Live
         {
@@ -148,24 +101,13 @@ namespace BoscaliSummer.Features.Megaplane
 
         private static Renderer Attach(Transform parent, string key, string label, string level)
         {
-            Load();
-            if (!entries.TryGetValue(key + "_" + level, out Entry entry)) return null;
-            if (entry.Mesh == null)
-            {
-                using (var stream = new MemoryStream(bytes, false))
-                using (var input = new BinaryReader(stream))
-                {
-                    stream.Position = entry.Offset;
-                    entry.Mesh = MegaplaneLod.ReadMesh(input, key, palette, out _);
-                }
-                entry.Mesh.name = "GrozaDamageMesh_" + key + "_" + level;
-                entry.Mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            }
+            Mesh mesh = MegaplaneArt.Mesh("GrozaDamageMesh_" + key + "_" + level);
+            if (mesh == null) return null;
             var go = new GameObject("GrozaSkinDamage_" + label + "_" + level) { layer = parent.gameObject.layer };
             go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = entry.Mesh;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = palette[MaterialName];
+            renderer.sharedMaterial = MegaplaneArt.DamageMarks();
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             return renderer;
         }

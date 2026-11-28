@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
@@ -80,8 +80,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var found = new Dictionary<string, GameObject>(StringComparer.Ordinal);
             try
             {
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(StoreArt).Assembly, Resource, 64 * 1024 * 1024);
-                AssetBundle bundle = bytes != null ? AssetBundle.LoadFromMemory(bytes) : null;
+                AssetBundle bundle = ModAssets.Bundle(Resource, 64 * 1024 * 1024);
                 if (bundle == null)
                 {
                     Debug.LogWarning("[Vanguard] vanguard-stores.bundle is not embedded or unreadable; stores keep their vanilla parts (nomodkit/mods/boscalisummer/tools/Compile-VanguardStoreArt.ps1)");
@@ -90,10 +89,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
                 {
                     if (Array.IndexOf(Names, go.name) < 0) continue;
-
-                    foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-                        foreach (Material m in r.sharedMaterials)
-                            if (m != null && m.shader != null && Shader.Find(m.shader.name) is Shader native) m.shader = native;
+                    ModAssets.UseGameShaders(go);
                     found[go.name] = go;
                 }
                 string missing = string.Join(", ", Names.Where(n => !found.ContainsKey(n)));

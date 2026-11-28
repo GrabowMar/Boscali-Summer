@@ -1,12 +1,12 @@
 using System;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal static class SurfaceShaderBundle
     {
-        private static AssetBundle bundle;
+        private const string Resource = "BoscaliSummer.Weather.surfaces.bundle";
         private static Shader terrain, ocean;
         private static Texture2D detail;
         private static bool attempted;
@@ -21,10 +21,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             attempted = true;
             try
             {
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(SurfaceShaderBundle).Assembly,
-                    "BoscaliSummer.Weather.surfaces.bundle", 2 * 1024 * 1024);
-                if (bytes == null) return;
-                bundle = AssetBundle.LoadFromMemory(bytes);
+                AssetBundle bundle = ModAssets.Bundle(Resource, 2 * 1024 * 1024);
                 if (bundle == null) return;
                 foreach (Shader shader in bundle.LoadAllAssets<Shader>())
                 {
@@ -37,15 +34,13 @@ namespace BoscaliSummer.Features.Weather.Visuals
                         texture.height == 256 && texture.mipmapCount > 1) detail = texture;
                 if (detail == null) terrain = null;
                 if (terrain != null || ocean != null) return;
-                bundle.Unload(true);
-                bundle = null;
+                ModAssets.Release(Resource, true);
             }
             catch (Exception error)
             {
                 terrain = ocean = null;
                 detail = null;
-                if (bundle != null) bundle.Unload(true);
-                bundle = null;
+                ModAssets.Release(Resource, true);
                 Debug.LogWarning("[BoscaliSummer] Surface assets unavailable: " + error.Message);
             }
         }

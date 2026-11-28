@@ -4,8 +4,8 @@ using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 {
@@ -49,8 +49,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
             loaded = true;
             try
             {
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(KaijuAssets).Assembly, Resource, 256 * 1024 * 1024);
-                AssetBundle bundle = bytes != null ? AssetBundle.LoadFromMemory(bytes) : null;
+                AssetBundle bundle = ModAssets.Bundle(Resource, 256 * 1024 * 1024);
                 if (bundle == null)
                 {
                     Debug.LogWarning("[Kaiju] kaiju.bundle is not embedded; run nomodkit/mods/boscalisummer/tools/Compile-KaijuAssets.ps1");
@@ -58,9 +57,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
                 }
                 foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
                 {
-                    foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-                        foreach (Material m in r.sharedMaterials)
-                            if (m != null && m.shader != null && Shader.Find(m.shader.name) is Shader native) m.shader = native;
+                    ModAssets.UseGameShaders(go);
                     if (go.name == "KaijuBody") body = go;
                     else if (go.name == "KaijuSpike") spike = go;
                     else if (go.name == "KaijuBlister") blister = go;

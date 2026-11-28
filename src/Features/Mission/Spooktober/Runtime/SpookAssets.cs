@@ -1,6 +1,6 @@
 using System;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Features.Spooktober.Runtime
 {
@@ -8,8 +8,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
     {
         private const string Resource = "BoscaliSummer.Spooktober.spooktober.bundle";
         private const string ParticleResource = "BoscaliSummer.Spooktober.hell-particles.bundle";
-        private static AssetBundle bundle;
-        private static AssetBundle particleBundle;
         private static GameObject portalParticles;
         private static Shader radGhost, hellfire, hellPortal, hellMatter, hellSky, ashSurface, hellInfection;
         private static bool attempted;
@@ -29,10 +27,10 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         internal static void Release()
         {
-            if (bundle != null) bundle.Unload(true);
-            if (particleBundle != null) particleBundle.Unload(true);
-            particleBundle = null; portalParticles = null; particlesAttempted = false;
-            bundle = null; radGhost = null; hellfire = null; hellPortal = null; hellMatter = null; hellSky = null; ashSurface = null; hellInfection = null; attempted = false;
+            ModAssets.Release(Resource, true);
+            ModAssets.Release(ParticleResource, true);
+            portalParticles = null; particlesAttempted = false;
+            radGhost = null; hellfire = null; hellPortal = null; hellMatter = null; hellSky = null; ashSurface = null; hellInfection = null; attempted = false;
         }
 
         private static void LoadParticles()
@@ -41,8 +39,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             particlesAttempted = true;
             try
             {
-                byte[] data = EmbeddedResources.ReadAll(typeof(SpookAssets).Assembly, ParticleResource, 512 * 1024);
-                particleBundle = data != null ? AssetBundle.LoadFromMemory(data) : null;
+                AssetBundle particleBundle = ModAssets.Bundle(ParticleResource, 512 * 1024);
                 portalParticles = particleBundle != null ? particleBundle.LoadAsset<GameObject>("assets/hellparticles/hellportalparticles.prefab") : null;
             }
             catch (Exception error) { Debug.LogWarning("[Spooktober] hell-particles.bundle: " + error.Message); }
@@ -55,8 +52,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             attempted = true;
             try
             {
-                byte[] data = EmbeddedResources.ReadAll(typeof(SpookAssets).Assembly, Resource, 512 * 1024);
-                bundle = data != null ? AssetBundle.LoadFromMemory(data) : null;
+                AssetBundle bundle = ModAssets.Bundle(Resource, 512 * 1024);
                 if (bundle != null)
                     foreach (Shader shader in bundle.LoadAllAssets<Shader>())
                     {

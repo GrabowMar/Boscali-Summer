@@ -2,12 +2,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Effects.Buildings;
 
 namespace BoscaliSummer.Features.Effects.Fire
@@ -16,6 +16,7 @@ namespace BoscaliSummer.Features.Effects.Fire
     {
         private const int MaximumScars = 64;
         private const int SeedSalt = 0x4b1d5c07;
+        private const string ForestResource = "BoscaliSummer.Fire.forestfire.bundle";
 
         private readonly List<GameObject> marks = new List<GameObject>(MaximumScars);
         private int ringHead;
@@ -24,7 +25,6 @@ namespace BoscaliSummer.Features.Effects.Fire
         private readonly Dictionary<GameObject, Mesh> forestMeshes = new Dictionary<GameObject, Mesh>(MaximumScars);
         private readonly Dictionary<GameObject, MeshRenderer> forestRenderers = new Dictionary<GameObject, MeshRenderer>(MaximumScars);
         private Material forestMaterial;
-        private AssetBundle forestBundle;
         private bool forestShaderSearched;
 
         public void UpdateCulling(Camera camera)
@@ -50,9 +50,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                 Shader shader = Shader.Find("Boscali/ForestBurnSurface");
                 if (shader == null)
                 {
-                    byte[] bytes = EmbeddedResources.ReadAll(typeof(BurnScarPool).Assembly,
-                        "BoscaliSummer.Fire.forestfire.bundle", 1024 * 1024);
-                    if (bytes != null) forestBundle = AssetBundle.LoadFromMemory(bytes);
+                    AssetBundle forestBundle = ModAssets.Bundle(ForestResource, 1024 * 1024);
                     if (forestBundle != null) shader = forestBundle.LoadAsset<Shader>("Assets/ForestBurnSurface.shader");
                 }
                 if (shader != null) forestMaterial = new Material(shader) { name = "Forest ash surface" };
@@ -152,8 +150,8 @@ namespace BoscaliSummer.Features.Effects.Fire
             forestMeshes.Clear();
             if (forestMaterial != null) Object.Destroy(forestMaterial);
             forestMaterial = null;
-            if (forestBundle != null) forestBundle.Unload(false);
-            forestBundle = null; forestShaderSearched = false;
+            ModAssets.Release(ForestResource, false);
+            forestShaderSearched = false;
             ringHead = 0;
             warnedUnavailable = false;
             ScorchDecalMaterialResolver.ResetForScene();

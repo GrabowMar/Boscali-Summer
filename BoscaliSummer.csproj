@@ -128,26 +128,12 @@
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74-mushroom.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74-mushroom.bundle')">
       <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.mesh.gz">
-      <LogicalName>BoscaliSummer.Vanguard.sa74n.mesh.gz</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Textures\SA74N_*.png">
-      <LogicalName>BoscaliSummer.Vanguard.Textures.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74n.bundle')" LogicalName="BoscaliSummer.Vanguard.sa74n.bundle" />
   </ItemGroup>
   <ItemGroup Label="KY-44 Groza artwork">
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.mesh.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.mesh.gz')">
-      <LogicalName>BoscaliSummer.Megaplane.megaplane.mesh.gz</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.lod.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.lod.gz')">
-      <LogicalName>BoscaliSummer.Megaplane.megaplane.lod.gz</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.skin.gz" LogicalName="BoscaliSummer.Megaplane.megaplane.skin.gz" />
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.wreck.gz" LogicalName="BoscaliSummer.Megaplane.megaplane.wreck.gz" />
-    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_*.png">
-      <LogicalName>BoscaliSummer.Megaplane.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">
     <EmbeddedResource Include="src\Ui\Assets\avionics-ui.bundle" Condition="Exists('src\Ui\Assets\avionics-ui.bundle')">
@@ -215,9 +201,7 @@
     <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\*.seamodel">
       <LogicalName>BoscaliSummer.Sea.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\Textures\*.png">
-      <LogicalName>BoscaliSummer.Sea.Textures.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\sea.bundle" Condition="Exists('src\Features\World\SeaStructures\Assets\sea.bundle')" LogicalName="BoscaliSummer.Sea.sea.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Kaiju\Assets\kaiju.bundle" Condition="Exists('src\Features\Mission\Spooktober\Kaiju\Assets\kaiju.bundle')">
       <LogicalName>BoscaliSummer.Kaiju.kaiju.bundle</LogicalName>
     </EmbeddedResource>
@@ -226,12 +210,11 @@
     </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Icons\*.png" LogicalName="BoscaliSummer.Vanguard.Icons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Art\*.png" LogicalName="BoscaliSummer.Support.Art.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Compounds\*.opsc" LogicalName="BoscaliSummer.Support.Compounds.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Compounds\Textures\*.png" LogicalName="BoscaliSummer.Support.Compounds.Textures.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\ops-compounds.bundle" Condition="Exists('src\Features\Tactical\Support\Assets\ops-compounds.bundle')" LogicalName="BoscaliSummer.Support.ops-compounds.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\spooktober.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\spooktober.bundle')">
       <LogicalName>BoscaliSummer.Spooktober.spooktober.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-meshes.bin" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-meshes.bin')" LogicalName="BoscaliSummer.Spooktober.hell-meshes.bin" />
+    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-meshes.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-meshes.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-meshes.bundle" />
       <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-particles.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-particles.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-particles.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\Dossiers\*.png" LogicalName="BoscaliSummer.Spooktober.Dossiers.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\World\Weather\Assets\weatherrain.bundle" Condition="Exists('src\Features\World\Weather\Assets\weatherrain.bundle')">

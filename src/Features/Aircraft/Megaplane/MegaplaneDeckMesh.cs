@@ -81,13 +81,9 @@ namespace BoscaliSummer.Features.Megaplane
 
             foreach (var source in sources)
             {
-                Mesh mesh = source.Filter.sharedMesh;
                 near.Remove(source.Renderer);
-
                 Object.DestroyImmediate(source.Renderer);
                 Object.DestroyImmediate(source.Filter);
-                if (!nodes.Values.Any(t => t.TryGetComponent(out MeshFilter other) && other.sharedMesh == mesh))
-                    Object.DestroyImmediate(mesh);
             }
         }
 

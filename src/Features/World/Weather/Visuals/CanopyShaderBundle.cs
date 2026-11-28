@@ -1,6 +1,6 @@
 ﻿using System;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Features.Weather.Visuals
 {
@@ -138,10 +138,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
             try
             {
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(CanopyShaderBundle).Assembly, ResourceName, MaxBundleBytes);
-                if (bytes == null) return null;
-                bundle = AssetBundle.LoadFromMemory(bytes);
-
+                bundle = ModAssets.Bundle(ResourceName, MaxBundleBytes);
                 if (bundle == null) return null;
                 Shader[] shaders = bundle.LoadAllAssets<Shader>();
                 if (shaders != null)
@@ -173,7 +170,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 if (shader != null || terrainShader != null || updateShader != null ||
                     flightCloudShader != null)
                     return shader;
-                bundle.Unload(true);
+                ModAssets.Release(ResourceName, true);
                 bundle = null;
             }
             catch (Exception e)

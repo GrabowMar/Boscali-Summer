@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain.Ai;
@@ -485,20 +486,14 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         private static Sprite Circle(string name, int size, float stroke)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave,
-            };
             float c = size * 0.5f, outer = c - 1f;
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float d = Mathf.Sqrt((x + 0.5f - c) * (x + 0.5f - c) + (y + 0.5f - c) * (y + 0.5f - c));
-                    float a = Mathf.Clamp01(outer - d + 0.5f);
-                    if (stroke > 0f) a *= Mathf.Clamp01(d - (outer - stroke) + 0.5f);
-                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
-                }
-            tex.Apply(false, true);
+            Texture2D tex = TextureBake.Make(name, size, size, (x, y) =>
+            {
+                float d = Mathf.Sqrt((x + 0.5f - c) * (x + 0.5f - c) + (y + 0.5f - c) * (y + 0.5f - c));
+                float a = Mathf.Clamp01(outer - d + 0.5f);
+                if (stroke > 0f) a *= Mathf.Clamp01(d - (outer - stroke) + 0.5f);
+                return new Color(1f, 1f, 1f, a);
+            });
             Sprite s = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
             s.name = name;
             s.hideFlags = HideFlags.HideAndDontSave;

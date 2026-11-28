@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Fx;
 
 namespace BoscaliSummer.Features.Effects.NightVision
 {
@@ -131,24 +132,18 @@ namespace BoscaliSummer.Features.Effects.NightVision
         private static Sprite LidSprite()
         {
             const int h = 64;
-            var texture = new Texture2D(1, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            for (int y = 0; y < h; y++)
-                texture.SetPixel(0, y, new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(y / (h * 0.2f)))));
-            texture.Apply(false, true);
+            Texture2D texture = TextureBake.Make("NvgLid", 1, h, (x, y) => new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(y / (h * 0.2f)))));
             return Sprite.Create(texture, new Rect(0, 0, 1, h), new Vector2(0.5f, 0.5f));
         }
 
         private static Sprite DotSprite()
         {
             const int s = 8;
-            var texture = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            for (int y = 0; y < s; y++)
-                for (int x = 0; x < s; x++)
-                {
-                    float d = new Vector2(x - 3.5f, y - 3.5f).magnitude / 4f;
-                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d * d)));
-                }
-            texture.Apply(false, true);
+            Texture2D texture = TextureBake.Make("NvgDot", s, s, (x, y) =>
+            {
+                float d = new Vector2(x - 3.5f, y - 3.5f).magnitude / 4f;
+                return new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d * d));
+            });
             return Sprite.Create(texture, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
         }
     }

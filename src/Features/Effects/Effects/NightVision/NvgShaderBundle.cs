@@ -1,12 +1,12 @@
 using System;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Features.Effects.NightVision
 {
     internal static class NvgShaderBundle
     {
-        private static AssetBundle bundle;
+        private const string Resource = "BoscaliSummer.QoL.nightvision.bundle";
         private static Shader phosphor, heat;
         private static bool attempted;
 
@@ -15,8 +15,8 @@ namespace BoscaliSummer.Features.Effects.NightVision
 
         internal static void Release()
         {
-            if (bundle != null) bundle.Unload(true);
-            bundle = null; phosphor = heat = null; attempted = false;
+            ModAssets.Release(Resource, true);
+            phosphor = heat = null; attempted = false;
         }
 
         private static void Load()
@@ -25,9 +25,7 @@ namespace BoscaliSummer.Features.Effects.NightVision
             attempted = true;
             try
             {
-                byte[] data = EmbeddedResources.ReadAll(typeof(NvgShaderBundle).Assembly, "BoscaliSummer.QoL.nightvision.bundle", 512 * 1024);
-                if (data == null) return;
-                bundle = AssetBundle.LoadFromMemory(data);
+                AssetBundle bundle = ModAssets.Bundle(Resource, 512 * 1024);
                 if (bundle == null) return;
                 foreach (Shader shader in bundle.LoadAllAssets<Shader>())
                 {

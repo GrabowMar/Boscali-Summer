@@ -1,15 +1,11 @@
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneLod
     {
-        private const string Resource = "BoscaliSummer.Megaplane.megaplane.lod.gz";
-
         private sealed class Levels
         {
             internal readonly List<Renderer> Near = new List<Renderer>();
@@ -18,16 +14,11 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal static void Install(Dictionary<string, Transform> nodes)
         {
-            byte[] bytes = EmbeddedResources.ReadAll(typeof(MegaplaneLod).Assembly, Resource, 16 * 1024 * 1024);
-            if (bytes == null) throw new InvalidDataException("Missing Groza distant mesh.");
             var islands = new Dictionary<AeroPart, Levels>();
             var originals = new Dictionary<string, Levels>();
-            var materials = new Dictionary<string, Material>();
             foreach (KeyValuePair<string, Transform> node in nodes)
             {
                 if (!node.Value.TryGetComponent(out MeshRenderer renderer)) continue;
-                foreach (Material material in renderer.sharedMaterials) materials[material.name] = material;
-
                 if (MegaplaneLights.IsFixture(node.Key) || node.Key.StartsWith("LiftGlow_")) continue;
                 AeroPart owner = node.Value.GetComponentInParent<AeroPart>(true);
                 if (owner == null) continue;
@@ -35,23 +26,15 @@ namespace BoscaliSummer.Features.Megaplane
                 levels.Near.Add(renderer);
                 originals.Add(node.Key, levels);
             }
-            using (var input = new BinaryReader(new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress)))
+            foreach (Transform lod in MegaplaneArt.Prefab("GrozaLOD").transform)
             {
-                if (input.ReadUInt32() != 0x314c5a47) throw new InvalidDataException("Invalid Groza distant mesh.");
-                int count = input.ReadInt32();
-                for (int i = 0; i < count; i++)
-                {
-                    string name = input.ReadString();
-                    if (!originals.TryGetValue(name, out Levels levels)) throw new InvalidDataException("Unowned Groza distant mesh " + name);
-                    Transform pivot = nodes[name];
-                    GameObject go = new GameObject("GrozaLOD_" + name) { layer = pivot.gameObject.layer };
-                    go.transform.SetParent(pivot, false);
-                    Mesh mesh = ReadMesh(input, name, materials, out Material[] palette);
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    var renderer = go.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterials = palette;
-                    levels.Far.Add(renderer);
-                }
+                string name = lod.name.Substring("GrozaLOD_".Length);
+                if (!originals.TryGetValue(name, out Levels levels)) throw new InvalidDataException("Unowned Groza distant mesh " + name);
+                Transform pivot = nodes[name];
+                GameObject go = Object.Instantiate(lod.gameObject, pivot, false);
+                go.name = lod.name;
+                go.layer = pivot.gameObject.layer;
+                levels.Far.Add(go.GetComponent<MeshRenderer>());
             }
             if (originals.TryGetValue("Fuselage_Cockpit", out Levels cockpit)) MegaplaneDeckMesh.Batch(nodes, cockpit.Near);
             foreach (KeyValuePair<AeroPart, Levels> island in islands)
@@ -63,33 +46,6 @@ namespace BoscaliSummer.Features.Megaplane
                 group.RecalculateBounds();
                 group.size = 342f;
             }
-        }
-
-        internal static Mesh ReadMesh(BinaryReader input, string name, Dictionary<string, Material> materials, out Material[] palette)
-        {
-            int vertices = input.ReadInt32();
-            var points = new Vector3[vertices];
-            var normals = new Vector3[vertices];
-            var uv = new Vector2[vertices];
-            for (int i = 0; i < vertices; i++)
-            {
-                points[i] = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
-                normals[i] = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
-                uv[i] = new Vector2(input.ReadSingle(), input.ReadSingle());
-            }
-            var mesh = new Mesh { name = "GrozaLOD_" + name, vertices = points, normals = normals, uv = uv };
-            mesh.subMeshCount = input.ReadInt32();
-            palette = new Material[mesh.subMeshCount];
-            for (int i = 0; i < palette.Length; i++)
-            {
-                palette[i] = materials[input.ReadString()];
-                int[] indices = new int[input.ReadInt32()];
-                for (int j = 0; j < indices.Length; j++) indices[j] = input.ReadUInt16();
-                mesh.SetTriangles(indices, i, false);
-            }
-            mesh.RecalculateBounds();
-            mesh.RecalculateTangents();
-            return mesh;
         }
     }
 }

@@ -1,0 +1,55 @@
+PASS: ops-compounds.bundle, 22 assets
+OpsCompound_camp.asset
+OpsCompound_camp.prefab
+OpsCompound_center.asset
+OpsCompound_center.prefab
+OpsCompound_launcher.asset
+OpsCompound_launcher.prefab
+OpsCompound_truck.asset
+OpsCompound_truck.prefab
+OpsCompound_uplink.asset
+OpsCompound_uplink.prefab
+OpsField_Canvas.mat
+OpsField_CanvasDark.mat
+OpsField_Caution.mat
+OpsField_Dark.mat
+OpsField_Earth.mat
+OpsField_Glass.mat
+OpsField_Ivory.mat
+OpsField_Olive.mat
+OpsField_Sand.mat
+OpsField_Steel.mat
+OpsNative_Tire.mat
+OpsNative_Truck.mat
+texture OpsField_Rubber_Normal 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Steel_Normal 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture native_truck_normal 1024x1024 DXT5 mips=11 Repeat Bilinear aniso=4
+texture OpsField_Sand_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Steel_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Olive_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture native_truck_base 1024x1024 DXT5 mips=11 Repeat Bilinear aniso=4
+texture OpsField_Glass_Normal 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture native_tire_base 256x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Dark_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Earth_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Ivory_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Steel_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture native_tire_normal 256x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_CanvasDark_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Sand_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Glass_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Canvas_Normal 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Earth_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Canvas_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Glass_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_CanvasDark_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture native_truck_mask 1024x1024 DXT5 mips=11 Repeat Bilinear aniso=4
+texture OpsField_Caution_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Dark_BaseColor 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Olive_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Canvas_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Ivory_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Caution_MetalGloss 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Earth_Normal 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture OpsField_Paint_Normal 512x512 DXT5 mips=10 Repeat Bilinear aniso=4
+texture native_tire_mask 256x512 DXT5 mips=10 Repeat Bilinear aniso=4

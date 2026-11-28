@@ -8,6 +8,7 @@ using UnityEngine.Sprites;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Services;
@@ -296,7 +297,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         }
 
         private static Shader groundShader;
-        private static AssetBundle groundBundle;
         private static bool groundTried;
 
         private static Shader GroundShader()
@@ -305,11 +305,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             groundTried = true;
             try
             {
-                byte[] data = EmbeddedResources.ReadAll(typeof(MfdTerrainRelief).Assembly, "BoscaliSummer.Command.relief.bundle", 256 * 1024);
-                groundBundle = data != null ? AssetBundle.LoadFromMemory(data) : null;
+                AssetBundle groundBundle = ModAssets.Bundle("BoscaliSummer.Command.relief.bundle", 256 * 1024);
                 if (groundBundle == null)
                 {
-                    Plugin.Logger.LogWarning("[MAP] relief.bundle " + (data == null ? "is not embedded" : "did not load") + "; the relief keeps its plain look.");
+                    Plugin.Logger.LogWarning("[MAP] relief.bundle is not embedded or did not load; the relief keeps its plain look.");
                     return null;
                 }
                 foreach (Shader candidate in groundBundle.LoadAllAssets<Shader>())
