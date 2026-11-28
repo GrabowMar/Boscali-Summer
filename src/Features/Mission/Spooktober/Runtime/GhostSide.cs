@@ -181,8 +181,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             made.factionColorLogo = Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
             made.factionHeaderSprite = made.factionColorLogo;
             made.factionGrayscaleLogo = made.factionColorLogo;
-            FieldInfo convoys = AccessTools.Field(typeof(Faction), "convoyGroups");
-            convoys?.SetValue(made, Activator.CreateInstance(convoys.FieldType));
+            made.convoyGroups = new List<Faction.ConvoyGroup>();
             return made;
         }
     }

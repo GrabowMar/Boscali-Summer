@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core;
@@ -38,7 +36,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         }
 
         private const int MaxZones = 32, MaxDressed = 64;
-        private static readonly FieldInfo DepotList = AccessTools.Field(typeof(FactionHQ), "depotSorted");
         private static readonly List<Zone> Active = new List<Zone>();
         private static readonly Dictionary<Airbase, Zone> Bases = new Dictionary<Airbase, Zone>();
         private static readonly Dictionary<Airbase, FactionHQ> Owners = new Dictionary<Airbase, FactionHQ>();
@@ -228,12 +225,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             }
         }
 
-        private static List<(VehicleDepot depot, float distance)> Depots(FactionHQ hq)
-        {
-            if (DepotList == null) throw new MissingFieldException(typeof(FactionHQ).FullName, "depotSorted");
-            return DepotList.GetValue(hq) as List<(VehicleDepot depot, float distance)> ??
-                throw new InvalidOperationException("FactionHQ.depotSorted has an unsupported type");
-        }
+        private static List<(VehicleDepot depot, float distance)> Depots(FactionHQ hq) => hq.depotSorted;
 
         private static HashSet<FactionHQ> DepotOwners()
         {

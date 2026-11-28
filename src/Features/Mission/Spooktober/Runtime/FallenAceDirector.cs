@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using Random = UnityEngine.Random;
 using BoscaliSummer.Core;
@@ -16,9 +15,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private const float AirRange = 25000f, GroundRange = 15000f;
 
         private static readonly GameObject[] Roots = new GameObject[1];
-        private static readonly AccessTools.FieldRef<Unit, Dictionary<PersistentID, float>> Credit =
-            AccessTools.FieldRefAccess<Unit, Dictionary<PersistentID, float>>("damageCredit");
-        private static readonly AccessTools.FieldRef<Pilot, float> PilotHitPoints = AccessTools.FieldRefAccess<Pilot, float>("hitPoints");
 
         private AceRules rules;
         private float nextStep, nextSecond, flickerUntil, nextFlicker, feintAt;
@@ -174,7 +170,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static void KillCheck(Unit victim)
         {
-            Dictionary<PersistentID, float> credit = Credit(victim);
+            Dictionary<PersistentID, float> credit = victim.damageCredit;
             if (credit == null) return;
             float mine = 0f, top = 0f;
             foreach (KeyValuePair<PersistentID, float> entry in credit)
@@ -235,7 +231,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             if (ace.pilots != null)
                 foreach (Pilot pilot in ace.pilots)
                     if (pilot != null && !pilot.dead)
-                        PilotHitPoints(pilot) = Mathf.Min(100f, PilotHitPoints(pilot) + fraction * 100f);
+                        pilot.hitPoints = Mathf.Min(100f, pilot.hitPoints + fraction * 100f);
         }
 
         private static void Evict()

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -17,14 +16,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static readonly List<GameObject> beacons = new List<GameObject>();
         private static readonly Dictionary<Renderer, bool> concealed = new Dictionary<Renderer, bool>();
         private static readonly Dictionary<Renderer, bool> concealedClouds = new Dictionary<Renderer, bool>();
-        private const BindingFlags CloudFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly FieldInfo CloudLayerField = typeof(LevelInfo).GetField("cloudLayer", CloudFields);
-        private static readonly FieldInfo CloudRendererField = typeof(CloudLayer).GetField("cloudRenderer", CloudFields);
-        private static readonly FieldInfo[] CloudParticleFields = {
-            typeof(CloudLayer).GetField("cloudSystem", CloudFields),
-            typeof(CloudLayer).GetField("distantCloudSystem", CloudFields),
-            typeof(CloudLayer).GetField("flyThroughSystem", CloudFields)
-        };
         private static readonly Dictionary<Unit, (bool Active, bool Enabled)> suspendedUnits = new Dictionary<Unit, (bool, bool)>();
         private static GameObject root, sky;
         private static Mesh groundMesh, skyMesh;
@@ -424,13 +415,13 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static void HideNativeClouds()
         {
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            CloudLayer layer = level != null ? CloudLayerField?.GetValue(level) as CloudLayer : null;
+            CloudLayer layer = level != null ? level.cloudLayer : null;
             if (layer == null) return;
 
             foreach (Renderer renderer in layer.GetComponentsInChildren<Renderer>(true)) Hide(renderer);
-            Hide(CloudRendererField?.GetValue(layer) as Renderer);
-            foreach (FieldInfo field in CloudParticleFields)
-                if (field?.GetValue(layer) is ParticleSystem particles)
+            Hide(layer.cloudRenderer);
+            foreach (ParticleSystem particles in new[] { layer.cloudSystem, layer.distantCloudSystem, layer.flyThroughSystem })
+                if (particles != null)
                     foreach (Renderer renderer in particles.GetComponentsInChildren<Renderer>(true)) Hide(renderer);
 
             void Hide(Renderer renderer)

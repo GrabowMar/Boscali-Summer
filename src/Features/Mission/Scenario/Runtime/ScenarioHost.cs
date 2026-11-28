@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Threading;
 using BepInEx.Logging;
 using Cysharp.Threading.Tasks;
-using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -652,12 +650,9 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                     if (objective?.SavedObjective?.UniqueName == name) found = objective;
                 if (found == null) { log?.LogWarning("[Scenario] the mission has no objective '" + name + "'."); continue; }
                 if (verb == ActionKind.Complete) MissionManager.Runner.CompleteObjective(found);
-                else if (StartObjective != null) StartObjective.Invoke(MissionManager.Runner, new object[] { found, true });
-                else log?.LogWarning("[Scenario] MissionRunner.StartObjective is gone: 'start' does nothing.");
+                else MissionManager.Runner.StartObjective(found, true);
             }
         }
-
-        private static readonly MethodInfo StartObjective = AccessTools.Method(typeof(MissionRunner), "StartObjective");
 
         public void Countdown(string label, float seconds) => view.Countdown(label, Time.time + seconds);
 

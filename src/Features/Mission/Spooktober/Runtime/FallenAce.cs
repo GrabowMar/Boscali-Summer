@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.CompilerServices;
-using HarmonyLib;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using UnityEngine;
@@ -43,9 +41,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static readonly List<(Vector3 Position, Quaternion Rotation, Vector3 Velocity, Vector3 Spin)> bodyPoses =
             new List<(Vector3, Quaternion, Vector3, Vector3)>();
         private static readonly List<Unit> leftovers = new List<Unit>();
-        private static readonly FieldInfo ImpactPrev = AccessTools.Field(typeof(ImpactDetector), "velocityPrev");
-        private static readonly FieldInfo FuelPrev = AccessTools.Field(typeof(FuelTank), "velocityPrev");
-        private static readonly MethodInfo AssessMethod = AccessTools.Method(typeof(AIPilotCombatModes), "AssessHQTargets");
         private static bool rebirthDue;
         private static float gunScale = 1f;
         private static int serial;
@@ -299,8 +294,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal static void Reassess(Aircraft ace)
         {
             Pilot pilot = AircraftReadout.PrimaryPilot(ace);
-            if (AssessMethod == null || pilot == null || pilot.AICombatState == null || pilot.currentState != pilot.AICombatState) return;
-            try { AssessMethod.Invoke(pilot.AICombatState, null); }
+            if (pilot == null || pilot.AICombatState == null || pilot.currentState != pilot.AICombatState) return;
+            try { pilot.AICombatState.AssessHQTargets(); }
             catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE reassess: " + (e.InnerException ?? e).Message); }
         }
 
@@ -367,10 +362,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static void ResetPrev(GameObject o)
         {
-            if (ImpactPrev != null)
-                foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) ImpactPrev.SetValue(d, Vector3.zero);
-            if (FuelPrev != null)
-                foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) FuelPrev.SetValue(f, Vector3.zero);
+            foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) d.velocityPrev = Vector3.zero;
+            foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) f.velocityPrev = Vector3.zero;
         }
 
         internal static bool TakePartHit(UnitPart part, bool critical, ref float pierce, ref float blast, float amount, ref float fire, ref float impact)

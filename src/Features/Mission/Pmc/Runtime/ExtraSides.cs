@@ -188,8 +188,7 @@ namespace BoscaliSummer.Features.Pmc.Runtime
             faction.factionColorLogo = Logo(faction.color);
             faction.factionHeaderSprite = faction.factionColorLogo;
             faction.factionGrayscaleLogo = Gray(faction.factionColorLogo);
-            FieldInfo convoys = AccessTools.Field(typeof(Faction), "convoyGroups");
-            convoys?.SetValue(faction, Activator.CreateInstance(convoys.FieldType));
+            faction.convoyGroups = new List<Faction.ConvoyGroup>();
             return faction;
         }
 

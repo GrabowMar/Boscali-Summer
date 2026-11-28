@@ -140,10 +140,8 @@ namespace BoscaliSummer.Features.Pmc.Patches
         [HarmonyPatch(typeof(FactionHQ), "Update")]
         internal static class HqUpdatePatch
         {
-            private static readonly FieldInfo Tracker = AccessTools.Field(typeof(FactionHQ), "aircraftThreatTracker");
-
             [HarmonyPrefix]
-            private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null || Tracker?.GetValue(__instance) != null;
+            private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null || __instance.aircraftThreatTracker != null;
         }
 
         [HarmonyPatch(typeof(FactionHQ), "SetupAirbaseFactions")]
@@ -295,8 +293,6 @@ namespace BoscaliSummer.Features.Pmc.Patches
         [HarmonyPatch(typeof(Radar), "RadarCheck")]
         internal static class RadarCheckPatch
         {
-            private static readonly AccessTools.FieldRef<Radar, float> Cone = AccessTools.FieldRefAccess<Radar, float>("radarCone");
-
             [HarmonyPostfix]
             private static void After(Radar __instance)
             {
@@ -309,7 +305,7 @@ namespace BoscaliSummer.Features.Pmc.Patches
                     UnityEngine.Transform scanner = __instance.GetScanPoint();
                     if (own == null || scanner == null) return;
                     GlobalPosition at = scanner.GlobalPosition();
-                    float range = __instance.RadarParameters.maxRange * 2f, cone = Cone(__instance);
+                    float range = __instance.RadarParameters.maxRange * 2f, cone = __instance.radarCone;
                     foreach (ExtraSide side in ExtraSides.All)
                     {
                         if (side.Hq == null || side.Hq == own.NetworkHQ || AtPeace(own.NetworkHQ, side.Hq)) continue;
