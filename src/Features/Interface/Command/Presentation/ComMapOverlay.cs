@@ -91,8 +91,8 @@ namespace BoscaliSummer.Features.Command.Presentation
             float cell = settings.GridCellSizeMetres.Value;
             sectorGrid = new TacticalSectorGrid(cell > 0f ? cell : TacticalSectorGrid.DefaultCellSize, 100000f);
 
-            DynamicMapMaximizePatch.OnMaximized += HandleMapMaximized;
-            DynamicMapMinimizePatch.OnMinimized += HandleMapMinimized;
+            MfdRailPatch.OnMaximized += HandleMapMaximized;
+            MfdRailPatch.OnMinimized += HandleMapMinimized;
         }
 
         public void ResetForScene()
@@ -144,8 +144,8 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         private void OnDestroy()
         {
-            DynamicMapMaximizePatch.OnMaximized -= HandleMapMaximized;
-            DynamicMapMinimizePatch.OnMinimized -= HandleMapMinimized;
+            MfdRailPatch.OnMaximized -= HandleMapMaximized;
+            MfdRailPatch.OnMinimized -= HandleMapMinimized;
             ResetForScene();
         }
 

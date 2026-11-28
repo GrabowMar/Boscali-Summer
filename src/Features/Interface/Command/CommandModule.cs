@@ -36,8 +36,6 @@ namespace BoscaliSummer.Features.Command
             typeof(ExclusionZoneCirclePatch),
             typeof(MfdScreenChromePatch),
             typeof(MfdSinglePanelPatch),
-            typeof(DynamicMapMaximizePatch),
-            typeof(DynamicMapMinimizePatch),
             typeof(MapControlsPanelGuardPatch),
             typeof(MapBoxIconClickGuardPatch),
             typeof(MapCursorPanelGuardPatch),

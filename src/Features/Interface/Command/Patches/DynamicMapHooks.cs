@@ -1,32 +1,9 @@
-using System;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Patches
 {
-    [HarmonyPatch(typeof(DynamicMap), "Maximize")]
-    internal static class DynamicMapMaximizePatch
-    {
-        public static event Action OnMaximized;
-
-        private static void Postfix()
-        {
-            if (DynamicMap.mapMaximized) OnMaximized?.Invoke();
-        }
-    }
-
-    [HarmonyPatch(typeof(DynamicMap), "Minimize")]
-    internal static class DynamicMapMinimizePatch
-    {
-        public static event Action OnMinimized;
-
-        private static void Postfix()
-        {
-            OnMinimized?.Invoke();
-        }
-    }
-
     [HarmonyPatch(typeof(DynamicMap), "MapControls")]
     internal static class MapControlsPanelGuardPatch
     {

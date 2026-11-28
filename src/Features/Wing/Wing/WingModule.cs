@@ -38,10 +38,6 @@ namespace BoscaliSummer.Features.Wing
             typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorDisabledPatch),
             typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorSpawnPatch),
             typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorStatePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingSurvivorCapturePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingSurvivorDeathPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingSurvivorReturnPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingSurvivorSpawnPatch),
             typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingTakeoverPatches),
             typeof(BoscaliSummer.Features.Wing.Runtime.WingTargetPatch),
         };

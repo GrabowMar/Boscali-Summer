@@ -175,8 +175,16 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             ReLayout(currentPanelWidth);
         }
 
+        public static event System.Action OnMaximized, OnMinimized;
+
         [HarmonyPostfix]
         [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Maximize))]
+        private static void MaximizeHook(DynamicMap __instance)
+        {
+            MaximizePostfix(__instance);
+            if (DynamicMap.mapMaximized) OnMaximized?.Invoke();
+        }
+
         public static void MaximizePostfix(DynamicMap __instance)
         {
             if (__instance == null || !DynamicMap.mapMaximized) return;
@@ -236,6 +244,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 ? null
                 : MapMfdLookup.Resolve(__instance.maximizedMapCanvas));
             Restore(onMinimize: true, dynamicMap: __instance);
+            OnMinimized?.Invoke();
         }
 
         private static void ResizeMap(DynamicMap dynamicMap, MfdLayout.Columns columns)

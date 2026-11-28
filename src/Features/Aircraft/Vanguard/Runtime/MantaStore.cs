@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private const string DonorMount = "VG_Remora_ARM1_single";
         private static readonly FieldInfo Motors = AccessTools.Field(typeof(Missile), "motors");
 
-        public static readonly Type[] PatchTypes = { typeof(MantaBlockedPatch), typeof(MantaPrefabsPatch) };
+        public static readonly Type[] PatchTypes = { typeof(StoreBlockedPatch), typeof(StorePrefabsPatch) };
 
         private static MissileDefinition definition;
         private static WeaponInfo info;
@@ -165,23 +165,25 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     }
 
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
-    internal static class MantaPrefabsPatch
+    internal static class StorePrefabsPatch
     {
         private static void Postfix()
         {
             try { MantaStore.EnsureRegistered(true); }
             catch (Exception error) { PatchGuard.Report("Vanguard.MantaPrefabs", error); }
+            Sa74Store.EnsureRegistered(true);
         }
     }
 
     [HarmonyPatch(typeof(HardpointSet), nameof(HardpointSet.BlockedByOtherHardpoint))]
-    internal static class MantaBlockedPatch
+    internal static class StoreBlockedPatch
     {
         private static void Postfix(HardpointSet __instance, Loadout loadout, ref bool __result)
         {
             if (__result) return;
             try { __result = MantaPartners.Blocks(__instance, loadout); }
             catch (Exception error) { PatchGuard.Report("Vanguard.MantaBlocked", error); }
+            if (!__result) __result = Sa74Store.Blocks(__instance, loadout);
         }
     }
 

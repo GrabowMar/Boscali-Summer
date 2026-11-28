@@ -221,27 +221,31 @@ namespace BoscaliSummer.Features.Wing.Runtime
         [HarmonyPatch(typeof(PilotDismounted), "OnStartServer")]
         internal static class SurvivorSpawnPatch
         {
+            [HarmonyPrefix] private static void Prefix(PilotDismounted __instance) => WingSearchAndRescue.Track(__instance);
             [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) => ObserveSurvivor(__instance);
         }
         [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.SetPilotState))]
         internal static class SurvivorStatePatch
         {
-            [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) => ObserveSurvivor(__instance);
+            [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) { ObserveSurvivor(__instance); WingSearchAndRescue.Observe(__instance); }
         }
         [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.UnitDisabled))]
         internal static class SurvivorDisabledPatch
         {
-            [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) => ObserveSurvivor(__instance);
+            [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) { ObserveSurvivor(__instance); WingSearchAndRescue.Observe(__instance); }
         }
         [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.Capture))]
         internal static class SurvivorCapturePatch
         {
             [HarmonyPostfix] private static void Postfix(PilotDismounted __instance, Unit capturingUnit)
             {
-                if (__instance == null || !__instance.IsServer || __instance.pilotNumber != 0 || capturingUnit == null ||
-                    !survivors.TryGetValue(__instance.parentUnit, out Survivor record) || record.Outcome == 3) return;
-                record.Native = __instance;
-                record.Outcome = __instance.NetworkHQ != null && capturingUnit.NetworkHQ == __instance.NetworkHQ ? 2 : 4;
+                if (__instance != null && __instance.IsServer && __instance.pilotNumber == 0 && capturingUnit != null &&
+                    survivors.TryGetValue(__instance.parentUnit, out Survivor record) && record.Outcome != 3)
+                {
+                    record.Native = __instance;
+                    record.Outcome = __instance.NetworkHQ != null && capturingUnit.NetworkHQ == __instance.NetworkHQ ? 2 : 4;
+                }
+                WingSearchAndRescue.Captured(__instance, capturingUnit);
             }
         }
 
