@@ -1,5 +1,4 @@
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 
 #pragma warning disable CS0649
 

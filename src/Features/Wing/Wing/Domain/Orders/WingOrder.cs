@@ -1,6 +1,4 @@
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
 namespace BoscaliSummer.Features.Wing.Domain.Orders
 {

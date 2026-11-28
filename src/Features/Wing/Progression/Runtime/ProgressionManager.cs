@@ -5,7 +5,6 @@ using BepInEx.Logging;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Progression.Configuration;

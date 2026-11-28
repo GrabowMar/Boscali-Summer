@@ -2,7 +2,6 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Features.Progression.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;

@@ -1,4 +1,3 @@
-using BoscaliSummer.Features.Wing.Domain.Economy;
 namespace BoscaliSummer.Features.Wing.Domain.Chatter
 {
     internal struct ContactSample

@@ -3,15 +3,12 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Progression.Domain;
-using BoscaliSummer.Features.Progression.Runtime;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Progression.Presentation

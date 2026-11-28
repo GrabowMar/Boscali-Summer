@@ -4,7 +4,6 @@ using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Progression.Domain;
 using BoscaliSummer.Features.Progression.Runtime;
 using BoscaliSummer.Ui;

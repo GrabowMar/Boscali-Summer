@@ -1,10 +1,6 @@
 using System;
 using HarmonyLib;
-using NuclearOption.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Progression.Domain;
 using BoscaliSummer.Features.Progression.Runtime;
 

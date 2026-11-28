@@ -1,4 +1,3 @@
-using BoscaliSummer.Features.Wing.Domain.Combat;
 namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal enum StoreKind : byte { None, AirToAir, AirToGround, Bomb, Ecm, Cargo, MissileDefence, Other }

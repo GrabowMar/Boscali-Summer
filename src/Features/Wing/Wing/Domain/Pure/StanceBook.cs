@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using BoscaliSummer.Core.Util;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Orders;
 
 namespace BoscaliSummer.Features.Wing.Domain.Pure
 {

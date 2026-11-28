@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {

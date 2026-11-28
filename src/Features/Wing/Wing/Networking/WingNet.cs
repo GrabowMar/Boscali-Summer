@@ -6,8 +6,6 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Networking
 {

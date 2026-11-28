@@ -4,8 +4,6 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 
 #pragma warning disable IDE0051

@@ -1,5 +1,4 @@
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
 namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {

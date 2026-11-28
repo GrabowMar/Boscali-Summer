@@ -1,8 +1,5 @@
 using System;
-using BoscaliSummer.Core.Flight.Control;
-using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Flight.Guidance;
-using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Wing.Domain.Formation

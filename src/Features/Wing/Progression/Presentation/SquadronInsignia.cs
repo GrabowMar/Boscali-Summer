@@ -1,6 +1,5 @@
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Progression.Configuration;
 using BoscaliSummer.Features.Progression.Runtime;
 

@@ -4,8 +4,6 @@ using UnityEngine.UI;
 
 using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
 using CoreMfdBezel = BoscaliSummer.Core.Game.MfdBezel;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 namespace BoscaliSummer.Features.Wing.Presentation
 {

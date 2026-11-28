@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 
 namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
