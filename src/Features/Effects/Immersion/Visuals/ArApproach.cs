@@ -165,23 +165,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         {
             vh.Clear();
             foreach (Quad q in Frames)
-                for (int k = 0; k < 4; k++) Segment(vh, q[k], q[(k + 1) % 4], q.Ink);
-        }
-
-        private void Segment(VertexHelper vh, Vector2 a, Vector2 b, Color ink)
-        {
-            Vector2 dir = b - a;
-            if (dir.sqrMagnitude < .01f) return;
-
-            dir.Normalize();
-            Vector2 n = new Vector2(-dir.y, dir.x) * (Width * .5f), e = dir * (Width * .5f);
-            int i = vh.currentVertCount;
-            vh.AddVert(a - e - n, ink, Vector2.zero);
-            vh.AddVert(a - e + n, ink, Vector2.zero);
-            vh.AddVert(b + e + n, ink, Vector2.zero);
-            vh.AddVert(b + e - n, ink, Vector2.zero);
-            vh.AddTriangle(i, i + 1, i + 2);
-            vh.AddTriangle(i, i + 2, i + 3);
+                for (int k = 0; k < 4; k++) AvMesh.Segment(vh, q[k], q[(k + 1) % 4], Width * .5f, q.Ink, 1f);
         }
     }
 }

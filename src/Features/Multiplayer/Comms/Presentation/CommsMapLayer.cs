@@ -444,7 +444,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             {
                 Vector2 zone = CommsProjection.At(zoneX, zoneZ, factor);
                 Color32 friendly = CommsMesh.Tone(CommsTone.Friendly);
-                CommsMesh.Ring(vh, zone, 16f * px, 0.9f * px, CommsMesh.Fade(friendly, 0.55f), 28);
+                AvMesh.Ring(vh, zone, 16f * px, 0.9f * px, CommsMesh.Fade(friendly, 0.55f), 28);
                 CommsMesh.Glyph(vh, "lz", zone, 11f * px, 1.35f * px, friendly, under: true);
             }
 
@@ -455,8 +455,8 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 Vector2 at = CommsProjection.At(item.X, item.Z, factor);
                 if (item.Kind == CommsItemKind.Label)
                 {
-                    CommsMesh.Disc(vh, at, 3.2f * px, CommsMesh.Under);
-                    CommsMesh.Disc(vh, at, 2.1f * px, CommsMesh.Tone(CommsTone.Info));
+                    AvMesh.Disc(vh, at, 3.2f * px, CommsMesh.Under);
+                    AvMesh.Disc(vh, at, 2.1f * px, CommsMesh.Tone(CommsTone.Info));
                 }
             }
 
@@ -477,7 +477,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             for (int i = 2; i + 1 < points.Length; i += 2)
             {
                 Vector2 next = Local(points, i, factor);
-                CommsMesh.Segment(vh, previous, next, halfWidth, ink);
+                AvMesh.Segment(vh, previous, next, halfWidth, ink);
                 previous = next;
             }
         }
@@ -554,10 +554,10 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 if (age < PulseSeconds)
                 {
                     float phase = (age % PulsePeriod) / PulsePeriod;
-                    CommsMesh.Ring(vh, at, Mathf.Lerp(10f, 38f, phase) * px, 1.2f * px,
+                    AvMesh.Ring(vh, at, Mathf.Lerp(10f, 38f, phase) * px, 1.2f * px,
                         CommsMesh.Fade(tone, (1f - phase) * 0.9f), 28);
                 }
-                if (kind.Ring) CommsMesh.Ring(vh, at, 22f * px, 0.9f * px, CommsMesh.Fade(tone, 0.55f), 28);
+                if (kind.Ring) AvMesh.Ring(vh, at, 22f * px, 0.9f * px, CommsMesh.Fade(tone, 0.55f), 28);
                 CommsMesh.Glyph(vh, kind.Glyph, at, 11f * px, 1.35f * px, tone, under: true);
             }
 
@@ -568,10 +568,10 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 Vector2 a = CommsProjection.At(manager.MeasureAX, manager.MeasureAZ, factor);
                 Vector2 b = CommsProjection.At(manager.MeasureBX, manager.MeasureBZ, factor);
                 Color32 caution = CommsMesh.Tone(CommsTone.Caution);
-                CommsMesh.Segment(vh, a, b, 2.2f * px, CommsMesh.Under);
-                CommsMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, caution);
-                CommsMesh.Disc(vh, a, 3f * px, caution);
-                CommsMesh.Disc(vh, b, 3f * px, caution);
+                AvMesh.Segment(vh, a, b, 2.2f * px, CommsMesh.Under);
+                AvMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, caution);
+                AvMesh.Disc(vh, a, 3f * px, caution);
+                AvMesh.Disc(vh, b, 3f * px, caution);
             }
 
             if (manager.HighlightUntil > now)
@@ -579,7 +579,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 float left = manager.HighlightUntil - now;
                 float phase = (left % 0.9f) / 0.9f;
                 Vector2 at = CommsProjection.At(manager.HighlightX, manager.HighlightZ, factor);
-                CommsMesh.Ring(vh, at, Mathf.Lerp(46f, 12f, phase) * px, 1.6f * px,
+                AvMesh.Ring(vh, at, Mathf.Lerp(46f, 12f, phase) * px, 1.6f * px,
                     CommsMesh.Tone(CommsTone.Caution, (byte)(255 * phase)), 32);
             }
         }
@@ -596,12 +596,12 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 {
                     IReadOnlyList<float> pen = manager.PreviewPen;
                     for (int i = 2; i + 1 < pen.Count; i += 2)
-                        CommsMesh.Segment(vh, CommsProjection.At(pen[i - 2], pen[i - 1], factor),
+                        AvMesh.Segment(vh, CommsProjection.At(pen[i - 2], pen[i - 1], factor),
                             CommsProjection.At(pen[i], pen[i + 1], factor), half, ink);
                     break;
                 }
                 case CommsTool.Measure:
-                    CommsMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, CommsMesh.Tone(CommsTone.Caution));
+                    AvMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, CommsMesh.Tone(CommsTone.Caution));
                     break;
                 default:
                 {
@@ -615,7 +615,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
                     {
                         float[] p = strokes[s];
                         for (int i = 2; i + 1 < p.Length; i += 2)
-                            CommsMesh.Segment(vh, CommsProjection.At(p[i - 2], p[i - 1], factor),
+                            AvMesh.Segment(vh, CommsProjection.At(p[i - 2], p[i - 1], factor),
                                 CommsProjection.At(p[i], p[i + 1], factor), half, ink);
                     }
                     break;

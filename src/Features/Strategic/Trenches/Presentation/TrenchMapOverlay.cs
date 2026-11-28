@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Trenches.Configuration;
 using BoscaliSummer.Features.Trenches.Domain;
 using BoscaliSummer.Features.Trenches.Runtime;
+using BoscaliSummer.Ui;
 
 namespace BoscaliSummer.Features.Trenches.Presentation
 {
@@ -304,14 +305,14 @@ namespace BoscaliSummer.Features.Trenches.Presentation
             if (line.Overrun && line.DefenderCount <= 0)
             {
                 float arm = 4f * pixel;
-                AddStroke(vh, at + new Vector2(-arm, -arm), at + new Vector2(arm, arm), pixel * 1.2f, ink);
-                AddStroke(vh, at + new Vector2(-arm, arm), at + new Vector2(arm, -arm), pixel * 1.2f, ink);
+                AvMesh.Segment(vh, at + new Vector2(-arm, -arm), at + new Vector2(arm, arm), pixel * 1.2f, ink, 0f);
+                AvMesh.Segment(vh, at + new Vector2(-arm, arm), at + new Vector2(arm, -arm), pixel * 1.2f, ink, 0f);
                 return;
             }
             for (int tick = 0; tick < (int)line.Stage; tick++)
             {
                 float x = at.x + (tick - 2) * 3f * pixel;
-                AddStroke(vh, new Vector2(x, at.y + 6f * pixel), new Vector2(x, at.y + 9f * pixel), pixel, ink);
+                AvMesh.Segment(vh, new Vector2(x, at.y + 6f * pixel), new Vector2(x, at.y + 9f * pixel), pixel, ink, 0f);
             }
         }
 
@@ -335,8 +336,8 @@ namespace BoscaliSummer.Features.Trenches.Presentation
                 if (i < path.Length - 1 && (here - anchor).sqrMagnitude < step * step) continue;
 
                 float half = halfWidthPixels * pixel;
-                AddStroke(vh, anchor, here, half + UnderExtra * pixel, Under);
-                AddStroke(vh, anchor, here, half, ink);
+                AvMesh.Segment(vh, anchor, here, half + UnderExtra * pixel, Under, 0f);
+                AvMesh.Segment(vh, anchor, here, half, ink, 0f);
                 anchor = here;
                 if (++segments >= MaximumSegmentsPerStroke) return;
             }
@@ -364,8 +365,8 @@ namespace BoscaliSummer.Features.Trenches.Presentation
                 Vector2 side = new Vector2(-delta.y, delta.x) / length;
                 Vector2 enemy = ThreatAt(threat, i);
                 if (enemy.sqrMagnitude > 1e-6f && Vector2.Dot(side, enemy) < 0f) side = -side;
-                AddStroke(vh, b, b + side * (ToothLengthPixels * pixel),
-                    ToothHalfWidthPixels * pixel, ink);
+                AvMesh.Segment(vh, b, b + side * (ToothLengthPixels * pixel),
+                    ToothHalfWidthPixels * pixel, ink, 0f);
                 teeth++;
             }
         }
@@ -385,37 +386,11 @@ namespace BoscaliSummer.Features.Trenches.Presentation
             return new Vector2(world.x * factor, world.z * factor);
         }
 
-        private static void AddStroke(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, Color32 ink)
-        {
-            Vector2 delta = b - a;
-            float length = delta.magnitude;
-            if (length < 1e-4f) return;
-            Vector2 side = new Vector2(-delta.y, delta.x) / length * halfWidth;
-            AddQuad(vh, a - side, a + side, b + side, b - side, ink);
-        }
-
         private static void AddRect(VertexHelper vh, Vector2 center, float half, Color32 ink)
-            => AddQuad(vh,
+            => AvMesh.Quad(vh,
                 new Vector2(center.x - half, center.y - half),
                 new Vector2(center.x - half, center.y + half),
                 new Vector2(center.x + half, center.y + half),
                 new Vector2(center.x + half, center.y - half), ink);
-
-        private static void AddQuad(VertexHelper vh, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 ink)
-        {
-            var vert = UIVertex.simpleVert;
-            vert.color = ink;
-            int index = vh.currentVertCount;
-            vert.position = a;
-            vh.AddVert(vert);
-            vert.position = b;
-            vh.AddVert(vert);
-            vert.position = c;
-            vh.AddVert(vert);
-            vert.position = d;
-            vh.AddVert(vert);
-            vh.AddTriangle(index, index + 1, index + 2);
-            vh.AddTriangle(index, index + 2, index + 3);
-        }
     }
 }
