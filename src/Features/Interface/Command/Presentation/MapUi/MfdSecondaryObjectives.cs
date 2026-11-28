@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
@@ -18,22 +19,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
     internal static class MfdSecondaryObjectives
     {
-        public static string PlainObjective(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return "OBJECTIVE";
-            var text = new StringBuilder(value.Length);
-            bool tag = false, space = true;
-            foreach (char c in value)
-            {
-                if (c == '<') { tag = true; continue; }
-                if (c == '>') { tag = false; continue; }
-                if (tag) continue;
-                if (char.IsWhiteSpace(c) || c == '_')
-                { if (!space) text.Append(' '); space = true; }
-                else { text.Append(c); space = false; }
-            }
-            return text.ToString().Trim();
-        }
+        public static string PlainObjective(string value) =>
+            string.IsNullOrWhiteSpace(value) ? "OBJECTIVE" : TextClean.Plain(value.Replace('_', ' '));
 
         public static string Humanize(string value)
         {

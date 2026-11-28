@@ -1,26 +1,11 @@
 using System;
-using System.Text;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Domain
 {
     internal static class CueText
     {
-        public static string Plain(string rich)
-        {
-            if (string.IsNullOrEmpty(rich)) return "";
-            var sb = new StringBuilder(rich.Length);
-            bool tag = false, gap = false;
-            for (int i = 0; i < rich.Length; i++)
-            {
-                char c = rich[i];
-                if (tag) { if (c == '>') tag = false; continue; }
-                if (c == '<') { tag = true; continue; }
-                if (char.IsWhiteSpace(c)) { gap = sb.Length > 0; continue; }
-                if (gap) { sb.Append(' '); gap = false; }
-                sb.Append(char.ToUpperInvariant(c));
-            }
-            return sb.ToString();
-        }
+        public static string Plain(string rich) => TextClean.Plain(rich).ToUpperInvariant();
 
         public static bool Coloured(string rich) => rich != null && rich.IndexOf("<color", StringComparison.OrdinalIgnoreCase) >= 0;
 
