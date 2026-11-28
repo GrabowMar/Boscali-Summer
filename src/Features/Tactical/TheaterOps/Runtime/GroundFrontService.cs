@@ -54,7 +54,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
             internal bool Marched;
             internal float AnsweredAt = -1000f;
-            internal GlobalPosition Answer;
         }
 
         private sealed class FrontTrace
@@ -88,7 +87,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             internal float CentroidX, CentroidZ;
             internal bool HasSide;
             internal ContactClock Contact;
-            internal float ContactEntered;
             internal Approach Approach;
             internal bool Closing;
             internal int Eta = -1;
@@ -96,8 +94,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             internal string StalledKey;
             internal float StalledUntil;
             internal float AllFrozenSince;
-            internal float FirstOnEffortAfter = -1f;
-            internal int RekeysThisOperation;
 
             internal bool WithdrawSeen;
             internal int WithdrawOpId;
@@ -110,13 +106,10 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             internal readonly List<Vector2> Sightings = new List<Vector2>(MaximumSightings);
             internal readonly List<GroundFront> Fronts = new List<GroundFront>(MaximumFronts);
 
-            internal int Eligible = -1, Ungrouped, SupportSeen, SupportNavigating;
-            internal int SweepEligible, SweepUngrouped, SweepSupportSeen, SweepSupportNavigating;
+            internal int Eligible = -1;
+            internal int SweepEligible;
 
-            internal int OpId;
             internal string OpKey;
-            internal float MaxContactDwell;
-            internal int Rekeys, EffortSwaps;
         }
 
         internal void EffortDistances(FactionHQ hq, int opId, float x, float z, out int count, out int onFix, out float meanCentroid, out float meanTarget)
@@ -152,7 +145,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         private static int rtsInstalled = -1;
 
         private TheaterOpsSettings settings;
-        private IGroundWarSource war;
+        private LivingFrontService war;
         private ITerritoryIngress territory;
         private int nextGroupId = 1;
         private int sweepCursor;
@@ -160,7 +153,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         private float lastPass;
         private bool adapterOn, warnedConflict;
 
-        internal void Configure(TheaterOpsSettings config, IGroundWarSource warSource)
+        internal void Configure(TheaterOpsSettings config, LivingFrontService warSource)
         {
             settings = config;
             war = warSource;
@@ -339,21 +332,18 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (all == null) return;
             if (sweepCursor == 0)
                 foreach (FactionState fs in factions.Values)
-                    fs.SweepEligible = fs.SweepUngrouped = fs.SweepSupportSeen = fs.SweepSupportNavigating = 0;
+                    fs.SweepEligible = 0;
             int end = Math.Min(all.Count, sweepCursor + SweepUnitsPerPass);
             for (; sweepCursor < end; sweepCursor++)
             {
                 if (!(all[sweepCursor] is GroundVehicle vehicle) || vehicle.disabled) continue;
                 FactionHQ hq = vehicle.NetworkHQ;
                 if (hq == null || !factions.TryGetValue(hq, out FactionState fs)) continue;
-                bool support = IsSupport(vehicle);
-                if (support) fs.SweepSupportSeen++;
-                bool navigating = AutoNavigating(vehicle);
-                if (navigating && !vehicle.IsSlung())
+                if (AutoNavigating(vehicle) && !vehicle.IsSlung())
                 {
-                    if (support) { fs.SweepSupportNavigating++; continue; }
+                    if (IsSupport(vehicle)) continue;
                     fs.SweepEligible++;
-                    if (!members.ContainsKey(vehicle) && !TryEnroll(vehicle, false)) fs.SweepUngrouped++;
+                    if (!members.ContainsKey(vehicle)) TryEnroll(vehicle, false);
                 }
             }
             if (sweepCursor < all.Count) return;
@@ -363,9 +353,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             foreach (FactionState fs in factions.Values)
             {
                 fs.Eligible = fs.SweepEligible == 0 && !settled ? -1 : fs.SweepEligible;
-                fs.Ungrouped = fs.SweepUngrouped;
-                fs.SupportSeen = fs.SweepSupportSeen;
-                fs.SupportNavigating = fs.SweepSupportNavigating;
             }
         }
 
@@ -488,13 +475,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             GroundOperation op = default;
             bool hasOp = war != null && war.TryGetOperation(hq, out op);
             int opId = hasOp ? op.Id : 0;
-            if (opId != fs.OpId)
-            {
-                fs.OpId = opId;
-                fs.Rekeys = fs.EffortSwaps = 0;
-                foreach (Group group in groups)
-                    if (group.HQ == hq) group.RekeysThisOperation = 0;
-            }
             fs.OpKey = hasOp ? op.Key : null;
 
             int fronts = war != null ? Math.Min(war.CopyFronts(hq, fs.Fronts), MaximumFronts) : 0;
@@ -515,7 +495,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             for (int k = 0; k < count; k++)
             {
                 Group group = mine[k];
-                bool wasOnEffort = facts[k].Held;
                 if (group.Stage == GroundStage.Withdraw)
                 {
                     if (!group.WithdrawSeen) { group.WithdrawSeen = true; group.WithdrawOpId = opId; }
@@ -527,30 +506,20 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                     {
                         group.OnEffort = true;
                         group.OpId = op.Id;
-                        if (group.FirstOnEffortAfter < 0f) group.FirstOnEffortAfter = now - group.Born;
                     }
-                    Assign(fs, group, op.Key, op.X, op.Z, op.Kind == TheaterOpKind.Assault, op.Kind == TheaterOpKind.Defend, true, now);
+                    Assign(group, op.Key, op.X, op.Z, op.Kind == TheaterOpKind.Assault, op.Kind == TheaterOpKind.Defend, now);
                     continue;
                 }
-                if (hasOp && facts[k].Held && facts[k].Usable) fs.EffortSwaps++;
                 group.OnEffort = false;
                 int front = GroundTasking.NearestFront(group.CentroidX, group.CentroidZ, frontX, frontZ, fronts);
-                if (front >= 0) Assign(fs, group, fs.Fronts[front].Key, fs.Fronts[front].X, fs.Fronts[front].Z, false, false, wasOnEffort, now);
-                else Assign(fs, group, null, 0f, 0f, false, false, wasOnEffort, now);
+                if (front >= 0) Assign(group, fs.Fronts[front].Key, fs.Fronts[front].X, fs.Fronts[front].Z, false, false, now);
+                else Assign(group, null, 0f, 0f, false, false, now);
             }
         }
 
-        private static void Assign(FactionState fs, Group group, string key, float fixX, float fixZ, bool offensive, bool defending, bool onEffort, float now)
+        private static void Assign(Group group, string key, float fixX, float fixZ, bool offensive, bool defending, float now)
         {
-            if (key != group.Key)
-            {
-                if (group.Key != null && key != null && onEffort)
-                {
-                    group.RekeysThisOperation++;
-                    fs.Rekeys = Math.Max(fs.Rekeys, group.RekeysThisOperation);
-                }
-                Rekey(fs, group, key, now);
-            }
+            if (key != group.Key) Rekey(group, key, now);
             group.FixX = fixX; group.FixZ = fixZ;
             group.Offensive = offensive; group.Defending = defending;
 
@@ -558,9 +527,8 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (!offensive && group.Stage == GroundStage.Contact && group.BeforeContact == GroundStage.Assault) group.BeforeContact = GroundStage.Line;
         }
 
-        private static void Rekey(FactionState fs, Group group, string key, float now)
+        private static void Rekey(Group group, string key, float now)
         {
-            if (group.Stage == GroundStage.Contact) EndContact(fs, group, now);
             group.Key = key;
             group.ReportedRally = false;
             group.WithdrawSeen = false;
@@ -582,13 +550,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             group.Approach = default;
             foreach (Member member in group.Members) { member.SlotIndex = -1; member.RetryAt = 0f; }
             ReportStage(group);
-        }
-
-        private static void EndContact(FactionState fs, Group group, float now)
-        {
-            if (group.ContactEntered <= 0f) return;
-            fs.MaxContactDwell = Math.Max(fs.MaxContactDwell, now - group.ContactEntered);
-            group.ContactEntered = 0f;
         }
 
         private static void ReportStage(Group group)

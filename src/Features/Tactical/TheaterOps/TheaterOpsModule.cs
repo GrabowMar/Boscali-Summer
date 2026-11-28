@@ -48,7 +48,6 @@ namespace BoscaliSummer.Features.TheaterOps
             context.AddService<IEnemyIntentSource>(priority);
             context.AddService<ITheaterWarView>(living);
             context.AddService<ITheaterAirStationView>(living);
-            context.AddService<ITheaterWarHost>(living);
             context.AddService<IOperationFocusSource>(living);
             context.AddService<ITheaterWarPolicy>(living);
             context.AddService<IConvoyPurchase>(logistics);

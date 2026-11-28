@@ -246,7 +246,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             war.Posture = body.Posture;
         }
 
-        bool IGroundWarSource.TryGetOperation(FactionHQ hq, out GroundOperation operation)
+        internal bool TryGetOperation(FactionHQ hq, out GroundOperation operation)
         {
             operation = default;
             if (!Authoritative || MissionOver || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) || war.Active == null) return false;
@@ -255,7 +255,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             return true;
         }
 
-        int IGroundWarSource.CopyFronts(FactionHQ hq, List<GroundFront> into)
+        internal int CopyFronts(FactionHQ hq, List<GroundFront> into)
         {
             into.Clear();
             if (!Authoritative || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war)) return 0;

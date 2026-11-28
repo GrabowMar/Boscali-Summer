@@ -2,18 +2,13 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
 {
     internal static class ContractSelection
     {
-        public static int Select(
-            ContractCard[] cards, int count, float selfX, float selfZ,
-            ContractCard[] selected, float[] distances, int maximum, int selectedId = 0)
+        public static bool TryPick(ContractCard[] cards, int count, float selfX, float selfZ, int selectedId,
+            out ContractCard best, out float bestDistance)
         {
-            int used = 0;
-            if (cards == null || selected == null || distances == null || maximum <= 0 || selectedId < 0) return 0;
-            int limit = count < cards.Length ? count : cards.Length;
-            if (maximum < limit) limit = maximum;
-            if (limit > selected.Length) limit = selected.Length;
-            if (limit > distances.Length) limit = distances.Length;
-            if (limit <= 0) return 0;
-
+            best = default;
+            bestDistance = float.NaN;
+            bool found = false;
+            if (cards == null || selectedId < 0) return false;
             for (int i = 0; i < count && i < cards.Length; i++)
             {
                 ContractCard card = cards[i];
@@ -21,25 +16,12 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
                     ? ContractMarkerMath.Distance(selfX, selfZ, card.X, card.Z)
                     : float.NaN;
                 if (card.Id != selectedId && !Visible(card, distance)) continue;
-
-                if (used == limit)
-                {
-                    if (!ComesFirst(card, distance, selected[used - 1], distances[used - 1], selectedId)) continue;
-                    used--;
-                }
-
-                int slot = used;
-                while (slot > 0 && ComesFirst(card, distance, selected[slot - 1], distances[slot - 1], selectedId))
-                {
-                    selected[slot] = selected[slot - 1];
-                    distances[slot] = distances[slot - 1];
-                    slot--;
-                }
-                selected[slot] = card;
-                distances[slot] = distance;
-                used++;
+                if (found && !ComesFirst(card, distance, best, bestDistance, selectedId)) continue;
+                best = card;
+                bestDistance = distance;
+                found = true;
             }
-            return used;
+            return found;
         }
 
         public static bool Visible(ContractCard card, float distance)

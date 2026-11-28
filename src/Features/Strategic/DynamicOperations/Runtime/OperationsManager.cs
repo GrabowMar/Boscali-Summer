@@ -14,7 +14,7 @@ using BoscaliSummer.Features.DynamicOperations.Networking;
 
 namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
-    internal sealed partial class OperationsManager : MonoBehaviour, ISceneService, ISecondaryObjectivesView, IOperationOutcomeSource, ISortieOutcomeSource
+    internal sealed partial class OperationsManager : MonoBehaviour, ISceneService, ISecondaryObjectivesView, ISortieOutcomeSource
     {
         private sealed class Target
         {
@@ -86,7 +86,6 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         private OperationFocus tie;
         private readonly System.Random random = new System.Random();
         public static OperationsManager Active { get; private set; }
-        public event Action<int, float> MoraleAwarded;
         public event Action<SortieOutcome> Finished;
 
         internal bool WantsHeartbeat => settings != null && settings.Enabled.Value && MissionManager.IsRunning &&
@@ -487,9 +486,11 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         private void Pay(FactionHQ hq, FactionBoard board, Target target, Player participant)
         {
             Operation op = target.Mission;
-            MoraleAwarded?.Invoke(hq.GetInstanceID(), 3f);
-            if (target.OriginalOwner != null && target.OriginalOwner != hq)
-                MoraleAwarded?.Invoke(target.OriginalOwner.GetInstanceID(), -3f);
+            if (ModuleServices.TryGet(out IFactionMoraleView morale))
+            {
+                morale.Award(hq.GetInstanceID(), 3f);
+                if (target.OriginalOwner != null && target.OriginalOwner != hq) morale.Award(target.OriginalOwner.GetInstanceID(), -3f);
+            }
             int credited = 0, failures = 0;
             paidPlayers.Clear();
             int crew = 0;
@@ -662,7 +663,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                             " may abort this contract.";
                     bool abortingActive = OperationFailure.DeliberateAbort(target.Mission);
                     target.Mission.Cancel(now);
-                    if (abortingActive) MoraleAwarded?.Invoke(player.HQ.GetInstanceID(), OperationFailure.AbortMoralePenalty);
+                    if (abortingActive && ModuleServices.TryGet(out IFactionMoraleView morale)) morale.Award(player.HQ.GetInstanceID(), OperationFailure.AbortMoralePenalty);
                     return OperationFailure.DismissalMessage(abortingActive);
                 }
                 bool combat = target.Mission.IsStrike || target.Mission.Kind == OperationKind.Jam;

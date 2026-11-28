@@ -28,9 +28,7 @@ namespace BoscaliSummer.Features.TheaterOps.Patches
         [HarmonyPostfix]
         private static void Postfix(Unit unit, ref GlobalPosition destination, ref bool __result)
         {
-            GroundProbe.AdvanceRan++;
             if (!(unit is GroundVehicle vehicle)) return;
-            GroundProbe.AdvanceGround++;
             if (!(GroundFrontService.Active is { } front)) return;
 
             try
@@ -63,18 +61,15 @@ namespace BoscaliSummer.Features.TheaterOps.Patches
         private static void Postfix(
             FactionHQ factionHQ, Transform transform, ref float distance, ref bool __result)
         {
-            GroundProbe.DeliveryRan++;
             TheaterPriorityService service = TheaterPriorityService.Active;
             if (transform == null ||
                 !MissionPositionPriorityQuery.TryGetDirective(service, factionHQ, out PriorityDirective directive))
                 return;
 
-            if (transform.GetComponent<VehicleDepot>() == null) { GroundProbe.AirbaseSkips++; return; }
+            if (transform.GetComponent<VehicleDepot>() == null) return;
 
             distance = FastMath.Distance(
                 new GlobalPosition(directive.X, directive.Y, directive.Z), transform.GlobalPosition());
-            GroundProbe.DepotRewrites++;
-            GroundProbe.DeliveryReplaced++;
             __result = true;
         }
 

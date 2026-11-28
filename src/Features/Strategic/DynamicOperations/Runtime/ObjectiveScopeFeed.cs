@@ -14,8 +14,6 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
 
         private readonly OperationsManager manager;
         private readonly ContractCard[] cards = new ContractCard[OperationBoard.MaximumCards];
-        private readonly ContractCard[] selected = new ContractCard[1];
-        private readonly float[] distances = new float[1];
         private readonly AirDefenceRing[] all = new AirDefenceRing[ThreatPictureLimits.MaximumRings], rings = new AirDefenceRing[ObjectiveScopeRules.MaxRings];
         private readonly float[] rank = new float[ObjectiveScopeRules.MaxRings];
         private ObjectiveScope cache;
@@ -51,8 +49,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             if (count == 0) return false;
 
             GlobalPosition at = me.transform.position.ToGlobalPosition();
-            if (ContractSelection.Select(cards, count, at.x, at.z, selected, distances, 1, manager.SelectedForHud) == 0) return false;
-            ContractCard c = selected[0];
+            if (!ContractSelection.TryPick(cards, count, at.x, at.z, manager.SelectedForHud, out ContractCard c, out _)) return false;
             SecondaryObjectiveView view = null;
             for (int i = 0; i < views.Count; i++) if (views[i].Id == c.Id) view = views[i];
             if (view == null) return false;

@@ -63,7 +63,6 @@ namespace BoscaliSummer.Features.Events.Runtime
         public bool Available { get; private set; }
         public ActiveEventView Current => current;
         public event Action<ActiveEventView> EventStarted;
-        public event Action<int, float> MoraleAwarded;
         public IReadOnlyList<ActiveEventView> History => history;
 
         internal TheaterBalance Balance => balance;
@@ -514,7 +513,7 @@ namespace BoscaliSummer.Features.Events.Runtime
                     FundConvoy(hq, step.Amount * strength);
                     break;
                 case EventEffect.Morale:
-                    MoraleAwarded?.Invoke(hq.GetInstanceID(), step.Amount * strength);
+                    if (ModuleServices.TryGet(out IFactionMoraleView morale)) morale.Award(hq.GetInstanceID(), step.Amount * strength);
                     break;
             }
         }

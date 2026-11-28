@@ -21,7 +21,6 @@ namespace BoscaliSummer.Features.DynamicOperations
             network.Configure(manager);
             manager.Configure(context.Settings.DynamicOperations, network);
             context.AddService<ISecondaryObjectivesView>(manager);
-            context.AddService<IOperationOutcomeSource>(manager);
             context.AddService<ISortieOutcomeSource>(manager);
             context.AddService<IOperationJobs>(new OperationJobs(manager));
             context.AddSceneService<ContractHud>(52).Configure(manager);

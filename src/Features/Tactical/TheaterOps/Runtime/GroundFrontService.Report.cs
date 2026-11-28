@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
@@ -21,15 +20,12 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (!adapterOn || vehicle == null || !members.TryGetValue(vehicle, out Member member)) return false;
             Group group = member.Group;
             if (!ReferenceEquals(vehicle.NetworkHQ, group.HQ)) return false;
-            GroundProbe.AdvanceEnrolled++;
             float now = Time.timeSinceLevelLoad;
-            if (now - lastPass > StaleSeconds) { GroundProbe.AdvanceStale++; return false; }
-            if (group.Key == null) { GroundProbe.AdvanceUnassigned++; return false; }
-            if (!member.HasDestination) { GroundProbe.AdvanceNoFront++; return false; }
+            if (now - lastPass > StaleSeconds) return false;
+            if (group.Key == null) return false;
+            if (!member.HasDestination) return false;
             destination = member.Destination;
             member.AnsweredAt = now;
-            member.Answer = destination;
-            GroundProbe.AdvanceReplaced++;
             return true;
         }
 
@@ -50,10 +46,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             return GroundReasonRule.Decide(GameAccess.IsServer(), NavigateObjectives != null && CommandedDestination != null,
                 settings != null && settings.FrontlineTacticsEnabled.Value, HasRtsCommander(), known ? fs.Eligible : -1, known ? fs.Trace.Count : -1);
         }
-
-        internal int EligibleCount(FactionHQ hq) => hq != null && factions.TryGetValue(hq, out FactionState fs) ? fs.Eligible : -1;
-
-        internal int TraceCount(FactionHQ hq) => hq != null && factions.TryGetValue(hq, out FactionState fs) ? fs.Trace.Count : -1;
 
         private static FactionHQ HqByName(string faction)
         {
@@ -123,57 +115,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 if (count < into.Length) count++;
             }
             return count;
-        }
-
-        internal int CopyGroups(FactionHQ hq, List<GroundGroupReport> into)
-        {
-            into.Clear();
-            if (hq == null) return 0;
-            float now = Time.timeSinceLevelLoad;
-            factions.TryGetValue(hq, out FactionState fs);
-            foreach (Group group in groups)
-            {
-                if (group.HQ != hq) continue;
-                bool usable = group.Stage != GroundStage.Withdraw && !(fs != null && fs.OpKey != null && group.StalledKey == fs.OpKey && now < group.StalledUntil);
-                into.Add(new GroundGroupReport(group.Id, group.Key, group.Stage, group.OnEffort, group.FromDepot, usable, group.Members.Count, group.Formed,
-                    group.CentroidX, group.CentroidZ, group.TargetX, group.TargetZ, group.FixX, group.FixZ,
-                    now - group.StageSince, now - group.Born, group.FirstOnEffortAfter));
-            }
-            return into.Count;
-        }
-
-        internal int CopyMembers(FactionHQ hq, List<GroundMemberReport> into)
-        {
-            into.Clear();
-            if (hq == null) return 0;
-            float now = Time.timeSinceLevelLoad;
-            foreach (Group group in groups)
-            {
-                if (group.HQ != hq) continue;
-                foreach (Member member in group.Members)
-                {
-                    bool staged = member.HasDestination && !member.Degraded;
-                    into.Add(new GroundMemberReport(member.Vehicle, group.Id, group.OnEffort, staged, member.Destination.x, member.Destination.z,
-                        member.AnsweredAt >= 0f ? now - member.AnsweredAt : -1f, member.Answer.x, member.Answer.z, IsSupport(member.Vehicle), now - group.StageSince, member.Degraded));
-                }
-            }
-            return into.Count;
-        }
-
-        internal GroundFactionStats StatsOf(FactionHQ hq)
-        {
-            var stats = new GroundFactionStats();
-            if (hq == null || !factions.TryGetValue(hq, out FactionState fs)) return stats;
-            float now = Time.timeSinceLevelLoad;
-            stats.MaxContactDwell = fs.MaxContactDwell;
-            foreach (Group group in groups)
-                if (group.HQ == hq && group.ContactEntered > 0f) stats.MaxContactDwell = Math.Max(stats.MaxContactDwell, now - group.ContactEntered);
-            stats.Rekeys = fs.Rekeys;
-            stats.EffortSwaps = fs.EffortSwaps;
-            stats.Ungrouped = fs.Ungrouped;
-            stats.SupportSeen = fs.SupportSeen;
-            stats.SupportNavigating = fs.SupportNavigating;
-            return stats;
         }
     }
 }
