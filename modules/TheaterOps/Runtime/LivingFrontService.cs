@@ -62,10 +62,11 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private readonly Dictionary<string, FactionWar> wars = new Dictionary<string, FactionWar>(MaximumFactions);
         private readonly List<FactionHQ> hqs = new List<FactionHQ>(MaximumFactions);
         private readonly FaultLedger holdFaults = new FaultLedger();
-        private ITerritoryIngress territory;
-        private IThreatPicture picture;
-        private IAircraftTaskExclusion excluded;
-        private ITheaterCensusSource censusSource;
+        // Resolved at each read: the mission prompt can switch a provider off between reviews.
+        private static ITerritoryIngress Territory => ModuleServices.TryGet(out ITerritoryIngress s) ? s : null;
+        private static IThreatPicture Picture => ModuleServices.TryGet(out IThreatPicture s) ? s : null;
+        private static IAircraftTaskExclusion Excluded => ModuleServices.TryGet(out IAircraftTaskExclusion s) ? s : null;
+        private static ITheaterCensusSource CensusSource => ModuleServices.TryGet(out ITheaterCensusSource s) ? s : null;
         private TheaterOpsSettings settings;
         private TheaterPriorityService priority;
         private LivingFrontNet network;
@@ -175,7 +176,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         public void ResetForScene()
         {
             wars.Clear(); hqs.Clear(); placeNames.Clear(); ranked.Clear(); offers.Clear(); fixes.Clear(); seeds.Clear(); held.Clear();
-            territory = null; picture = null; excluded = null; censusSource = null;
             UnbindSorties();
             reviewWar = holdWar = vetoWar = null;
             scanWar = null; scanned = false;
@@ -259,16 +259,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private static void LogFault(string text) => Plugin.Logger?.LogWarning(text);
 
-        private void ResolveServices()
-        {
-            // Every pass, never kept from an earlier one: a provider can be switched off by the mission prompt.
-            ModuleServices.TryGet(out territory);
-            ModuleServices.TryGet(out picture);
-            ModuleServices.TryGet(out excluded);
-            ModuleServices.TryGet(out censusSource);
-            BindSorties();
-        }
-
         /// <summary>One guarded review. A fault backs the next one off, ends an operation past its ceiling without sensing, and publishes the unhealthy picture.</summary>
         private void Review(FactionWar war, float now)
         {
@@ -309,7 +299,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 Collect(war, now);
                 PublishFronts(war, now);
                 Debounce(war);
-                war.Census = censusSource != null && censusSource.TryMeasure(war.HQ, out TheaterCensus census) ? census : TheaterCensus.Unmeasured;
+                war.Census = CensusSource != null && CensusSource.TryMeasure(war.HQ, out TheaterCensus census) ? census : TheaterCensus.Unmeasured;
                 AdvanceOperation(war, now);
                 ReviewDesk(war, now);
                 Maintain(war, now);
@@ -331,8 +321,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private void ReadHold(FactionWar war)
         {
             Operation op = war?.Active;
-            if (op == null || territory == null) return;
-            op.HasHold = territory.TryGetHoldStrength(war.HQ.GetInstanceID(), op.Drawn ? op.X : op.OriginX, op.Drawn ? op.Z : op.OriginZ, out float hold);
+            if (op == null || Territory == null) return;
+            op.HasHold = Territory.TryGetHoldStrength(war.HQ.GetInstanceID(), op.Drawn ? op.X : op.OriginX, op.Drawn ? op.Z : op.OriginZ, out float hold);
             if (op.HasHold) op.HoldNow = hold;
         }
 

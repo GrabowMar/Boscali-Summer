@@ -11,9 +11,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
     // SEND WING (spec 04 W4): the host's order for a card, and the two hooks the wing's tasking has on the contract tick. The staff never sends the wing; only a press does.
     internal sealed partial class OperationsManager
     {
-        private IWingSortieOrders wingOrders;
-
-        private IWingSortieOrders Wing => wingOrders ?? (ModuleServices.TryGet(out IWingSortieOrders found) ? wingOrders = found : null);
+        private static IWingSortieOrders Wing => ModuleServices.TryGet(out IWingSortieOrders found) ? found : null;
 
         public bool TryGetWingOrder(int sortieId, out WingSortieOrder order)
         {

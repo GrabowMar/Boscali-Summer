@@ -119,7 +119,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         public SupportActionDefinition Find(SupportActionId id)
         {
             for (int i = 0; i < actions.Count; i++)
-                if (actions[i].Id == id) return actions[i];
+                if (actions[i].Id == id) return actions[i].Present ? actions[i] : null;
             return null;
         }
     }

@@ -171,6 +171,9 @@ namespace BoscaliSummer.Modules.Support.Runtime
             RequiresPhysicalLaunch = requiresPhysicalLaunch;
         }
 
-        public bool Enabled => (enabled == null || enabled.Value) && (available == null || available());
+        public bool Enabled => enabled == null || enabled.Value;
+
+        /// <summary>False while the capability's provider module is absent; the catalog then reports no such action.</summary>
+        public bool Present => available == null || available();
     }
 }

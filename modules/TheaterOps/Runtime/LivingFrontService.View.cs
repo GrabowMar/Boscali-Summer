@@ -73,14 +73,14 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             for (int i = 0; i < war.Reads.Count; i++) if (war.Reads[i].Live && war.Reads[i].Carriers > 0) { caps |= TheaterCaps.GroundCarriers; break; }
             if (war.GroundSeen) caps |= TheaterCaps.GroundWar;
             if (human) caps |= TheaterCaps.HumanPilot;
-            if (territory != null) caps |= TheaterCaps.TerritoryField;
+            if (Territory != null) caps |= TheaterCaps.TerritoryField;
             if (war.HasObjectives) caps |= TheaterCaps.Objectives;
-            if (picture != null) caps |= TheaterCaps.Intel;
+            if (Picture != null) caps |= TheaterCaps.Intel;
             snapshot.Caps = caps;
 
             var inputs = new EmptyInputs
             {
-                Healthy = war.Faults.Healthy, HasTerritory = territory != null, OperationLive = war.Active != null, MissionHasGroundWar = war.GroundSeen,
+                Healthy = war.Faults.Healthy, HasTerritory = Territory != null, OperationLive = war.Active != null, MissionHasGroundWar = war.GroundSeen,
                 SecondsToFirstDeal = Math.Max(0f, war.FirstDealAt - now), GroundReason = war.GroundShown, DeckCount = war.Deck.Count, Tally = war.Tally,
             };
             snapshot.Reason = EmptyReasonRules.Decide(inputs, Math.Max(0f, war.LastVetoUntil - now), out float reasonSeconds);

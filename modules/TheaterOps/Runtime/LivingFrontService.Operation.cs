@@ -131,7 +131,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 war.Redirects++;
             }
             float hold = 0f;
-            bool hasHold = territory != null && territory.TryGetHoldStrength(war.HQ.GetInstanceID(), read.X, read.Z, out hold);
+            bool hasHold = Territory != null && Territory.TryGetHoldStrength(war.HQ.GetInstanceID(), read.X, read.Z, out hold);
             TheaterCarrier carrier = CarrierOf(read);
             string placeId = null;
             for (int i = 0; i < war.Candidates.Count; i++) if (war.Candidates[i].Key == read.Key) placeId = war.Candidates[i].PlaceId;
@@ -180,7 +180,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (at < 0) return new IntentReply(TheaterCommandCode.StaleChoice, "START ON A FRONT");
             WarFrontRead read = war.Reads[at];
             float hold = 0f;
-            bool hasHold = territory != null && territory.TryGetHoldStrength(war.HQ.GetInstanceID(), ox, oz, out hold);
+            bool hasHold = Territory != null && Territory.TryGetHoldStrength(war.HQ.GetInstanceID(), ox, oz, out hold);
             TheaterOpKind kind = DrawnPlan.KindAt(hasHold, hold);
 
             if (live != null)

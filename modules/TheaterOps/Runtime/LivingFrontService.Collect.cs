@@ -23,14 +23,14 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         /// </summary>
         private void Collect(FactionWar war, float now)
         {
-            ResolveServices();
+            BindSorties();
             FactionHQ hq = war.HQ;
             BuildPlaces(war);
             if (scanned) scanned = false;   // the review's contacts were gathered ahead, in slices
             else ScanContacts(war, now);
             activeObjectives = GameAccess.TryGetActiveObjectives(hq, out List<Objective> active) ? active : null;
-            int traces = territory != null
-                ? Mathf.Clamp(territory.CopyFrontlineTraces(hq.GetInstanceID(), tracePoints, traceLengths, tracePressure), 0, FrontlineTraceLimits.MaximumTraces) : 0;
+            int traces = Territory != null
+                ? Mathf.Clamp(Territory.CopyFrontlineTraces(hq.GetInstanceID(), tracePoints, traceLengths, tracePressure), 0, FrontlineTraceLimits.MaximumTraces) : 0;
 
             seeds.Clear();
             for (int i = 0; i < war.Candidates.Count; i++)
@@ -141,7 +141,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private bool IsStaffAircraft(Aircraft aircraft) =>
             aircraft.Player == null && aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null &&
             !aircraft.pilots[0].playerControlled &&
-            !(excluded != null && excluded.IsExcluded(aircraft.persistentID.GetHashCode())) &&
+            !(Excluded != null && Excluded.IsExcluded(aircraft.persistentID.GetHashCode())) &&
             !WingLink.IsWingMember(aircraft.persistentID.GetHashCode());
 
         private bool IsSeedKey(FactionWar war, string key)
@@ -405,10 +405,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 FrontCandidate c = war.Candidates[i];
                 RingCounts rings = ContactCounts.Count(fixes, fixes.Count, c.X, c.Z, LivingWarRules.ReachRadius);
                 if (c.Source == FrontSource.Sector)
-                    c.Held = c.Live && territory != null && territory.TryGetHoldStrength(hqId, c.X, c.Z, out float hold) && hold > HeldAbove;
+                    c.Held = c.Live && Territory != null && Territory.TryGetHoldStrength(hqId, c.X, c.Z, out float hold) && hold > HeldAbove;
                 else if (c.Source == FrontSource.Objective) c.Held = false;
                 bool observed = rings.NearHostile + rings.HostileAirNear > 0 ||
-                    picture != null && picture.TryGetAreaIntel(hqId, c.X, c.Z, ContactCounts.NearRadius, out AreaIntel intel) && intel.Scouted;
+                    Picture != null && Picture.TryGetAreaIntel(hqId, c.X, c.Z, ContactCounts.NearRadius, out AreaIntel intel) && intel.Scouted;
                 float pressure = Mathf.Clamp01(Mathf.Max(c.TracePressure, rings.NearHostile / (float)Mathf.Max(1, rings.NearFriendly + rings.NearHostile)));
                 if (observed && (war.ObservedAt.Count < MaximumRemembered || war.ObservedAt.ContainsKey(c.Key))) war.ObservedAt[c.Key] = now;
                 war.Reads.Add(new WarFrontRead(c.Key, c.Name, c.X, c.Z, pressure, rings.NearFriendly, rings.NearHostile, rings.HostileAirNear,

@@ -132,7 +132,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             jammers.Clear();
             foreach (Candidate candidate in candidates) { candidate.Unit = null; candidate.Base = null; candidate.Count = 0; }
             missionIdentity = null; previousTime = 0f; tickGate.Reset(); tickFactions.Clear(); tickCursor = 0;
-            viewHq = null; tie = default; wingOrders = null;
+            viewHq = null; tie = default;
             hasSnapshot = false; SelectedForHud = 0;
             EndAction(string.Empty);
             network?.ResetScene();
