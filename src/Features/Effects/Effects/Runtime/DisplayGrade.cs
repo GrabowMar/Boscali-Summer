@@ -1,7 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
-using BepInEx;
 using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -12,7 +9,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Effects.Configuration;
-using BoscaliSummer.Features.Effects.Domain;
 
 namespace BoscaliSummer.Features.Effects.Runtime
 {
@@ -23,20 +19,15 @@ namespace BoscaliSummer.Features.Effects.Runtime
         private const float LumaR = 0.2126f, LumaG = 0.7152f, LumaB = 0.0722f;
 
         private readonly Sharpening sharpening = new Sharpening();
-        private readonly CinematicAssets cinematicAssets = new CinematicAssets();
         private readonly CinematicPost cinematic = new CinematicPost();
         private readonly CameraPostQuality postQuality = new CameraPostQuality();
         private EffectsSettings settings;
         private ManualLogSource logger;
-        private string lutFolder;
         private GameObject holder;
         private VolumeProfile profile;
         private ColorAdjustments adjustments;
         private WhiteBalance balance;
         private ChannelMixer mixer;
-        private ColorLookup lookup;
-        private Texture2D lut;
-        private string lutKey = "";
         private float nextApply;
 
         public string EffectId => "display-grade";
@@ -45,9 +36,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
         {
             settings = effectsSettings;
             logger = log;
-            lutFolder = Path.Combine(Paths.ConfigPath, "BoscaliSummer", "luts");
-            try { Directory.CreateDirectory(lutFolder); }
-            catch (Exception error) { logger?.LogWarning("[Effects] LUT folder unavailable: " + error.Message); }
         }
 
         public void ResetForScene()
@@ -55,7 +43,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
             sharpening.Restore();
             postQuality.Restore();
             cinematic.Release();
-            cinematicAssets.Dispose();
             Teardown();
         }
 
@@ -64,14 +51,12 @@ namespace BoscaliSummer.Features.Effects.Runtime
             postQuality.Dispose();
             sharpening.Restore();
             cinematic.Release();
-            cinematicAssets.Dispose();
             Teardown();
         }
 
         public void DescribeFx(IDictionary<string, object> state)
         {
             state["grade"] = holder != null;
-            state["lut"] = lut != null ? lut.width + "x" + lut.height : "none";
             sharpening.Describe(state);
             cinematic.Describe(state);
             postQuality.Describe(state);
@@ -110,9 +95,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
                     shade = snap.CloudShade01;
                     rain = snap.Precipitation01;
                 }
-                Shader streak = world != null && cinema.Bloom.Value > 0f ? cinematicAssets.Streak(logger) : null;
-                cinematic.Apply(cinema, level, transform, world, streak,
-                    renderTuning?.OptimizeCinematicStreaks == true, new CinematicAtmosphere(sunHeight, shade, rain, altitude));
+                cinematic.Apply(cinema, level, transform, new CinematicAtmosphere(sunHeight, shade, rain, altitude));
             }
             else cinematic.Release();
             if (!on || level == null || level.PostProcessing == null)
@@ -137,10 +120,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
             mixer.blueOutRedIn.Override(LumaR * grey);
             mixer.blueOutGreenIn.Override(LumaG * grey);
             mixer.blueOutBlueIn.Override(LumaB * grey + own);
-
-            Texture2D strip = LoadLut();
-            lookup.texture.Override(strip);
-            lookup.contribution.Override(strip != null ? Mathf.Clamp01(settings.LutStrength.Value) : 0f);
         }
 
         private void EnsureVolume(LevelInfo level)
@@ -155,63 +134,11 @@ namespace BoscaliSummer.Features.Effects.Runtime
             adjustments = profile.Add<ColorAdjustments>();
             balance = profile.Add<WhiteBalance>();
             mixer = profile.Add<ChannelMixer>();
-            lookup = profile.Add<ColorLookup>();
 
             Volume volume = holder.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = Priority;
             volume.sharedProfile = profile;
-        }
-
-        private Texture2D LoadLut()
-        {
-            string name = Path.GetFileName(settings.Lut.Value ?? "");
-            UniversalRenderPipelineAsset pipeline = UniversalRenderPipeline.asset;
-            if (name.Length == 0 || pipeline == null)
-            {
-                lutKey = "";
-                DropLut();
-                return null;
-            }
-            if (!Path.HasExtension(name)) name += ".cube";
-            string path = Path.Combine(lutFolder, name);
-            int size = pipeline.colorGradingLutSize;
-            string key = path + "|" + size + "|" + File.GetLastWriteTimeUtc(path).Ticks;
-            if (key == lutKey) return lut;
-            lutKey = key;
-            DropLut();
-            try
-            {
-                int cubeSize = 0;
-                float[] cube = File.Exists(path) ? CubeLut.Parse(File.ReadAllText(path), out cubeSize) : null;
-                if (cube == null)
-                {
-                    logger?.LogWarning("[Effects] No readable 3D .cube LUT at " + path);
-                    return null;
-                }
-
-                lut = new Texture2D(size * size, size, TextureFormat.RGBA32, false, true)
-                {
-                    name = "BoscaliSummer.Lut",
-                    wrapMode = TextureWrapMode.Clamp,
-                    filterMode = FilterMode.Bilinear
-                };
-                lut.LoadRawTextureData(CubeLut.Bake(cube, cubeSize, size));
-                lut.Apply(false, true);
-                logger?.LogInfo("[Effects] LUT " + name + " (" + cubeSize + "^3) loaded at " + size + "^3.");
-            }
-            catch (Exception error)
-            {
-                DropLut();
-                logger?.LogWarning("[Effects] LUT load failed: " + error.Message);
-            }
-            return lut;
-        }
-
-        private void DropLut()
-        {
-            if (lut != null) Destroy(lut);
-            lut = null;
         }
 
         private void Teardown()
@@ -220,8 +147,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
             if (profile != null) Destroy(profile);
             holder = null;
             profile = null;
-            lutKey = "";
-            DropLut();
         }
     }
 }

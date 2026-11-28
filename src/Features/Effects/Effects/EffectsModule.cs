@@ -69,7 +69,7 @@ namespace BoscaliSummer.Features.Effects
             context.AddClientLevel("COLOUR GRADE", "FILM GRAIN", "Subtle organic film grain, strongest in darker areas.",
                 fx.Cinematic.Grain, 0f, 1f, .1f, requires: cinematic);
             ClientSettingToggle graded = context.AddClientSetting("COLOUR GRADE", "COLOUR GRADE",
-                "Contrast, saturation and white balance over the game's picture (and the optional .cube LUT named in the config file).",
+                "Contrast, saturation and white balance over the game's picture.",
                 fx.Enabled);
             ClientSettingToggle sharpen = context.AddClientSetting("COLOUR GRADE", "SHARPEN",
                 "FidelityFX RCAS sharpening in the final blit.", fx.SharpenEnabled, requires: graded);

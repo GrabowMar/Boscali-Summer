@@ -26,16 +26,11 @@ namespace BoscaliSummer.Features.Weather.Runtime
     internal sealed partial class WeatherManager : MonoBehaviour, ISceneService, IFlightEnvironmentView, IWeatherView
     {
         private WeatherSettings settings;
-        private bool? captureRainVisuals;
-
-        private bool RainVisualsEnabled => captureRainVisuals ??
-            (settings != null && settings.RainVisualsEnabled.Value && !BoscaliSummer.Core.Game.ForeignMods.RainYielded);
+        private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value && !BoscaliSummer.Core.Game.ForeignMods.RainYielded;
 
         private static bool SkyYielded => BoscaliSummer.Core.Game.ForeignMods.SkyYielded;
-        internal void SetCaptureRainVisuals(bool? enabled) => captureRainVisuals = enabled;
-        private bool? captureDarkNights;
-        private bool DarkNightsEnabled => captureDarkNights ?? (settings == null || settings.DarkNightsEnabled.Value);
-        internal void SetCaptureDarkNights(bool? enabled) => captureDarkNights = enabled;
+        private float nextLocalSample;
+        private bool DarkNightsEnabled => settings == null || settings.DarkNightsEnabled.Value;
         private WeatherNet network;
         private ManualLogSource logger;
 
@@ -64,8 +59,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
 
         private bool ownNatives;
 
-        private int syncSeen, syncAdopted, syncIgnored, syncBuffered;
-        private int sunActiveSeen = -1, sunFlips;
 
         private bool targetsReady;
         private bool settled;
@@ -105,11 +98,9 @@ namespace BoscaliSummer.Features.Weather.Runtime
         private readonly HeatDistortionSorting heatHaze = new HeatDistortionSorting();
         private readonly LightningDirector lightning = new LightningDirector();
         private bool lightningSuspended;
-        private int strikesAtSuspension;
         internal bool LightningSuppressed => lightningSuspended || NuclearAftermath.Active;
         private readonly SkyPhenomena phenomena = new SkyPhenomena();
         private bool prewarmAttempted;
-        private bool canopyShaderActive;
         private int canopyDrawnFrames;
         private readonly CanopyShaderDressing canopyShader = new CanopyShaderDressing();
         private readonly CanopySceneCopy canopyScene = new CanopySceneCopy();
@@ -117,12 +108,9 @@ namespace BoscaliSummer.Features.Weather.Runtime
         private readonly RaycastHit[] shelterHits = new RaycastHit[8];
         private float nextShelterCheck;
         private float rainExposure = 1f;
-        private float cloudBuffet, cloudPunch;
+        private float cloudPunch;
         private bool wasInCloud;
-        private bool lastAudioCockpit;
-        private float lastAudioSpeed;
         private float heightAboveGround;
-        private float lastVisualIntensity;
         private bool sheltered;
         private FlightEnvironmentSnapshot environmentSnapshot;
         private int environmentGeneration = 1;
@@ -215,7 +203,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
 
         public void ResetForScene()
         {
-            WeatherAutomation.RestoreCaptureProfile();
             environmentSnapshot = default;
             publishedMissionTime = -1f;
             environmentGeneration = environmentGeneration == int.MaxValue ? 1 : environmentGeneration + 1;
@@ -258,11 +245,9 @@ namespace BoscaliSummer.Features.Weather.Runtime
             fieldUpdated = false;
             localRainIntensity = 0f;
             localWeather = default;
-            nextLocalSample = nextTraceLook = 0f;
+            nextLocalSample = 0f;
             fieldPosition = Vector2.zero;
             nextFieldUpdate = 0f;
-            traceState = null;
-            traceLines = 0;
             capturedMap = null;
             captureWaitSince = -1f;
             captureWaitLogged = false;
@@ -273,7 +258,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
 
         private void OnDestroy()
         {
-            WeatherAutomation.RestoreCaptureProfile();
             environmentSnapshot = default;
             CloseConsole();
             if (Live == this) Live = null;
@@ -322,8 +306,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
             canopyScene.Dispose();
             canopyWetness = 0f;
             cloudMoisture = 0f;
-            canopyShaderActive = false;
-            lastVisualIntensity = 0f;
             viewDensity = viewPrecipitation = viewCondensation = 0f;
             viewTransmission = 1f;
             lightning.Reset();
@@ -529,13 +511,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
         private void UpdateLighting()
         {
             LevelInfo level = LevelInfo.i;
-
-            if (level != null && level.sun != null)
-            {
-                int active = level.sun.gameObject.activeSelf ? 1 : 0;
-                if (sunActiveSeen >= 0 && active != sunActiveSeen) sunFlips++;
-                sunActiveSeen = active;
-            }
             lightLevel = level != null ? Mathf.Sqrt(Mathf.Clamp01(level.GetAmbientLight())) : 1f;
             WeatherLight light = WeatherLighting.Resolve(level);
             sunDirection = light.Direction;
@@ -662,21 +637,17 @@ namespace BoscaliSummer.Features.Weather.Runtime
         public void ApplyNetworkSync(WeatherSyncMessage message)
         {
             if (GameAccess.IsServer()) return;
-            syncSeen++;
             WeatherKey key = WeatherKeyWire.ToKey(WeatherSyncKey.Read(message), WarnOnce);
             bool haveClock = MissionTimeSource.TryNow(out float localTime);
             switch (SyncGate.Decide(false, baselineCaptured, key.Dynamic, haveClock, localTime, message.MissionTimeSeconds))
             {
                 case SyncDecision.Buffer:
                     pendingSync.Hold(message);
-                    syncBuffered++;
                     return;
                 case SyncDecision.Ignore:
-                    syncIgnored++;
                     WarnOnce("a moving weather key from a host whose mission clock is more than 10 s away was ignored");
                     return;
             }
-            syncAdopted++;
 
             if (!ownNatives)
             {
@@ -804,24 +775,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
             BroadcastSync(missionTime);
         }
 
-        public bool SetManualOverride(float conditions, float cloudHeight, float? forcedRain = null, bool snapImmediate = true)
-        {
-            if (!IsCaptured || !RequireClock("manual override", out float missionTime)) return false;
-            isManualOverride = true;
-            forcedRainIntensity = forcedRain;
-
-            fieldKey = PlaceOpening(ForceWeatherMap.Key(fieldKey, missionTime, null, conditions, cloudHeight, null, null));
-            fieldReady = true;
-            nextFieldUpdate = 0f;
-            lastForecastSampleTime = -999f;
-            if (snapImmediate) SnapNatives(missionTime);
-            BroadcastSync(missionTime);
-
-            RegimeSnapshot reg = RegimeSnapshot.FromConditions(Mathf.Clamp01(conditions));
-            NotifyPlayer(reg.Name, forcedRain);
-            return true;
-        }
-
         private void SnapNatives(float missionTime)
         {
             LevelInfo level = LevelInfo.i;
@@ -846,24 +799,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
             BroadcastSync(missionTime);
 
             NotifyPlayer("CHANGING WEATHER RESUMED", null);
-        }
-
-        private float NextMarkerKm()
-        {
-            WeatherField f = Field;
-            if (f == null || f.TapeSource == null || f.TapeSource.Markers.Count == 0) return -1f;
-            float s = f.Frame.S(0f, 0f), best = float.MaxValue;
-            foreach (TapeMarker m in f.TapeSource.Markers.Items) best = Mathf.Min(best, Mathf.Abs(m.S - s));
-            return best * 0.001f;
-        }
-
-        private int LocalMarkerKind()
-        {
-            WeatherField f = Field;
-            if (f == null || f.TapeSource == null) return -1;
-            float s = f.Frame.S(fieldPosition.x, fieldPosition.y);
-            foreach (TapeMarker m in f.TapeSource.Markers.Items) if (Mathf.Abs(m.S - s) < 40000f) return (int)m.Kind;
-            return -1;
         }
 
         internal bool CanCommand => GameAccess.IsServer();

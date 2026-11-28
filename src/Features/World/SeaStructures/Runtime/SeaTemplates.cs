@@ -14,7 +14,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal static class SeaArt
     {
-        private const int Column = 4, Rows = 32;
         private static readonly Dictionary<SeaKind, Material> Materials = new Dictionary<SeaKind, Material>();
         private static readonly Dictionary<int, Mesh> Full = new Dictionary<int, Mesh>();
         private static Texture2D detailAlbedo, detailNormal;
@@ -32,13 +31,9 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             Material material = null;
             try
             {
-                if (layout.Version >= 2)
-                {
-                    albedo = Atlas(layout.Key, "albedo", false);
-                    normal = Atlas(layout.Key, "normal", true);
-                    surface = Atlas(layout.Key, "surface", true);
-                }
-                else LegacyTextures(layout, out albedo, out surface);
+                albedo = Atlas(layout.Key, "albedo", false);
+                normal = Atlas(layout.Key, "normal", true);
+                surface = Atlas(layout.Key, "surface", true);
                 Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
                 material = new Material(lit) { name = "BoscaliSummer.Sea." + layout.Key, hideFlags = HideFlags.HideAndDontSave };
                 if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", albedo);
@@ -60,29 +55,26 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 1f);
                 if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", 1f);
                 if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
-                if (layout.Version >= 2)
-                {
-                    if (detailAlbedo == null) detailAlbedo = Atlas("Sea", "detail_albedo", true, true);
-                    if (detailNormal == null) detailNormal = Atlas("Sea", "detail_normal", true, true);
+                if (detailAlbedo == null) detailAlbedo = Atlas("Sea", "detail_albedo", true, true);
+                if (detailNormal == null) detailNormal = Atlas("Sea", "detail_normal", true, true);
 
-                    material.SetTexture("_DetailMask", albedo);
-                    material.SetTexture("_DetailAlbedoMap", detailAlbedo);
-                    material.SetTexture("_DetailNormalMap", detailNormal);
-                    material.SetTextureScale("_DetailAlbedoMap", new Vector2(32f, 32f));
-                    material.SetFloat("_DetailNormalMapScale", 0.45f);
-                    if (material.HasProperty("_DetailAlbedoMapScale"))
-                    {
-                        material.SetFloat("_DetailAlbedoMapScale", 0.30f);
-                        material.EnableKeyword("_DETAIL_SCALED");
-                    }
-                    else
-                    {
-                        material.SetFloat("_UVSec", 0f);
-                        material.EnableKeyword("_DETAIL_MULX2");
-                    }
-                    if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
-                    if (material.HasProperty("_AlphaClip")) material.SetFloat("_AlphaClip", 0f);
+                material.SetTexture("_DetailMask", albedo);
+                material.SetTexture("_DetailAlbedoMap", detailAlbedo);
+                material.SetTexture("_DetailNormalMap", detailNormal);
+                material.SetTextureScale("_DetailAlbedoMap", new Vector2(32f, 32f));
+                material.SetFloat("_DetailNormalMapScale", 0.45f);
+                if (material.HasProperty("_DetailAlbedoMapScale"))
+                {
+                    material.SetFloat("_DetailAlbedoMapScale", 0.30f);
+                    material.EnableKeyword("_DETAIL_SCALED");
                 }
+                else
+                {
+                    material.SetFloat("_UVSec", 0f);
+                    material.EnableKeyword("_DETAIL_MULX2");
+                }
+                if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
+                if (material.HasProperty("_AlphaClip")) material.SetFloat("_AlphaClip", 0f);
                 Materials[layout.Kind] = material;
                 return material;
             }
@@ -117,35 +109,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             if (!map.EndsWith("normal") && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) texture.Compress(true);
             texture.Apply(false, true);
             return texture;
-        }
-
-        private static void LegacyTextures(SeaLayout layout, out Texture2D ramp, out Texture2D surface)
-        {
-            ramp = new Texture2D(layout.Paints * Column, Rows, TextureFormat.RGB24, false, true)
-            {
-                name = "BoscaliSummer.Sea.Ramp", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-
-            surface = new Texture2D(layout.Paints * Column, 1, TextureFormat.RGBA32, false, true)
-            {
-                name = "BoscaliSummer.Sea.Surface", hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            for (int p = 0; p < layout.Paints; p++)
-            {
-                float smooth = p == 7 ? 0.68f : p == 2 ? 0.38f : p == 5 ? 0.08f : p == 6 || p == 15 ? 0.14f : 0.24f;
-                var response = new Color(p == 2 ? 1f : 0f, 0f, 0f, smooth);
-                for (int x = 0; x < Column; x++) surface.SetPixel(p * Column + x, 0, response);
-            }
-            surface.Apply(false, true);
-            for (int p = 0; p < layout.Paints; p++)
-                for (int row = 0; row < Rows; row++)
-                {
-                    float k = (0.2f + 0.8f * row / (Rows - 1)) / 255f;
-                    var colour = new Color(layout.Palette[p * 3] * k, layout.Palette[p * 3 + 1] * k, layout.Palette[p * 3 + 2] * k);
-                    for (int x = 0; x < Column; x++) ramp.SetPixel(p * Column + x, row, colour);
-                }
-            ramp.Apply(false, true);
         }
 
         public static Mesh Whole(SeaLayout layout, int section)

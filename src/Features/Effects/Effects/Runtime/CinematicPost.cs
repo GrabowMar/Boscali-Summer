@@ -48,13 +48,10 @@ namespace BoscaliSummer.Features.Effects.Runtime
         private Bloom bloom;
         private Vignette vignette;
         private FilmGrain grain;
-        private CinematicStreakPass streak;
-        private Material streakMaterial;
         private CinematicLook lastLook = CinematicLook.Atmospheric;
         private float curveAmount = -1f, curveOvercast = -1f;
 
         internal void Apply(CinematicSettings settings, LevelInfo level, Transform parent,
-            Camera world = null, Shader streakShader = null, bool optimizeStreaks = false,
             CinematicAtmosphere atmosphere = default)
         {
             float strength = settings != null && settings.Enabled.Value ? Unit(settings.Strength.Value) : 0f;
@@ -85,7 +82,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
                 goldenAir = golden * lowAir;
             }
 
-            float bloomGain, targetScatter, streakScale;
+            float bloomGain, targetScatter;
             Color bloomTint;
             if (look == CinematicLook.Tactical)
             {
@@ -104,7 +101,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
                 bloomGain = 0.8f;
                 targetScatter = 0.65f;
                 bloomTint = Color.white;
-                streakScale = 1f;
             }
             else
             {
@@ -155,7 +151,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
                 bloomGain = atmospheric ? 0.85f : 0.65f;
                 targetScatter = (atmospheric ? 0.78f : 0.73f) + (atmospheric ? 0.04f : 0.03f) * goldenAir;
                 bloomTint = Color.Lerp(Color.white, new Color(1f, 0.93f, 0.82f), goldenAir * (atmospheric ? 0.75f : 0.5f) * strength);
-                streakScale = atmospheric ? 0.45f : 0.25f;
             }
 
             VolumeProfile source = native.HasInstantiatedProfile() ? native.profile : native.sharedProfile;
@@ -204,8 +199,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
                 grain.intensity.Override(Mathf.Clamp01(noise + 0.10f * grn));
                 grain.response.Override(0.75f);
             }
-
-            ApplyStreak(world, streakShader, glow * streakScale, exposure, optimizeStreaks);
         }
 
         private void Ensure(Volume native, Transform parent)
@@ -294,14 +287,10 @@ namespace BoscaliSummer.Features.Effects.Runtime
             state["cinematic"] = volume != null && volume.isActiveAndEnabled;
             state["cinematicLook"] = lastLook.ToString();
             state["cinematicBloom"] = bloom != null && bloom.active ? bloom.intensity.value : 0f;
-            state["cinematicStreakFrameAge"] = streak != null && streak.ExecutedFrame >= 0
-                ? Time.frameCount - streak.ExecutedFrame : -1;
-            state["cinematicStreakOptimized"] = streak != null && streak.OptimizedLastFrame;
         }
 
         internal void Release()
         {
-            ReleaseStreak();
             if (holder != null)
             {
                 holder.SetActive(false);
@@ -328,28 +317,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
             vignette = null;
             grain = null;
             curveAmount = curveOvercast = -1f;
-        }
-
-        private void ApplyStreak(Camera world, Shader shader, float strength, float exposure, bool optimize)
-        {
-            if (world == null || shader == null || !shader.isSupported || strength <= 0f)
-            {
-                ReleaseStreak();
-                return;
-            }
-            if (streakMaterial != null && streakMaterial.shader != shader) ReleaseStreak();
-            if (streakMaterial == null)
-                streakMaterial = new Material(shader) { name = "BoscaliSummer.CinematicStreak", hideFlags = HideFlags.HideAndDontSave };
-            streak ??= new CinematicStreakPass();
-            streak.Bind(world, streakMaterial, strength, exposure, optimize);
-        }
-
-        private void ReleaseStreak()
-        {
-            streak?.Dispose();
-            streak = null;
-            if (streakMaterial != null) Object.Destroy(streakMaterial);
-            streakMaterial = null;
         }
 
         private static float Unit(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : Mathf.Clamp01(value);

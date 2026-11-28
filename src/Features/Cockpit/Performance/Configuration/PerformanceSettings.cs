@@ -93,8 +93,7 @@ namespace BoscaliSummer.Features.Performance.Configuration
                 "Skip unused native ambient occlusion on Boscali's unlit relief-map camera fallback. " +
                 "The normal direct-draw map already avoids it. World and sensor cameras keep their AO.");
             OptimizeCinematicStreaks = config.Bind("Performance", "OptimizeCinematicStreaks", false,
-                "Use the cheaper cinematic light-streak path when supported. " +
-                "Only affects CINEMATIC light glow; it does not enable that effect.");
+                "Unused: the cinematic light-streak pass was removed.");
             IndependentSharpening = config.Bind("Performance", "IndependentSharpening", false,
                 "Use native FidelityFX RCAS sharpening without enabling COLOUR GRADE. " +
                 "Uses IndependentSharpenStrength while on, including when grade sharpening is also on. " +

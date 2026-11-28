@@ -41,19 +41,5 @@ namespace BoscaliSummer.Features.Weather.Runtime
             return true;
         }
 
-        internal Dictionary<string, object> ConsoleAct(string action, MetControl? control)
-        {
-            bool settled = action == "settle" && SetTapeMoves(true) && SetPace(TapePace.DefaultPace);
-            if (action == "open" && (console == null || !console.IsOpen)) ToggleConsole();
-            else if (action == "close" && console != null && console.IsOpen) console.Close();
-
-            bool pressed = action == "press" && console != null && control.HasValue && console.IsOpen && console.Press(control.Value);
-            Dictionary<string, object> readout;
-            if (console == null) { readout = MetOfficeWindow.InputState(); readout["open"] = 0; }
-            else readout = console.Readout();
-            if (action == "press") readout["pressed"] = pressed ? 1 : 0;
-            if (action == "settle") readout["settled"] = settled ? 1 : 0;
-            return readout;
-        }
     }
 }

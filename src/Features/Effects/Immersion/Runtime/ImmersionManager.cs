@@ -423,6 +423,5 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             state["cockpitView"] = CameraStateManager.cameraMode == CameraMode.cockpit;
         }
 
-        internal void LogAutomation(string message) => Plugin.Logger?.LogInfo("[ImmersionAutomation] " + message);
     }
 }

@@ -82,7 +82,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 atmosHaze * 0.45f * Mathf.Exp(-Mathf.Max(0f, skyHeight) / 2500f));
             skyAtmosphere.Tick(LevelInfo.i, renderView, wantClouds && flightClouds != null && flightClouds.Active,
                 skyHaze, atmosphere.LastNightLight);
-            Trace();
 
             LevelInfo terrainLevel = LevelInfo.i;
             bool wetTerrain = liveWeather && settings.TerrainRainEnabled.Value;
@@ -174,7 +173,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
             cloudMoisture = Mathf.MoveTowards(cloudMoisture,
                 airMass.CloudMoisture, Time.deltaTime * 0.65f);
             float visualIntensity = RainVisualsEnabled ? rainIntensity : 0f;
-            lastVisualIntensity = visualIntensity;
 
             Aircraft localAircraft = cameras.followingUnit as Aircraft;
             if (localAircraft == null && (!GameManager.GetLocalAircraft(out localAircraft) || localAircraft == null))
@@ -210,8 +208,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
             }
             rainExposure = Mathf.MoveTowards(rainExposure, sheltered ? 0f : 1f, Time.deltaTime * 2f);
 
-            cloudBuffet = 0f;
-
             bool inCloud = wasInCloud ? viewDensity > 0.03f : viewDensity > 0.06f;
             if (inCloud != wasInCloud && isCockpit && localAircraft != null && ias > 60f)
             {
@@ -228,7 +224,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
                     Mathf.Clamp01(ias / 200f) * 0.8f * RainVisualMath.CloudRoughness(
                         Mathf.Max(localWeather.ClusterCover, localWeather.CellCover), localWeather.CoreDepth,
                         localWeather.Turbulence) * bump;
-                cloudBuffet = buffet;
                 if (buffet > 0.005f)
                     cameras.cockpitState.AddShake(buffet * 5f * Time.deltaTime, buffet * 0.8f * 4f * Time.deltaTime);
             }
@@ -274,7 +269,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 if (!lightningSuspended)
                 {
                     lightning.Suspend();
-                    strikesAtSuspension = lightning.Strikes;
                     lightningSuspended = true;
                 }
             }
@@ -324,8 +318,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
                     settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow);
             }
 
-            lastAudioCockpit = isCockpit;
-            lastAudioSpeed = cameras.followingUnit is Aircraft ? ias : 0f;
             rainSound?.UpdateAudio(incomingRain * (1f - 0.85f * snow), Mathf.Max(cloudMoisture, cloudPunch), glassMoisture, isCockpit,
                 settings.RainAudioEnabled.Value && !underwaterView, cameras.followingUnit is Aircraft ? ias : 0f,
                 heightAboveGround, rainExposure);
@@ -352,7 +344,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
 
                 if (shaderDrawn && !canopyShaderLogged) LogCanopyShaderOnce("Canopy rain active on " + canopySurfaces.Count + " glass submeshes; native materials preserved.");
             }
-            canopyShaderActive = shaderDrawn;
             if (!shaderDrawn) canopyScene.Dispose();
             if (shaderDrawn && canopyDrawnFrames < int.MaxValue) canopyDrawnFrames++;
             if (canopyDrops != null)

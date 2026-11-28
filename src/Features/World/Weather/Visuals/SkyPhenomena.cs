@@ -20,8 +20,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private int emitted;
 
         internal float AuroraLevel { get; private set; }
-        internal int SpritesFired { get; private set; }
-        internal int AuroraParticles => aurora != null ? aurora.particleCount : 0;
 
         internal void Tick(Camera camera, float sunUp, float clearSky, float auroraNight, uint missionSeed, float realTime, float moonlight = 0f)
         {
@@ -83,7 +81,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
                     applyShapeToPosition = false,
                 };
                 sprites.Emit(p, 1);
-                SpritesFired++;
             }
         }
 

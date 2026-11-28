@@ -22,7 +22,6 @@ namespace BoscaliSummer.Features.Performance.Runtime
             !Application.isBatchMode && !GameManager.IsHeadless;
 
         internal static bool IndependentSharpening => Usable && live.settings.IndependentSharpening.Value;
-        internal static bool OptimizeCinematicStreaks => Usable && live.settings.OptimizeCinematicStreaks.Value;
         internal static float SharpenStrength
         {
             get
@@ -34,7 +33,6 @@ namespace BoscaliSummer.Features.Performance.Runtime
         }
 
         bool IRenderTuning.IndependentSharpening => IndependentSharpening;
-        bool IRenderTuning.OptimizeCinematicStreaks => OptimizeCinematicStreaks;
         float IRenderTuning.SharpenStrength => SharpenStrength;
         void IRenderTuning.RegisterReliefCamera(Camera camera) => RegisterReliefCamera(camera);
         void IRenderTuning.UnregisterReliefCamera(Camera camera) => UnregisterReliefCamera(camera);
