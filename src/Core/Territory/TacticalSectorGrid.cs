@@ -3,12 +3,11 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Command.Domain;
 #if !NET8_0_OR_GREATER
 using UnityEngine;
 #endif
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Core.Territory
 {
 #if NET8_0_OR_GREATER
     internal struct Color32
@@ -67,7 +66,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         public float WorldSizeX { get; private set; }
         public float WorldSizeY { get; private set; }
-        public float WorldSize => Math.Max(WorldSizeX, WorldSizeY);
+        public float WorldSize => System.Math.Max(WorldSizeX, WorldSizeY);
 
         public float AlignmentX { get; private set; }
         public float AlignmentY { get; private set; }
@@ -94,7 +93,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 X = x;
                 Z = z;
                 Faction = faction;
-                MaxRadius = Math.Max(maxRadius, 2000f);
+                MaxRadius = System.Math.Max(maxRadius, 2000f);
                 IsAirbase = isAirbase;
                 IsContested = false;
                 CaptureProgress = 0f;
@@ -203,14 +202,14 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private void UpdateLayout(float requestedCellSize)
         {
-            float cell = float.IsFinite(requestedCellSize) ? Math.Max(requestedCellSize, MinimumCellSize) : DefaultCellSize;
+            float cell = float.IsFinite(requestedCellSize) ? System.Math.Max(requestedCellSize, MinimumCellSize) : DefaultCellSize;
             while (CellCount(cell) > MaximumCells && cell < 1000000f) cell *= 2f;
             CellSize = cell;
 
-            OriginX = (float)Math.Floor((WorldSizeX * -0.5f + AlignmentX) / cell) * cell - AlignmentX;
-            OriginZ = (float)Math.Floor((WorldSizeY * -0.5f + AlignmentY) / cell) * cell - AlignmentY;
-            ResolutionX = Math.Max(1, (int)Math.Ceiling((WorldSizeX * 0.5f - OriginX) / cell));
-            ResolutionY = Math.Max(1, (int)Math.Ceiling((WorldSizeY * 0.5f - OriginZ) / cell));
+            OriginX = (float)System.Math.Floor((WorldSizeX * -0.5f + AlignmentX) / cell) * cell - AlignmentX;
+            OriginZ = (float)System.Math.Floor((WorldSizeY * -0.5f + AlignmentY) / cell) * cell - AlignmentY;
+            ResolutionX = System.Math.Max(1, (int)System.Math.Ceiling((WorldSizeX * 0.5f - OriginX) / cell));
+            ResolutionY = System.Math.Max(1, (int)System.Math.Ceiling((WorldSizeY * 0.5f - OriginZ) / cell));
             displayClusters = new SectorClusterTree.Cluster[TotalSectors];
             Array.Clear(sea, 0, sea.Length);
             hasSea = false;
@@ -240,7 +239,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         }
 
         private long CellCount(float cell)
-            => (long)Math.Ceiling(WorldSizeX / cell) * (long)Math.Ceiling(WorldSizeY / cell);
+            => (long)System.Math.Ceiling(WorldSizeX / cell) * (long)System.Math.Ceiling(WorldSizeY / cell);
 
         private static bool ValidWorldSize(float value) => float.IsFinite(value) && value > 1000f && value <= 10000000f;
 
@@ -345,10 +344,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             col = row = 0;
             if (!float.IsFinite(worldX) || !float.IsFinite(worldZ) || CellSize <= 0f) return false;
-            double x = Math.Floor((worldX - OriginX) / CellSize);
-            double z = Math.Floor((worldZ - OriginZ) / CellSize);
-            col = (int)Math.Clamp(x, 0, ResolutionX - 1);
-            row = (int)Math.Clamp(z, 0, ResolutionY - 1);
+            double x = System.Math.Floor((worldX - OriginX) / CellSize);
+            double z = System.Math.Floor((worldZ - OriginZ) / CellSize);
+            col = (int)System.Math.Clamp(x, 0, ResolutionX - 1);
+            row = (int)System.Math.Clamp(z, 0, ResolutionY - 1);
             return x >= 0 && x < ResolutionX && z >= 0 && z < ResolutionY;
         }
 
@@ -384,7 +383,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     float high = -half + 2 * half * (cell + 1) / cells;
                     for (int sample = 0; sample < 3; sample++)
                     {
-                        float along = sample == 0 ? Math.Clamp(playerAxis, low, high) : sample == 1 ? low : high;
+                        float along = sample == 0 ? System.Math.Clamp(playerAxis, low, high) : sample == 1 ? low : high;
                         float cx = side < 2 ? (side == 0 ? -halfX : halfX) : along;
                         float cz = side >= 2 ? (side == 2 ? -halfZ : halfZ) : along;
                         double dx = cx - playerX, dz = cz - playerZ, distance = dx * dx + dz * dz;
@@ -413,7 +412,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             if (!WorldToCell(worldX, worldZ, out _, out _) || !float.IsFinite(maxRadius) || maxRadius < 0f ||
                 (faction != SectorControl.Friendly && faction != SectorControl.Hostile && faction != SectorControl.Neutral)) return;
-            float radius = maxRadius > 0f ? Math.Clamp(maxRadius, 2000f, WorldSize) : WorldSize * 0.25f;
+            float radius = maxRadius > 0f ? System.Math.Clamp(maxRadius, 2000f, WorldSize) : WorldSize * 0.25f;
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (nodes[i].Id != id) continue;
@@ -452,13 +451,13 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (dc == 0 && dr == 0) return 1f;
             if (!(radius > 0f)) return 0f;
             float dx = (dc - ox) * cellSize, dz = (dr - oz) * cellSize;
-            float distance = (float)Math.Sqrt(dx * dx + dz * dz);
-            return Math.Max(0f, 1f - distance / radius);
+            float distance = (float)System.Math.Sqrt(dx * dx + dz * dz);
+            return System.Math.Max(0f, 1f - distance / radius);
         }
 
         internal static int QuantizeOffset(float fraction)
         {
-            int q = (int)Math.Round(fraction * 4.0);
+            int q = (int)System.Math.Round(fraction * 4.0);
             return q < -2 ? -2 : q > 2 ? 2 : q;
         }
 
@@ -498,25 +497,25 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             if (!float.IsFinite(weight) || weight <= 0f || !float.IsFinite(influenceRadius) || influenceRadius < 0f ||
                 !WorldToCell(worldX, worldZ, out int col, out int row)) return;
-            weight = Math.Min(weight, 100f);
-            float radius = Math.Min(influenceRadius, 16000f);
+            weight = System.Math.Min(weight, 100f);
+            float radius = System.Math.Min(influenceRadius, 16000f);
 
-            int reach = Math.Min(MaximumInfluenceCells, (int)Math.Ceiling(radius / CellSize));
+            int reach = System.Math.Min(MaximumInfluenceCells, (int)System.Math.Ceiling(radius / CellSize));
             CellToCenter(col, row, out float centerX, out float centerZ);
             int qx = QuantizeOffset((worldX - centerX) / CellSize);
             int qz = QuantizeOffset((worldZ - centerZ) / CellSize);
             float[] kernel = EnsureFalloffKernel(radius, qx, qz);
             int stride = MaximumInfluenceCells * 2 + 1;
             float[] force = isHostile ? hostileForce : friendlyForce;
-            for (int r = Math.Max(0, row - reach); r <= Math.Min(ResolutionY - 1, row + reach); r++)
+            for (int r = System.Math.Max(0, row - reach); r <= System.Math.Min(ResolutionY - 1, row + reach); r++)
             {
-                for (int c = Math.Max(0, col - reach); c <= Math.Min(ResolutionX - 1, col + reach); c++)
+                for (int c = System.Math.Max(0, col - reach); c <= System.Math.Min(ResolutionX - 1, col + reach); c++)
                 {
                     float falloff = kernel[(r - row + MaximumInfluenceCells) * stride +
                         c - col + MaximumInfluenceCells];
                     if (!(falloff > 0f)) continue;
                     int index = r * ResolutionX + c;
-                    force[index] = Math.Min(1000f, force[index] + weight * falloff);
+                    force[index] = System.Math.Min(1000f, force[index] + weight * falloff);
                 }
             }
         }
@@ -525,7 +524,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         public void EvaluateSectors(float elapsedSeconds = 0.5f)
         {
-            float elapsed = float.IsFinite(elapsedSeconds) ? Math.Clamp(elapsedSeconds, 0f, 300f) : 0f;
+            float elapsed = float.IsFinite(elapsedSeconds) ? System.Math.Clamp(elapsedSeconds, 0f, 300f) : 0f;
             int cellCount = TotalSectors;
             Array.Clear(nodeAnchors, 0, nodeAnchors.Length);
             for (int i = 0; i < nodes.Count; i++)
@@ -535,7 +534,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 int index = r * ResolutionX + c;
                 float opposing = node.Faction == SectorControl.Friendly ? hostileForce[index] : friendlyForce[index];
                 node.IsContested = node.Faction != SectorControl.Neutral && opposing > PresenceThreshold;
-                node.CaptureProgress = node.IsContested ? opposing / Math.Max(PresenceThreshold, friendlyForce[index] + hostileForce[index]) : 0f;
+                node.CaptureProgress = node.IsContested ? opposing / System.Math.Max(PresenceThreshold, friendlyForce[index] + hostileForce[index]) : 0f;
                 nodes[i] = node;
                 if (node.IsAirbase)
                     nodeAnchors[index] |= node.Faction == SectorControl.Friendly ? (byte)1 : node.Faction == SectorControl.Hostile ? (byte)2 : (byte)0;
@@ -549,8 +548,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
             {
                 float friendly = friendlyForce[index], hostile = hostileForce[index];
                 float total = friendly + hostile;
-                float pressure = (friendly - hostile) / Math.Max(3f, total);
-                float target = Math.Clamp(strategicField[index] + 2f * pressure, -1f, 1f);
+                float pressure = (friendly - hostile) / System.Math.Max(3f, total);
+                float target = System.Math.Clamp(strategicField[index] + 2f * pressure, -1f, 1f);
                 byte claim = pocketClaim[index];
                 bool claimed = claim != 0 && nodeAnchors[index] == 0 &&
                     (claim == 1 ? hostile <= PresenceThreshold : friendly <= PresenceThreshold);
@@ -573,7 +572,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
             else
             {
-                int steps = Math.Clamp((int)Math.Ceiling(elapsed / FieldStepSeconds - 1e-4f), 1, MaximumFieldSteps);
+                int steps = System.Math.Clamp((int)System.Math.Ceiling(elapsed / FieldStepSeconds - 1e-4f), 1, MaximumFieldSteps);
                 float step = elapsed / steps;
                 for (int s = 0; s < steps; s++)
                 {
@@ -613,7 +612,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                         state = (hold != 0f ? hold : target) > 0f ? SectorControl.Friendly : SectorControl.Hostile;
                     sectorStates[index] = state;
 
-                    if (sectorStates[index] != previousState || Math.Abs(hold - before) > 0.01f)
+                    if (sectorStates[index] != previousState || System.Math.Abs(hold - before) > 0.01f)
                         changed = true;
                 }
             }
@@ -684,7 +683,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
             surrounded = opposing >= SurroundedNeighbours;
             float mean = count > 0 ? sum / count : 0f;
-            return Math.Clamp(cellTarget[index] + (mean - cellTarget[index]) * NeighbourCoupling, -1f, 1f);
+            return System.Math.Clamp(cellTarget[index] + (mean - cellTarget[index]) * NeighbourCoupling, -1f, 1f);
         }
 
         private int DropSeaSegments(int count)
@@ -707,11 +706,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
             for (int i = 0; i < count; i++)
             {
                 SectorFrontSegment s = segments[i];
-                hash = HashStep(hash, (uint)(int)Math.Round(s.AX));
-                hash = HashStep(hash, (uint)(int)Math.Round(s.AZ));
-                hash = HashStep(hash, (uint)(int)Math.Round(s.BX));
-                hash = HashStep(hash, (uint)(int)Math.Round(s.BZ));
-                hash = HashStep(hash, (uint)(int)Math.Round(s.Pressure * 1000f));
+                hash = HashStep(hash, (uint)(int)System.Math.Round(s.AX));
+                hash = HashStep(hash, (uint)(int)System.Math.Round(s.AZ));
+                hash = HashStep(hash, (uint)(int)System.Math.Round(s.BX));
+                hash = HashStep(hash, (uint)(int)System.Math.Round(s.BZ));
+                hash = HashStep(hash, (uint)(int)System.Math.Round(s.Pressure * 1000f));
             }
             return hash;
         }
@@ -735,12 +734,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
                         TacticalNode node = nodes[n];
                         if (node.Faction == SectorControl.Neutral) continue;
                         float influence = node.MaxRadius / (node.MaxRadius + Scalar.Distance2D(x, z, node.X, node.Z));
-                        if (node.Faction == SectorControl.Friendly) friendlyInfluence = Math.Max(friendlyInfluence, influence);
-                        else hostileInfluence = Math.Max(hostileInfluence, influence);
+                        if (node.Faction == SectorControl.Friendly) friendlyInfluence = System.Math.Max(friendlyInfluence, influence);
+                        else hostileInfluence = System.Math.Max(hostileInfluence, influence);
                     }
-                    float strongest = Math.Max(friendlyInfluence, hostileInfluence);
+                    float strongest = System.Math.Max(friendlyInfluence, hostileInfluence);
                     strategicField[r * ResolutionX + c] = strongest > 0f
-                        ? Math.Clamp(3f * (friendlyInfluence - hostileInfluence) / strongest, -1f, 1f)
+                        ? System.Math.Clamp(3f * (friendlyInfluence - hostileInfluence) / strongest, -1f, 1f)
                         : 0f;
                 }
             }
@@ -919,7 +918,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 if (((quad.Key >> 2) & 3) == (int)SectorControl.Contested)
                 {
                     float hold = holdStrength[quad.Y * ResolutionX + quad.X];
-                    float share = Math.Clamp((float.IsFinite(hold) ? hold : 0f) * 0.5f + 0.5f, 0f, 1f);
+                    float share = System.Math.Clamp((float.IsFinite(hold) ? hold : 0f) * 0.5f + 0.5f, 0f, 1f);
                     hash = HashStep(hash, (uint)(share * 256f));
                 }
             }
@@ -935,7 +934,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (points == null || lengths == null || pressure == null) return 0;
             if (!tracesReady) StitchTraces();
 
-            int budget = Math.Min(tracePointCount, points.Length);
+            int budget = System.Math.Min(tracePointCount, points.Length);
             Array.Copy(tracePoints, 0, points, 0, budget);
 
             int count = 0, used = 0;
@@ -957,7 +956,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             tracePointCount = 0;
             if (FrontlineSegmentCount <= 0) return;
 
-            Array.Clear(traceUsed, 0, Math.Min(traceUsed.Length, FrontlineSegmentCount));
+            Array.Clear(traceUsed, 0, System.Math.Min(traceUsed.Length, FrontlineSegmentCount));
             BuildEndpointIndex();
 
             int written = 0;
@@ -1046,8 +1045,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static long EndpointKey(float x, float z)
         {
-            long kx = (long)Math.Round(x * 4f);
-            long kz = (long)Math.Round(z * 4f);
+            long kx = (long)System.Math.Round(x * 4f);
+            long kz = (long)System.Math.Round(z * 4f);
             return (kx << 32) ^ (kz & 0xffffffffL);
         }
 
@@ -1091,7 +1090,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             if (texWidth < 1 || texHeight < 1 || texWidth > MaximumTextureSize || texHeight > MaximumTextureSize)
                 throw new ArgumentOutOfRangeException(nameof(texWidth), "Tactical overlay dimensions must be 1.." + MaximumTextureSize + ".");
-            globalOpacity = float.IsFinite(globalOpacity) ? Math.Clamp(globalOpacity, 0f, 1f) : 0f;
+            globalOpacity = float.IsFinite(globalOpacity) ? System.Math.Clamp(globalOpacity, 0f, 1f) : 0f;
             int totalPixels = texWidth * texHeight;
             if (pixelBuffer == null || pixelBuffer.Length != totalPixels || cachedTexWidth != texWidth || cachedTexHeight != texHeight)
             {
@@ -1112,15 +1111,15 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
             pixelBufferBlank = false;
 
-            float fillAlpha = Math.Clamp(globalOpacity * 255f * 0.32f, 12f, 40f);
+            float fillAlpha = System.Math.Clamp(globalOpacity * 255f * 0.32f, 12f, 40f);
             float pxPerCellX = CellSize / WorldSizeX * texWidth;
             float pxPerCellY = CellSize / WorldSizeY * texHeight;
             float originPxX = (OriginX + WorldSizeX * 0.5f) / WorldSizeX * texWidth;
             float originPxY = (OriginZ + WorldSizeY * 0.5f) / WorldSizeY * texHeight;
 
-            float edgeScale = Math.Min(pxPerCellX, pxPerCellY) / 1.5f;
-            int period = Math.Clamp((int)(Math.Min(pxPerCellX, pxPerCellY) / 2f), 4, 12);
-            int hairline = Math.Max(1, period / 5);
+            float edgeScale = System.Math.Min(pxPerCellX, pxPerCellY) / 1.5f;
+            int period = System.Math.Clamp((int)(System.Math.Min(pxPerCellX, pxPerCellY) / 2f), 4, 12);
+            int hairline = System.Math.Max(1, period / 5);
 
             BakeScratch scratch = bakeScratch ?? (bakeScratch = new BakeScratch());
             scratch.Reserve(texWidth, texHeight, ResolutionX, ResolutionY);
@@ -1130,28 +1129,28 @@ namespace BoscaliSummer.Modules.Command.Runtime
             int[] quadY0 = scratch.QuadY0, quadY1 = scratch.QuadY1;
             for (int qc = -1; qc < ResolutionX; qc++)
             {
-                int xMin = Math.Max(0, QuadStart(originPxX, pxPerCellX, qc, ResolutionX));
-                int xMax = Math.Min(texWidth, QuadStart(originPxX, pxPerCellX, qc + 1, ResolutionX)) - 1;
+                int xMin = System.Math.Max(0, QuadStart(originPxX, pxPerCellX, qc, ResolutionX));
+                int xMax = System.Math.Min(texWidth, QuadStart(originPxX, pxPerCellX, qc + 1, ResolutionX)) - 1;
                 quadX0[qc + 1] = xMin;
                 quadX1[qc + 1] = xMax;
                 for (int x = xMin; x <= xMax; x++)
                 {
                     float cellX = (x + 0.5f - originPxX) / pxPerCellX;
-                    float tx = Math.Clamp(cellX - 0.5f - qc, 0f, 1f);
+                    float tx = System.Math.Clamp(cellX - 0.5f - qc, 0f, 1f);
                     columns[x].Tx = tx;
                     columns[x].Sx = tx * tx * (3f - 2f * tx);
                 }
             }
             for (int qr = -1; qr < ResolutionY; qr++)
             {
-                int yMin = Math.Max(0, QuadStart(originPxY, pxPerCellY, qr, ResolutionY));
-                int yMax = Math.Min(texHeight, QuadStart(originPxY, pxPerCellY, qr + 1, ResolutionY)) - 1;
+                int yMin = System.Math.Max(0, QuadStart(originPxY, pxPerCellY, qr, ResolutionY));
+                int yMax = System.Math.Min(texHeight, QuadStart(originPxY, pxPerCellY, qr + 1, ResolutionY)) - 1;
                 quadY0[qr + 1] = yMin;
                 quadY1[qr + 1] = yMax;
                 for (int y = yMin; y <= yMax; y++)
                 {
                     float cellY = (y + 0.5f - originPxY) / pxPerCellY;
-                    float ty = Math.Clamp(cellY - 0.5f - qr, 0f, 1f);
+                    float ty = System.Math.Clamp(cellY - 0.5f - qr, 0f, 1f);
                     rows[y].Ty = ty;
                     rows[y].Sy = ty * ty * (3f - 2f * ty);
                 }
@@ -1161,8 +1160,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
             float spanR = FriendlyTint.r - HostileTint.r, spanG = FriendlyTint.g - HostileTint.g, spanB = FriendlyTint.b - HostileTint.b;
 
             float insideHeld = (1f - 0.5f) * edgeScale;
-            float coverHeld = Math.Min(1f, insideHeld + 0.5f);
-            float rimHeld = Math.Max(0f, 1f - Math.Abs(insideHeld - RimInset) / RimInset);
+            float coverHeld = System.Math.Min(1f, insideHeld + 0.5f);
+            float rimHeld = System.Math.Max(0f, 1f - System.Math.Abs(insideHeld - RimInset) / RimInset);
 
             int nextRow = 0;
             for (int qr = -1; qr < ResolutionY; qr++)
@@ -1172,7 +1171,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 if (yMin > nextRow) FillSpan(pixelBuffer, nextRow * texWidth, (yMin - nextRow) * texWidth, clear);
                 nextRow = yMax + 1;
 
-                int r0 = Math.Max(qr, 0), r1 = Math.Min(qr + 1, ResolutionY - 1);
+                int r0 = System.Math.Max(qr, 0), r1 = System.Math.Min(qr + 1, ResolutionY - 1);
                 int runFrom = 0, runTo = 0, nextCol = 0;
                 Color32 runColor = clear;
                 for (int qc = -1; qc < ResolutionX; qc++)
@@ -1182,7 +1181,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     if (xMin > nextCol) AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, nextCol, xMin, clear);
                     nextCol = xMax + 1;
 
-                    int c0 = Math.Max(qc, 0), c1 = Math.Min(qc + 1, ResolutionX - 1);
+                    int c0 = System.Math.Max(qc, 0), c1 = System.Math.Min(qc + 1, ResolutionX - 1);
                     int i00 = r0 * ResolutionX + c0, i10 = r0 * ResolutionX + c1;
                     int i01 = r1 * ResolutionX + c0, i11 = r1 * ResolutionX + c1;
                     SectorControl s00 = sectorStates[i00], s10 = sectorStates[i10];
@@ -1200,7 +1199,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                         w00 == w10 && w00 == w01 && w00 == w11)
                     {
                         Color32 flat = s00 == SectorControl.Friendly ? FriendlyTint : HostileTint;
-                        flat.a = (byte)Math.Max(1f, fillAlpha * w00);
+                        flat.a = (byte)System.Math.Max(1f, fillAlpha * w00);
                         AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, xMin, xMax + 1, flat);
                         continue;
                     }
@@ -1269,10 +1268,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
                                     pixelBuffer[rowOffset + x] = clear;
                                     continue;
                                 }
-                                cover = Math.Min(1f, inside + 0.5f);
+                                cover = System.Math.Min(1f, inside + 0.5f);
                                 float shape = column.WLow + column.WDelta * sy;
                                 weight = shape / owned;
-                                rim = Math.Max(0f, 1f - Math.Abs(inside - RimInset) / RimInset);
+                                rim = System.Math.Max(0f, 1f - System.Math.Abs(inside - RimInset) / RimInset);
                             }
                             float alpha = fillAlpha * (weight + rim * RimStrength);
 
@@ -1282,7 +1281,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
                             if (slopeSquared <= 1e-12f || hold * hold <= slopeSquared * .250001f)
                             {
-                                float slope = (float)Math.Sqrt(slopeSquared);
+                                float slope = (float)System.Math.Sqrt(slopeSquared);
                                 friendly = slope > 1e-6f ? ClampF(hold / slope + 0.5f, 0f, 1f) : friendly;
                             }
 
@@ -1390,7 +1389,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private static int QuadStart(float originPx, float pxPerCell, int quad, int resolution)
         {
             float cell = quad < 0 ? 0f : quad >= resolution ? resolution : quad + 0.5f;
-            return (int)Math.Ceiling(originPx + cell * pxPerCell - 0.5f);
+            return (int)System.Math.Ceiling(originPx + cell * pxPerCell - 0.5f);
         }
 
         private float BandWeight(int index)
@@ -1410,7 +1409,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             float hold = holdStrength[index];
             if (sectorStates[index] == SectorControl.Neutral) return frontBand[index] != 0 ? GapStep(index) : 0;
             if (!float.IsFinite(hold) || hold == 0f) return 0;
-            int step = (int)Math.Round(hold * TintHoldSteps);
+            int step = (int)System.Math.Round(hold * TintHoldSteps);
             return step != 0 ? step : hold > 0f ? 1 : -1;
         }
 
@@ -1428,7 +1427,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private float GapHold(int index)
         {
             float hold = holdStrength[index];
-            return sectorStates[index] == SectorControl.Neutral || !float.IsFinite(hold) ? 0f : Math.Sign(hold);
+            return sectorStates[index] == SectorControl.Neutral || !float.IsFinite(hold) ? 0f : System.Math.Sign(hold);
         }
     }
 }

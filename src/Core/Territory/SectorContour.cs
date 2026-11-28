@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Core.Territory
 {
     internal struct SectorFrontSegment
     {
@@ -126,7 +126,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             if (written >= destination.Length) return;
 
-            float length = (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+            float length = (float)System.Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
             if (length < 1f) return;
 
             float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
@@ -139,7 +139,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             float friendly = friendlyForce[own] + friendlyForce[other];
             float hostile = hostileForce[own] + hostileForce[other];
             float pressure = friendly > 0.05f && hostile > 0.05f
-                ? 2f * Math.Min(friendly, hostile) / (friendly + hostile)
+                ? 2f * System.Math.Min(friendly, hostile) / (friendly + hostile)
                 : 0f;
 
             destination[written++] = new SectorFrontSegment
@@ -166,11 +166,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private static int Bit(float value) => value > 0f ? 1 : 0;
 
         private static int Cell(float world, float origin, float cellSize, int resolution)
-            => Math.Clamp((int)Math.Floor((world - origin) / cellSize), 0, resolution - 1);
+            => System.Math.Clamp((int)System.Math.Floor((world - origin) / cellSize), 0, resolution - 1);
 
         private static bool Normalize(ref float x, ref float z)
         {
-            float magnitude = (float)Math.Sqrt(x * x + z * z);
+            float magnitude = (float)System.Math.Sqrt(x * x + z * z);
             if (magnitude < 1e-4f) return false;
             x /= magnitude;
             z /= magnitude;

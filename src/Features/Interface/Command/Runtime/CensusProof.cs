@@ -7,6 +7,7 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Modules.Command.Domain;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {

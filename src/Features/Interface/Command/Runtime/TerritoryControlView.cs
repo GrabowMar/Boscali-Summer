@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using UnityEngine;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {

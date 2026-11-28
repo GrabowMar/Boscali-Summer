@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {

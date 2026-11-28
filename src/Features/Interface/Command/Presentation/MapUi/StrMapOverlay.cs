@@ -7,6 +7,7 @@ using BoscaliSummer.Modules.Command.Domain;
 using BoscaliSummer.Modules.Command.Runtime;
 using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
