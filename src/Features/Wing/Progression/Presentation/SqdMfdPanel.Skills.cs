@@ -66,11 +66,11 @@ namespace BoscaliSummer.Features.Progression.Presentation
             for (int i = 0; i < perks.Length; i++)
                 LaneOf(lanes, perks[i].Branch).Nodes.Add(perks[i]);
 
-            skillBoard = p.Add(new SkillBoard(p.Content, console.Ticker, lanes, SelectSkill), 1f);
+            skillBoard = p.Add(new SkillBoard(p.Content, Console.Ticker, lanes, SelectSkill), 1f);
             skillRows.AddRange(skillBoard.Rows);
             skillBranches.AddRange(skillBoard.Branches);
 
-            AvCard detail = new AvCard(p.Content, console.Ticker, p.Inner, null, true, "raised");
+            AvCard detail = new AvCard(p.Content, Console.Ticker, p.Inner, null, true, "raised");
             skillStripTitle = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.Head) { MinHeight = 14f, StretchText = true });
             skillStripEffect = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.DataStrong) { MinHeight = 14f, StretchText = true });
             skillStripDetail = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.Prose) { MinHeight = 38f, StretchText = true });
@@ -116,7 +116,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 view.Unlocked || !view.Affordable) return;
 
             skillAwaitingConfirmation = id;
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void CommitSkill(byte id)
@@ -130,7 +130,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             skillIdleTitle = SkillIdleTitle;
             skillIdleDetail = SkillHint;
             Progress.RequestUnlock(id);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private static string BlockReason(PerkView view)

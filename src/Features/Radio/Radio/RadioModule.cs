@@ -28,6 +28,7 @@ namespace BoscaliSummer.Features.Radio
             context.AddService<IRadioRemote>(radio);
             context.AddService<IRadioComms>(radio);
             context.AddSceneService<Presentation.RadioHudLine>(41).Configure(radio);
+            context.AddMfdPage(new Presentation.RadioPanel(radio));
             var gauge = new RadioScopeGauge(radio);
             gauge.Register();
             context.OnTeardown(gauge.Unregister);

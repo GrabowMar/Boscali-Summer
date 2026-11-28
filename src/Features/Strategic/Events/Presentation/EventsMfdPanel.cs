@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Events.Configuration;
 using BoscaliSummer.Features.Events.Domain;
@@ -17,9 +15,8 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Events.Presentation
 {
-    internal sealed partial class EventsMfdPanel : MonoBehaviour, ISceneService
+    internal sealed partial class EventsMfdPanel : MfdPage
     {
-        private const float RefreshInterval = 0.25f;
         private const int TabDispatch = 0;
         private const int TabDesk = 1;
 
@@ -29,13 +26,8 @@ namespace BoscaliSummer.Features.Events.Presentation
 
         private const float CriticalSeconds = 20f;
 
-        private EventsSettings settings;
-        private EventsManager events;
-
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Events, "EVN", "BoscaliEvents.Screen", preferLeft: false) { Host = true };
-        private MFDScreen screen => installer.Screen;
-        private AvConsole console;
+        private readonly EventsSettings settings;
+        private readonly EventsManager events;
         private AvSection liveSection;
 
         private EventHeroPart hero;
@@ -58,24 +50,23 @@ namespace BoscaliSummer.Features.Events.Presentation
         private float boundCooldown = float.NaN;
         private bool boundAimed;
         private bool boundResolved;
-        private float nextRefresh;
         private bool boundPictures;
         private bool countsBound;
 
-        public void Configure(EventsSettings config, EventsManager manager, ManualLogSource log)
+        public EventsMfdPanel(EventsSettings config, EventsManager manager)
+            : base(MfdSlots.Events, "EVENTS", "BoscaliEvents.Screen", false, MfdMount.Host,
+                (AvIcon.AlertTriangle, "DISPATCH"), (AvIcon.Bookmark, "DESK"))
         {
+            Rail = new MfdRailInfo("EVENTS", AvIcon.Burst, MfdRailGroup.War, 6);
             settings = config;
             EventArtCache.Configure(config);
             events = manager;
-            installer.Log = log;
-            installer.Builder = BuildScreen;
         }
 
-        public void ResetForScene()
-        {
-            installer.Reset();
+        public override bool Enabled => settings.Enabled.Value;
 
-            console = null;
+        protected override void Clear()
+        {
             liveSection = null;
             hero = null;
             directorPosture = directorBases = directorSupers = null;
@@ -96,51 +87,34 @@ namespace BoscaliSummer.Features.Events.Presentation
             boundCooldown = float.NaN;
             boundAimed = false;
             boundResolved = false;
-            nextRefresh = 0f;
             cabinetSection = decisionsSection = null;
             cabinetCard = null;
             boundCard = -1;
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
+        protected override void Tick()
         {
-            if (installer.Failed || events == null || settings == null) return;
-            if (!settings.Enabled.Value)
-            {
-                if (screen != null) ResetForScene();
-                return;
-            }
-            if (!installer.Tick()) return;
-
-            if (Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + RefreshInterval;
-
-            bool visible = screen.isActive &&
-                SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
-            if (archive != null && (!archive.IsOpen || !visible || console.CurrentPage != TabDesk))
+            if (archive != null && (!archive.IsOpen || !Visible || Console.CurrentPage != TabDesk))
             {
                 archive.Close();
                 archive = null;
             }
-            if (visible) Refresh();
         }
 
-        private RectTransform BuildScreen(RectTransform rootRect, float height)
+        protected override RectTransform Build(RectTransform host, float height)
         {
-            console = AvConsole.Build(rootRect, MfdSlots.Events, "EVENTS", 2, AvTokens.PanelWidth, height);
+            base.Build(host, height);
+            return Console.Root;
+        }
 
+        protected override void Compose(AvConsole console)
+        {
             CountryStrip.Mount(console);
-            console.Tabs((AvIcon.AlertTriangle, "DISPATCH"), (AvIcon.Bookmark, "DESK"));
-
             historyCapacity = Mathf.Max(1, settings.HistoryLength.Value);
             BuildDispatchPage(console.Page(TabDispatch));
             BuildDeskPage(console.Page(TabDesk));
             console.Orders(TabDispatch, "One dispatch runs at a time. COST and RESET price it for your side; LEFT is its clock.");
             console.Orders(TabDesk, "Pull a drawer to read its cards. The archive is a local copy and sends nothing.");
-            console.Finish();
-            return console.Root;
         }
 
         private void BuildDispatchPage(AvFlow p)
@@ -225,9 +199,10 @@ namespace BoscaliSummer.Features.Events.Presentation
             return -1;
         }
 
-        private void Refresh()
+        public override void Refresh()
         {
-            if (console == null || events == null) return;
+            AvConsole console = Console;
+            if (console == null) return;
 
             ActiveEventView current = events.Current;
             IReadOnlyList<ActiveEventView> history = events.History;
@@ -338,7 +313,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             if (deskCase.Wide != wide)
             {
                 deskCase.Wide = wide;
-                console.Page(TabDesk).RequestRelayout();
+                Console.Page(TabDesk).RequestRelayout();
             }
             if (file == null)
             {

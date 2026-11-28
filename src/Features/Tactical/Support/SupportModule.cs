@@ -73,8 +73,7 @@ namespace BoscaliSummer.Features.Support
             context.AddService<ISupportJobs>(new SupportJobs(manager, calls, feed));
             FrontController fronts = context.AddSceneService<FrontController>(62);
             fronts.Configure(manager, calls, feed);
-            CallsPanel panel = context.AddSceneService<CallsPanel>(55);
-            panel.Configure(manager, calls, fronts);
+            context.AddMfdPage(new CallsPanel(manager, calls, fronts));
             var perkFan = new OpsPerkFan(manager, calls);
             context.AddService<IOpsPerks>(perkFan);
             var scopeFeed = new StrikeScopeFeed(manager, perkFan);

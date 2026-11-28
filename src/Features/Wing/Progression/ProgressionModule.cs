@@ -39,8 +39,7 @@ namespace BoscaliSummer.Features.Progression
 
             if (!UnityEngine.Application.isBatchMode)
             {
-                context.AddSceneService<SqdMfdPanel>(54).Configure(
-                    manager, squad, context.Settings.Progression, context.Logger);
+                context.AddMfdPage(new SqdMfdPanel(manager, squad, context.Settings.Progression));
                 context.AddSceneService<AceHuntHud>(54).Configure(squad);
                 context.AddService<IMyAircraft>(new PlaneDossier(manager));
                 context.AddService<ISquadronInsignia>(new SquadronInsignia(context.Settings.Progression));

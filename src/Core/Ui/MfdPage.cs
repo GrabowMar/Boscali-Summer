@@ -61,6 +61,7 @@ namespace BoscaliSummer.Core.Ui
         protected readonly (AvIcon icon, string label)[] Tabs;
         public MfdRailInfo Rail { get; protected set; }
         protected string ShortName { set => installer.ShortName = value; }
+        public string Key => installer.ShortName ?? Code;
         public ManualLogSource Log { get => installer.Log; set => installer.Log = value; }
 
         protected virtual float RefreshInterval => 0.25f;
@@ -85,7 +86,7 @@ namespace BoscaliSummer.Core.Ui
 
         protected virtual RectTransform Build(RectTransform host, float height)
         {
-            Console = AvConsole.Build(host, Code, Title, Mathf.Max(1, Tabs.Length), AvTokens.PanelWidth, height);
+            Console = AvConsole.Build(host, Key, Title, Mathf.Max(1, Tabs.Length), AvTokens.PanelWidth, height);
             if (Tabs.Length > 0) TabBar = Console.Tabs(Tabs);
             Compose(Console);
             Console.Finish();
@@ -160,7 +161,7 @@ namespace BoscaliSummer.Core.Ui
         public static MfdPage Find(string code)
         {
             for (int i = 0; i < pages.Count; i++)
-                if (string.Equals(pages[i].Code, code, StringComparison.Ordinal)) return pages[i];
+                if (pages[i].Code == code || pages[i].Key == code) return pages[i];
             return null;
         }
 

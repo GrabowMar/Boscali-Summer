@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Logging;
 using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Progression.Configuration;
 using BoscaliSummer.Features.Progression.Runtime;
 using BoscaliSummer.Ui;
@@ -15,25 +14,17 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Progression.Presentation
 {
-    internal sealed partial class SqdMfdPanel : MonoBehaviour, ISceneService
+    internal sealed partial class SqdMfdPanel : MfdPage
     {
-        private const float Width = AvTokens.PanelWidth;
-        private const float RefreshInterval = 0.20f;
 
         private const int TabPilot = 0;
         private const int TabSkills = 1;
         private const int TabStudio = 2;
         private const int WingRowsPerPage = 2;
 
-        private ProgressionManager progression;
-        private ProgressionSettings settings;
-        private ISquadView squad;
-
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Sqd, "SQD", "BoscaliSquadron.Screen", preferLeft: true)
-            { Wrap = true, Plate = true, ShortName = "PILOT" };
-        private MFDScreen screen => installer.Screen;
-        private AvConsole console;
+        private readonly ProgressionManager progression;
+        private readonly ProgressionSettings settings;
+        private readonly ISquadView squad;
 
         private EmblemDesign emblem = EmblemDesign.Default;
         private string squadronName = string.Empty;
@@ -53,26 +44,25 @@ namespace BoscaliSummer.Features.Progression.Presentation
         private Sprite profilePortrait;
         private string profilePortraitKey;
 
-        private float nextRefresh;
         private bool viewOpen;
 
-        public void Configure(ProgressionManager manager, ISquadView squadView,
-            ProgressionSettings progressionSettings, ManualLogSource log)
+        public SqdMfdPanel(ProgressionManager manager, ISquadView squadView, ProgressionSettings progressionSettings)
+            : base(MfdSlots.Sqd, "PILOT", "BoscaliSquadron.Screen", true, MfdMount.Wrap | MfdMount.Plate,
+                (AvIcon.User, "PILOT"), (AvIcon.Star, "SKILLS"), (AvIcon.Pencil, "STUDIO"))
         {
+            ShortName = "PILOT";
+            Rail = new MfdRailInfo("PILOT", AvIcon.Pilot, MfdRailGroup.Sortie, 1);
             progression = manager;
             squad = squadView;
             settings = progressionSettings;
-            installer.Log = log;
-            installer.Builder = BuildScreen;
             emblem = EmblemDesign.Parse(settings?.Emblem?.Value, EmblemDesign.Default);
             squadronName = settings?.SquadronName?.Value ?? "BOSCALI SUMMER";
         }
 
-        public void ResetForScene()
-        {
-            installer.Reset();
-            console = null;
+        protected override float RefreshInterval => 0.2f;
 
+        protected override void Clear()
+        {
             ResetSkillRows();
             ResetPilotPage();
             ResetWingsPage();
@@ -90,25 +80,10 @@ namespace BoscaliSummer.Features.Progression.Presentation
             hasLocalProfile = false;
             localProfileKey = null;
 
-            nextRefresh = 0f;
             SetViewOpen(false);
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
-        {
-            if (installer.Failed || progression == null) return;
-            if (!installer.Tick()) return;
-
-            bool visible = screen.isActive && SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
-            SetViewOpen(visible);
-            if (visible && Time.unscaledTime >= nextRefresh)
-            {
-                nextRefresh = Time.unscaledTime + RefreshInterval;
-                Refresh();
-            }
-        }
+        protected override void Tick() => SetViewOpen(Visible);
 
         private void SetViewOpen(bool open)
         {
@@ -119,27 +94,13 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
         private IProgressionView Progress => progression;
 
-        private RectTransform BuildScreen(RectTransform content, float height)
+        protected override void Compose(AvConsole console)
         {
-            console = AvConsole.Build(content, "PILOT", "PILOT", 3, Width, height);
             console.PageChanged += OnTabChanged;
-
-            AvTabBar tabBar = console.Tabs(
-                (AvIcon.User, "PILOT"),
-                (AvIcon.Star, "SKILLS"),
-                (AvIcon.Pencil, "STUDIO"));
-            AttachTabHelp(tabBar);
-
+            AttachTabHelp(TabBar);
             BuildPilotPage(console.Page(TabPilot));
             BuildSkillsPage(console.Page(TabSkills));
             studioPageFlow = console.Page(TabStudio);
-            SetStandingOrders();
-            console.Finish();
-            return null;
-        }
-
-        private void SetStandingOrders()
-        {
             console.Orders(TabPilot, "Free picks are spent on SKILLS. Tier sets an ace wing's threat; its badges say what it can do to you.");
             console.Orders(TabSkills, "Tap an open grade to read what it buys, then commit it. One pick, no undo.");
             console.Orders(TabStudio, "Roll fresh proofs and tap one to adopt it; FLY AS picks which saved pilot the dossier shows.");
@@ -161,7 +122,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
         {
             CancelSkillConfirmation();
             skillSigSet = aceSigSet = false;
-            nextRefresh = 0f;
+            RefreshSoon();
             if (page == TabStudio)
             {
                 if (!studioPageBuilt && studioPageFlow != null)
@@ -173,9 +134,10 @@ namespace BoscaliSummer.Features.Progression.Presentation
             }
         }
 
-        private void Refresh()
+        public override void Refresh()
         {
-            if (console == null || progression == null) return;
+            AvConsole console = Console;
+            if (console == null) return;
 
             bool bypass = progression.BypassRequirements;
             int score = Progress.Score;
@@ -203,6 +165,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
         private void UpdateFooter()
         {
+            AvConsole console = Console;
             if (console == null) return;
             string baseLine = console.CurrentPage == TabStudio ? StudioStatusLine()
                 : progression.BypassRequirements ? "DEBUG BYPASS — EVERY GRADE OPEN"

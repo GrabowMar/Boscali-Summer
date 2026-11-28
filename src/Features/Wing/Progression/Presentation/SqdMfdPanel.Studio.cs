@@ -75,7 +75,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             if (ModuleServices.TryGet(out wingSquad))
             {
                 p.Section(AvIcon.UsersGroup, "SQUADRON", null);
-                wingSquad.BuildSquadron(TabStudio, p, console);
+                wingSquad.BuildSquadron(TabStudio, p, Console);
             }
             else p.Add(new AvNote(p.Content, AvTextRole.Micro)).Set("SQUADRON · THE WING MODULE IS OFF");
 
@@ -84,7 +84,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             p.Section(AvIcon.Shield, "SQUADRON INSIGNIA", null);
             studioEmblem = new AvPortrait(p.Content, "Emblem", "NO ART", StudioEmblemHeight);
             studioEmblem.Help = "Your squadron insignia, shown on the pilot card. Local cosmetic only; nothing is uploaded.";
-            AvCard squadronCard = new AvCard(p.Content, console.Ticker, half);
+            AvCard squadronCard = new AvCard(p.Content, Console.Ticker, half);
             studioSquadronField = squadronCard.Flow.Add(new AvField(squadronCard.Flow.Content, "SQUADRON NAME", 24,
                 value => settings.SquadronName.Value = value ?? string.Empty));
             studioSquadronField.Text = squadronName;
@@ -204,7 +204,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             at = ((at + direction) % count + count) % count;
             settings.PilotProfile.Value = at == 0 ? string.Empty : pilots[at - 1];
             NextMessage(at == 0 ? "You fly as the squadron record." : "You fly as " + pilots[at - 1] + ".", StudioTone.Ok);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void StepLayer(EmblemLayer layer, int delta)
@@ -219,7 +219,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
         {
             emblem = design;
             settings.Emblem.Value = emblem.Encode();
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void RollProofs()
@@ -227,7 +227,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             int seed = NextSeed();
             for (int i = 0; i < ProofCount; i++) proofDesigns[i] = EmblemDesign.Random(seed + i * 7919);
             NextMessage("Four fresh proofs printed. Tap one to adopt it.", StudioTone.Ok);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void AdoptProof(int index)
@@ -248,7 +248,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             NextMessage(next == EmblemPaint.Off ? "Tail-fin paint off."
                 : "Tail-fin paint: " + PaintNames[(int)next] + ". Only you see it, on your own aircraft.",
                 StudioTone.Ok);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void CycleArtFile(int direction)
@@ -263,14 +263,14 @@ namespace BoscaliSummer.Features.Progression.Presentation
             else index = ((index + direction) % emblemFiles.Length + emblemFiles.Length) % emblemFiles.Length;
             settings.EmblemFile.Value = emblemFiles[index];
             NextMessage("Custom emblem art: " + System.IO.Path.GetFileName(emblemFiles[index]), StudioTone.Ok);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void ClearArtFile()
         {
             settings.EmblemFile.Value = string.Empty;
             NextMessage("Using the generated insignia.", StudioTone.Ok);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void NextMessage(string message, StudioTone tone)

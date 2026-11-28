@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
-using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Radio.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
@@ -9,7 +9,7 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Radio.Presentation
 {
-    internal static class RadioPanel
+    internal sealed class RadioPanel : MfdPage
     {
         private const int TabReceiver = 0, TabDeck = 1, PresetRows = 6, TrackRows = 15, MinTrackRows = 1;
         private const float ListRowHeight = 33f;
@@ -22,57 +22,53 @@ namespace BoscaliSummer.Features.Radio.Presentation
         private const string FirstPageTip = "First page.", LastPageTip = "Last page.";
         private const string OpenFolderTip = "Open the local MP3/OGG/WAV music folder.";
         private const string RescanTip = "Stop music and rescan the local library.";
-        private static readonly MfdPanelInstaller installer = new MfdPanelInstaller(MfdSlots.Rad, "RAD", "BoscaliRadio.Screen", preferLeft: false)
-            { Wrap = true, Builder = BuildScreen };
-        private static AvConsole console;
-        private static RadioManager manager;
-        private static RadioOnAirPart onAirPart;
-        private static RadioStripPart dialStrip, deckStrip, militaryStrip;
-        private static AvKeyHeader volumeHeader, presetHeader, folderHeader, trackHeader;
-        private static readonly AvRow[] stationRows = new AvRow[PresetRows], trackRows = new AvRow[TrackRows];
-        private static AvRow nowRow;
-        private static AvHazardBar deckBar;
-        private static AvAlert emptyAlert;
-        private static bool deckHadFolders = true;
-        private static int presetShown = PresetRows, trackShown = TrackRows, stationPage, trackPage, iconRevision = -1;
-        private static float nextAttempt;
-        private static readonly long[] trackKey = new long[TrackRows], stationKey = new long[PresetRows];
-        private static readonly string[] trackTipName = new string[TrackRows];
-        public static void Tick(RadioManager radio)
+        private readonly RadioManager manager;
+        private RadioOnAirPart onAirPart;
+        private RadioStripPart dialStrip, deckStrip, militaryStrip;
+        private AvKeyHeader volumeHeader, presetHeader, folderHeader, trackHeader;
+        private readonly AvRow[] stationRows = new AvRow[PresetRows], trackRows = new AvRow[TrackRows];
+        private AvRow nowRow;
+        private AvHazardBar deckBar;
+        private AvAlert emptyAlert;
+        private bool deckHadFolders = true;
+        private int presetShown = PresetRows, trackShown = TrackRows, stationPage, trackPage, iconRevision = -1;
+        private readonly long[] trackKey = new long[TrackRows], stationKey = new long[PresetRows];
+        private readonly string[] trackTipName = new string[TrackRows];
+        public RadioPanel(RadioManager radio)
+            : base(MfdSlots.Rad, "RADIO", "BoscaliRadio.Screen", false, MfdMount.Wrap, (AvIcon.Radio, "BROADCAST"), (AvIcon.Music, "MUSIC"))
         {
+            Rail = new MfdRailInfo("RADIO", AvIcon.Radio, MfdRailGroup.System, 2);
             manager = radio;
-            if (installer.Failed || !GameAccess.MfdAvailable || installer.Screen != null || Time.unscaledTime < nextAttempt) return;
-            nextAttempt = Time.unscaledTime + 1f;
-            installer.Log = Plugin.Logger;
-            installer.Install();
         }
-        public static void Reset()
+        protected override float RefreshInterval => 0f;
+        protected override void Clear()
         {
-            installer.Reset(); RadioStationIconCache.Clear();
-            console = null; manager = null; onAirPart = null; dialStrip = deckStrip = militaryStrip = null;
+            RadioStationIconCache.Clear();
+            onAirPart = null; dialStrip = deckStrip = militaryStrip = null;
             volumeHeader = presetHeader = folderHeader = trackHeader = null;
             nowRow = null; deckBar = null; emptyAlert = null;
             Array.Clear(stationRows, 0, stationRows.Length); Array.Clear(trackRows, 0, trackRows.Length);
             Array.Clear(stationKey, 0, stationKey.Length); Array.Clear(trackKey, 0, trackKey.Length); Array.Clear(trackTipName, 0, trackTipName.Length);
-            presetShown = PresetRows; trackShown = TrackRows; stationPage = trackPage = 0; iconRevision = -1; nextAttempt = 0f;
+            presetShown = PresetRows; trackShown = TrackRows; stationPage = trackPage = 0; iconRevision = -1;
         }
-        private static RectTransform BuildScreen(RectTransform display, float height)
+        protected override RectTransform Build(RectTransform host, float height)
         {
-            console = AvConsole.Build(display, MfdSlots.Rad, "RADIO", 2, AvTokens.PanelWidth, height);
-            console.Tabs((AvIcon.Radio, "BROADCAST"), (AvIcon.Music, "MUSIC"));
-            BuildReceiver(console.Page(TabReceiver)); BuildDeck(console.Page(TabDeck));
-            console.PageChanged += RefreshPage;
-            console.Finish();
-            RefreshPage(console.CurrentPage);
+            base.Build(host, height);
+            RefreshPage(Console.CurrentPage);
             return null;
         }
+        protected override void Compose(AvConsole console)
+        {
+            BuildReceiver(Console.Page(TabReceiver)); BuildDeck(Console.Page(TabDeck));
+            Console.PageChanged += RefreshPage;
+        }
 
-        private static void RefreshPage(int page)
+        private void RefreshPage(int page)
         {
             if (page == TabReceiver) RefreshReceiver();
             else RefreshDeck();
         }
-        private static void BuildReceiver(AvFlow p)
+        private void BuildReceiver(AvFlow p)
         {
             onAirPart = p.Add(new RadioOnAirPart(p.Content));
             onAirPart.Help = "Station music, adverts and news. Military communications use the independent channel below.";
@@ -105,13 +101,13 @@ namespace BoscaliSummer.Features.Radio.Presentation
                 stationRows[i].BadgeSlot = true;
             }
             p.Ticker.Add(TabReceiver, AvTickRate.Slow, RefreshReceiver);
-            console.Orders(TabReceiver, "Choose a station to listen. Military receive works with music stopped.");
+            Console.Orders(TabReceiver, "Choose a station to listen. Military receive works with music stopped.");
         }
-        private static void RefreshReceiver()
+        private void RefreshReceiver()
         {
-            if (manager == null || console == null || onAirPart == null) return;
+            if (manager == null || Console == null || onAirPart == null) return;
             if (iconRevision != manager.StationRevision) { RadioStationIconCache.Clear(); iconRevision = manager.StationRevision; }
-            onAirPart.SetCompact(console.Page(TabReceiver).ViewportHeight > 0f && console.Page(TabReceiver).ViewportHeight < 340f);
+            onAirPart.SetCompact(Console.Page(TabReceiver).ViewportHeight > 0f && Console.Page(TabReceiver).ViewportHeight < 340f);
             bool live = manager.IsEngaged && !manager.IsPaused;
             int selected = manager.SelectedChannel;
             onAirPart.Set(manager.CurrentChannelColor, manager.HasChannels ? RadioStationIconCache.Get(manager.GetChannelIconPath(selected)) : null,
@@ -148,11 +144,11 @@ namespace BoscaliSummer.Features.Radio.Presentation
                 row.Help = "Listen to " + manager.GetChannelName(index) + ".";
                 row.SetBadge(RadioStationIconCache.Get(manager.GetChannelIconPath(index))?.texture);
             }
-            console.Footer.Set(manager.Status, AvState.Inert);
+            Console.Footer.Set(manager.Status, AvState.Inert);
         }
-        private static void FitPresetRows()
+        private void FitPresetRows()
         {
-            AvFlow p = console.Page(TabReceiver); float width = p.Inner;
+            AvFlow p = Console.Page(TabReceiver); float width = p.Inner;
             float fixedHeight = 2f * AvGridTokens.Pad + 6f * AvGridTokens.Gap + onAirPart.Measure(width) + dialStrip.Measure(width) +
                 volumeHeader.Measure(width) + militaryStrip.Measure(width) + presetHeader.Measure(width);
             float rowHeight = ListRowHeight;
@@ -163,7 +159,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
             presetShown = shown;
             stationPage = first / shown;
         }
-        private static void BuildDeck(AvFlow p)
+        private void BuildDeck(AvFlow p)
         {
             nowRow = p.Add(new AvRow(p.Content));
             nowRow.Help = "The track on the deck and its place in the folder. Click a track in the list below to play it.";
@@ -208,12 +204,12 @@ namespace BoscaliSummer.Features.Radio.Presentation
 
             p.Ticker.Add(TabDeck, AvTickRate.Fast, RefreshDeck);
 
-            console.Orders(TabDeck, "Click a track to play it; the deck then steps through its folder in order.");
+            Console.Orders(TabDeck, "Click a track to play it; the deck then steps through its folder in order.");
         }
 
-        private static void RefreshDeck()
+        private void RefreshDeck()
         {
-            if (manager == null || console == null || nowRow == null) return;
+            if (manager == null || Console == null || nowRow == null) return;
 
             int folders = manager.DeckFolderCount;
             bool hasFolders = folders > 0;
@@ -310,7 +306,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
             if (hasFolders != deckHadFolders)
             {
                 deckHadFolders = hasFolders;
-                console.Page(TabDeck).RequestRelayout();
+                Console.Page(TabDeck).RequestRelayout();
             }
             if (!hasFolders)
                 emptyAlert.Show(AvIcon.AlertTriangle, "NO MUSIC ON FILE",
@@ -320,12 +316,12 @@ namespace BoscaliSummer.Features.Radio.Presentation
                 emptyAlert.Show(AvIcon.Music, "FOLDER EMPTY",
                     "Choose another folder with the arrow keys, or add MP3/OGG/WAV files and press RESCAN.", AvState.Info);
             else emptyAlert.Hide();
-            console.Footer.Set(hasFolders ? manager.DeckStatus : string.Empty, AvState.Inert);
+            Console.Footer.Set(hasFolders ? manager.DeckStatus : string.Empty, AvState.Inert);
         }
 
-        private static void FitTrackRows()
+        private void FitTrackRows()
         {
-            AvFlow page = console.Page(TabDeck);
+            AvFlow page = Console.Page(TabDeck);
             float width = page.Inner;
             float fixedHeight = 2f * AvGridTokens.Pad + 4f * AvGridTokens.Gap +
                 nowRow.Measure(width) + deckBar.Measure(width) +
@@ -341,43 +337,43 @@ namespace BoscaliSummer.Features.Radio.Presentation
             trackPage = first / shown;
         }
 
-        private static void SetHelp(AvControl control, string help)
+        private void SetHelp(AvControl control, string help)
         {
             if (control.Help != help) control.Help = help;
         }
 
-        private static void OnTrackRowClick(int slot)
+        private void OnTrackRowClick(int slot)
         {
             int index = trackPage * trackShown + slot;
             if (manager != null && index < manager.DeckTrackCount) manager.DeckPlay(index);
         }
 
-        private static void NudgeFolder(int direction)
+        private void NudgeFolder(int direction)
         {
             if (manager == null || manager.DeckFolderCount == 0) return;
             manager.DeckSelectFolder(Mathf.Clamp(manager.DeckFolder + direction, 0, manager.DeckFolderCount - 1));
             trackPage = 0;
         }
 
-        private static void PreviousTrackPage()
+        private void PreviousTrackPage()
         {
             if (trackPage > 0) trackPage--;
         }
 
-        private static void NextTrackPage()
+        private void NextTrackPage()
         {
             int pages = manager == null ? 1 : Math.Max(1, (manager.DeckTrackCount + trackShown - 1) / trackShown);
             if (trackPage + 1 < pages) trackPage++;
         }
 
-        private static string FolderRangeText()
+        private string FolderRangeText()
         {
             if (manager == null || manager.DeckFolderCount == 0) return "0 / 0";
             return AvNum.Fixed(manager.DeckFolder + 1, 0) + " / " + AvNum.Fixed(manager.DeckFolderCount, 0) +
                 " · " + AvNum.Fixed(manager.DeckTrackCount, 0) + " TRK";
         }
 
-        private static string RangeText(int page, int perPage, int count, string empty)
+        private string RangeText(int page, int perPage, int count, string empty)
         {
             if (count <= 0) return empty;
             int first = page * perPage + 1;
@@ -385,7 +381,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
             return AvNum.Fixed(first, 0) + " - " + AvNum.Fixed(last, 0) + " OF " + AvNum.Fixed(count, 0);
         }
 
-        private static void Gate(AvControl control, bool enabled, string yes, string no)
+        private void Gate(AvControl control, bool enabled, string yes, string no)
         { control.Interactable = enabled; SetHelp(control, enabled ? yes : no); }
     }
 }

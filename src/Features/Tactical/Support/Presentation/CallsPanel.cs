@@ -2,11 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
-using BepInEx.Logging;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Configuration;
 using BoscaliSummer.Features.Support.Domain.C2;
@@ -24,23 +22,14 @@ namespace BoscaliSummer.Features.Support.Presentation
 {
     internal enum OpsTab : byte { Fronts = 1, Perks = 2 }
 
-    internal sealed class CallsPanel : MonoBehaviour, ISceneService
+    internal sealed class CallsPanel : MfdPage
     {
-        private const float Width = AvTokens.PanelWidth;
-        private const float RefreshInterval = 0.2f;
-
         private readonly OpsPageView view = new OpsPageView();
         private readonly List<CallTile> tiles = new List<CallTile>(16);
 
-        private SupportManager manager;
-        private CallsController calls;
-        private FrontController fronts;
-        private ManualLogSource logger;
-
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Ops, "OPS", "BoscaliOperations.Screen", preferLeft: true);
-        private MFDScreen screen => installer.Screen;
-        private AvConsole console;
+        private readonly SupportManager manager;
+        private readonly CallsController calls;
+        private readonly FrontController fronts;
         private AvRow allocationRow;
         private readonly FrontCardPart[] cards = new FrontCardPart[FrontRules.FrontCount];
         private readonly Dictionary<SupportActionId, PerkRowPart> perkRows = new Dictionary<SupportActionId, PerkRowPart>(16);
@@ -64,55 +53,50 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private SupportActionId? inspectedPerk, lastArmed;
 
-        private float nextRefresh, failedUntil;
+        private float failedUntil;
         private bool refreshFaulted;
         private Canvas pageCanvas;
         private int aimCellX = int.MinValue, aimCellZ;
         private string aimGrid = "";
 
-        public void Configure(SupportManager supportManager, CallsController callsController, FrontController frontController)
+        public CallsPanel(SupportManager supportManager, CallsController callsController, FrontController frontController)
+            : base(MfdSlots.Ops, "SUPPORT", "BoscaliOperations.Screen", true, MfdMount.Claim,
+                (AvIcon.Flag, "OPS FRONTS"), (AvIcon.Target, "PERKS"))
         {
+            Rail = new MfdRailInfo("SUPPORT", AvIcon.CallDown, MfdRailGroup.War, 2);
             manager = supportManager;
             calls = callsController;
             fronts = frontController;
-            logger = installer.Log = ((ISupportHost)supportManager).Logger;
-            installer.Builder = BuildScreen;
+            Log = ((ISupportHost)supportManager).Logger;
         }
 
-        public void ResetForScene()
+        protected override float RefreshInterval => 0.2f;
+
+        protected override void Clear()
         {
-            installer.Reset();
-            console = null;
             allocationRow = null;
             groups = null; strip = null; cruisePart = null;
             for (int i = 0; i < cards.Length; i++) cards[i] = null;
             perkRows.Clear();
             tab = OpsTab.Fronts;
             inspectedPerk = lastArmed = null;
-            nextRefresh = failedUntil = 0f;
+            failedUntil = 0f;
             pageCanvas = null;
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private RectTransform ConsoleRootOrNull => console != null ? console.Root : null;
-
-        private void Update()
+        protected override void Tick()
         {
-            if (installer.Failed || manager == null || calls == null) return;
-            if (!installer.Tick()) return;
+            if (Time.unscaledTime >= failedUntil && Console != null && Visible) PollTabKeys();
+        }
+
+        public override void Refresh()
+        {
             if (Time.unscaledTime < failedUntil) return;
-
-            bool visible = console != null && screen.isActive && SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
-            if (visible) PollTabKeys();
-            if (!visible || Time.unscaledTime < nextRefresh) return;
-
-            nextRefresh = Time.unscaledTime + RefreshInterval;
-            try { Refresh(); refreshFaulted = false; }
+            try { Paint(); refreshFaulted = false; }
             catch (Exception e)
             {
                 failedUntil = Time.unscaledTime + 2f;
-                if (!refreshFaulted) logger?.LogError("OPS refresh failed: " + e);
+                if (!refreshFaulted) Log?.LogError("OPS refresh failed: " + e);
                 refreshFaulted = true;
             }
         }
@@ -128,7 +112,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             {
                 if (!Input.GetKeyDown(KeyCode.Alpha0 + d) && !Input.GetKeyDown(KeyCode.Keypad0 + d)) continue;
                 if (FavouriteOwns(KeyCode.Alpha0 + d) || FavouriteOwns(KeyCode.Keypad0 + d)) return;
-                if ((OpsTab)d != tab) console.SetPage(d - 1);
+                if ((OpsTab)d != tab) Console.SetPage(d - 1);
                 return;
             }
         }
@@ -145,29 +129,34 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private bool PointerOverPage()
         {
-            RectTransform root = ConsoleRootOrNull;
+            RectTransform root = Console != null ? Console.Root : null;
             if (root == null || !root.gameObject.activeInHierarchy) return false;
             if (pageCanvas == null) pageCanvas = root.GetComponentInParent<Canvas>();
             Camera cam = pageCanvas != null && pageCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? pageCanvas.worldCamera : null;
             return RectTransformUtility.RectangleContainsScreenPoint(root, Input.mousePosition, cam);
         }
 
-        private RectTransform BuildScreen(RectTransform rootRect, float height)
+        protected override RectTransform Build(RectTransform host, float height)
         {
-            BuildConsole(rootRect, height);
+            base.Build(host, height);
+            AvConsole console = Console;
+            strip = new OrderStrip(console.Root, StripPress, () => { calls?.Disarm(); RefreshSoon(); });
+            console.Ticker.Register(strip);
+            var bodyRect = (RectTransform)console.Page(0).Content.parent.parent;
+            strip.Dock(AvGridTokens.Pad, console.Page(0).Inner, -bodyRect.anchoredPosition.y + 4f);
+            console.SetPage(0);
+            OnPage(0);
             return console.Root;
         }
 
-        private void BuildConsole(RectTransform host, float height)
+        protected override void Compose(AvConsole console)
         {
-            console = AvConsole.Build(host, "OPS", "SUPPORT", 2, Width, height);
-            AvTabBar tabs = console.Tabs((AvIcon.Flag, "OPS FRONTS"), (AvIcon.Target, "PERKS"));
             string[] hints =
             {
                 "[1] Ops fronts: status, blocker, your skill grade, superiority, your support, what is building. OPEN for its window.",
                 "[2] Click a perk to arm it, aim (pod, map right-click or a team laser), then FIRE. The cruise block steers your salvo."
             };
-            AvControl[] tabButtons = tabs.Rect.GetComponentsInChildren<AvControl>(true);
+            AvControl[] tabButtons = TabBar.Rect.GetComponentsInChildren<AvControl>(true);
             for (int i = 0; i < tabButtons.Length && i < hints.Length; i++) tabButtons[i].Help = hints[i];
             CountryStrip.Mount(console);
             console.PageChanged += OnPage;
@@ -193,14 +182,6 @@ namespace BoscaliSummer.Features.Support.Presentation
 
             console.Orders(0, "OPEN a front for its map, programmes and perks.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
-            console.Finish();
-
-            strip = new OrderStrip(console.Root, StripPress, () => { calls?.Disarm(); nextRefresh = 0f; });
-            console.Ticker.Register(strip);
-            var bodyRect = (RectTransform)console.Page(0).Content.parent.parent;
-            strip.Dock(AvGridTokens.Pad, console.Page(0).Inner, -bodyRect.anchoredPosition.y + 4f);
-            console.SetPage(0);
-            OnPage(0);
         }
 
         private void OpenFront(Front front)
@@ -213,14 +194,14 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (calls == null) return;
             var perk = (SupportActionId)id;
             if (fire) calls.FireArmed(perk); else calls.Arm(perk);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private void InspectPerk(SupportActionId id)
         {
             inspectedPerk = id;
             calls?.Arm(id);
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         private ConfigEntry<KeyboardShortcut> FavouriteKey(int slot)
@@ -232,18 +213,18 @@ namespace BoscaliSummer.Features.Support.Presentation
         private void OnPage(int page)
         {
             tab = (OpsTab)(page + 1);
-            nextRefresh = 0f;
+            RefreshSoon();
             if (strip != null) strip.Rect.gameObject.SetActive(tab != OpsTab.Fronts);
         }
 
-        internal void SelectTab(OpsTab next) => console?.SetPage((int)next - 1);
+        internal void SelectTab(OpsTab next) => Console?.SetPage((int)next - 1);
 
-        internal bool Installed => screen != null;
+        internal bool Installed => Screen != null;
         internal OpsTab Tab => tab;
 
         internal OpsPageView View => view;
 
-        private void Refresh()
+        private void Paint()
         {
             float now = SupportManager.MissionNow();
             tiles.Clear();
@@ -280,6 +261,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         internal void Paint(OpsPageView v)
         {
+            AvConsole console = Console;
             if (console == null) return;
 
             if (tab == OpsTab.Fronts)

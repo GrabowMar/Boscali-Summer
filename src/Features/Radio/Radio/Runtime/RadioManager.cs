@@ -162,7 +162,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
         {
             if (aftermathStatic != null) aftermathStatic.Stop();
             aftermathRevision = -1;
-            RadioPanel.Reset();
             receiver?.Stop(); deck?.Stop(); hold.Reset();
             receiver?.SetMuted(false); deck?.SetMuted(false);
             ClearBreak(); cursors.Clear(); songIndex = breakIndex = 0;
@@ -193,7 +192,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
                 AdvanceIfDue(deck, DeckCrossfadeSeconds, AdvanceDeck);
             }
             else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged)) StopAll();
-            RadioPanel.Tick(this);
             float target = ReceiveMilitary && MilitaryVolume > 0f && Time.unscaledTime < duckUntil ? 0.22f : 1f;
             duckGain = Mathf.MoveTowards(duckGain, target, Time.unscaledDeltaTime / (target < duckGain ? 0.1f : 0.45f));
             receiver.SetVolume(Volume * duckGain);
@@ -204,7 +202,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
         private void OnDestroy()
         {
             if (aftermathStatic != null) aftermathStatic.Stop();
-            RadioPanel.Reset(); hold.Reset();
+            hold.Reset();
             receiver?.Dispose(); deck?.Dispose();
             receiver = deck = null;
             if (vanillaHeld) { vanillaHeld = false; ReleaseVanillaHold(); }

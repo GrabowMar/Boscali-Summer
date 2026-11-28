@@ -46,13 +46,13 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 wingRows.Add(p.Add(new HostileWingCard(p.Content)));
 
             wingsPager = p.Buttons(
-                new AvControl.Spec("PREVIOUS", () => { wingPage = Math.Max(0, wingPage - 1); nextRefresh = 0f; },
+                new AvControl.Spec("PREVIOUS", () => { wingPage = Math.Max(0, wingPage - 1); RefreshSoon(); },
                     AvButtonStyle.Quiet, AvIcon.ChevronLeft),
                 new AvControl.Spec("NEXT", () =>
                 {
                     int count = squad != null ? squad.EnemyWingCount : 0;
                     if ((wingPage + 1) * WingRowsPerPage < count) wingPage++;
-                    nextRefresh = 0f;
+                    RefreshSoon();
                 }, AvButtonStyle.Quiet, AvIcon.ChevronRight, true));
             previousWings = wingsPager.Controls[0];
             nextWings = wingsPager.Controls[1];

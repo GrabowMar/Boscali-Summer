@@ -29,9 +29,7 @@ namespace BoscaliSummer.Features.Events
             var cabinet = new CabinetDispatch();
             context.AddService<IPoliticalDispatch>(cabinet);
 
-            EventsMfdPanel panel = context.AddSceneService<EventsMfdPanel>(63);
-            panel.Configure(context.Settings.Events, manager, context.Logger);
-            panel.Cabinet = cabinet;
+            context.AddMfdPage(new EventsMfdPanel(context.Settings.Events, manager)).Cabinet = cabinet;
 
             SuperEventAlert alert = context.AddSceneService<SuperEventAlert>(67);
             alert.Configure(context.Settings.Events, manager);
