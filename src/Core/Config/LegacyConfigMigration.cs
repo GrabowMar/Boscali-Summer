@@ -148,31 +148,36 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "Campaign", "Enabled", true);
         }
 
-        public static void RetireModuleId(ConfigFile config, string id, Action onFound)
+        public static bool RetireModuleId(ModConfiguration settings, string id)
         {
             bool found = false;
-            ConfigEntry<string> disabled = config.Bind("Mission", "DisabledModules", "");
-            if (TryRemove(disabled.Value, id, out string list)) { disabled.Value = list; found = true; }
-            ConfigEntry<string> remembered = config.Bind("Mission", "RememberedMissions", "{}");
-            Dictionary<string, string> map;
-            try { map = JsonConvert.DeserializeObject<Dictionary<string, string>>(remembered.Value); }
-            catch (JsonException) { map = null; }
-            if (map != null)
+            if (TryStrip(settings.MissionDisabledModules.Value, id, out string disabled))
             {
-                bool changed = false;
-                foreach (string mission in new List<string>(map.Keys))
-                    if (TryRemove(map[mission], id, out string rest)) { map[mission] = rest; changed = true; }
-                if (changed) { remembered.Value = JsonConvert.SerializeObject(map); found = true; }
+                settings.MissionDisabledModules.Value = disabled;
+                found = true;
             }
-            if (found) onFound?.Invoke();
+
+            Dictionary<string, string> remembered;
+            try { remembered = JsonConvert.DeserializeObject<Dictionary<string, string>>(settings.MissionRemembered.Value); }
+            catch (JsonException) { remembered = null; }
+            if (remembered == null) return found;
+            bool rememberedChanged = false;
+            foreach (string mission in new List<string>(remembered.Keys))
+            {
+                if (!TryStrip(remembered[mission], id, out string kept)) continue;
+                remembered[mission] = kept;
+                rememberedChanged = true;
+            }
+            if (rememberedChanged) settings.MissionRemembered.Value = JsonConvert.SerializeObject(remembered);
+            return found || rememberedChanged;
         }
 
-        private static bool TryRemove(string list, string id, out string rest)
+        private static bool TryStrip(string list, string id, out string stripped)
         {
             var ids = new List<string>(MissionProfile.Parse(list));
-            rest = list;
-            if (ids.RemoveAll(x => x == id) == 0) return false;
-            rest = MissionProfile.Format(ids);
+            stripped = list;
+            if (ids.RemoveAll(each => each == id) == 0) return false;
+            stripped = MissionProfile.Format(ids);
             return true;
         }
 

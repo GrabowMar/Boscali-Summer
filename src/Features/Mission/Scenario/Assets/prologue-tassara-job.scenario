@@ -12,7 +12,7 @@ base "Tassara - Fuzzball"
 group "Boscali Summer"
 campaign boscali-summer 0
 # This is the Fuzzball map but not the mode: the description marker is replaced by the script's own. Everything that could start a fight of its own is off.
-without events theater-ops air-survival strategic-command dynamic-operations support high-command squad progression kaiju spooktober urban-combat trenches nation
+without events theater-ops air-survival strategic-command dynamic-operations support high-command squad progression kaiju spooktober urban-combat trenches
 
 about
 | Tassara, a sand sea with three airstrips and a rock range down the border. The army cannot be seen stopping an unmarked cargo flight that left the

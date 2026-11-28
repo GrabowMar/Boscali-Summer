@@ -2,6 +2,7 @@ using BoscaliSummer.Modules.Command.Runtime;
 using BoscaliSummer.Core.Contracts;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {

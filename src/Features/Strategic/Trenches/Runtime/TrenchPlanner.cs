@@ -303,7 +303,9 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         {
             inwardTerritory = territory;
             inwardFaction = owner.GetInstanceID();
-            return TrenchTraceMath.TryResolveInward(x, z, nx, nz, inwardProbe, out ix, out iz);
+            bool resolved = TrenchTraceMath.TryResolveInward(x, z, nx, nz, inwardProbe, out ix, out iz);
+            inwardTerritory = null;
+            return resolved;
         }
 
         private static bool Diggable(ITerritoryIngress territory, int faction, float x, float z)

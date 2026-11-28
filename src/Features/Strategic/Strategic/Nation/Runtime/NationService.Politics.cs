@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Nation.Domain;
+using BoscaliSummer.Modules.Strategic.Nation.Domain;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Nation.Runtime
+namespace BoscaliSummer.Modules.Strategic.Nation.Runtime
 {
     internal sealed partial class NationService
     {

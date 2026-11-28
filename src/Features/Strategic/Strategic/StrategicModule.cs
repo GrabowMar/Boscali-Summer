@@ -1,18 +1,20 @@
 using System;
-using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Nation.Configuration;
-using BoscaliSummer.Modules.Nation.Networking;
-using BoscaliSummer.Modules.Nation.Patches;
-using BoscaliSummer.Modules.Nation.Runtime;
+using BoscaliSummer.Modules.Strategic.Nation.Configuration;
+using BoscaliSummer.Modules.Strategic.Nation.Networking;
+using BoscaliSummer.Modules.Strategic.Nation.Patches;
+using BoscaliSummer.Modules.Strategic.Nation.Runtime;
+using BoscaliSummer.Modules.Strategic.Networking;
+using BoscaliSummer.Modules.Strategic.Runtime;
 
-namespace BoscaliSummer.Modules.Nation
+namespace BoscaliSummer.Modules.Strategic
 {
-    internal sealed class NationModule : IModule
+    internal sealed class StrategicModule : IModule
     {
-        private static readonly ModuleMetadata Module = new ModuleMetadata("nation", "Factories, policies, war support, doctrine and the cabinet");
+        private static readonly ModuleMetadata Module =
+            new ModuleMetadata("strategic", "Strategic layer: territory, morale, census, nation");
 
         public ModuleMetadata Metadata => Module;
 
@@ -20,6 +22,17 @@ namespace BoscaliSummer.Modules.Nation
 
         public void Install(ModuleContext context)
         {
+            TheaterStateService theater = context.AddSceneService<TheaterStateService>(52);
+            context.AddService<IFactionMoraleView>(theater);
+            context.AddService<ITheaterCensusSource>(theater);
+            FactionMoraleNet moraleNet = context.AddComponent<FactionMoraleNet>();
+            moraleNet.Configure(theater);
+            TerritoryControlView territory = context.AddSceneService<TerritoryControlView>(52);
+            territory.Configure(context.Settings.Command.GridCellSizeMetres.Value, context.Logger);
+            context.AddService<ITerritoryIngress>(territory);
+            theater.Configure(moraleNet, territory);
+            context.Logger.LogInfo("[STRATEGIC] Faction Morale ready: host-owned, 0–100; new contract rewards scale from 0.8x to 1.1x.");
+
             NationSettings settings = context.Settings.Nation;
             NationNet network = context.AddComponent<NationNet>();
             NationService service = context.AddSceneService<NationService>(47);
@@ -36,10 +49,5 @@ namespace BoscaliSummer.Modules.Nation
                     value => Math.Round(value * 100f) + " %")
                 .Number(3, settings.FactoryCost, "FACTORY COST", "Faction funds a new factory costs.", 500));
         }
-    }
-
-    internal static class NationProbe
-    {
-        public static Dictionary<string, object> Read(Dictionary<string, object> args) => NationService.Probe(args);
     }
 }

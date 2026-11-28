@@ -42,6 +42,7 @@ namespace BoscaliSummer.Core.Ui
             ("events", "EVENTS", "World events, modifiers", "World events that shake up the mission with temporary modifiers, such as a supply crisis.", AvIcon.Bolt),
             ("spooktober", "SPOOKTOBER", "Seasonal hauntings", "The seasonal event: a menu of haunted bosses on MISC, the mountain-sized kaiju among them.", AvIcon.Skull),
             ("ares", "ARES", "Game master tools", "Host-only cheats on MISC: spawn units, call strikes, set weather and time. These actions alter the mission.", AvIcon.Crown),
+            ("strategic", "STRATEGIC", "Territory, morale, census, nation", "The theater's shared state: territory control and front lines, faction morale, the theater census and the nation layer that the map, STR, contracts and trenches read.", AvIcon.World),
             ("hud", "HUD", "TAC BOARD, helmet display", "The TAC BOARD and helmet display every other screen draws on.", AvIcon.Crosshair),
             ("session", "SESSION", "Multiplayer handshake", "The multiplayer handshake that keeps host and clients on the same settings.", AvIcon.Link),
             ("scenario", "SCENARIO", "Mission scripts, campaigns", "Mission scripts, dialogue and the Boscali Summer campaign.", AvIcon.Flag),
@@ -58,7 +59,7 @@ namespace BoscaliSummer.Core.Ui
             ("BATTLESPACE", AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "sea", "air-survival", "vanguard" }),
             ("SKY AND WORLD", AvIcon.Cloud, new[] { "weather", "events" }),
             ("SPECIALS", AvIcon.Burst, new[] { "spooktober", "ares" }),
-            ("CORE", AvIcon.ShieldLock, new[] { "hud", "session", "scenario", "pmc", "performance" })
+            ("CORE", AvIcon.ShieldLock, new[] { "strategic", "hud", "session", "scenario", "pmc", "performance" })
         };
 
         private static readonly (string title, string body)[] Notes =

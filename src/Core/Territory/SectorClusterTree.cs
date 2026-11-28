@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Core.Territory
 {
     internal static class SectorClusterTree
     {

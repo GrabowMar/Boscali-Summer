@@ -9,7 +9,7 @@ using BoscaliSummer.Modules.DynamicOperations.Configuration;
 using BoscaliSummer.Modules.Events.Configuration;
 using BoscaliSummer.Modules.FireAndDestruction.Configuration;
 using BoscaliSummer.Modules.HighCommand.Configuration;
-using BoscaliSummer.Modules.Nation.Configuration;
+using BoscaliSummer.Modules.Strategic.Nation.Configuration;
 using BoscaliSummer.Modules.Hud.Configuration;
 using BoscaliSummer.Modules.Immersion.Configuration;
 using BoscaliSummer.Core.ThreatPicture;
@@ -127,13 +127,14 @@ namespace BoscaliSummer.Core.Config
                     "Toggle the standalone MISC (ARES / EXTRAS) window directly, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
                 DroneControls = new DroneControlSettings(config);
                 LegacyConfigMigration.RemoveEntries(config);
-                LegacyConfigMigration.RetireModuleId(config, "effects", () =>
+                if (LegacyConfigMigration.RetireModuleId(this, "effects"))
                 {
                     Effects.Enabled.Value = false;
                     Effects.Cinematic.Enabled.Value = false;
                     Effects.Dithering.Value = false;
                     Effects.EdgeSmoothing.Value = BoscaliSummer.Modules.Effects.Domain.EdgeSmoothing.Game;
-                });
+                }
+                if (LegacyConfigMigration.RetireModuleId(this, "nation")) Nation.Enabled.Value = false;
 
                 ConfigMenu.Apply(config);
             }

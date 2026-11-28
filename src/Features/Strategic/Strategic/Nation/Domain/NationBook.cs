@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Modules.Nation.Domain
+namespace BoscaliSummer.Modules.Strategic.Nation.Domain
 {
     internal struct NationWorld
     {

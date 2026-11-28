@@ -5,5 +5,7 @@ namespace BoscaliSummer.Core.Contracts
         bool TryGetContractMultiplier(int factionId, out float multiplier);
 
         bool TryGetMorale(int factionId, out float morale);
+
+        bool TryGetShownMorale(int factionId, out float morale, out float contractMultiplier);
     }
 }

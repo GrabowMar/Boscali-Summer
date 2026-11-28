@@ -7,6 +7,7 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Modules.Command.Domain;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
@@ -19,14 +20,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("CensusProof", "Read", "requires a nomodkit scenario run");
-            CommandManager command = CommandManager.Active;
-            if (command == null) return Failure("CensusProof", "Read", "the Command module is not running");
+            if (!ModuleServices.TryGet(out ITheaterCensusSource command)) return Failure("CensusProof", "Read", "the theater census is not running");
             if (!GameAccess.TryFindFaction(Text(args, "faction"), out FactionHQ hq)) return Failure("CensusProof", "Read", "no such faction");
 
-            TheaterCensus applied = command.LastCensus;
+            command.TryGetLatest(out TheaterCensus applied, out float appliedAt);
             bool measured = command.TryMeasure(hq, out TheaterCensus fresh);
-            ModuleServices.TryGet(out ITerritoryIngress ingress);
-            TacticalSectorGrid grid = (ingress as TerritoryControlView)?.Read(hq);
+            TacticalSectorGrid grid = ModuleServices.TryGet(out ITerritoryIngress ingress) ? ingress.Read(hq) : null;
             int gridBases = -1, contactCells = -1, contestedWithoutContact = -1;
             if (grid != null)
             {
@@ -36,12 +35,13 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     if (node.IsAirbase && node.IsContested && node.Faction == SectorControl.Friendly) gridBases++;
             }
 
-            var state = command.TheaterState;
+            var state = new TacticalTheaterState();
+            CensusBag.Apply(state, applied);
             float now = Time.unscaledTime;
             return new Dictionary<string, object>
             {
                 { "ok", true }, { "t", Time.timeSinceLevelLoad },
-                { "census", Describe(applied, command.LastCensusAt >= 0f ? now - command.LastCensusAt : -1f) },
+                { "census", Describe(applied, appliedAt >= 0f ? now - appliedAt : -1f) },
                 { "fresh", Describe(fresh, measured ? 0f : -1f) },
                 {
                     "ticker", new Dictionary<string, object>
@@ -67,7 +67,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
                         { "contestedWithoutContact", contestedWithoutContact },
 
-                        { "tickerLevelDelta", command.LastCensusAt >= 0f ? Math.Abs(state.DefconLevel - applied.Threat) : -1 },
+                        { "tickerLevelDelta", appliedAt >= 0f ? Math.Abs(state.DefconLevel - applied.Threat) : -1 },
                     }
                 },
             };

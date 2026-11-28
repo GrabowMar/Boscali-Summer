@@ -93,11 +93,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static void ReadOwnCensus(ref StrFeeds into, float now)
         {
-            CommandManager command = CommandManager.Active;
-            if (into.IsHost && command != null && command.LastCensus.Known && command.LastCensusAt >= 0f)
+            if (into.IsHost && ModuleServices.TryGet(out ITheaterCensusSource source) &&
+                source.TryGetLatest(out TheaterCensus census, out float appliedAt))
             {
-                into.Census = command.LastCensus;
-                into.CensusAgeSeconds = Math.Max(0f, now - command.LastCensusAt);
+                into.Census = census;
+                into.CensusAgeSeconds = Math.Max(0f, now - appliedAt);
             }
             else
             {

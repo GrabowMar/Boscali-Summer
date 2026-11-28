@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Core.Territory
 {
     internal enum ControlState : byte
     {
@@ -31,7 +31,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             if (elapsed < 0f) elapsed = 0f;
             if (elapsed > MaxResponseElapsedSeconds) elapsed = MaxResponseElapsedSeconds;
             float tau = totalForce > PresenceThreshold ? CaptureSeconds : RecoverySeconds;
-            return 1f - (float)Math.Exp(-elapsed / tau);
+            return 1f - (float)System.Math.Exp(-elapsed / tau);
         }
 
         public static bool HasContact(float friendly, float hostile) =>
@@ -44,8 +44,8 @@ namespace BoscaliSummer.Modules.Command.Domain
             float total = friendly + hostile;
             float ratio = friendly / total;
             if (ratio > ClashLowRatio && ratio < ClashHighRatio) return true;
-            float pressure = (friendly - hostile) / Math.Max(3f, total);
-            return Math.Abs(pressure) > PresenceThreshold && pressure * Finite(hold, 0f) < 0f;
+            float pressure = (friendly - hostile) / System.Math.Max(3f, total);
+            return System.Math.Abs(pressure) > PresenceThreshold && pressure * Finite(hold, 0f) < 0f;
         }
 
         public static ControlState Classify(float hold, float friendly, float hostile, bool anchoredClash)

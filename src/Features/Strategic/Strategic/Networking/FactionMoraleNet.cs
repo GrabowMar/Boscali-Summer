@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Runtime;
+using BoscaliSummer.Modules.Strategic.Domain;
+using BoscaliSummer.Modules.Strategic.Runtime;
 using BoscaliSummer.Core.Game;
 using Mirage;
 using Mirage.Serialization;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Command.Networking
+namespace BoscaliSummer.Modules.Strategic.Networking
 {
     [NetworkMessage]
     internal struct FactionMoraleChanged
@@ -30,14 +30,14 @@ namespace BoscaliSummer.Modules.Command.Networking
 
         private readonly Dictionary<int, float> remote = new Dictionary<int, float>(MaximumFactions);
         private readonly Dictionary<int, float> sent = new Dictionary<int, float>(MaximumFactions);
-        private CommandManager owner;
+        private TheaterStateService owner;
         private HandlerSlot clientSlot;
         private float nextRegistration;
         private HandlerSlot ClientHandlers => clientSlot ??= HandlerSlot.Of<FactionMoraleChanged>(Receive);
         private float nextBroadcast;
         private float nextHeartbeat;
 
-        internal void Configure(CommandManager manager)
+        internal void Configure(TheaterStateService manager)
         {
             owner = manager;
             InstallSerializers();

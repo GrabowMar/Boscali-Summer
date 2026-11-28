@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Modules.Nation.Domain
+namespace BoscaliSummer.Modules.Strategic.Nation.Domain
 {
     internal static class NationWire
     {

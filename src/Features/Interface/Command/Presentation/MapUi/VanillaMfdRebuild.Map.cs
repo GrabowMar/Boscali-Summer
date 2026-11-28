@@ -7,6 +7,7 @@ using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {

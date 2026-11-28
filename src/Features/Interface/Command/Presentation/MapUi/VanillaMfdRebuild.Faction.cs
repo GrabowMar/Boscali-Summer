@@ -678,13 +678,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private void RefreshPolitics(FactionHQ hq)
             {
-                float morale = FactionResourceHistoryStore.Morale(hq);
+                float morale = 0f, multiplier = 1f;
+                bool known = ModuleServices.TryGet(out IFactionMoraleView view) &&
+                    view.TryGetShownMorale(hq.GetInstanceID(), out morale, out multiplier);
                 Sprite seal = hq.faction == null ? null : hq.faction.factionColorLogo;
                 mandateStrip.SetSeal(seal);
-                bool known = float.IsFinite(morale);
                 mandateHeadline.Set(known ? MandateName(morale) : "REPORT UNAVAILABLE",
                     !known ? AvState.Inert : morale >= 50f ? AvState.Ready : AvState.Caution);
-                int percent = known ? Mathf.RoundToInt((FactionMoraleState.ContractMultiplier(morale) - 1f) * 100f) : 0;
+                int percent = known ? Mathf.RoundToInt((multiplier - 1f) * 100f) : 0;
                 moraleBar.Set(known ? Mathf.Clamp01(morale / 100f) : 0f,
                     known ? AvNum.Fixed(morale, 1) + " / 100" : "—",
                     !known ? AvState.Inert : morale >= 50f ? AvState.Ready : AvState.Caution);

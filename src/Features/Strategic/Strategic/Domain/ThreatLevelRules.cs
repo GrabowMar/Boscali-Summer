@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Modules.Strategic.Domain
 {
     internal static class ThreatLevelRules
     {

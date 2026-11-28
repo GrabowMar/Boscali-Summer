@@ -7,6 +7,7 @@ using BoscaliSummer.Modules.Command.Domain;
 using BoscaliSummer.Modules.Command.Runtime;
 using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Core.Territory;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
@@ -456,7 +457,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static TacticalSectorGrid OwnGrid(DynamicMap map)
         {
             FactionHQ hq = map != null ? map.HQ : null;
-            return hq != null && ModuleServices.TryGet(out ITerritoryIngress t) && t is TerritoryControlView view ? view.Read(hq) : null;
+            return hq != null && ModuleServices.TryGet(out ITerritoryIngress t) ? t.Read(hq) : null;
         }
 
         private int OwnGround(DynamicMap map)
