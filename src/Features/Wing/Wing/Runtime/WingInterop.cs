@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Wing.Runtime

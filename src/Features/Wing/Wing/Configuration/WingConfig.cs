@@ -1,32 +1,14 @@
 using System.IO;
-using BepInEx;
 using BepInEx.Configuration;
 
 using KeyCode = UnityEngine.KeyCode;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Config;
-using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Core.Flight.Guidance;
-using BoscaliSummer.Core.Flight.Limits;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
 using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
-using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
-using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
-using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
-using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 namespace BoscaliSummer.Features.Wing.Configuration
 {
     internal enum RadioLevel { Off, Essential, Full }
@@ -102,7 +84,6 @@ namespace BoscaliSummer.Features.Wing.Configuration
         public ConfigEntry<KeyboardShortcut> AnswerNo { get; }
         public ConfigEntry<bool> VerboseLogging { get; }
         public ConfigEntry<bool> DevTools { get; }
-        public ConfigEntry<bool> Overlay { get; }
 
         ChatterLevel IChatterSettings.Radio => (ChatterLevel)System.Math.Min(2, System.Math.Max(0, (int)Radio.Value));
         string IChatterSettings.VoicePacks => VoicePacks.Value;
@@ -242,23 +223,14 @@ namespace BoscaliSummer.Features.Wing.Configuration
                 null, new ConfigurationManagerAttributes { Order = 31 }));
 
             DevTools = c.Bind("Debug", "DevTools", false, new ConfigDescription(
-                "Enable developer tools: the debug overlay and the nomodkit bridge snapshot.",
+                "Log a landing and rotor trace of each wingman every 10 seconds.",
                 null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 70 }));
 
-            Overlay = c.Bind("Debug", "Overlay", false, new ConfigDescription(
-                "With DevTools on, draw each wingman's slot (green), tracked reference (yellow), velocity command (cyan) " +
-                "and collision bias (red).", null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 69 }));
+            c.Bind("Debug", "Overlay", false, new ConfigDescription(
+                "Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false }));
 
             c.Bind("Debug", "ExportLogs", false, new ConfigDescription(
-                "Export the latest Wing Command log events from this session beside dll " +
-                "(WingCommand-logs.txt). Safe diagnostics only; no upload.", null,
-                new ConfigurationManagerAttributes
-                {
-                    DispName = "Export logs",
-                    CustomDrawer = WingLogExport.DrawButton,
-                    HideDefaultButton = true,
-                    Order = 65,
-                }));
+                "Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false }));
 
             VerboseLogging = c.Bind("Debug", "WingVerboseLogging", false, new ConfigDescription(
                 "Log decisions, state transitions and flight diagnostics. Applies immediately.",

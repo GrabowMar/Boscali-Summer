@@ -243,8 +243,6 @@ namespace BoscaliSummer.Features.Ares.Presentation
             ConfigToggle(flow, dev, page, "VERBOSE LOG", settings.Diagnostics.VerboseLogging);
             ConfigToggle(flow, dev, page, "WING LOG", settings.Wing.VerboseLogging);
             ConfigToggle(flow, dev, page, "DEV TOOLS", settings.Wing.DevTools);
-            ConfigEntry<bool> devTools = settings.Wing.DevTools;
-            ConfigToggle(flow, dev, page, "WING OVERLAY", settings.Wing.Overlay, () => devTools.Value);
 
             console.Orders(page, "Cheats last until the game closes; on a server only the host's BYPASS and COOLDOWN count.");
         }

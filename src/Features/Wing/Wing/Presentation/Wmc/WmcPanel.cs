@@ -7,25 +7,10 @@ using UnityEngine.UI;
 using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
 using MfdPanelInstaller = BoscaliSummer.Core.Game.MfdPanelInstaller;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
-using BoscaliSummer.Features.Wing.Domain.Formation;
-using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
-using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
@@ -480,5 +465,33 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             else if (!string.IsNullOrEmpty(alert)) shell.Footer.Set(alert, AvState.Danger);
             else shell.Footer.Set(ambient, AvState.Inert);
         }
+    }
+
+    internal static class GuideWords
+    {
+        public static readonly string[] Orders =
+        {
+            "Select a flight-list row to address that aircraft. Shift-click adds another aircraft to the selection.",
+        };
+
+        public static readonly string[] Formation =
+        {
+            "The shape is the scope element's; stack moves the whole wing.",
+        };
+
+        public static readonly string[] Route =
+        {
+            "DRAW, then right-click the map to drop points; SEND TO WING flies them.",
+        };
+
+        public static readonly string[] Behaviour =
+        {
+            "Tap a profile to fly it; TUNE changes the scope's AI at once.",
+        };
+
+        public static readonly string[] Supply =
+        {
+            "Choose an airframe, crew, base and equipment. REQUISITION sends the aircraft shown above.",
+        };
     }
 }

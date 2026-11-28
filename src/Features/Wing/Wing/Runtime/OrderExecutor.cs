@@ -1,22 +1,16 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
 using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
 using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Runtime
@@ -612,5 +606,19 @@ namespace BoscaliSummer.Features.Wing.Runtime
             foreach (uint id in from)
                 if (new PersistentID { Id = id }.TryGetUnit(out Unit u) && u != null && !u.disabled) units.Add(u);
         }
+    }
+
+    internal static class RecruitWords
+    {
+        public static string Ack(int joined, int asked, string first, string reason)
+        {
+            if (joined <= 0) return null;
+            if (joined >= asked) return joined == 1 ? first + " joins the wing" : joined + " aircraft join the wing";
+            return joined + " of " + asked + " joined" + (string.IsNullOrEmpty(reason) ? "" : ": " + reason);
+        }
+
+        public static string Refusal(string reason) =>
+
+            string.IsNullOrEmpty(reason) ? "No friendly aircraft to adopt" : "Cannot adopt: " + reason;
     }
 }

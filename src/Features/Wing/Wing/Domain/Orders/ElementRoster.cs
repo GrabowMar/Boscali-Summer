@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 
 namespace BoscaliSummer.Features.Wing.Domain.Orders
 {

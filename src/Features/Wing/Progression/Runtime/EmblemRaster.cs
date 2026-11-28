@@ -1,7 +1,5 @@
 using System;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Progression.Runtime

@@ -1,7 +1,5 @@
 using UnityEngine;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Presentation
 {

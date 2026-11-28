@@ -1,10 +1,7 @@
 using System;
 using BoscaliSummer.Core.Flight.Control;
-using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Flight.Guidance;
-using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Flight;
 
 namespace BoscaliSummer.Features.Wing.Domain.Combat

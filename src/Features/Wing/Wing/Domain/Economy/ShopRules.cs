@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
-using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 
 namespace BoscaliSummer.Features.Wing.Domain.Economy
 {

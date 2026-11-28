@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using BoscaliSummer.Features.Wing.Domain.Flight;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
 

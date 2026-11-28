@@ -1,31 +1,16 @@
 using System;
 using UnityEngine;
-using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Core.Flight.Guidance;
-using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Pure;
-using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 
@@ -304,6 +289,28 @@ namespace BoscaliSummer.Features.Wing.Runtime
             cache.ApText = g.Text;
             cache.ApSub = g.Sub;
             cache.ApProgress = g.Value;
+        }
+    }
+
+    internal static class BoardRules
+    {
+        public const float OutOfSlotM = 60f;
+
+        public static WingState State(bool defending, bool recovering, bool refit, bool engaged, bool dry, bool grounded, bool settled, bool behind, float slotErrorM)
+        {
+            if (defending) return WingState.Defend;
+            if (engaged) return WingState.Engage;
+            if (recovering) return refit ? WingState.Refit : WingState.Rtb;
+            if (dry) return WingState.Winch;
+            if (grounded) return WingState.Ground;
+            if (settled) return WingState.Land;
+            return behind || slotErrorM > OutOfSlotM ? WingState.Join : WingState.Form;
+        }
+
+        public static string AckText(bool accepted, string what, string reason)
+        {
+            if (accepted) return (string.IsNullOrWhiteSpace(what) ? "ORDER" : what.Trim().ToUpperInvariant()) + " - WILCO";
+            return (string.IsNullOrWhiteSpace(reason) ? "REFUSED" : reason.Trim().ToUpperInvariant()) + " - UNABLE";
         }
     }
 }

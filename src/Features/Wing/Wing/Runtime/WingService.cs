@@ -5,28 +5,18 @@ using System.Globalization;
 using UnityEngine;
 using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Core.Flight.Guidance;
 using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
-using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Runtime
@@ -1155,5 +1145,15 @@ namespace BoscaliSummer.Features.Wing.Runtime
             }
             eventsLogged = Events.Total;
         }
+    }
+
+    internal enum PilotFate : byte { Home, Released, Down }
+
+    internal static class PilotFates
+    {
+        public static PilotFate Of(bool home, bool aircraftDisabled, bool pilotMissing, bool dead, bool ejected) =>
+            home ? PilotFate.Home
+            : !aircraftDisabled && !pilotMissing && !dead && !ejected ? PilotFate.Released
+            : PilotFate.Down;
     }
 }

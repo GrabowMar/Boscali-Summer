@@ -2,32 +2,16 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Pure;
-using BoscaliSummer.Features.Wing.Domain.Tasks;
 using BoscaliSummer.Features.Wing.Domain.Ui;
-using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Wing.Presentation
@@ -399,5 +383,11 @@ namespace BoscaliSummer.Features.Wing.Presentation
             ladderVersion = -1;
             shownMembers = 0;
         }
+    }
+
+    internal static class WingHudShow
+    {
+        public static bool ShouldShow(bool hudUp, int members, bool boardShowsWing, bool autopilot, bool chordHeld) =>
+            hudUp && ((members > 0 && !boardShowsWing) || autopilot || chordHeld);
     }
 }

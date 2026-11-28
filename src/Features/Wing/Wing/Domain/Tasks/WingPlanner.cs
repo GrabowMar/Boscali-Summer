@@ -1,9 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Formation;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 
 namespace BoscaliSummer.Features.Wing.Domain.Tasks
 {

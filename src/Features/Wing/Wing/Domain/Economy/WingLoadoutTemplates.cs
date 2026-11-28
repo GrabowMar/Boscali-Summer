@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Domain.Economy
 {

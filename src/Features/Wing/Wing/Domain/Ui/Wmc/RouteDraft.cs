@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
 
 namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc

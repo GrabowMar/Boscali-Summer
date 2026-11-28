@@ -1,5 +1,3 @@
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
 namespace BoscaliSummer.Features.Wing.Domain.Ai
 {

@@ -4,8 +4,6 @@ using System.Reflection;
 using HarmonyLib;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Patches
 {

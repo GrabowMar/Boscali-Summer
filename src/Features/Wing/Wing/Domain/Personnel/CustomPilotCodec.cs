@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using BoscaliSummer.Core.Util;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 
 namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {

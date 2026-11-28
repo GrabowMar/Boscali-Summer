@@ -4,24 +4,12 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
-using BoscaliSummer.Features.Wing.Domain.Formation;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
 using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
@@ -515,6 +503,21 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             s.name = name;
             s.hideFlags = HideFlags.HideAndDontSave;
             return s;
+        }
+    }
+
+    internal static class PlanEdit
+    {
+        public static float OrbitSeconds = 180f;
+
+        public static bool EndPoint(PlanStep p, out float x, out float z)
+        {
+            x = z = 0f;
+            if (p?.Points == null || p.Points.Length == 0 || p.Kind == PlanKind.Attack) return false;
+            Waypoint w = p.Points[p.Points.Length - 1];
+            x = w.X;
+            z = w.Z;
+            return true;
         }
     }
 }

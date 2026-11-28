@@ -1,22 +1,10 @@
 using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Core.Flight.Guidance;
 using BoscaliSummer.Core.Flight.Limits;
-using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
 using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
-using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
-using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
-using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal sealed class WingMember
@@ -121,5 +109,26 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public bool Sendable => !Released && Alive && !OnGround && Recovery == null && Settle == null;
 
         public bool Alive => Aircraft != null && !Aircraft.disabled && !Aircraft.HasEjected() && Pilot != null && !Pilot.dead && !Pilot.ejected;
+    }
+
+    internal sealed class FaultGuard
+    {
+        public static int Limit = 3;
+        public static float WindowSeconds = 10f;
+
+        private readonly float[] times = new float[8];
+        private int count;
+
+        public bool Record(float time)
+        {
+            int limit = System.Math.Max(1, System.Math.Min(Limit, times.Length));
+            if (count == limit)
+            {
+                for (int i = 1; i < count; i++) times[i - 1] = times[i];
+                count--;
+            }
+            times[count++] = time;
+            return count == limit && time - times[0] <= WindowSeconds;
+        }
     }
 }

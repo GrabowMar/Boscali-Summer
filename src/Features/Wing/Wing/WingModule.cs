@@ -1,10 +1,6 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Core.Flight.Guidance;
-using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Networking;
@@ -59,7 +55,6 @@ namespace BoscaliSummer.Features.Wing
             WingLog.Init(context.Logger);
             WingSettings.Instance = context.Settings.Wing;
             WingSavedPilots.Me = context.Settings.Progression?.PilotProfile;
-            WingLogExport.Start();
             GameAccess.Initialise();
             FlightAccess.Initialise(context.Logger);
             WingNet.Init();
@@ -78,8 +73,6 @@ namespace BoscaliSummer.Features.Wing
             runtime.Register(new WingScopeFeed());
             runtime.Register(new WmcPanel());
             context.AddClientSetting("SCREENS", "WING PANEL", "The WMC wing panel on a map bezel button.", context.Settings.Wing.ShowWmc);
-            runtime.Register(new DevService());
-            context.AddComponent<BridgeState>();
             context.AddService<IWingSquad>(new WingSquadService());
             context.AddService<IWingOrders>(new WingRadialOrders());
             context.AddService<IMapWingMenu>(new WingMapMenu());

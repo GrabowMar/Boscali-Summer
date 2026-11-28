@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Text;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 
 namespace BoscaliSummer.Features.Wing.Domain.Pure
 {

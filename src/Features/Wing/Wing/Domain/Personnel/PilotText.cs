@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 
 namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {

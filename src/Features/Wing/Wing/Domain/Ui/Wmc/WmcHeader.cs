@@ -1,6 +1,4 @@
 using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
-using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Networking;
 namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {

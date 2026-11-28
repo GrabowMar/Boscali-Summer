@@ -4,23 +4,10 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
-using BoscaliSummer.Features.Wing.Domain.Formation;
-using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
-using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 
 namespace BoscaliSummer.Features.Wing.Runtime.Personnel
 {
@@ -331,5 +318,14 @@ namespace BoscaliSummer.Features.Wing.Runtime.Personnel
         [HarmonyPostfix]
         private static void Postfix(PilotDismounted __instance, Unit capturingUnit) =>
             WingSearchAndRescue.Captured(__instance, capturingUnit);
+    }
+
+    internal static class SarRules
+    {
+        public const float Floor = 10f, Share = 0.5f;
+
+        public static float LocalCost(float value, bool sandbox) => sandbox ? 0f : Bounty(value);
+
+        public static float Bounty(float value) => (float)System.Math.Round(System.Math.Max(value, Floor) * Share, System.MidpointRounding.AwayFromZero);
     }
 }

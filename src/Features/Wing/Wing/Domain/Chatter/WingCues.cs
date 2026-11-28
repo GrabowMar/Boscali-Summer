@@ -1,6 +1,5 @@
 using System;
 using BoscaliSummer.Core.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Economy;
 
 namespace BoscaliSummer.Features.Wing.Domain.Chatter
 {

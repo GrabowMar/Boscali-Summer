@@ -1,5 +1,4 @@
 using System;
-using BoscaliSummer.Features.Wing.Domain.Orders;
 
 namespace BoscaliSummer.Features.Wing.Domain.Ai
 {

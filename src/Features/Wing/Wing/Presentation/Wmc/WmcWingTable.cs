@@ -3,24 +3,12 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Domain.Ai;
-using BoscaliSummer.Features.Wing.Domain.Chatter;
-using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
-using BoscaliSummer.Features.Wing.Domain.Flight;
-using BoscaliSummer.Features.Wing.Domain.Formation;
-using BoscaliSummer.Features.Wing.Domain.Ground;
 using BoscaliSummer.Features.Wing.Domain.Orders;
-using BoscaliSummer.Features.Wing.Domain.Personnel;
-using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
-using BoscaliSummer.Features.Wing.Domain.Ui;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
 using BoscaliSummer.Features.Wing.Runtime.Personnel;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
@@ -538,5 +526,66 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             string cs = u is Aircraft air && !c.Client ? WingPilotRoster.Of(air)?.Callsign : null;
             if (!string.IsNullOrEmpty(cs)) callsign = Cut(cs, 11);
         }
+    }
+
+    internal static class MemberLine
+    {
+        public static string Task(in SnapshotMember m, string targetCode)
+        {
+            var duty = (MemberDuty)m.Duty;
+            if (duty == MemberDuty.Engaged && !string.IsNullOrEmpty(targetCode)) return "ATK " + targetCode;
+            string state = WingRows.State(m);
+            return duty == MemberDuty.Formation ? "FORM · " + state : state;
+        }
+
+        public static string FuelRail(byte flags)
+        {
+            var f = (SnapshotFlags)flags;
+            return (f & SnapshotFlags.Bingo) != 0 ? "danger" : (f & SnapshotFlags.Joker) != 0 ? "armed" : "ready";
+        }
+    }
+
+    internal static class WmcStyle
+    {
+        public static string Rail(string state)
+        {
+            switch (state)
+            {
+                case "FIGHT":
+                case "DEFEND": return "danger";
+                case "RTB":
+                case "BEHIND":
+                case "JOIN": return "armed";
+                case "SLOT":
+                case "HOLD":
+                case "TRAIL": return "ready";
+                case "GROUND":
+                case "LANDED": return "locked";
+                default: return "info";
+            }
+        }
+    }
+
+    internal static class ElementGroups
+    {
+        public static int Order(SnapshotMember[] rows, int count, int[] into)
+        {
+            for (int i = 0; i < count; i++) into[i] = i;
+
+            for (int i = 1; i < count; i++)
+            {
+                int k = into[i], j = i - 1;
+                while (j >= 0 && Before(rows[k], rows[into[j]]))
+                {
+                    into[j + 1] = into[j];
+                    j--;
+                }
+                into[j + 1] = k;
+            }
+            return count;
+        }
+
+        private static bool Before(in SnapshotMember a, in SnapshotMember b) =>
+            a.Element != b.Element ? a.Element < b.Element : a.Slot < b.Slot;
     }
 }
