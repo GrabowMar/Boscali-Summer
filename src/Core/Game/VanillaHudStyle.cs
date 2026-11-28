@@ -1,6 +1,4 @@
 using System;
-using System.Reflection;
-using HarmonyLib;
 using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine;
@@ -15,12 +13,9 @@ namespace BoscaliSummer.Core.Game
         private static readonly Color VanillaRed = new Color(1f, 0f, 0f, 1f);
         private const float RetrySeconds = 2f;
 
-        private static FieldInfo overlayPrefabField;
-        private static FieldInfo overlayInfoField;
         private static CockpitStyle cockpit;
         private static bool cockpitReady;
         private static float nextAttempt;
-        private static bool reflectionTried;
 
         internal struct CockpitStyle
         {
@@ -41,14 +36,11 @@ namespace BoscaliSummer.Core.Game
 
         internal static float OverlayTextSize => PlayerSettings.overlayTextSize;
 
-        private static readonly FieldInfo WeaponStatusField = AccessTools.Field(typeof(CombatHUD), "weaponStatus");
-        private static readonly FieldInfo NameTextField = AccessTools.Field(typeof(WeaponStatus), "nameText");
-
         internal static bool TryHudFont(out TMP_FontAsset font, out Material material)
         {
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
-            WeaponStatus status = hud != null ? WeaponStatusField?.GetValue(hud) as WeaponStatus : null;
-            TextMeshProUGUI label = status != null ? NameTextField?.GetValue(status) as TextMeshProUGUI : null;
+            WeaponStatus status = hud != null ? hud.weaponStatus : null;
+            TextMeshProUGUI label = status != null ? status.nameText : null;
             font = label != null ? label.font : null;
             material = Glow(label != null ? label.fontSharedMaterial : null);
             return font != null;
@@ -173,19 +165,6 @@ namespace BoscaliSummer.Core.Game
         private static BoscaliSummer.Ui.Pure.Rgba ToRgba(Color c) => new BoscaliSummer.Ui.Pure.Rgba(c.r, c.g, c.b, 1f);
         private static Color ToColor(BoscaliSummer.Ui.Pure.Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
-        public static void Initialise()
-        {
-            try
-            {
-                overlayPrefabField = AccessTools.Field(typeof(ObjectiveOverlayManager), "overlayPrefab");
-                overlayInfoField = AccessTools.Field(typeof(ObjectiveOverlay), "objectiveInfo");
-            }
-            catch (Exception e)
-            {
-                Plugin.Logger?.LogWarning("Vanilla HUD style unavailable: " + e.Message);
-            }
-        }
-
         public static void Invalidate()
         {
             cockpitReady = false;
@@ -203,7 +182,6 @@ namespace BoscaliSummer.Core.Game
         private static void Resolve()
         {
             if (cockpitReady) return;
-            EnsureReflection();
             float now = Time.unscaledTime;
             if (now >= nextAttempt)
             {
@@ -212,27 +190,16 @@ namespace BoscaliSummer.Core.Game
             }
         }
 
-        private static void EnsureReflection()
-        {
-            if (reflectionTried) return;
-            reflectionTried = true;
-            if (overlayPrefabField != null && overlayInfoField != null)
-                return;
-            Initialise();
-        }
-
         private static bool TryReadCockpit(out CockpitStyle style)
         {
             style = default;
             try
             {
                 ObjectiveOverlayManager manager = UnityEngine.Object.FindObjectOfType<ObjectiveOverlayManager>();
-                ObjectiveOverlay prefab = manager != null && overlayPrefabField != null
-                    ? overlayPrefabField.GetValue(manager) as ObjectiveOverlay
-                    : null;
+                ObjectiveOverlay prefab = manager != null ? manager.overlayPrefab : null;
                 if (prefab == null) return false;
 
-                TextMeshProUGUI label = Typed<TextMeshProUGUI>(prefab, overlayInfoField);
+                TextMeshProUGUI label = prefab.objectiveInfo;
                 if (label == null) label = Named<TextMeshProUGUI>(prefab, "ObjectiveInfo");
                 if (label == null) return false;
 
@@ -250,9 +217,6 @@ namespace BoscaliSummer.Core.Game
                 return false;
             }
         }
-
-        private static T Typed<T>(Component prefab, FieldInfo field) where T : Component =>
-            field != null ? field.GetValue(prefab) as T : null;
 
         private static T Named<T>(Component prefab, string name) where T : Component
         {

@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
 
@@ -10,41 +8,29 @@ namespace BoscaliSummer.Core.Game
 {
     internal static class AircraftReadout
     {
-        private static readonly FieldInfo CountermeasureStations = AccessTools.Field(typeof(CountermeasureManager), "countermeasureStations");
-
         public static Countermeasure ActiveCountermeasure(Aircraft aircraft)
         {
             CountermeasureManager manager = aircraft != null ? aircraft.countermeasureManager : null;
             if (manager == null) return null;
-            if (CountermeasureStations?.GetValue(manager) is ICollection stations) return manager.activeIndex < stations.Count ? manager.GetActiveCountermeasure() : null;
+            if (manager.countermeasureStations != null) return manager.activeIndex < manager.countermeasureStations.Count ? manager.GetActiveCountermeasure() : null;
             try { return manager.GetActiveCountermeasure(); }
             catch (ArgumentOutOfRangeException) { return null; }
         }
 
-        private static FieldInfo stationName;
-        private static FieldInfo stationParts;
+        public static IList Stations(CountermeasureManager manager) => manager != null ? manager.countermeasureStations : null;
 
-        public static IList Stations(CountermeasureManager manager) => manager != null ? CountermeasureStations?.GetValue(manager) as IList : null;
-
-        public static string StationName(object station)
-        {
-            if (station == null) return null;
-            stationName ??= AccessTools.Field(station.GetType(), "displayName");
-            return stationName?.GetValue(station) as string;
-        }
+        public static string StationName(object station) => (station as CountermeasureManager.CountermeasureStation)?.displayName;
 
         public static Countermeasure FirstCountermeasure(object station) =>
-            station != null && (stationParts ??= AccessTools.Field(station.GetType(), "countermeasures"))?.GetValue(station) is List<Countermeasure> parts && parts.Count > 0 ? parts[0] : null;
+            station is CountermeasureManager.CountermeasureStation s && s.countermeasures is List<Countermeasure> parts && parts.Count > 0 ? parts[0] : null;
 
         public static void AddRegisteredCountermeasures(Aircraft aircraft, List<Countermeasure> parts)
         {
             CountermeasureManager manager = aircraft != null ? aircraft.countermeasureManager : null;
-            if (manager == null || !(CountermeasureStations?.GetValue(manager) is IList stations)) return;
-            foreach (object station in stations)
+            if (manager == null || manager.countermeasureStations == null) return;
+            foreach (CountermeasureManager.CountermeasureStation station in manager.countermeasureStations)
             {
-                if (station == null) continue;
-                stationParts ??= AccessTools.Field(station.GetType(), "countermeasures");
-                if (!(stationParts?.GetValue(station) is List<Countermeasure> registered)) continue;
+                if (!(station?.countermeasures is List<Countermeasure> registered)) continue;
                 foreach (Countermeasure part in registered)
                     if (part != null && !parts.Contains(part)) parts.Add(part);
             }
@@ -53,13 +39,11 @@ namespace BoscaliSummer.Core.Game
         public static int CountermeasureOrder(Aircraft aircraft, string[] names)
         {
             CountermeasureManager manager = aircraft != null ? aircraft.countermeasureManager : null;
-            if (manager == null || !(CountermeasureStations?.GetValue(manager) is IList stations)) return 0;
+            List<CountermeasureManager.CountermeasureStation> stations = manager != null ? manager.countermeasureStations : null;
+            if (stations == null) return 0;
             int n = 0;
             for (int i = 0; i < stations.Count && n < names.Length; i++)
-            {
-                object station = stations[i];
-                if (station != null) names[n++] = StationName(station);
-            }
+                if (stations[i] != null) names[n++] = stations[i].displayName;
             return n;
         }
 

@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using NuclearOption.UI;
 using TMPro;
 using UnityEngine;
@@ -18,10 +16,6 @@ namespace BoscaliSummer.Core.Ui
 {
     internal sealed partial class MissionPrompt
     {
-        private static readonly FieldInfo MenuModeField = AccessTools.Field(typeof(LeaderboardMenu), "currentMode");
-        private static readonly FieldInfo SettingsButtonField = AccessTools.Field(typeof(LeaderboardMenu), "settingsButton");
-        private static readonly FieldInfo PrimaryButtonField = AccessTools.Field(typeof(LeaderboardMenu), "primaryActionButton");
-        private static readonly FieldInfo QuitPanelField = AccessTools.Field(typeof(QuitMissionButton), "confirmLeavePanel");
         internal static MissionPrompt Active { get; private set; }
         internal static bool DashboardOpen => Active != null && Active.window != null;
         internal static bool DashboardVisible => Active != null && Active.window != null && Active.window.Root.gameObject.activeInHierarchy;
@@ -41,8 +35,7 @@ namespace BoscaliSummer.Core.Ui
         private void UpdateDashboard()
         {
             LeaderboardMenu menu = SceneSingleton<LeaderboardMenu>.i;
-            bool join = menu != null && menu.gameObject.activeInHierarchy && MenuModeField != null &&
-                (MenuMode)MenuModeField.GetValue(menu) == MenuMode.Join;
+            bool join = menu != null && menu.gameObject.activeInHierarchy && menu.currentMode == MenuMode.Join;
             string name = join ? MissionManager.CurrentMission?.Name : BoscaliMission.PendingMission;
 
             GameplayUI ui = SceneSingleton<GameplayUI>.i;
@@ -53,7 +46,7 @@ namespace BoscaliSummer.Core.Ui
             {
                 nativeMenu = join ? menu : null;
                 nativeQuit = join ? menu.GetComponentInChildren<QuitMissionButton>(true) : null;
-                nativeQuitPanel = nativeQuit != null ? QuitPanelField?.GetValue(nativeQuit) as GameObject : null;
+                nativeQuitPanel = nativeQuit != null ? nativeQuit.confirmLeavePanel : null;
                 Open(name);
                 if (!join) SelectPage(true);
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -190,7 +183,7 @@ namespace BoscaliSummer.Core.Ui
         private void Spectate()
         {
             if (nativeMenu == null) { Done(false, false); return; }
-            var button = PrimaryButtonField?.GetValue(nativeMenu) as Button;
+            Button button = nativeMenu.primaryActionButton;
             if (button == null) return;
             ApplyDeploymentSelection();
             Close();
@@ -199,8 +192,8 @@ namespace BoscaliSummer.Core.Ui
 
         private void OpenSettings()
         {
-            if (nativeMenu != null && SettingsButtonField?.GetValue(nativeMenu) is Button button)
-                button.onClick.Invoke();
+            if (nativeMenu != null && nativeMenu.settingsButton != null)
+                nativeMenu.settingsButton.onClick.Invoke();
         }
 
         private void ApplyDeploymentSelection()

@@ -16,20 +16,7 @@ namespace BoscaliSummer.Core.Flight.Game
             }
         }
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<AeroPart, int> airfoilOf = FieldOrNull();
         private static readonly UnityEngine.Vector3[] sweep = new UnityEngine.Vector3[46];
-
-        private static HarmonyLib.AccessTools.FieldRef<AeroPart, int> FieldOrNull()
-        {
-            try
-            {
-                return HarmonyLib.AccessTools.FieldRefAccess<AeroPart, int>("airfoil");
-            }
-            catch (System.Exception)
-            {
-                return null;
-            }
-        }
 
         public static float LiftStallSpeed(Aircraft a)
         {
@@ -49,7 +36,7 @@ namespace BoscaliSummer.Core.Flight.Game
                     UnityEngine.Quaternion r = toBody * aero.LiftNormal.rotation;
                     UnityEngine.Vector3 local = UnityEngine.Quaternion.Inverse(r) * v;
                     float partAlpha = UnityEngine.Mathf.Atan2(local.y, local.z);
-                    int foil = airfoilOf != null ? airfoilOf(aero) : -1;
+                    int foil = aero.airfoil;
                     float cl = foil >= 0 && parameters != null && parameters.airfoils != null && foil < parameters.airfoils.Length
                         && parameters.airfoils[foil]?.liftCoef != null
                         ? parameters.airfoils[foil].liftCoef.Evaluate(partAlpha)

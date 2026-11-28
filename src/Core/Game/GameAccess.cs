@@ -1,7 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,253 +7,80 @@ namespace BoscaliSummer.Core.Game
 {
     internal static class GameAccess
     {
-        private static FieldInfo mapBuildingHitPoints;
-        private static ResourcesAsyncLoader<NetworkManagerNuclearOption> networkLoader;
-        private static ResourcesAsyncLoader<Encyclopedia> encyclopediaLoader;
-        private static ResourcesAsyncLoader<GameAssets> assetsLoader;
-        private static AccessTools.FieldRef<MapBuilding, float> mapBuildingHitPointsRef;
-        private static FieldInfo mapBuildingSetBuildings;
-        private static AccessTools.FieldRef<VirtualMFD, List<Button>> leftMfdButtonsRef;
-        private static AccessTools.FieldRef<VirtualMFD, List<Button>> rightMfdButtonsRef;
-        private static AccessTools.FieldRef<VirtualMFD, List<MFDScreen>> leftMfdScreensRef;
-        private static AccessTools.FieldRef<VirtualMFD, List<MFDScreen>> rightMfdScreensRef;
-        private static AccessTools.FieldRef<MusicManager, AudioSource> currentMusicSourceRef;
-        private static AccessTools.FieldRef<MusicManager, AudioSource> fadeMusicSourceRef;
-        private static AccessTools.FieldRef<FactionHQ, List<Radar>> hqRadarsRef;
-        private static AccessTools.FieldRef<AIPilotCombatModes, Unit> aiCurrentTargetRef;
-        private static AccessTools.FieldRef<AIHeloCombatState, Unit> aiHeloCurrentTargetRef;
-        private static AccessTools.FieldRef<Aircraft, Renderer[]> cockpitRenderersRef;
-        private static AccessTools.FieldRef<NightVision, bool> nvSelectedRef;
-        private static AccessTools.FieldRef<NightVision, bool> nvActiveRef;
-        private static AccessTools.FieldRef<NightVision, UnityEngine.Rendering.Volume> nvVolumeRef;
-        private static AccessTools.FieldRef<NightVision, float> nvGainMinRef, nvGainMaxRef;
-        private static AccessTools.FieldRef<Unit, List<IRSource>> irSourcesRef;
+        public static bool MapBuildingHitPointsAvailable => true;
+        public static bool MapBuildingSetBuildingsAvailable => true;
+        public static bool MfdAvailable => true;
+        public static bool MusicSourcesAvailable => true;
+        public static bool HqSensorsAvailable => true;
+        public static bool AiPilotCombatAvailable => true;
+        public static bool AiHeloCombatAvailable => true;
+        public static bool CockpitRenderersAvailable => true;
+        public static bool NightVisionAvailable => true;
 
-        public static bool MapBuildingHitPointsAvailable { get; private set; }
-        public static bool MapBuildingSetBuildingsAvailable { get; private set; }
-        public static bool MfdAvailable { get; private set; }
-        public static bool MusicSourcesAvailable { get; private set; }
-        public static bool HqSensorsAvailable { get; private set; }
-        public static bool AiPilotCombatAvailable { get; private set; }
-        public static bool AiHeloCombatAvailable { get; private set; }
-        public static bool CockpitRenderersAvailable { get; private set; }
-        public static bool NightVisionAvailable { get; private set; }
+        // Kept as a no-op: feature modules still call it.
+        public static void Initialise() { }
 
-        public static void Initialise()
-        {
-            try
-            {
-                networkLoader = AccessTools.Field(typeof(NetworkManagerNuclearOption), "loader")?.GetValue(null)
-                    as ResourcesAsyncLoader<NetworkManagerNuclearOption>;
-                if (networkLoader == null) Plugin.Logger?.LogWarning("Native network preload access unavailable.");
-                encyclopediaLoader = AccessTools.Field(typeof(Encyclopedia), "loader")?.GetValue(null)
-                    as ResourcesAsyncLoader<Encyclopedia>;
-                if (encyclopediaLoader == null) Plugin.Logger?.LogWarning("Native encyclopedia preload access unavailable.");
-                assetsLoader = AccessTools.Field(typeof(GameAssets), "loader")?.GetValue(null) as ResourcesAsyncLoader<GameAssets>;
-            }
-            catch (Exception e)
-            {
-                Plugin.Logger?.LogWarning("Native network preload access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                mapBuildingHitPoints = AccessTools.Field(typeof(MapBuilding), "hitPoints");
-                if (mapBuildingHitPoints != null)
-                    mapBuildingHitPointsRef =
-                        AccessTools.FieldRefAccess<MapBuilding, float>(mapBuildingHitPoints);
-                MapBuildingHitPointsAvailable = mapBuildingHitPointsRef != null;
-            }
-            catch (Exception e)
-            {
-                MapBuildingHitPointsAvailable = false;
-                Plugin.Logger?.LogWarning("Map building HP access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                mapBuildingSetBuildings = AccessTools.Field(typeof(MapBuildingSet), "mapBuildings");
-                MapBuildingSetBuildingsAvailable = mapBuildingSetBuildings != null &&
-                    mapBuildingSetBuildings.FieldType == typeof(MapBuilding[]);
-            }
-            catch (Exception e)
-            {
-                MapBuildingSetBuildingsAvailable = false;
-                Plugin.Logger?.LogWarning("Map building set index access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                leftMfdButtonsRef = FieldRef<VirtualMFD, List<Button>>("leftButtons");
-                rightMfdButtonsRef = FieldRef<VirtualMFD, List<Button>>("rightButtons");
-                leftMfdScreensRef = FieldRef<VirtualMFD, List<MFDScreen>>("leftScreens");
-                rightMfdScreensRef = FieldRef<VirtualMFD, List<MFDScreen>>("rightScreens");
-                MfdAvailable = true;
-            }
-            catch (Exception e)
-            {
-                MfdAvailable = false;
-                Plugin.Logger?.LogWarning("Radio MFD access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                currentMusicSourceRef = FieldRef<MusicManager, AudioSource>("currentSource");
-                fadeMusicSourceRef = FieldRef<MusicManager, AudioSource>("fadeSource");
-                MusicSourcesAvailable = true;
-            }
-            catch (Exception e)
-            {
-                MusicSourcesAvailable = false;
-                Plugin.Logger?.LogWarning("Vanilla music ownership access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                hqRadarsRef = FieldRef<FactionHQ, List<Radar>>("radars");
-                HqSensorsAvailable = true;
-            }
-            catch (Exception e)
-            {
-                HqSensorsAvailable = false;
-                Plugin.Logger?.LogWarning("HQ sensor arrays access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                aiCurrentTargetRef = FieldRef<AIPilotCombatModes, Unit>("currentTarget");
-                AiPilotCombatAvailable = true;
-            }
-            catch (Exception e)
-            {
-                AiPilotCombatAvailable = false;
-                Plugin.Logger?.LogWarning("AI pilot combat state access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                aiHeloCurrentTargetRef = FieldRef<AIHeloCombatState, Unit>("currentTarget");
-                AiHeloCombatAvailable = true;
-            }
-            catch (Exception e)
-            {
-                AiHeloCombatAvailable = false;
-                Plugin.Logger?.LogWarning("AI helicopter combat state access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                cockpitRenderersRef = FieldRef<Aircraft, Renderer[]>("cockpitRenderers");
-                CockpitRenderersAvailable = true;
-            }
-            catch (Exception e)
-            {
-                CockpitRenderersAvailable = false;
-                Plugin.Logger?.LogWarning("Cockpit renderer access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                nvSelectedRef = FieldRef<NightVision, bool>("nightVisSelected");
-                nvActiveRef = FieldRef<NightVision, bool>("nightVisActive");
-                NightVisionAvailable = true;
-            }
-            catch (Exception e)
-            {
-                NightVisionAvailable = false;
-                Plugin.Logger?.LogWarning("Night vision state access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                nvVolumeRef = FieldRef<NightVision, UnityEngine.Rendering.Volume>("postProcessing");
-                nvGainMinRef = FieldRef<NightVision, float>("gainMin");
-                nvGainMaxRef = FieldRef<NightVision, float>("gainMax");
-                irSourcesRef = FieldRef<Unit, List<IRSource>>("IRSources");
-            }
-            catch (Exception e)
-            {
-                nvVolumeRef = null;
-                Plugin.Logger?.LogWarning("Night vision volume access unavailable: " + e.Message);
-            }
-        }
-
-        public static float GetMapBuildingHitPoints(MapBuilding building)
-        {
-            if (building != null && mapBuildingHitPointsRef != null)
-                return mapBuildingHitPointsRef(building);
-            return 100f;
-        }
+        public static float GetMapBuildingHitPoints(MapBuilding building) => building != null ? building.hitPoints : 100f;
 
         public static void SetMapBuildingHitPoints(MapBuilding building, float hitPoints)
         {
-            if (building != null && mapBuildingHitPointsRef != null)
-                mapBuildingHitPointsRef(building) = hitPoints;
+            if (building != null) building.hitPoints = hitPoints;
         }
 
         public static bool TryGetMapBuilding(MapBuildingSet set, int index, out MapBuilding building)
         {
             building = null;
-            if (set == null || !MapBuildingSetBuildingsAvailable) return false;
-            MapBuilding[] buildings;
-            try { buildings = mapBuildingSetBuildings.GetValue(set) as MapBuilding[]; }
-            catch { return false; }
+            MapBuilding[] buildings = set != null ? set.mapBuildings : null;
             if (buildings == null || index < 0 || index >= buildings.Length) return false;
             building = buildings[index];
             return building != null;
         }
 
-        public static List<Button> GetLeftMfdButtons(VirtualMFD mfd) => leftMfdButtonsRef == null || mfd == null ? null : leftMfdButtonsRef(mfd);
-        public static List<Button> GetRightMfdButtons(VirtualMFD mfd) => rightMfdButtonsRef == null || mfd == null ? null : rightMfdButtonsRef(mfd);
-        public static List<MFDScreen> GetLeftMfdScreens(VirtualMFD mfd) => leftMfdScreensRef == null || mfd == null ? null : leftMfdScreensRef(mfd);
-        public static List<MFDScreen> GetRightMfdScreens(VirtualMFD mfd) => rightMfdScreensRef == null || mfd == null ? null : rightMfdScreensRef(mfd);
-        public static AudioSource GetCurrentMusicSource(MusicManager music) =>
-            currentMusicSourceRef == null || music == null ? null : currentMusicSourceRef(music);
-        public static AudioSource GetFadeMusicSource(MusicManager music) =>
-            fadeMusicSourceRef == null || music == null ? null : fadeMusicSourceRef(music);
+        public static List<Button> GetLeftMfdButtons(VirtualMFD mfd) => mfd == null ? null : mfd.leftButtons;
+        public static List<Button> GetRightMfdButtons(VirtualMFD mfd) => mfd == null ? null : mfd.rightButtons;
+        public static List<MFDScreen> GetLeftMfdScreens(VirtualMFD mfd) => mfd == null ? null : mfd.leftScreens;
+        public static List<MFDScreen> GetRightMfdScreens(VirtualMFD mfd) => mfd == null ? null : mfd.rightScreens;
+        public static AudioSource GetCurrentMusicSource(MusicManager music) => music == null ? null : music.currentSource;
+        public static AudioSource GetFadeMusicSource(MusicManager music) => music == null ? null : music.fadeSource;
 
-        public static List<Radar> GetHqRadars(FactionHQ hq) =>
-            hqRadarsRef == null || hq == null ? null : hqRadarsRef(hq);
+        public static List<Radar> GetHqRadars(FactionHQ hq) => hq == null ? null : hq.radars;
 
-        public static Unit GetAiCurrentTarget(AIPilotCombatModes modes) =>
-            aiCurrentTargetRef == null || modes == null ? null : aiCurrentTargetRef(modes);
+        public static Unit GetAiCurrentTarget(AIPilotCombatModes modes) => modes == null ? null : modes.currentTarget;
 
         public static void SetAiCurrentTarget(AIPilotCombatModes modes, Unit target)
         {
-            if (aiCurrentTargetRef != null && modes != null) aiCurrentTargetRef(modes) = target;
+            if (modes != null) modes.currentTarget = target;
         }
 
-        public static Unit GetAiHeloCurrentTarget(AIHeloCombatState modes) =>
-            aiHeloCurrentTargetRef == null || modes == null ? null : aiHeloCurrentTargetRef(modes);
+        public static Unit GetAiHeloCurrentTarget(AIHeloCombatState modes) => modes == null ? null : modes.currentTarget;
 
         public static void SetAiHeloCurrentTarget(AIHeloCombatState modes, Unit target)
         {
-            if (aiHeloCurrentTargetRef != null && modes != null) aiHeloCurrentTargetRef(modes) = target;
+            if (modes != null) modes.currentTarget = target;
         }
 
-        public static Renderer[] GetCockpitRenderers(Aircraft aircraft) =>
-            cockpitRenderersRef == null || aircraft == null ? null : cockpitRenderersRef(aircraft);
+        public static Renderer[] GetCockpitRenderers(Aircraft aircraft) => aircraft == null ? null : aircraft.cockpitRenderers;
 
         public static bool TryGetNightVisionState(out bool selected, out bool active)
         {
             selected = active = false;
             NightVision nv = NightVision.i;
-            if (nv == null || nvSelectedRef == null || nvActiveRef == null) return false;
-            selected = nvSelectedRef(nv);
-            active = nvActiveRef(nv);
+            if (nv == null) return false;
+            selected = nv.nightVisSelected;
+            active = nv.nightVisActive;
             return true;
         }
 
         public static bool SetNightVisionSelected(bool on)
         {
             NightVision nv = NightVision.i;
-            if (nv == null || nvSelectedRef == null) return false;
-            nvSelectedRef(nv) = on;
-            UnityEngine.Rendering.Volume volume = nvVolumeRef?.Invoke(nv);
+            if (nv == null) return false;
+            nv.nightVisSelected = on;
+            UnityEngine.Rendering.Volume volume = nv.postProcessing;
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            if (nvActiveRef != null && volume != null && level != null && level.PostProcessing != null && nvActiveRef(nv) != on)
+            if (volume != null && level != null && level.PostProcessing != null && nv.nightVisActive != on)
             {
-                nvActiveRef(nv) = on;
+                nv.nightVisActive = on;
                 volume.enabled = on;
                 level.PostProcessing.enabled = !on;
             }
@@ -268,14 +92,14 @@ namespace BoscaliSummer.Core.Game
             volume = null;
             gainMin = gainMax = 0f;
             NightVision nv = NightVision.i;
-            if (nv == null || nvVolumeRef == null || nvGainMinRef == null || nvGainMaxRef == null) return false;
-            volume = nvVolumeRef(nv);
-            gainMin = nvGainMinRef(nv);
-            gainMax = nvGainMaxRef(nv);
+            if (nv == null) return false;
+            volume = nv.postProcessing;
+            gainMin = nv.gainMin;
+            gainMax = nv.gainMax;
             return volume != null;
         }
 
-        public static List<IRSource> GetIrSources(Unit unit) => irSourcesRef == null || unit == null ? null : irSourcesRef(unit);
+        public static List<IRSource> GetIrSources(Unit unit) => unit == null ? null : unit.IRSources;
 
         public static bool IsServer()
         {
@@ -288,12 +112,11 @@ namespace BoscaliSummer.Core.Game
         }
 
         public static NetworkManagerNuclearOption NetworkManagerOrNull =>
-            networkLoader != null && networkLoader.IsLoaded ? NetworkManagerNuclearOption.i : null;
+            NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
 
-        public static Encyclopedia EncyclopediaOrNull =>
-            encyclopediaLoader != null && encyclopediaLoader.IsLoaded ? Encyclopedia.i : null;
+        public static Encyclopedia EncyclopediaOrNull => Encyclopedia.loader.IsLoaded ? Encyclopedia.i : null;
 
-        public static GameAssets GameAssetsOrNull => assetsLoader != null && assetsLoader.IsLoaded ? GameAssets.i : null;
+        public static GameAssets GameAssetsOrNull => GameAssets.loader.IsLoaded ? GameAssets.i : null;
 
         private static VLSBooster vlsBooster;
 
@@ -325,13 +148,6 @@ namespace BoscaliSummer.Core.Game
             objectives = null;
             return hq != null && MissionManager.Runner != null &&
                 MissionPosition.TryGetActiveObjectives(hq, out objectives) && objectives != null;
-        }
-
-        private static AccessTools.FieldRef<TInstance, TField> FieldRef<TInstance, TField>(string name)
-        {
-            FieldInfo field = AccessTools.Field(typeof(TInstance), name) ??
-                throw new MissingFieldException(typeof(TInstance).FullName, name);
-            return AccessTools.FieldRefAccess<TInstance, TField>(field);
         }
     }
 }
