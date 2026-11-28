@@ -18,7 +18,6 @@ namespace BoscaliSummer.Core.Ui
             ("command", "AVIONICS", "MFD panels and tactical map", "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.", AvIcon.Map2),
             ("autopilot", "AUTOPILOT", "Autopilot, interaction menu", "Autopilot modes and the interaction menu (its key is under CONTROLS) for weapons, drones, wing orders and cockpit shortcuts.", AvIcon.FlightPath),
             ("immersion", "IMMERSION", "G cues, visor, pilot body", "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.", AvIcon.Pilot),
-            ("effects", "EFFECTS", "Display grade, sharpening", "A colour grade and sharpening pass over the game image.", AvIcon.AdjustmentsHorizontal),
             ("qol", "QUALITY OF LIFE", "Small cockpit conveniences", "Small cockpit conveniences that save a few clicks.", AvIcon.Coffee),
             ("radio", "RADIO", "Cockpit radio stations", "Music and talk stations you tune from the cockpit.", AvIcon.Radio),
             ("chatter", "CHATTER", "Voices on the radio nets", "Voice packs on the radio nets: tower, flight, AWACS and ground calls that react to the fight.", AvIcon.Headset),
@@ -53,7 +52,7 @@ namespace BoscaliSummer.Core.Ui
 
         private static readonly (string title, AvIcon icon, string[] ids)[] Categories =
         {
-            ("FLIGHT DECK", AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "effects", "qol" }),
+            ("FLIGHT DECK", AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "qol" }),
             ("RADIO AND WING", AvIcon.Broadcast, new[] { "radio", "chatter", "comms", "wing" }),
             ("WAR ROOM", AvIcon.Radar2, new[] { "strategic-command", "support", "high-command", "intel", "theater-ops" }),
             ("PILOT CAREER", AvIcon.Star, new[] { "progression", "squad", "dynamic-operations", "player-spawn-priority" }),
