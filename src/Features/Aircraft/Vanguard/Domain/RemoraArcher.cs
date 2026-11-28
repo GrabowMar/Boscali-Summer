@@ -56,9 +56,6 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public static float FuseRadius(float closingSpeed, float step) =>
             Mathf.Clamp(Mathf.Max(closingSpeed, 0f) * step * 0.6f, RamFuseMin, RamFuseMax);
 
-        public static bool HoldsForTrack(float range, float offNoseDeg, int left, bool tracked) =>
-            !tracked && left > 0 && range <= FireRange && offNoseDeg <= FireCone;
-
         public static bool CanFire(float range, float offNoseDeg, float sinceShot, int left, bool tracked, float coneDeg) =>
             tracked && left > 0 && range <= FireRange && offNoseDeg <= coneDeg && sinceShot >= FireInterval;
 

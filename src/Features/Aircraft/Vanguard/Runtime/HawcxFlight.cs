@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static readonly HashSet<Missile> HawcxGlowing = new HashSet<Missile>();
         private static readonly Predicate<Missile> Gone = m => m == null || m.disabled;
 
-        private bool hawcxFinal, hawcxGlow, hawcxSeparated;
+        private bool hawcxFinal, hawcxGlow;
         private Unit hawcxDesignation;
 
         private void PlanHawcx(GlobalPosition pos, float age)
@@ -38,10 +38,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void HawcxEvents(GlidePhase phase, float age, float altitude)
         {
-            if (!hawcxSeparated && age >= GlideProfile.BoostTime)
-            {
-                hawcxSeparated = true;
-            }
             bool glow = GlideProfile.Glow(phase, age, missile.speed, altitude, hawcxGlow);
             if (glow != hawcxGlow)
             {

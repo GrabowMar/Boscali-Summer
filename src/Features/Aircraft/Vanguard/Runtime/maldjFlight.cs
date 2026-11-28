@@ -78,7 +78,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return best;
         }
 
-        public static bool Hides(Radar radar, Aircraft aircraft, float dist)
+        public static bool Hides(Radar radar, Aircraft aircraft)
         {
             ShadowState state = Check(ScanPosition(radar), aircraft, out _);
             return state == ShadowState.Shadowed;

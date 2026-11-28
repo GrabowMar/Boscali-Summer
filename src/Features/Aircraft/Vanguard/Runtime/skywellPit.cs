@@ -101,9 +101,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static int PriorityOf(Aircraft receiver) =>
             instance != null && receiver != null && instance.prefs.TryGetValue(receiver, out PitPrefs p) ? p.Priority : -1;
 
-        public static PitTally TallyOf(Aircraft receiver) =>
-            instance != null && !ReferenceEquals(receiver, null) && instance.prefs.TryGetValue(receiver, out PitPrefs p) ? p.Tally : default;
-
         private void BeginStop(Kit kit, Aircraft r, float now)
         {
             kit.Jobs.Clear();
@@ -265,7 +262,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!HostileInbound(kit.Receiver, kit.Tanker) && !HostileInbound(kit.Tanker, kit.Tanker)) return false;
             kit.HotUntil = now + HotFlagSeconds;
 
-            PitTally tally = TallyOf(kit.Receiver);
             Drop(kit, PitRelease.HotBreak);
             return true;
         }

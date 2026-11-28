@@ -52,9 +52,6 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public static bool CanFire(float range, float offNoseDeg, float sinceShot, int left, bool tracked) =>
             tracked && left > 0 && range <= FireRange && offNoseDeg <= FireCone && sinceShot >= FireInterval;
 
-        public static bool HoldsForTrack(float range, float offNoseDeg, int left, bool tracked) =>
-            !tracked && left > 0 && range <= FireRange && offNoseDeg <= FireCone;
-
         public static bool Seduces(string seekerType, float decoyRange, float roll) =>
             SeductionRule.IsRadarSeeker(seekerType) && decoyRange <= SeductionRange && roll < SeductionChance;
 
