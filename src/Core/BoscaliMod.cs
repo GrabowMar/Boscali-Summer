@@ -30,6 +30,7 @@ using BoscaliSummer.Modules.Radio;
 using BoscaliSummer.Modules.Session;
 using BoscaliSummer.Modules.Wing;
 using BoscaliSummer.Modules.Squad;
+using BoscaliSummer.Modules.Strategic;
 using BoscaliSummer.Modules.Support;
 using BoscaliSummer.Modules.TheaterOps;
 using BoscaliSummer.Modules.Trenches;
@@ -161,6 +162,7 @@ namespace BoscaliSummer.Core
             if (settings.DynamicOperations.Enabled.Value) modules.Add(new DynamicOperationsModule());
             if (settings.HighCommand.Enabled.Value) modules.Add(new HighCommandModule());
 
+            modules.Add(new StrategicModule());
             modules.Add(new BoscaliSummer.Modules.Nation.NationModule());
 
             if (settings.Intel.Enabled.Value) modules.Add(new IntelModule());

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BoscaliSummer.Modules.Command.Domain;
+using BepInEx.Logging;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
@@ -9,7 +9,7 @@ using BoscaliSummer.Core.Game;
 using UnityEngine;
 using BoscaliSummer.Core.Territory;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Modules.Strategic.Runtime
 {
     internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, ITerritoryIngress
     {
@@ -36,6 +36,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private readonly Dictionary<FactionHQ, Field> fields = new Dictionary<FactionHQ, Field>();
         private float cellSize;
+        private ManualLogSource logger;
 
         private struct SharedObservation
         {
@@ -66,7 +67,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        internal void Configure(float cellSizeMetres) => cellSize = cellSizeMetres;
+        internal void Configure(float cellSizeMetres, ManualLogSource log) { cellSize = cellSizeMetres; logger = log; }
 
         public TacticalSectorGrid Read(FactionHQ hq)
         {
@@ -144,13 +145,13 @@ namespace BoscaliSummer.Modules.Command.Runtime
             grid.Prewarm();
         }
 
-        private static void Publish(Field field)
+        private void Publish(Field field)
         {
             Task job = field.Job;
             field.Job = null;
             if (job.IsFaulted)
             {
-                Plugin.Logger?.LogWarning("[COM] Territory evaluation failed: " + job.Exception?.GetBaseException().Message);
+                logger?.LogWarning("[STRATEGIC] Territory evaluation failed: " + job.Exception?.GetBaseException().Message);
                 field.Back.CopyResultFrom(field.Grid);
                 return;
             }

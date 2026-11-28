@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Networking;
+using BoscaliSummer.Modules.Strategic.Domain;
+using BoscaliSummer.Modules.Strategic.Networking;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Lifecycle;
@@ -9,9 +9,9 @@ using BoscaliSummer.Core.Game;
 using UnityEngine;
 using BoscaliSummer.Core.Territory;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Modules.Strategic.Runtime
 {
-    internal sealed class CommandManager : MonoBehaviour, ISceneService, IFactionMoraleView, ITheaterCensusSource
+    internal sealed class TheaterStateService : MonoBehaviour, ISceneService, IFactionMoraleView, ITheaterCensusSource
     {
         private const float CensusSeconds = 1f;
 
@@ -118,7 +118,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             moraleNet = network;
             territory = control;
-            Plugin.Logger?.LogInfo("[COM] Faction Morale ready: host-owned, 0–100; new contract rewards scale from 0.8x to 1.1x.");
         }
 
         public void ResetForScene()
