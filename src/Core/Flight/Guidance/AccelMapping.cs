@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal static class AccelMapping
     {
@@ -29,10 +29,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 right = right.Normalized;
                 Vec3 up = Vec3.Cross(v, right);
-                float lateral = Vec3.Dot(lift, right), vertical = Math.Max(0f, Vec3.Dot(lift, up));
-                result.Nz = (float)Math.Sqrt(lateral * lateral + vertical * vertical) / Scalar.G;
+                float lateral = Vec3.Dot(lift, right), vertical = System.Math.Max(0f, Vec3.Dot(lift, up));
+                result.Nz = (float)System.Math.Sqrt(lateral * lateral + vertical * vertical) / Scalar.G;
                 if (result.Nz >= MinLiftForBank)
-                    result.BankDeg = (float)Math.Atan2(lateral, vertical) * Scalar.Rad2Deg;
+                    result.BankDeg = (float)System.Math.Atan2(lateral, vertical) * Scalar.Rad2Deg;
             }
             result.EnergyRate = speed * Vec3.Dot(cmd.Accel, v) / Scalar.G + cmd.VelCmd.Y;
             return result;

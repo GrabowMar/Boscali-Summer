@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal struct RejoinOutput

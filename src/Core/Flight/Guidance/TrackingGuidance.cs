@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal static class TrackingGuidance
     {
@@ -14,7 +14,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static GuidanceCommand Evaluate(in FlightIntent intent, in AircraftState s, AirframeProfile p)
         {
-            float precision = intent.Precision > 0f ? Math.Max(0.5f, intent.Precision) : 1f;
+            float precision = intent.Precision > 0f ? System.Math.Max(0.5f, intent.Precision) : 1f;
             RefState r = intent.Ref;
 
             Vec3 track = r.Vel.Horizontal.Normalized;
@@ -27,29 +27,29 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float along = Vec3.Dot(e, track), side = Vec3.Dot(e, cross);
             float refSpeed = r.Vel.Length;
             float available = intent.Limits.AfterburnerAllowed ? p.MaxSpeed : p.MilSpeed;
-            if (intent.Limits.Max > 0f) available = Math.Min(available, intent.Limits.Max);
+            if (intent.Limits.Max > 0f) available = System.Math.Min(available, intent.Limits.Max);
             float catchUp = Scalar.Clamp(available - refSpeed - CatchUpMargin, 0f, CatchUpCap);
             if (intent.Spacing > 0f && e.Length < NearSpacings * intent.Spacing)
-                catchUp = Math.Min(catchUp, NearOvertakeCap);
+                catchUp = System.Math.Min(catchUp, NearOvertakeCap);
 
             float vAlong;
             if (along >= 0f)
             {
                 float braking = intent.Limits.AirbrakeAllowed ? p.AirbrakeDecel : p.BrakeDecel;
-                vAlong = Math.Min(Math.Min(along * precision / p.TauAlong, catchUp),
+                vAlong = System.Math.Min(System.Math.Min(along * precision / p.TauAlong, catchUp),
                     FormationClosure.SafeClosure(along, braking, p.TauVel));
             }
             else
             {
-                float slowdown = Math.Max(0f, refSpeed - Math.Max(0f, intent.Limits.Min));
-                vAlong = -Math.Min(Math.Min(-along * precision / p.TauAlong, slowdown),
+                float slowdown = System.Math.Max(0f, refSpeed - System.Math.Max(0f, intent.Limits.Min));
+                vAlong = -System.Math.Min(System.Math.Min(-along * precision / p.TauAlong, slowdown),
                     FormationClosure.SafeClosure(-along, p.ThrustAccelMax, p.TauVel));
             }
 
-            float sideMax = Math.Max(refSpeed, 1f) * (float)Math.Tan(CrossTrackMaxDeg * Scalar.Deg2Rad);
+            float sideMax = System.Math.Max(refSpeed, 1f) * (float)System.Math.Tan(CrossTrackMaxDeg * Scalar.Deg2Rad);
             float vSide = Scalar.Clamp(side * precision / p.TauCross, -sideMax, sideMax);
 
-            float climbMax = Math.Min(p.ClimbRateMax, 0.5f * s.Tas);
+            float climbMax = System.Math.Min(p.ClimbRateMax, 0.5f * s.Tas);
             float vUp = Scalar.Clamp(e.Y * precision / p.TauVert, -climbMax, climbMax);
 
             Vec3 velCmd = r.Vel + track * vAlong + cross * vSide + Vec3.Up * vUp;
@@ -65,18 +65,18 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 Vec3 h = heading.Normalized;
                 float cos = Scalar.Clamp(Vec3.Dot(command, h) / speedCmd, -1f, 1f);
-                float angle = (float)Math.Acos(cos) * Scalar.Rad2Deg;
-                float alongFactor = Math.Max(cos, Scalar.SmoothStep(TurnBlendStartDeg, TurnBlendFullDeg, angle));
+                float angle = (float)System.Math.Acos(cos) * Scalar.Rad2Deg;
+                float alongFactor = System.Math.Max(cos, Scalar.SmoothStep(TurnBlendStartDeg, TurnBlendFullDeg, angle));
                 if (alongFactor > cos + 1e-4f)
                 {
                     Vec3 aside = Vec3.Cross(Vec3.Up, h);
                     float lean = Vec3.Dot(command, aside);
-                    if (Math.Abs(lean) < 1f) lean = Vec3.Dot(e, aside);
-                    float sideways = cos >= 0f ? (float)Math.Sqrt(1f - cos * cos) : 1f;
+                    if (System.Math.Abs(lean) < 1f) lean = Vec3.Dot(e, aside);
+                    float sideways = cos >= 0f ? (float)System.Math.Sqrt(1f - cos * cos) : 1f;
                     steer = (h * alongFactor + aside * ((lean < 0f ? -1f : 1f) * sideways)) * speedCmd + Vec3.Up * velCmd.Y;
                 }
             }
-            Vec3 accel = ClampAccel(r.Acc + (steer - s.Vel) / Math.Max(0.1f, p.TauVel), s, p,
+            Vec3 accel = ClampAccel(r.Acc + (steer - s.Vel) / System.Math.Max(0.1f, p.TauVel), s, p,
                 intent.Limits.AirbrakeAllowed);
 
             return new GuidanceCommand
@@ -95,7 +95,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Vec3 v = s.Vel / speed;
             float along = Vec3.Dot(accel, v);
             Vec3 normal = accel - v * along;
-            float normalMax = Math.Max(0f, Math.Min(p.GLimit, p.LiftLimitedG(s.Eas)) - 1f) * Scalar.G;
+            float normalMax = System.Math.Max(0f, System.Math.Min(p.GLimit, p.LiftLimitedG(s.Eas)) - 1f) * Scalar.G;
             float magnitude = normal.Length;
             if (magnitude > normalMax) normal *= normalMax / magnitude;
             along = Scalar.Clamp(along, -(airbrake ? p.AirbrakeDecel : p.BrakeDecel), p.ThrustAccelMax);

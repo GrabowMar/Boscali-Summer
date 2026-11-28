@@ -3,6 +3,7 @@ using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     internal sealed class WmcRoute : IWmcPage
@@ -141,16 +142,24 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             RouteDraft d = last?.Draft;
             if (d != null && d.Count > 0)
             {
-                var pts = new Waypoint[d.Count];
-                for (int i = 0; i < pts.Length; i++) pts[i] = d[i];
+                var pts = new NavPoint[d.Count];
+                for (int i = 0; i < pts.Length; i++) pts[i] = ToNav(d[i]);
                 ap.EngageNav(pts, pts.Length);
                 return;
             }
             WingPlanner p = last?.Wing != null && !last.Client && last.Wing.Roster.InUse(last.ScopeElement) ? last.Wing.PlannerOf(last.ScopeElement) : null;
             WingTask task = p != null && p.Active ? p.Current : null;
             bool path = task != null && (task.Kind == TaskKind.Move || task.Kind == TaskKind.Route || task.Kind == TaskKind.Patrol);
-            ap.EngageNav(path ? task.Points : null, path ? task.Points.Length : 0);
+            NavPoint[] route = null;
+            if (path)
+            {
+                route = new NavPoint[task.Points.Length];
+                for (int i = 0; i < route.Length; i++) route[i] = ToNav(task.Points[i]);
+            }
+            ap.EngageNav(route, route != null ? route.Length : 0);
         }
+
+        private static NavPoint ToNav(Waypoint w) => new NavPoint { X = w.X, Z = w.Z, Altitude = w.Altitude, Speed = w.Speed };
 
         private void Collect(WmcContext c, WingPlanner p)
         {

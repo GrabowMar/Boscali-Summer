@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class RateAuthority
     {
@@ -14,7 +14,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void Reset(float seedDps)
         {
-            seed = Math.Max(FloorDps, seedDps);
+            seed = System.Math.Max(FloorDps, seedDps);
             RateDps = seed;
             lagged = 0f;
         }
@@ -22,10 +22,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public void Update(float appliedStick, float rateDps, float dt)
         {
             if (dt <= 0f) return;
-            lagged += (appliedStick - lagged) * Math.Min(1f, dt / LagSeconds);
-            if (Math.Abs(lagged) < MinStick || lagged * rateDps <= 0f) return;
+            lagged += (appliedStick - lagged) * System.Math.Min(1f, dt / LagSeconds);
+            if (System.Math.Abs(lagged) < MinStick || lagged * rateDps <= 0f) return;
             float measured = rateDps / lagged;
-            RateDps += (measured - RateDps) * Math.Min(1f, dt / LearnSeconds);
+            RateDps += (measured - RateDps) * System.Math.Min(1f, dt / LearnSeconds);
             RateDps = Scalar.Clamp(RateDps, FloorDps, CeilingFactor * seed);
         }
     }

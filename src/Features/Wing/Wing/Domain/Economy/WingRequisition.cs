@@ -5,6 +5,7 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal static class WingRequisition

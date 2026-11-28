@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class ConstraintChain
     {
@@ -28,7 +28,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (c.VelCmd.Y > maxVy)
             {
                 c.VelCmd = new Vec3(c.VelCmd.X, maxVy, c.VelCmd.Z);
-                float ay = (maxVy - s.Vel.Y) / Math.Max(0.1f, p.TauVel);
+                float ay = (maxVy - s.Vel.Y) / System.Math.Max(0.1f, p.TauVel);
                 if (c.Accel.Y > ay) c.Accel += AcrossPath(Vec3.Up * (ay - c.Accel.Y), path);
                 r.SpeedBy = ConstraintId.Envelope;
             }
@@ -48,7 +48,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float vmin = p.WingMinimumSpeed(1f), slowTop = SpeedProtectFactor * vmin;
             float push = vmin <= 0f ? 0f
                 : MinPushG * Scalar.SmoothStep(vmin, PushFloorFactor * vmin, s.Eas)
-                  * (1f - Scalar.SmoothStep(slowTop, Math.Max(1.01f, PushFadeFactor) * slowTop, s.Eas));
+                  * (1f - Scalar.SmoothStep(slowTop, System.Math.Max(1.01f, PushFadeFactor) * slowTop, s.Eas));
             Vec3 across = Vec3.Cross(Vec3.Up, path);
             if (push > 0f && across.SqrLength > 1e-4f)
             {
@@ -71,12 +71,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             float margin = s.Pos.Y - ctx.FloorY - ctx.Clearance;
             float minVy = margin < 0f
-                ? Math.Min(p.ClimbRateMax, -margin / 3f)
+                ? System.Math.Min(p.ClimbRateMax, -margin / 3f)
                 : -AllowedSink(margin, s, p);
             if (c.VelCmd.Y >= minVy) return;
             float dv = minVy - c.VelCmd.Y;
             c.VelCmd = new Vec3(c.VelCmd.X, minVy, c.VelCmd.Z);
-            c.Accel += Vec3.Up * (dv / Math.Max(0.1f, p.TauVel));
+            c.Accel += Vec3.Up * (dv / System.Math.Max(0.1f, p.TauVel));
             r.VerticalBy = ConstraintId.Terrain;
         }
 
@@ -87,35 +87,35 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (!float.IsNaN(ctx.FloorY))
             {
                 float height = s.Pos.Y - ctx.FloorY;
-                ceiling = Math.Min(ceiling, Scalar.Lerp(30f, ceiling,
+                ceiling = System.Math.Min(ceiling, Scalar.Lerp(30f, ceiling,
                     Scalar.SmoothStep(0.5f * ctx.Clearance, 2f * ctx.Clearance, height)));
             }
-            if (Math.Abs(a.BankDeg) > ceiling)
+            if (System.Math.Abs(a.BankDeg) > ceiling)
             {
                 float requested = a.BankDeg;
-                float vertical = Math.Max(0f, a.Nz * (float)Math.Cos(requested * Scalar.Deg2Rad));
-                a.BankDeg = Math.Sign(a.BankDeg) * ceiling;
-                a.Nz = vertical / (float)Math.Cos(ceiling * Scalar.Deg2Rad);
+                float vertical = System.Math.Max(0f, a.Nz * (float)System.Math.Cos(requested * Scalar.Deg2Rad));
+                a.BankDeg = System.Math.Sign(a.BankDeg) * ceiling;
+                a.Nz = vertical / (float)System.Math.Cos(ceiling * Scalar.Deg2Rad);
                 r.BindBank(ConstraintId.Envelope, requested, a.BankDeg);
             }
 
-            float nzMax = Math.Min(p.GLimit, p.LiftLimitedG(s.Eas));
+            float nzMax = System.Math.Min(p.GLimit, p.LiftLimitedG(s.Eas));
             float nzCap = nzMax;
-            if (s.Eas < p.WingMinimumSpeed(Math.Max(1f, a.Nz)))
+            if (s.Eas < p.WingMinimumSpeed(System.Math.Max(1f, a.Nz)))
             {
-                a.EnergyRate = Math.Max(a.EnergyRate, 10f);
+                a.EnergyRate = System.Math.Max(a.EnergyRate, 10f);
                 r.SpeedBy = ConstraintId.Envelope;
-                float ratio = s.Eas / (1.2f * Math.Max(1f, p.StallSpeed));
-                nzCap = Math.Min(nzCap, Math.Max(1f, ratio * ratio));
+                float ratio = s.Eas / (1.2f * System.Math.Max(1f, p.StallSpeed));
+                nzCap = System.Math.Min(nzCap, System.Math.Max(1f, ratio * ratio));
             }
             if (a.Nz > nzCap)
             {
                 float requested = a.BankDeg;
-                float vertical = Math.Max(0f, a.Nz * (float)Math.Cos(requested * Scalar.Deg2Rad));
-                float bank = vertical >= nzCap ? 0f : (float)Math.Acos(vertical / nzCap) * Scalar.Rad2Deg;
-                if (bank < Math.Abs(requested))
+                float vertical = System.Math.Max(0f, a.Nz * (float)System.Math.Cos(requested * Scalar.Deg2Rad));
+                float bank = vertical >= nzCap ? 0f : (float)System.Math.Acos(vertical / nzCap) * Scalar.Rad2Deg;
+                if (bank < System.Math.Abs(requested))
                 {
-                    a.BankDeg = Math.Sign(requested) * bank;
+                    a.BankDeg = System.Math.Sign(requested) * bank;
                     r.BindBank(ConstraintId.Envelope, requested, a.BankDeg);
                 }
                 r.BindNz(ConstraintId.Envelope, a.Nz, nzCap);
@@ -129,7 +129,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 r.BindNz(ConstraintId.Gcas, a.Nz, nzMax);
                 a.BankDeg = 0f;
                 a.Nz = nzMax;
-                a.EnergyRate = Math.Max(a.EnergyRate, 50f);
+                a.EnergyRate = System.Math.Max(a.EnergyRate, 50f);
                 a.AirbrakeAllowed = false;
                 a.Gcas = true;
                 r.GcasActive = true;
@@ -138,7 +138,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (primed && dt > 0f)
             {
                 float bank = SlewBank(lastBank, a.BankDeg, p.RollRateMaxDps * dt);
-                if (Math.Abs(Scalar.Wrap180(bank - a.BankDeg)) > 1e-4f) r.BindBank(ConstraintId.Authority, a.BankDeg, bank);
+                if (System.Math.Abs(Scalar.Wrap180(bank - a.BankDeg)) > 1e-4f) r.BindBank(ConstraintId.Authority, a.BankDeg, bank);
                 a.BankDeg = bank;
                 a.Nz = Slew.Step(lastNz, a.Nz, NzSlew, dt);
             }
@@ -153,17 +153,17 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (s.Eas >= high) return float.PositiveInfinity;
             if (s.Eas >= vmin)
             {
-                float f = (s.Eas - vmin) / Math.Max(1f, high - vmin);
+                float f = (s.Eas - vmin) / System.Math.Max(1f, high - vmin);
                 return p.ClimbRateMax * f * f;
             }
-            return -Math.Min(RecoverSinkMax, RecoverSinkGain * (vmin - s.Eas));
+            return -System.Math.Min(RecoverSinkMax, RecoverSinkGain * (vmin - s.Eas));
         }
 
         public static float SlowWeight(in AircraftState s, AirframeProfile p)
         {
             float vmin = p.WingMinimumSpeed(1f);
             if (vmin <= 0f) return 0f;
-            return 1f - Scalar.Clamp01((s.Eas - vmin) / Math.Max(1f, (SpeedProtectFactor - 1f) * vmin));
+            return 1f - Scalar.Clamp01((s.Eas - vmin) / System.Math.Max(1f, (SpeedProtectFactor - 1f) * vmin));
         }
 
         private static Vec3 AcrossPath(Vec3 a, Vec3 path) => a - path * Vec3.Dot(a, path);
@@ -183,15 +183,15 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private static float RecoveryDelay(in AircraftState s, AirframeProfile p, out float pull)
         {
-            float available = Math.Min(p.GLimit, p.LiftLimitedG(s.Eas));
-            pull = Math.Max(1f, (available - 1f) * Scalar.G);
-            return Math.Abs(s.BankDeg) / Math.Max(1f, p.RollRateMaxDps) + 0.5f * Math.Max(0f, available - 1f) / NzSlew;
+            float available = System.Math.Min(p.GLimit, p.LiftLimitedG(s.Eas));
+            pull = System.Math.Max(1f, (available - 1f) * Scalar.G);
+            return System.Math.Abs(s.BankDeg) / System.Math.Max(1f, p.RollRateMaxDps) + 0.5f * System.Math.Max(0f, available - 1f) / NzSlew;
         }
 
         private static float AllowedSink(float margin, in AircraftState s, AirframeProfile p)
         {
             float b = RecoveryDelay(s, p, out float pull) + GcasRelease;
-            return pull * ((float)Math.Sqrt(b * b + 2f * margin / pull) - b);
+            return pull * ((float)System.Math.Sqrt(b * b + 2f * margin / pull) - b);
         }
 
         private void UpdateGcas(in AircraftState s, in LimitContext ctx, AirframeProfile p)
@@ -203,7 +203,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 return;
             }
             float height = s.Pos.Y - floor;
-            float sink = Math.Max(0f, -s.Vel.Y);
+            float sink = System.Math.Max(0f, -s.Vel.Y);
             float delay = RecoveryDelay(s, p, out float pull);
             float loss = sink * delay + sink * sink / (2f * pull);
             float remaining = sink > 0.5f ? (height - loss - 0.5f * ctx.Clearance) / sink : float.PositiveInfinity;

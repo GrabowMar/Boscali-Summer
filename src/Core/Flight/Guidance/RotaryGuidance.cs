@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal static class RotaryGuidance
     {
@@ -9,16 +9,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static GuidanceCommand Evaluate(in FlightIntent intent, in AircraftState s, AirframeProfile p)
         {
-            float precision = intent.Precision > 0f ? Math.Max(0.5f, intent.Precision) : 1f;
+            float precision = intent.Precision > 0f ? System.Math.Max(0.5f, intent.Precision) : 1f;
             RefState r = intent.Ref;
-            float tiltAccel = Scalar.G * (float)Math.Tan(p.MaxTiltDeg * Scalar.Deg2Rad);
-            float cruise = intent.Limits.Max > 0f ? Math.Min(p.CruiseSpeed, intent.Limits.Max) : p.CruiseSpeed;
+            float tiltAccel = Scalar.G * (float)System.Math.Tan(p.MaxTiltDeg * Scalar.Deg2Rad);
+            float cruise = intent.Limits.Max > 0f ? System.Math.Min(p.CruiseSpeed, intent.Limits.Max) : p.CruiseSpeed;
 
             Vec3 e = r.Pos - s.Pos;
             Vec3 eh = e.Horizontal;
             float distance = eh.Length;
             Vec3 correction = eh * (precision / p.TauAlong);
-            float allowed = Math.Min(cruise, (float)Math.Sqrt(2f * BrakeFraction * tiltAccel * distance));
+            float allowed = System.Math.Min(cruise, (float)System.Math.Sqrt(2f * BrakeFraction * tiltAccel * distance));
             if (correction.Length > allowed) correction *= allowed / correction.Length;
             Vec3 vh = r.Vel.Horizontal + correction;
             if (vh.Length > cruise) vh *= cruise / vh.Length;
@@ -27,7 +27,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float vUp = Scalar.Clamp(r.Vel.Y + Scalar.Clamp(e.Y * precision / p.TauVert, -climbMax, climbMax), -climbMax, climbMax);
             Vec3 velCmd = vh + Vec3.Up * vUp;
 
-            Vec3 accel = r.Acc + (velCmd - s.Vel) / Math.Max(0.1f, p.TauVel);
+            Vec3 accel = r.Acc + (velCmd - s.Vel) / System.Math.Max(0.1f, p.TauVel);
             Vec3 ah = accel.Horizontal;
             if (ah.Length > tiltAccel) ah *= tiltAccel / ah.Length;
             accel = ah + Vec3.Up * Scalar.Clamp(accel.Y, -p.VerticalAccelMax, p.VerticalAccelMax);

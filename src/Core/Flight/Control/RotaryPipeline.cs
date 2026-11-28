@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class RotaryPipeline : IFlightPipeline
     {
@@ -29,22 +29,22 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (!float.IsNaN(ctx.FloorY))
             {
                 float margin = s.Pos.Y - ctx.FloorY - ctx.Clearance;
-                float minVy = margin < 0f ? Math.Min(p.ClimbRateMax, -margin / FloorTau) : -margin / FloorTau;
+                float minVy = margin < 0f ? System.Math.Min(p.ClimbRateMax, -margin / FloorTau) : -margin / FloorTau;
                 if (g.VelCmd.Y < minVy)
                 {
                     float dv = minVy - g.VelCmd.Y;
                     g.VelCmd = new Vec3(g.VelCmd.X, minVy, g.VelCmd.Z);
-                    g.Accel += Vec3.Up * (dv / Math.Max(0.1f, p.TauVel));
+                    g.Accel += Vec3.Up * (dv / System.Math.Max(0.1f, p.TauVel));
                     report.VerticalBy = ConstraintId.Terrain;
                 }
             }
             ControlOutput o = Controller.Step(g, s, p, dt);
-            float tilt = (float)Math.Sqrt(Controller.PitchTargetDeg * Controller.PitchTargetDeg +
+            float tilt = (float)System.Math.Sqrt(Controller.PitchTargetDeg * Controller.PitchTargetDeg +
                                           Controller.RollTargetDeg * Controller.RollTargetDeg);
             LastAttitude = new AttitudeCommand
             {
                 BankDeg = Controller.RollTargetDeg,
-                Nz = 1f / (float)Math.Cos(tilt * Scalar.Deg2Rad),
+                Nz = 1f / (float)System.Math.Cos(tilt * Scalar.Deg2Rad),
                 EnergyRate = g.VelCmd.Y,
             };
             return o;

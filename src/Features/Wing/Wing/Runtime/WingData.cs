@@ -3,6 +3,7 @@ using System.IO;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Configuration;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal static class WingData

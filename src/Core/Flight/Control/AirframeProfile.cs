@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal enum AirframeClass { FixedWing, Rotary, Tiltwing }
 
@@ -57,15 +57,15 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public float MinimumSpeed(float loadFactor) => Class != AirframeClass.FixedWing
             ? 0f
-            : StallSpeed * 1.2f * (float)Math.Sqrt(Math.Max(1f, loadFactor));
+            : StallSpeed * 1.2f * (float)System.Math.Sqrt(System.Math.Max(1f, loadFactor));
 
         public float WingMinimumSpeed(float loadFactor) => Class == AirframeClass.Rotary
             ? 0f
-            : StallSpeed * 1.2f * (float)Math.Sqrt(Math.Max(1f, loadFactor));
+            : StallSpeed * 1.2f * (float)System.Math.Sqrt(System.Math.Max(1f, loadFactor));
 
         public float LiftLimitedG(float airspeed)
         {
-            float r = airspeed / Math.Max(1f, StallSpeed);
+            float r = airspeed / System.Math.Max(1f, StallSpeed);
             return r * r;
         }
 
@@ -83,7 +83,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             else if (n.TakeoffSpeed > 0f) p.StallSpeed = n.TakeoffSpeed / 1.15f;
 
             if (n.LiftStallSpeed > 0f && n.Class != AirframeClass.Rotary)
-                p.StallSpeed = Math.Max(p.StallSpeed, Math.Min(n.LiftStallSpeed, LiftStallCap * p.StallSpeed));
+                p.StallSpeed = System.Math.Max(p.StallSpeed, System.Math.Min(n.LiftStallSpeed, LiftStallCap * p.StallSpeed));
             float corner = n.FbwCornerSpeed > 0f ? n.FbwCornerSpeed : n.CornerSpeed;
             if (corner > 0f) p.CornerSpeed = corner;
             if (n.MaxSpeed > 0f)
@@ -95,16 +95,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
             p.RefAirspeed = n.PidReferenceAirspeed > 0f ? n.PidReferenceAirspeed : p.CornerSpeed;
             if (n.CruiseThrottle > 0f) p.CruiseThrottle = n.CruiseThrottle;
             float g = n.GLimit > 0f ? n.GLimit : p.GLimit;
-            if (n.FbwGLimit > 0f) g = Math.Min(g, n.FbwGLimit);
+            if (n.FbwGLimit > 0f) g = System.Math.Min(g, n.FbwGLimit);
             p.GLimit = g;
             if (n.FbwMaxRollAngularVel > 0f)
-                p.RollRateMaxDps = Math.Min(RollSeedCapDps, 0.5f * n.FbwMaxRollAngularVel * Scalar.Rad2Deg);
+                p.RollRateMaxDps = System.Math.Min(RollSeedCapDps, 0.5f * n.FbwMaxRollAngularVel * Scalar.Rad2Deg);
             if (n.MaxRadius > 0f) p.MaxRadius = n.MaxRadius;
             p.CruiseSpeed = p.RefAirspeed;
             p.TakeoffSpeed = n.TakeoffSpeed > 0f ? n.TakeoffSpeed : 1.2f * p.StallSpeed;
             if (n.SteerLockDeg != 0f) p.SteerLockDeg = n.SteerLockDeg;
             if (n.SteerRateDps > 0f) p.SteerRateDps = n.SteerRateDps;
-            if (n.WheelbaseM > 0f) p.WheelbaseM = Math.Max(WheelbaseMin, n.WheelbaseM);
+            if (n.WheelbaseM > 0f) p.WheelbaseM = System.Math.Max(WheelbaseMin, n.WheelbaseM);
             if (n.SpanM > 0f) p.SpanM = n.SpanM;
             if (n.LengthM > 0f) p.LengthM = n.LengthM;
             if (p.Class == AirframeClass.Rotary) DeriveRotary(p, n);

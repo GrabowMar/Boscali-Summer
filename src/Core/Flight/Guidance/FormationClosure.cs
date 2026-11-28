@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal static class FormationClosure
     {
@@ -13,9 +13,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static float SafeClosure(float distance, float braking, float responseSeconds)
         {
-            double decel = Math.Max(0.1f, braking);
-            double lag = decel * Math.Max(0f, responseSeconds);
-            return (float)(Math.Sqrt(lag * lag + 2d * decel * Math.Max(0f, distance)) - lag);
+            double decel = System.Math.Max(0.1f, braking);
+            double lag = decel * System.Math.Max(0f, responseSeconds);
+            return (float)(System.Math.Sqrt(lag * lag + 2d * decel * System.Math.Max(0f, distance)) - lag);
         }
     }
 }

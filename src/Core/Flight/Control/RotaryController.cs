@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class RotaryController
     {
@@ -26,7 +26,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public float Trim => integrator;
 
-        public static float TrimMax(AirframeProfile p) => Math.Max((1f + TrimRange) * p.HoverCollective, TrimCeiling);
+        public static float TrimMax(AirframeProfile p) => System.Math.Max((1f + TrimRange) * p.HoverCollective, TrimCeiling);
 
         public ControlOutput Step(in GuidanceCommand g, in AircraftState s, AirframeProfile p, float dt)
         {
@@ -45,20 +45,20 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             if (!(tiltScale < 1f && trimStep > 0f)) trimF = Scalar.Clamp(trimF + trimStep, -half, half);
             trimR = Scalar.Clamp(trimR + (aR - Vec3.Dot(s.Acc, right)) * k, -half, half);
-            float pitch = -((float)Math.Atan(aF / Scalar.G) * Scalar.Rad2Deg + trimF);
-            float roll = (float)Math.Atan(aR / Scalar.G) * Scalar.Rad2Deg + trimR;
-            float tilt = (float)Math.Sqrt(pitch * pitch + roll * roll);
+            float pitch = -((float)System.Math.Atan(aF / Scalar.G) * Scalar.Rad2Deg + trimF);
+            float roll = (float)System.Math.Atan(aR / Scalar.G) * Scalar.Rad2Deg + trimR;
+            float tilt = (float)System.Math.Sqrt(pitch * pitch + roll * roll);
             if (tilt > p.MaxTiltDeg)
             {
                 pitch *= p.MaxTiltDeg / tilt;
                 roll *= p.MaxTiltDeg / tilt;
             }
-            pitch = Math.Max(pitch, -noseDownLimit);
+            pitch = System.Math.Max(pitch, -noseDownLimit);
             if (easingIn)
             {
                 float slew = TiltSlewDps * dt;
                 float dp = pitch - pitchTarget, dr = roll - rollTarget;
-                easingIn = Math.Abs(dp) > slew || Math.Abs(dr) > slew;
+                easingIn = System.Math.Abs(dp) > slew || System.Math.Abs(dr) > slew;
                 pitchTarget += Scalar.Clamp(dp, -slew, slew);
                 rollTarget += Scalar.Clamp(dr, -slew, slew);
                 pitch = pitchTarget;
@@ -74,7 +74,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 yawRate = Scalar.Clamp(YawGain * Scalar.Wrap180(g.HeadingDeg - Vec3.HeadingDeg(fwd)), -YawRateMaxDps, YawRateMaxDps);
 
             ceiling = s.RotorRpm > 0f
-                ? Scalar.Clamp(1f - GovernorGain * Math.Max(0f, RpmFloor - s.RotorRpm), CeilingMin, 1f)
+                ? Scalar.Clamp(1f - GovernorGain * System.Math.Max(0f, RpmFloor - s.RotorRpm), CeilingMin, 1f)
                 : 1f;
 
             float error = g.VelCmd.Y - s.Vel.Y;
@@ -85,9 +85,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (!(atCeiling && error > 0f) && !(raw <= 0f && error < 0f))
                 integrator = Scalar.Clamp(integrator + CollectiveKi * error * dt, (1f - TrimRange) * p.HoverCollective, trimMax);
             bool atLimit = atCeiling || integrator >= trimMax - 1e-4f;
-            if (atLimit && error > VerticalShortfall) tiltScale = Math.Max(MinTiltScale, tiltScale - TiltYieldRate * dt);
-            else if (!atLimit) tiltScale = Math.Min(1f, tiltScale + TiltRecoverRate * dt);
-            raw = Math.Min(raw, ceiling);
+            if (atLimit && error > VerticalShortfall) tiltScale = System.Math.Max(MinTiltScale, tiltScale - TiltYieldRate * dt);
+            else if (!atLimit) tiltScale = System.Math.Min(1f, tiltScale + TiltRecoverRate * dt);
+            raw = System.Math.Min(raw, ceiling);
             collective = Scalar.Clamp01(collective + Scalar.Clamp(raw - collective, -CollectiveSlew * dt, CollectiveSlew * dt));
 
             var o = new ControlOutput

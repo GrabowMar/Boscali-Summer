@@ -1,11 +1,11 @@
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class NavFollower
     {
         public static float MinCapture = 600f, LeadSeconds = 12f, Clearance = 150f;
 
-        private Waypoint[] points = new Waypoint[0];
+        private NavPoint[] points = new NavPoint[0];
         private Vec3 legFrom;
         private bool haveFrom;
 
@@ -15,10 +15,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static float CaptureRadius(float speed) => System.Math.Max(MinCapture, speed * LeadSeconds);
 
-        public void Load(Waypoint[] route, int count)
+        public void Load(NavPoint[] route, int count)
         {
             int n = route == null ? 0 : System.Math.Min(count, route.Length);
-            if (points.Length < n) points = new Waypoint[n];
+            if (points.Length < n) points = new NavPoint[n];
             for (int i = 0; i < n; i++) points[i] = route[i];
             Count = n;
             Index = 0;
@@ -35,7 +35,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 haveFrom = true;
             }
             Aim(position, floorY, minSpeed, ref spec);
-            Waypoint p = points[Index];
+            NavPoint p = points[Index];
             var point = new Vec3(p.X, 0f, p.Z);
             if (!Reached(position, point, CaptureRadius(speed))) return true;
             Vec3 leg = point - legFrom;
@@ -63,7 +63,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private void Aim(Vec3 position, float floorY, float minSpeed, ref HoldSpec spec)
         {
-            Waypoint p = points[Index];
+            NavPoint p = points[Index];
             spec.HeadingDeg = Vec3.HeadingDeg(new Vec3(p.X - position.X, 0f, p.Z - position.Z));
             if (!float.IsNaN(p.Altitude))
                 spec.AltitudeM = float.IsNaN(floorY) ? p.Altitude : System.Math.Max(p.Altitude, floorY + Clearance);

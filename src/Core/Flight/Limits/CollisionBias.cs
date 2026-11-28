@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal struct CollisionBody
     {
@@ -30,7 +30,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
 
         public static float RadiusFor(float largestRadius, float spacing) =>
-            Math.Max(2f * largestRadius + Margin, SpacingFraction * spacing);
+            System.Math.Max(2f * largestRadius + Margin, SpacingFraction * spacing);
 
         public void Update(CollisionBody[] bodies, int count, float spacing, float dt)
         {
@@ -49,22 +49,22 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     float t = vv > 1e-3f ? Scalar.Clamp(-Vec3.Dot(p, v) / vv, 0f, Horizon) : 0f;
                     Vec3 miss = p + v * t;
                     float distance = miss.Length;
-                    float largest = Math.Max(bodies[a].Radius, bodies[b].Radius);
+                    float largest = System.Math.Max(bodies[a].Radius, bodies[b].Radius);
                     float radius = RadiusFor(largest, spacing);
                     if (distance >= radius) continue;
                     Vec3 away = distance > 0.5f ? miss / distance : Sideways(bodies[yielder].Vel);
 
                     float safe = 2f * largest + SafeMargin;
-                    float g = BiasG * Scalar.Clamp01((radius - distance) / Math.Max(1f, radius - safe));
+                    float g = BiasG * Scalar.Clamp01((radius - distance) / System.Math.Max(1f, radius - safe));
                     float hard = 1.2f * (bodies[a].Radius + bodies[b].Radius);
                     if (t < EmergencyHorizon && distance < hard)
                     {
-                        g = Math.Max(g, EmergencyG * (1f - distance / hard));
+                        g = System.Math.Max(g, EmergencyG * (1f - distance / hard));
                         Emergency[yielder] = true;
                     }
                     raw[yielder] += away * (g * Scalar.G);
                 }
-            float k = dt > 0f ? 1f - (float)Math.Exp(-dt / FilterTau) : 0f;
+            float k = dt > 0f ? 1f - (float)System.Math.Exp(-dt / FilterTau) : 0f;
             for (int i = 0; i < count; i++)
             {
                 Vec3 target = raw[i];

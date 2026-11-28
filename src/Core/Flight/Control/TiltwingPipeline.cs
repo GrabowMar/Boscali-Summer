@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal enum TiltwingMode : byte { Plane, Rotary }
 
@@ -33,12 +33,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             FlightIntent limited = intent;
             if (Mode == TiltwingMode.Plane)
             {
-                limited.Limits = new SpeedLimits(Math.Max(intent.Limits.Min, PlaneFloorFactor * p.ConversionLow), intent.Limits.Max,
+                limited.Limits = new SpeedLimits(System.Math.Max(intent.Limits.Min, PlaneFloorFactor * p.ConversionLow), intent.Limits.Max,
                     intent.Limits.AfterburnerAllowed, intent.Limits.AirbrakeAllowed);
                 return Plane.Guide(limited, s, p);
             }
             float cap = reference > p.ConversionHigh ? reference + RotaryCatchUp : RotaryCapFactor * p.ConversionHigh;
-            limited.Limits = new SpeedLimits(intent.Limits.Min, intent.Limits.Max > 0f ? Math.Min(intent.Limits.Max, cap) : cap,
+            limited.Limits = new SpeedLimits(intent.Limits.Min, intent.Limits.Max > 0f ? System.Math.Min(intent.Limits.Max, cap) : cap,
                 intent.Limits.AfterburnerAllowed, intent.Limits.AirbrakeAllowed);
             return Rotary.Guide(limited, s, p);
         }
@@ -48,7 +48,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Prime(s, p);
             ControlOutput o = Active.Step(guidance, s, ctx, p, dt);
             dwell += dt;
-            bool slowAhead = lastReference < p.ConversionLow && s.Tas < p.ConversionHigh && Math.Abs(s.BankDeg) < ConvertBankDeg;
+            bool slowAhead = lastReference < p.ConversionLow && s.Tas < p.ConversionHigh && System.Math.Abs(s.BankDeg) < ConvertBankDeg;
             TiltwingMode wanted = Mode == TiltwingMode.Plane
                 ? (s.Tas < p.ConversionLow || slowAhead ? TiltwingMode.Rotary : TiltwingMode.Plane)
                 : (s.Tas > p.ConversionHigh ? TiltwingMode.Plane : TiltwingMode.Rotary);

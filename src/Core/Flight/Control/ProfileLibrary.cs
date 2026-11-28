@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class ProfileLibrary
     {

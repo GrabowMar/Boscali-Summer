@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal struct RawAircraftSample
     {
@@ -39,7 +39,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (dt > 0f)
             {
                 Vec3 raw = (r.Vel - lastVel) / dt;
-                acc += (raw - acc) * (1f - (float)Math.Exp(-dt / AccelTau));
+                acc += (raw - acc) * (1f - (float)System.Math.Exp(-dt / AccelTau));
                 lastVel = r.Vel;
             }
 
@@ -74,9 +74,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Vec3 horizon = Vec3.Cross(Vec3.Up, fwd);
             if (horizon.SqrLength < 0.02f) return 0f;
             horizon = horizon.Normalized;
-            return (float)Math.Atan2(Vec3.Dot(Vec3.Cross(right, horizon), fwd), Vec3.Dot(right, horizon)) * Scalar.Rad2Deg;
+            return (float)System.Math.Atan2(Vec3.Dot(Vec3.Cross(right, horizon), fwd), Vec3.Dot(right, horizon)) * Scalar.Rad2Deg;
         }
 
-        private static float Asin(float x) => (float)Math.Asin(Scalar.Clamp(x, -1f, 1f)) * Scalar.Rad2Deg;
+        private static float Asin(float x) => (float)System.Math.Asin(Scalar.Clamp(x, -1f, 1f)) * Scalar.Rad2Deg;
     }
 }

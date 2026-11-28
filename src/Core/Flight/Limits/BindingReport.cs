@@ -1,7 +1,7 @@
 using System.Text;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal enum ConstraintId : byte { None, Collision, Terrain, Envelope, Gcas, Authority }
 

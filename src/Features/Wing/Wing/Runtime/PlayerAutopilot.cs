@@ -3,6 +3,7 @@ using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Presentation;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal sealed class PlayerAutopilot : IWingService
@@ -77,7 +78,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Announce();
         }
 
-        public bool EngageNav(Waypoint[] points, int count)
+        public bool EngageNav(NavPoint[] points, int count)
         {
             if (points == null || count <= 0)
             {

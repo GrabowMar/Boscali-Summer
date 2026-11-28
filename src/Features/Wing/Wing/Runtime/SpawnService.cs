@@ -8,6 +8,7 @@ using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal struct LaunchRequest

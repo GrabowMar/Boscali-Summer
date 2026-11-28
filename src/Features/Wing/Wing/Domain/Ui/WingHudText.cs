@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using BoscaliSummer.Core.Flight;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {

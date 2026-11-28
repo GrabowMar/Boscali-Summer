@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal enum ApDisengage : byte { None, Gloc, GearLow, Slow, Throttle }
 
@@ -80,7 +80,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             t.Recaptured = reseed;
             reseed = false;
 
-            if (Spec.Speed && Math.Abs(pilot.Throttle - throttleRef) > ThrottleDisengage)
+            if (Spec.Speed && System.Math.Abs(pilot.Throttle - throttleRef) > ThrottleDisengage)
             {
                 Spec.Speed = false;
                 t.Disengaged = ApDisengage.Throttle;
@@ -88,7 +88,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             if (Spec.Lateral != LateralHold.None)
             {
-                if (Math.Abs(pilot.Roll) > StickDeadzone || Math.Abs(pilot.Yaw) > StickDeadzone)
+                if (System.Math.Abs(pilot.Roll) > StickDeadzone || System.Math.Abs(pilot.Yaw) > StickDeadzone)
                 {
                     LateralOverride = true;
                     lateralQuiet = 0f;
@@ -108,7 +108,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             if (Spec.Vertical != VerticalHold.None)
             {
-                if (Math.Abs(pilot.Pitch) > StickDeadzone)
+                if (System.Math.Abs(pilot.Pitch) > StickDeadzone)
                 {
                     VerticalOverride = true;
                     verticalQuiet = 0f;
@@ -116,7 +116,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 else if (VerticalOverride)
                 {
                     verticalQuiet += dt;
-                    bool settled = Spec.Vertical != VerticalHold.Altitude || Math.Abs(s.Vel.Y) < AltitudeRecaptureVs;
+                    bool settled = Spec.Vertical != VerticalHold.Altitude || System.Math.Abs(s.Vel.Y) < AltitudeRecaptureVs;
                     if (verticalQuiet >= RecaptureSeconds && settled)
                     {
                         VerticalOverride = false;

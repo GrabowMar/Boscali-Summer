@@ -1,5 +1,6 @@
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal static class ProfileReader

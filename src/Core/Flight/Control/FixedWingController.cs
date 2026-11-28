@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class FixedWingController
     {
@@ -103,25 +103,25 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static float GainSchedule(in AircraftState s, AirframeProfile p)
         {
             float refQ = 0.5f * Isa.SeaLevelDensity * p.RefAirspeed * p.RefAirspeed;
-            float q = Math.Max(100f, s.Qbar);
-            return Scalar.Clamp((float)Math.Pow(refQ / q, 0.3), 0.3f, 3f);
+            float q = System.Math.Max(100f, s.Qbar);
+            return Scalar.Clamp((float)System.Math.Pow(refQ / q, 0.3), 0.3f, 3f);
         }
 
         public static float TrimThrottle(in AircraftState s, AirframeProfile p, float nz)
         {
-            float ratio = Math.Max(0.3f, s.Tas / Math.Max(1f, p.RefAirspeed));
+            float ratio = System.Math.Max(0.3f, s.Tas / System.Math.Max(1f, p.RefAirspeed));
             float trim = p.CruiseThrottle * (0.7f * ratio * ratio + 0.3f * nz * nz / (ratio * ratio));
             return Scalar.Clamp(trim, ThrottleFloor, 1f);
         }
 
         private static float PitchFeedforward(float nz, in AircraftState s, AirframeProfile p)
         {
-            float v = Math.Max(30f, s.Tas);
+            float v = System.Math.Max(30f, s.Tas);
             float gamma = s.GammaDeg * Scalar.Deg2Rad, bank = s.BankDeg * Scalar.Deg2Rad;
-            float gravity = (float)(Math.Cos(gamma) * Math.Cos(bank));
-            float qRatio = s.Qbar / (0.5f * Isa.SeaLevelDensity * Math.Max(1f, p.CornerSpeed * p.CornerSpeed));
+            float gravity = (float)(System.Math.Cos(gamma) * System.Math.Cos(bank));
+            float qRatio = s.Qbar / (0.5f * Isa.SeaLevelDensity * System.Math.Max(1f, p.CornerSpeed * p.CornerSpeed));
             float lowSpeedGain = Scalar.Clamp(qRatio, 0.3f, 1f);
-            return (nz - gravity) * Math.Max(v, 0.75f * p.CornerSpeed) / (v * p.GLimit * lowSpeedGain);
+            return (nz - gravity) * System.Math.Max(v, 0.75f * p.CornerSpeed) / (v * p.GLimit * lowSpeedGain);
         }
     }
 }

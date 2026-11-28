@@ -1,7 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal enum LateralHold : byte { None, Level, Heading, Nav }
     internal enum VerticalHold : byte { None, Altitude, VerticalSpeed }
@@ -28,7 +28,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static GuidanceCommand Evaluate(in HoldSpec h, in AircraftState s, AirframeProfile p)
         {
-            float speed = Math.Max(1f, s.Speed);
+            float speed = System.Math.Max(1f, s.Speed);
             Vec3 horizontal = s.Vel.Horizontal.Normalized;
             if (horizontal.SqrLength < 0.5f) horizontal = s.Fwd.Horizontal.Normalized;
             if (horizontal.SqrLength < 0.5f) horizontal = Vec3.Forward;
@@ -38,7 +38,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (h.Lateral == LateralHold.Heading || h.Lateral == LateralHold.Nav)
             {
                 float cap = h.BankCapDeg > 0f ? h.BankCapDeg : 30f;
-                float maxRate = Scalar.G * (float)Math.Tan(cap * Scalar.Deg2Rad) / speed;
+                float maxRate = Scalar.G * (float)System.Math.Tan(cap * Scalar.Deg2Rad) / speed;
                 float error = Scalar.Wrap180(h.HeadingDeg - s.TrackDeg);
                 float rate = Scalar.Clamp(HeadingGain * error * Scalar.Deg2Rad, -maxRate, maxRate);
                 accel += right * (speed * rate);
@@ -48,7 +48,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (h.Vertical == VerticalHold.Altitude)
             {
                 float dh = h.AltitudeM - s.Pos.Y;
-                float capture = (float)Math.Sqrt(2f * Scalar.G * CaptureG * Math.Abs(dh));
+                float capture = (float)System.Math.Sqrt(2f * Scalar.G * CaptureG * System.Math.Abs(dh));
                 vyCmd = Scalar.Clamp(Scalar.Clamp(AltitudeGain * dh, -capture, capture), -p.ClimbRateMax, p.ClimbRateMax);
             }
             else if (h.Vertical == VerticalHold.VerticalSpeed)

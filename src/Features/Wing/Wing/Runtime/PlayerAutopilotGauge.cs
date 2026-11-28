@@ -1,6 +1,7 @@
 using System;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Modules.Wing.Domain;
+using BoscaliSummer.Core.Flight;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {

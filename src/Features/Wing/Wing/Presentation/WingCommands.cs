@@ -5,6 +5,7 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     internal enum ApCommand : byte { Level, Heading, Altitude, VerticalSpeed, Speed, Off }

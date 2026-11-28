@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class TerrainFloor
     {
@@ -12,7 +12,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             if (float.IsNaN(raw)) return Value;
             if (float.IsNaN(Value) || raw >= Value) Value = raw;
-            else Value = Math.Max(raw, Value - FallRate * Math.Max(0f, dt));
+            else Value = System.Math.Max(raw, Value - FallRate * System.Math.Max(0f, dt));
             return Value;
         }
     }
