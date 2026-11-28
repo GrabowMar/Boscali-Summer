@@ -193,8 +193,6 @@
   </ItemGroup>
 
   <ItemGroup Label="Cinematic effects">
-    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\cinematic.bundle" LogicalName="BoscaliSummer.Effects.cinematic.bundle" />
-    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\PROVENANCE.txt" LogicalName="BoscaliSummer.Effects.Provenance.txt" />
   </ItemGroup>
 
   <ItemGroup Label="Weather shader bundle">
