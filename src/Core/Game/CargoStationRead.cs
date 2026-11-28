@@ -1,18 +1,19 @@
 using System;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Core.Game
 {
     internal static class CargoStationRead
     {
-        private static readonly FieldInfo MountField = AccessTools.Field(typeof(Weapon), "mount");
+        private static readonly AccessTools.FieldRef<Weapon, WeaponMount> MountRef = FieldRefs.OrNull<Weapon, WeaponMount>("mount");
 
-        private static string Key(Weapon weapon) =>
-            weapon != null && MountField?.GetValue(weapon) is WeaponMount mount ? mount.jsonKey : null;
+        public static WeaponMount Mount(Weapon weapon) => weapon != null && MountRef != null ? MountRef(weapon) : null;
+
+        private static string Key(Weapon weapon) => Mount(weapon) is WeaponMount mount ? mount.jsonKey : null;
 
         private static bool Is(string key, string root) => key != null &&
             (key == root || key.StartsWith(root + "_", StringComparison.Ordinal));
@@ -63,7 +64,7 @@ namespace BoscaliSummer.Core.Game
                 if (!(weapon is MountedTroops passengers)) continue;
                 troops = true;
                 if (passengers.IsAttached()) aboard += Mathf.Max(0, passengers.ammo);
-                capacity += Mathf.Max(0, MountField?.GetValue(passengers) is WeaponMount mount ? mount.ammo : passengers.ammo);
+                capacity += Mathf.Max(0, Mount(passengers) is WeaponMount mount ? mount.ammo : passengers.ammo);
             }
             if (!troops) return;
             ammo = aboard;

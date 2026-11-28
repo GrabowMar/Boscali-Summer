@@ -100,10 +100,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 DeployFastRope(aircraft, mountedTroops, station);
         }
 
-        private static readonly FieldInfo WeaponMountField = HarmonyLib.AccessTools.Field(typeof(Weapon), "mount");
 
         private static bool IsHalo(MountedTroops troops) =>
-            troops != null && WeaponMountField?.GetValue(troops) is WeaponMount mount && mount.jsonKey == HaloMountKey;
+            CargoStationRead.Mount(troops) is WeaponMount mount && mount.jsonKey == HaloMountKey;
 
         private void DeployHalo(Aircraft aircraft, MountedTroops troops, WeaponStation station, int aboard, Unit target, GlobalPosition aimpoint)
         {

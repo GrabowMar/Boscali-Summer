@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Reflection;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
@@ -22,8 +21,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private const float DisplaySeconds = 5f;
         private const float RemindSeconds = 15f;
         private const int MaxStickMarkers = 4;
-
-        private static readonly FieldInfo WeaponMountField = HarmonyLib.AccessTools.Field(typeof(Weapon), "mount");
 
         private float nextRead;
         private bool? haloIn, gliderIn;
@@ -110,7 +107,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 if (station == null) continue;
                 foreach (Weapon weapon in station.Weapons)
                 {
-                    if (weapon == null || !(WeaponMountField?.GetValue(weapon) is WeaponMount mount) || mount.jsonKey == null) continue;
+                    if (!(CargoStationRead.Mount(weapon) is WeaponMount mount) || mount.jsonKey == null) continue;
                     if (weapon is MountedTroops && mount.jsonKey == AirAssaultController.HaloMountKey && weapon.ammo > 0) halo = true;
                     else if (mount.jsonKey.StartsWith("VG_Hamilcar", System.StringComparison.Ordinal) && weapon.ammo > 0) glider = true;
                 }

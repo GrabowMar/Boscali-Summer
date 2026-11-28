@@ -26,7 +26,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public const float Price = 74000f;
         private const int PrefabHash = 0x53413734;
         private static readonly Dictionary<string, CargoPair> Pairs = new Dictionary<string, CargoPair>();
-        private static readonly FieldInfo MountField = AccessTools.Field(typeof(Weapon), "mount");
         private static MissileDefinition definition;
         private static WeaponInfo info;
         private static MountedMissile donorRail;
@@ -69,7 +68,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
 
         public static bool Is(Missile missile) => missile != null && missile.definition != null && missile.definition.jsonKey == Key;
-        public static bool Is(Weapon weapon) => weapon != null && MountField.GetValue(weapon) is WeaponMount mount && mount.jsonKey == MountKey;
+        public static bool Is(Weapon weapon) => CargoStationRead.Mount(weapon) is WeaponMount mount && mount.jsonKey == MountKey;
         public static bool Is(WeaponMount mount) => mount != null && mount.jsonKey == MountKey;
         public static int PairCount => Pairs.Count;
         public static IEnumerable<string> EligibleAircraft => Pairs.Keys;
