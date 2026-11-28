@@ -1,0 +1,12 @@
+PASS: sa74n.bundle, 11 assets
+SA74N_Amber handling marks.asset
+SA74N_Amber handling marks.mat
+SA74N_Art.prefab
+SA74N_Black stencilled identification.asset
+SA74N_Black stencilled identification.mat
+SA74N_Charcoal tail and joints.asset
+SA74N_Charcoal tail and joints.mat
+SA74N_Enamel ceramic gray.asset
+SA74N_Enamel ceramic gray.mat
+SA74N_Satin stainless hardware.asset
+SA74N_Satin stainless hardware.mat

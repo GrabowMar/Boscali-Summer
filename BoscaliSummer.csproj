@@ -128,12 +128,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74-mushroom.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74-mushroom.bundle')">
       <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.mesh.gz">
-      <LogicalName>BoscaliSummer.Vanguard.sa74n.mesh.gz</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Textures\SA74N_*.png">
-      <LogicalName>BoscaliSummer.Vanguard.Textures.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74n.bundle')" LogicalName="BoscaliSummer.Vanguard.sa74n.bundle" />
   </ItemGroup>
   <ItemGroup Label="KY-44 Groza artwork">
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.mesh.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.mesh.gz')">
