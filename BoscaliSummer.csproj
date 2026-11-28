@@ -109,6 +109,9 @@
       <LogicalName>BoscaliSummer.Assets.nobp</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup Label="Radial menu icons">
+    <EmbeddedResource Include="src\Features\Cockpit\CockpitControls\Assets\menu-icons.txt" LogicalName="BoscaliSummer.CockpitControls.menu-icons.txt" />
+  </ItemGroup>
   <ItemGroup Label="Skylark cockpit">
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
   </ItemGroup>
