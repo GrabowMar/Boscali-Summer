@@ -65,12 +65,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         {
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
             WingService wing = WingService.Instance;
-            PlayerAutopilot ap = PlayerAutopilot.Instance;
+            ModuleServices.TryGet(out IPlayerAutopilot ap);
 
             boardShowsWing = ModuleServices.TryGet(out IHudBoard board) && board.ShowsWing;
             bool show = !BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded && hud != null &&
                 WingHudShow.ShouldShow(hud.isActiveAndEnabled, wing != null ? wing.Members.Count : 0, boardShowsWing,
-                ap != null && ap.Session.Engaged, WingChordInput.Held);
+                ap != null && ap.Engaged, WingChordInput.Held);
             if (!show)
             {
                 if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
@@ -192,7 +192,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return phase == "SLOT" ? Ink : InkDim;
         }
 
-        private void Refresh(WingService wing, PlayerAutopilot ap)
+        private void Refresh(WingService wing, IPlayerAutopilot ap)
         {
             if (background != null && background.color != HudSprites.BackdropColor) background.color = HudSprites.BackdropColor;
             SetLadder(false);
@@ -237,9 +237,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             changed |= SetText(title, n > 0 && sel != null
                 ? $"{sel.Current.Name.ToUpperInvariant()}  {sel.Spacing.ToString().ToUpperInvariant()}  {wing.Doctrine.PatternName}  {inSlot}/{n} SLOT"
                 : "AUTOPILOT");
-            changed |= SetText(autopilot, ap != null
-                ? WingHudText.Autopilot(ap.Session.Spec, ap.Session.LateralOverride, ap.Session.VerticalOverride, ap.Nav.Index, ap.Nav.Count)
-                : "");
+            changed |= SetText(autopilot, ap != null ? ap.Status : "");
             Color lit = worst == 2 ? Danger : worst == 1 ? Caution : Ink;
             rail.color = lit;
             title.color = Ink;

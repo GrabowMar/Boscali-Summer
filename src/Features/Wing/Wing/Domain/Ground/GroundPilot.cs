@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum GroundPhase : byte { Parked, TaxiOut, HoldShort, LineUp, Roll, ClimbOut, LiftOff, Done, Aborted, TaxiIn, Stand }

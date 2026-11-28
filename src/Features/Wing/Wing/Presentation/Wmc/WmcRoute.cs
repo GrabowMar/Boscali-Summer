@@ -3,6 +3,9 @@ using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
+using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     internal sealed class WmcRoute : IWmcPage
@@ -20,7 +23,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly RouteData data = new RouteData();
         private AvControl draw, action, del, skip, send, undo, clear;
         private string altText = "", spdText = "", legsShown, apNoteShown;
-        private int apKey = int.MinValue, loopValue = -1;
+        private int loopValue = -1;
 
         public string Hint => "DRAW, then right-click the map to add points; SEND flies them. NAV flies your own aircraft along them.";
 
@@ -126,14 +129,13 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void PressOff()
         {
-            if (PlayerAutopilot.Instance == null) WingToast.Show("Autopilot unavailable");
-            else WingCommands.Autopilot(ApCommand.Off);
+            if (!ModuleServices.TryGet(out IPlayerAutopilot ap)) WingToast.Show("Autopilot unavailable");
+            else ap.Command(AutopilotCommand.Off);
         }
 
         private void PressNav()
         {
-            PlayerAutopilot ap = PlayerAutopilot.Instance;
-            if (ap == null)
+            if (!ModuleServices.TryGet(out IPlayerAutopilot ap))
             {
                 WingToast.Show("Autopilot unavailable");
                 return;
@@ -141,16 +143,24 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             RouteDraft d = last?.Draft;
             if (d != null && d.Count > 0)
             {
-                var pts = new Waypoint[d.Count];
-                for (int i = 0; i < pts.Length; i++) pts[i] = d[i];
+                var pts = new NavPoint[d.Count];
+                for (int i = 0; i < pts.Length; i++) pts[i] = ToNav(d[i]);
                 ap.EngageNav(pts, pts.Length);
                 return;
             }
             WingPlanner p = last?.Wing != null && !last.Client && last.Wing.Roster.InUse(last.ScopeElement) ? last.Wing.PlannerOf(last.ScopeElement) : null;
             WingTask task = p != null && p.Active ? p.Current : null;
             bool path = task != null && (task.Kind == TaskKind.Move || task.Kind == TaskKind.Route || task.Kind == TaskKind.Patrol);
-            ap.EngageNav(path ? task.Points : null, path ? task.Points.Length : 0);
+            NavPoint[] route = null;
+            if (path)
+            {
+                route = new NavPoint[task.Points.Length];
+                for (int i = 0; i < route.Length; i++) route[i] = ToNav(task.Points[i]);
+            }
+            ap.EngageNav(route, route != null ? route.Length : 0);
         }
+
+        private static NavPoint ToNav(Waypoint w) => new NavPoint { X = w.X, Z = w.Z, Altitude = w.Altitude, Speed = w.Speed };
 
         private void Collect(WmcContext c, WingPlanner p)
         {
@@ -236,21 +246,14 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void RefreshAutopilot()
         {
-            PlayerAutopilot ap = PlayerAutopilot.Instance;
-            if (ap == null)
+            if (!ModuleServices.TryGet(out IPlayerAutopilot ap))
             {
                 SetApNote("AUTOPILOT UNAVAILABLE", AvState.Inert);
                 return;
             }
-            HoldSpec h = ap.Session.Spec;
-            apNav.Latched = h.Lateral == LateralHold.Nav;
-            apOff.Latched = !ap.Session.Engaged;
-            int key = (int)h.Lateral * 7 + (int)h.Vertical * 3 + (h.Speed ? 1 : 0) + Mathf.RoundToInt(h.HeadingDeg) * 101
-                + Mathf.RoundToInt(h.AltitudeM) * 1009 + Mathf.RoundToInt(h.VerticalSpeedMps * 10f) * 13 + Mathf.RoundToInt(h.SpeedMps) * 17
-                + ap.Nav.Index * 5 + ap.Nav.Count * 1021 + (ap.Session.LateralOverride ? 2 : 0) + (ap.Session.VerticalOverride ? 4 : 0);
-            if (key == apKey) return;
-            apKey = key;
-            string text = WingHudText.Autopilot(h, ap.Session.LateralOverride, ap.Session.VerticalOverride, ap.Nav.Index, ap.Nav.Count);
+            apNav.Latched = ap.NavActive;
+            apOff.Latched = !ap.Engaged;
+            string text = ap.Status;
             SetApNote(text.Length > 0 ? text : "AUTOPILOT DISENGAGED", text.Length > 0 ? AvState.Ready : AvState.Inert);
         }
 

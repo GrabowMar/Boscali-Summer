@@ -1,6 +1,7 @@
 using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal sealed class WingFlightState : PilotBaseState

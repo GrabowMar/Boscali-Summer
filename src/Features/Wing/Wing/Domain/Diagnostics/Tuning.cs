@@ -7,6 +7,7 @@ using System.Text;
 using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal static class Tuning

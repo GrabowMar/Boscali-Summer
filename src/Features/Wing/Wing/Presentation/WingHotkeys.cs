@@ -4,6 +4,7 @@ using BepInEx.Configuration;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
+using BoscaliSummer.Core.Contracts;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     internal sealed class WingHotkeys : IWingService
@@ -53,12 +54,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (Down(s.KeyNextField)) WingCommands.NextField();
             if (Down(s.KeyMoveAhead)) WingCommands.MoveAhead();
             if (Down(s.KeyWmc)) WmcPanel.Instance?.Open();
-            if (Down(s.KeyApLevel)) WingCommands.Autopilot(ApCommand.Level);
-            if (Down(s.KeyApHeading)) WingCommands.Autopilot(ApCommand.Heading);
-            if (Down(s.KeyApAltitude)) WingCommands.Autopilot(ApCommand.Altitude);
-            if (Down(s.KeyApVerticalSpeed)) WingCommands.Autopilot(ApCommand.VerticalSpeed);
-            if (Down(s.KeyApSpeed)) WingCommands.Autopilot(ApCommand.Speed);
-            if (Down(s.KeyApOff)) WingCommands.Autopilot(ApCommand.Off);
             TickHotas(s);
         }
 
@@ -133,7 +128,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 case "GoHigh": WingCommands.Stack(WingCommands.GoHighMetres, "Going high"); break;
                 case "GoLow": WingCommands.Stack(WingCommands.GoLowMetres, "Going low"); break;
                 case "Level": WingCommands.Stack(0f, "Level with you"); break;
-                case "ApOff": WingCommands.Autopilot(ApCommand.Off); break;
+                case "ApOff": WingCommands.Autopilot(AutopilotCommand.Off); break;
                 default: throw new InvalidOperationException("unknown HOTAS command " + command);
             }
         }

@@ -54,8 +54,7 @@ namespace BoscaliSummer.Core.Diagnostics
                     typeof(float), typeof(bool), typeof(float), typeof(Vector3)
                 }) != null &&
                 AccessTools.Method(typeof(Airbase), nameof(Airbase.RequestLanding)) != null &&
-                AccessTools.Method(typeof(Airbase.Runway), nameof(Airbase.Runway.IsSuitable)) != null &&
-                AccessTools.Field(typeof(RadialMenuMain), "actionsMain") != null;
+                AccessTools.Method(typeof(Airbase.Runway), nameof(Airbase.Runway.IsSuitable)) != null;
             bool highCommand = supportSpawning &&
                 AccessTools.Method(typeof(UnitRegistry), "TryGetPersistentUnit") != null &&
                 AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.AddFunds)) != null &&

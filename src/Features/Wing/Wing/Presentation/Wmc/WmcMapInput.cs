@@ -7,6 +7,7 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 
 #pragma warning disable IDE0051
 

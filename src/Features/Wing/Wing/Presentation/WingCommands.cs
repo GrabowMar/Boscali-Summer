@@ -5,25 +5,16 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    internal enum ApCommand : byte { Level, Heading, Altitude, VerticalSpeed, Speed, Off }
-
     internal static class WingCommands
     {
-        public static void Autopilot(ApCommand c)
+        public static void Autopilot(AutopilotCommand c)
         {
-            PlayerAutopilot ap = PlayerAutopilot.Instance;
-            if (ap == null) return;
-            switch (c)
-            {
-                case ApCommand.Level: ap.SetLateral(LateralHold.Level); break;
-                case ApCommand.Heading: ap.SetLateral(LateralHold.Heading); break;
-                case ApCommand.Altitude: ap.SetVertical(VerticalHold.Altitude); break;
-                case ApCommand.VerticalSpeed: ap.SetVertical(VerticalHold.VerticalSpeed); break;
-                case ApCommand.Speed: ap.ToggleSpeed(); break;
-                default: ap.Off(); break;
-            }
+            if (ModuleServices.TryGet(out IPlayerAutopilot ap)) ap.Command(c);
         }
 
         public static void Call(int n) => WingOrders.Run(new WingOrder { Kind = OrderKind.Call, Number = n });

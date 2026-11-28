@@ -7,6 +7,7 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Modules.Wing.Presentation;
+using BoscaliSummer.Core.Flight;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
@@ -279,7 +280,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private void Autopilot()
         {
-            cache.HasAutopilot = PlayerAutopilotGauge.Read(out GaugeSpec g);
+            cache.HasAutopilot = ScopeGauges.TryRead("ap", out GaugeSpec g);
             cache.ApText = g.Text;
             cache.ApSub = g.Sub;
             cache.ApProgress = g.Value;

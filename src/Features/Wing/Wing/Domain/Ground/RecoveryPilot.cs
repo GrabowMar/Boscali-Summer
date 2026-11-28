@@ -1,6 +1,7 @@
 using System;
 
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum RecoveryIntent : byte { Rtb, Refit }

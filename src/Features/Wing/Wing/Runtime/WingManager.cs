@@ -89,7 +89,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     case WingPlans s: s.ReleaseInstance(); break;
                     case WingChatter s: s.ReleaseInstance(); break;
                     case SpawnService s: s.ReleaseInstance(); break;
-                    case PlayerAutopilot s: s.ReleaseInstance(); break;
                     case WmcPanel s: s.ReleaseInstance(); break;
                 }
             }

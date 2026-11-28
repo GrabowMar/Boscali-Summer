@@ -144,7 +144,7 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsWingMember(int persistentIdHash)
         {
-            return WingApiVersions.IsWingMember(WingMemberIdsThisFrame(), null, persistentIdHash);
+            return PresenceBoard.Contains(WingMemberIdsThisFrame(), persistentIdHash);
         }
 
         public static bool TryIsWingMember(int persistentIdHash, out bool member)
