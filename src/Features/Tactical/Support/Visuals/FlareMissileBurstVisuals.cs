@@ -8,6 +8,7 @@ namespace BoscaliSummer.Features.Support.Visuals
 {
     internal sealed class FlareMissileBurstVisuals : MonoBehaviour
     {
+        private static WaitForSeconds _waitForSeconds0_1 = new WaitForSeconds(0.1f);
         private const int DeduplicationLimit = 16;
         private const int MaximumLiveBarrages = 2;
         private const int MaximumIrRegistrations = 256;
@@ -207,7 +208,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     MisguideVicinity(impactPoint, radius, activeSources, owner);
                 }
 
-                yield return new WaitForSeconds(0.1f);
+                yield return _waitForSeconds0_1;
             }
 
             if (fx != null) fx.Finish();
@@ -267,8 +268,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     if (flareObj == null) continue;
 
                     if (fx != null) fx.Track(flareObj.transform, 12.5f);
-                    var irFlare = flareObj.GetComponent<IRFlare>();
-                    if (irFlare != null)
+                    if (flareObj.TryGetComponent<IRFlare>(out var irFlare))
                     {
                         if (candidateAircraft != null)
                         {
@@ -501,7 +501,7 @@ namespace BoscaliSummer.Features.Support.Visuals
         private void Update()
         {
             transform.position += velocity * Time.deltaTime;
-            velocity += Physics.gravity * 0.38f * Time.deltaTime;
+            velocity += 0.38f * Time.deltaTime * Physics.gravity;
             velocity *= Mathf.Clamp01(1f - (0.009f * Time.deltaTime));
 
             remainingBurnTime -= Time.deltaTime;

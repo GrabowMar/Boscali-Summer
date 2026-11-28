@@ -115,8 +115,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
                 offsets[i] = bone.InverseTransformPoint(world);
                 if (spots[i].Kind == Weakspot.Eye || KaijuAssets.Blister == null) continue;
                 Transform blister = Instantiate(KaijuAssets.Blister, bone, false).transform;
-                blister.position = world;
-                blister.rotation = Quaternion.LookRotation(world - bone.position);
+                blister.SetPositionAndRotation(world, Quaternion.LookRotation(world - bone.position));
                 blister.localScale = Vector3.one * (spots[i].Radius * 2f * KaijuRules.Scale * spotScale / bone.lossyScale.x);
                 blisters[i] = blister.GetComponentInChildren<Renderer>();
             }
@@ -126,8 +125,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
                 if (!bones.TryGetValue(from, out Transform a) || !bones.TryGetValue(to, out Transform b)) continue;
                 var hull = new GameObject("Hull_" + from) { layer = PhysicsLayers.Statics };
                 hull.transform.SetParent(a, false);
-                hull.transform.position = (a.position + b.position) * 0.5f;
-                hull.transform.rotation = Quaternion.FromToRotation(Vector3.up, b.position - a.position);
+                hull.transform.SetPositionAndRotation((a.position + b.position) * 0.5f, Quaternion.FromToRotation(Vector3.up, b.position - a.position));
                 hull.transform.localScale = Vector3.one / a.lossyScale.x;
                 var capsule = hull.AddComponent<CapsuleCollider>();
                 float r = radius * KaijuRules.Scale;
@@ -370,7 +368,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
             for (int u = 0; u < units.Count; u++)
             {
                 if (!(units[u] is Building b) || b.UniqueName == null || !b.UniqueName.StartsWith(prefix, StringComparison.Ordinal)) continue;
-                if (int.TryParse(b.UniqueName.Substring(prefix.Length), out int i) && i >= 0 && i < Nodes.Length && Nodes[i] != b) Attach(i, b);
+                if (int.TryParse(b.UniqueName.AsSpan(prefix.Length), out int i) && i >= 0 && i < Nodes.Length && Nodes[i] != b) Attach(i, b);
             }
         }
 

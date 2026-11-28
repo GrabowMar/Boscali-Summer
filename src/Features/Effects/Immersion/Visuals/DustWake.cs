@@ -59,8 +59,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             for (int n = 0; n < count; n++)
             {
                 float side = Next(-1f, 1f);
-                Vector3 point = new Vector3(at.x - flat.x * Next(.05f, .25f), groundY + .5f, at.z - flat.z * Next(.05f, .25f)) + right * side * radius * .8f;
-                Vector3 kick = Vector3.up * Next(2f, 7f) * (.5f + wake) + flat * Next(.05f, .18f) + right * side * Next(3f, 9f);
+                Vector3 point = new Vector3(at.x - flat.x * Next(.05f, .25f), groundY + .5f, at.z - flat.z * Next(.05f, .25f)) + .8f * radius * side * right;
+                Vector3 kick = (.5f + wake) * Next(2f, 7f) * Vector3.up + flat * Next(.05f, .18f) + Next(3f, 9f) * side * right;
                 tint.a = Next(.35f, .6f) * wake;
                 system.Emit(new ParticleSystem.EmitParams
                 {

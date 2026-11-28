@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
         public StationLayout(string[] names, bool[] withPrev, int[] pylons, int[][] precludes)
         {
             Sets = names?.Length ?? 0;
-            this.names = names ?? new string[0];
+            this.names = names ?? Array.Empty<string>();
             this.withPrev = withPrev ?? new bool[Sets];
             this.pylons = pylons ?? new int[Sets];
             this.precludes = precludes ?? new int[Sets][];

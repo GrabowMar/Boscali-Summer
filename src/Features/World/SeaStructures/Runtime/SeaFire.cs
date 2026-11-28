@@ -33,8 +33,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             if (prefab == null || parent == null) return null;
             GameObject fx = Object.Instantiate(prefab, parent, false);
             fx.name = flame ? "BS_SeaFlame" : "BS_SeaSmoke";
-            fx.transform.localPosition = local;
-            fx.transform.localRotation = Quaternion.identity;
+            fx.transform.SetLocalPositionAndRotation(local, Quaternion.identity);
             fx.transform.localScale = Vector3.one * scale;
             foreach (ParticleSystem system in fx.GetComponentsInChildren<ParticleSystem>(true))
             {

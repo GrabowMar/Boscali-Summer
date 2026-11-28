@@ -51,9 +51,8 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             SeaSection padSection = Array.Find(layout.Sections, s => s.Pad);
             Transform point = new GameObject("Sea platform vertical landing point").transform;
             point.SetParent(pad, false);
-            point.position = padSection.At + Vector3.up * .05f;
-
-            point.rotation = Quaternion.Euler(0f, layout.Kind == SeaKind.SeaFort ? 270f : 225f, 0f);
+            
+            point.SetPositionAndRotation(padSection.At + Vector3.up * .05f, Quaternion.Euler(0f, layout.Kind == SeaKind.SeaFort ? 270f : 225f, 0f));
             airbase.center = point;
             airbase.aircraftSelectionTransform = point;
 

@@ -644,8 +644,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     {
         private static void Prefix(LevelInfo __instance) => Sa74Fallout.Winter(__instance);
     }
+[DefaultExecutionOrder(10000)]
 
-    [DefaultExecutionOrder(10000)]
+    [RequireComponent(typeof(Light))]
     internal sealed class Sa74MoonCookieLift : MonoBehaviour
     {
         private Light own;

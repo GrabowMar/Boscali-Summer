@@ -110,8 +110,7 @@ namespace BoscaliSummer.Features.Megaplane
         {
             var go = new GameObject(source.name);
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = pose.GetColumn(3);
-            go.transform.localRotation = pose.rotation;
+            go.transform.SetLocalPositionAndRotation(pose.GetColumn(3), pose.rotation);
             go.transform.localScale = pose.lossyScale;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
@@ -163,6 +162,7 @@ namespace BoscaliSummer.Features.Megaplane
         }
     }
 
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneBay : MonoBehaviour
     {
         [SerializeField] internal string FighterKey;
@@ -469,7 +469,7 @@ namespace BoscaliSummer.Features.Megaplane
             }
             Loadout loadout = null;
             float fuel = 1f;
-            foreach (StandardLoadout option in (def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null) ?? new StandardLoadout[0])
+            foreach (StandardLoadout option in (def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null) ?? System.Array.Empty<StandardLoadout>())
                 if (option != null && !option.disabled && option.loadout != null) { loadout = option.loadout; fuel = option.FuelRatio > 0f ? option.FuelRatio : 1f; break; }
             Aircraft fighter = spawner.SpawnAircraft(null, def.unitPrefab, loadout, fuel, default, position.ToGlobalPosition(), rotation,
                 DeckVelocity(position) - up * 7f, null, carrier.NetworkHQ, null, 0.8f, 0.8f);
@@ -483,8 +483,9 @@ namespace BoscaliSummer.Features.Megaplane
             fighter.gameObject.AddComponent<MegaplaneCapture>().Begin(this, i, true);
         }
     }
+[DefaultExecutionOrder(200)]
 
-    [DefaultExecutionOrder(200)]
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneCapture : MonoBehaviour
     {
         private const int Marshal = 0, Lineup = 1, Rise = 2, Settle = 3, Clear = 4;

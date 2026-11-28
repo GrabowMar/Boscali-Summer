@@ -235,9 +235,9 @@ namespace BoscaliSummer.Features.Command.Presentation
                             projection, active, out Vector2 ahead) && (ahead - at).sqrMagnitude > 1e-8f
                             ? (ahead - at).normalized : t.Heading;
                         Vector2 side = new Vector2(-dir.y, dir.x);
-                        Vector2 tip = at + dir * r * 1.1f;
-                        MapStroke.Segment(vh, tip, tip - dir * r + side * r * .7f, .7f * px, px, c);
-                        MapStroke.Segment(vh, tip, tip - dir * r - side * r * .7f, .7f * px, px, c);
+                        Vector2 tip = at + 1.1f * r * dir;
+                        MapStroke.Segment(vh, tip, tip - dir * r + .7f * r * side, .7f * px, px, c);
+                        MapStroke.Segment(vh, tip, tip - dir * r - .7f * r * side, .7f * px, px, c);
                     }
                 }
 

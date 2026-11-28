@@ -97,7 +97,7 @@ namespace BoscaliSummer.Ui.Pure
             int colon = encoded.IndexOf(':');
             if (colon <= 0 || colon == encoded.Length - 1) return false;
             string column = encoded.Substring(0, colon);
-            if (!int.TryParse(encoded.Substring(colon + 1), out slot) || slot < 0) return false;
+            if (!int.TryParse(encoded.AsSpan(colon + 1), out slot) || slot < 0) return false;
             if (column == PreferredLeft) { left = true; return true; }
             if (column == PreferredRight) { left = false; return true; }
             return false;

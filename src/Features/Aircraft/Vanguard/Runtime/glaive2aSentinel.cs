@@ -58,8 +58,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static SentinelDrone Attach(Missile missile)
         {
             if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Sentinel) return null;
-            var old = missile.GetComponent<SentinelDrone>();
-            if (old != null) return old;
+            if (missile.TryGetComponent<SentinelDrone>(out var old)) return old;
             var drone = missile.gameObject.AddComponent<SentinelDrone>();
             drone.missile = missile;
             drone.Rig(missile.transform.Find("VanguardVisual"));
@@ -381,8 +380,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (flashes != null) foreach (var flash in flashes) if (flash != null)
             {
                 flash.transform.SetPositionAndRotation(muzzle.position, muzzle.rotation);
-                var renderer = flash.GetComponent<ParticleSystemRenderer>();
-                if (renderer != null) renderer.enabled = true;
+                if (flash.TryGetComponent<ParticleSystemRenderer>(out var renderer)) renderer.enabled = true;
                 flash.Play();
             }
             if (bullets == null) bullets = BulletSim.Create(missile, gun, null);

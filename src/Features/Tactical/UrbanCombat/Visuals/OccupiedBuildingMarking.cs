@@ -5,6 +5,7 @@ using BoscaliSummer.Features.UrbanCombat.Runtime;
 
 namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
+    [RequireComponent(typeof(Building))]
     internal sealed class OccupiedBuildingMarking : MonoBehaviour
     {
         private GameObject root;
@@ -32,8 +33,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         public static OccupiedBuildingMarking Apply(GameObject target, FactionHQ owner)
         {
             if (target == null) return null;
-            var marking = target.GetComponent<OccupiedBuildingMarking>();
-            if (marking == null) marking = target.AddComponent<OccupiedBuildingMarking>();
+            if (!target.TryGetComponent<OccupiedBuildingMarking>(out var marking)) marking = target.AddComponent<OccupiedBuildingMarking>();
             if (marking.root == null) marking.Setup(owner);
             return marking;
         }
@@ -424,13 +424,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             Transform dugout = nest.transform.Find("dugout");
             if (dugout != null)
             {
-                UnitPart part = dugout.GetComponent<UnitPart>();
-                if (part != null) return part;
+                if (dugout.TryGetComponent<UnitPart>(out var part)) return part;
             }
             UnitPart[] parts = nest.GetComponentsInChildren<UnitPart>(true);
             for (int i = 0; i < parts.Length; i++)
                 if (parts[i] != null &&
-                    parts[i].name.IndexOf("dugout", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    parts[i].name.Contains("dugout", System.StringComparison.OrdinalIgnoreCase))
                     return parts[i];
             return null;
         }

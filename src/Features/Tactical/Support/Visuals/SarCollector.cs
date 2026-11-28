@@ -263,12 +263,12 @@ namespace BoscaliSummer.Features.Support.Visuals
                 else
                 {
                     string name = collider.name;
-                    if (name.IndexOf("terrain", StringComparison.OrdinalIgnoreCase) >= 0) known = Surface.Terrain;
-                    else if (name.IndexOf("road", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             name.IndexOf("runway", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             name.IndexOf("taxi", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             name.IndexOf("apron", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             name.IndexOf("pad", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (name.Contains("terrain", StringComparison.OrdinalIgnoreCase)) known = Surface.Terrain;
+                    else if (name.Contains("road", StringComparison.OrdinalIgnoreCase) ||
+                             name.Contains("runway", StringComparison.OrdinalIgnoreCase) ||
+                             name.Contains("taxi", StringComparison.OrdinalIgnoreCase) ||
+                             name.Contains("apron", StringComparison.OrdinalIgnoreCase) ||
+                             name.Contains("pad", StringComparison.OrdinalIgnoreCase))
                         known = Surface.Smooth;
                     else known = Surface.Structure;
                 }

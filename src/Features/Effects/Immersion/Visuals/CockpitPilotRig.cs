@@ -241,7 +241,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             Transform copy = node.transform;
             copy.SetParent(parent, false);
             sources[count] = source; copies[count++] = copy;
-            copy.localPosition = source.localPosition; copy.localRotation = source.localRotation; copy.localScale = source.localScale;
+            copy.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
+            copy.localScale = source.localScale;
             for (int i = 0; i < source.childCount; i++) if (!CopyTree(source.GetChild(i), copy)) return false;
             return true;
         }
@@ -356,7 +357,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             {
                 Transform source = sources[i], copy = copies[i];
                 if (source == null || copy == null) continue;
-                copy.localPosition = source.localPosition; copy.localRotation = source.localRotation; copy.localScale = source.localScale;
+                copy.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
+                copy.localScale = source.localScale;
             }
             FitArm(rightUpper, rightLower, rightHand, stickOnRight ? stickRestFit : throttleRestFit);
             FitArm(leftUpper, leftLower, leftHand, stickOnRight ? throttleRestFit : stickRestFit);
@@ -503,8 +505,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                     }
                 }
                 upper.rotation = Hinge(nextElbow - origin, Vector3.Cross(nextElbow - origin, target - nextElbow), upper.rotation, upperHinge, lower.localPosition);
-                lower.position = nextElbow;
-                lower.rotation = lowerRotation;
+                lower.SetPositionAndRotation(nextElbow, lowerRotation);
             }
             else
             {
@@ -519,8 +520,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             float pronation = lowElbow ? 135f : 90f;
             lower.rotation *= Quaternion.AngleAxis(Mathf.Clamp(twist, -pronation, pronation), axis);
 
-            hand.position = target;
-            hand.rotation = gripRotation;
+            hand.SetPositionAndRotation(target, gripRotation);
         }
 
         private static Quaternion PlaceForearm(Vector3 origin, Vector3 direction, Vector3 pole, float a, float b, float distance, Vector3 target,

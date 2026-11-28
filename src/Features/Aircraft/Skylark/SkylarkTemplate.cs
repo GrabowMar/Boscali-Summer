@@ -84,8 +84,7 @@ namespace BoscaliSummer.Features.Skylark
             Object.DontDestroyOnLoad(holder);
             GameObject go = Object.Instantiate(donor.unitPrefab, holder.transform);
             go.name = Key;
-            go.transform.localPosition = Vector3.zero;
-            go.transform.localRotation = Quaternion.identity;
+            go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             go.transform.localScale = Vector3.one;
             go.GetComponent<NetworkIdentity>().PrefabHash = PrefabHash;
             Aircraft aircraft = go.GetComponent<Aircraft>();
@@ -133,8 +132,7 @@ namespace BoscaliSummer.Features.Skylark
             ((Unit)aircraft).definition = definition;
             Transform model = Object.Instantiate(art, go.transform).transform;
             model.name = "SkylarkVisuals";
-            model.localPosition = Vector3.zero;
-            model.localRotation = Quaternion.identity;
+            model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             model.localScale = Vector3.one;
             Dictionary<string, Transform> nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
             Scale = (Vector3.Distance(nodes["Duct_FL"].position, nodes["Duct_RL"].position) + Vector3.Distance(nodes["Duct_FR"].position, nodes["Duct_RR"].position)) * .5f / ReferenceArm;
@@ -188,8 +186,7 @@ namespace BoscaliSummer.Features.Skylark
             {
                 if (part.gameObject == aircraft.gameObject) continue;
 
-                part.transform.rotation = root.rotation;
-                part.transform.position = mapping.TryGetValue(part.name, out string name) ? nodes[name].position : originalPositions[part] * 0.65f;
+                part.transform.SetPositionAndRotation(mapping.TryGetValue(part.name, out string name) ? nodes[name].position : originalPositions[part] * 0.65f, root.rotation);
             }
             foreach (AeroPart part in parts)
             {
@@ -227,8 +224,7 @@ namespace BoscaliSummer.Features.Skylark
             foreach (Transform node in nodes.Values)
                 if (node.name.EndsWith("_LOD") || node.name.EndsWith("_Blur"))
                 {
-                    Renderer renderer = node.GetComponent<Renderer>();
-                    if (renderer != null) renderer.enabled = false;
+                    if (node.TryGetComponent<Renderer>(out var renderer)) renderer.enabled = false;
                 }
 
             aircraft.GetComponent<AeroPart>().centerOfMass = nodes["CenterOfMass"];
@@ -333,8 +329,7 @@ namespace BoscaliSummer.Features.Skylark
                 JetNozzle nozzle = Object.Instantiate(donor, part.transform);
                 nozzle.name = "SkylarkNozzle_" + suffixes[i];
                 nozzle.enabled = true;
-                nozzle.transform.position = nodes["Duct_" + suffixes[i]].position;
-                nozzle.transform.rotation = Quaternion.identity;
+                nozzle.transform.SetPositionAndRotation(nodes["Duct_" + suffixes[i]].position, Quaternion.identity);
                 Transform thrust = new GameObject("SkylarkThrust_" + suffixes[i]).transform;
                 thrust.SetParent(nozzle.transform, false);
                 nozzle.part = part;
@@ -343,8 +338,8 @@ namespace BoscaliSummer.Features.Skylark
                 nozzle.pitchThrust = i < 2 ? -.16f : .16f;
                 nozzle.rollThrust = i % 2 == 0 ? .16f : -.16f;
                 nozzle.thrustMaxVolume = .42f;
-                nozzle.vectorTransforms = new Transform[0];
-                nozzle.afterburners = new JetNozzle.Afterburner[0];
+                nozzle.vectorTransforms = Array.Empty<Transform>();
+                nozzle.afterburners = Array.Empty<JetNozzle.Afterburner>();
                 nozzles[i] = nozzle;
                 swivels[i] = new DuctedThrustSystem.SwivelTransform
                 {
@@ -362,7 +357,7 @@ namespace BoscaliSummer.Features.Skylark
             system.swivelLimit = 90f;
             system.minSpeedForForward = 45f;
             system.thrustAtAirspeed = new AnimationCurve(new Keyframe(0, MaxThrust), new Keyframe(90, MaxThrust), new Keyframe(180, .63f * MaxThrust), new Keyframe(230, .26f * MaxThrust));
-            system.intakeDoors = new DuctedThrustSystem.IntakeDoor[0];
+            system.intakeDoors = Array.Empty<DuctedThrustSystem.IntakeDoor>();
             foreach (Turbofan engine in aircraft.GetComponentsInChildren<Turbofan>(true))
             {
                 engine.staticThrust = MaxThrust;
@@ -376,8 +371,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             Transform t = new GameObject(name).transform;
             t.SetParent(parent, false);
-            t.position = position;
-            t.rotation = Quaternion.identity;
+            t.SetPositionAndRotation(position, Quaternion.identity);
             return t;
         }
 
@@ -430,8 +424,8 @@ namespace BoscaliSummer.Features.Skylark
                 gear.strutRotationTransform = axle;
                 gear.strutRotation = 0f;
                 gear.extendedDrag = .12f;
-                gear.joints = new LandingGear.IKJoint[0];
-                gear.movingParts = new GearPart[0];
+                gear.joints = Array.Empty<LandingGear.IKJoint>();
+                gear.movingParts = Array.Empty<GearPart>();
                 string[] doorNames = front ? new[] { "GearDoor_F_L", "GearDoor_F_R" }
                     : new[] { "GearDoor_" + side, "GearDoor_Inboard_" + side };
                 var doors = new List<LandingGear.GearDoor>();
@@ -469,7 +463,7 @@ namespace BoscaliSummer.Features.Skylark
                 detector.scanner = mount;
                 detector.part = owner;
 
-                detector.rotators = new TargetDetector.Rotator[0];
+                detector.rotators = Array.Empty<TargetDetector.Rotator>();
             }
             TargetCam camera = aircraft.targetCam;
             camera.attachedPart = nose;
@@ -486,13 +480,13 @@ namespace BoscaliSummer.Features.Skylark
             {
                 flare.ejectionPoints = new[] { "L", "R" }.Select(s => new FlareEjector.EjectionPoint
                 { part = nodes["FlareEjector_" + s].GetComponentInParent<UnitPart>(true), transform = nodes["FlareEjector_" + s] }).ToArray();
-                flare.flareDoors = new FlareEjector.FlareDoor[0];
+                flare.flareDoors = Array.Empty<FlareEjector.FlareDoor>();
             }
             foreach (ChaffEjector chaff in aircraft.GetComponentsInChildren<ChaffEjector>(true))
             {
                 chaff.ejectionPoints = new[] { "L", "R" }.Select(s => new ChaffEjector.EjectionPoint
                 { part = nodes["FlareEjector_" + s].GetComponentInParent<UnitPart>(true), transform = nodes["FlareEjector_" + s] }).ToArray();
-                chaff.flareDoors = new ChaffEjector.ChaffDoor[0];
+                chaff.flareDoors = Array.Empty<ChaffEjector.ChaffDoor>();
             }
         }
     }

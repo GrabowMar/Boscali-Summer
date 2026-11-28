@@ -441,8 +441,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             }
             else
             {
-                camera.transform.localPosition = lastCameraPosition;
-                camera.transform.localRotation = lastCameraRotation;
+                camera.transform.SetLocalPositionAndRotation(lastCameraPosition, lastCameraRotation);
                 camera.orthographicSize = lastCameraSize;
                 camera.aspect = lastCameraAspect;
             }

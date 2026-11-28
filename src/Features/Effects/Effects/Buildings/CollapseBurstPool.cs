@@ -87,7 +87,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 float ring = Mathf.Sqrt(FractureGeometry.Rand(seed, i + 11));
                 Vector3 offset = collapse ? new Vector3(Mathf.Cos(angle) * footprint.x * ring,
                     0.15f,
-                    Mathf.Sin(angle) * footprint.y * ring) : radial * ring * extent;
+                    Mathf.Sin(angle) * footprint.y * ring) : extent * ring * radial;
                 Vector3 velocity = collapse
                     ? new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (4f + ring * 7f) + Vector3.up * (0.6f + FractureGeometry.Rand(seed, i + 31) * 1.2f)
                     : normal * (4f + ring * 6f) + radial * 3f + Vector3.up * 0.6f;
@@ -102,7 +102,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 Vector3 radial = tangent * Mathf.Cos(angle) + other * Mathf.Sin(angle);
                 var parameters = new ParticleSystem.EmitParams
                 {
-                    position = Datum.origin.InverseTransformPoint(origin + normal * 0.5f + radial * extent * 0.5f),
+                    position = Datum.origin.InverseTransformPoint(origin + normal * 0.5f + 0.5f * extent * radial),
                     velocity = normal * (3f + FractureGeometry.Rand(seed, i + 71) * 6f) + radial * (collapse ? 7f : 4f),
                     startLifetime = collapse ? 3.5f : 2f,
                     startSize = (small ? 0.05f : 0.12f) + FractureGeometry.Rand(seed, i + 91) * (collapse ? 0.65f : small ? 0.12f : 0.32f),
@@ -195,7 +195,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                         float angle = i * 2.399963f;
                         float ring = Mathf.Sqrt(FractureGeometry.Rand(burst.Seed, i + 151));
                         Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                        Vector3 offset = new Vector3(radial.x * burst.Footprint.x, 0f, radial.z * burst.Footprint.y) * ring * 0.65f;
+                        Vector3 offset = 0.65f * ring * new Vector3(radial.x * burst.Footprint.x, 0f, radial.z * burst.Footprint.y);
                         EmitDust(burst, origin + offset + Vector3.up * 0.7f,
                             radial * (1f + ring * 2f) + Vector3.up * (2.2f + ring * 2f),
                             Mathf.Clamp(extent * 0.3f, 3f, 7f), 4.8f + ring * 1.4f, burst.Seed, i + 42);

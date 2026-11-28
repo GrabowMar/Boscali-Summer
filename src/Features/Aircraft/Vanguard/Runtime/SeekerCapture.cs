@@ -7,16 +7,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static void Retarget(Missile threat, Unit decoy)
         {
             threat.SetTarget(decoy);
-            MissileSeeker seeker = threat.GetComponent<MissileSeeker>();
-            if (seeker != null) seeker.targetUnit = decoy;
+            if (threat.TryGetComponent<MissileSeeker>(out var seeker)) seeker.targetUnit = decoy;
             if (decoy.rb != null) threat.SetProxyFuse(decoy.transform, decoy.rb);
         }
 
         public static void Drop(Missile threat)
         {
             threat.SetTarget(null);
-            MissileSeeker seeker = threat.GetComponent<MissileSeeker>();
-            if (seeker != null) seeker.targetUnit = null;
+            if (threat.TryGetComponent<MissileSeeker>(out var seeker)) seeker.targetUnit = null;
         }
 
         public static bool Blind(Missile threat, Unit decoy)

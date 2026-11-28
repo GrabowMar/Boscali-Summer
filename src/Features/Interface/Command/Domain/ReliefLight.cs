@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Command.Domain
         internal static byte[] CoastDistance(bool[] land, int side)
         {
             if (land == null || side < 3 || land.Length != side * side)
-                return new byte[0];
+                return Array.Empty<byte>();
             var distance = new byte[land.Length];
             for (int i = 0; i < distance.Length; i++) distance[i] = CoastReach;
             var queue = new int[land.Length];

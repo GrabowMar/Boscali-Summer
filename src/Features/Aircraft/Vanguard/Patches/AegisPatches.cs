@@ -27,8 +27,7 @@ namespace BoscaliSummer.Features.Vanguard.Patches
                 if (___aircraft == null || hardpoint == null) return true;
                 cell.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
                 Transform pod = cell.transform.parent != null ? cell.transform.parent : cell.transform;
-                AegisCountermeasure cm = pod.GetComponent<AegisCountermeasure>();
-                if (cm == null) cm = pod.gameObject.AddComponent<AegisCountermeasure>();
+                if (!pod.TryGetComponent<AegisCountermeasure>(out var cm)) cm = pod.gameObject.AddComponent<AegisCountermeasure>();
                 cm.AddCell(cell, ___aircraft, hardpoint);
             }
             catch (Exception error)

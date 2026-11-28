@@ -69,8 +69,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             owner = aircraft;
             var go = new GameObject("Boscali / Landing Light");
             go.transform.SetParent(aircraft.transform, false);
-            go.transform.localPosition = new Vector3(0f, -0.8f, 3f);
-            go.transform.localRotation = Quaternion.Euler(PitchDownDeg, 0f, 0f);
+            go.transform.SetLocalPositionAndRotation(new Vector3(0f, -0.8f, 3f), Quaternion.Euler(PitchDownDeg, 0f, 0f));
             lamp = go.AddComponent<Light>();
             lamp.type = LightType.Spot;
             lamp.range = Range;

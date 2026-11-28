@@ -68,11 +68,11 @@ namespace BoscaliSummer.Features.Wing.Domain.Ground
         private readonly GroundController controller = new GroundController();
         private readonly List<int> nodes = new List<int>(), edges = new List<int>();
         private readonly List<int> nodePathIndex = new List<int>();
-        private readonly int[] holdClaim = new int[1], noEdges = new int[0];
+        private readonly int[] holdClaim = new int[1], noEdges = Array.Empty<int>();
         private readonly List<int> candidateNodes = new List<int>(), candidateEdges = new List<int>();
         private int waitEdge = -1, waitNode = -1, deadEndEdge = -1, backEdge = -1;
-        private Vec3[] path = new Vec3[0];
-        private float[] cum = new float[0];
+        private Vec3[] path = Array.Empty<Vec3>();
+        private float[] cum = Array.Empty<float>();
         private int progress;
         private float phaseStart = float.NaN, liftoffTime = float.NaN, settleStart = float.NaN, rollStart = float.NaN;
 

@@ -30,10 +30,10 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private bool client;
 
         private readonly List<WingPilot> roster = new List<WingPilot>();
-        private PilotStatus[] status = new PilotStatus[0];
-        private int[] number = new int[0];
+        private PilotStatus[] status = System.Array.Empty<PilotStatus>();
+        private int[] number = System.Array.Empty<int>();
         private int scanVersion = int.MinValue, flying, sar, mia, kia, captured;
-        private float[] localLeft = new float[0];
+        private float[] localLeft = System.Array.Empty<float>();
         private bool scanClient;
         private WingService scanWing;
         private WingPilot upcoming;

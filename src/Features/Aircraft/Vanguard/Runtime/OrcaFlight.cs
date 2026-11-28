@@ -201,7 +201,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     return true;
                 }
             }
-            if (Physics.Linecast(here, here + rb.velocity * dt * 1.1f, out RaycastHit hit,
+            if (Physics.Linecast(here, here + 1.1f * dt * rb.velocity, out RaycastHit hit,
                 (int)PhysicsLayers.ShipsMask | (int)PhysicsLayers.StaticsMask))
             {
                 bool hull = ((1 << hit.collider.gameObject.layer) & (int)PhysicsLayers.ShipsMask) != 0;

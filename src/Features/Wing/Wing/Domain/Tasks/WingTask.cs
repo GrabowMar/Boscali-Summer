@@ -22,7 +22,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Tasks
     internal sealed class WingTask
     {
         public TaskKind Kind;
-        public Waypoint[] Points = new Waypoint[0];
+        public Waypoint[] Points = System.Array.Empty<Waypoint>();
 
         public bool Loop;
 

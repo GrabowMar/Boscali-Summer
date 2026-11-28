@@ -41,8 +41,7 @@ namespace BoscaliSummer.Features.Skylark
             var panel = new GameObject("SkylarkFlightStrip", typeof(MeshFilter), typeof(MeshRenderer), typeof(SkylarkFlightStrip));
             Transform mount = panel.transform;
             mount.SetParent(screen, false);
-            mount.localPosition = bounds.center + new Vector3(0f, -.103f, -.196f) * size;
-            mount.localRotation = Quaternion.LookRotation(new Vector3(0f, .848f, -.53f), new Vector3(0f, .53f, .848f));
+            mount.SetLocalPositionAndRotation(bounds.center + new Vector3(0f, -.103f, -.196f) * size, Quaternion.LookRotation(new Vector3(0f, .848f, -.53f), new Vector3(0f, .53f, .848f)));
             mount.localScale = Vector3.one * (.92f * size);
             panel.GetComponent<MeshFilter>().sharedMesh = MakeHousing();
             var surface = panel.GetComponent<MeshRenderer>();

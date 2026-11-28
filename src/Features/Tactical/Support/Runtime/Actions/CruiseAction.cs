@@ -7,6 +7,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class CruiseAction : ISupportAction
     {
+        private static WaitForSeconds _waitForSeconds0_8 = new WaitForSeconds(0.8f);
         private const float ReleaseAltitude = 2500f;
         private const float Standoff = 8000f;
         private const float LateralStep = 400f;
@@ -116,7 +117,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                 missiles[0] = first;
                 for (int i = 1; i < salvo; i++)
                 {
-                    yield return new WaitForSeconds(0.8f);
+                    yield return _waitForSeconds0_8;
                     if (spawner == null || owner == null) break;
                     missiles[i] = SpawnOne(spawner, definition, owner, guide, target, approach,
                         lateral, i, salvo, unique);

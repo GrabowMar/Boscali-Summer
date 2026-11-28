@@ -39,9 +39,9 @@ namespace BoscaliSummer.Ui.Fui
         {
             float inner = Mathf.Max(1f, width - 22f), titleW = AvText.Width(title);
             captionW = AvText.Width(caption);
-            title.enableWordWrapping = titleW > inner || title.text.IndexOf('\n') >= 0;
+            title.enableWordWrapping = titleW > inner || title.text.Contains('\n');
             titleH = title.enableWordWrapping ? Mathf.Max(Line, AvText.Height(title, inner) + 4f) : Line;
-            twoLines = caption.text.Length > 0 && (titleH > Line || caption.text.IndexOf('\n') >= 0 || 22f + titleW + 16f + captionW > width);
+            twoLines = caption.text.Length > 0 && (titleH > Line || caption.text.Contains('\n') || 22f + titleW + 16f + captionW > width);
             caption.enableWordWrapping = twoLines;
             captionH = twoLines ? Mathf.Max(Line, AvText.Height(caption, inner) + 4f) : Line;
             return titleH + (twoLines ? captionH : 0f) + 1f;

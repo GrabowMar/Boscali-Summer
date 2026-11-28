@@ -85,8 +85,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             t.State = WmcState.Of(railClass);
             t.Selected = selected;
             t.Enabled = enabled;
-            AvHit hit = t.Frame.GetComponent<AvHit>();
-            if (hit != null) hit.Interactable = enabled;
+            if (t.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled;
             AvHelpTip.Attach(t.Frame.gameObject, tip);
             Fit(t);
             Paint(t);

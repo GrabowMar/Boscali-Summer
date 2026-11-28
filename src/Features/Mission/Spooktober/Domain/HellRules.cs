@@ -36,7 +36,7 @@ namespace BoscaliSummer.Features.Spooktober.Domain
 
         private static readonly string[][] AirNames =
         {
-            new string[0],
+            Array.Empty<string>(),
             new[] { "Tarantula" },
             new[] { "Tarantula" },
             new[] { "Revoker", "Vortex", "Tarantula" },

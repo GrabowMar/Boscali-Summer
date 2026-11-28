@@ -54,8 +54,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Vector3 size = Vector3.Scale(shape != null && shape.sharedMesh != null ? shape.sharedMesh.bounds.size : Vector3.forward, source.transform.lossyScale);
             int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
             Vector3 along = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
-            bottle.transform.localPosition = at;
-            bottle.transform.localRotation = turn * Quaternion.FromToRotation(along, Vector3.forward);
+            bottle.transform.SetLocalPositionAndRotation(at, turn * Quaternion.FromToRotation(along, Vector3.forward));
             bottle.transform.localScale = source.transform.localScale * (TorchProfile.BottleLength / Mathf.Max(.01f, size[axis]));
             if (StoreArt.Prefab(StoreArt.Torch) != null)
             {
@@ -63,8 +62,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 plume.name = "TorchPlume";
                 bottle = new GameObject("TorchBottle");
                 bottle.transform.SetParent(root.transform, false);
-                bottle.transform.localPosition = at;
-                bottle.transform.localRotation = turn;
+                bottle.transform.SetLocalPositionAndRotation(at, turn);
                 GameObject model = StoreArt.Spawn(StoreArt.Torch, bottle.transform);
                 model.transform.localPosition = Vector3.up * AxisBelowSaddle;
                 StoreArt.Bounds(bottle.transform, model.transform, out Bounds body);
@@ -115,6 +113,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
     }
 
+    [RequireComponent(typeof(TorchFx))]
     internal sealed class TorchPod : Weapon
     {
         private static readonly Dictionary<Aircraft, List<TorchPod>> Fleet = new Dictionary<Aircraft, List<TorchPod>>();

@@ -95,8 +95,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (docked[i].Screen != null && docked[i].Screen.isActive)
                     AlignToBottom(docked[i].Screen, docked[i].Screen.transform.parent as RectTransform);
 
-            var bg = dock.GetComponent<Image>();
-            if (bg != null)
+            if (dock.TryGetComponent<Image>(out var bg))
             {
                 bg.raycastTarget = false;
                 bg.enabled = false;

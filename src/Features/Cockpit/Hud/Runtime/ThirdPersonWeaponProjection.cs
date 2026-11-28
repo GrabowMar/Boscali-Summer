@@ -52,8 +52,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             Vector3 from = PlayerSettings.lagPip ? Vector3.zero : target.transform.localPosition;
             Vector3 to = lead.transform.localPosition;
             Vector3 delta = from - to;
-            line.transform.localPosition = (from + to) * .5f;
-            line.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+            line.transform.SetLocalPositionAndRotation((from + to) * .5f, Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg));
             line.enabled = delta.magnitude > 14f;
             line.transform.localScale = new Vector3(Mathf.Max(0f, delta.magnitude - 14f), 1f, 1f);
         }
@@ -70,7 +69,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 float height = -delta.y + Vector3.Project(horizontal, aircraft.transform.forward).y;
                 Vector3 position = target.ToLocalPosition();
                 alignment.transform.position = ScreenPoint(camera, position + Vector3.up * height);
-                Vector3 lower = ScreenPoint(camera, position + Vector3.up * height * .9f);
+                Vector3 lower = ScreenPoint(camera, position + .9f * height * Vector3.up);
                 Vector3 screenDelta = lower - alignment.transform.position;
                 alignment.transform.eulerAngles = new Vector3(0f, 0f, -Mathf.Atan2(screenDelta.x, screenDelta.y) * Mathf.Rad2Deg + 180f);
             }

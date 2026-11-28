@@ -147,8 +147,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             GameObject go = UnityEngine.Object.Instantiate(donor.unitPrefab, holder.transform);
             go.name = layout.Key;
             Transform root = go.transform;
-            root.localPosition = Vector3.zero;
-            root.localRotation = Quaternion.identity;
+            root.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             Ship ship = go.GetComponent<Ship>();
             ShipPart rootPart = go.GetComponent<ShipPart>();
 
@@ -215,8 +214,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 if (Under(r.transform, mounts) && (!low.Contains(r) || top.Contains(r))) continue;
 
                 r.forceRenderingOff = true;
-                MeshFilter filter = r.GetComponent<MeshFilter>();
-                if (filter != null) filter.sharedMesh = null;
+                if (r.TryGetComponent<MeshFilter>(out var filter)) filter.sharedMesh = null;
             }
 
             foreach (WaterEffect wake in go.GetComponentsInChildren<WaterEffect>(true)) wake.gameObject.SetActive(false);
@@ -257,19 +255,17 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 {
                     Transform t = assigned[i].transform;
                     if (i > 0) t.SetParent(node[section.Parent], false);
-                    t.position = section.At;
-                    t.rotation = Quaternion.identity;
+                    t.SetPositionAndRotation(section.At, Quaternion.identity);
                     t.localScale = Vector3.one;
                     node[i] = t;
                     spinePart = assigned[i];
-                    assigned[i].disintegrateObjects = new GameObject[0];
+                    assigned[i].disintegrateObjects = Array.Empty<GameObject>();
                 }
                 else
                 {
                     var holder = new GameObject("BSPINE" + i);
                     holder.transform.SetParent(node[section.Parent], false);
-                    holder.transform.position = section.At;
-                    holder.transform.rotation = Quaternion.identity;
+                    holder.transform.SetPositionAndRotation(section.At, Quaternion.identity);
                     node[i] = holder.transform;
                     spinePart = holder.AddComponent<UnitPart>();
                     ConfigurePoint(spinePart, node[section.Parent].GetComponent<UnitPart>(), spine, ship);
@@ -288,8 +284,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                     var part = new GameObject("BSP" + p);
                     part.layer = node[i].gameObject.layer;
                     part.transform.SetParent(node[i], false);
-                    part.transform.localPosition = detail.Centre;
-                    part.transform.localRotation = Quaternion.identity;
+                    part.transform.SetLocalPositionAndRotation(detail.Centre, Quaternion.identity);
                     part.transform.localScale = Vector3.one;
                     PointVolume(part, Vector3.zero, PointSize(detail), surface);
                     var unit = part.AddComponent<UnitPart>();
@@ -302,8 +297,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             for (int i = 0; i < hull.Count; i++)
             {
                 Transform t = hull[i].transform;
-                t.position = new Vector3(0f, -8f - 2f * i, 0f);
-                t.rotation = Quaternion.identity;
+                t.SetPositionAndRotation(new Vector3(0f, -8f - 2f * i, 0f), Quaternion.identity);
                 Box(t.gameObject, Vector3.zero, Vector3.one, surface);
             }
 
@@ -368,8 +362,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 part.structuralThreshold = -1e9f;
             }
 
-            Rigidbody body = go.GetComponent<Rigidbody>();
-            if (body != null) body.constraints = RigidbodyConstraints.FreezeAll;
+            if (go.TryGetComponent<Rigidbody>(out var body)) body.constraints = RigidbodyConstraints.FreezeAll;
             int padIndex = Array.FindIndex(layout.Sections, s => s.Pad);
             SeaFacility.Configure(encyclopedia, go, layout, donor, node[padIndex], assigned[padIndex] != null ? assigned[padIndex] : node[padIndex].GetComponent<UnitPart>());
             go.AddComponent<SeaStructure>().Kind = (int)layout.Kind;
@@ -390,7 +383,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             part.mass = 5f;
             part.criticalPart = false;
             part.structuralThreshold = -1e9f;
-            part.disintegrateObjects = new GameObject[0];
+            part.disintegrateObjects = Array.Empty<GameObject>();
             part.damageMaterial = new DamageMaterial { renderers = new List<Renderer>(), indices = Array.Empty<byte>() };
             if (template == null) return;
             ArmorProperties armor = template.GetArmorProperties();
@@ -491,7 +484,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             if (hatchPlane)
                 foreach (BoxCollider box in mount.GetComponentsInChildren<BoxCollider>(true))
                 {
-                    float top = box.transform.TransformPoint(box.center + Vector3.up * box.size.y * 0.5f).y;
+                    float top = box.transform.TransformPoint(box.center + 0.5f * box.size.y * Vector3.up).y;
                     box.center += box.transform.InverseTransformVector(Vector3.up * (at.At.y - top));
                 }
         }

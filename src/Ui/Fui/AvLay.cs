@@ -36,8 +36,7 @@ namespace BoscaliSummer.Ui.Fui
 
         public static Canvas Nest(RectTransform t, bool interactive)
         {
-            Canvas c = t.GetComponent<Canvas>();
-            if (c == null) c = t.gameObject.AddComponent<Canvas>();
+            if (!t.TryGetComponent<Canvas>(out var c)) c = t.gameObject.AddComponent<Canvas>();
             c.overrideSorting = false;
             c.pixelPerfect = false;
             c.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
@@ -80,7 +79,7 @@ namespace BoscaliSummer.Ui.Fui
             if (Mathf.Approximately(dx, 0f) && Mathf.Approximately(dy, 0f)) return;
             Vector3 world = canvasRt.TransformVector(new Vector3(dx, dy, 0f));
             Vector3 local2 = panel.parent.InverseTransformVector(world);
-            panel.anchoredPosition += new Vector2(local2.x, local2.y);
+            panel.anchoredPosition += (Vector2)local2;
         }
 
         private static readonly Vector3[] Corners = new Vector3[4];

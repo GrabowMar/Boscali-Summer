@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             {
                 name = aircraft.unitName;
                 int open = name.LastIndexOf(" [", System.StringComparison.Ordinal);
-                if (open >= 0 && name.EndsWith("]", System.StringComparison.Ordinal)) name = name.Substring(open + 2, name.Length - open - 3);
+                if (open >= 0 && name.EndsWith(']')) name = name.Substring(open + 2, name.Length - open - 3);
             }
             return Clean(name, AirframeMax, "");
         }

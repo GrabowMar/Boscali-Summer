@@ -4,6 +4,8 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+[RequireComponent(typeof(MeshRenderer))]
+    [RequireComponent(typeof(MeshFilter))]
     internal sealed class MegaplaneSystemsDisplay : MonoBehaviour
     {
         private const int PodCount = 8, Gear = 8, Assist = 9, Plant = 10, Indicators = 11;

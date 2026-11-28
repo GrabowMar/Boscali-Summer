@@ -54,7 +54,7 @@ namespace BoscaliSummer.Features.Events.Domain
 
     internal sealed class EventDefinition
     {
-        private static readonly EventStep[] NoScript = new EventStep[0];
+        private static readonly EventStep[] NoScript = System.Array.Empty<EventStep>();
 
         public string Id { get; }
         public string Title { get; }

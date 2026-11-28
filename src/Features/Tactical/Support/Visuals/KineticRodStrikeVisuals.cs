@@ -60,11 +60,9 @@ namespace BoscaliSummer.Features.Support.Visuals
                 else { mark = craters[craterHead]; craterHead = (craterHead + 1) % craters.Count; }
                 if (mark == null) return;
                 mark.SetActive(true);
-                var projector = mark.GetComponent<DecalProjector>();
-                if (projector == null) return;
+                if (!mark.TryGetComponent<DecalProjector>(out var projector)) return;
                 float depth = Mathf.Max(12f, size * 0.3f);
-                mark.transform.rotation = Quaternion.AngleAxis(spin, n) * Quaternion.LookRotation(-n, Vector3.ProjectOnPlane(Vector3.forward, n));
-                mark.transform.position = at + n * (depth * 0.45f);
+                mark.transform.SetPositionAndRotation(at + n * (depth * 0.45f), Quaternion.AngleAxis(spin, n) * Quaternion.LookRotation(-n, Vector3.ProjectOnPlane(Vector3.forward, n)));
                 projector.renderingLayerMask = ~0u;
                 projector.size = new Vector3(size, size, depth);
                 projector.startAngleFade = 60f; projector.endAngleFade = 85f;
@@ -293,20 +291,20 @@ namespace BoscaliSummer.Features.Support.Visuals
 
             float shade = Mathf.Lerp(0.38f, 1f, day);
 
-            Burst(flash, ground + Vector3.up * 14f * s, 1400f * s, 0.22f, new Color(1f, 1f, 1f, 1f));
-            Burst(flash, ground + Vector3.up * 20f * s, 520f * s, 0.7f, new Color(1f, 0.92f, 0.78f, 1f));
-            Burst(flash, ground + Vector3.up * 60f * s, 900f * s, small ? 0.6f : 1.2f, new Color(1f, 0.6f, 0.25f, 0.55f));
+            Burst(flash, ground + 14f * s * Vector3.up, 1400f * s, 0.22f, new Color(1f, 1f, 1f, 1f));
+            Burst(flash, ground + 20f * s * Vector3.up, 520f * s, 0.7f, new Color(1f, 0.92f, 0.78f, 1f));
+            Burst(flash, ground + 60f * s * Vector3.up, 900f * s, small ? 0.6f : 1.2f, new Color(1f, 0.6f, 0.25f, 0.55f));
 
             for (int i = 0; i < N(70); i++)
             {
                 Vector3 dir = HalfSphere(0.2f);
                 float sp = Random.Range(25f, 120f) * s;
-                fireGlow.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + dir * 10f * s + Vector3.up * 8f * s), velocity = dir * sp, startSize = Random.Range(60f, 140f) * s, startLifetime = Random.Range(1.4f, 3f), rotation = Random.Range(0f, 360f) }, 1);
+                fireGlow.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + 10f * s * dir + 8f * s * Vector3.up), velocity = dir * sp, startSize = Random.Range(60f, 140f) * s, startLifetime = Random.Range(1.4f, 3f), rotation = Random.Range(0f, 360f) }, 1);
             }
             for (int i = 0; i < N(60); i++)
             {
                 Vector3 dir = HalfSphere(0.25f);
-                fireBody.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + dir * 14f * s + Vector3.up * 8f * s), velocity = dir * Random.Range(20f, 95f) * s, startSize = Random.Range(90f, 190f) * s, startLifetime = Random.Range(4f, small ? 5f : 7.5f), rotation = Random.Range(0f, 360f), startColor = new Color(shade, shade, shade, 1f) }, 1);
+                fireBody.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + 14f * s * dir + 8f * s * Vector3.up), velocity = Random.Range(20f, 95f) * s * dir, startSize = Random.Range(90f, 190f) * s, startLifetime = Random.Range(4f, small ? 5f : 7.5f), rotation = Random.Range(0f, 360f), startColor = new Color(shade, shade, shade, 1f) }, 1);
             }
 
             for (int i = 0; i < N(170); i++)
@@ -316,7 +314,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 float sp = Random.Range(120f, 240f) * s;
                 Color dust = Color.Lerp(new Color(0.55f, 0.46f, 0.35f), new Color(0.4f, 0.37f, 0.33f), Random.value) * shade;
                 dust.a = 1f;
-                skirt.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + dir * Random.Range(6f, 30f) * s + Vector3.up * Random.Range(3f, 25f) * s), velocity = dir * sp + Vector3.up * Random.Range(2f, 14f) * s, startSize = Random.Range(70f, 130f) * s, startLifetime = Random.Range(small ? 4f : 8f, small ? 6f : 13f), rotation = Random.Range(0f, 360f), startColor = dust }, 1);
+                skirt.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Random.Range(6f, 30f) * s * dir + Random.Range(3f, 25f) * s * Vector3.up), velocity = dir * sp + Random.Range(2f, 14f) * s * Vector3.up, startSize = Random.Range(70f, 130f) * s, startLifetime = Random.Range(small ? 4f : 8f, small ? 6f : 13f), rotation = Random.Range(0f, 360f), startColor = dust }, 1);
             }
             for (int i = 0; i < (small ? 0 : 90); i++)
             {
@@ -338,12 +336,12 @@ namespace BoscaliSummer.Features.Support.Visuals
             for (int i = 0; i < N(130); i++)
             {
                 Vector3 dir = HalfSphere(0.35f);
-                embers.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Vector3.up * 8f), velocity = dir * Random.Range(70f, 260f) * s, startSize = Random.Range(1.6f, 4.5f), startLifetime = Random.Range(3f, 6.5f) }, 1);
+                embers.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Vector3.up * 8f), velocity = Random.Range(70f, 260f) * s * dir, startSize = Random.Range(1.6f, 4.5f), startLifetime = Random.Range(3f, 6.5f) }, 1);
             }
             for (int i = 0; i < N(50); i++)
             {
                 Vector3 dir = HalfSphere(0.5f);
-                chunks.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Vector3.up * 8f), velocity = dir * Random.Range(50f, 190f) * s, startSize = Random.Range(5f, 12f) * s, startLifetime = Random.Range(3f, 6f), rotation = Random.Range(0f, 360f), startColor = new Color(0.1f, 0.09f, 0.08f, 1f) }, 1);
+                chunks.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Vector3.up * 8f), velocity = Random.Range(50f, 190f) * s * dir, startSize = Random.Range(5f, 12f) * s, startLifetime = Random.Range(3f, 6f), rotation = Random.Range(0f, 360f), startColor = new Color(0.1f, 0.09f, 0.08f, 1f) }, 1);
             }
 
             flashLight.enabled = true; glowLight.enabled = true;

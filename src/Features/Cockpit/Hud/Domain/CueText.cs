@@ -7,7 +7,7 @@ namespace BoscaliSummer.Features.Hud.Domain
     {
         public static string Plain(string rich) => TextClean.Plain(rich).ToUpperInvariant();
 
-        public static bool Coloured(string rich) => rich != null && rich.IndexOf("<color", StringComparison.OrdinalIgnoreCase) >= 0;
+        public static bool Coloured(string rich) => rich != null && rich.Contains("<color", StringComparison.OrdinalIgnoreCase);
 
         public static bool HasStem(string plain, string stem)
         {
@@ -27,17 +27,17 @@ namespace BoscaliSummer.Features.Hud.Domain
         }
 
         public static bool IsArmed(string plain) =>
-            plain.IndexOf("SAFETY LOCK DISABLED", StringComparison.Ordinal) >= 0 || plain.IndexOf("SAFETY OFF", StringComparison.Ordinal) >= 0 ||
-            plain.IndexOf("ENGAGE AT WILL", StringComparison.Ordinal) >= 0 || HasStem(plain, "ARMED");
+            plain.Contains("SAFETY LOCK DISABLED") || plain.Contains("SAFETY OFF") ||
+            plain.Contains("ENGAGE AT WILL") || HasStem(plain, "ARMED");
 
         private static bool IsFailure(string plain)
         {
-            if (plain.IndexOf("HOLD FIRE", StringComparison.Ordinal) >= 0 || plain.IndexOf("CEASE FIRE", StringComparison.Ordinal) >= 0) return false;
+            if (plain.Contains("HOLD FIRE") || plain.Contains("CEASE FIRE")) return false;
             return HasAny(plain, "FAIL", "FIRE", "LEAK", "DAMAGE", "DESTROY", "DETACH", "LOST", "OVERHEAT", "STALL", "MALFUNCTION", "UNABLE", "JAMMED", "SEVERED", "INOPERATIVE");
         }
 
         private static bool IsMoney(string plain) =>
-            plain.IndexOf('$') >= 0 || HasAny(plain, "FUNDS", "COST", "CREDIT", "SCORE", "ALLOCATION", "BONUS", "REWARD", "REFUND", "SORTIE") || IsScoreLine(plain);
+            plain.Contains('$') || HasAny(plain, "FUNDS", "COST", "CREDIT", "SCORE", "ALLOCATION", "BONUS", "REWARD", "REFUND", "SORTIE") || IsScoreLine(plain);
 
         private static bool IsScoreLine(string plain)
         {

@@ -5,7 +5,7 @@ namespace BoscaliSummer.Core.Flight.Guidance
     {
         public static float MinCapture = 600f, LeadSeconds = 12f, Clearance = 150f;
 
-        private NavPoint[] points = new NavPoint[0];
+        private NavPoint[] points = System.Array.Empty<NavPoint>();
         private Vec3 legFrom;
         private bool haveFrom;
 

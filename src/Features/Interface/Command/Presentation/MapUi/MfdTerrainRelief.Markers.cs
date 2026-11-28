@@ -90,7 +90,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 bool fixedStructure = unit is Ship && unit.definition is ShipDefinition ship &&
                     ship.shipInfo != null && ship.shipInfo.topSpeed <= 0f;
                 kind = fixedStructure ? (int)MapGlyph.Contact : unit is Ship ? (int)MapGlyph.Hull
-                    : unit is Aircraft ? (int)(own != null && own.name.IndexOf("helo", StringComparison.OrdinalIgnoreCase) >= 0
+                    : unit is Aircraft ? (int)(own != null && own.name.Contains("helo", StringComparison.OrdinalIgnoreCase)
                         ? MapGlyph.Helicopter : MapGlyph.Aircraft)
                     : unit is GroundVehicle ? (int)MapSymbology.GroundGlyph(unit.definition is VehicleDefinition vehicle
                         ? vehicle.vehicleType : VehicleType.LCV)
@@ -299,7 +299,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             local = default;
             if (!TryProject(fix.x, fix.z, rect, out Vector2 point)) return false;
             Vector3 at = layer.InverseTransformPoint(image.TransformPoint(new Vector3(point.x, point.y)));
-            local = new Vector2(at.x, at.y);
+            local = (Vector2)at;
             return true;
         }
 

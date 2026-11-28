@@ -211,8 +211,7 @@ namespace BoscaliSummer.Features.Skylark
                 var go = new GameObject(name) { layer = layer };
                 Transform t = go.transform;
                 t.SetParent(parent, false);
-                t.localPosition = localPosition;
-                t.localRotation = localRotation;
+                t.SetLocalPositionAndRotation(localPosition, localRotation);
                 t.localScale = localScale;
                 go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(name);
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();

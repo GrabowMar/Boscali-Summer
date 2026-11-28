@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private Transform booster, flapL, flapR;
         private Quaternion flapLRest, flapRRest;
         private Vector3 flapLAxis, flapRAxis;
-        private Renderer[] sheath = new Renderer[0];
+        private Renderer[] sheath = System.Array.Empty<Renderer>();
         private MaterialPropertyBlock block;
         private bool separated, glow, terminal, sheathOn;
         private float flap;

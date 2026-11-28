@@ -73,7 +73,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             else barrelRest = barrel.localPosition;
             for (int i = 0; i < strips.Length; i++)
             {
-                strips[i] = joints[i] == null ? new Renderer[0] : GlowRenderers(joints[i]);
+                strips[i] = joints[i] == null ? System.Array.Empty<Renderer>() : GlowRenderers(joints[i]);
                 if (strips[i].Length == 0) missing.Add("Charge" + i);
             }
             if (missing.Count > 0) Plugin.Logger?.LogWarning("LANCE view: no " + string.Join(", ", missing) + " on " + visual.parent.name + "; those parts stay static.");

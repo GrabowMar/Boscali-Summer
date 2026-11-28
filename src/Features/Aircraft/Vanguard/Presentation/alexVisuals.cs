@@ -21,7 +21,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private readonly List<Fin> fins = new List<Fin>(3);
         private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         private Missile missile;
-        private Renderer[] strobe = new Renderer[0];
+        private Renderer[] strobe = System.Array.Empty<Renderer>();
         private AlexPodRig pod;
         private float strobeLevel = -1f;
         private float seed;
@@ -137,8 +137,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
             Transform visual = best != null ? best.Find("VanguardVisual") : null;
             if (visual == null) return null;
-            AlexPodRig rig = visual.GetComponent<AlexPodRig>();
-            if (rig == null)
+            if (!visual.TryGetComponent<AlexPodRig>(out var rig))
             {
                 rig = visual.gameObject.AddComponent<AlexPodRig>();
                 rig.Bind(visual, best.right);

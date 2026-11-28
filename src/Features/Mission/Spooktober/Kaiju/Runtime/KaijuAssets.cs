@@ -98,7 +98,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
             UnitPart part = go.GetComponentInChildren<UnitPart>(true);
-            part.disintegrateObjects = new GameObject[0];
+            part.disintegrateObjects = Array.Empty<GameObject>();
             part.transform.localPosition = Vector3.zero;
             part.gameObject.AddComponent<SphereCollider>().radius = 30f;
             go.GetComponent<NetworkIdentity>().PrefabHash = NodePrefabHash;

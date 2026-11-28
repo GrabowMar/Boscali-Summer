@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
             "#" + id + " " + (string.IsNullOrEmpty(title) ? "SECONDARY OBJECTIVE" : title);
 
         public static bool Returning(string status) =>
-            !string.IsNullOrEmpty(status) && status.IndexOf("RETURN", StringComparison.Ordinal) >= 0;
+            !string.IsNullOrEmpty(status) && status.Contains("RETURN");
 
         public static MarkerField Field(bool inside, bool returning) =>
             !inside ? MarkerField.Approach : returning ? MarkerField.Deliver : MarkerField.Hold;

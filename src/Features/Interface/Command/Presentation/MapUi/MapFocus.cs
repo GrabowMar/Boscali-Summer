@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Rect bounds = viewport.rect;
             if (!(bounds.height > 0f)) return -1f;
             Vector3 at = viewport.InverseTransformPoint(map.mapImage.transform.TransformPoint(local));
-            return Vector2.Distance(new Vector2(at.x, at.y), bounds.center) / bounds.height;
+            return Vector2.Distance(at, bounds.center) / bounds.height;
         }
 
         private static bool Flat(DynamicMap map, float worldX, float worldZ, bool zoomIn)

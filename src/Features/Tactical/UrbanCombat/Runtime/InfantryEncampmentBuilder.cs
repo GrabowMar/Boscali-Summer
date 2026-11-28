@@ -103,8 +103,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
             foreach (var kvp in CachedDefs)
             {
-                if (kvp.Key.IndexOf(fallbackKeyword, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    (kvp.Value.unitName != null && kvp.Value.unitName.IndexOf(fallbackKeyword, StringComparison.OrdinalIgnoreCase) >= 0))
+                if (kvp.Key.Contains(fallbackKeyword, StringComparison.OrdinalIgnoreCase) ||
+                    (kvp.Value.unitName != null && kvp.Value.unitName.Contains(fallbackKeyword, StringComparison.OrdinalIgnoreCase)))
                 {
                     return kvp.Value;
                 }

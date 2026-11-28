@@ -79,7 +79,7 @@ namespace BoscaliSummer.Core.Fx
             viewport = default;
             if (cam == null) return false;
             Vector3 p = cam.WorldToViewportPoint(world);
-            viewport = new Vector2(p.x, p.y);
+            viewport = (Vector2)p;
             return p.z > 0f;
         }
 

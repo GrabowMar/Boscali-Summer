@@ -29,17 +29,17 @@ namespace BoscaliSummer.Features.Maps.Domain
 
         public Dictionary<string, string> skins = new Dictionary<string, string>();
         public Grass grass = new Grass();
-        public Forest[] forests = new Forest[0];
+        public Forest[] forests = Array.Empty<Forest>();
 
-        public string[] kinds = new string[0];
-        public Strip[] strips = new Strip[0];
+        public string[] kinds = Array.Empty<string>();
+        public Strip[] strips = Array.Empty<Strip>();
 
-        public Structure[] structures = new Structure[0];
-        public Zone[] detail = new Zone[0];
-        public Lake[] lakes = new Lake[0];
-        public Lane[] lanes = new Lane[0];
-        public Way[] roads = new Way[0];
-        public View[] views = new View[0];
+        public Structure[] structures = Array.Empty<Structure>();
+        public Zone[] detail = Array.Empty<Zone>();
+        public Lake[] lakes = Array.Empty<Lake>();
+        public Lane[] lanes = Array.Empty<Lane>();
+        public Way[] roads = Array.Empty<Way>();
+        public View[] views = Array.Empty<View>();
         public Stats stats = new Stats();
 
         [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
@@ -62,22 +62,22 @@ namespace BoscaliSummer.Features.Maps.Domain
             public float x, y, z, length, width = 40f, padLength, padWidth;
             public int heading;
 
-            public float[] taxi = new float[0];
+            public float[] taxi = Array.Empty<float>();
 
-            public float[] exits = new float[0];
+            public float[] exits = Array.Empty<float>();
 
-            public float[] service = new float[0];
+            public float[] service = Array.Empty<float>();
 
-            public float[] pad = new float[0];
+            public float[] pad = Array.Empty<float>();
         }
 
         [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }
         [Serializable] internal sealed class Zone { public float x, z, radius; }
         [Serializable] internal sealed class Lake { public float x, z, level, area; public float[] color; }
 
-        [Serializable] internal sealed class Lane { public float[] points = new float[0]; }
+        [Serializable] internal sealed class Lane { public float[] points = Array.Empty<float>(); }
 
-        [Serializable] internal sealed class Way { public string kind = ""; public float[] points = new float[0]; }
+        [Serializable] internal sealed class Way { public string kind = ""; public float[] points = Array.Empty<float>(); }
         [Serializable] internal sealed class View { public string name = ""; public float x, y, z, heading, pitch; }
         [Serializable]
         internal sealed class Stats
@@ -129,12 +129,12 @@ namespace BoscaliSummer.Features.Maps.Domain
             if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
                 return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
             if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
-            foreach (string kind in kinds ?? new string[0])
+            foreach (string kind in kinds ?? Array.Empty<string>())
                 if (string.IsNullOrEmpty(kind)) return "kinds has an empty entry";
             if (strips == null || strips.Length < 2) return "it has fewer than 2 strips";
             for (int n = 0; n < strips.Length; n++)
                 if (strips[n] == null || string.IsNullOrEmpty(strips[n].surface)) return "strip " + n + " has no surface";
-            foreach (Lane lane in lanes ?? new Lane[0])
+            foreach (Lane lane in lanes ?? Array.Empty<Lane>())
                 if (lane == null || lane.points == null || lane.points.Length < 4 || lane.points.Length % 2 != 0)
                     return "a sea lane has fewer than two points";
             return null;
@@ -143,7 +143,7 @@ namespace BoscaliSummer.Features.Maps.Domain
         public static string HashOf(byte[] bytes)
         {
             using (SHA256 sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(bytes ?? new byte[0]), 0, 4).Replace("-", "").ToLowerInvariant();
+                return BitConverter.ToString(sha.ComputeHash(bytes ?? Array.Empty<byte>()), 0, 4).Replace("-", "").ToLowerInvariant();
         }
 
         public string BundleProblem(byte[] bytes)

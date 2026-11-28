@@ -6,6 +6,7 @@ using BoscaliSummer.Features.SeaStructures.Domain;
 
 namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
+    [RequireComponent(typeof(Ship))]
     internal sealed class SeaStructure : MonoBehaviour
     {
         public static readonly List<SeaStructure> All = new List<SeaStructure>();
@@ -362,8 +363,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 float side = ((view.Seed >> 5) & 7) - 3.5f;
                 Quaternion turn = Quaternion.Euler(sag * 0.35f * side, 0f, sag * 0.2f * side);
                 Vector3 centre = view.Plan.Centre;
-                view.Filter.transform.localRotation = turn;
-                view.Filter.transform.localPosition = view.BaseLocal + centre - turn * centre;
+                view.Filter.transform.SetLocalPositionAndRotation(view.BaseLocal + centre - turn * centre, turn);
             }
             if (fire == null || view.Part == null) return;
             if (view.Stage < 1 && fraction < 0.72f)

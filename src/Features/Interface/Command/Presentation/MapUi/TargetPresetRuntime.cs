@@ -294,7 +294,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static string[] EntryTokens(TargetListSelector_ToggleButton entry)
         {
-            if (entry == null) return new string[0];
+            if (entry == null) return Array.Empty<string>();
             var tokens = new List<string>(4);
             if (entry.listUnitTypes != null)
             {

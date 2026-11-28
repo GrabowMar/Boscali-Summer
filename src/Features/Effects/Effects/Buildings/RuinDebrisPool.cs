@@ -100,8 +100,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 pile.SpinAxis[i] = new Vector3(Mathf.Cos(angle), 0.3f, Mathf.Sin(angle)).normalized;
                 pile.Landed[i] = !animate;
                 Transform section = pile.Sections[i]; section.localScale = scale;
-                section.localPosition = animate ? start : rest;
-                section.localRotation = animate ? Quaternion.AngleAxis(pile.Spin[i], pile.SpinAxis[i]) * rotation : rotation;
+                section.SetLocalPositionAndRotation(animate ? start : rest, animate ? Quaternion.AngleAxis(pile.Spin[i], pile.SpinAxis[i]) * rotation : rotation);
             }
         }
 
@@ -179,8 +178,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                             falling |= settle < 1f;
                         }
                         else falling = true;
-                        pile.Sections[i].localPosition = point;
-                        pile.Sections[i].localRotation = Quaternion.AngleAxis(pile.Spin[i] * (1f - u), pile.SpinAxis[i]) * pile.Rotation[i];
+                        pile.Sections[i].SetLocalPositionAndRotation(point, Quaternion.AngleAxis(pile.Spin[i] * (1f - u), pile.SpinAxis[i]) * pile.Rotation[i]);
                     }
                     pile.Falling = falling;
                 }
@@ -188,8 +186,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 float kick = Mathf.Clamp01((now - pile.KickAt) / 0.4f);
                 float ease = 1f - (1f - kick) * (1f - kick);
                 Transform section = pile.Sections[pile.KickSlot];
-                section.localPosition = Vector3.Lerp(pile.KickFrom, pile.KickTo, ease);
-                section.localRotation = Quaternion.Slerp(pile.KickRotationFrom, pile.KickRotationTo, ease);
+                section.SetLocalPositionAndRotation(Vector3.Lerp(pile.KickFrom, pile.KickTo, ease), Quaternion.Slerp(pile.KickRotationFrom, pile.KickRotationTo, ease));
                 pile.Kicking = kick < 1f;
             }
         }

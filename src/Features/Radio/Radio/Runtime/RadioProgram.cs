@@ -358,7 +358,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
     {
         internal const float Target = 0.12f;
         private const int Windows = 48, Frames = 2048;
-        private static float[] buffer = new float[0];
+        private static float[] buffer = Array.Empty<float>();
 
         internal static float Gain(float rms) => rms > 1e-4f ? Mathf.Clamp(Target / rms, 0.2f, 1f) : 1f;
 

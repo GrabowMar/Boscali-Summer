@@ -117,8 +117,7 @@ namespace BoscaliSummer.Features.Events.Presentation
                 var part = new GameObject("PreviewMesh", typeof(MeshFilter), typeof(MeshRenderer));
                 part.layer = PreviewLayer;
                 part.transform.SetParent(model.transform, false);
-                part.transform.localPosition = root.InverseTransformPoint(renderer.transform.position);
-                part.transform.localRotation = Quaternion.Inverse(root.rotation) * renderer.transform.rotation;
+                part.transform.SetLocalPositionAndRotation(root.InverseTransformPoint(renderer.transform.position), Quaternion.Inverse(root.rotation) * renderer.transform.rotation);
                 Vector3 rootScale = root.lossyScale;
                 Vector3 scale = renderer.transform.lossyScale;
                 part.transform.localScale = new Vector3(

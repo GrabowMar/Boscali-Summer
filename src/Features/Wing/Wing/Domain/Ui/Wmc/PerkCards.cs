@@ -21,7 +21,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
         {
             string d = PilotPerks.Description(p);
             int end = d.IndexOf(". ", StringComparison.Ordinal);
-            if (end < 0 && d.EndsWith(".", StringComparison.Ordinal)) end = d.Length - 1;
+            if (end < 0 && d.EndsWith('.')) end = d.Length - 1;
             string first = end > 0 ? d.Substring(0, end) : d;
             return WmcText.Cut(first, LineChars);
         }

@@ -196,8 +196,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     body.name = "Jumper_" + (i + 1);
                     GameObject chute = Instantiate(canopyTemplate, body.transform);
                     chute.name = "Canopy";
-                    chute.transform.localPosition = Vector3.zero;
-                    chute.transform.localRotation = Quaternion.identity;
+                    chute.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                     chute.SetActive(true);
                     var j = new Jumper
                     {
@@ -931,9 +930,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 lastPhase[i] = s.Phase;
 
                 float lift = s.Phase == RopePhase.Riding ? -0.2f : HaloGlidePlan.PelvisHeight;
-                body.position = Local(s.Position) + Vector3.up * lift;
-                body.rotation = Quaternion.LookRotation(s.Heading, Vector3.up);
-
+                body.SetPositionAndRotation(Local(s.Position) + Vector3.up * lift, Quaternion.LookRotation(s.Heading, Vector3.up));
                 SkinnedMeshRenderer mesh = meshes[i];
                 if (mesh == null) return;
                 Array.Clear(weights, 0, weights.Length);

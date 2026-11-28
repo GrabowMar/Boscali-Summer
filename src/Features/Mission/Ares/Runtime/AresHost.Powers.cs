@@ -11,6 +11,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
 {
     internal sealed partial class AresHost
     {
+        private static WaitForSeconds _waitForSeconds0_3 = new WaitForSeconds(0.3f);
         public static readonly string[] Patterns = { "SINGLE", "BARRAGE", "CRUISE" };
         public static readonly string[] OpsNames = { "ROD", "EMP", "DECOY", "SALVO" };
         private static readonly byte[] OpsIds = { 6, 7, 9, 31 };
@@ -97,7 +98,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
                 var point = new Vector3(centre.x + x, 0f, centre.z + z);
                 point.y = GroundY(point);
                 Round(spawner, definition, hq, point + Vector3.up * 1500f, Vector3.down * 80f, point, seed * 31 + i);
-                yield return new WaitForSeconds(0.3f);
+                yield return _waitForSeconds0_3;
             }
         }
 

@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+[RequireComponent(typeof(Aircraft))]
+    [RequireComponent(typeof(MegaplaneReactor))]
     internal sealed class MegaplaneFans : MonoBehaviour
     {
         private const float BigRate = 420f, SmallRate = 640f, Idle = .22f, SpoolUp = .12f, SpoolDown = .08f;

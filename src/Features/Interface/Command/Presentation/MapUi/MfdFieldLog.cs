@@ -64,7 +64,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (i > 0 && body.GetPreferredValues(text.ToString(), fitW, 0f).y > fitH) { text.Length = mark; break; }
             }
             if (total == 0)
-                text.Append("<color=#").Append(LogLine.StampHex).Append(">")
+                text.Append("<color=#").Append(LogLine.StampHex).Append('>')
                     .Append(log == null ? "AVIONICS OFF · NO GAME LOG" : "NO LINES YET · KILLS, CAPTURES, CHAT, THE RADIO AND THE WIRE FILE HERE").Append("</color>");
             body.text = text.ToString();
             AvText.Set(caption, AvNum.Fixed(total, 0) + " LINES · NEWEST FIRST");

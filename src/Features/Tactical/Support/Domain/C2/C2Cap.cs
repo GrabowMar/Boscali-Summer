@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.Support.Domain.C2
         {
             seconds = 0;
             if (string.IsNullOrEmpty(word) || word[word.Length - 1] != 's') return false;
-            return int.TryParse(word.Substring(0, word.Length - 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out seconds);
+            return int.TryParse(word.AsSpan(0, word.Length - 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out seconds);
         }
     }
 }

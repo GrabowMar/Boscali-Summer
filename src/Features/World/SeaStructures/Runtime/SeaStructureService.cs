@@ -182,8 +182,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             Quaternion rotation = Quaternion.Euler(0f, heading, 0f);
 
             GameObject go = Instantiate(template, local, rotation);
-            Rigidbody body = go.GetComponent<Rigidbody>();
-            if (body != null)
+            if (go.TryGetComponent<Rigidbody>(out var body))
             {
                 body.position = local;
                 body.rotation = rotation;

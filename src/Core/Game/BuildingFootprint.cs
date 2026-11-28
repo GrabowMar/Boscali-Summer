@@ -87,10 +87,10 @@ namespace BoscaliSummer.Core.Game
                 if (renderer == null || !renderer.enabled || renderer is ParticleSystemRenderer ||
                     !renderer.gameObject.activeInHierarchy) continue;
                 string name = renderer.gameObject.name;
-                if (name.IndexOf("rubble", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("wreck", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("destroyed", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("ruin", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (name.Contains("rubble", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("wreck", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("destroyed", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("ruin", StringComparison.OrdinalIgnoreCase)) continue;
                 if (!found) { bounds = renderer.bounds; found = true; }
                 else bounds.Encapsulate(renderer.bounds);
             }

@@ -55,7 +55,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         public static float EmpRadius(string name)
         {
             int index = name == null ? -1 : name.LastIndexOf(":r=", StringComparison.Ordinal);
-            return index >= 0 && float.TryParse(name.Substring(index + 3), NumberStyles.Float,
+            return index >= 0 && float.TryParse(name.AsSpan(index + 3), NumberStyles.Float,
                 CultureInfo.InvariantCulture, out float value) && !float.IsNaN(value) &&
                 value >= 500f && value <= MaxEmpRadius ? value : 12000f;
         }

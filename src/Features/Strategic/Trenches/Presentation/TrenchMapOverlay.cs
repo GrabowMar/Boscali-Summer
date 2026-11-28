@@ -128,8 +128,7 @@ namespace BoscaliSummer.Features.Trenches.Presentation
             dynamicMap = SceneSingleton<DynamicMap>.i;
             if (dynamicMap == null || dynamicMap.mapImage == null) return;
 
-            RectTransform mapImageRect = dynamicMap.mapImage.GetComponent<RectTransform>();
-            if (mapImageRect == null) return;
+            if (!dynamicMap.mapImage.TryGetComponent<RectTransform>(out var mapImageRect)) return;
 
             layerObject = new GameObject("TrenchMapLayer", typeof(RectTransform));
             layerObject.transform.SetParent(dynamicMap.mapImage.transform, false);

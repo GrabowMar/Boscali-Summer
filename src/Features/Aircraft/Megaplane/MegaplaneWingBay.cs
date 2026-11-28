@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneWingBay : MonoBehaviour
     {
         internal const string HardpointPrefix = "Hardpoint_WingBay_";

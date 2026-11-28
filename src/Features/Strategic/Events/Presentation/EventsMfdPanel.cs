@@ -376,7 +376,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             if (IsNeutral(view.EffectSummary))
                 return string.IsNullOrEmpty(view.TempoSummary)
                     ? "Prices and readiness are unchanged."
-                    : view.TempoSummary.Contains("+")
+                    : view.TempoSummary.Contains('+')
                         ? "Support requests take longer to reset; requisition prices are unchanged."
                         : "Support requests reset sooner; requisition prices are unchanged.";
             return view.EffectSummary[0] == '+'

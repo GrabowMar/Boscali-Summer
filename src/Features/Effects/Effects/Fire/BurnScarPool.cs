@@ -57,12 +57,9 @@ namespace BoscaliSummer.Features.Effects.Fire
             if (forestMaterial == null) return;
             GameObject mark = Acquire();
             if (mark == null) return;
-            var projector = mark.GetComponent<DecalProjector>();
-            if (projector != null) projector.enabled = false;
-            var filter = mark.GetComponent<MeshFilter>();
-            if (filter == null) filter = mark.AddComponent<MeshFilter>();
-            var renderer = mark.GetComponent<MeshRenderer>();
-            if (renderer == null) renderer = mark.AddComponent<MeshRenderer>();
+            if (mark.TryGetComponent<DecalProjector>(out var projector)) projector.enabled = false;
+            if (!mark.TryGetComponent<MeshFilter>(out var filter)) filter = mark.AddComponent<MeshFilter>();
+            if (!mark.TryGetComponent<MeshRenderer>(out var renderer)) renderer = mark.AddComponent<MeshRenderer>();
             forestRenderers[mark] = renderer;
 
             if (!forestMeshes.TryGetValue(mark, out Mesh mesh))
@@ -106,11 +103,9 @@ namespace BoscaliSummer.Features.Effects.Fire
 
             GameObject mark = Acquire();
             if (mark == null) return;
-            DecalProjector projector = mark.GetComponent<DecalProjector>();
-            if (projector == null) return;
+            if (!mark.TryGetComponent<DecalProjector>(out var projector)) return;
             projector.enabled = true;
-            MeshRenderer meshRenderer = mark.GetComponent<MeshRenderer>();
-            if (meshRenderer != null) meshRenderer.enabled = false;
+            if (mark.TryGetComponent<MeshRenderer>(out var meshRenderer)) meshRenderer.enabled = false;
 
             Vector3 forward = -normal;
             Vector3 up = Vector3.ProjectOnPlane(Vector3.up, forward);
@@ -119,10 +114,8 @@ namespace BoscaliSummer.Features.Effects.Fire
                 Mathf.RoundToInt(ground.x), Mathf.RoundToInt(ground.y),
                 Mathf.RoundToInt(ground.z), SeedSalt);
             float roll = Deterministic.UnitFloat(seed) * 360f;
-            mark.transform.rotation =
-                Quaternion.AngleAxis(roll, forward) * Quaternion.LookRotation(forward, up);
-            mark.transform.position = ground.ToLocalPosition();
-
+            mark.transform.SetPositionAndRotation(ground.ToLocalPosition(),
+Quaternion.AngleAxis(roll, forward) * Quaternion.LookRotation(forward, up));
             float depth = Mathf.Clamp(diameter * 0.18f, 1.6f, 6f);
             projector.size = new Vector3(diameter, diameter, depth);
             projector.renderingLayerMask = ~0u;

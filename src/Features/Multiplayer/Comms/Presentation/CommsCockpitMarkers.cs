@@ -227,7 +227,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             }
 
             Vector3 direction = camera.transform.InverseTransformPoint(world);
-            Vector2 flat = new Vector2(direction.x, direction.y);
+            Vector2 flat = (Vector2)direction;
             if (flat.sqrMagnitude < 1e-6f) flat = Vector2.down;
             flat.Normalize();
             float scale = Mathf.Min(

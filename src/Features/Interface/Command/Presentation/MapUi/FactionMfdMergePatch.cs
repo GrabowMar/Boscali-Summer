@@ -118,8 +118,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 MFDScreen screen = screens[i];
                 if (screen == null) continue;
-                InfoPanel_Faction faction = screen.GetComponent<InfoPanel_Faction>();
-                if (faction == null) continue;
+                if (!screen.TryGetComponent<InfoPanel_Faction>(out var faction)) continue;
                 if (faction.selectFaction == InfoPanel_Faction.SelectFaction.Current)
                 {
                     currentScreen = screen;

@@ -61,7 +61,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 vanillaScanned = true;
                 foreach (Sprite sprite in Resources.FindObjectsOfTypeAll<Sprite>())
-                    if (sprite != null && sprite.name.IndexOf("mapIcon", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    if (sprite != null && sprite.name.Contains("mapIcon", StringComparison.OrdinalIgnoreCase) &&
                         !vanilla.ContainsKey(sprite.name)) vanilla.Add(sprite.name, sprite);
             }
             return vanilla.TryGetValue(name, out Sprite found) ? found : null;

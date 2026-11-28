@@ -15,15 +15,13 @@ namespace BoscaliSummer.Core.Ui
             if (hovered != null)
             {
                 ((IPointerExitHandler)hovered).OnPointerExit(Data());
-                AvHelpTip tip = hovered.GetComponent<AvHelpTip>();
-                if (tip != null) tip.OnPointerExit(Data());
+                if (hovered.TryGetComponent<AvHelpTip>(out var tip)) tip.OnPointerExit(Data());
             }
             hovered = next;
             if (hovered != null)
             {
                 ((IPointerEnterHandler)hovered).OnPointerEnter(Data());
-                AvHelpTip tip = hovered.GetComponent<AvHelpTip>();
-                if (tip != null) tip.OnPointerEnter(Data());
+                if (hovered.TryGetComponent<AvHelpTip>(out var tip)) tip.OnPointerEnter(Data());
             }
         }
     }

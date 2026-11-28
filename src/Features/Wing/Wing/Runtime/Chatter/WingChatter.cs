@@ -32,7 +32,7 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
         private readonly Unit[] units = new Unit[ContactWatch.Capacity];
         private readonly Vec3[] tracked = new Vec3[ContactWatch.Capacity];
         private readonly int[] report = new int[4];
-        private static readonly int[] NoReport = new int[0];
+        private static readonly int[] NoReport = Array.Empty<int>();
 
         private IChatter chatter;
         private ChatterDirector listening;

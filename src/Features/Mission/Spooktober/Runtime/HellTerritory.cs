@@ -392,10 +392,9 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         {
             if (!(collider is MeshCollider road) || road.GetComponentInParent<Building>() != null) return false;
             string meshName = road.sharedMesh != null ? road.sharedMesh.name : "";
-            if (meshName.IndexOf("_roads", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                meshName.IndexOf("decalRoads", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            Renderer renderer = road.GetComponent<Renderer>();
-            if (renderer == null) return false;
+            if (meshName.Contains("_roads", StringComparison.OrdinalIgnoreCase) ||
+                meshName.Contains("decalRoads", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!road.TryGetComponent<Renderer>(out var renderer)) return false;
             foreach (Material material in renderer.sharedMaterials)
                 if (material != null && (material.name.StartsWith("road_", StringComparison.OrdinalIgnoreCase) ||
                     material.name.StartsWith("asphalt", StringComparison.OrdinalIgnoreCase))) return true;

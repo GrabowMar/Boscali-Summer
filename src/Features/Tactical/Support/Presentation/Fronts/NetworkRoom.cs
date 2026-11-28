@@ -73,7 +73,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public IReadOnlyList<ColumnTab> Column => columnTabs;
 
         public int TakeTab() { int t = wantTab; wantTab = -1; return t; }
-        private ColumnTab[] columnTabs = new ColumnTab[0];
+        private ColumnTab[] columnTabs = Array.Empty<ColumnTab>();
         private int wantTab = -1;
         private float mapH = TopH;
 

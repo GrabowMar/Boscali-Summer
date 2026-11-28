@@ -65,8 +65,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static KestrelDrone Attach(Missile missile)
         {
             if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Scout) return null;
-            var old = missile.GetComponent<KestrelDrone>();
-            if (old != null) return old;
+            if (missile.TryGetComponent<KestrelDrone>(out var old)) return old;
             var drone = missile.gameObject.AddComponent<KestrelDrone>();
             drone.missile = missile;
             KestrelVisuals.Attach(missile, drone);

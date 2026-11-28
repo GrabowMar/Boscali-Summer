@@ -96,12 +96,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             for (int s = -1; s <= 1; s += 2)
             {
                 Vector2 pc = p + t * (s * 10.5f * sc);
-                Vector2 a = pc - t * 6f * sc + n * 3.4f * sc, b = pc + t * 6f * sc + n * 3.4f * sc, c = pc + t * 6f * sc - n * 3.4f * sc, d = pc - t * 6f * sc - n * 3.4f * sc;
+                Vector2 a = pc - 6f * sc * t + 3.4f * sc * n, b = pc + 6f * sc * t + 3.4f * sc * n, c = pc + 6f * sc * t - 3.4f * sc * n, d = pc - 6f * sc * t - 3.4f * sc * n;
                 g.Quad(a + (a - pc) * 0.14f, b + (b - pc) * 0.14f, c + (c - pc) * 0.14f, d + (d - pc) * 0.14f, back);
                 if (solid)
                 {
                     g.Quad(a, b, c, d, ink.WithAlpha(0.88f));
-                    g.Line(pc - n * 3.4f * sc, pc + n * 3.4f * sc, 0.9f, back);
+                    g.Line(pc - 3.4f * sc * n, pc + 3.4f * sc * n, 0.9f, back);
                 }
                 else g.Polyline(new[] { a, b, c, d }, 1.2f, ink, true);
                 g.Line(p + t * (s * 5f * sc), p + t * (s * 5.5f * sc), 2f, ink);
@@ -109,8 +109,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             g.Diamond(p, 7.6f * sc, back);
             g.Diamond(p, 5.6f * sc, ink);
             if (!solid) g.Diamond(p, 3.2f * sc, back);
-            g.Line(p + n * 5f * sc, p + n * 11f * sc, 1.3f, ink);
-            g.Disc(p + n * 11.5f * sc, 1.5f, ink, 8);
+            g.Line(p + 5f * sc * n, p + 11f * sc * n, 1.3f, ink);
+            g.Disc(p + 11.5f * sc * n, 1.5f, ink, 8);
         }
 
         private static float TextW(string s, float size) => (s ?? "").Length * size * 0.6f;

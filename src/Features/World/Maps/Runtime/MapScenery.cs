@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             if (count == 0) return 0;
             KitManifest kit = MapKitCatalog.Manifest;
             MapKitCatalog.Dress();
-            string[] names = entry.Manifest.kinds ?? new string[0];
+            string[] names = entry.Manifest.kinds ?? Array.Empty<string>();
             var kinds = new KitManifest.Kind[names.Length];
             var unknown = new List<string>();
             for (int k = 0; k < names.Length; k++)
@@ -84,8 +84,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 {
                     GameObject solid = Object.Instantiate(shape.Template, scenery);
                     solid.name = draw + "_" + kind.name;
-                    solid.transform.localPosition = Position(record);
-                    solid.transform.localRotation = Quaternion.Euler(0f, record.YawDegrees, 0f);
+                    solid.transform.SetLocalPositionAndRotation(Position(record), Quaternion.Euler(0f, record.YawDegrees, 0f));
                     solid.transform.localScale = Vector3.one * Scale(record);
                     foreach (Transform part in solid.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = PhysicsLayers.Statics;
                     solid.SetActive(true);

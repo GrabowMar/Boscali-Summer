@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneSurfaces : MonoBehaviour
     {
         private const float AileronMax = 12f, ElevatorMax = 10f, RudderMax = 10f, FlapInnerMax = 25f, FlapOuterMax = 20f, SpoilerMax = 45f;

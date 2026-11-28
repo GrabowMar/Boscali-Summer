@@ -1,4 +1,5 @@
 using System.Globalization;
+using System;
 
 namespace BoscaliSummer.Features.Spooktober.Domain
 {
@@ -47,7 +48,7 @@ namespace BoscaliSummer.Features.Spooktober.Domain
         {
             value = 0;
             return part.StartsWith(key, System.StringComparison.Ordinal)
-                && int.TryParse(part.Substring(key.Length), NumberStyles.None, CultureInfo.InvariantCulture, out value)
+                && int.TryParse(part.AsSpan(key.Length), NumberStyles.None, CultureInfo.InvariantCulture, out value)
                 && value <= max;
         }
     }

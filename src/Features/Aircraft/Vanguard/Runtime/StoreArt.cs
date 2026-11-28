@@ -25,8 +25,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (prefab == null) return null;
             GameObject copy = UnityEngine.Object.Instantiate(prefab, parent, false);
             copy.name = "StoreArt_" + name;
-            copy.transform.localPosition = Vector3.zero;
-            copy.transform.localRotation = Quaternion.identity;
+            copy.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             copy.transform.localScale = Vector3.one;
             if (parent != null)
                 foreach (Transform t in copy.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = parent.gameObject.layer;

@@ -59,8 +59,7 @@ namespace BoscaliSummer.Features.Megaplane
             Object.DontDestroyOnLoad(holder);
             GameObject go = Object.Instantiate(donor.unitPrefab, holder.transform);
             go.name = Key;
-            go.transform.localPosition = Vector3.zero;
-            go.transform.localRotation = Quaternion.identity;
+            go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             go.transform.localScale = Vector3.one;
             go.GetComponent<NetworkIdentity>().PrefabHash = PrefabHash;
             Aircraft aircraft = go.GetComponent<Aircraft>();
@@ -221,7 +220,7 @@ namespace BoscaliSummer.Features.Megaplane
 
             aircraft.cockpitViewPoint.position = pilot.TransformPoint(new Vector3(0f, .26f, .30f));
 
-            aircraft.exteriorRenderers = new Renderer[0];
+            aircraft.exteriorRenderers = Array.Empty<Renderer>();
             var displays = new List<Renderer>(2);
             Renderer donor = aircraft.cockpit.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "tacScreen");
             if (nodes.TryGetValue("SystemsScreen", out Transform systems))
@@ -268,8 +267,8 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (Component c in go.GetComponents<Component>())
                 if (c is Collider || c is Renderer || c is MeshFilter || c is FuelTank || c is AudioSource || c is LODGroup) Object.DestroyImmediate(c);
             AeroPart part = go.GetComponent<AeroPart>();
-            part.Joints = new PartJoint[0];
-            part.disintegrateObjects = new GameObject[0];
+            part.Joints = Array.Empty<PartJoint>();
+            part.disintegrateObjects = Array.Empty<GameObject>();
 
             part.damageMaterial = new DamageMaterial();
             return part;

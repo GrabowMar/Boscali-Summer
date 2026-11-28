@@ -29,6 +29,6 @@ namespace BoscaliSummer.Features.Wing.Domain.Ui
         }
 
         public bool Matches(string deviceName) =>
-            Device == null || (deviceName != null && deviceName.IndexOf(Device, StringComparison.OrdinalIgnoreCase) >= 0);
+            Device == null || (deviceName != null && deviceName.Contains(Device, StringComparison.OrdinalIgnoreCase));
     }
 }

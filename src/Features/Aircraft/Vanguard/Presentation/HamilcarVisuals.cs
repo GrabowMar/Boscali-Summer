@@ -48,8 +48,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         internal static HamilcarVisuals Attach(Missile missile)
         {
             if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Lander) return null;
-            HamilcarVisuals view = missile.GetComponent<HamilcarVisuals>();
-            if (view != null) return view;
+            if (missile.TryGetComponent<HamilcarVisuals>(out var view)) return view;
             view = missile.gameObject.AddComponent<HamilcarVisuals>();
             view.Bind(missile);
             return view;
@@ -62,7 +61,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             string missing = null;
             visual = body.Find("VanguardVisual");
             if (visual != null) visualRest = visual.localPosition;
-            Transform[] parts = visual != null ? visual.GetComponentsInChildren<Transform>(true) : new Transform[0];
+            Transform[] parts = visual != null ? visual.GetComponentsInChildren<Transform>(true) : System.Array.Empty<Transform>();
 
             outerL = RigJoint.Find(parts, "WingOuterL", body.TransformDirection(HamilcarProfile.OuterAxisL), ref missing);
             outerR = RigJoint.Find(parts, "WingOuterR", body.TransformDirection(HamilcarProfile.OuterAxisR), ref missing);
@@ -71,7 +70,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             prop = RigJoint.Find(parts, "Prop", body.forward, ref missing);
 
             payload = body.Find("Payload");
-            parts = payload != null ? payload.GetComponentsInChildren<Transform>(true) : new Transform[0];
+            parts = payload != null ? payload.GetComponentsInChildren<Transform>(true) : System.Array.Empty<Transform>();
             if (payload != null)
             {
                 payloadRest = payload.localPosition;
@@ -378,8 +377,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
             rolled = metres;
             float front = Track(metres + axleFront), rear = Track(metres + axleRear), span = axleFront - axleRear;
-            payload.localPosition = payloadRest + new Vector3(0f, Mathf.LerpUnclamped(rear, front, -axleRear / span) - Deck, metres);
-            payload.localRotation = Quaternion.LookRotation(new Vector3(0f, front - rear, span)) * payloadRestRot;
+            payload.SetLocalPositionAndRotation(payloadRest + new Vector3(0f, Mathf.LerpUnclamped(rear, front, -axleRear / span) - Deck, metres), Quaternion.LookRotation(new Vector3(0f, front - rear, span)) * payloadRestRot);
             float spin = metres / WheelRadius * Mathf.Rad2Deg;
             for (int i = 0; i < axles.Length; i++) axles[i].Turn(spin);
         }

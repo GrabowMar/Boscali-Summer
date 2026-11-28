@@ -289,7 +289,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var found = new KeyValuePair<string, int>(null, -1);
             foreach (string key in Pairs.Keys)
             {
-                int index = Array.IndexOf(PrefabSets(key) ?? new HardpointSet[0], set);
+                int index = Array.IndexOf(PrefabSets(key) ?? Array.Empty<HardpointSet>(), set);
                 if (index >= 0) { found = new KeyValuePair<string, int>(key, index); break; }
             }
             if (found.Value < 0)

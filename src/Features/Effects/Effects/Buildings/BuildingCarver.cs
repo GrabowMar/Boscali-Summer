@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class BuildingCarver : MonoBehaviour, ISceneService
     {
+        private static WaitForSeconds _waitForSeconds1_1 = new WaitForSeconds(1.1f);
         private const int MaxOwners = 12, MaxRuins = 6, MaxMoving = 36, MaxLobes = 48, GroundGrid = 6;
 
         private const float FarCull = 1600f, ChunkCull = 600f, ShadowCull = 300f, Hold = 0.6f, Sag = 0.35f;
@@ -271,7 +272,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private System.Collections.IEnumerator Crush(Owner upper, MapBuilding support)
         {
-            yield return new WaitForSeconds(1.1f);
+            yield return _waitForSeconds1_1;
             if (support == null) yield break;
             support.TakeDamage(0f, 0f, 1f, 0f, 100000f, default);
 
@@ -314,28 +315,28 @@ namespace BoscaliSummer.Features.Effects.Buildings
             bool seen = warm || Seen(owner);
             if (normal.sqrMagnitude < 0.01f) normal = Vector3.up;
             normal.Normalize();
-            Vector3 c = Datum.origin.InverseTransformPoint(worldPoint) - normal * radius * 0.3f;
+            Vector3 c = Datum.origin.InverseTransformPoint(worldPoint) - 0.3f * radius * normal;
             Vector3 t1 = Vector3.Cross(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
             Vector3 t2 = Vector3.Cross(normal, t1);
             var random = new System.Random(owner.Seed ^ owner.Lobes.Count * 7919 ^ Mathf.RoundToInt(c.x * 13f + c.z * 7f));
             float R(float lo, float hi) => lo + (hi - lo) * (float)random.NextDouble();
             int fresh = owner.Lobes.Count;
             owner.Lobes.Add(new Lobe { C = c, R = radius * R(0.75f, 0.9f) });
-            owner.Lobes.Add(new Lobe { C = c + t1 * radius * R(-0.7f, 0.7f) + t2 * radius * R(0.1f, 0.5f), R = radius * R(0.4f, 0.6f) });
-            owner.Lobes.Add(new Lobe { C = c + t1 * radius * R(-0.6f, 0.6f) - t2 * radius * R(0.3f, 0.7f), R = radius * R(0.35f, 0.55f) });
+            owner.Lobes.Add(new Lobe { C = c + R(-0.7f, 0.7f) * radius * t1 + R(0.1f, 0.5f) * radius * t2, R = radius * R(0.4f, 0.6f) });
+            owner.Lobes.Add(new Lobe { C = c + R(-0.6f, 0.6f) * radius * t1 - R(0.3f, 0.7f) * radius * t2, R = radius * R(0.35f, 0.55f) });
 
             float power = Mathf.Clamp01((radius * 2f - 3f) / 11f);
             int satellites = power > 0.55f ? 2 : power > 0.3f ? 1 : 0;
             for (int s = 0; s < satellites && owner.Lobes.Count + 1 <= MaxLobes; s++)
             {
                 float angle = R(0f, Mathf.PI * 2f);
-                owner.Lobes.Add(new Lobe { C = c + (t1 * Mathf.Cos(angle) + t2 * Mathf.Sin(angle)) * radius * R(0.8f, 1.1f), R = radius * R(0.3f, 0.45f) });
+                owner.Lobes.Add(new Lobe { C = c + R(0.8f, 1.1f) * radius * (t1 * Mathf.Cos(angle) + t2 * Mathf.Sin(angle)), R = radius * R(0.3f, 0.45f) });
             }
             var sites = new Vector3[2 + Mathf.RoundToInt(power * 3f)];
             for (int s = 0; s < sites.Length; s++)
             {
                 float angle = s * Mathf.PI * 2f / sites.Length + R(-0.4f, 0.4f);
-                sites[s] = c + (t1 * Mathf.Cos(angle) + t2 * Mathf.Sin(angle)) * radius * R(0.35f, 0.6f);
+                sites[s] = c + R(0.35f, 0.6f) * radius * (t1 * Mathf.Cos(angle) + t2 * Mathf.Sin(angle));
             }
             if (seen) Flash(worldPoint + normal * 1.5f, power);
 
@@ -729,7 +730,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 piece.Root.transform.localPosition = piece.Start;
                 piece.Rotation = Quaternion.Euler(R(0f, 360f), R(0f, 360f), R(0f, 360f));
                 Vector3 spread = Quaternion.Euler(R(-35f, 35f), R(-50f, 50f), 0f) * direction;
-                piece.Velocity = spread * speed * R(0.5f, 1.2f) + Vector3.up * speed * R(0.15f, 0.5f);
+                piece.Velocity = R(0.5f, 1.2f) * speed * spread + R(0.15f, 0.5f) * speed * Vector3.up;
                 piece.Axis = new Vector3(R(-1f, 1f), R(-1f, 1f), R(-1f, 1f)).normalized;
                 piece.Spin = R(200f, 700f);
                 piece.Radius = scale * 0.5f;
@@ -786,7 +787,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
             float R(float lo, float hi) => lo + (hi - lo) * (float)random.NextDouble();
             Vector3 side = Vector3.Cross(normal, Vector3.up);
             float throw_ = 1f + power * 1.6f;
-            piece.Velocity = normal * R(2.5f, 6f) * throw_ + Vector3.up * R(0.5f, 2.5f) * throw_ + side * R(-2.5f, 2.5f) * throw_;
+            piece.Velocity = R(2.5f, 6f) * throw_ * normal + R(0.5f, 2.5f) * throw_ * Vector3.up + R(-2.5f, 2.5f) * throw_ * side;
             piece.Axis = new Vector3(R(-1f, 1f), R(-1f, 1f), R(-1f, 1f)).normalized;
             piece.Spin = R(90f, 300f);
         }
@@ -875,8 +876,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 }
                 float drop = 3.4f * time * time;
                 float ground = GroundAt(piece.Owner, piece.Start);
-                t.localPosition = piece.Start + piece.Outward * (0.9f * time * time) - Vector3.up * drop;
-                t.localRotation = Quaternion.AngleAxis(Mathf.Min(piece.MaxTilt, 34f * time * time), piece.Axis) * piece.Rotation;
+                t.SetLocalPositionAndRotation(piece.Start + piece.Outward * (0.9f * time * time) - Vector3.up * drop, Quaternion.AngleAxis(Mathf.Min(piece.MaxTilt, 34f * time * time), piece.Axis) * piece.Rotation);
                 if (!piece.Dusted && piece.Start.y - piece.ExtentY - drop <= ground + 0.5f)
                 {
                     piece.Dusted = true;
@@ -890,7 +890,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 if (piece.Start.y + piece.ExtentY - drop < ground - 2f || time > 9f) Retire(piece);
                 return;
             }
-            Vector3 position = piece.Start + piece.Velocity * time + 0.5f * Physics.gravity * time * time;
+            Vector3 position = piece.Start + piece.Velocity * time + 0.5f * time * time * Physics.gravity;
             Quaternion rotation = Quaternion.AngleAxis(piece.Spin * time, piece.Axis) * piece.Rotation;
 
             float floor = Mathf.Min(GroundAt(piece.Owner, position), Sample(piece.Owner, piece.Owner.Raw, position));
@@ -903,14 +903,14 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 float exact = Surface(piece.Owner, position, position.y + 2f, 400f);
                 if (!float.IsNaN(exact) && exact < position.y + 1f) floor = exact;
                 else if (!float.IsNaN(exact)) floor = Mathf.Max(floor, exact);
-                if (position.y - piece.Radius * 0.3f > floor && time <= 8f) { t.localPosition = position; t.localRotation = rotation; return; }
+                if (position.y - piece.Radius * 0.3f > floor && time <= 8f) { t.SetLocalPositionAndRotation(position, rotation); return; }
                 float lowest = 0f;
                 foreach (Vector3 v in piece.Hull) lowest = Mathf.Min(lowest, (rotation * v).y * piece.HullScale);
                 position.y = floor - lowest - 0.05f;
                 piece.Landed = true;
                 if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.EmitDebrisDust(Datum.origin.TransformPoint(position).ToGlobalPosition());
             }
-            t.localPosition = position; t.localRotation = rotation;
+            t.SetLocalPositionAndRotation(position, rotation);
         }
 
         private void BuildMound(Owner owner)
@@ -926,8 +926,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
             centre.y = owner.Ground;
             var root = new GameObject("BoscaliSummer.RubbleMound") { layer = part.Root.layer };
             root.transform.SetParent(Datum.origin, false);
-            root.transform.localPosition = centre;
-            root.transform.localRotation = Quaternion.Euler(0f, source.localRotation.eulerAngles.y, 0f);
+            root.transform.SetLocalPositionAndRotation(centre, Quaternion.Euler(0f, source.localRotation.eulerAngles.y, 0f));
             Quaternion yaw = root.transform.localRotation;
             float seed = (owner.Seed & 255) * 0.73f;
             float Surface(float x, float z)

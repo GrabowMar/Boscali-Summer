@@ -13,8 +13,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (template == null) template = Load();
             GameObject copy = UnityEngine.Object.Instantiate(template, parent, false);
             copy.name = "VanguardVisual";
-            copy.transform.localPosition = Vector3.zero;
-            copy.transform.localRotation = Quaternion.identity;
+            copy.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             copy.transform.localScale = Vector3.one;
             foreach (Transform child in copy.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = parent.gameObject.layer;
             return copy;

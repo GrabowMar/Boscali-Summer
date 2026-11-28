@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+[RequireComponent(typeof(Aircraft))]
+    [RequireComponent(typeof(MegaplaneFx))]
     internal sealed class MegaplaneReactor : MonoBehaviour
     {
         internal const byte Flash = 11, Spent = 12;

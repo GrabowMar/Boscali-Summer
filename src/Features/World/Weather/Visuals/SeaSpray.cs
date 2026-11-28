@@ -92,8 +92,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             for (int n = 0; n < count; n++)
             {
                 float back = Next(0.05f, 0.3f);
-                Vector3 point = new Vector3(at.x - flat.x * back, seaY + 0.4f, at.z - flat.y * back) + right * Next(-0.75f, 0.75f) * radius;
-                Vector3 kick = Vector3.up * Next(4f, 10f) * (0.5f + spray) + new Vector3(velocity.x, 0f, velocity.z) * Next(0.04f, 0.14f)
+                Vector3 point = new Vector3(at.x - flat.x * back, seaY + 0.4f, at.z - flat.y * back) + Next(-0.75f, 0.75f) * radius * right;
+                Vector3 kick = (0.5f + spray) * Next(4f, 10f) * Vector3.up + new Vector3(velocity.x, 0f, velocity.z) * Next(0.04f, 0.14f)
                     + right * Next(-5f, 5f);
                 system.Emit(new ParticleSystem.EmitParams
                 {

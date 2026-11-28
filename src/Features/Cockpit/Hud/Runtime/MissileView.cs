@@ -181,8 +181,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 if (cam.followingUnit != null) cam.followingUnit.SetDoppler(false);
                 cam.cameraPivot.SetParent(Datum.origin);
                 cam.transform.SetParent(cam.cameraPivot);
-                cam.transform.localPosition = Vector3.zero;
-                cam.transform.localRotation = Quaternion.identity;
+                cam.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 cam.mainCamera.nearClipPlane = PovNearClip;
                 cam.mainCamera.fieldOfView = PovFov;
                 CameraStateManager.cameraMode = CameraMode.orbit;
@@ -226,8 +225,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 if (m == null || m.disabled) return;
                 Transform t = m.transform;
                 cam.cameraPivot.SetPositionAndRotation(t.position + t.forward * (m.maxRadius + 0.5f), t.rotation);
-                cam.transform.localPosition = Vector3.zero;
-                cam.transform.localRotation = Quaternion.identity;
+                cam.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 cam.cameraVelocity = m.rb != null ? m.rb.velocity : Vector3.zero;
             }
         }

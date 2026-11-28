@@ -35,8 +35,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             public void Reset()
             {
                 if (T == null) return;
-                T.localPosition = Pos;
-                T.localRotation = Rot;
+                T.SetLocalPositionAndRotation(Pos, Rot);
                 T.localScale = Scale;
             }
 

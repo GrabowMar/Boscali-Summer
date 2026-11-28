@@ -101,7 +101,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 var direction = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
                 ps.Emit(new ParticleSystem.EmitParams {
                     position = direction * radius + Vector3.up * Random.Range(0f, 5f),
-                    velocity = direction * speed * Random.Range(0.92f, 1.08f) + Vector3.up * lift,
+                    velocity = Random.Range(0.92f, 1.08f) * speed * direction + Vector3.up * lift,
                     rotation = Random.Range(0f, 360f)
                 }, 1);
             }

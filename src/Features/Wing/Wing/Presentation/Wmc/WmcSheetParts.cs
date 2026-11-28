@@ -654,8 +654,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                     r.Link.Help = linkState[st] == 1 ? "Linked with the other side: a pick fits both. Click to split the pair."
                         : "Split: each side takes its own store. Click to link, the other side taking this one's store.";
                 }
-                AvHit hit = r.Frame.GetComponent<AvHit>();
-                if (hit != null) hit.Interactable = r.Enabled;
+                if (r.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = r.Enabled;
                 Paint(r);
             }
             bool paged = Pages > 1;
@@ -759,12 +758,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 box.Frame.Paint(sel ? c.WithAlpha(0.35f) : AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), sel ? WmcState.Color("caution") : c);
                 box.Frame.Stroke = sel ? 1.6f : 0.9f;
                 box.Label.color = c;
-                AvHit hit = box.Frame.GetComponent<AvHit>();
-                if (hit != null) hit.Interactable = enabled[st];
+                if (box.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled[st];
             }
         }
 
-        private int[] subset = new int[0];
+        private int[] subset = Array.Empty<int>();
 
         private int[] Subset()
         {

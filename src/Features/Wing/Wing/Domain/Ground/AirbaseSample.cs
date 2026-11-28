@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Ground
         public Vec3 Start, End;
         public float Width, Length;
         public bool Reversable, Takeoff, Landing, Arrestor, SkiJump;
-        public WingPose[] Entries = new WingPose[0], Exits = new WingPose[0];
+        public WingPose[] Entries = System.Array.Empty<WingPose>(), Exits = System.Array.Empty<WingPose>();
 
         public Vec3 Direction(bool reverse) => ((reverse ? Start - End : End - Start).Horizontal).Normalized;
 
@@ -36,7 +36,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Ground
         public int Index;
         public WingPose Spawn;
         public bool Available, CarrierDoors;
-        public string[] Types = new string[0];
+        public string[] Types = System.Array.Empty<string>();
     }
 
     internal sealed class AirbaseSample
@@ -45,9 +45,9 @@ namespace BoscaliSummer.Features.Wing.Domain.Ground
         public Vec3 Center;
         public float Radius;
         public bool Attached;
-        public RunwaySample[] Runways = new RunwaySample[0];
-        public Vec3[][] Roads = new Vec3[0][];
-        public HangarSample[] Hangars = new HangarSample[0];
-        public WingPose[] ServicePoints = new WingPose[0], Pads = new WingPose[0];
+        public RunwaySample[] Runways = System.Array.Empty<RunwaySample>();
+        public Vec3[][] Roads = System.Array.Empty<Vec3[]>();
+        public HangarSample[] Hangars = System.Array.Empty<HangarSample>();
+        public WingPose[] ServicePoints = System.Array.Empty<WingPose>(), Pads = System.Array.Empty<WingPose>();
     }
 }

@@ -134,7 +134,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             previousCameraPosition = position;
             positioned = true;
 
-            Vector3 rainWorldVelocity = worldWind - (Vector3.up * Mathf.Lerp(RainTerminalVelocity, SnowTerminalVelocity, snow) * (1f - mistShare));
+            Vector3 rainWorldVelocity = worldWind - ((1f - mistShare) * Mathf.Lerp(RainTerminalVelocity, SnowTerminalVelocity, snow) * Vector3.up);
             Vector3 apparentVelocity = rainWorldVelocity - aircraftVelocity;
             float apparentSpeed = apparentVelocity.magnitude;
             ApparentSpeedNow = apparentSpeed;

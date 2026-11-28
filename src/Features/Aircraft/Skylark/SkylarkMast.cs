@@ -4,6 +4,7 @@ using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Skylark
 {
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class SkylarkMast : MonoBehaviour
     {
         private const float Travel = .45f, FoldSeconds = 1.5f, RetractSpeed = 70f;

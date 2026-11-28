@@ -281,8 +281,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 rig.NeedsPrewarm = true;
                 rig.WindDirty = true;
                 Candidate c = candidates[idx];
-                rig.Root.transform.position = Datum.origin.TransformPoint(c.Position);
-                rig.Root.transform.rotation = Quaternion.Euler(0f, Sa74Firestorm.Hash(c.Seed + 19u) * 360f, 0f);
+                rig.Root.transform.SetPositionAndRotation(Datum.origin.TransformPoint(c.Position), Quaternion.Euler(0f, Sa74Firestorm.Hash(c.Seed + 19u) * 360f, 0f));
                 rig.Root.transform.localScale = Vector3.one * (1.5f + 1.0f * c.Scale);
                 rig.Root.SetActive(true);
             }
@@ -361,8 +360,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 {
                     var em = system.emission; em.enabled = false;
                     system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                    ParticleSystemRenderer r = system.GetComponent<ParticleSystemRenderer>();
-                    if (r != null) { r.enabled = false; Destroy(r); }
+                    if (system.TryGetComponent<ParticleSystemRenderer>(out var r)) { r.enabled = false; Destroy(r); }
                     Destroy(system);
                     continue;
                 }

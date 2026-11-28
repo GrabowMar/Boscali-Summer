@@ -134,7 +134,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             effectLabel.text = "BATTLEFIELD EFFECT";
             nextLabel.text = "NEXT ORDER";
 
-            AvState state = view.EffectSummary.StartsWith("-", StringComparison.Ordinal) ? AvState.Ready : AvState.Danger;
+            AvState state = view.EffectSummary.StartsWith('-') ? AvState.Ready : AvState.Danger;
             Color ink = AvStyleHost.FuiColor(AvStates.Class(state), AvTheme.RailDanger);
 
             stamp.text = "SUPEREVENT / " + view.Category;
@@ -204,7 +204,7 @@ namespace BoscaliSummer.Features.Events.Presentation
                 return;
             }
             if (activeView == null) return;
-            AvState state = activeView.EffectSummary.StartsWith("-", StringComparison.Ordinal) ? AvState.Ready : AvState.Danger;
+            AvState state = activeView.EffectSummary.StartsWith('-') ? AvState.Ready : AvState.Danger;
             Color ink = AvStyleHost.FuiColor(AvStates.Class(state), AvTheme.RailDanger);
             Sprite poster = EventArtCache.Get(activeView.IconKey, "tier_super");
             AvIcon icon = EventsMfdPanel.CategoryIcon(activeView.Category);

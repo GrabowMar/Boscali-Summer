@@ -188,7 +188,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                         int first = legs.Count, firstRing = rings.Count;
                         if (p.Kind == PlanKind.Attack)
                         {
-                            foreach (uint id in p.Targets ?? new uint[0])
+                            foreach (uint id in p.Targets ?? System.Array.Empty<uint>())
                             {
                                 Unit u = WmcContext.UnitOf(id);
                                 if (u == null) continue;
@@ -256,7 +256,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 if (l.Number <= 0) continue;
                 Image n = Node(node);
                 n.rectTransform.localPosition = to;
-                n.rectTransform.sizeDelta = Vector2.one * NodeSize * inverse;
+                n.rectTransform.sizeDelta = inverse * NodeSize * Vector2.one;
                 if (n.color != color) n.color = color;
                 Show(n.gameObject);
                 TMP_Text label = Label(node);
@@ -359,7 +359,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             }
             float inverse = Inverse(map);
             ping.rectTransform.localPosition = At(map, pingAt.x, pingAt.z);
-            ping.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(24f, 96f, t) * inverse;
+            ping.rectTransform.sizeDelta = inverse * Mathf.Lerp(24f, 96f, t) * Vector2.one;
             ping.color = new Color(1f, 1f, 1f, 1f - t);
             Show(ping.gameObject);
         }

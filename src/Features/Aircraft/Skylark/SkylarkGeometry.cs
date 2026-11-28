@@ -34,8 +34,7 @@ namespace BoscaliSummer.Features.Skylark
                     GameObject segment = new GameObject("ShroudHitbox_" + suffix + "_" + i);
                     segment.layer = owner.gameObject.layer;
                     segment.transform.SetParent(duct, false);
-                    segment.transform.localPosition = new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), 0);
-                    segment.transform.localRotation = Quaternion.AngleAxis(angle * Mathf.Rad2Deg, Vector3.forward);
+                    segment.transform.SetLocalPositionAndRotation(new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), 0), Quaternion.AngleAxis(angle * Mathf.Rad2Deg, Vector3.forward));
                     BoxCollider box = segment.AddComponent<BoxCollider>();
                     box.size = new Vector3(outside - .86f * k, 2f * radius * Mathf.Tan(Mathf.PI / 16f), .32f * k);
                     segment.AddComponent<SkylarkHitbox>().Owner = owner;
@@ -73,8 +72,7 @@ namespace BoscaliSummer.Features.Skylark
 
             foreach (Transform t in nodes.Values.Where(t => t.name.StartsWith("Internal_")))
             {
-                Renderer renderer = t.GetComponent<Renderer>();
-                if (renderer == null) continue;
+                if (!t.TryGetComponent<Renderer>(out var renderer)) continue;
                 LODGroup lod = t.gameObject.AddComponent<LODGroup>();
                 lod.SetLODs(new[] { new LOD(.08f, new[] { renderer }) });
                 lod.RecalculateBounds();
@@ -84,6 +82,7 @@ namespace BoscaliSummer.Features.Skylark
 
     internal sealed class SkylarkCollisionFilter : MonoBehaviour
     {
+        private static WaitForSeconds _waitForSeconds1 = new WaitForSeconds(1f);
         [SerializeField] private Aircraft aircraft;
         [SerializeField] private Collider[] colliders;
         [SerializeField] private UnitPart[] owners;
@@ -118,7 +117,7 @@ namespace BoscaliSummer.Features.Skylark
 
         private System.Collections.IEnumerator RestoreDebrisContacts()
         {
-            yield return new WaitForSeconds(1f);
+            yield return _waitForSeconds1;
             UnitPart[] assemblies = owners.Select(AssemblyRoot).ToArray();
             for (int i = 0; i < colliders.Length; i++)
                 if (colliders[i] != null && owners[i] != null)

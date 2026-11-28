@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneGear : MonoBehaviour
     {
         private const float LegRate = 1f / 9f, DoorRate = 1f / 3f;

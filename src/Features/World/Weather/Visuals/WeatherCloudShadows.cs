@@ -138,7 +138,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             level.sun.transform.rotation = Quaternion.LookRotation(level.sun.transform.forward, Vector3.up);
             Vector3 centreLocal = new GlobalPosition((float)centreX, 0f, (float)centreZ).ToLocalPosition();
             Vector3 anchor = light.transform.InverseTransformPoint(centreLocal);
-            level.SetCookie(texture, Span, new Vector2(anchor.x, anchor.y));
+            level.SetCookie(texture, Span, anchor);
             sun.Wrote(true);
             moon.Wrote(false);
             attached = true;

@@ -458,8 +458,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                 {
                     emission.enabled = false;
                     system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                    ParticleSystemRenderer renderer = system.GetComponent<ParticleSystemRenderer>();
-                    if (renderer != null)
+                    if (system.TryGetComponent<ParticleSystemRenderer>(out var renderer))
                     {
                         renderer.enabled = false;
                         UnityEngine.Object.Destroy(renderer);
@@ -551,11 +550,10 @@ namespace BoscaliSummer.Features.Effects.Fire
                 float sourceSeed = Mathf.Repeat(a + source * 0.371f, 1f);
                 float angle = baseAngle + source * Mathf.PI * 2f / visual.ActiveSourceCount;
                 float radius = source == 0 ? (forest ? 0.38f : 0.34f) : Mathf.Lerp(forest ? 0.65f : 0.56f, forest ? 1.08f : 0.88f, sourceSeed);
-                sourceRoot.localPosition = new Vector3(
+                sourceRoot.SetLocalPositionAndRotation(new Vector3(
                     Mathf.Cos(angle) * radiusX * radius,
                     0f,
-                    Mathf.Sin(angle) * radiusZ * radius);
-                sourceRoot.localRotation = Quaternion.Euler(0f, sourceSeed * 360f, 0f);
+                    Mathf.Sin(angle) * radiusZ * radius), Quaternion.Euler(0f, sourceSeed * 360f, 0f));
                 float horizontalScale = forest
                     ? Mathf.Lerp(1.45f, 1.95f, sourceSeed)
                     : ruin ? Mathf.Lerp(0.34f, 0.50f, sourceSeed) : Mathf.Lerp(0.38f, 0.57f, sourceSeed);

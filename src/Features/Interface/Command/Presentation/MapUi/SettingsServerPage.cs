@@ -143,7 +143,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private static bool TryPercent(string text, out float v01)
         {
             v01 = 0f;
-            if (string.IsNullOrEmpty(text) || !text.EndsWith("%", StringComparison.Ordinal)) return false;
+            if (string.IsNullOrEmpty(text) || !text.EndsWith('%')) return false;
             if (!float.TryParse(text.Substring(0, text.Length - 1).Trim(), System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out float pct)) return false;
             v01 = pct / 100f;

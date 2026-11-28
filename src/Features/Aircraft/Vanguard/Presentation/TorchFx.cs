@@ -110,8 +110,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
             else
             {
-                MeshFilter shape = GetComponent<MeshFilter>();
-                if (shape == null) return;
+                if (!TryGetComponent<MeshFilter>(out var shape)) return;
                 drop = new GameObject("TorchCasing");
                 drop.transform.SetPositionAndRotation(transform.position, transform.rotation);
                 drop.transform.localScale = transform.lossyScale;

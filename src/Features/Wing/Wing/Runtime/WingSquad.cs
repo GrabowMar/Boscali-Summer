@@ -102,7 +102,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 for (int i = 0; i < count; i++)
                 {
                     Vector3 position = origin + right * ((i % 2 == 0 ? 1f : -1f) * ((i + 1) / 2) * 300f)
-                                       - forward * i * 180f;
+                                       - 180f * i * forward;
                     if (Physics.Raycast(position + Vector3.up * 5000f, Vector3.down,
                                         out RaycastHit hit, 12000f, PhysicsLayers.StaticsMask))
                         position.y = Mathf.Max(position.y, hit.point.y + 900f);

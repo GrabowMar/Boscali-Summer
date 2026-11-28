@@ -104,8 +104,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (Target == null) return null;
                 if (addedCanvasGroup != null) return addedCanvasGroup;
                 if (originalCanvasGroup != null) return originalCanvasGroup;
-                var cg = Target.GetComponent<CanvasGroup>();
-                if (cg == null)
+                if (!Target.TryGetComponent<CanvasGroup>(out var cg))
                 {
                     cg = Target.gameObject.AddComponent<CanvasGroup>();
                     addedCanvasGroup = cg;
@@ -335,10 +334,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 footer.SetParent(canvas.transform, worldPositionStays: false);
             }
 
-            Image legacy = footer.GetComponent<Image>();
-            if (legacy != null) Object.DestroyImmediate(legacy);
-            AvFrame background = footer.GetComponent<AvFrame>();
-            if (background == null)
+            if (footer.TryGetComponent<Image>(out var legacy)) Object.DestroyImmediate(legacy);
+            if (!footer.TryGetComponent<AvFrame>(out var background))
             {
                 if (footer.GetComponent<CanvasRenderer>() == null) footer.gameObject.AddComponent<CanvasRenderer>();
                 background = footer.gameObject.AddComponent<AvFrame>();

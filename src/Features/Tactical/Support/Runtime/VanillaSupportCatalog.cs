@@ -48,7 +48,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 if (fallback == null) fallback = definition;
 
                 foreach (string word in prefer)
-                    if (name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) preferred = definition;
+                    if (name.Contains(word, StringComparison.OrdinalIgnoreCase)) preferred = definition;
             }
 
             if (wanted != null) return null;

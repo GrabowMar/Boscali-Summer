@@ -436,9 +436,8 @@ namespace BoscaliSummer.Features.Trenches.Visuals
                 colObj.layer = PhysicsLayers.IgnoreRaycast;
 
                 colObj.transform.SetParent(colliderRoot.transform, false);
-                colObj.transform.localPosition = mid + side * (width * 0.5f + 0.55f) +
-                    Vector3.up * (wallHeight * 0.5f);
-                colObj.transform.localRotation = Quaternion.LookRotation(fwd, Vector3.up);
+                colObj.transform.SetLocalPositionAndRotation(mid + side * (width * 0.5f + 0.55f) +
+                    Vector3.up * (wallHeight * 0.5f), Quaternion.LookRotation(fwd, Vector3.up));
                 var box = colObj.AddComponent<BoxCollider>();
                 box.size = new Vector3(0.9f, wallHeight, len + 0.5f);
 

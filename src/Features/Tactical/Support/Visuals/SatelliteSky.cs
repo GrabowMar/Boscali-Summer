@@ -166,8 +166,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 bool glinting = dusk > 0.02f;
                 if (glint.gameObject.activeSelf != glinting) glint.gameObject.SetActive(glinting);
                 if (!glinting) continue;
-                glint.position = birds[i].position;
-                glint.rotation = cam.transform.rotation;
+                glint.SetPositionAndRotation(birds[i].position, cam.transform.rotation);
                 float span = apparent * (3f + 4f * flare);
                 glint.localScale = new Vector3(span, span, span);
                 glintBlock.SetColor(BaseColor, new Color(1f, 0.93f, 0.75f, dusk * flare * 0.9f));

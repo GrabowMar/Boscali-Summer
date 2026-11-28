@@ -551,13 +551,13 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Contains(name, "Refinery");
 
         private static bool Contains(string haystack, string needle) =>
-            haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+            haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
         private static bool MightCarryHeadline(string line)
         {
             for (int i = 0; i < HeadlineTriggers.Length; i++)
             {
-                if (line.IndexOf(HeadlineTriggers[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (line.Contains(HeadlineTriggers[i], StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
         }

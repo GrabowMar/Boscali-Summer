@@ -220,7 +220,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             uv = default;
             if (cam == null || !posed || !Renders) return false;
             Vector3 view = cam.WorldToViewportPoint(local);
-            uv = new Vector2(view.x, view.y);
+            uv = (Vector2)view;
             return view.z > 0f && view.x >= 0f && view.x <= 1f && view.y >= 0f && view.y <= 1f;
         }
 
@@ -232,7 +232,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             {
                 Vector3 view = cam.WorldToViewportPoint(rowPoints[i].ToLocalPosition());
                 if (view.z <= 0f || view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) continue;
-                brackets.Add(new OpticalBracket(rows[i].Id, new Vector2(view.x, view.y), rows[i].Class, rows[i].Moving, rowLabels[i]));
+                brackets.Add(new OpticalBracket(rows[i].Id, view, rows[i].Class, rows[i].Moving, rowLabels[i]));
             }
         }
 

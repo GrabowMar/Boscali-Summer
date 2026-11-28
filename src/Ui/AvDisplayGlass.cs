@@ -6,6 +6,7 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Ui
 {
+    [RequireComponent(typeof(Image))]
     public sealed class AvDisplayGlass : MonoBehaviour
     {
         private Image image;

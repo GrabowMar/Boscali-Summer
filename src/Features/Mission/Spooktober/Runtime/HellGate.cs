@@ -249,7 +249,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 else
                 {
                     Vector3 foot = gate.position - Vector3.up * 3f;
-                    Vector3 want = foot + right * Random.Range(-portal.Radius, portal.Radius) * 0.8f +
+                    Vector3 want = foot + 0.8f * Random.Range(-portal.Radius, portal.Radius) * right +
                         forward * (portal.Radius * portal.Scale + Random.Range(40f, 90f));
                     Vector3 at = GroundPlacement.TryPlace(definition, want, facing, out Vector3 free) ? free : Ground(want);
                     unit = spawner.SpawnVehicle(definition.unitPrefab, at.ToGlobalPosition(), facing, Vector3.zero, hell, name, 1f, true, null);
@@ -400,7 +400,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 {
                     foreach (AircraftDefinition definition in book.aircraft)
                         if (definition != null && definition.unitPrefab != null && definition.unitName != null &&
-                            definition.unitName.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
+                            definition.unitName.Contains(word, StringComparison.OrdinalIgnoreCase))
                         {
                             found = definition;
                             break;

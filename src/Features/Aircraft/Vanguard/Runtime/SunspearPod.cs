@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class SunspearPod
     {
-        public static readonly Type[] PatchTypes = new Type[0];
+        public static readonly Type[] PatchTypes = Array.Empty<Type>();
 
         private const string Donor = "laser_EW1";
         private static readonly string[] Shells = { "JammingPod1", "ECMPod1" };
@@ -118,8 +118,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Matrix4x4 m = source.worldToLocalMatrix * f.transform.localToWorldMatrix;
                 var part = new GameObject("SunspearShell_" + f.name) { layer = f.gameObject.layer };
                 part.transform.SetParent(root, false);
-                part.transform.localPosition = m.GetColumn(3);
-                part.transform.localRotation = m.rotation;
+                part.transform.SetLocalPositionAndRotation(m.GetColumn(3), m.rotation);
                 part.transform.localScale = m.lossyScale;
                 part.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh;
                 part.AddComponent<MeshRenderer>().sharedMaterials = r.sharedMaterials;

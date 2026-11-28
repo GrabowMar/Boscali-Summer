@@ -155,7 +155,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
         }
 
         private static bool Holds(string text, string keyword) =>
-            !string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(keyword) && text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+            !string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(keyword) && text.Contains(keyword, StringComparison.OrdinalIgnoreCase);
 
         private string SpawnOne(Spawner spawner, UnitDefinition definition, GlobalPosition at, float heading, FactionHQ hq, List<Unit> into)
         {

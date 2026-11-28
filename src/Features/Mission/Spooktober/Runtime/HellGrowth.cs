@@ -106,7 +106,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                     if (group.gameObject.activeSelf != grown > .001f) group.gameObject.SetActive(grown > .001f);
                     group.localScale = new Vector3(1f, Mathf.Max(.001f, grown), 1f);
 
-                    group.localPosition = Vector3.up * baseHeights[i] * (1f - grown);
+                    group.localPosition = (1f - grown) * baseHeights[i] * Vector3.up;
                 }
                 int stage = Mathf.FloorToInt(age * GroupCount);
                 if (stage == terrainStage) return;

@@ -176,8 +176,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (root.transform.parent != camera.transform)
             {
                 root.transform.SetParent(camera.transform, false);
-                root.transform.localPosition = Vector3.zero;
-                root.transform.localRotation = Quaternion.identity;
+                root.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 root.transform.localScale = Vector3.one * 1000f;
             }
             CloudVolumeUniforms.ApplySpans(material, mapHalf, farHalf);

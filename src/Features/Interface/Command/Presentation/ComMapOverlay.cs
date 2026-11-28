@@ -297,8 +297,7 @@ namespace BoscaliSummer.Features.Command.Presentation
             dynamicMap = SceneSingleton<DynamicMap>.i;
             if (dynamicMap == null || dynamicMap.mapImage == null) return;
 
-            RectTransform mapImageRect = dynamicMap.mapImage.GetComponent<RectTransform>();
-            if (mapImageRect == null) return;
+            if (!dynamicMap.mapImage.TryGetComponent<RectTransform>(out var mapImageRect)) return;
 
             Vector2 mapSize = TheaterFrame.Resolve(dynamicMap);
             overlayObj = new GameObject("ComSectorGridOverlay", typeof(RectTransform), typeof(RawImage));

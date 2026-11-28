@@ -38,8 +38,7 @@ namespace BoscaliSummer.Features.Support.Patches
                         world = groundHit.point;
                     }
 
-                    var descent = __instance.GetComponent<Visuals.KineticRodDescentEffect>();
-                    if (descent != null)
+                    if (__instance.TryGetComponent<Visuals.KineticRodDescentEffect>(out var descent))
                     {
                         descent.MarkDetonated();
                     }
@@ -78,8 +77,7 @@ namespace BoscaliSummer.Features.Support.Patches
                     }
 
                     Runtime.SupportEffectPolicy.FlareBarrage(unique, out float radius, out float duration, out int count);
-                    var tracker = __instance.GetComponent<Runtime.Actions.FlareMissileFlightTracker>();
-                    if (tracker != null) tracker.MarkDetonated();
+                    if (__instance.TryGetComponent<Runtime.Actions.FlareMissileFlightTracker>(out var tracker)) tracker.MarkDetonated();
 
                     Vector3 burstPos = world;
                     if (burstPos.y < Datum.LocalSeaY + 5f)

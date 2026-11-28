@@ -49,7 +49,7 @@ namespace BoscaliSummer.Features.TheaterOps.Domain
         internal static bool LooksAuthored(string displayName, string uniqueName)
         {
             if (string.IsNullOrWhiteSpace(displayName)) return false;
-            if (string.Equals(displayName, uniqueName, StringComparison.Ordinal) || displayName.IndexOf('_') >= 0) return false;
+            if (string.Equals(displayName, uniqueName, StringComparison.Ordinal) || displayName.Contains('_')) return false;
             for (int i = 0; i < displayName.Length; i++)
                 if (displayName[i] == ' ' || char.IsLower(displayName[i])) return true;
             return false;

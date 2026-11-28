@@ -122,7 +122,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) == 0 ? -1 : 1,
                     (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
                 Vector3 point = worldToPlane.MultiplyPoint3x4(corner);
-                min = Vector2.Min(min, new Vector2(point.x, point.y)); max = Vector2.Max(max, new Vector2(point.x, point.y));
+                min = Vector2.Min(min, point); max = Vector2.Max(max, point);
             }
             Vector2 size = max - min + new Vector2(.08f, .08f);
             if (!float.IsFinite(size.x) || !float.IsFinite(size.y) || size.x <= .01f || size.y <= .01f) return;

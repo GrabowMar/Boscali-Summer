@@ -102,8 +102,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
                 Transform t = Button.transform;
                 t.SetParent(Parent, worldPositionStays: false);
-                t.localPosition = LocalPosition;
-                t.localRotation = LocalRotation;
+                t.SetLocalPositionAndRotation(LocalPosition, LocalRotation);
                 t.localScale = LocalScale;
             }
         }

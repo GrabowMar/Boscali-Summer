@@ -12,10 +12,10 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private Transform mapImage;
         private CanvasGroup plate;
         private GameObject chat;
-        private TMP_Text[] texts = new TMP_Text[0];
-        private CanvasGroup[] textGroups = new CanvasGroup[0];
-        private bool[] groupOwned = new bool[0];
-        private float[] groupAlpha = new float[0];
+        private TMP_Text[] texts = System.Array.Empty<TMP_Text>();
+        private CanvasGroup[] textGroups = System.Array.Empty<CanvasGroup>();
+        private bool[] groupOwned = System.Array.Empty<bool>();
+        private float[] groupAlpha = System.Array.Empty<float>();
 
         public bool Complete => feedBox != null && mapPlate != null;
 
@@ -145,10 +145,10 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 textGroups[i].alpha = groupAlpha[i];
                 if (groupOwned[i]) Object.Destroy(textGroups[i]);
             }
-            texts = new TMP_Text[0];
-            textGroups = new CanvasGroup[0];
-            groupOwned = new bool[0];
-            groupAlpha = new float[0];
+            texts = System.Array.Empty<TMP_Text>();
+            textGroups = System.Array.Empty<CanvasGroup>();
+            groupOwned = System.Array.Empty<bool>();
+            groupAlpha = System.Array.Empty<float>();
         }
 
         public void HidePlate(bool hide)

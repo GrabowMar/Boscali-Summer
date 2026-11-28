@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
     internal sealed class MapEntry
     {
         public MapManifest Manifest;
-        public MapMode[] Modes = new MapMode[0];
+        public MapMode[] Modes = Array.Empty<MapMode>();
 
         public string Hash;
         public MapDetails Details;
@@ -226,7 +226,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             Sprite card = CardSprite(assembly, manifest.id, tag);
             details.MapImage = card;
             Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " (" + manifest.prefabName + ", build " + manifest.bundleHash + ") is available.");
-            var modes = new MapMode[0];
+            var modes = Array.Empty<MapMode>();
             byte[] extra = EmbeddedResources.ReadAll(assembly, Prefix + manifest.id + ".modes.json", MaxSidecarBytes);
             if (extra != null)
                 try

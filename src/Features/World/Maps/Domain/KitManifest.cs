@@ -8,7 +8,7 @@ namespace BoscaliSummer.Features.Maps.Domain
     internal sealed class KitManifest
     {
         public int version;
-        public Kind[] kinds = new Kind[0];
+        public Kind[] kinds = Array.Empty<Kind>();
 
         [Serializable]
         internal sealed class Kind
@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.Maps.Domain
 
         public Kind Find(string name)
         {
-            foreach (Kind kind in kinds ?? new Kind[0])
+            foreach (Kind kind in kinds ?? Array.Empty<Kind>())
                 if (kind != null && string.Equals(kind.name, name, StringComparison.Ordinal)) return kind;
             return null;
         }

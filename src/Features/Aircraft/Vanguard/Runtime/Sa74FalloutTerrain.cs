@@ -252,8 +252,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             GameObject root = Object.Instantiate(prefab, Datum.origin, false);
             root.name = "SA-74N persistent native soot";
             root.transform.SetPositionAndRotation(center, Quaternion.LookRotation(Vector3.up));
-            DecalProjector projector = root.GetComponent<DecalProjector>();
-            if (projector == null) { Object.Destroy(root); return; }
+            if (!root.TryGetComponent<DecalProjector>(out var projector)) { Object.Destroy(root); return; }
             projector.material = Sa74NativeGround.SootMaterial;
             projector.size = new Vector3(radius * 2f, radius * 2f, 1600f);
             projector.drawDistance = 45000f;

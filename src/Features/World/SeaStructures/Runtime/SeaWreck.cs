@@ -43,8 +43,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             float age = Time.time - born;
             if (age > seconds + 45f) { Destroy(gameObject); return; }
             float k = Mathf.Clamp01(age / seconds);
-            transform.localPosition = from + Vector3.down * (depth * k);
-            transform.localRotation = rotation * Quaternion.Euler(tilt * k, 8f * k, tilt * 0.6f * k);
+            transform.SetLocalPositionAndRotation(from + Vector3.down * (depth * k), rotation * Quaternion.Euler(tilt * k, 8f * k, tilt * 0.6f * k));
         }
 
         internal void Skip(float seconds)

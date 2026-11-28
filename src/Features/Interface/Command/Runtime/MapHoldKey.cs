@@ -216,12 +216,12 @@ namespace BoscaliSummer.Features.Command.Runtime
                 Vector3 fwdNorm = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
                 float lookAhead = Mathf.Lerp(QuickMapMath.CornerLookAheadMetres,
                     QuickMapMath.LookAheadMetres(curSide, map.mapDisplayFactor, appliedScale, useNorth), eased);
-                Vector3 focus = useNorth ? camWorld : camWorld + fwdNorm * map.mapDisplayFactor * lookAhead;
+                Vector3 focus = useNorth ? camWorld : camWorld + lookAhead * map.mapDisplayFactor * fwdNorm;
 
                 float rotZ = Mathf.LerpAngle(heading, useNorth ? 0f : heading, eased);
                 map.mapImage.transform.eulerAngles = new Vector3(0f, 0f, rotZ);
                 float bgScale = map.mapBackground != null ? map.mapBackground.transform.localScale.x : 1f;
-                map.mapImage.transform.localPosition = (map.mapImage.transform.right * -focus.x + map.mapImage.transform.up * -focus.z) * appliedScale * bgScale;
+                map.mapImage.transform.localPosition = appliedScale * bgScale * (map.mapImage.transform.right * -focus.x + map.mapImage.transform.up * -focus.z);
                 if (map.viewIndicator != null)
                 {
                     map.viewIndicator.transform.localPosition = new Vector3(camWorld.x, camWorld.z, 0f);

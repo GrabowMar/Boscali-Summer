@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+[RequireComponent(typeof(Aircraft))]
+    [RequireComponent(typeof(Rigidbody))]
+    [RequireComponent(typeof(MegaplaneReactor))]
+    [RequireComponent(typeof(MegaplaneDamage))]
     internal sealed class MegaplaneFlight : MonoBehaviour
     {
         internal const float MinSpeed = 70f, MaxSpeed = 170f;

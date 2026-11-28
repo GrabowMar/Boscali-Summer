@@ -82,7 +82,7 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             if (definition == null) return;
             bool plant = definition.unitPrefab != null && definition.unitPrefab.TryGetComponent(out Factory _);
             bool defence = !plant && definition.roleIdentity.antiAir >= 0.5f;
-            bool depot = !plant && !defence && (definition.unitName ?? "").IndexOf("DEPOT", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool depot = !plant && !defence && (definition.unitName ?? "").Contains("DEPOT", StringComparison.OrdinalIgnoreCase);
             if (plant) ours?.Politics.Earn(PoliticsRules.FactoryLost, "PLANT DESTROYED", now);
             if (theirs == null || !(plant || defence || depot)) return;
             theirs.Politics.Earn(PoliticsRules.SiteDestroyed, plant ? "ENEMY PLANT DESTROYED" : defence ? "ENEMY AIR DEFENCE DESTROYED" : "ENEMY DEPOT DESTROYED", now);

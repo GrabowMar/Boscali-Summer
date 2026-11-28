@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class WatchtowerPod
     {
-        public static readonly Type[] PatchTypes = new Type[0];
+        public static readonly Type[] PatchTypes = Array.Empty<Type>();
 
 
         private static readonly Dictionary<Aircraft, int> Fitted = new Dictionary<Aircraft, int>();

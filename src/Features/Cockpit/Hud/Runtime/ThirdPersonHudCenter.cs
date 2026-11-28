@@ -105,9 +105,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             Vector3 aimPoint = cockpit.position + cockpit.forward * 4000f;
             Vector3 screenPoint = camera.WorldToScreenPoint(aimPoint);
             if (Vector3.Dot(cam.transform.forward, aimPoint - cam.transform.position) > 0f) screenPoint.z = 0f;
-            hudCenter.position = screenPoint;
-            hudCenter.rotation = Quaternion.identity;
-
+            hudCenter.SetPositionAndRotation(screenPoint, Quaternion.identity);
             Image velocityVector = hud.velocityVector;
             Rigidbody rb = aircraft.CockpitRB();
             if (velocityVector == null || rb == null) return;

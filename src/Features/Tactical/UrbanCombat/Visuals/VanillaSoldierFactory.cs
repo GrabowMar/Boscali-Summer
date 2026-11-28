@@ -34,8 +34,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             GameObject go = UnityEngine.Object.Instantiate(template, position, rotation, staging.transform);
             go.name = "BoscaliSummer.Soldier";
 
-            Rigidbody cloneRb = go.GetComponent<Rigidbody>();
-            if (cloneRb != null)
+            if (go.TryGetComponent<Rigidbody>(out var cloneRb))
             {
                 cloneRb.isKinematic = true;
                 cloneRb.detectCollisions = false;
@@ -70,8 +69,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 }
             }
 
-            Rigidbody rb = go.GetComponent<Rigidbody>();
-            if (rb != null)
+            if (go.TryGetComponent<Rigidbody>(out var rb))
             {
                 rb.isKinematic = true;
                 rb.detectCollisions = false;
@@ -100,7 +98,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
                     if (r.sharedMaterial == null || r.sharedMaterial.shader == null ||
-                        r.sharedMaterial.shader.name.IndexOf("InternalError", StringComparison.OrdinalIgnoreCase) >= 0)
+                        r.sharedMaterial.shader.name.Contains("InternalError", StringComparison.OrdinalIgnoreCase))
                     {
                         r.sharedMaterial = MaterialProvider.GetSandbagMaterial();
                     }
@@ -117,12 +115,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
                 foreach (var p in anim.parameters)
                 {
-                    if (p.name.IndexOf("land", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        p.name.IndexOf("ground", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (p.name.Contains("land", StringComparison.OrdinalIgnoreCase) ||
+                        p.name.Contains("ground", StringComparison.OrdinalIgnoreCase))
                     {
                         anim.SetBool(p.name, true);
                     }
-                    else if (p.name.IndexOf("chute", StringComparison.OrdinalIgnoreCase) >= 0)
+                    else if (p.name.Contains("chute", StringComparison.OrdinalIgnoreCase))
                     {
                         anim.SetBool(p.name, false);
                     }

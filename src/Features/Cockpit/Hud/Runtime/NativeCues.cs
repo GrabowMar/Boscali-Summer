@@ -12,9 +12,9 @@ namespace BoscaliSummer.Features.Hud.Runtime
         {
             public TMP_Text Text;
             public GameObject Root;
-            public CanvasGroup[] Groups = new CanvasGroup[0];
-            public bool[] Owned = new bool[0];
-            public float[] Alpha = new float[0];
+            public CanvasGroup[] Groups = System.Array.Empty<CanvasGroup>();
+            public bool[] Owned = System.Array.Empty<bool>();
+            public float[] Alpha = System.Array.Empty<float>();
         }
 
         private readonly Box[] boxes = new Box[4];

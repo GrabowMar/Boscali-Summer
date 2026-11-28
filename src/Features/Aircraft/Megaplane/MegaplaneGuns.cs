@@ -122,8 +122,7 @@ namespace BoscaliSummer.Features.Megaplane
                 {
                     var sector = new GameObject(name + "_Sector").transform;
                     sector.SetParent(host.transform, false);
-                    sector.position = position;
-                    sector.rotation = Quaternion.LookRotation(aircraft.transform.TransformDirection(new Vector3(.35f * outward, down ? -.94f : .94f, .01f)));
+                    sector.SetPositionAndRotation(position, Quaternion.LookRotation(aircraft.transform.TransformDirection(new Vector3(.35f * outward, down ? -.94f : .94f, .01f))));
                     var cone = new FiringCone();
                     cone.transform = sector;
                     cone.coneAngle = 90f;
@@ -159,7 +158,7 @@ namespace BoscaliSummer.Features.Megaplane
                 turret.attachedUnit = aircraft;
 
                 AeroPart island = turret.GetComponentInParent<AeroPart>(true);
-                turret.criticalParts = island != null && island.gameObject != aircraft.gameObject ? new UnitPart[] { island } : new UnitPart[0];
+                turret.criticalParts = island != null && island.gameObject != aircraft.gameObject ? new UnitPart[] { island } : Array.Empty<UnitPart>();
                 turret.fireControl = null;
                 turret.targetDetectors = new List<TargetDetector>();
                 turret.targetAcquisitionMode = (Turret.TargetAcquisitionMode)System.Enum.Parse(typeof(Turret.TargetAcquisitionMode), mode);
@@ -191,7 +190,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (plate == null) plate = t;
             t.position += mount.position - plate.position;
             foreach (Renderer r in clone.GetComponentsInChildren<Renderer>(true))
-                if (r.name.IndexOf("ammoRack", System.StringComparison.OrdinalIgnoreCase) >= 0) r.enabled = false;
+                if (r.name.Contains("ammoRack", System.StringComparison.OrdinalIgnoreCase)) r.enabled = false;
             if (Bastion == null)
             {
                 WeaponInfo d = side.info;

@@ -158,7 +158,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             if (axis == 1) return new Vector2(flowObj.z, flowObj.y);
             if (axis == 2) return new Vector2(flowObj.x, flowObj.z);
-            return new Vector2(flowObj.x, flowObj.y);
+            return (Vector2)flowObj;
         }
 
         internal void Detach()

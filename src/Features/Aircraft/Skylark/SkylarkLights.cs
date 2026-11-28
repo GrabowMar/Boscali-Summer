@@ -35,15 +35,13 @@ namespace BoscaliSummer.Features.Skylark
             if (nodes.TryGetValue("LandingLight_Steer", out Transform steerLamp))
             {
                 lamp.SetParent(steerLamp, false);
-                lamp.localPosition = Vector3.zero;
-                lamp.localRotation = Quaternion.identity;
+                lamp.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             }
             else
             {
                 lamp.SetParent(nodes["Gear_F"], false);
-                lamp.position = nodes["Wheel_F"].position + aircraft.transform.up * .29f
-                    + aircraft.transform.forward * .08f;
-                lamp.rotation = aircraft.transform.rotation;
+                lamp.SetPositionAndRotation(nodes["Wheel_F"].position + aircraft.transform.up * .29f
+                    + aircraft.transform.forward * .08f, aircraft.transform.rotation);
             }
             records[3] = Bind(manager, aircraft, lamp, landing, "Landing", Color.white, gear);
             manager.aircraft = aircraft;
@@ -166,6 +164,7 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
+    [RequireComponent(typeof(Aircraft))]
     internal sealed class SkylarkStrobe : MonoBehaviour
     {
         private const float Period = 1.2f, Flash = .06f, Gap = .1f;

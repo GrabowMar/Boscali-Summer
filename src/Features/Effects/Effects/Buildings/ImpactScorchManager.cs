@@ -153,9 +153,9 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 if (tangent.sqrMagnitude < 0.01f) tangent = Vector3.right;
                 Vector3 bitangent = Vector3.Cross(normal, tangent).normalized;
                 float spread = ImpactScorchPolicy.DecalSize(explosion.BlastYield) * 0.32f;
-                EnqueueMark(point + tangent * spread + bitangent * spread * 0.3f, normal, explosion.BlastYield * 0.45f, owner);
+                EnqueueMark(point + tangent * spread + 0.3f * spread * bitangent, normal, explosion.BlastYield * 0.45f, owner);
                 if (markCount > 2)
-                    EnqueueMark(point - tangent * spread * 0.75f - bitangent * spread * 0.45f, normal, explosion.BlastYield * 0.32f, owner);
+                    EnqueueMark(point - 0.75f * spread * tangent - 0.45f * spread * bitangent, normal, explosion.BlastYield * 0.32f, owner);
             }
         }
 
@@ -187,8 +187,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 while (owners.Count <= slot) owners.Add(0);
                 owners[slot] = owner;
             }
-            DecalProjector projector = mark.GetComponent<DecalProjector>();
-            if (projector == null) return;
+            if (!mark.TryGetComponent<DecalProjector>(out var projector)) return;
 
             uint seed = Deterministic.Hash(
                 Mathf.RoundToInt(point.x), Mathf.RoundToInt(point.y), Mathf.RoundToInt(point.z),

@@ -17,8 +17,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         public static void Engage(Aircraft aircraft, float seconds)
         {
             if (aircraft == null || aircraft.rb == null || !GameManager.GetLocalAircraft(out Aircraft local) || local != aircraft) return;
-            HoverHold h = aircraft.GetComponent<HoverHold>();
-            if (h == null) h = aircraft.gameObject.AddComponent<HoverHold>();
+            if (!aircraft.TryGetComponent<HoverHold>(out var h)) h = aircraft.gameObject.AddComponent<HoverHold>();
             h.aircraft = aircraft;
             h.hold = aircraft.rb.position.ToGlobalPosition();
             h.until = Time.time + seconds;

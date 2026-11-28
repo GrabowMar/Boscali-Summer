@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     internal static class StormcellPod
     {
         internal static readonly string[] Carriers = { "SpecialFlarePod", "ECMPod1", "ARM1_single" };
-        public static readonly Type[] PatchTypes = new Type[0];
+        public static readonly Type[] PatchTypes = Array.Empty<Type>();
 
         private static readonly Dictionary<PowerSupply, RateBoost> Boosts = new Dictionary<PowerSupply, RateBoost>();
         private static readonly List<PowerSupply> Gone = new List<PowerSupply>();

@@ -13,9 +13,9 @@ namespace BoscaliSummer.Core.Game
             if (tag.Equals("BDF", StringComparison.OrdinalIgnoreCase)) return 0;
             if (tag.Equals("PALA", StringComparison.OrdinalIgnoreCase)) return 1;
             string name = (faction.factionName ?? string.Empty) + " " + (faction.factionExtendedName ?? string.Empty);
-            if (name.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) return 0;
-            if (name.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+            if (name.Contains("Boscali", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (name.Contains("Primeva", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("PALA", StringComparison.OrdinalIgnoreCase)) return 1;
             return -1;
         }
 

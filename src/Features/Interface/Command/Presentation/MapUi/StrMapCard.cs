@@ -100,7 +100,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             var next = new Vector2(Mathf.Round(x), Mathf.Round(top));
             if (!float.IsNaN(at.x) && Mathf.Abs(next.x - at.x) < 1f && Mathf.Abs(next.y - at.y) < 1f) return;
             at = next;
-            root.localPosition = new Vector3(next.x, next.y, 0f);
+            root.localPosition = (Vector3)next;
         }
 
         private void Bind()

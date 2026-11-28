@@ -163,7 +163,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private static int Place(Encyclopedia e, StoreRecipe recipe, WeaponMount mount)
         {
-            var carriers = new HashSet<string>(recipe.Carriers ?? new string[0]);
+            var carriers = new HashSet<string>(recipe.Carriers ?? Array.Empty<string>());
             if (!Visited.TryGetValue(recipe.Key, out HashSet<string> visited)) Visited[recipe.Key] = visited = new HashSet<string>();
             int count = 0;
             foreach (AircraftDefinition aircraft in e.aircraft)

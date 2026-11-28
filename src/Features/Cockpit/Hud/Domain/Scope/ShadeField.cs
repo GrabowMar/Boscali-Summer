@@ -47,8 +47,8 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
             return true;
         }
 
-        private static float[] colX = new float[0], colWarp = new float[0], colS1, colC1, colS2, colC2, colS3, colC3, colS4, colC4;
-        private static float[] rowY = new float[0], rowWarp = new float[0], rowS1, rowC1, rowS2, rowC2, rowS3, rowC3, rowS4, rowC4, rowFall;
+        private static float[] colX = Array.Empty<float>(), colWarp = Array.Empty<float>(), colS1, colC1, colS2, colC2, colS3, colC3, colS4, colC4;
+        private static float[] rowY = Array.Empty<float>(), rowWarp = Array.Empty<float>(), rowS1, rowC1, rowS2, rowC2, rowS3, rowC3, rowS4, rowC4, rowFall;
 
         public static void Bake(in BoardGeometry geo, in BoardRect area, byte[] alpha)
         {

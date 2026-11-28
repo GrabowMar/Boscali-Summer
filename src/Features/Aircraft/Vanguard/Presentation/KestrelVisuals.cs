@@ -28,8 +28,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         internal static KestrelVisuals Attach(Missile missile, KestrelDrone drone)
         {
-            KestrelVisuals view = missile.GetComponent<KestrelVisuals>();
-            if (view != null) return view;
+            if (missile.TryGetComponent<KestrelVisuals>(out var view)) return view;
             view = missile.gameObject.AddComponent<KestrelVisuals>();
             view.Bind(missile, drone);
             return view;
@@ -41,7 +40,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             drone = brain;
             body = glider.transform;
             Transform visual = body.Find("VanguardVisual");
-            Transform[] parts = visual != null ? visual.GetComponentsInChildren<Transform>(true) : new Transform[0];
+            Transform[] parts = visual != null ? visual.GetComponentsInChildren<Transform>(true) : System.Array.Empty<Transform>();
             string missing = null;
             wing = RigJoint.Find(parts, "Wing", body.up, ref missing);
             port = RigJoint.Find(parts, "WingOuterL", body.up, ref missing);

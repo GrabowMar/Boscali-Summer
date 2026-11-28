@@ -7,6 +7,9 @@ namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed class CruiseTasking
     {
+        private static WaitForSeconds _waitForSeconds0_2 = new WaitForSeconds(0.2f);
+        private static WaitForSeconds _waitForSeconds0_25 = new WaitForSeconds(0.25f);
+
         internal sealed class Strike
         {
             public int RequestId;
@@ -133,7 +136,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 {
                     if (!FirstMissile(strike, out Missile young)) yield break;
                     if (young.timeSinceSpawn > GuidanceSettleSeconds) break;
-                    yield return new WaitForSeconds(0.25f);
+                    yield return _waitForSeconds0_25;
                 }
                 while (strike.Legs.Count > 0)
                 {
@@ -144,7 +147,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                         if (strike.Legs.Count == 0) break;
                         if (!FirstSeeker(strike, out OpticalSeekerCruiseMissile seeker)) yield break;
                         if (seeker.CheckWaypoint()) break;
-                        yield return new WaitForSeconds(0.2f);
+                        yield return _waitForSeconds0_2;
                     }
                     if (strike.Legs.Count > 0) strike.Legs.RemoveAt(0);
                     if (changed != null) changed(strike, SupportResult.Accepted);
@@ -168,8 +171,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                     strike.Missiles.RemoveAt(i);
                     continue;
                 }
-                UnitCommand command = missile.GetComponent<UnitCommand>();
-                if (command != null) command.SetDestination(point, false);
+                if (missile.TryGetComponent<UnitCommand>(out var command)) command.SetDestination(point, false);
             }
         }
 

@@ -240,7 +240,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             TerrainProbeCache.TryProbe(site.Position, out _, out Vector3 normal);
             site.Visual?.SetForestCell(site.Cell, normal);
             site.SmokePosition = site.Position;
-            site.SmokeExtents = Vector2.one * FireFrontCell.Spacing * 0.5f;
+            site.SmokeExtents = 0.5f * FireFrontCell.Spacing * Vector2.one;
             topologyDirty = true;
         }
 

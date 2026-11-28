@@ -112,7 +112,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var asset = ScriptableObject.CreateInstance<RoadNetworkSO>();
             asset.hideFlags = HideFlags.DontUnloadUnusedAsset;
             asset.RoadNetwork = new RoadNetwork();
-            foreach (MapManifest.Lane lane in manifest.lanes ?? new MapManifest.Lane[0])
+            foreach (MapManifest.Lane lane in manifest.lanes ?? Array.Empty<MapManifest.Lane>())
                 for (int i = 0; i + 3 < lane.points.Length; i += 2)
                 {
                     var road = new Road();
@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var asset = ScriptableObject.CreateInstance<RoadNetworkSO>();
             asset.hideFlags = HideFlags.DontUnloadUnusedAsset;
             asset.RoadNetwork = new RoadNetwork();
-            foreach (MapManifest.Way way in manifest.roads ?? new MapManifest.Way[0])
+            foreach (MapManifest.Way way in manifest.roads ?? Array.Empty<MapManifest.Way>())
                 for (int i = 0; way != null && way.points != null && i + 5 < way.points.Length; i += 3)
                 {
                     var road = new Road();
@@ -198,9 +198,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 float originalWidth = runway.GetWidth();
                 var midpoint = new Vector3(strip.x, strip.y + .15f, strip.z);
                 Quaternion turn = Quaternion.FromToRotation(along, forward);
-                copy.transform.rotation = turn * copy.transform.rotation;
-                copy.transform.position += midpoint - (runway.Start.position + runway.End.position) * .5f;
-
+                copy.transform.SetPositionAndRotation(midpoint - (runway.Start.position + runway.End.position) * .5f, turn * copy.transform.rotation);
                 float length = paved && Mathf.Abs(originalLength - strip.length) < 1f ? originalLength : strip.length;
                 float width = strip.width > 0f ? strip.width : originalWidth;
                 runway.Start.position = midpoint - forward * (length * .5f);
@@ -302,8 +300,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             {
                 Transform exit = new GameObject("exit_" + made.Count).transform;
                 exit.parent = airbase.transform;
-                exit.position = new Vector3(strip.exits[i], strip.exits[i + 1], strip.exits[i + 2]);
-                exit.rotation = Quaternion.Euler(0f, strip.exits[i + 3], 0f);
+                exit.SetPositionAndRotation(new Vector3(strip.exits[i], strip.exits[i + 1], strip.exits[i + 2]), Quaternion.Euler(0f, strip.exits[i + 3], 0f));
                 made.Add(exit);
             }
             runway.exitPoints = made.Count > 0 ? made.ToArray() : new Transform[] { runway.Start, runway.End };

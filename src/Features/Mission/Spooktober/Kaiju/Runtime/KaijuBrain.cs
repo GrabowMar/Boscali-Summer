@@ -435,7 +435,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
             foreach (MissileDefinition def in Encyclopedia.i.missiles)
             {
                 if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponentInChildren<IRSeeker>(true) == null) continue;
-                bool aam = def.jsonKey != null && def.jsonKey.IndexOf("AAM", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool aam = def.jsonKey != null && def.jsonKey.Contains("AAM", StringComparison.OrdinalIgnoreCase);
                 if (spikeMissile == null || aam && spikeMissile.jsonKey.IndexOf("AAM", StringComparison.OrdinalIgnoreCase) < 0) spikeMissile = def;
             }
             Debug.Log("[Kaiju] spike missile: " + (spikeMissile != null ? spikeMissile.jsonKey : "none"));

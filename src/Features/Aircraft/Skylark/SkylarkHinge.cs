@@ -31,8 +31,7 @@ namespace BoscaliSummer.Features.Skylark
         internal void Set(float target)
         {
             Amount = Mathf.Clamp01(target);
-            node.localRotation = Quaternion.AngleAxis(angle * Amount, axis) * rest;
-            node.localPosition = restPosition + slide * Amount;
+            node.SetLocalPositionAndRotation(restPosition + slide * Amount, Quaternion.AngleAxis(angle * Amount, axis) * rest);
         }
     }
 }

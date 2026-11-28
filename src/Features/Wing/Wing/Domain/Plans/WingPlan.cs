@@ -13,11 +13,11 @@ namespace BoscaliSummer.Features.Wing.Domain.Plans
     internal sealed class PlanStep
     {
         public PlanKind Kind;
-        public Waypoint[] Points = new Waypoint[0];
+        public Waypoint[] Points = System.Array.Empty<Waypoint>();
 
         public float Radius;
 
-        public uint[] Targets = new uint[0];
+        public uint[] Targets = System.Array.Empty<uint>();
         public PlanStart Start = PlanStart.Exec;
 
         public float Delay = 0f;

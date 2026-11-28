@@ -21,7 +21,7 @@ namespace BoscaliSummer.Features.Events.Runtime
         private const int MaximumFactions = 8;
         private const int MaximumFactionPlayers = 64;
 
-        private static readonly ActiveEventStep[] NoSteps = new ActiveEventStep[0];
+        private static readonly ActiveEventStep[] NoSteps = Array.Empty<ActiveEventStep>();
 
         private EventsSettings settings;
         private EventsNet network;

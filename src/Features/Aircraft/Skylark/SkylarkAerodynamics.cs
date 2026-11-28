@@ -22,8 +22,7 @@ namespace BoscaliSummer.Features.Skylark
                 if (part.name == "rudder" || part.name == "elevator_L" || part.name == "aileron_L" || part.name == "aileron_R" || part.name == "vstab1" || part.name == "vstab2") continue;
                 Transform lift = new GameObject(part.name + "_SkylarkLift").transform;
                 lift.SetParent(part.transform, false);
-                lift.position = part.transform.position;
-                lift.rotation = aircraft.transform.rotation;
+                lift.SetPositionAndRotation(part.transform.position, aircraft.transform.rotation);
                 part.liftNormal = lift;
                 part.airflowChanneling = 0f;
                 if (part.name == "cockpit_R") part.SetWingArea(0f);

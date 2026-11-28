@@ -146,8 +146,7 @@ namespace BoscaliSummer.Features.Megaplane
             else if (message.Index == MegaplaneWire.RailgunIndex && carrier.TryGetComponent(out MegaplaneRailgun rail)) rail.RemoteWant(message.Value != 0);
             else if (message.Index == MegaplaneWire.ReactorIndex)
             {
-                var reactor = carrier.GetComponent<MegaplaneReactor>();
-                if (reactor != null) reactor.RemoteState(message.Value);
+                if (carrier.TryGetComponent<MegaplaneReactor>(out var reactor)) reactor.RemoteState(message.Value);
             }
             else if (message.Index >= MegaplaneWire.OperationsIndex && carrier.TryGetComponent(out MegaplaneBayOperations operations))
                 operations.Remote(message.Index - MegaplaneWire.OperationsIndex, message.Value);
@@ -158,8 +157,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (GameAccess.IsServer() || message.Protocol != MegaplaneWire.ProtocolVersion) return;
             var id = new PersistentID { Id = message.Unit };
             if (!id.TryGetUnit(out Unit unit) || !(unit is Aircraft carrier) || carrier.NetId != message.Spawn) return;
-            MegaplaneDamage damage = carrier.GetComponent<MegaplaneDamage>();
-            if (damage != null) damage.Restore(message);
+            if (carrier.TryGetComponent<MegaplaneDamage>(out var damage)) damage.Restore(message);
         }
 
         private void ReceiveAsk(INetworkPlayer sender, MegaplaneAskMessage message)
@@ -183,8 +181,7 @@ namespace BoscaliSummer.Features.Megaplane
                     rail.SetRemoteSelection(player, message.Verb == MegaplaneWire.SelectRailVerb);
                 return;
             }
-            MegaplaneBay bay = carrier.GetComponent<MegaplaneBay>();
-            if (bay == null) return;
+            if (!carrier.TryGetComponent<MegaplaneBay>(out var bay)) return;
             switch (message.Verb)
             {
                 case MegaplaneWire.DropVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.Launch); break;

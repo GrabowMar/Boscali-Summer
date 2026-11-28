@@ -1365,9 +1365,9 @@ namespace BoscaliSummer.Core.Territory
 
         private sealed class BakeScratch
         {
-            public BakeColumn[] Columns = new BakeColumn[0];
-            public BakeRow[] Rows = new BakeRow[0];
-            public int[] QuadX0 = new int[0], QuadX1 = new int[0], QuadY0 = new int[0], QuadY1 = new int[0];
+            public BakeColumn[] Columns = Array.Empty<BakeColumn>();
+            public BakeRow[] Rows = Array.Empty<BakeRow>();
+            public int[] QuadX0 = Array.Empty<int>(), QuadX1 = Array.Empty<int>(), QuadY0 = Array.Empty<int>(), QuadY1 = Array.Empty<int>();
 
             public void Reserve(int texWidth, int texHeight, int resolutionX, int resolutionY)
             {

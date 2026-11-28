@@ -281,8 +281,7 @@ namespace BoscaliSummer.Features.Events.Presentation
                         catch (Exception) { }
                         try
                         {
-                            MissileSeeker seeker = round.GetComponent<MissileSeeker>();
-                            if (seeker != null) card.Detail = (seeker.GetSeekerType() ?? "").Trim().ToUpperInvariant();
+                            if (round.TryGetComponent<MissileSeeker>(out var seeker)) card.Detail = (seeker.GetSeekerType() ?? "").Trim().ToUpperInvariant();
                         }
                         catch (Exception) { }
                     }

@@ -286,7 +286,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             sky.name = "Hell Dimension Firmament";
             sky.transform.SetParent(root.transform, false);
             sky.transform.localPosition = Vector3.up * 1000f;
-            sky.transform.localScale = Vector3.one * (HellRules.DimensionRadius + 8000f) * 2f;
+            sky.transform.localScale = (HellRules.DimensionRadius + 8000f) * 2f * Vector3.one;
             MeshFilter filter = sky.GetComponent<MeshFilter>();
             skyMesh = Object.Instantiate(filter.sharedMesh);
             skyMesh.name = "Hell Inward Firmament";

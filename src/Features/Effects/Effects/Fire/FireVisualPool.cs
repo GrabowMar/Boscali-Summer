@@ -206,7 +206,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                         ? new ParticleSystem.MinMaxCurve(-0.16f, 0.16f)
                         : new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                     ParticleSystem.ShapeModule shape = Systems[i].shape;
-                    shape.position = forest && Cell == null ? Vector3.up * BaseShapes[i].y * 0.5f : Vector3.zero;
+                    shape.position = forest && Cell == null ? 0.5f * BaseShapes[i].y * Vector3.up : Vector3.zero;
                     if (!forest || Cell == null) { shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Box; shape.mesh = null; }
                 }
             }

@@ -14,8 +14,7 @@ namespace BoscaliSummer.Ui
         public static void Apply(Graphic target, Color top, Color bottom)
         {
             if (target == null) return;
-            var effect = target.GetComponent<AvSurfaceGradient>();
-            if (effect == null) effect = target.gameObject.AddComponent<AvSurfaceGradient>();
+            if (!target.TryGetComponent<AvSurfaceGradient>(out var effect)) effect = target.gameObject.AddComponent<AvSurfaceGradient>();
             if (effect.top == top && effect.bottom == bottom) return;
             effect.top = top;
             effect.bottom = bottom;

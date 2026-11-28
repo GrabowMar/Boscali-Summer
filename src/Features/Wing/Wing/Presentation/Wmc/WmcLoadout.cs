@@ -31,7 +31,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private FactionHQ hq;
         private MissionFacts mission;
         private FitSummary summary;
-        private StoreFacts[] setFacts = new StoreFacts[0];
+        private StoreFacts[] setFacts = System.Array.Empty<StoreFacts>();
 
         private int pageKey = int.MinValue;
         private string alert;
@@ -130,8 +130,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             pageKey = int.MinValue;
         }
 
-        private WingLoadoutCatalog.StoreOption[] setOptions = new WingLoadoutCatalog.StoreOption[0];
-        private bool[] fittedSets = new bool[0], clearedSets = new bool[0];
+        private WingLoadoutCatalog.StoreOption[] setOptions = System.Array.Empty<WingLoadoutCatalog.StoreOption>();
+        private bool[] fittedSets = System.Array.Empty<bool>(), clearedSets = System.Array.Empty<bool>();
 
         private int RankFor(in WingLoadoutCatalog.StoreOption o) => (int)(o.Strategic ? mission.StrategicMinRank : mission.TacticalMinRank);
         private int resolvedRevision = -1, resolvedRank = -1;

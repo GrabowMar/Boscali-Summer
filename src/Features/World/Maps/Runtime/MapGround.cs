@@ -233,7 +233,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 grass.detailRenderer = detail;
                 grass.terrainHeightMap = heights;
                 if (mask != null && grass.lushMaps != null) grass.lushMaps = grass.lushMaps.Select(_ => mask).ToArray();
-                GrassRenderer.GrassConfig[] blades = grass.config ?? new GrassRenderer.GrassConfig[0];
+                GrassRenderer.GrassConfig[] blades = grass.config ?? Array.Empty<GrassRenderer.GrassConfig>();
                 for (int i = 0; i < blades.Length; i++)
                 {
                     blades[i].LushMultiplier *= Mathf.Max(0f, cover.density);
@@ -249,7 +249,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         private static int Forests(MapEntry entry, DetailRenderer detail, out int species)
         {
-            TreeRenderer[] donors = detail.treeRenderers ?? new TreeRenderer[0];
+            TreeRenderer[] donors = detail.treeRenderers ?? Array.Empty<TreeRenderer>();
             TreeRenderer first = donors.FirstOrDefault(t => t != null);
             var kept = new List<TreeRenderer>();
             int planted = 0;
@@ -260,7 +260,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 float donorRadius = first.meshRadius;
                 var lush = entry.Bundle.LoadAsset<Texture2D>("splat_lush");
                 bool custom = CustomTreeMeshes;
-                MapManifest.Forest[] forests = entry.Manifest.forests ?? new MapManifest.Forest[0];
+                MapManifest.Forest[] forests = entry.Manifest.forests ?? Array.Empty<MapManifest.Forest>();
                 for (int i = 0; i < forests.Length; i++)
                 {
                     MapManifest.Forest forest = forests[i];

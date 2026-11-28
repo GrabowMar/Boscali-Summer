@@ -99,8 +99,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static Presenter CreatePresenter(MFDScreen screen)
         {
-            InfoPanel_Faction faction = screen.GetComponent<InfoPanel_Faction>();
-            if (faction != null)
+            if (screen.TryGetComponent<InfoPanel_Faction>(out var faction))
             {
                 if (faction.selectFaction == InfoPanel_Faction.SelectFaction.Other &&
                     FactionMfdMergePatch.Screen != null) return null;
@@ -108,14 +107,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     VanillaMfdPanelId.Bdf);
             }
 
-            MapOptions map = screen.GetComponent<MapOptions>();
-            if (map != null) return new MapPresenter(screen, map);
+            if (screen.TryGetComponent<MapOptions>(out var map)) return new MapPresenter(screen, map);
 
-            TargetListSelector target = screen.GetComponent<TargetListSelector>();
-            if (target != null) return new TargetPresenter(screen, target);
+            if (screen.TryGetComponent<TargetListSelector>(out var target)) return new TargetPresenter(screen, target);
 
-            ObjectiveInfoList mission = screen.GetComponent<ObjectiveInfoList>();
-            if (mission != null) return screen.isActive ? new MissionPresenter(screen) : null;
+            if (screen.TryGetComponent<ObjectiveInfoList>(out var mission)) return screen.isActive ? new MissionPresenter(screen) : null;
 
             return null;
         }

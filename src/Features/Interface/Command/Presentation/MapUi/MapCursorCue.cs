@@ -203,7 +203,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             }
             else return false;
             Vector3 p = viewport.InverseTransformPoint(sheet.TransformPoint(sheetPoint));
-            local = new Vector2(p.x, p.y);
+            local = (Vector2)p;
             return true;
         }
 

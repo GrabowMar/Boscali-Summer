@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Immersion.Domain
             callsign = unitName; airframe = null;
             if (string.IsNullOrEmpty(unitName)) return;
             int open = unitName.LastIndexOf(" [", StringComparison.Ordinal);
-            if (open < 0 || !unitName.EndsWith("]", StringComparison.Ordinal)) return;
+            if (open < 0 || !unitName.EndsWith(']')) return;
             callsign = unitName.Substring(0, open);
             airframe = unitName.Substring(open + 2, unitName.Length - open - 3);
         }

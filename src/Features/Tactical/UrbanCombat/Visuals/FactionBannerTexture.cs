@@ -80,7 +80,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         }
 
         private static bool Contains(string text, string fragment) =>
-            text.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0;
+            text.Contains(fragment, StringComparison.OrdinalIgnoreCase);
 
         private const int PaintedLength = 192;
         private const int PaintedWidth = 72;

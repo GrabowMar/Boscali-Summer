@@ -206,10 +206,10 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         {
             if (unit is Aircraft) return "legion_sky";
             string key = unit.definition != null ? unit.definition.jsonKey ?? "" : "";
-            return key.IndexOf("MBT", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                key.IndexOf("SPAAG", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                key.IndexOf("SAM", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                key.IndexOf("MLRS", StringComparison.OrdinalIgnoreCase) >= 0 ? "legion_tank" : "legion_scout";
+            return key.Contains("MBT", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("SPAAG", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("SAM", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("MLRS", StringComparison.OrdinalIgnoreCase) ? "legion_tank" : "legion_scout";
         }
 
         private static bool Geometry(Renderer renderer) => renderer != null && (renderer is MeshRenderer || renderer is SkinnedMeshRenderer);
@@ -222,11 +222,11 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             for (int depth = 0; transform != null && depth < 24; depth++, transform = transform.parent)
             {
                 string name = transform.name;
-                if (name.IndexOf("debug", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("marker", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("selection", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("gizmo", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("arrow", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                if (name.Contains("debug", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("marker", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("selection", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("gizmo", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("arrow", StringComparison.OrdinalIgnoreCase) ||
                     name.StartsWith("OpsCompound_", StringComparison.Ordinal)) return true;
             }
             return false;
@@ -237,7 +237,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             if (renderer.gameObject.layer == PhysicsLayers.Effects || renderer.GetComponentInParent<ParticleSystem>() != null) return true;
             for (Transform transform = renderer.transform; transform != null; transform = transform.parent)
                 foreach (string word in effectWords)
-                    if (transform.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                    if (transform.name.Contains(word, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
     }

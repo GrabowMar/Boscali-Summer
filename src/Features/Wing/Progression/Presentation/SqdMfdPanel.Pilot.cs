@@ -109,7 +109,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
             Sprite portraitSprite = PlayerPortrait(name, callsign);
             int rank = Progress.Rank;
-            bool kia = pilot.Status != null && pilot.Status.IndexOf("KIA", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool kia = pilot.Status != null && pilot.Status.Contains("KIA", StringComparison.OrdinalIgnoreCase);
             int sig = 17;
             sig = Mix(sig, callsign); sig = Mix(sig, name); sig = Mix(sig, pilot.Status); sig = Mix(sig, squadronName);
             sig = Mix(sig, rank); sig = Mix(sig, pilotScore); sig = Mix(sig, pilot.Generation);

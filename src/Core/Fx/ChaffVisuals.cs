@@ -35,7 +35,7 @@ namespace BoscaliSummer.Core.Fx
             var emission = particles.emission;
             emission.rateOverTime = 0f;
             emission.rateOverDistance = ribbon ? 0.25f : 0f;
-            emission.SetBursts(ribbon ? new ParticleSystem.Burst[0] : new[]
+            emission.SetBursts(ribbon ? System.Array.Empty<ParticleSystem.Burst>() : new[]
             {
                 new ParticleSystem.Burst(0f, 64), new ParticleSystem.Burst(0.08f, 48)
             });
@@ -100,8 +100,7 @@ namespace BoscaliSummer.Core.Fx
             Transform child = parent.transform.Find("Bloom");
             GameObject go = child != null ? child.gameObject : new GameObject("Bloom");
             go.transform.SetParent(parent.transform, false);
-            ParticleSystem cloud = go.GetComponent<ParticleSystem>();
-            if (cloud == null) cloud = go.AddComponent<ParticleSystem>();
+            if (!go.TryGetComponent<ParticleSystem>(out var cloud)) cloud = go.AddComponent<ParticleSystem>();
             cloud.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = cloud.main;
             main.loop = true;

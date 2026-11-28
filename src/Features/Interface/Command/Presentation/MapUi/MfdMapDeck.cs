@@ -204,8 +204,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 root.GetComponent<RectTransform>().SetParent(canvas.transform, worldPositionStays: false);
             }
 
-            CanvasGroup group = root.GetComponent<CanvasGroup>();
-            if (group == null) group = root.AddComponent<CanvasGroup>();
+            if (!root.TryGetComponent<CanvasGroup>(out var group)) group = root.AddComponent<CanvasGroup>();
             group.alpha = 1f;
             group.interactable = false;
             group.blocksRaycasts = false;

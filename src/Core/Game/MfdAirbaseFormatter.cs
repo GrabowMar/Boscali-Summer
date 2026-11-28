@@ -61,7 +61,7 @@ namespace BoscaliSummer.Core.Game
 
             if (string.IsNullOrEmpty(s)) return "AIRBASE";
 
-            if (s.Contains(" ") && !s.Contains("_"))
+            if (s.Contains(' ') && !s.Contains('_'))
             {
                 return s;
             }

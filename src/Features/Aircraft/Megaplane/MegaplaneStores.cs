@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Megaplane
         internal static void Build(Encyclopedia e, Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
         {
             WeaponManager manager = aircraft.GetComponentInChildren<WeaponManager>(true);
-            if (manager == null || !nodes.ContainsKey("HoldExit")) { Summary = "no weapon manager or no hold art"; return; }
+            if (manager == null || !nodes.TryGetValue("HoldExit", out Transform value)) { Summary = "no weapon manager or no hold art"; return; }
             if (grozaTender == null) grozaTender = CopyMount(Mount(e, TenderMount), GrozaTenderMount, aircraft.transform.parent);
             if (wingRemora == null) wingRemora = CopyMount(Mount(e, Remora), WingRemoraMount, aircraft.transform.parent);
             if (grozaTender != null) FitSkywellAnchor(aircraft, nodes);
@@ -61,7 +61,7 @@ namespace BoscaliSummer.Features.Megaplane
             List<WeaponMount> cargo = e.weaponMounts.Where(m => m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
                 m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null).ToList();
 
-            Transform exit = nodes["HoldExit"];
+            Transform exit = value;
             UnitPart holdPart = exit.GetComponentInParent<UnitPart>(true);
             var doorGo = new GameObject("BS_HoldDoor");
             doorGo.transform.SetParent(holdPart.transform, false);
@@ -178,7 +178,7 @@ namespace BoscaliSummer.Features.Megaplane
                     transform = position, part = position.GetComponentInParent<UnitPart>(true),
                     bayDoors = doorForPosition == null ? Array.Empty<BayDoor>() : new[] { doorForPosition },
                     doorOpenDuration = wingBay ? MegaplaneWingBay.DoorHold : DoorHold,
-                    BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>(), pylonOptions = new Hardpoint.HardpointPylon[0],
+                    BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>(), pylonOptions = Array.Empty<Hardpoint.HardpointPylon>(),
                 };
                 set.hardpoints.Add(hardpoint);
             }

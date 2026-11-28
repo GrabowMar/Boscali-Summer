@@ -247,7 +247,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Transform t = missile.transform;
             Transform rail = RemoraVisuals.Pylon(missile, pylon);
 
-            Vector3 from = (rail != null ? rail.position : t.position + t.right * (pylon == 0 ? -1.2f : 1.2f) * scale) - t.up * (0.5f * scale);
+            Vector3 from = (rail != null ? rail.position : t.position + (pylon == 0 ? -1.2f : 1.2f) * scale * t.right) - t.up * (0.5f * scale);
 
             Quaternion launchRot = toTarget.sqrMagnitude > 1f
                 ? Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(toTarget, t.up), RemoraArcher.LaunchTurn)

@@ -40,7 +40,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
         {
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
-            position += velocity * Time.fixedDeltaTime * 2f;
+            position += 2f * Time.fixedDeltaTime * velocity;
             Aircraft mine = spawner == null ? null : SpawnAircraft(spawner, definition, position, rotation, hq,
                 "ARES:pilot:" + Guid.NewGuid().ToString("N").Substring(0, 8), player, velocity, loadout, fuel);
             Say(mine != null ? "YOU HAVE CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "." : "The game refused the seat.");

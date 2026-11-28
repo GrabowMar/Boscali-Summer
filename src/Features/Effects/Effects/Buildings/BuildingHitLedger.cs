@@ -183,8 +183,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
             Vector3 position = point + normal * (depth * 0.45f);
             float tangentJitter = Deterministic.UnitFloat(seed) * 2f - 1f;
             float bitangentJitter = Deterministic.UnitFloat(seed ^ 0x9e3779b9u) * 2f - 1f;
-            position += t.right * tangentJitter * size * 0.25f;
-            position += t.up * bitangentJitter * size * 0.25f;
+            position += 0.25f * size * tangentJitter * t.right;
+            position += 0.25f * bitangentJitter * size * t.up;
             t.position = position;
             projector.renderingLayerMask = ~0u;
             projector.size = new Vector3(size, size, depth);

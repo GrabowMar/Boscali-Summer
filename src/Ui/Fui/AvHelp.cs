@@ -28,8 +28,7 @@ namespace BoscaliSummer.Ui.Fui
         public static AvHelpTip Attach(GameObject target, string text, TMP_Text label = null)
         {
             if (target == null) return null;
-            AvHelpTip tip = target.GetComponent<AvHelpTip>();
-            if (tip == null) tip = target.AddComponent<AvHelpTip>();
+            if (!target.TryGetComponent<AvHelpTip>(out var tip)) tip = target.AddComponent<AvHelpTip>();
             if (label != null) tip.Label = label;
             tip.Text = text;
             return tip;

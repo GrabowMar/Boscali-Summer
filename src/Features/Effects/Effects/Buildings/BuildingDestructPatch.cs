@@ -91,8 +91,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static DestructGeometry Capture(MapBuilding building)
         {
-            bool treeRow = building.name.IndexOf(
-                "TreeRow", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            bool treeRow = building.name.Contains("TreeRow", System.StringComparison.OrdinalIgnoreCase);
             var geometry = new DestructGeometry
             {
                 Valid = true, Building = building,

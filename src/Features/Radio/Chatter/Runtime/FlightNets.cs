@@ -187,7 +187,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             string plain = Tags.Replace(report, "").Trim();
             if (plain.Length == 0) return false;
 
-            board.Notice("sys", report.IndexOf("<color", StringComparison.OrdinalIgnoreCase) >= 0 ? HudTone.Caution : HudTone.Info, plain.ToUpperInvariant());
+            board.Notice("sys", report.Contains("<color", StringComparison.OrdinalIgnoreCase) ? HudTone.Caution : HudTone.Info, plain.ToUpperInvariant());
             return true;
         }
 

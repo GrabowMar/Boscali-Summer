@@ -35,7 +35,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 Vector3 size = building.transform.InverseTransformVector(bounds.size);
                 float across = Mathf.Abs(size.x), deep = Mathf.Abs(size.z), footprint = Mathf.Max(across, deep);
 
-                if (footprint < 45f || footprint > 100f || bounds.size.y > 70f || name.IndexOf("unique", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (footprint < 45f || footprint > 100f || bounds.size.y > 70f || name.Contains("unique", StringComparison.OrdinalIgnoreCase)) continue;
                 (bounds.size.y <= 25f ? low : mid).Add(new Shape { Template = building.gameObject, Deep = deep > across });
             }
             MapBuildingSet donor = donors.Where(d => d.GetComponent<NetworkIdentity>() != null).OrderBy(d => d.transform.childCount).FirstOrDefault();
@@ -44,8 +44,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
             GameObject copy = Object.Instantiate(donor.gameObject, root);
             copy.name = "Towns";
-            copy.transform.localPosition = Vector3.zero;
-            copy.transform.localRotation = Quaternion.identity;
+            copy.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             for (int i = copy.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
             copy.GetComponent<MapBuildingSet>().powerlines = false;
             set = copy.transform;
@@ -90,8 +89,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             lastAt = position;
             Shape shape = shapes[index];
             GameObject building = Object.Instantiate(shape.Template, set);
-            building.transform.localPosition = position;
-            building.transform.localRotation = Quaternion.Euler(0f, yaw + (shape.Deep ? 90f : 0f), 0f);
+            building.transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0f, yaw + (shape.Deep ? 90f : 0f), 0f));
             building.SetActive(true);
             return true;
         }

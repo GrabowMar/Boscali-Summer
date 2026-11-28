@@ -19,8 +19,7 @@ namespace BoscaliSummer.Ui
         public static AvFx On(Graphic g)
         {
             if (g == null) return null;
-            AvFx fx = g.GetComponent<AvFx>();
-            if (fx == null) fx = g.gameObject.AddComponent<AvFx>();
+            if (!g.TryGetComponent<AvFx>(out var fx)) fx = g.gameObject.AddComponent<AvFx>();
             fx.ApplyMaterial();
             return fx;
         }

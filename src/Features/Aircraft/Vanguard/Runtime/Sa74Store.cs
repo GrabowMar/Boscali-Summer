@@ -124,7 +124,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             missile.impactFuseDelay = 0f;
             missile.finArea = 5f;
             missile.torque = 0f;
-            missile.foldingFins = new Missile.FoldingFin[0];
+            missile.foldingFins = Array.Empty<Missile.FoldingFin>();
             missile.proxyFuse = null;
             foreach (Missile.Motor motor in missile.motors)
             {
@@ -148,8 +148,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             mount.prefab = root;
             UnityEngine.Object.DestroyImmediate(source);
             rail.name = "SA74N_CargoRelease";
-            rail.transform.localPosition = anchor;
-            rail.transform.localRotation = rotation;
+            rail.transform.SetLocalPositionAndRotation(anchor, rotation);
             rail.transform.localScale = Vector3.one;
             rail.gameObject.SetActive(true);
             rail.info = info;
@@ -288,6 +287,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
     }
 
+    [RequireComponent(typeof(Missile))]
     internal sealed class Sa74Flight : MonoBehaviour
     {
         private float releasedAt;

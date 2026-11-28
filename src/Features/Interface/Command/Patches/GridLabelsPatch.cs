@@ -116,13 +116,13 @@ namespace BoscaliSummer.Features.Command.Patches
             var tooltip = gridLabels.gridToolTip;
             if (tooltip != null)
             {
-                tooltip.transform.localPosition = new Vector3(tooltipPos.x, tooltipPos.y, 0f);
+                tooltip.transform.localPosition = (Vector3)tooltipPos;
             }
 
             var aircraft = gridLabels.gridAircraft;
             if (aircraft != null)
             {
-                aircraft.transform.localPosition = new Vector3(aircraftPos.x, aircraftPos.y, 0f);
+                aircraft.transform.localPosition = (Vector3)aircraftPos;
             }
         }
 

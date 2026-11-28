@@ -110,8 +110,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             if (ashMaterial == null) return;
             ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftDisturbance", Datum.origin, 1f, 96, AshColour);
             ps.gameObject.SetActive(false);
-            ps.transform.position = Root.transform.position;
-            ps.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            ps.transform.SetPositionAndRotation(Root.transform.position, Quaternion.Euler(90f, 0f, 0f));
             ParticleSystem.MainModule main = ps.main;
             main.loop = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 4f);
@@ -242,8 +241,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             if (ashMaterial == null) return;
             ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftAsh", Root.transform, 1f, 80, AshColour);
             ps.gameObject.SetActive(false);
-            ps.transform.localPosition = Vector3.up * (radius * .07f);
-            ps.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ps.transform.SetLocalPositionAndRotation(Vector3.up * (radius * .07f), Quaternion.Euler(90f, 0f, 0f));
             ParticleSystem.MainModule main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(3f, 5f);
             main.startSize = new ParticleSystem.MinMaxCurve(.25f, .7f);
@@ -275,8 +273,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         {
             ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftCinders", Root.transform, 1f, 12, CinderColour);
             ps.gameObject.SetActive(false);
-            ps.transform.localPosition = Vector3.up * 2f;
-            ps.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ps.transform.SetLocalPositionAndRotation(Vector3.up * 2f, Quaternion.Euler(90f, 0f, 0f));
             ParticleSystem.MainModule main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3f);
             main.startSize = new ParticleSystem.MinMaxCurve(.12f, .25f);

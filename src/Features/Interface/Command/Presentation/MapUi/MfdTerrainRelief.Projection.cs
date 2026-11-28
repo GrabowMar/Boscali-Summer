@@ -51,7 +51,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 if (Vector4.Dot(modelDepth, new Vector4(model.x, model.y, model.z, 1f)) >= 0f) return false;
                 Vector3 at = modelToImage.MultiplyPoint3x4(model);
-                point = new Vector2(at.x, at.y);
+                point = (Vector2)at;
                 return true;
             }
             if (owner == null || owner.mapBackground == null || owner.mapImage == null) return false;
@@ -64,7 +64,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 bounds.xMin + screen.x * bounds.width,
                 bounds.yMin + screen.y * bounds.height));
             Vector3 imageLocal = owner.mapImage.transform.InverseTransformPoint(uiWorld);
-            point = new Vector2(imageLocal.x, imageLocal.y);
+            point = (Vector2)imageLocal;
             return true;
         }
 

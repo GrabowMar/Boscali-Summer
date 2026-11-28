@@ -264,7 +264,7 @@ namespace BoscaliSummer.Features.Progression.Runtime
             }
             string charge = ChargeNames[Charge];
             bool plural = Array.IndexOf(Plural, Charge) >= 0;
-            text.Append(plural ? ", " : "AEIOU".IndexOf(charge[0]) >= 0 ? ", AN " : ", A ").Append(charge)
+            text.Append(plural ? ", " : "AEIOU".Contains(charge[0]) ? ", AN " : ", A ").Append(charge)
                 .Append(' ').Append(TinctureBlazon[Ink]);
             switch (Accent)
             {

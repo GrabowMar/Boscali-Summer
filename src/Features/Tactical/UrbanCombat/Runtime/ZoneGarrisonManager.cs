@@ -115,8 +115,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (stage == state.LastStage) return;
             state.LastStage = stage;
             if (state.Defense == null) return;
-            OccupiedBuildingMarking marking = state.Defense.GetComponent<OccupiedBuildingMarking>();
-            if (marking != null) marking.SetShellDamage(frac);
+            if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking)) marking.SetShellDamage(frac);
         }
 
         internal static bool MightBeStrongpointHit(MapBuilding shell)
@@ -224,8 +223,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             {
                 UnitPart[] parts = defense.GetComponentsInChildren<UnitPart>(true);
                 for (int i = 0; i < parts.Length; i++)
-                    if (parts[i] != null && parts[i].name.IndexOf(
-                            "dugout", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (parts[i] != null && parts[i].name.Contains("dugout", StringComparison.OrdinalIgnoreCase))
                     {
                         dugout = parts[i];
                         break;
@@ -263,8 +261,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             BuildingDefinition definition, Airbase airbase, string nameHead, string nameTail)
         {
             if (shell == null) return;
-            MapBuilding map = shell.GetComponent<MapBuilding>();
-            if (map == null) return;
+            if (!shell.TryGetComponent<MapBuilding>(out var map)) return;
             shellStates[shell] = new ShellState
             {
                 MaxHp = Mathf.Max(1f, GameAccess.GetMapBuildingHitPoints(map)),
@@ -1030,7 +1027,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         {
             string value = name ?? string.Empty;
             for (int i = 0; i < CriticalNameFragments.Length; i++)
-                if (value.IndexOf(CriticalNameFragments[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                if (value.Contains(CriticalNameFragments[i], StringComparison.OrdinalIgnoreCase))
                     return true;
             return false;
         }

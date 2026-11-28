@@ -73,8 +73,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 const float Life = .7f;
                 float a = meteorAge < .12f ? meteorAge / .12f : Mathf.InverseLerp(Life, .25f, meteorAge);
                 Vector3 dir = (meteorDir + meteorMotion * (meteorAge * .35f)).normalized;
-                meteor.Go.transform.position = eye + dir * Range;
-                meteor.Go.transform.rotation = Quaternion.LookRotation(dir, Vector3.Cross(dir, meteorMotion));
+                meteor.Go.transform.SetPositionAndRotation(eye + dir * Range, Quaternion.LookRotation(dir, Vector3.Cross(dir, meteorMotion)));
                 meteor.Go.transform.localScale = new Vector3(Range * .09f, Range * .004f, 1f);
                 SetLevel(meteor, a * .9f);
                 if (meteorAge > Life) { meteorAge = -1f; SetLevel(meteor, 0f); }
@@ -112,8 +111,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         private static void Place(Glyph g, Vector3 eye, Vector3 dir, float halfAngle, float mirror)
         {
             if (!g.Renderer.enabled) return;
-            g.Go.transform.position = eye + dir * Range;
-            g.Go.transform.rotation = Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > .98f ? Vector3.forward : Vector3.up);
+            g.Go.transform.SetPositionAndRotation(eye + dir * Range, Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > .98f ? Vector3.forward : Vector3.up));
             float size = 2f * Range * Mathf.Tan(halfAngle * Mathf.Deg2Rad);
             g.Go.transform.localScale = new Vector3(size * mirror, size, 1f);
         }

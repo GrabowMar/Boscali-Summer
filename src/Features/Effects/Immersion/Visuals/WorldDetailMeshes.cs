@@ -40,9 +40,9 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 float reach = Mathf.Sqrt((sprig + .5f) / sprigs);
                 Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
 
-                Vector3 centre = outward * radius * reach +
-                    Vector3.up * height * (1f - reach * reach * .6f) * random.Range(.6f, 1f);
-                Vector3 normal = (outward * reach * 1.2f + Vector3.up +
+                Vector3 centre = radius * reach * outward +
+                    (1f - reach * reach * .6f) * height * random.Range(.6f, 1f) * Vector3.up;
+                Vector3 normal = (1.2f * reach * outward + Vector3.up +
                     new Vector3(random.Range(-.35f, .35f), 0f, random.Range(-.35f, .35f))).normalized;
                 float shade = random.Range(.82f, 1f);
                 Leaf(mesh, centre, normal, .44f * random.Range(.75f, 1.15f), random.Range(-3.1f, 3.1f), false,
@@ -58,8 +58,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             {
                 float angle = (tuft + random.Range(-.25f, .25f)) * Mathf.PI * 2f / count;
                 Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                Tuft(mesh, ref random, angle + Mathf.PI * .5f, outward * spread * random.Range(.7f, 1f), height,
-                    outward * height * .35f);
+                Tuft(mesh, ref random, angle + Mathf.PI * .5f, random.Range(.7f, 1f) * spread * outward, height,
+                    .35f * height * outward);
             }
         }
 
@@ -67,8 +67,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         {
             angle += random.Range(-.25f, .25f);
             Vector3 face = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-            Vector3 across = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * height * random.Range(.45f, .6f);
-            Vector3 top = Vector3.up * height * random.Range(.8f, 1f) + lean + face * height * random.Range(-.12f, .12f);
+            Vector3 across = height * random.Range(.45f, .6f) * new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            Vector3 top = height * random.Range(.8f, 1f) * Vector3.up + lean + height * random.Range(-.12f, .12f) * face;
             float shade = random.Range(.84f, 1f);
             mesh.Card(centre - across, centre + across, centre + across + top, centre - across + top,
                 new Color(.74f * shade, .8f * shade, .66f * shade), new Color(shade, shade, shade * .94f));
@@ -80,8 +80,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             Vector3 right = Vector3.Cross(Vector3.up, normal).normalized;
             if (right.sqrMagnitude < .01f) right = Vector3.right;
             Vector3 up = Vector3.Cross(normal, right).normalized;
-            Vector3 across = (right * Mathf.Cos(twist) + up * Mathf.Sin(twist)) * size * .5f;
-            Vector3 along = (-right * Mathf.Sin(twist) + up * Mathf.Cos(twist)) * size * .5f;
+            Vector3 across = .5f * size * (right * Mathf.Cos(twist) + up * Mathf.Sin(twist));
+            Vector3 along = .5f * size * (-right * Mathf.Sin(twist) + up * Mathf.Cos(twist));
 
             float v0 = narrow ? .015625f : .515625f, v1 = narrow ? .484375f : .984375f;
             Vector3 lightingNormal = (normal + Vector3.up * .8f).normalized;

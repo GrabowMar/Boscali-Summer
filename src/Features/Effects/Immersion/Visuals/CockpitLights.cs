@@ -77,9 +77,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             Transform frame = aircraft.transform;
             var go = new GameObject("BoscaliCockpitFlood");
             go.transform.SetParent(frame, false);
-            go.transform.localPosition = frame.InverseTransformPoint(camera.transform.position) + FloodOffset;
-
-            go.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -1f, 0.35f), Vector3.forward);
+            
+            go.transform.SetLocalPositionAndRotation(frame.InverseTransformPoint(camera.transform.position) + FloodOffset, Quaternion.LookRotation(new Vector3(0f, -1f, 0.35f), Vector3.forward));
             flood = go.AddComponent<Light>();
             flood.type = LightType.Spot;
             flood.spotAngle = FloodAngle;

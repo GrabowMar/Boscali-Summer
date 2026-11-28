@@ -32,9 +32,9 @@ namespace BoscaliSummer.Ui.Fui
         private string pageTitle;
         private string[] pageNames;
         private AvFx scanFx;
-        private AvChip[] chips = new AvChip[0];
+        private AvChip[] chips = Array.Empty<AvChip>();
         private bool chipsShown = true;
-        private AvMetric[] metrics = new AvMetric[0];
+        private AvMetric[] metrics = Array.Empty<AvMetric>();
         private AvTabBar tabs;
         private AvPart headerBand;
         private readonly AvGroundGraphic graticule;
@@ -267,8 +267,7 @@ namespace BoscaliSummer.Ui.Fui
             {
                 bool on = i == index;
                 pageCanvases[i].enabled = on;
-                var ray = pageRects[i].GetComponent<GraphicRaycaster>();
-                if (ray != null) ray.enabled = on;
+                if (pageRects[i].TryGetComponent<GraphicRaycaster>(out var ray)) ray.enabled = on;
             }
             scrollView.Scroll.content = pageRects[index];
             Ticker.ActivePage = index;

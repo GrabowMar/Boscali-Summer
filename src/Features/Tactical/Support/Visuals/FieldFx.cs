@@ -147,7 +147,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             {
                 float a = i * Mathf.PI * 2f / 24f;
                 var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                dust.Emit(new ParticleSystem.EmitParams { position = at + dir * 4f, velocity = dir * Random.Range(16f, 26f) * k + Vector3.up * 1.5f, rotation = Random.Range(0f, 360f) }, 1);
+                dust.Emit(new ParticleSystem.EmitParams { position = at + dir * 4f, velocity = k * Random.Range(16f, 26f) * dir + Vector3.up * 1.5f, rotation = Random.Range(0f, 360f) }, 1);
             }
             lightBoost = 1f;
         }

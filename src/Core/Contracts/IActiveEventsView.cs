@@ -35,7 +35,7 @@ namespace BoscaliSummer.Core.Contracts
 
     internal sealed class ActiveEventView
     {
-        private static readonly IReadOnlyList<ActiveEventStep> NoSteps = new ActiveEventStep[0];
+        private static readonly IReadOnlyList<ActiveEventStep> NoSteps = Array.Empty<ActiveEventStep>();
 
         public string Id { get; }
         public string Title { get; }

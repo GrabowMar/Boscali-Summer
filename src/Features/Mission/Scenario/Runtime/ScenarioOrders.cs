@@ -106,7 +106,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
             float side = (aircraft.UniqueName ?? "").GetHashCode() % 2 == 0 ? 1f : -1f;
             Transform t = leader.transform;
-            slot = t.GlobalPosition() + (-t.forward * 250f + t.right * side * 180f);
+            slot = t.GlobalPosition() + (-t.forward * 250f + 180f * side * t.right);
             return true;
         }
     }

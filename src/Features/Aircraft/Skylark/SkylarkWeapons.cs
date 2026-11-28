@@ -70,7 +70,7 @@ namespace BoscaliSummer.Features.Skylark
                 Transform anchor = nodes[Anchors[i]];
                 anchor.rotation = Quaternion.identity;
                 var hp = new Hardpoint { transform = anchor, part = anchor.GetComponentInParent<UnitPart>(true), bayDoors = Array.Empty<BayDoor>(), BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>() };
-                hp.pylonOptions = new Hardpoint.HardpointPylon[0];
+                hp.pylonOptions = Array.Empty<Hardpoint.HardpointPylon>();
                 var options = new List<WeaponMount>();
                 if (i == 0) options.Add(TurretMount);
                 else
@@ -117,8 +117,7 @@ namespace BoscaliSummer.Features.Skylark
             mount.info = Halberd;
             mount.prefab = Object.Instantiate(mount.prefab, holder);
             mount.prefab.name = TurretKey;
-            mount.prefab.transform.localPosition = Vector3.zero;
-            mount.prefab.transform.localRotation = Quaternion.identity;
+            mount.prefab.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             foreach (MeshRenderer renderer in mount.prefab.GetComponentsInChildren<MeshRenderer>(true)) renderer.enabled = false;
 
             foreach (Collider collider in mount.prefab.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
@@ -174,7 +173,9 @@ namespace BoscaliSummer.Features.Skylark
             return mount;
         }
     }
+[RequireComponent(typeof(Aircraft))]
 
+    [RequireComponent(typeof(SkylarkDrive))]
     internal sealed class SkylarkTurret : MonoBehaviour
     {
         internal const float EvRate = 300f, HybridRate = 550f;

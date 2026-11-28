@@ -87,8 +87,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
             if (!ps.isPlaying) ps.Play();
 
-            transform.position = glass.transform.position;
-            transform.rotation = glass.transform.rotation;
+            transform.SetPositionAndRotation(glass.transform.position, glass.transform.rotation);
             transform.localScale = glass.transform.lossyScale;
 
             var shape = ps.shape;

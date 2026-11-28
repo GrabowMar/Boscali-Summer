@@ -76,8 +76,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         public static void Open(MountedMissile cell)
         {
             if (cell == null || cell.transform.parent == null) return;
-            var rig = cell.transform.parent.GetComponent<AegisDoors>();
-            if (rig == null) return;
+            if (!cell.transform.parent.TryGetComponent<AegisDoors>(out var rig)) return;
             int index = Array.IndexOf(rig.cells, cell);
             if (index < 0 || rig.doors[index].Joint == null) return;
             rig.openedAt[index] = Time.time;

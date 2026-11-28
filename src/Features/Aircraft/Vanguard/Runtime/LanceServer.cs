@@ -141,8 +141,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     end = hit.point;
                     break;
                 }
-                IDamageable damageable = hit.collider.gameObject.GetComponent<IDamageable>();
-                if (damageable == null) continue;
+                if (!hit.collider.gameObject.TryGetComponent<IDamageable>(out var damageable)) continue;
                 Unit unit = damageable.GetUnit();
                 if (unit != null && unit == shooter) continue;
                 int index;

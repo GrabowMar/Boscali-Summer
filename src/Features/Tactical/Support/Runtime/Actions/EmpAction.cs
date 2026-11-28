@@ -6,6 +6,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class EmpAction : ISupportAction
     {
+        private static WaitForSeconds _waitForSeconds0_25 = new WaitForSeconds(0.25f);
         private const float ReleaseAltitude = 15000f;
         private const float ReleaseSpeed = 2000f;
         private const float DischargeDelay = SupportEffectPolicy.EmpDelay;
@@ -114,7 +115,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                         Visuals.CockpitEmpDisruption.CheckLocalDisruption(burstPoint, radius, owner);
                     }
 
-                    yield return new WaitForSeconds(0.25f);
+                    yield return _waitForSeconds0_25;
                     elapsed += 0.25f;
                 }
             }

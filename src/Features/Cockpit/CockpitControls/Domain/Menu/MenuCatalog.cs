@@ -446,7 +446,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 {
                     if (s.Family != family) continue;
 
-                    int paren = s.Name.EndsWith(")", StringComparison.Ordinal) ? s.Name.IndexOf(" (", StringComparison.Ordinal) : -1;
+                    int paren = s.Name.EndsWith(')') ? s.Name.IndexOf(" (", StringComparison.Ordinal) : -1;
                     string label = paren > 0 ? s.Name.Substring(0, paren) : s.Name, note = paren > 0 ? s.Name.Substring(paren + 2, s.Name.Length - paren - 3) : family;
                     MenuRow pick = MenuRow.Pick("wing/shape/" + MenuText.Slug(s.Name), "shape", Cut(label, MaxLabel), Cut(note, MaxState), "ACTIVE" + D + Cut(note, MaxState - 9),
                         s.Active, "FLY THE WING IN THIS FORMATION", "FORMATION: " + s.Name);

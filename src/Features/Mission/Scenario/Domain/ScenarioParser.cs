@@ -294,7 +294,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
             if (need == null) return null;
             need = need.ToLowerInvariant();
             if (need == "any" || need == "all" || need == "order") { objective.Need = need; return null; }
-            if (need.EndsWith("%", StringComparison.Ordinal) && Float(need.Substring(0, need.Length - 1), out float percent) && percent > 0f && percent <= 100f)
+            if (need.EndsWith('%') && Float(need.Substring(0, need.Length - 1), out float percent) && percent > 0f && percent <= 100f)
             {
                 objective.Need = "some";
                 objective.Percent = percent / 100f;

@@ -54,7 +54,7 @@ namespace BoscaliSummer.Features.Immersion.Audio
                 }
                 if (now != kv.Value) drop.Add(m);
             }
-            foreach (Missile m in drop) if (inside.ContainsKey(m)) inside[m] = !inside[m];
+            foreach (Missile m in drop) if (inside.TryGetValue(m, out bool value)) inside[m] = inside[m] = !value;
         }
 
         private bool Play(Vector3 listener, Vector3 missile, Transform host)

@@ -26,8 +26,7 @@ namespace BoscaliSummer.Features.Skylark
                 Transform anchor = nodes[seat == 0 ? "pilot" : "pilot_R"];
                 Pilot member = crew[seat];
                 member.transform.SetParent(anchor, false);
-                member.transform.position = anchor.position;
-                member.transform.rotation = aircraft.transform.rotation;
+                member.transform.SetPositionAndRotation(anchor.position, aircraft.transform.rotation);
                 member.aircraft = aircraft;
                 member.unitPart = cockpitPart;
                 if (member.pilotCollider != null) member.pilotCollider.enabled = true;
@@ -83,8 +82,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             Transform offset = new GameObject(name + "Offset").transform;
             offset.SetParent(visual.parent, false);
-            offset.position = visual.position;
-            offset.rotation = aircraft.transform.rotation;
+            offset.SetPositionAndRotation(visual.position, aircraft.transform.rotation);
             Transform motion = new GameObject(name).transform;
             motion.SetParent(offset, false);
 

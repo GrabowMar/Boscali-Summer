@@ -81,7 +81,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
     {
         internal enum Kind { Keep, Section, Fresh }
         internal Kind Mode;
-        internal Lobe[] Lobes = new Lobe[0];
+        internal Lobe[] Lobes = System.Array.Empty<Lobe>();
         internal int FreshFrom = int.MaxValue;
         internal bool Break;
         internal float BreakBase, BreakAmp;

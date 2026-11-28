@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Ground
         private readonly List<Vec3[]> points = new List<Vec3[]>();
         private readonly List<float> lengths = new List<float>();
         private readonly List<List<int>> adjacency = new List<List<int>>();
-        private int[] hangarExits = new int[0], serviceNodes = new int[0];
+        private int[] hangarExits = Array.Empty<int>(), serviceNodes = Array.Empty<int>();
         private readonly List<int> runwayExits = new List<int>();
         private int[,] holdShorts = new int[0, 2], thresholds = new int[0, 2];
         private Vec3[,][] lineups = new Vec3[0, 2][];

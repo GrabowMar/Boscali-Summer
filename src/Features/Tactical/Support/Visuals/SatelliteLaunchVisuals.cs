@@ -31,9 +31,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 if (part != null && !(part is TrailEmitter)) Object.DestroyImmediate(part);
             foreach (Collider collider in plume.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(collider);
             if (plume.TryGetComponent(out MeshRenderer casing)) Object.DestroyImmediate(casing);
-            plume.transform.localPosition = Vector3.zero;
-            plume.transform.localRotation = Quaternion.Inverse(source.transform.root.rotation) * source.transform.rotation;
-
+            plume.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Inverse(source.transform.root.rotation) * source.transform.rotation);
             Rigidbody body = go.AddComponent<Rigidbody>();
             body.useGravity = false;
             body.detectCollisions = false;

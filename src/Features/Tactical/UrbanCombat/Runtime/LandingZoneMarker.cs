@@ -49,7 +49,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         internal void Show(Vector2 at, string caption, Color ink, bool pinned = false, float bearing = 0f)
         {
             SetVisible(true);
-            Root.localPosition = new Vector3(at.x, at.y, 0f);
+            Root.localPosition = (Vector3)at;
             brackets.color = pointer.color = ink;
             parachute.color = label.color = ink;
             brackets.enabled = !pinned;

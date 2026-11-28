@@ -495,14 +495,14 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private static bool IsIbis(string name, AircraftDefinition def)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            if (name.IndexOf("tarantula", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("tarantulla", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (name.Contains("tarantula", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("tarantulla", StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            return name.IndexOf("ibis", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   name.IndexOf("utilityhelo", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   name.IndexOf("uh-90", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   name.IndexOf("uh-80", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            return name.Contains("ibis", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("utilityhelo", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("uh-90", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("uh-80", StringComparison.OrdinalIgnoreCase) ||
                    (def != null && def.CanSlingLoad);
         }
 

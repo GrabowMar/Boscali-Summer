@@ -191,10 +191,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public bool Laser;
         public bool Friendly;
         public bool Hostile;
-        public string[][] ClassTokens = new string[0][];
-        public bool[] ClassEnabled = new bool[0];
-        public string[][] VehicleTokens = new string[0][];
-        public bool[] VehicleEnabled = new bool[0];
+        public string[][] ClassTokens = Array.Empty<string[]>();
+        public bool[] ClassEnabled = Array.Empty<bool>();
+        public string[][] VehicleTokens = Array.Empty<string[]>();
+        public bool[] VehicleEnabled = Array.Empty<bool>();
     }
 
     internal static class TargetPresetRules

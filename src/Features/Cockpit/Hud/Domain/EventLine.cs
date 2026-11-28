@@ -316,7 +316,7 @@ namespace BoscaliSummer.Features.Hud.Domain
             for (int i = 0; i < spans.Count;)
             {
                 int j = i + 1;
-                while (j < spans.Count && !spans[j - 1].Text.EndsWith(" ", StringComparison.Ordinal) && !spans[j].Text.StartsWith(" ", StringComparison.Ordinal)) j++;
+                while (j < spans.Count && !spans[j - 1].Text.EndsWith(' ') && !spans[j].Text.StartsWith(' ')) j++;
                 int rgb = -1;
                 for (int k = i; k < j && rgb < 0; k++)
                     if (spans[k].Role == EventRole.Name && spans[k].Rgb >= 0 && HasAlnum(spans[k].Text)) rgb = spans[k].Rgb;

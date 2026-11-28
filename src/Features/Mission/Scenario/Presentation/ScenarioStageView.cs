@@ -8,6 +8,8 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Scenario.Presentation
 {
+[RequireComponent(typeof(Canvas))]
+    [RequireComponent(typeof(CanvasScaler))]
     internal sealed partial class ScenarioStageView : MonoBehaviour
     {
         private const int SortingOrder = 30004;

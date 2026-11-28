@@ -36,9 +36,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             Material[] allMats = Resources.FindObjectsOfTypeAll<Material>();
             for (int i = 0; i < allMats.Length; i++)
             {
-                if (allMats[i] != null && (allMats[i].name.IndexOf("sling", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           allMats[i].name.IndexOf("cable", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           allMats[i].name.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0))
+                if (allMats[i] != null && (allMats[i].name.Contains("sling", StringComparison.OrdinalIgnoreCase) ||
+                                           allMats[i].name.Contains("cable", StringComparison.OrdinalIgnoreCase) ||
+                                           allMats[i].name.Contains("hook", StringComparison.OrdinalIgnoreCase)))
                 {
                     return allMats[i];
                 }

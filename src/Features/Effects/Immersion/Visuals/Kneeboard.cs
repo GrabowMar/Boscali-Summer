@@ -221,8 +221,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 Vector3 side = new Vector3(b.y - a.y, a.x - b.x, 0).normalized;
                 Triangle(Vector3.back * .006f, qa, qb, Vector3.back, 0);
                 Face(board, pa, pb, qb, qa, (side + Vector3.back).normalized);
-                Face(board, new Vector3(a.x, a.y, 0), new Vector3(b.x, b.y, 0), pb, pa, side);
-                Triangle(Vector3.zero, new Vector3(b.x, b.y, 0), new Vector3(a.x, a.y, 0), Vector3.forward, 0);
+                Face(board, a, b, pb, pa, side);
+                Triangle(Vector3.zero, b, a, Vector3.forward, 0);
             }
 
             float[] contactX = { -.055f, -.040f, -.020f, 0, .020f, .040f, .055f };

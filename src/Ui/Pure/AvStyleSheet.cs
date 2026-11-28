@@ -426,15 +426,15 @@ namespace BoscaliSummer.Ui.Pure
             string h = token.Substring(1);
             if (h.Length != 6 && h.Length != 8) return false;
 
-            if (!int.TryParse(h.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int r) ||
-                !int.TryParse(h.Substring(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int g) ||
-                !int.TryParse(h.Substring(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int b))
+            if (!int.TryParse(h.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int r) ||
+                !int.TryParse(h.AsSpan(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int g) ||
+                !int.TryParse(h.AsSpan(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int b))
                 return false;
 
             float a = 1f;
             if (h.Length == 8)
             {
-                if (!int.TryParse(h.Substring(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int ai))
+                if (!int.TryParse(h.AsSpan(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int ai))
                     return false;
                 a = ai / 255f;
             }

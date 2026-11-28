@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 foreach (DecalSpawner spawner in Resources.FindObjectsOfTypeAll<DecalSpawner>())
                 {
                     Material material = spawner.decalMaterial;
-                    if (material != null && material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (material != null && material.name.Contains("scorch", StringComparison.OrdinalIgnoreCase))
                         return soot = material;
                 }
                 return null;

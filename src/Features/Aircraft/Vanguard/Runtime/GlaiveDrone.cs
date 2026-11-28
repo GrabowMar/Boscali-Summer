@@ -43,8 +43,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static GlaiveDrone Attach(Missile missile)
         {
             if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Gunship) return null;
-            var old=missile.GetComponent<GlaiveDrone>();
-            if (old != null) return old;
+            if (missile.TryGetComponent<GlaiveDrone>(out var old)) return old;
             int id=missile.GetInstanceID();
             if (RigRejected.Contains(id)) return null;
             Transform visual=missile.transform.Find("VanguardVisual");
@@ -282,7 +281,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (flashes != null) foreach (var flash in flashes) if (flash != null)
             {
                 flash.transform.SetPositionAndRotation(muzzle.position,muzzle.rotation);
-                var renderer=flash.GetComponent<ParticleSystemRenderer>(); if (renderer != null) renderer.enabled=true;
+                if (flash.TryGetComponent<ParticleSystemRenderer>(out var renderer)) renderer.enabled=true;
                 flash.Play();
             }
             if (bullets == null) bullets=BulletSim.Create(missile,gun,null);
