@@ -144,7 +144,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void OnHardpointDetached(UnitPart part) => Destroy(this);
 
-        protected override void OnDestroy()
+        public override void OnDestroy()
         {
             if (mount?.part != null) mount.part.onPartDetached -= OnHardpointDetached;
             if (aircraft != null) AegisTrigger.UnregisterPod(aircraft, this);

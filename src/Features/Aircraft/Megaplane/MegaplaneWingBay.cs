@@ -237,7 +237,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         public override void OpenDoor(float duration) => base.OpenDoor(Mathf.Max(openTimer, duration));
 
-        protected override void Update()
+        public override void Update()
         {
             base.Update();
             float angle = Mathf.SmoothStep(0f, 104f, openAmount);

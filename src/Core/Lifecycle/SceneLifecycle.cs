@@ -43,7 +43,7 @@ namespace BoscaliSummer.Core.Lifecycle
 
         internal void ResetAll()
         {
-            Reset(null);
+            ResetEntries(null);
 
             FxVoiceBus.Clear();
         }
@@ -51,10 +51,10 @@ namespace BoscaliSummer.Core.Lifecycle
         internal void ResetModules(ISet<string> moduleIds)
         {
             if (moduleIds == null) throw new ArgumentNullException(nameof(moduleIds));
-            Reset(moduleIds);
+            ResetEntries(moduleIds);
         }
 
-        private void Reset(ISet<string> moduleIds)
+        private void ResetEntries(ISet<string> moduleIds)
         {
             if (!sorted)
             {
