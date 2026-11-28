@@ -1,12 +1,7 @@
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-
-using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
-using MfdBezel = BoscaliSummer.Core.Game.MfdBezel;
-using MfdPanelInstaller = BoscaliSummer.Core.Game.MfdPanelInstaller;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
@@ -17,7 +12,7 @@ using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
-    internal sealed class WmcPanel : IWingService
+    internal sealed class WmcPanel : MfdPage, IWingService
     {
         public static WmcPanel Instance { get; private set; }
         public string Name => "WMC";
@@ -31,19 +26,15 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private WmcSupply supply;
         private int shownPage = -1;
         private readonly HashSet<int> pageFaults = new HashSet<int>();
-        private MFDScreen screen;
-        private Button bezelButton;
-        private GameObject root;
-        private RectTransform content;
-        private AvConsole shell;
         private AvChip[] chips;
         private RectTransform[] hosts;
-        private float nextAttempt, nextRefresh;
         private bool wasVisible;
-        private bool gaveUp;
+        private bool warned;
 
         public WmcPanel()
+            : base("WMC", "WING", "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
         {
+            Rail = new MfdRailInfo("WING", AvIcon.Formation, MfdRailGroup.Sortie, 0);
             Instance = this;
             context.Map.Placed += overlay.Ping;
         }
@@ -54,13 +45,15 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             if (Instance == this) Instance = null;
         }
 
-        public bool Visible => screen != null && screen.isActive && DynamicMap.mapMaximized;
+        public override bool Visible => base.Visible && DynamicMap.mapMaximized;
+        public override bool Enabled => WingManager.InPlayableState && WingSettings.Instance.ShowWmc.Value;
+        protected override float RefreshInterval => WingFidelity.Interval(0.2f);
 
-        public bool CommandShowing => Visible && shell != null
-            && ((shell.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub != WmcTactical.SubRoute)
-                || (shell.CurrentPage == WmcTabs.Behaviour && behaviour != null));
+        public bool CommandShowing => Visible && Console != null
+            && ((Console.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub != WmcTactical.SubRoute)
+                || (Console.CurrentPage == WmcTabs.Behaviour && behaviour != null));
 
-        public bool OrdersShowing => Visible && shell != null && shell.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub == WmcTactical.SubOrders;
+        public bool OrdersShowing => Visible && Console != null && Console.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub == WmcTactical.SubOrders;
         public WmcContext Context => context;
         public WmcMapOverlay Overlay => overlay;
         public WmcTactical Tactical => tactical;
@@ -95,60 +88,41 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 shownPage = -1;
             }
             wasVisible = visible;
-            bool enabled = !gaveUp && WingSettings.Instance.ShowWmc.Value && CoreGameAccess.MfdAvailable;
-            if (!enabled)
+            if (Failed && !warned)
             {
-                if (screen != null && screen.isActive) screen.CloseScreen(screen.transform.localPosition);
+                warned = true;
+                WingLog.Logger.LogWarning("[WMC] could not install the panel. The radial menu still gives the orders; the WMC hotkey says why it cannot open.");
+            }
+            if (Failed || !Enabled)
+            {
                 context.Map.Update(context, false);
                 overlay.Hide();
                 return;
             }
-            if (screen == null)
-            {
-                if (Time.unscaledTime < nextAttempt) return;
-                nextAttempt = Time.unscaledTime + 1f;
-                TryInstall();
-                return;
-            }
+            if (Screen == null) return;
 
-            context.Map.Update(context, Visible);
-            overlay.Tick(context, Visible);
-            if (!Visible || Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + WingFidelity.Interval(0.2f);
-            Refresh();
+            context.Map.Update(context, visible);
+            overlay.Tick(context, visible);
         }
 
-        public void Open()
+        public override bool Open()
         {
-            if (gaveUp)
-            {
-                WingToast.Show("The WMC could not install on the map's bezel (see the log); orders stay on the radial menu");
-                return;
-            }
-            DynamicMap map = SceneSingleton<DynamicMap>.i;
-            if (map != null && !DynamicMap.mapMaximized) map.Maximize();
-            if (screen != null && !screen.isActive && bezelButton != null) bezelButton.onClick.Invoke();
-            nextRefresh = 0f;
+            if (!Failed) return base.Open();
+            WingToast.Show("The WMC could not install on the map's bezel (see the log); orders stay on the radial menu");
+            return false;
         }
 
         public void Show(int tab)
         {
-            if (shell == null || tab < 0 || tab >= WmcTabs.Labels.Length || pages[tab] == null) return;
-            shell.SetPage(tab);
-            nextRefresh = 0f;
+            if (Console == null || tab < 0 || tab >= WmcTabs.Labels.Length || pages[tab] == null) return;
+            Console.SetPage(tab);
+            RefreshSoon();
         }
 
-        private void Reset()
+        protected override void Clear()
         {
             WmcNameField.BlurAny();
             tactical?.CloseWindows(true);
-            BezelRegistry.Release(BezelRegistry.Wmc);
-            if (root != null) UnityEngine.Object.Destroy(root);
-            root = null;
-            content = null;
-            screen = null;
-            bezelButton = null;
-            shell = null;
             chips = null;
             hosts = null;
             pages = null;
@@ -169,87 +143,30 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             context.Draft.Clear();
             overlay.Destroy();
             WingMarkers.Reset();
-            nextAttempt = nextRefresh = 0f;
-            gaveUp = false;
-        }
-
-        private void TryInstall()
-        {
-            try
-            {
-                VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
-                if (mfd == null) return;
-                RetireStaleScreens();
-                if (!MfdBezel.TryClaim(BezelRegistry.Wmc, preferLeft: true, mfd: mfd,
-                        out List<Button> buttons, out List<MFDScreen> screens, out int slot, out bool left))
-                {
-                    Fail("no free bezel button on either column");
-                    return;
-                }
-                MFDScreen template = MfdBezel.FindTemplate(screens, true) ?? MfdBezel.FindTemplate(mfd, true);
-                if (template == null)
-                {
-                    BezelRegistry.Release(BezelRegistry.Wmc);
-                    return;
-                }
-                screen = Build(template, buttons[slot], out _);
-                if (screen == null)
-                {
-                    Fail("the bezel button has no label or highlight");
-                    return;
-                }
-                if (!MfdBezel.Bind(mfd, buttons, screens, slot, left, screen))
-                {
-                    Reset();
-                    return;
-                }
-                bezelButton = buttons[slot];
-                WingLog.Verbose("[WMC] installed on " + (left ? "left" : "right") + " bezel slot " + (slot + 1));
-            }
-            catch (Exception e)
-            {
-                Fail(e.Message);
-                WingLog.Logger.LogError("[WMC] install failed: " + e);
-            }
-        }
-
-        private static void RetireStaleScreens()
-        {
-            foreach (MFDScreen s in UnityEngine.Object.FindObjectsOfType<MFDScreen>())
-                if (s != null && s.shortName == "WMC") UnityEngine.Object.Destroy(s.gameObject);
-            BezelRegistry.Release(BezelRegistry.Wmc);
-        }
-
-        private void Fail(string reason)
-        {
-            Reset();
-            gaveUp = true;
-            WingLog.Logger.LogWarning("[WMC] could not install the panel (" + reason + "). The radial menu still gives the orders; the WMC hotkey says why it cannot open.");
+            warned = false;
         }
 
         private static readonly AvIcon[] TabIcons =
             { AvIcon.Target, AvIcon.AdjustmentsHorizontal, AvIcon.Coins };
 
-        private MFDScreen Build(MFDScreen template, Button bezel, out float height)
+        private static (AvIcon icon, string label)[] TabItems()
         {
-            TextMeshProUGUI label = bezel != null ? bezel.GetComponentInChildren<TextMeshProUGUI>(true) : null;
-            Image highlight = MfdPanelInstaller.FindHighlight(bezel);
-            height = 0f;
-            if (label == null || highlight == null) return null;
-
-            RectTransform rootRect = MfdPanelInstaller.MakeRoot(template, "Wmc", false, true, out root, out height);
-
-            var contentObject = new GameObject("Content", typeof(RectTransform));
-            content = (RectTransform)contentObject.transform;
-            content.SetParent(rootRect, false);
-            AvLay.Fill(content);
-
-            shell = AvConsole.Build(content, "WMC", "WING", WmcTabs.Labels.Length, AvTokens.PanelWidth, height);
-            chips = shell.Chips(3);
             var items = new (AvIcon icon, string label)[WmcTabs.Labels.Length];
             for (int i = 0; i < items.Length; i++) items[i] = (TabIcons[i], WmcTabs.Labels[i]);
-            shell.Tabs(items);
-            WmcMotion.Attach(root);
+            return items;
+        }
+
+        protected override RectTransform Build(RectTransform host, float height)
+        {
+            base.Build(host, height);
+            AvDisplayGlass.Attach(host);
+            return null;
+        }
+
+        protected override void Compose(AvConsole console)
+        {
+            chips = console.Chips(3);
+            WmcMotion.Attach(Root);
             BuildFitButton();
 
             tactical = new WmcTactical();
@@ -260,21 +177,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             for (int i = 0; i < pages.Length; i++)
             {
                 if (pages[i] == null) continue;
-                AvFlow page = shell.Page(i);
+                AvFlow page = console.Page(i);
                 hosts[i] = page.Content;
-                pages[i].Build(page, shell.Ticker, i);
+                pages[i].Build(page, console.Ticker, i);
             }
-            shell.PageChanged += OnPage;
-            shell.Finish();
-
-            MFDScreen s = root.AddComponent<MFDScreen>();
-            s.shortName = "WMC";
-            s.displayPanel = contentObject;
-            s.aircraftOnly = false;
-            s.label = label;
-            s.highlight = highlight;
-            AvDisplayGlass.Attach(content);
-            return s;
+            console.PageChanged += OnPage;
         }
 
         private static readonly string[] FitLabels = { "FIT", "ALL", "FOLLOW" };
@@ -284,7 +191,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         private void BuildFitButton()
         {
-            fitButton = AvControl.Make(shell.Root, new AvControl.Spec("FIT", PressFit, AvButtonStyle.Quiet));
+            fitButton = AvControl.Make(Console.Root, new AvControl.Spec("FIT", PressFit, AvButtonStyle.Quiet));
             AvLay.Place(fitButton.Rect, AvTokens.PanelWidth - AvGridTokens.Pad - 56f, 3f, 56f, AvGridTokens.Header - 6f);
             fitButton.gameObject.SetActive(WmcMap.Usable);
             SetFit(0);
@@ -334,7 +241,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             WmcNameField.BlurAny();
             AvPopup.CloseAny();
             tactical?.CloseWindows();
-            nextRefresh = 0f;
+            RefreshSoon();
         }
 
         public void FillContext() => Fill();
@@ -364,12 +271,12 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             context.Rescope();
         }
 
-        public void Refresh()
+        public override void Refresh()
         {
-            if (shell == null || pages == null) return;
+            if (Console == null || pages == null) return;
             Fill();
             RefreshHeader();
-            int page = shell.CurrentPage;
+            int page = Console.CurrentPage;
             IWmcPage p = page >= 0 && page < pages.Length ? pages[page] : null;
             if (p != null)
             {
@@ -385,7 +292,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             }
             bool emptyOrders = p is WmcTactical roster && roster.Sub == WmcTactical.SubOrders && context.Count == 0;
             string[] guide = context.Client || emptyOrders ? null : GuideFor(p);
-            if (page != shownPage || !ReferenceEquals(guide, shownGuide)) { shell.Orders(page, guide); shownGuide = guide; }
+            if (page != shownPage || !ReferenceEquals(guide, shownGuide)) { Console.Orders(page, guide); shownGuide = guide; }
             shownPage = page;
             bool fresh = WingToast.Last != null && Time.unscaledTime - WingToast.LastAt < 6f;
             WriteStatus(p?.Alert, context.Map.Prompt(context.ScopeLabel), fresh ? WingToast.Last : p?.Hint ?? "");
@@ -418,7 +325,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
             if (Changed(0, context.Count * 100000 + max * 1000 + airborne * 100 + pending * 4 + (context.Client ? 2 : 0) + (context.Stale ? 1 : 0)))
             {
-                shell.SetTitle(WmcHeader.Title(context.Count, max, airborne, pending, context.Client, context.Stale, out _));
+                Console.SetTitle(WmcHeader.Title(context.Count, max, airborne, pending, context.Client, context.Stale, out _));
             }
             WingVitals v = WingVitals.Of(context.Rows, context.Count);
             int fuelKey = v.Count * 100000 + Percent(v.MinFuel) * 100 + (v.BingoSlot + 1) * 10 + v.JokerSlot + 1;
@@ -426,7 +333,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             int ammoKey = v.Count * 100000 + Percent(v.MinAmmo) * 100 + v.WinchesterSlot + 1;
             if (Changed(2, ammoKey)) Chip(1, WmcHeader.Ammo(v, out string s1), s1);
             int hostiles = context.Wing != null && !context.Client ? context.Wing.HostilesNear() : -1;
-            shell.SetChipsShown(v.Count > 0 || hostiles > 0);
+            Console.SetChipsShown(v.Count > 0 || hostiles > 0);
             if (Changed(3, (hostiles + 1) * 100 + v.DefendingSlot + 1)) Chip(2, WmcHeader.Threat(v, hostiles, out string s2), s2);
         }
 
@@ -462,9 +369,9 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             if (alert == statusAlert && prompt == statusPrompt && ambient == statusAmbient) return;
             statusAlert = alert; statusPrompt = prompt; statusAmbient = ambient;
-            if (!string.IsNullOrEmpty(prompt)) shell.Footer.Set(prompt, AvState.Caution);
-            else if (!string.IsNullOrEmpty(alert)) shell.Footer.Set(alert, AvState.Danger);
-            else shell.Footer.Set(ambient, AvState.Inert);
+            if (!string.IsNullOrEmpty(prompt)) Console.Footer.Set(prompt, AvState.Caution);
+            else if (!string.IsNullOrEmpty(alert)) Console.Footer.Set(alert, AvState.Danger);
+            else Console.Footer.Set(ambient, AvState.Inert);
         }
     }
 

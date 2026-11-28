@@ -73,7 +73,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             switch (code)
             {
-                case "WMC": return new MfdRailEntry(code, "WING", AvIcon.Formation, MfdRailGroup.Sortie, 0);
                 case "PILOT": return new MfdRailEntry(code, "PILOT", AvIcon.Pilot, MfdRailGroup.Sortie, 1);
                 case "SQD": return new MfdRailEntry(code, "PILOT", AvIcon.Pilot, MfdRailGroup.Sortie, 2);
                 case "STR": return new MfdRailEntry(code, "THEATER", AvIcon.Territory, MfdRailGroup.War, 0);
@@ -87,7 +86,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 case "MAP": return new MfdRailEntry(code, "MAP", AvIcon.Map2, MfdRailGroup.Map, 1);
                 case "TGT": return new MfdRailEntry(code, "TARGETS", AvIcon.Designator, MfdRailGroup.Map, 2);
                 case "DRN": return new MfdRailEntry(code, "DRONES", AvIcon.Drone, MfdRailGroup.Map, 3);
-                case "SET": return new MfdRailEntry(code, "SETTINGS", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
                 case "ENV": return new MfdRailEntry(code, "WEATHER", AvIcon.Cloud, MfdRailGroup.System, 1);
                 case "RAD": return new MfdRailEntry(code, "RADIO", AvIcon.Radio, MfdRailGroup.System, 2);
                 case "MFD": return new MfdRailEntry(code, "DISPLAY", AvIcon.Focus2, MfdRailGroup.System, 3);

@@ -120,6 +120,8 @@ namespace BoscaliSummer.Core.Game
                     return;
                 }
 
+                boundScreens = screens;
+                boundSlot = slot;
                 if (!MfdBezel.Bind(mfd, buttons, screens, slot, left, Screen))
                 {
                     Reset();

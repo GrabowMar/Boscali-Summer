@@ -80,9 +80,8 @@ namespace BoscaliSummer.Features.Command
             context.AddService<LogisticsMapOverlay>(logistics);
             logistics.Configure(context.Settings.Command);
             context.AddSceneService<MapUiManager>(57);
-            context.AddSceneService<SettingsMfdPanel>(58)
-                .Configure(context.Settings.Command, context.Logger, overlay,
-                    context.HostSettings, context.ClientSettings);
+            context.OnTeardown(context.AddMfdPage(new SettingsMfdPanel(context.Settings.Command, overlay,
+                context.HostSettings, context.ClientSettings)).Release);
 
             context.AddSceneService<MiscMfdPanel>(58).Configure(context.Settings, context.Logger);
             context.AddSceneService<DroneMfdPanel>(58).Configure(context.Logger);

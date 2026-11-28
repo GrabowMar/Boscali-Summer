@@ -73,7 +73,7 @@ namespace BoscaliSummer.Core.Ui
         public GameObject Root => installer.Root;
         public bool Failed => installer.Failed;
 
-        public bool Visible
+        public virtual bool Visible
         {
             get
             {
@@ -93,14 +93,15 @@ namespace BoscaliSummer.Core.Ui
         }
 
         protected virtual void Compose(AvConsole console) { }
-        protected virtual void Refresh() { }
+        public virtual void Refresh() { }
         protected virtual void Tick() { }
+        protected virtual void Poll() { }
         protected virtual void OnInstalled() { }
         protected virtual void Clear() { }
 
         public void RefreshSoon() => nextRefresh = 0f;
 
-        public bool Open()
+        public virtual bool Open()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (map != null && !DynamicMap.mapMaximized) map.Maximize();
@@ -125,9 +126,11 @@ namespace BoscaliSummer.Core.Ui
             {
                 if (!Enabled)
                 {
+                    if (Screen != null && Screen.isActive) Screen.CloseScreen(Screen.transform.localPosition);
                     if (Root != null || Failed) Reset();
                     return;
                 }
+                Poll();
                 if (!installer.Tick()) return;
                 if (installer.Host && Bezel != null) Bezel.enabled = Bezel.interactable = true;
                 Tick();

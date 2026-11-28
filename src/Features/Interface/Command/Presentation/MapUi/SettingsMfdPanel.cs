@@ -1,11 +1,7 @@
 using System;
-using System.Collections.Generic;
-using BepInEx.Logging;
 using BepInEx.Configuration;
-using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Ui;
@@ -14,7 +10,7 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
-    internal sealed partial class SettingsMfdPanel : MonoBehaviour, ISceneService
+    internal sealed partial class SettingsMfdPanel : MfdPage
     {
         private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CCompat = 5;
         private const int SRules = 0;
@@ -23,20 +19,13 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private CommandSettings settings;
         private ComMapOverlay overlay;
-        private ManualLogSource logger;
         private HostSettingsBoard hostSettings;
         private ClientSettingsBoard clientSettings;
-        private GameObject root;
         private GameObject surface;
-        private MFDScreen screen;
         private AvConsole con;
         private AvConsole clientCon;
         private AvConsole serverCon;
         private bool serverMode;
-        private List<MFDScreen> boundScreens;
-        private int boundSlot = -1;
-        private bool claimed;
-        private bool failed;
         private float nextTick;
         private string actionEcho;
         private float actionEchoUntil;
@@ -45,22 +34,26 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private bool layoutPending;
         private bool tickerPending;
 
-        public void Configure(CommandSettings config, ManualLogSource log, ComMapOverlay mapOverlay = null,
-            HostSettingsBoard hostSettingsBoard = null, ClientSettingsBoard clientSettingsBoard = null)
+        public SettingsMfdPanel(CommandSettings config, ComMapOverlay mapOverlay,
+            HostSettingsBoard hostSettingsBoard, ClientSettingsBoard clientSettingsBoard)
+            : base(MfdSlots.Set, "SETTINGS", "BoscaliSummer.SET", false, MfdMount.Wrap)
         {
+            Rail = new MfdRailInfo("SETTINGS", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
             settings = config;
             overlay = mapOverlay;
-            logger = log;
             hostSettings = hostSettingsBoard;
             clientSettings = clientSettingsBoard;
             MfdMapDeck.Configure(config);
             ApplyDisplayEffects();
-            if (configFile != null) configFile.SettingChanged -= OnSettingChanged;
             configFile = config.ExpandedMapUi.ConfigFile;
             configFile.SettingChanged += OnSettingChanged;
         }
 
-        private ConfigFile configFile;
+        private readonly ConfigFile configFile;
+
+        public void Release() => configFile.SettingChanged -= OnSettingChanged;
+
+        protected override float RefreshInterval => 0f;
 
         private void OnSettingChanged(object sender, SettingChangedEventArgs args)
         {
@@ -76,29 +69,13 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             }
         }
 
-        private void Update()
+        protected override void Poll()
         {
-            if (settings == null || failed || Application.isBatchMode || Time.unscaledTime < nextTick) return;
-            nextTick = Time.unscaledTime + (screen == null ? 1f : 0.25f);
+            if (Application.isBatchMode || Time.unscaledTime < nextTick) return;
+            nextTick = Time.unscaledTime + (Screen == null ? 1f : 0.25f);
             ApplyPending();
-            if (screen == null)
-            {
-                if (claimed) ReleaseClaim();
-                VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
-                if (mfd == null) return;
-                try { Install(mfd); }
-                catch (Exception error)
-                {
-                    ResetForScene();
-                    failed = true;
-                    logger?.LogWarning("SET panel installation failed: " + error);
-                }
-            }
-            bool mapOpen = DynamicMap.mapMaximized &&
-                SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
-            bool visible = screen != null && screen.isActive && mapOpen;
+            bool visible = Visible && DynamicMap.mapMaximized;
             if (!visible && maintenanceAction != MaintenanceAction.None) CancelMaintenance();
-
             if (surface != null && surface.activeSelf != visible) surface.SetActive(visible);
         }
 
@@ -113,56 +90,18 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return "Changes apply now and are saved automatically.";
         }
 
-        private void Install(VirtualMFD mfd)
+        protected override RectTransform Build(RectTransform host, float height)
         {
-            if (claimed) return;
-            if (!MfdBezel.TryClaim(MfdSlots.Set, preferLeft: false, mfd,
-                    out var buttons, out var screens, out int slot, out bool left)) return;
-            claimed = true;
+            surface = host.gameObject;
+            BuildConsoles(host, height);
+            return null;
+        }
 
-            var template = MfdBezel.FindTemplate(screens) ?? MfdBezel.FindTemplate(mfd);
-            if (template == null)
-            {
-                MfdBezel.Release(MfdSlots.Set);
-                claimed = false;
-                return;
-            }
-
-            var bezel = buttons[slot];
-            var label = bezel.GetComponentInChildren<TextMeshProUGUI>(true);
-            var highlight = MfdPanelInstaller.FindHighlight(bezel);
-            if (label == null || highlight == null)
-                throw new InvalidOperationException("SET bezel label or highlight is missing.");
-
-            RectTransform rect = MfdPanelInstaller.MakeRoot(template, "BoscaliSummer.SET", true, false, out root, out float height);
-
-            var content = new GameObject("Content", typeof(RectTransform));
-            content.transform.SetParent(rect, false);
-            var body = (RectTransform)content.transform;
-            AvLay.Fill(body);
-            surface = content;
-
-            BuildConsoles(body, height);
-
-            screen = root.AddComponent<MFDScreen>();
-            screen.shortName = MfdSlots.Set;
-            screen.displayPanel = content;
-            screen.aircraftOnly = false;
-            screen.label = label;
-            screen.highlight = highlight;
-            boundScreens = screens;
-            boundSlot = slot;
-            if (!MfdBezel.Bind(mfd, buttons, screens, slot, left, screen))
-                throw new InvalidOperationException("SET bezel changed before binding.");
-
-            if (DynamicMap.mapMaximized)
-            {
-                var dynMap = SceneSingleton<DynamicMap>.i;
-                if (dynMap != null) MfdRailPatch.OnStructureChanged(dynMap);
-            }
-
+        protected override void OnInstalled()
+        {
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            if (DynamicMap.mapMaximized && map != null) MfdRailPatch.OnStructureChanged(map);
             MfdMapDeck.ApplyAppearance(settings);
-            logger?.LogInfo("SET MFD installed on " + (left ? "left" : "right") + " bezel slot " + (slot + 1) + ".");
         }
 
         private void RefreshChrome(AvConsole c, ModeSwitch mode, bool server)
@@ -303,45 +242,18 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return row;
         }
 
-        public void ResetForScene()
+        protected override void Clear()
         {
             maintenanceAction = MaintenanceAction.None;
             maintenanceMessage = null;
             maintenanceState = AvState.Inert;
             refreshMaintenance = null;
-            ReleaseClaim();
-            if (root != null) Destroy(root);
-            root = null;
-            screen = null;
-            failed = false;
+            surface = null;
+            con = clientCon = serverCon = null;
             nextTick = 0f;
             actionEcho = null;
             actionEchoUntil = 0f;
-            clientCon = null;
-            serverCon = null;
             AvUiSound.Reset();
-        }
-
-        private void ReleaseClaim()
-        {
-            maintenanceAction = MaintenanceAction.None;
-            refreshMaintenance = null;
-            MfdBezel.Release(MfdSlots.Set);
-            if (boundScreens != null && boundSlot >= 0 && boundSlot < boundScreens.Count &&
-                ReferenceEquals(boundScreens[boundSlot], screen)) boundScreens[boundSlot] = null;
-            boundScreens = null;
-            boundSlot = -1;
-            claimed = false;
-            surface = null;
-            con = null;
-            clientCon = null;
-            serverCon = null;
-        }
-
-        private void OnDestroy()
-        {
-            if (configFile != null) configFile.SettingChanged -= OnSettingChanged;
-            ResetForScene();
         }
     }
 }

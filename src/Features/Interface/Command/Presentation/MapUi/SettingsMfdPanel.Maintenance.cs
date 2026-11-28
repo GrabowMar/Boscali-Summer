@@ -83,14 +83,14 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     maintenanceMessage = result.Message;
                     maintenanceState = result.Success ? AvState.Ready : AvState.Caution;
                     Echo(result.Success ? action == MaintenanceAction.Cache ? "Cache cleared." : "Factory settings restored. Restart the game." : "Maintenance incomplete. See the result above.");
-                    if (!result.Success) logger?.LogWarning("SET maintenance: " + result.Message);
+                    if (!result.Success) Log?.LogWarning("SET maintenance: " + result.Message);
                     Changed();
                 }
                 catch (Exception error)
                 {
                     maintenanceMessage = "Maintenance failed. See the BepInEx log for details.";
                     maintenanceState = AvState.Danger;
-                    logger?.LogWarning("SET maintenance failed: " + error);
+                    Log?.LogWarning("SET maintenance failed: " + error);
                 }
                 refreshMaintenance?.Invoke();
             }
