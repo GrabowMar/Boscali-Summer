@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Megaplane
@@ -175,8 +176,8 @@ namespace BoscaliSummer.Features.Megaplane
             };
             if (!ImageConversion.LoadImage(texture, bytes, false)) throw new InvalidDataException("Invalid Megaplane texture " + name + ".");
 
-            if (compress && !linear && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) texture.Compress(true);
-            texture.Apply(true, true);
+            if (compress) ModAssets.CompressGpu(texture, name.EndsWith("_N"));
+            else texture.Apply(true, true);
             return texture;
         }
     }

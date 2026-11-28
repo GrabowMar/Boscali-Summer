@@ -6,6 +6,7 @@ using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.SeaStructures.Domain;
@@ -104,10 +105,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 UnityEngine.Object.Destroy(texture);
                 throw new InvalidDataException("invalid " + size + "px sea texture " + resource);
             }
-            texture.Apply(true, false);
-
-            if (!map.EndsWith("normal") && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) texture.Compress(true);
-            texture.Apply(false, true);
+            ModAssets.CompressGpu(texture, map.EndsWith("normal"));
             return texture;
         }
 

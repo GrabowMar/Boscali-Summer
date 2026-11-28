@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Support.Runtime;
@@ -312,14 +313,15 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
 
-        private static Texture2D Texture(string name, bool linear)
+        private static Texture2D Texture(string name, bool linear, bool normal = false)
         {
             if (string.IsNullOrEmpty(name)) return null;
             if (textures.TryGetValue(name, out Texture2D known)) return known;
             byte[] bytes = EmbeddedResources.ReadAll(typeof(OpsCompoundVisuals).Assembly, "BoscaliSummer.Support.Compounds.Textures." + name, 4 << 20);
             if (bytes == null) throw new InvalidDataException("missing compound texture " + name);
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 };
-            if (!texture.LoadImage(bytes, true)) { Destroy(texture); throw new InvalidDataException("bad compound texture " + name); }
+            if (!texture.LoadImage(bytes, false)) { Destroy(texture); throw new InvalidDataException("bad compound texture " + name); }
+            ModAssets.CompressGpu(texture, normal);
             textures[name] = texture;
             return texture;
         }
@@ -335,7 +337,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
             if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
-            Texture2D albedo = Texture(baseMap, false), normal = Texture(normalMap, true), mask = Texture(maskMap, true);
+            Texture2D albedo = Texture(baseMap, false), normal = Texture(normalMap, true, true), mask = Texture(maskMap, true);
             if (albedo != null)
             {
                 material.mainTexture = albedo;
