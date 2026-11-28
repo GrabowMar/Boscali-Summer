@@ -33,7 +33,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private sealed partial class FactionOps
         {
             public Unit Launcher;
-            public bool LauncherSpawned;
             public AsatTarget PendingTarget;
             public float LaunchAt, ConjunctionAt, NextReveal;
             public readonly int[] TrackIds = new int[SpaceRules.BirdCount];
@@ -82,29 +81,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The countdown started: an ASAT puts its launcher on the ground. Anything that ends the countdown without a launch (BROKEN, a counter-trace, a cancel) removes it.</summary>
-        partial void OpEventReact(FactionOps f, OpEvent e)
-        {
-            if (e.Op != OpKind.Asat) return;
-            if (e.Kind == OpEventKind.Execute) SpawnLauncher(f);
-            else if (e.Kind != OpEventKind.Fired && f.Desk.Slot(OpDomain.Cyber).State != OpState.Execute) DiscardLauncher(f);
-        }
-
-        /// <summary>The countdown ended and the bar held: run the operation's effect. The desk is already DONE.</summary>
-        private void Fire(FactionOps f, OpEvent e)
-        {
-            switch (e.Op)
-            {
-                case OpKind.ZeroDay: FireZeroDay(f, e.Target); break;
-                case OpKind.Asat:
-                    float now = SupportManager.MissionNow();
-                    if (TryFindTrack(e.Target.Id, out AsatTarget target) && AsatRules.TryForecast(target.Origin.Geo(target.Kind), now, out float conjunctionAt))
-                        FireAsat(f, target, now, conjunctionAt);
-                    break;
-                case OpKind.Fob: FireFob(f, e.Target); break;
-            }
-        }
-
         // ---- FOB -------------------------------------------------------------------------------------
 
         /// <summary>
@@ -132,7 +108,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private void DiscardLauncher(FactionOps f)
         {
             if (!ReferenceEquals(f.Launcher, null) && cyber != null) cyber.Spawner.DiscardGroup(f.Launcher); // a destroyed launcher still owns its spawner slot
-            f.Launcher = null; f.LauncherSpawned = false;
+            f.Launcher = null;
         }
 
         private bool SpawnLauncher(FactionOps f)
@@ -140,13 +116,13 @@ namespace BoscaliSummer.Modules.Support.Runtime
             DiscardLauncher(f);
             if (cyber == null) return false;
             if (cyber.TryDataCenterSpot(f.Owner, out GlobalPosition spot, out Airbase parent) &&
-                cyber.Spawner.TryCreateLauncher(f.Owner, 0, spot, parent, out f.Launcher)) return f.LauncherSpawned = true;
+                cyber.Spawner.TryCreateLauncher(f.Owner, 0, spot, parent, out f.Launcher)) return true;
             if (space == null) return false;
             foreach (Unit pad in space.UplinksFor(f.Owner))
             {
                 if (pad == null || UplinkSpawner.Down(pad, f.Owner)) continue;
                 spot = pad.transform.position.ToGlobalPosition();
-                if (cyber.Spawner.TryCreateLauncher(f.Owner, 0, spot, null, out f.Launcher)) return f.LauncherSpawned = true;
+                if (cyber.Spawner.TryCreateLauncher(f.Owner, 0, spot, null, out f.Launcher)) return true;
             }
             return false;
         }

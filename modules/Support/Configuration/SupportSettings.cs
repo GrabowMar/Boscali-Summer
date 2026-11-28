@@ -104,11 +104,11 @@ namespace BoscaliSummer.Modules.Support.Configuration
                 "SOF / JTAC: a camp spawns near a rear airbase, and operators raise abstract teams that recon, lase, sabotage, seize and tap on revealed enemy targets. " +
                 "Host-authoritative: on a server, only the host's value applies.");
             OpsEnabled = config.Bind("Support", "Operations", true,
-                "OPERATIONS: faction projects funded by any member (DECRYPT SATELLITE TRACK, ZERO-DAY: SAM NET FAIL, FORWARD OPERATING BASE). " +
+                "OPERATIONS: the ASAT strike, ZERO-DAY (SAM NET FAIL) and FORWARD OPERATING BASE effects that front programmes start, and the faction OPERATIONS view. " +
                 "Needs CYBER or SOF. Host-authoritative: on a server, only the host's value applies.");
             AiFactionsEnabled = config.Bind("Support", "AiFactions", true,
-                "AI-controlled factions (no humans) work CYBER and SOF through the same host paths as an operator (one domain action every 30 s, no recon) and, while they lead and their " +
-                "treasury is over 500, plan and fund operations (one tap a minute). They never target what they have not revealed. Host-authoritative: on a server, only the host's value applies.");
+                "AI-controlled factions (no humans) work CYBER and SOF through the same host paths as an operator (one domain action every 30 s, no recon). " +
+                "They never target what they have not revealed. Host-authoritative: on a server, only the host's value applies.");
             QuietNotices = config.Bind("Support", "QuietNotices", false,
                 "Client: silence the TASKED call and ENEMY INTENT notices (their chime and toast). Inbound warnings (a rod warning, " +
                 "RWR, missile, terrain) are never silenced.");

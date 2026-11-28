@@ -36,9 +36,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             RefundAllocation(FindPlayer(owner, op), cr);
         }
 
-        /// <summary>The faction's vanilla funds: what an AI faction's OVERLORD spends on operations.</summary>
-        internal float CyberTreasury(FactionHQ owner) => owner != null && float.IsFinite(owner.factionFunds) ? owner.factionFunds : 0f;
-
         /// <summary>Posts a BURN package on the faction's TASKED board. False when the faction has no SPACE desk or the board has no room.</summary>
         internal CyberOutcome PostCyberPackage(FactionHQ owner, ulong op, in CyberNode node, in PackageDef def, float effort)
         {

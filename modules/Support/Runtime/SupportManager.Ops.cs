@@ -6,9 +6,8 @@ using NuclearOption.Networking;
 namespace BoscaliSummer.Modules.Support.Runtime
 {
     /// <summary>
-    /// OPERATIONS on the manager. Host side: allocation (an operation is a sink: FUND leaves the economy, a cancel or a BROKEN refund gives back only what the member put in).
-    /// Client side: the mirror of the local player's own faction and the verbs the OPERATION box sends. A press is a request, never an effect; the verdict arrives through
-    /// <see cref="SpaceReplied"/> like every SPACE reply.
+    /// OPERATIONS on the manager. Host side: the refund of a failed operation and the answer to the retired verbs. Client side: the mirror of the local player's own faction;
+    /// a verdict arrives through <see cref="SpaceReplied"/> like every SPACE reply.
     /// </summary>
     internal sealed partial class SupportManager
     {
@@ -22,25 +21,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         /// <summary>The local player's faction OPERATIONS view as the host last told it (own faction only; flights are everyone's, pings the enemies').</summary>
         internal OpsMirror OpsMirror => opsMirror;
 
-        /// <summary>FUND taps cost the member's vanilla allocation 1:1 (an operation is a sink); an AI faction's OVERLORD spends the faction's vanilla funds instead.</summary>
-        internal OpOutcome OpsSpend(FactionHQ owner, ulong op, int cr, out int detail)
-        {
-            detail = 0;
-            if (cr <= 0 || BypassRequirements) return OpOutcome.None;
-            if (op == SpaceContacts.WatchOfficerId)
-            {
-                if (owner == null || CyberTreasury(owner) + 0.001f < cr) { detail = cr; return OpOutcome.LowCredit; }
-                owner.AddFunds(-cr);
-                return OpOutcome.None;
-            }
-            Player player = FindPlayer(owner, op);
-            if (player == null) return OpOutcome.Unavailable;
-            if (TrySpendAllocation(player, cr)) return OpOutcome.None;
-            detail = cr;
-            return OpOutcome.LowCredit;
-        }
-
-        /// <summary>The player (by identity) is still in the faction (an operation whose owner left can be cancelled by any member).</summary>
+        /// <summary>The player (by identity) is still in the faction.</summary>
         internal bool InFaction(FactionHQ owner, ulong op) => FindPlayer(owner, op) != null;
 
         /// <summary>The faction's share of the map objectives it holds (held plus half the contested, over every ground airbase); the ASAT victim is the other faction with the chosen bird and the highest share.</summary>
@@ -60,7 +41,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             RefundAllocation(FindPlayer(owner, op), cr);
         }
 
-        /// <summary>One FUND, PLAN or CANCEL for a transport-authenticated player (host only; the desk judges it).</summary>
+        /// <summary>A retired FUND, PLAN or CANCEL from a transport-authenticated player (host only): answered UNAVAILABLE, or OFFLINE without a desk.</summary>
         internal OpResult RunOpsVerb(Player player, in SpaceCommand command) =>
             ops != null ? ops.Verb(player, command) : new OpResult(OpOutcome.Unavailable);
 

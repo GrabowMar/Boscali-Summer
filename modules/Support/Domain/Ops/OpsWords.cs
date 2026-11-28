@@ -1,7 +1,3 @@
-using System;
-using BoscaliSummer.Modules.Support.Domain.Calls;
-using BoscaliSummer.Modules.Support.Domain.Space;
-
 namespace BoscaliSummer.Modules.Support.Domain.Ops
 {
     /// <summary>The words of OPERATIONS (one radio voice: <c>NEGATIVE: &lt;reason&gt; — &lt;what fixes it&gt;</c>). Pure.</summary>
@@ -19,22 +15,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             switch (outcome)
             {
                 case OpOutcome.None: return "";
-                case OpOutcome.Started: return "OPERATION STARTED — FUND THE BAR (GOAL " + Math.Max(0, detail) + " CR)";
-                case OpOutcome.Funded: return "FUNDED — BAR " + Math.Max(0, detail) + " %";
-                case OpOutcome.Retargeted: return "TARGET CHANGED";
-                case OpOutcome.Cancelled: return "OPERATION CANCELLED — FUNDS RETURNED";
                 case OpOutcome.NoTarget: return "NEGATIVE: NO SUCH TARGET — PICK ONE FROM THE LIST";
-                case OpOutcome.NoOperation: return "NEGATIVE: NO OPERATION RUNNING — START ONE FIRST";
-                case OpOutcome.BadAmount: return "NEGATIVE: FUND TAPS ARE 25 OR 50 CR";
-                case OpOutcome.Busy: return "NEGATIVE: ANOTHER OPERATION IS RUNNING — FINISH OR CANCEL IT";
-                case OpOutcome.Cooldown: return "NEGATIVE: OPERATION COOLING — READY IN " + SpaceRules.Clock(detail);
-                case OpOutcome.AnchorDown: return "NEGATIVE: ANCHOR DOWN — RESTORE IT TO CONTINUE";
-                case OpOutcome.Executing: return "NEGATIVE: COUNTDOWN RUNNING — PROTECT THE ANCHOR";
-                case OpOutcome.PlayerCap: return "NEGATIVE: YOUR SHARE IS CAPPED AT " + (detail > 0 ? detail : 30) + " % — LET OTHERS FUND";
-                case OpOutcome.LowCredit: return CallWords.Refusal(CallRefusal.LowCredit, need: Math.Max(0, detail));
-                case OpOutcome.Frozen: return "NEGATIVE: CREDIT FROZEN — STAND BY";
                 case OpOutcome.RateLimited: return "NEGATIVE: RATE LIMITED — SLOW DOWN";
-                case OpOutcome.NotOwner: return "NEGATIVE: NOT YOUR OPERATION — ONLY ITS OWNER CHANGES OR CANCELS IT";
                 case OpOutcome.Unavailable: return "NEGATIVE: OPERATIONS UNAVAILABLE — TRY AGAIN";
                 default: return "NEGATIVE: OPERATIONS OFFLINE — NO CYBER OR SOF ASSETS";
             }
