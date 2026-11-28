@@ -20,16 +20,33 @@ namespace BoscaliSummer.Features.Megaplane
             return art;
         }
 
-        // The game ships no URP/Unlit and the bundled copy has no variants, so screens use Unlit/Texture as the runtime palette did.
+        // The game ships no URP/Unlit and the bundled copy has no variants: screens fall back like the runtime palette did.
         private static void Rebind(Material m)
         {
             if (m != null && m.shader != null && m.shader.name == "Universal Render Pipeline/Unlit")
             {
                 Shader native = Shader.Find(m.shader.name);
                 if (native == null || native == m.shader) native = Shader.Find("Unlit/Texture");
-                if (native != null) m.shader = native;
+                if (native == null)
+                {   // the game ships neither: an emissive URP/Lit screen
+                    native = Shader.Find("Universal Render Pipeline/Lit");
+                    if (native == null) return;
+                    Texture screen = m.GetTexture("_BaseMap");
+                    m.shader = native;
+                    m.SetTexture("_EmissionMap", screen);
+                    m.SetColor("_EmissionColor", Color.white);
+                    m.EnableKeyword("_EMISSION");
+                    return;
+                }
+                m.shader = native;
+                return;
             }
-            else ModAssets.UseGameShader(m);
+            ModAssets.UseGameShader(m);
+            if (m != null && m.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON"))
+            {   // the editor's URP setup made glass premultiplied; the runtime palette blended plain SrcAlpha
+                m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            }
         }
 
         internal static Mesh Mesh(string name) => Bundle == null ? null : Bundle.LoadAsset<Mesh>(name);
