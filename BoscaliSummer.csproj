@@ -211,13 +211,13 @@
 
   <ItemGroup Label="Weather shader bundle">
 
-    <EmbeddedResource Include="src\Features\Effects\FireAndDestruction\Assets\buildings.mesh.gz">
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\buildings.mesh.gz">
       <LogicalName>BoscaliSummer.Destruction.buildings.mesh.gz</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Effects\FireAndDestruction\Assets\forestfire.bundle" Condition="Exists('src\Features\Effects\FireAndDestruction\Assets\forestfire.bundle')">
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\forestfire.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\forestfire.bundle')">
       <LogicalName>BoscaliSummer.Fire.forestfire.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Effects\FireAndDestruction\Assets\structure.bundle" Condition="Exists('src\Features\Effects\FireAndDestruction\Assets\structure.bundle')">
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\structure.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\structure.bundle')">
       <LogicalName>BoscaliSummer.Destruction.structure.bundle</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="src\Core\Fx\Assets\particles.bundle" Condition="Exists('src\Core\Fx\Assets\particles.bundle')">
@@ -263,7 +263,7 @@
     <EmbeddedResource Include="src\Features\Interface\Command\Assets\relief.bundle" Condition="Exists('src\Features\Interface\Command\Assets\relief.bundle')">
       <LogicalName>BoscaliSummer.Command.relief.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Cockpit\QoL\Assets\nightvision.bundle" Condition="Exists('src\Features\Cockpit\QoL\Assets\nightvision.bundle')">
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\nightvision.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\nightvision.bundle')">
       <LogicalName>BoscaliSummer.QoL.nightvision.bundle</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

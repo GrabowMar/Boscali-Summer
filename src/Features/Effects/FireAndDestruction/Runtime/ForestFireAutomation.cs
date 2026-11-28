@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using NuclearOption.Effects;
 using UnityEngine;
@@ -55,12 +56,14 @@ namespace BoscaliSummer.Fire
             }
             else if (action != "status") return Failure("ForestFireAutomation", "Step", "unknown action");
 
+            var fx = new Dictionary<string, object>();
+            FxBus.Describe(fx);
             var reply = new Dictionary<string, object>
             {
                 { "ok", true },
                 { "x", anchor.x }, { "z", anchor.z },
                 { "forestSites", fire.ActiveForestSites },
-                { "clearedClumps", fire.ClearedClumps },
+                { "clearedClumps", fx.TryGetValue("clearedClumps", out object cleared) ? cleared : 0 },
                 { "clumpsNear", fire.Forest.CopyNear(anchor.x, anchor.z, 70f, probe) },
                 { "blastAtFire", BlastValue(anchor.x, anchor.z) },
                 { "blastAt150m", BlastValue(anchor.x + 150f, anchor.z) }

@@ -25,8 +25,6 @@ namespace BoscaliSummer.Fire
                     int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
                     ImpactFireManager.Instance?.SubmitImpact(
                         ___position, false, salt);
-
-                    BuildingHitLedger.Instance?.SubmitGunHit(___position);
                 }
             }
             catch (Exception e)
@@ -60,8 +58,6 @@ namespace BoscaliSummer.Fire
                 GlobalPosition worldPosition = world.ToGlobalPosition();
                 ImpactFireManager.Instance?.SubmitImpact(
                     worldPosition, true, Mathf.RoundToInt(___blastYield));
-
-                ImpactScorchManager.Instance?.SubmitExplosion(worldPosition, ___blastYield);
             }
             catch (Exception e)
             {

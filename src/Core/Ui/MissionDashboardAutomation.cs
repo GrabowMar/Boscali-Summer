@@ -42,8 +42,8 @@ namespace BoscaliSummer.Core.Ui
                 ["settingsOpen"] = menu != null && menu.SettingsMenuOpen,
                 ["modeOverlayVisible"] = modeOverlay,
                 ["width"] = Screen.width, ["height"] = Screen.height,
-                ["effectsAllowed"] = MissionProfile.AllowsModule("effects"),
-                ["stagedEffectsOn"] = active != null && !active.off.Contains("effects"),
+                ["immersionAllowed"] = MissionProfile.AllowsModule("immersion"),
+                ["stagedImmersionOn"] = active != null && !active.off.Contains("immersion"),
                 ["requiredLocked"] = MissionProfile.RequiredOff("weather") && !MissionProfile.AllowsModule("weather")
             };
         }
@@ -69,7 +69,7 @@ namespace BoscaliSummer.Core.Ui
                 case "spectate": ClickDashboard("SPECTATE"); break;
                 case "quit": ClickDashboard("QUIT MISSION"); break;
                 case "all_on": ClickDashboard("ENABLE AVAILABLE SYSTEMS"); break;
-                case "effects_off": active?.Set("effects", false); active?.RefreshCells(); break;
+                case "immersion_off": active?.Set("immersion", false); active?.RefreshCells(); break;
                 case "apply": ClickDashboard("APPLY SYSTEMS / RETURN TO DEPLOYMENT"); break;
             }
             return ReadDashboardState();

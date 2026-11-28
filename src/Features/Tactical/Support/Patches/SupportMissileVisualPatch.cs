@@ -14,7 +14,7 @@ namespace BoscaliSummer.Modules.Support.Patches
 
         private static bool Prepare() => TargetMethod() != null;
 
-        [HarmonyAfter("com.marci.boscalisummer.module.fire-and-destruction")]
+        [HarmonyAfter("com.marci.boscalisummer.module.fire-and-destruction", "com.marci.boscalisummer.module.effects")]
         private static void Prefix(
             Missile __instance,
             Unit relativeUnit,
