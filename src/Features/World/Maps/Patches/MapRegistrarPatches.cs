@@ -38,6 +38,38 @@ namespace BoscaliSummer.Features.Maps.Patches
     }
 
     [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
+    internal static class MapGridPatch
+    {
+        private static void Prefix(LevelInfo __instance, MapSettings mapSettings)
+        {
+            try
+            {
+                float had = BattlefieldGrid.mapSize, want = mapSettings.MapSize.x;
+                if (Mathf.Abs(had - want) < 1f || want <= 0f || __instance.hashGridSize <= 0f) return;
+                int units = BattlefieldGrid.gridLookup?.Sum(q => q.units.Count) ?? -1;
+                int obstacles = BattlefieldGrid.gridLookup?.Sum(q => q.obstacles.Count) ?? -1;
+                BattlefieldGrid.GenerateGrid(want, __instance.hashGridSize);
+                MapCatalog.Log?.LogInfo("[Maps] Battlefield grid rebuilt for " + want + " m (it was " + had + " m, cells of " + __instance.hashGridSize +
+                    " m; it held " + units + " units and " + obstacles + " obstacles).");
+            }
+            catch (Exception e) { PatchGuard.Report("Maps.Grid", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(MapSettingsManager), "LoadMap")]
+    internal static class MapLoadTimePatch
+    {
+        private static void Prefix(out System.Diagnostics.Stopwatch __state) => __state = System.Diagnostics.Stopwatch.StartNew();
+
+        private static void Postfix(System.Diagnostics.Stopwatch __state, MapSettings __result)
+        {
+            if (__result == null || __state == null) return;
+            MapCatalog.Log?.LogInfo("[Maps] " + __result.name + " put in the scene in " + __state.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
+                " s; working set " + MapCatalog.WorkingSetMiB() + " MiB.");
+        }
+    }
+
+    [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
     internal static class MapGroundPatch
     {
         private static void Postfix(MapSettings mapSettings)

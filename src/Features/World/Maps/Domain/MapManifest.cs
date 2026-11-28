@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Maps.Domain
     [Serializable]
     internal sealed class MapManifest
     {
-        public const float SupportedSize = 81920f;
+        public const float SupportedSize = 81920f, LargeSize = 163840f;
         private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
         public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
@@ -124,8 +124,8 @@ namespace BoscaliSummer.Features.Maps.Domain
             if (string.IsNullOrEmpty(id)) return "id is missing";
             if (string.IsNullOrEmpty(prefabName)) return "prefabName is missing";
             if (string.IsNullOrEmpty(displayName)) return "displayName is missing";
-            if (Math.Abs(sizeX - SupportedSize) > 1f || Math.Abs(sizeY - SupportedSize) > 1f)
-                return "size is " + sizeX + " x " + sizeY + "; only " + SupportedSize + " x " + SupportedSize + " is supported";
+            if (Math.Abs(sizeX - sizeY) > 1f || (Math.Abs(sizeX - SupportedSize) > 1f && Math.Abs(sizeX - LargeSize) > 1f))
+                return "size is " + sizeX + " x " + sizeY + "; only a square of " + SupportedSize + " or " + LargeSize + " is supported";
             if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
                 return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
             if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";

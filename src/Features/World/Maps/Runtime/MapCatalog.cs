@@ -48,10 +48,17 @@ namespace BoscaliSummer.Features.Maps.Runtime
     internal static class MapCatalog
     {
         private const string Prefix = "BoscaliSummer.Maps.", Sidecar = ".map.json";
-        private const int MaxBundleBytes = 96 * 1024 * 1024, MaxSidecarBytes = 4 * 1024 * 1024;
+        private const long MaxBundleBytes = 1076L * 1024 * 1024;
+        private const int MaxSidecarBytes = 4 * 1024 * 1024;
         private static List<MapEntry> entries;
+        internal static BepInEx.Logging.ManualLogSource Log;
 
         public static IReadOnlyList<MapEntry> All => entries ?? (entries = Scan(typeof(MapCatalog).Assembly));
+
+        internal static long WorkingSetMiB()
+        {
+            using (var process = System.Diagnostics.Process.GetCurrentProcess()) return process.WorkingSet64 / (1024 * 1024);
+        }
 
         public static string HashFor(string prefabName) => Find(prefabName)?.Hash ?? "";
 
@@ -85,7 +92,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
             if (entry.Template == null)
             {
                 CloseOthers(entry, manager);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 entry.Template = Load(entry) ? MapBuilder.Build(entry, manager) : null;
+                Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " opened and built in " + clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
+                    " s; working set " + WorkingSetMiB() + " MiB.");
             }
             if (entry.Template == null)
             {
@@ -213,6 +223,15 @@ namespace BoscaliSummer.Features.Maps.Runtime
             if (problem != null)
             {
                 Plugin.Logger?.LogError("[Maps] " + resource + " is not listed: " + problem + ".");
+                return null;
+            }
+            string loose = Path.Combine(Path.GetDirectoryName(assembly.Location) ?? "", "Maps", manifest.id + ".bsmap");
+            long have = File.Exists(loose) ? new FileInfo(loose).Length : -1;
+            bool embedded = have < 0 && assembly.GetManifestResourceInfo(Prefix + manifest.id + ".bsmap") != null;
+            if (!embedded && (have < 0 || (manifest.bundleBytes > 0 && have != manifest.bundleBytes)))
+            {
+                Log?.LogWarning("[Maps] " + manifest.displayName + " is not listed: " + (have < 0 ? loose + " is missing"
+                    : loose + " is " + have + " bytes, its sidecar says " + manifest.bundleBytes) + ".");
                 return null;
             }
             Color tag = Rgb(manifest.tagColor, new Color(.35f, .85f, .8f));

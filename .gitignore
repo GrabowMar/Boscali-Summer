@@ -128,3 +128,12 @@ desktop.ini
 __pycache__/
 
 .env.local
+
+# Map bundles are loose files, rebuilt by `nomod map make <id>` and shipped in the release package: too large for the
+# repo. The tracked sidecar <id>.map.json (bundleHash, bundleBytes) is the map's identity. Fixture and spike maps
+# (fx_*, spike*) are never committed.
+src/Features/World/Maps/Assets/*.bsmap
+src/Features/World/Maps/Assets/fx_*
+src/Features/World/Maps/Assets/spike*
+src/Features/Interface/Command/Assets/bs_fx_*
+src/Features/Interface/Command/Assets/bs_spike*
