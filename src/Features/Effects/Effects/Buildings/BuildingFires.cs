@@ -41,7 +41,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
         {
             for (int i = sites.Count - 1; i >= 0; i--) if (now - sites[i].Born > sites[i].Life) Drop(sites[i]);
             if (sites.Count == 0) return;
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
             if (camera == null) return;
             Vector3 eye = camera.transform.position;
             if (now >= nextSelect) { nextSelect = now + 0.5f; Select(eye); }

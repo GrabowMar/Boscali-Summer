@@ -49,7 +49,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 passIndex = probe.FindPass("CloudProbe");
             }
             if (passIndex < 0) return;
-            ScriptableRenderer renderer = rendering.TryGetComponent(out UniversalAdditionalCameraData data) ? data.scriptableRenderer : UniversalRenderPipeline.asset?.scriptableRenderer;
+            ScriptableRenderer renderer = rendering.TryGetComponent(out UniversalAdditionalCameraData data) ? data.scriptableRenderer : UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.scriptableRenderer : null;
             renderer?.EnqueuePass(this);
         }
 

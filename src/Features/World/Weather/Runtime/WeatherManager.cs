@@ -184,7 +184,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
             settings = weatherSettings;
             network = weatherNet;
             logger = log;
-            network?.Configure(this);
+            if (network != null) network.Configure(this);
             Live = this;
         }
 
@@ -205,7 +205,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
             publishedMissionTime = -1f;
             environmentGeneration = environmentGeneration == int.MaxValue ? 1 : environmentGeneration + 1;
             CloseConsole();
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
             MissionTimeSource.Reset();
             RestoreNativeWeather();
             TeardownRainSystems();
@@ -280,7 +280,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
             rainRoot = new GameObject("BoscaliRainSystems");
             rainRoot.transform.SetParent(transform, false);
 
-            Camera cam = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera cam = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
 
             var streakRoot = new GameObject("FallingRain");
             streakRoot.transform.SetParent(rainRoot.transform, false);
@@ -311,7 +312,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
             phenomena.Reset();
             if (rainRoot != null)
             {
-                rainSound?.Release();
+                if (rainSound != null) rainSound.Release();
                 if (rainEmitter != null) FxBus.Unregister(rainEmitter);
                 Destroy(rainRoot);
                 rainRoot = null;
@@ -378,7 +379,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 fieldKey = PlaceOpening(fresh);
                 fieldReady = true;
                 lastBroadcastTime = -999f;
-                network?.ArmResends();
+                if (network != null) network.ArmResends();
                 string map = MissionManager.CurrentMission?.MapKey.Path ?? "?";
                 logger?.LogInfo("[Weather] captured: seed " + seed + " (" + settings.SeedMode.Value + "), class " +
                     (WeatherRegimeType)fieldKey.MissionClass + ", base " + baselineCloudHeight.ToString("0") + " m (key " +
@@ -817,7 +818,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
             consoleAuto = scenario == WeatherScenario.ResetAll;
             isManualOverride = !consoleAuto;
             forcedRainIntensity = null;
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null ? cameraState.mainCamera : null;
             float x = 0f, z = 0f;
             Vector3 forward = Vector3.forward;
             if (camera != null)

@@ -48,8 +48,8 @@ namespace BoscaliSummer.Features.Weather.Networking
             nextRegistration = Time.unscaledTime + 1.0f;
 
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            MessageHandler server = network?.Server?.Active == true ? network.Server.MessageHandler : null;
-            MessageHandler client = network?.Client?.MessageHandler;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            MessageHandler client = network != null && network.Client != null ? network.Client.MessageHandler : null;
 
             WatchPeers(server != null ? network.Server : null);
             ClientHandlers.Swap(client);
@@ -57,21 +57,22 @@ namespace BoscaliSummer.Features.Weather.Networking
 
         private void WatchPeers(NetworkServer server)
         {
-            int peers = server?.AuthenticatedPlayers?.Count ?? 0;
+            int peers = server != null ? server.AuthenticatedPlayers?.Count ?? 0 : 0;
             if (peers > knownPeers) ArmResends();
             knownPeers = peers;
             if (resyncsLeft > 0 && Time.unscaledTime >= resyncAt)
             {
                 resyncsLeft--;
                 resyncAt = Time.unscaledTime + 3f;
-                manager?.ResendSync();
+                if (manager != null) manager.ResendSync();
             }
         }
 
         public void Broadcast(WeatherSyncMessage message)
         {
             if (!GameAccess.IsServer()) return;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = network != null ? network.Server : null;
             if (server == null || !server.Active) return;
 
             message.Protocol = ProtocolVersion;
@@ -81,7 +82,7 @@ namespace BoscaliSummer.Features.Weather.Networking
         private void ReceiveWeatherSync(INetworkPlayer sender, WeatherSyncMessage message)
         {
             if (message.Protocol != ProtocolVersion) return;
-            manager?.ApplyNetworkSync(message);
+            if (manager != null) manager.ApplyNetworkSync(message);
         }
 
         private static void InstallSerializers()

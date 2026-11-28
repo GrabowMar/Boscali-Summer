@@ -230,7 +230,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             trails.inheritParticleColor = true;
             trails.dieWithParticles = true;
             trails.worldSpace = false;
-            Quiet(tipGo.GetComponent<ParticleSystemRenderer>(), Contrails.Material() ?? puff, true);
+            Material trail = Contrails.Material();
+            Quiet(tipGo.GetComponent<ParticleSystemRenderer>(), trail != null ? trail : puff, true);
             tips.Play();
             return tips;
         }

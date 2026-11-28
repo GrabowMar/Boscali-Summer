@@ -69,7 +69,7 @@ namespace BoscaliSummer.Features.Weather.Audio
                 source.panStereo = arrival.Pan; source.Play();
 
                 float rumble = cockpit ? 1f - Mathf.Clamp01(arrival.Distance / 3000f) : 0f;
-                if (rumble > 0f) SceneSingleton<CameraStateManager>.i?.cockpitState?.AddShake(rumble * 0.3f, rumble * 0.1f);
+                if (rumble > 0f && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.cockpitState?.AddShake(rumble * 0.3f, rumble * 0.1f);
             }
         }
 

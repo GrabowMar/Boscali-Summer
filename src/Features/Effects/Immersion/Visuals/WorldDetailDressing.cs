@@ -200,7 +200,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         }
         private void SynchronizeMap()
         {
-            Transform current = LevelInfo.i?.LoadedMapSettings?.transform;
+            MapSettings loaded = LevelInfo.i != null ? LevelInfo.i.LoadedMapSettings : null;
+            Transform current = loaded != null ? loaded.transform : null;
             if (ReferenceEquals(current, map)) return;
             ClearCells(); placement.Reset(); map = current; burnCount = 0; damageOverflow = false;
             nextHeightProbe = 0;

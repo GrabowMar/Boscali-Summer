@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
                 if (!__state && ___impacted && info != null && !visualOnly)
                 {
                     int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
-                    ImpactFireManager.Instance?.SubmitImpact(
+                    if (ImpactFireManager.Instance != null) ImpactFireManager.Instance.SubmitImpact(
                         ___position, false, salt);
                 }
             }
@@ -58,7 +58,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
                     ? relativeUnit.transform.TransformPoint(pos)
                     : pos + Datum.origin.position;
                 GlobalPosition worldPosition = world.ToGlobalPosition();
-                ImpactFireManager.Instance?.SubmitImpact(
+                if (ImpactFireManager.Instance != null) ImpactFireManager.Instance.SubmitImpact(
                     worldPosition, true, Mathf.RoundToInt(___blastYield));
             }
             catch (Exception e)
@@ -79,7 +79,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
                 {
                     GlobalPosition at = __instance.transform.position.ToGlobalPosition();
                     int id = __instance.GetInstanceID();
-                    ImpactFireManager.Instance?.SubmitVehicleExplosion(at, id);
+                    if (ImpactFireManager.Instance != null) ImpactFireManager.Instance.SubmitVehicleExplosion(at, id);
                 }
             }
             catch (Exception e)

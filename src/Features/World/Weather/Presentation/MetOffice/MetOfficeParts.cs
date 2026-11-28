@@ -75,7 +75,7 @@ namespace BoscaliSummer.Features.Weather.Presentation.MetOffice
         {
             parts.Add(part); heights.Add(height); gaps.Add(parts.Count == 1 ? 0f : gapBefore);
             part.Parent = this;
-            ticker?.Register(part);
+            if (ticker != null) ticker.Register(part);
             Changed();
             return part;
         }
@@ -138,7 +138,7 @@ namespace BoscaliSummer.Features.Weather.Presentation.MetOffice
             title.color = EnvInk.Role("key");
             caption.color = EnvInk.Role("ink-muted");
             if (hasRail) rail.color = EnvInk.State(railState == AvState.Info ? AvState.Ready : railState);
-            headerControl?.Restyle();
+            if (headerControl != null) headerControl.Restyle();
         }
     }
 }

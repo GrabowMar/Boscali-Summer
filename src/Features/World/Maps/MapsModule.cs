@@ -26,7 +26,8 @@ namespace BoscaliSummer.Features.Maps
             MapBuilds.Catalog = () => string.Join(",", MapCatalog.All.Select(Entry));
             MapBuilds.Hosted = () =>
             {
-                var key = GameAccess.NetworkManagerOrNull?.MapKey;
+                var network = GameAccess.NetworkManagerOrNull;
+                var key = network != null ? network.MapKey : null;
                 MapEntry entry = key.HasValue ? MapCatalog.Find(key.Value.Path) : null;
                 return entry != null ? Entry(entry) : "";
             };

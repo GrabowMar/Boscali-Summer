@@ -75,7 +75,8 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         private void LateUpdate()
         {
             bool on = settings != null && settings.Enabled.Value && !Application.isBatchMode;
-            worldDetail.Tick(SceneSingleton<CameraStateManager>.i?.mainCamera, on && settings.UnderbrushEnabled.Value);
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            worldDetail.Tick(cameraState != null ? cameraState.mainCamera : null, on && settings.UnderbrushEnabled.Value);
         }
 
         private void Optics(Camera camera, Vector3 global, bool enabled, float dt)
@@ -154,7 +155,8 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             state["skyOptics"] = optics.Showing;
             state["night"] = LightPoints.NightLevel();
             state["humidity"] = Humidity();
-            Camera cam = SceneSingleton<CameraStateManager>.i?.mainCamera;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera cam = cameraState != null ? cameraState.mainCamera : null;
             if (cam != null) state["cameraAltitude"] = cam.transform.position.GlobalY();
             if (GameManager.GetLocalAircraft(out Aircraft own) && own != null)
             {

@@ -45,7 +45,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         internal void Tick(Camera camera, bool forest, bool underbrush)
         {
             if (!forest && !underbrush && trees.Count == 0 && grass.Count == 0) return;
-            Transform current = LevelInfo.i?.LoadedMapSettings?.transform;
+            MapSettings loaded = LevelInfo.i != null ? LevelInfo.i.LoadedMapSettings : null;
+            Transform current = loaded != null ? loaded.transform : null;
             if (Application.isBatchMode || GameManager.IsHeadless || camera == null || current == null ||
                 GameManager.gameState == GameState.Encyclopedia)
             {
@@ -143,7 +144,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 if (!Upload(renderer, owned)) { renderer.config = original; continue; }
                 grass.Add(new GrassStyle { Renderer = renderer, Original = original, Owned = owned });
             }
-            if (grass.Count != 0) SceneSingleton<TerrainHeightMap>.i?.SetDirty();
+            if (grass.Count != 0 && SceneSingleton<TerrainHeightMap>.i != null) SceneSingleton<TerrainHeightMap>.i.SetDirty();
         }
 
         private bool InMap(Component component) => component != null && component.gameObject.scene.IsValid() &&
@@ -194,7 +195,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 changed = true;
             }
             grass.Clear();
-            if (changed) SceneSingleton<TerrainHeightMap>.i?.SetDirty();
+            if (changed && SceneSingleton<TerrainHeightMap>.i != null) SceneSingleton<TerrainHeightMap>.i.SetDirty();
         }
 
         internal void Reset()

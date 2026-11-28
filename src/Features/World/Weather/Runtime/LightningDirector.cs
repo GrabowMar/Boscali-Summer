@@ -127,7 +127,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
         {
             if (root == null)
             {
-                Shader shader = CanopyShaderBundle.GetSkyGlowShader() ?? Shader.Find("Sprites/Default");
+                Shader shader = CanopyShaderBundle.GetSkyGlowShader();
+                if (shader == null) shader = Shader.Find("Sprites/Default");
                 if (shader == null || !shader.isSupported) return;
                 root = new GameObject("BoscaliStormBolts");
 

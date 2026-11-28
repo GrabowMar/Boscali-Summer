@@ -122,7 +122,8 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             {
                 try
                 {
-                    ShipDefinition donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 10) ?? Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 6);
+                    ShipDefinition donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 10);
+                    if (donor == null) donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 6);
                     if (donor == null) { Debug.LogWarning("[SeaStructures] no warship to refit as " + kind); continue; }
                     SeaLayout layout = SeaLayouts.Of(kind);
                     if (layout == null) { Debug.LogWarning("[SeaStructures] the model of " + kind + " is not embedded; run modules/SeaStructures/Assets/Source"); continue; }
@@ -380,7 +381,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             Rigidbody body = go.GetComponent<Rigidbody>();
             if (body != null) body.constraints = RigidbodyConstraints.FreezeAll;
             int padIndex = Array.FindIndex(layout.Sections, s => s.Pad);
-            SeaFacility.Configure(encyclopedia, go, layout, donor, node[padIndex], assigned[padIndex] ?? node[padIndex].GetComponent<UnitPart>());
+            SeaFacility.Configure(encyclopedia, go, layout, donor, node[padIndex], assigned[padIndex] != null ? assigned[padIndex] : node[padIndex].GetComponent<UnitPart>());
             go.AddComponent<SeaStructure>().Kind = (int)layout.Kind;
             go.GetComponent<NetworkIdentity>().PrefabHash = hash;
 

@@ -83,13 +83,15 @@ namespace BoscaliSummer.Features.Immersion.Patches
                 if (now - lastNew < NewGap) return false;
                 lastNew = now;
                 lastSweep = now;
-                audioClip = SfxClips.Get("radar-new") ?? audioClip;
+                AudioClip soft = SfxClips.Get("radar-new");
+                if (soft != null) audioClip = soft;
             }
             else if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaExisting))
             {
                 if (now - lastSweep < SweepGap) return false;
                 lastSweep = now;
-                audioClip = SfxClips.Get("radar-sweep") ?? audioClip;
+                AudioClip soft = SfxClips.Get("radar-sweep");
+                if (soft != null) audioClip = soft;
             }
             return true;
         }
@@ -124,9 +126,13 @@ namespace BoscaliSummer.Features.Immersion.Patches
             }
             var clips = new AudioClip[original.Clips.Length];
             for (int i = 0; i < clips.Length; i++)
-                clips[i] = SfxClips.Get(i == 0 ? "missile-alarm-0" : i == 1 ? "missile-alarm-1" : "missile-alarm-2") ?? original.Clips[i];
+            {
+                clips[i] = SfxClips.Get(i == 0 ? "missile-alarm-0" : i == 1 ? "missile-alarm-1" : "missile-alarm-2");
+                if (clips[i] == null) clips[i] = original.Clips[i];
+            }
             ___alarmClips = clips;
-            ___alertClip = SfxClips.Get("missile-alert") ?? original.Alert;
+            ___alertClip = SfxClips.Get("missile-alert");
+            if (___alertClip == null) ___alertClip = original.Alert;
         }
     }
 
@@ -153,8 +159,9 @@ namespace BoscaliSummer.Features.Immersion.Patches
         private static void Postfix(AudioSource ___hornSource, ref AudioClip ___stallVoice)
         {
             if (!SoftTones.On) return;
-            if (___hornSource != null) ___hornSource.clip = SfxClips.Get("stall-horn") ?? ___hornSource.clip;
-            ___stallVoice = SfxClips.Get("vo-stall") ?? ___stallVoice;
+            AudioClip horn = SfxClips.Get("stall-horn"), voice = SfxClips.Get("vo-stall");
+            if (___hornSource != null && horn != null) ___hornSource.clip = horn;
+            if (voice != null) ___stallVoice = voice;
         }
     }
 

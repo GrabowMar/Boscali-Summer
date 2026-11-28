@@ -30,7 +30,8 @@ namespace BoscaliSummer.Features.Immersion.Patches
         {
             if (ImmersionManager.IsCockpitActive && ___audioSource != null)
             {
-                Camera eye = SceneSingleton<CameraStateManager>.i?.mainCamera;
+                CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+                Camera eye = cameraState != null ? cameraState.mainCamera : null;
                 if (eye != null) Visuals.ExplosionFlash.Report(___audioSource.transform.position, eye.transform.position);
             }
             if (!WorldFx.MuffleArmed || !ImmersionManager.IsCockpitActive || ___audioSource == null || ___filter == null) return;
@@ -88,7 +89,7 @@ namespace BoscaliSummer.Features.Immersion.Patches
         private static void SetCrew(Aircraft aircraft, bool visible)
         {
             Pilot[] pilots = aircraft.pilots;
-            for (int i = 0; pilots != null && i < pilots.Length; i++) pilots[i]?.TogglePilotVisibility(visible);
+            for (int i = 0; pilots != null && i < pilots.Length; i++) if (pilots[i] != null) pilots[i].TogglePilotVisibility(visible);
         }
     }
 

@@ -302,7 +302,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                     settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow);
             }
 
-            rainSound?.UpdateAudio(incomingRain * (1f - 0.85f * snow), Mathf.Max(cloudMoisture, cloudPunch), glassMoisture, isCockpit,
+            if (rainSound != null) rainSound.UpdateAudio(incomingRain * (1f - 0.85f * snow), Mathf.Max(cloudMoisture, cloudPunch), glassMoisture, isCockpit,
                 settings.RainAudioEnabled.Value && !underwaterView, cameras.followingUnit is Aircraft ? ias : 0f,
                 heightAboveGround, rainExposure);
 

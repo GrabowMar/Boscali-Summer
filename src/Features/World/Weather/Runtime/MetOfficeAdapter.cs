@@ -42,7 +42,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
             m.WindFromDeg = from;
             m.WindMps = kts / 1.943844f;
 
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null ? cameraState.mainCamera : null;
             if (camera != null)
             {
                 GlobalPosition at = camera.transform.GlobalPosition();

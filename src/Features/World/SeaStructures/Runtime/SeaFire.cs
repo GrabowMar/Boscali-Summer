@@ -51,7 +51,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             if (damage != null)
             {
                 FireDamage(damage) = 0f;
-                part?.AddHostedParticles(damage);
+                if (part != null) part.AddHostedParticles(damage);
             }
             return fx;
         }

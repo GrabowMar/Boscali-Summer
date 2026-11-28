@@ -432,7 +432,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static float EyeDistanceSq(Bounds local)
         {
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
             return camera == null || Datum.origin == null ? 0f : local.SqrDistance(Datum.origin.InverseTransformPoint(camera.transform.position));
         }
 
@@ -440,7 +441,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         internal static bool InVisualRange(Vector3 worldPoint)
         {
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
             return camera == null || (camera.transform.position - worldPoint).sqrMagnitude < FarCull * FarCull;
         }
 
@@ -462,7 +464,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private void Cull()
         {
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
             if (camera == null || Datum.origin == null) return;
             Vector3 eye = Datum.origin.InverseTransformPoint(camera.transform.position);
             foreach (Owner owner in owners)
@@ -868,7 +871,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 {
                     piece.Released = true;
                     piece.Start -= Vector3.up * Sag;
-                    RuinAftermathManager.Instance?.SectionDust(t.position.ToGlobalPosition(), Mathf.Clamp(piece.Radius * 0.35f, 3f, 9f));
+                    if (RuinAftermathManager.Instance != null) RuinAftermathManager.Instance.SectionDust(t.position.ToGlobalPosition(), Mathf.Clamp(piece.Radius * 0.35f, 3f, 9f));
                 }
                 float drop = 3.4f * time * time;
                 float ground = GroundAt(piece.Owner, piece.Start);
@@ -878,7 +881,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 {
                     piece.Dusted = true;
                     Vector3 at = t.localPosition; at.y = ground;
-                    RuinAftermathManager.Instance?.LandingDust(Datum.origin.TransformPoint(at).ToGlobalPosition());
+                    if (RuinAftermathManager.Instance != null) RuinAftermathManager.Instance.LandingDust(Datum.origin.TransformPoint(at).ToGlobalPosition());
 
                     if (!piece.Owner.Thudded) { piece.Owner.Thudded = true; WorldEffectCamera.Shake(Datum.origin.TransformPoint(at), ShakeReach(piece.Owner), 0.7f); }
 
@@ -905,7 +908,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 foreach (Vector3 v in piece.Hull) lowest = Mathf.Min(lowest, (rotation * v).y * piece.HullScale);
                 position.y = floor - lowest - 0.05f;
                 piece.Landed = true;
-                BuildingHitLedger.Instance?.EmitDebrisDust(Datum.origin.TransformPoint(position).ToGlobalPosition());
+                if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.EmitDebrisDust(Datum.origin.TransformPoint(position).ToGlobalPosition());
             }
             t.localPosition = position; t.localRotation = rotation;
         }

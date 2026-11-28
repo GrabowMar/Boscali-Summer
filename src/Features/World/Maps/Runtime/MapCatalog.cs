@@ -158,7 +158,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
             }
             entry.BundleStream = stream;
             long size = stream.Length;
-            var chart = ChartSprite(entry) ?? entry.Bundle.LoadAsset<Sprite>("bs_" + manifest.id + "_map");
+            var chart = ChartSprite(entry);
+            if (chart == null) chart = entry.Bundle.LoadAsset<Sprite>("bs_" + manifest.id + "_map");
             if (chart != null) entry.Details.MapImage = chart;
             Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " build " + entry.Hash + " opened from " + source + " (" + size / (1024 * 1024) + " MiB).");
             return true;

@@ -22,7 +22,7 @@ namespace BoscaliSummer.Features.Immersion.Patches
     {
         private static void Prefix()
         {
-            ImmersionManager.Live?.RemoveCameraOffset();
+            if (ImmersionManager.Live != null) ImmersionManager.Live.RemoveCameraOffset();
         }
     }
 
@@ -61,7 +61,7 @@ namespace BoscaliSummer.Features.Immersion.Patches
             {
                 float pierce = __1.pierceDamage.Decompress(), blast = __1.blastDamage.Decompress();
                 BoscaliSummer.Core.Game.VisorEvents.Hit(pierce, blast);
-                ImmersionManager.Live?.OnPlayerHit(pierce, blast);
+                if (ImmersionManager.Live != null) ImmersionManager.Live.OnPlayerHit(pierce, blast);
             }
         }
     }

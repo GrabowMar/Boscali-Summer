@@ -38,7 +38,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
         internal void SubmitShockwave(MapBuilding building, Vector3 origin, float power)
         {
             if (GameManager.IsHeadless || !Settings.ImpactScorchEnabled.Value || power < HitEscalation.MinBlastPower) return;
-            RuinAftermathManager.Instance?.Poke(origin, power);
+            if (RuinAftermathManager.Instance != null) RuinAftermathManager.Instance.Poke(origin, power);
             if (building == null) return;
 
             if (!CanCount(building.GetInstanceID(), Time.timeSinceLevelLoad)) return;
@@ -72,7 +72,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 Vector3 point = gunHits.Dequeue().ToLocalPosition();
 
                 if (!Settings.ImpactScorchEnabled.Value || !BuildingCarver.InVisualRange(point)) continue;
-                RuinAftermathManager.Instance?.Poke(point, 0f);
+                if (RuinAftermathManager.Instance != null) RuinAftermathManager.Instance.Poke(point, 0f);
                 int count = Physics.OverlapSphereNonAlloc(point, 4f, overlaps, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < count; i++)
                 {
@@ -100,7 +100,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 Forget(oldest);
             }
             hits[owner] = now; LastImpact = point.ToGlobalPosition(); LastImpactNormal = normal;
-            BuildingCarver.Instance?.Hit(building, point, normal, size);
+            if (BuildingCarver.Instance != null) BuildingCarver.Instance.Hit(building, point, normal, size);
             if (!BuildingCarver.InVisualRange(point)) return;
             dust.EmitImpact(LastImpact, normal, size);
             Material material = ScorchDecalMaterialResolver.Resolve();
@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
         {
             hits.Remove(owner);
             foreach (Mark mark in marks) if (mark.Owner == owner && mark.Object != null) mark.Object.SetActive(false);
-            ImpactScorchManager.Instance?.ReleaseForBuilding(owner);
+            if (ImpactScorchManager.Instance != null) ImpactScorchManager.Instance.ReleaseForBuilding(owner);
         }
         internal void StampGroundScar(Vector3 localPosition, float footprintX, float footprintZ)
         {

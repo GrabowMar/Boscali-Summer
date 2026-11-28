@@ -83,7 +83,8 @@ namespace BoscaliSummer.Features.Weather.Presentation
             Domain.WeatherForecast.FormatWind(weather.CurrentWindVelocity.x, weather.CurrentWindVelocity.z,
                 out float kts, out int towards, out int from);
 
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null ? cameraState.mainCamera : null;
             float cameraAltitude = camera != null ? camera.transform.GlobalPosition().y : 0f;
             bool hasViewAir = weather.TryGet(out var viewAir);
             SolarData solar = weather.GetSolarData();

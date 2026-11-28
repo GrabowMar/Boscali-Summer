@@ -158,7 +158,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             if (head.Discontinuity)
             {
                 shake.ResetMeasurements();
-                airframeAudio?.Silence();
+                if (airframeAudio != null) airframeAudio.Silence();
             }
         }
 
@@ -219,7 +219,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             if (loadDt < 0f || loadDt > 0.25f)
             {
                 shake.ResetMeasurements();
-                airframeAudio?.Silence();
+                if (airframeAudio != null) airframeAudio.Silence();
                 loadDt = 0f;
             }
             lastMissionClock = missionClock;
@@ -333,7 +333,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             }
         }
 
-        internal static void OnGunShot(Gun gun) => Live?.shake.OnShot(gun);
+        internal static void OnGunShot(Gun gun) { if (Live != null) Live.shake.OnShot(gun); }
 
         public void Describe(IDictionary<string, object> state)
         {
