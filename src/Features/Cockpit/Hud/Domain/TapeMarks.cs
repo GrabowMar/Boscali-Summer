@@ -33,9 +33,6 @@ namespace BoscaliSummer.Features.Hud.Domain
             return deg > 180f ? deg - 360f : deg <= -180f ? deg + 360f : deg;
         }
 
-        public static float RelativeBearing(float dx, float dz, float headingDeg) =>
-            Wrap180((float)(Math.Atan2(dx, dz) * 180.0 / Math.PI) - headingDeg);
-
         public static float CompassBearing(float dx, float dz) =>
             (float)((Math.Atan2(dx, dz) * 180.0 / Math.PI % 360.0 + 360.0) % 360.0);
 

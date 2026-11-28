@@ -39,25 +39,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static float SagOf(Aircraft aircraft) => aircraft != null && Sags.TryGetValue(aircraft, out float sag) ? sag : 0f;
 
-        public static float FieldLoss(Aircraft aircraft)
-        {
-            float total = 0f;
-            foreach (IEngine engine in aircraft.engineStates)
-            {
-                if (engine is Turbofan fan && FanLoss != null) total += FanLoss(fan);
-                else if (engine is Turbojet jet && JetLoss != null) total += JetLoss(jet);
-            }
-            return total;
-        }
-
-        public static float TotalLoss(Aircraft aircraft)
-        {
-            float total = 0f;
-            foreach (IEngine engine in aircraft.engineStates)
-                if (Marks.TryGetValue(engine, out Mark mark)) total += mark.Written - mark.Base;
-            return total;
-        }
-
         public void ResetForScene()
         {
             Marks.Clear();

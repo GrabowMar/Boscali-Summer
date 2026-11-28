@@ -66,8 +66,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return any;
         }
 
-        public static bool ForHost(uint host, out AlexView found) => TowedBy(host, out found) || FreeOf(host, out found);
-
         public static void Clear() => Views.Clear();
     }
 

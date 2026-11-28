@@ -23,19 +23,6 @@ namespace BoscaliSummer.Ui
         public static Texture2D Noise => noise;
         public static Texture2D Illustration(string name) => bundle != null ? bundle.LoadAsset<Texture2D>(name) : null;
 
-        public static void Engraving(RectTransform parent, float opacity)
-        {
-            Texture2D texture = Illustration("contour-engraving");
-            if (texture == null) return;
-            var go = new GameObject("Decorative engraving", typeof(RectTransform), typeof(CanvasRenderer));
-            go.transform.SetParent(parent, false);
-            AvLay.Fill((RectTransform)go.transform, 1f);
-            var image = go.AddComponent<RawImage>();
-            image.texture = texture;
-            image.color = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
-            image.raycastTarget = false;
-        }
-
         public const string GroundResourceName = "NOAvionics.console-ground.png";
         private static Texture2D ground;
         private static bool groundTried;

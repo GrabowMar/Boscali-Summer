@@ -37,8 +37,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         private CockpitWarnings warnings;
         private readonly PilotPhysiology physiology = new PilotPhysiology();
         private readonly PilotVitals vitals = new PilotVitals();
-        private float debugG, debugGUntil = -1f, debugLookUntil = -1f;
-        private Quaternion debugLook = Quaternion.identity;
+        private float debugG, debugGUntil = -1f;
         private Aircraft boundAircraft;
         private Camera boundCamera;
         private readonly CockpitCameraOffset cameraOffset = new CockpitCameraOffset();
@@ -102,11 +101,6 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             foley.PageFlip();
         }
 
-        internal void DebugLook(float pitch, float yaw, float seconds)
-        {
-            debugLook = Quaternion.Euler(pitch, yaw, 0f);
-            debugLookUntil = Time.unscaledTime + seconds;
-        }
         internal void DebugVisorIgnoresHud(bool value) => visor.IgnoreHud = value;
 
         internal void InjectG(float g, float seconds)
@@ -309,7 +303,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             if (settings.PilotBodyEnabled.Value && CockpitPilot.IsLocalAircraft(aircraft) && body != null &&
                 body.TryBodyEyeOffset(aircraft, out eyeOffset))
                 eyeOffset += aircraft.cockpit.transform.forward * CockpitCameraOffset.PlayerBodyEyeForwardMetres;
-            cameraOffset.Apply(cameras.cameraPivot, Time.unscaledTime < debugLookUntil ? composedOffset * debugLook : composedOffset, eyeOffset);
+            cameraOffset.Apply(cameras.cameraPivot, composedOffset, eyeOffset);
         }
 
         internal void RemoveCameraOffset() => cameraOffset.Remove();

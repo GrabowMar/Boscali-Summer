@@ -37,8 +37,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             return false;
         }
 
-        internal bool HeldAlive(FactionHQ owner, int heldId) => TryHeldTarget(owner, heldId, out _);
-
         internal bool FobUp(FactionHQ owner) => owner != null && factions.TryGetValue(owner, out FactionSof f) && f.FobUntil > SupportManager.MissionNow();
 
         internal int HeldNear(FactionHQ owner, float x, float z, float within)

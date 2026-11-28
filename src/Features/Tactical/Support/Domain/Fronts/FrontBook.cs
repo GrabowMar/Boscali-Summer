@@ -104,7 +104,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 
         public void SetSuperiority(Front f, int value) => sides[(int)f].Superiority = Math.Clamp(value, -100, 100);
 
-        public float ShareTick(float factionFunds, float share, float now, float cap = float.PositiveInfinity)
+        public float ShareTick(float factionFunds, float share, float cap = float.PositiveInfinity)
         {
             float taken = float.IsFinite(factionFunds) && factionFunds > 0f ? Math.Min(factionFunds, factionFunds * FrontRules.ClampShare(share)) : 0f;
             if (!float.IsNaN(cap)) taken = Math.Min(taken, Math.Max(0f, cap));

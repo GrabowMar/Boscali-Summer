@@ -86,13 +86,13 @@ namespace BoscaliSummer.Features.Hud.Presentation
             int sig = step * 31 + callsign.GetHashCode() * 13 + airframe.GetHashCode() * 17;
             if (sig == drawnSig && refW == drawnRefW && ink == drawnInk && flashStep == drawnFlash) return;
             drawnFlash = flashStep;
-            Paint(refW, ink, step);
+            Paint(refW, step);
             drawnSig = sig;
             drawnRefW = refW;
             drawnInk = ink;
         }
 
-        private void Paint(float refW, Color ink, int step)
+        private void Paint(float refW, int step)
         {
             float p = step > 30 ? 1f : step / 30f;
             float cx = refW * 0.5f;

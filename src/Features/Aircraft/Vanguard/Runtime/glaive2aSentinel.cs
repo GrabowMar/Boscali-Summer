@@ -152,7 +152,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (now >= nextScan)
                 {
                     nextScan = now + .5f;
-                    Scan(now);
+                    Scan();
                 }
                 Aim();
             }
@@ -288,7 +288,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             AimAt(here + dir * 300f, here.y);
         }
 
-        private void Scan(float now)
+        private void Scan()
         {
             if (engaged != null && engaged.disabled)
             {

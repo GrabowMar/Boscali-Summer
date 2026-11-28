@@ -84,7 +84,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (!rig.LoadUpper.Ok || !rig.LoadFore.Ok || !rig.Gripper.Ok) return;
             Vector3 up = body * Vector3.up;
             Vector3 pole = (body * Vector3.back + up * 0.5f).normalized;
-            Vector3 elbow = Vector3.zero, end = Vector3.zero;
+            Vector3 elbow, end = Vector3.zero;
             for (int pass = 0; pass < 2; pass++)
             {
                 Vector3 shoulder = rig.LoadUpper.T.position;

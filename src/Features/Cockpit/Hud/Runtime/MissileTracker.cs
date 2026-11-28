@@ -93,7 +93,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             Vector3 mPos = m.transform.position;
             Unit target = NativeRefs.Get(TargetRef, m);
             bool hasTarget = target != null && !target.disabled;
-            WeaponInfo info = null;
+            WeaponInfo info;
             try { info = m.GetWeaponInfo(); } catch { info = null; }
             string name = info != null && !string.IsNullOrEmpty(info.shortName) ? info.shortName
                 : info != null && !string.IsNullOrEmpty(info.weaponName) ? info.weaponName : "MSL";

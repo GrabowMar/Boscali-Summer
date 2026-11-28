@@ -53,7 +53,6 @@ namespace BoscaliSummer.Ui.Fui
         public int PageCount { get; }
         public int CurrentPage { get; private set; } = -1;
 
-        public string CurrentPageName => pageNames != null && CurrentPage >= 0 ? pageNames[CurrentPage] : null;
         public event Action<int> PageChanged;
 
         private AvConsole(RectTransform host, string id, string title, int pages, float w, float h)
@@ -226,8 +225,6 @@ namespace BoscaliSummer.Ui.Fui
         }
 
         public AvFlow Page(int index) => flows[Mathf.Clamp(index, 0, PageCount - 1)];
-
-        public float SurfaceOpacity => opacity.alpha;
 
         public void HeaderBand(AvPart band)
         {

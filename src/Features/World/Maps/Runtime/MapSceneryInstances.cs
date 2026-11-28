@@ -60,8 +60,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
             && GameAssets.i != null && GameAssets.i.FrustumCullingCompute != null;
 
         internal int InstanceCount { get; private set; }
-        internal long AllocatedBytes => uploaded == null ? 0L : InstanceCount * 32L
-            + (long)arguments.count * DetailRenderer.RendererOffsets.BYTE_STRIDE;
         internal bool Ready { get; private set; }
 
         internal void Configure(Mesh mesh, Material material, Vector3[] positions, Vector4[] poses,
@@ -75,17 +73,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 Positions = positions, Poses = poses, Radius = radius, Range = range, Bounds = bounds,
             });
             InstanceCount += positions.Length;
-        }
-
-        internal bool TryGetVisibleCount(out int count)
-        {
-            count = 0;
-            if (!Ready) return false;
-            arguments.GetData(argumentData);
-            for (int i = 0; i < uploaded.Length; i++)
-                if (uploaded[i].InView)
-                    count += (int)argumentData[Offsets(i).DrawArgs().InstanceCount().Uint];
-            return true;
         }
 
         private void LateUpdate()

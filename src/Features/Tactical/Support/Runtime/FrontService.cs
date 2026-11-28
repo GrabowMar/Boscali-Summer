@@ -186,7 +186,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 foreach (FactionFront f in order)
                 {
                     if (f.Owner == null) continue;
-                    float taken = f.Book.ShareTick(f.Owner.factionFunds, share, now, manager.Settings.FrontShareCap.Value);
+                    float taken = f.Book.ShareTick(f.Owner.factionFunds, share, manager.Settings.FrontShareCap.Value);
                     if (taken > 0f) f.Owner.AddFunds(-taken);
                 }
             }

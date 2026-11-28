@@ -163,8 +163,8 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             {
                 Move(shelf); Move(channel); Move(prompt);
                 for (int i = 0; i < Rows; i++) Move(rows[i].Text);
-                Move(shelfLine, true); Move(promptTrack, true); Move(promptBar, true);
-                for (int i = 0; i < Rows; i++) Move(ticks[i], true);
+                Move(shelfLine); Move(promptTrack); Move(promptBar);
+                for (int i = 0; i < Rows; i++) Move(ticks[i]);
             }
             else
             {
@@ -189,7 +189,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
         }
 
         private void Move(TextMeshProUGUI text) => text.rectTransform.SetParent(DataRoot, false);
-        private void Move(RectTransform rect, bool bar) => rect.SetParent(StaticRoot, false);
+        private void Move(RectTransform rect) => rect.SetParent(StaticRoot, false);
 
         private TextMeshProUGUI Label(string name, float size)
         {
@@ -382,7 +382,6 @@ namespace BoscaliSummer.Features.Chatter.Presentation
                 Color fill = promptFill > 0.33f ? VanillaHudStyle.Ink : VanillaHudStyle.Caution;
                 fill.a = promptFill > 0f ? 0.9f : 0f;
                 SetBar(promptBar, Left + Indent, cursor + 2f, barWidth * promptFill, 2f, fill);
-                cursor -= RowGap;
             }
             else
             {

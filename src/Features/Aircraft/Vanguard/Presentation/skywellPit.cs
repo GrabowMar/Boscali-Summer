@@ -72,7 +72,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             else rig.GlowGripper.Set(Teal, 0.15f);
         }
 
-        private float PoseTether(Rig rig, Transform tt, TenderState state, float p, Aircraft receiver, float attach, float dt)
+        private float PoseTether(Rig rig, Transform tt, TenderState state, Aircraft receiver, float attach, float dt)
         {
             bool show = rig.Winch.Ok && state != TenderState.Stowed && attach < 0.99f;
             if (rig.Tether == null)

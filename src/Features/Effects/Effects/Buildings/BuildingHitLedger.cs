@@ -15,8 +15,6 @@ namespace BoscaliSummer.Features.Effects.Buildings
         internal GlobalPosition LastImpact { get; private set; }
         internal Vector3 LastImpactNormal { get; private set; }
         internal int PendingGunHits => gunHits.Count;
-        internal int ImpactMarks { get { int count = 0; foreach (Mark mark in marks)
-            if (mark.Object != null && mark.Object.activeSelf) count++; return count; } }
         private const int MaxTracked = 128, MaxMarks = 48, MaxGroundScars = 32, GunQueueCap = 32, SeedSalt = 0xb171e5;
         private readonly Dictionary<int, float> hits = new Dictionary<int, float>(MaxTracked);
         private readonly List<Mark> marks = new List<Mark>(MaxMarks);

@@ -26,19 +26,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private LineRenderer line, dot;
         private float tailShown, propAngle, yaw, pitch;
 
-        internal int JointsFound
-        {
-            get
-            {
-                int found = tail != null ? 1 : 0;
-                foreach (Transform part in new[] { wing.Part, port.Part, starboard.Part, prop.Part, turret.Part, eye.Part }) found += part != null ? 1 : 0;
-                return found;
-            }
-        }
-
-        internal float DeployError => Mathf.Max(Mathf.Max(wing.Off(90f), port.Off(180f)), Mathf.Max(starboard.Off(-180f),
-            tail == null ? 0f : tail.parent.TransformVector(tail.localPosition - tailRest - tailRun).magnitude * 100f));
-
         internal static KestrelVisuals Attach(Missile missile, KestrelDrone drone)
         {
             KestrelVisuals view = missile.GetComponent<KestrelVisuals>();

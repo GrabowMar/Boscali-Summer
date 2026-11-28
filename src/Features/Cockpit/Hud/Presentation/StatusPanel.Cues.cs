@@ -236,7 +236,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             bool bold = cue.Severity != CueSeverity.Normal;
             int length = CueDecode.Fill(cueChars, cue.Text, age, cue.Seed);
             float textW = ScopeCanvas.TextW(cue.Text.AsSpan(0, length), size), x = CueLayout.Left, tx = x + CueLayout.TextInset, lift = furniture ? 0f : CueLayout.BareLift;
-            float row = y + CueLayout.MessageRow - lift, under = y + CueLayout.UnderlineRow - lift, barTop = y + CueLayout.BracketTop - lift, barBottom = y + CueLayout.BracketBottom - lift;
+            float row = y + CueLayout.MessageRow - lift, barTop = y + CueLayout.BracketTop - lift, barBottom = y + CueLayout.BracketBottom - lift;
             float hugL = tx - CueLayout.HugGap, hugR = tx + textW + CueLayout.HugGap, offset = CueTimeline.BracketOffset(age, life), lBar = hugL - offset, rBar = hugR + offset;
             string word = CueWords.Of(cue.Class);
             float shelfW = CueLayout.ShelfWidth(word.Length);

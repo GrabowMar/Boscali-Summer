@@ -37,7 +37,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope
         private bool OpenBox(float x, float y, float w, float h, ScopeTone tone, float alpha, float lw, ScopeTone fill, float fillAlpha, bool chamfered)
         {
             if (!Open) return false;
-            InkBox box = PageInk.Box(w, h, tone, fill, fillAlpha, chamfered, out float arm, out bool chip);
+            InkBox box = PageInk.Box(w, h, tone, fill, fillAlpha, chamfered, out _, out bool chip);
             if (box == InkBox.Draw) return false;
             if (chip) Chip(x, y, w, h, fill);
             if (box == InkBox.Brackets) Box(x, y, w, h, tone, alpha, Math.Max(lw, 1f));

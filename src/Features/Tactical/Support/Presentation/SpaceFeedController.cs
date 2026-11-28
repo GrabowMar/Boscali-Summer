@@ -668,7 +668,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private void FillWords(float now)
         {
-            string words = ""; AvState tone = AvState.Inert;
+            string words; AvState tone;
             view.Posted = now - postedAt < PostedHold;
             float callAt = calls != null ? calls.LastWordsAt : -100f;
             bool callRecent = calls != null && calls.LastWords.Length > 0 && now - callAt < WordsHold;

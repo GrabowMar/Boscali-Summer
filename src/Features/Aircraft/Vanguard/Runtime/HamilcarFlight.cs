@@ -73,16 +73,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             };
         }
 
-        internal bool HamilcarAimAt(GlobalPosition point)
-        {
-            if (role != VanguardRole.Lander) return false;
-            target = null;
-            hamilcarAim = point;
-            hamilcarApproach = Vector3.zero;
-            HamilcarPlan();
-            return true;
-        }
-
         private float HamilcarMinSpeed() => hamilcarPhase >= HamilcarPhase.Final ? 0f : 20f;
 
         private float HamilcarLifetime() => hamilcarPhase >= HamilcarPhase.Slide ? float.MaxValue : 900f;
@@ -240,7 +230,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     break;
                 default:
                     if (hamilcarPhase == HamilcarPhase.Husk && age - hamilcarPhaseAt >= HamilcarHusk) HamilcarRemove();
-                    else HamilcarPin(rb, here);
+                    else HamilcarPin(rb);
                     break;
             }
         }
@@ -313,7 +303,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             HamilcarPush(rb, Vector3.zero);
         }
 
-        private void HamilcarPin(Rigidbody rb, Vector3 here)
+        private void HamilcarPin(Rigidbody rb)
         {
             Vector3 rest = hamilcarRest.ToLocalPosition();
             rb.velocity = Vector3.zero;

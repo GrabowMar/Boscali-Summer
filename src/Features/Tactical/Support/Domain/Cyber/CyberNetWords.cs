@@ -16,34 +16,6 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
 
         public static int TraceTone(int trace) => trace >= 80 ? 2 : trace >= 50 ? 1 : 0;
 
-        public static string ReasonWord(IntrusionEnd why)
-        {
-            switch (why)
-            {
-                case IntrusionEnd.Burned: return "BURNED";
-                case IntrusionEnd.Dropped: return "DROPPED";
-                case IntrusionEnd.Traced: return "TRACED";
-                case IntrusionEnd.Unpaid: return "UPKEEP UNPAID";
-                case IntrusionEnd.SourceDown: return "EW TRUCK DOWN";
-                case IntrusionEnd.NodeLost: return "NODE DESTROYED";
-                case IntrusionEnd.Purged: return "PURGED BY THE ENEMY";
-                default: return "ENDED";
-            }
-        }
-
-        public static string IntrusionLine(in CyberIntrusionRow x, CyberStateData s, float now)
-        {
-            if (x.Phase == IntrusionPhase.Hopping)
-            {
-                NodeKind kind = NodeKind.Radar;
-                foreach (CyberNodeRow n in s.Nodes) if (n.Id == x.HopTarget) { kind = n.Kind; break; }
-                float left = Math.Max(0f, x.HopEndsAt - now);
-                return "HOPPING · " + Node(kind, x.HopTarget) + " · " + (int)Math.Ceiling(left) + " S";
-            }
-            if (x.Phase == IntrusionPhase.Holding) return "HOLDING " + x.Held.Length + " NODE" + (x.Held.Length == 1 ? "" : "S");
-            return x.Phase == IntrusionPhase.Ended ? "ENDED" : "IDLE";
-        }
-
         public static float HopProgress(in CyberIntrusionRow x, float now)
         {
             if (x.Phase != IntrusionPhase.Hopping || x.HopSeconds == 0) return 0f;

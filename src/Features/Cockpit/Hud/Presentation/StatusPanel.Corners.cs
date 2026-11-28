@@ -168,8 +168,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 return;
             }
             if (!EnsureCornerTree()) return;
-            float k = 1f / baseUnit, canvasW = canvasRect.rect.width, canvasH = canvasRect.rect.height, l = 0f, t = 0f, r = 0f, b = 0f, ml = 0f, mt = 0f, mr = 0f, mb = 0f;
-            bool feed = feedUp && CanvasBox(screenCorners.FeedBox, out l, out t, out r, out b);
+            float k = 1f / baseUnit, canvasW = canvasRect.rect.width, canvasH = canvasRect.rect.height, l = 0f, t = 0f, ml = 0f, mt = 0f, mr = 0f, mb = 0f;
+            bool feed = feedUp && CanvasBox(screenCorners.FeedBox, out l, out t, out _, out _);
             bool map = mapUp && CanvasBox(screenCorners.MapPlate, out ml, out mt, out mr, out mb);
             mapBoxed = map;
             mapBox = map ? new BoardRect(ml * k, mt * k, (mr - ml) * k, (mb - mt) * k) : default;

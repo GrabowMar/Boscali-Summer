@@ -516,17 +516,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 : Selection.Current;
         }
 
-        public void SetAnchor(Aircraft a)
-        {
-            if (Planner.Active) Order(WingTask.Form());
-            Anchor = a;
-            Escorting = false;
-            WingLog.Logger.LogInfo(a != null
-                ? $"[Wing] forming on {a.definition.unitName} '{a.unitName}'"
-                : "[Wing] forming on the player");
-            TrackLeader();
-        }
-
         public void SetEscort(Unit u)
         {
             if (Planner.Active) Order(WingTask.Form());

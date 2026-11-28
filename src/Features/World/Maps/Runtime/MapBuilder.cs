@@ -49,7 +49,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
                 var settings = root.AddComponent<MapSettings>();
                 Fill(settings, entry, donor);
-                int chunks = MarkTerrain(root.transform.Find("Terrain"), manager);
+                int chunks = MarkTerrain(root.transform.Find("Terrain"));
                 MapGround.Dress(root.transform.Find("Terrain"), entry, manager);
                 List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, manager);
                 NetworkIdentity towns = MapTowns.Begin(root.transform, manager);
@@ -147,7 +147,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return asset;
         }
 
-        private static int MarkTerrain(Transform terrain, MapSettingsManager manager)
+        private static int MarkTerrain(Transform terrain)
         {
             if (terrain == null || terrain.childCount == 0) throw new InvalidOperationException("the bundle has no Terrain chunks");
             PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;

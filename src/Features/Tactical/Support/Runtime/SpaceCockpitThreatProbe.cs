@@ -26,7 +26,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             float wall = Time.unscaledTime;
             if (haveCached && wall < nextPoll) { snapshot = cached; return true; }
             nextPoll = wall + PollSeconds;
-            snapshot = default;
             Player player;
             if (!GameManager.GetLocalPlayer(out player) || player == null || player.HQ == null)
             {
@@ -36,8 +35,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 snapshot = cached;
                 return false;
             }
-            Aircraft aircraft = null;
-            bool airborne = GameManager.GetLocalAircraft(out aircraft) && aircraft != null && !aircraft.disabled;
+            bool airborne = GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
             if (!airborne)
             {
                 Unsubscribe();
@@ -49,7 +47,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             Subscribe(aircraft);
             float now = SupportManager.MissionNow();
             bool rwr = now < spikeUntil;
-            bool missile = false;
+            bool missile;
             try { MissileWarning warning = aircraft.GetMissileWarningSystem(); missile = warning != null && warning.IsWarning(); }
             catch (Exception) { missile = false; }
             float terrain = 0f;

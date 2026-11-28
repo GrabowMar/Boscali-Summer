@@ -94,12 +94,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private float displayedHeading;
 
         internal string HideReason { get; private set; } = "not started";
-        internal int BodyCount => Active ? 1 : 0;
         internal int MapUpdates => mapUpdates;
-        internal bool ShadowActive => shadows.Active;
         internal bool Active => renderer != null && renderer.enabled && near.Current != null && noise != null;
-        internal bool DeckActive => Active && activeField.RowAt(0f, 0f).SheetCover > 0.75f &&
-            activeField.RowAt(0f, 0f).Convective < 0.25f;
 
         internal bool HalfResolution => Active && halfResolution;
         internal bool RainCurtainsEnabled { get; private set; }

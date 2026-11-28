@@ -37,7 +37,7 @@ namespace BoscaliSummer.Features.Command.Runtime
             ReadWar(ref into, hub, now, slow, ref faction);
             into.FactionCode = faction;
             ReadSorties(ref into, hub, now);
-            ReadPosts(ref into, hub, slow);
+            ReadPosts(ref into, hub);
             ReadSupply(ref into, hub, now, slow, local, haveFaction ? hq : null);
             into.PickerPrompt = MapPicker.Prompt ?? "";
             if (slow) hub.KnownAirDefence = KnownAirDefence(hub, haveFaction ? hq : null);
@@ -126,7 +126,7 @@ namespace BoscaliSummer.Features.Command.Runtime
             hub.NoteSortieAnswer(sorties.ActionResult, now);
         }
 
-        private static void ReadPosts(ref StrFeeds into, StrViewHub hub, bool slow)
+        private static void ReadPosts(ref StrFeeds into, StrViewHub hub)
         {
             into.PostsAvailable = false;
             into.PostsAgeSeconds = -1f;

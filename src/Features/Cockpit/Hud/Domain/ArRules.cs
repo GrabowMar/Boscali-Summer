@@ -9,8 +9,6 @@ namespace BoscaliSummer.Features.Hud.Domain
         public const float PathStepS = 0.5f;
         public const int PathSamples = 16;
 
-        public const float ManoeuvreG = 3f;
-
         public const float DomeReach = 1.35f;
         public const int DomeMax = 4, DomeLevels = 5, DomeSegments = 32, DomeStruts = 8;
 
@@ -20,29 +18,6 @@ namespace BoscaliSummer.Features.Hud.Domain
 
         public const float GlitchS = 0.28f, GlitchGapS = 0.6f, GlitchJitterPx = 5f;
         public const int GlitchBars = 4;
-        private const float G = 9.81f;
-
-        public static void Predict(float vx, float vy, float vz, float wx, float wy, float wz, float step, int count, float[] xyz)
-        {
-            float rate = (float)Math.Sqrt(wx * wx + wy * wy + wz * wz), angle = rate * step;
-            float kx = 0f, ky = 0f, kz = 0f, cos = 1f, sin = 0f;
-            if (angle > 1e-5f)
-            {
-                kx = wx / rate; ky = wy / rate; kz = wz / rate;
-                cos = (float)Math.Cos(angle); sin = (float)Math.Sin(angle);
-            }
-            float px = 0f, py = 0f, pz = 0f;
-            for (int i = 0; i < count; i++)
-            {
-                float dot = kx * vx + ky * vy + kz * vz;
-                float nx = vx * cos + (ky * vz - kz * vy) * sin + kx * dot * (1f - cos);
-                float ny = vy * cos + (kz * vx - kx * vz) * sin + ky * dot * (1f - cos);
-                float nz = vz * cos + (kx * vy - ky * vx) * sin + kz * dot * (1f - cos);
-                px += (vx + nx) * 0.5f * step; py += (vy + ny) * 0.5f * step; pz += (vz + nz) * 0.5f * step;
-                vx = nx; vy = ny; vz = nz;
-                xyz[i * 3] = px; xyz[i * 3 + 1] = py; xyz[i * 3 + 2] = pz;
-            }
-        }
 
         public static void TurnRate(float ax, float ay, float az, float bx, float by, float bz, float dt, out float wx, out float wy, out float wz)
         {
@@ -53,10 +28,6 @@ namespace BoscaliSummer.Features.Hud.Domain
             float perSecond = (float)Math.Atan2(cross, dot) / dt / cross;
             wx = cx * perSecond; wy = cy * perSecond; wz = cz * perSecond;
         }
-
-        public static float PullG(float speed, float wx, float wy, float wz) => speed * (float)Math.Sqrt(wx * wx + wy * wy + wz * wz) / G;
-
-        public static bool ShowPath(float collisionS, bool gearDown, float pullG) => (!float.IsNaN(collisionS) && !gearDown) || pullG >= ManoeuvreG;
 
         public static bool IsDome(AirDefenceKind kind) => kind == AirDefenceKind.RadarSam || kind == AirDefenceKind.IrSam || kind == AirDefenceKind.Unknown;
 

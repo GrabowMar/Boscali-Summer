@@ -138,10 +138,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 hudSection = page.Section(AvIcon.Bookmark, "YOUR JOBS", "ON HUD");
                 hudJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, HudPageSize, 6f,
-                    (parent, slot) => BuildJob(parent, slot, true), BindJob));
+                    (parent, slot) => BuildJob(parent), BindJob));
                 openSection = page.Section(AvIcon.ListDetails, "AVAILABLE JOBS");
                 openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 6f,
-                    (parent, slot) => BuildJob(parent, slot, false), (index, card) => BindJob(hudShown + index, card)));
+                    (parent, slot) => BuildJob(parent), (index, card) => BindJob(hudShown + index, card)));
                 openEmpty = page.Add(new AvRow(page.Content));
 
                 taskPlot = new MissionTaskPlot(page.Content); taskPlot.Rect.gameObject.SetActive(false);
@@ -149,7 +149,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 taskActions.Rect.gameObject.SetActive(false);
             }
 
-            private JobCard BuildJob(RectTransform parent, int slot, bool mine)
+            private JobCard BuildJob(RectTransform parent)
             {
                 var card = new JobCard(parent, Pick, Locate, Act, Release);
                 return card;

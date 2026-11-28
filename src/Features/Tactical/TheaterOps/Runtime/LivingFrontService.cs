@@ -326,7 +326,5 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         }
 
         private static bool HasHuman(FactionHQ hq) => hq != null && hq.factionPlayers != null && hq.factionPlayers.Count > 0;
-
-        internal IReadOnlyDictionary<string, FactionWar> Wars => wars;
     }
 }

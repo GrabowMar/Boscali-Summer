@@ -112,7 +112,5 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             shown = degrees;
             Part.localRotation = Quaternion.AngleAxis(degrees, axis) * rest;
         }
-
-        public float Off(float degrees) => Part == null ? 0f : Quaternion.Angle(Part.localRotation, Quaternion.AngleAxis(degrees, axis) * rest);
     }
 }

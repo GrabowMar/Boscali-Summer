@@ -631,17 +631,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
         private readonly WingMember[] engagedNow = new WingMember[FormationCatalog.MaxSlots];
         private readonly float[] targetLost = new float[FormationCatalog.MaxSlots];
 
-        public int AssignedCount
-        {
-            get
-            {
-                int n = 0;
-                foreach (WingMember m in Members)
-                    if (m.Engaged && m.AssignedTarget != null) n++;
-                return n;
-            }
-        }
-
         public int Attack(IReadOnlyList<Unit> targets, Func<WingMember, bool> who = null)
         {
             int n = EngageAll(who);

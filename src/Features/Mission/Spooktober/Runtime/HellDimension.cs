@@ -51,26 +51,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         }
         internal static bool Suspended => Built && !root.activeSelf;
         internal static int HiddenCloudRenderers => concealedClouds.Count;
-        internal static int ActiveCollidersOutside
-        {
-            get
-            {
-                if (Inside) return 0;
-                int count = Count(root) + Count(exit?.Root);
-                foreach (Unit unit in anchors) if (unit != null) count += Count(unit.gameObject);
-                foreach (Unit unit in guards) if (unit != null) count += Count(unit.gameObject);
-                return count;
-
-                int Count(GameObject target)
-                {
-                    if (target == null) return 0;
-                    int active = 0;
-                    foreach (Collider collider in target.GetComponentsInChildren<Collider>(true))
-                        if (collider.enabled && collider.gameObject.activeInHierarchy) active++;
-                    return active;
-                }
-            }
-        }
         internal static int Broken { get; private set; }
         internal static int Remaining => Built ? HellRules.Anchors - Broken : 0;
         internal static IReadOnlyList<Unit> Anchors => anchors;

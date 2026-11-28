@@ -111,7 +111,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             return hot && flash;
         }
 
-        private void PaintStatus(in ScopePalette pal, in BoardGeometry geo, bool flashOn)
+        private void PaintStatus(in ScopePalette pal, in BoardGeometry geo)
         {
             var sys = (SystemsPage)pages[(int)ScopePage.Systems];
             float barsBottom = Math.Max(geo.Bar0.Present ? geo.Bar0.Bottom : 0f, geo.Bar1.Present ? geo.Bar1.Bottom : 0f);

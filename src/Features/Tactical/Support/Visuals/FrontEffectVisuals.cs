@@ -28,27 +28,5 @@ namespace BoscaliSummer.Features.Support.Visuals
             for (int kind = 0; kind < 3; kind++)
                 if ((fresh & (1 << kind)) != 0) SatelliteLaunchVisuals.Play(site, LaunchSeconds);
         }
-
-        internal static bool TryRearAirbase(FactionHQ own, out Vector3 site)
-        {
-            site = default;
-            if (own == null) return false;
-            float best = -1f;
-            foreach (Airbase a in own.GetAirbases())
-            {
-                if (a == null || a.AttachedAirbase || a.CurrentHQ != own) continue;
-                Vector3 p = a.center != null ? a.center.position : a.transform.position;
-                float nearestEnemy = float.MaxValue;
-                if (FactionRegistry.airbaseLookup != null)
-                    foreach (Airbase e in FactionRegistry.airbaseLookup.Values)
-                    {
-                        if (e == null || e.CurrentHQ == null || e.CurrentHQ == own || e.AttachedAirbase) continue;
-                        Vector3 q = e.center != null ? e.center.position : e.transform.position;
-                        nearestEnemy = Mathf.Min(nearestEnemy, (q - p).sqrMagnitude);
-                    }
-                if (nearestEnemy > best) { best = nearestEnemy; site = p; }
-            }
-            return best >= 0f;
-        }
     }
 }

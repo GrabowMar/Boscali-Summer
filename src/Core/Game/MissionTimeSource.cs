@@ -36,7 +36,7 @@ namespace BoscaliSummer.Core.Game
         private static float Read(bool requireManager, out bool ok)
         {
             float raw = 0f;
-            bool valid = false;
+            bool valid;
             try
             {
                 MissionManager mission = NetworkSceneSingleton<MissionManager>.i;

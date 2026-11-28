@@ -183,7 +183,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 picker.SetPaging(0, 0);
                 return;
             }
-            int st = selStation, pylons = layout.PylonsAt(st);
+            int st = selStation;
             WingLoadoutCatalog.StoreOption held = setOptions[st];
             picker.SetHead(LoadoutWords.PickerHead(st, layout.Name(st)), LoadoutWords.PickerHolds(!held.IsEmpty && held.Known ? held.Label : null));
             int blockedBy = layout.BlockedBy(KnownKeys(), st);

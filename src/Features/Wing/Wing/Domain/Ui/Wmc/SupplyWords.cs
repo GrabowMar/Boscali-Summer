@@ -42,18 +42,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 
         public static string Fit(string fit) => fit == null ? "AUTO" : fit == CallSpec.YourLoadout ? "YOUR LOADOUT" : "CUSTOM";
 
-        public const string EditLabel = "EDIT ›";
-
-        public static string FitDetail(string fit)
-        {
-            if (fit == CallSpec.YourLoadout) return "YOUR LOADOUT: the loadout you set for this airframe, as you would fly it.";
-            if (fit != null) return "CUSTOM: the loadout built for this airframe with EDIT LOADOUT.";
-            return "AUTO: the game arms it for the mission, as it arms its own AI.";
-        }
-
         public static readonly int[] FuelSteps = { 25, 50, 75, 100 };
-
-        public static string FuelChip(int percent) => N(percent) + (percent == 100 ? " %" : "");
 
         public static int FuelIndex(int percent)
         {
@@ -61,9 +50,6 @@ namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
                 if (FuelSteps[i] == percent) return i;
             return FuelSteps.Length - 1;
         }
-
-        public static string AirframeCaption(int listed, int page, int pages) =>
-            listed <= 0 ? "NONE LISTED" : N(listed) + " LISTED" + (pages > 1 ? " · PAGE " + N(page + 1) + " / " + N(pages) : "");
 
         public static string PilotCaption(int index, int free) => free <= 0 ? "A NEW PILOT IS DRAFTED" : "NEXT FROM ROSTER · " + N(index + 1) + " / " + N(free);
 

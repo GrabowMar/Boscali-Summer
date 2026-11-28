@@ -16,7 +16,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
     internal sealed partial class StatusPanel
     {
         private CanvasGroup routeGroup, cornerGroup, storesGroup, shellGroup, scopeGroup, statusGroup, airframeGroup;
-        private bool bootDimmed;
 
         private static CanvasGroup Quiet(GameObject go)
         {
@@ -39,14 +38,11 @@ namespace BoscaliSummer.Features.Hud.Presentation
             Set(cueGroup, look.Cue * look.All);
             Set(routeGroup, look.Cue * look.All);
             Set(cornerGroup, look.Comms * look.All);
-            bootDimmed = look.Stores < 1f || look.Shell < 1f || look.Page < 1f || look.Wing < 1f || look.Log < 1f || look.Cue < 1f || look.Comms < 1f || look.All < 1f;
         }
 
         private static void Set(CanvasGroup group, float alpha)
         {
             if (group != null && group.alpha != alpha) group.alpha = alpha;
         }
-
-        public bool BootDimmed => bootDimmed;
     }
 }

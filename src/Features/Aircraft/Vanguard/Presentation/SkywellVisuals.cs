@@ -488,10 +488,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             bool armWork = working && matches && poseOn && p >= 1f;
             if (armWork && rig.Gap < SkywellTender.ReachGap && Time.time - rig.JobStart >= NominalStart(v)) rig.ArmClock += dt;
 
-            PoseAirframe(rig, state, p, dt, body);
+            PoseAirframe(rig, state, p, dt);
             PoseArms(rig, v, px, poseOn, armWork, hot, body, dt);
-            float length = PoseTether(rig, tt, state, p, poseOn ? px : null, attach, dt);
-            PoseWinch(rig, tt, length);
+            float length = PoseTether(rig, tt, state, poseOn ? px : null, attach, dt);
+            PoseWinch(rig, length);
             PoseGlow(rig, v, hot);
         }
 
@@ -501,7 +501,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             return Mathf.Max(0f, v.JobTenths / 10f - SkywellHandoff.Total);
         }
 
-        private static void PoseAirframe(Rig rig, TenderState state, float p, float dt, Quaternion body)
+        private static void PoseAirframe(Rig rig, TenderState state, float p, float dt)
         {
             float spread = SkywellTender.Spread(p);
             rig.WingR.Hinge(rig.Body0, Vector3.up, -SkywellRig.WingFoldDeg * spread);
@@ -518,7 +518,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
         }
 
-        private void PoseWinch(Rig rig, Transform tt, float length)
+        private void PoseWinch(Rig rig, float length)
         {
             if (!rig.Winch.Ok || length <= 0f) return;
 

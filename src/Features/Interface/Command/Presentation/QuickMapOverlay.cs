@@ -150,7 +150,7 @@ namespace BoscaliSummer.Features.Command.Presentation
             if (meshDirty || ringLabelsDirty)
             {
                 lastImperial = imperial;
-                PlaceLabels(sidePx, pxPerRing, ringCount, northUp, turnDeg, ringStepM, imperial, inkHi, ink);
+                PlaceLabels(sidePx, pxPerRing, ringCount, northUp, ringStepM, imperial, inkHi, ink);
             }
 
             float now = Time.unscaledTime;
@@ -205,7 +205,7 @@ namespace BoscaliSummer.Features.Command.Presentation
             ringsVector.Commit();
         }
 
-        private void PlaceLabels(float sidePx, float pxPerRing, int ringCount, bool northUp, float turnDeg, float ringStepM, bool imperial, Color inkHi, Color inkDim)
+        private void PlaceLabels(float sidePx, float pxPerRing, int ringCount, bool northUp, float ringStepM, bool imperial, Color inkHi, Color inkDim)
         {
             float half = sidePx * 0.5f - Margin;
             float ownY = northUp ? 0f : -sidePx * QuickMapMath.DecenterShare;

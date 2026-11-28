@@ -38,8 +38,6 @@ namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
     {
         public const int Rows = 6, Columns = 4;
         public static readonly string[] RowLabels = { "OFFENSE", "DEFENSE", "MOVE", "AREA", "SUPPORT", "WING" };
-
-        public static readonly string[] RowTags = { "ATK", "DEF", "MOVE", "AREA", "SUP", "WING" };
         private static readonly string[] rowRails = { "danger", "warn", "info", "info", "live", "inert" };
         public const string ReactLabel = "REACT", ReactRail = "armed";
 

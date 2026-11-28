@@ -156,7 +156,6 @@ namespace BoscaliSummer.Features.Hud.Domain
         public readonly bool Present => Rows > 0;
         public readonly float RowY(int i) => FirstRowY + EventLogLayout.Pitch * i;
 
-        public readonly float SpineTop => FirstRowY - EventLogLayout.Pitch * 0.5f;
         public readonly float SpineBottom => RowY(Rows - 1) + EventLogLayout.Pitch * 0.5f;
     }
 

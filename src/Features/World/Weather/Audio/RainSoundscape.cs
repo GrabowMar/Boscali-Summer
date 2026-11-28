@@ -18,7 +18,6 @@ namespace BoscaliSummer.Features.Weather.Audio
         private bool playing;
 
         internal bool ClipsReady => rushClip != null && patterClip != null;
-        internal bool IsRouted => rush != null && rush.outputAudioMixerGroup != null;
         internal bool IsPlaying => playing && ((rush != null && rush.isPlaying) || (patter != null && patter.isPlaying));
         internal bool EffectsRouted => rush != null && patter != null && SoundManager.i != null && SoundManager.i.EffectsMixer != null &&
             rush.outputAudioMixerGroup == SoundManager.i.EffectsMixer && patter.outputAudioMixerGroup == SoundManager.i.EffectsMixer;

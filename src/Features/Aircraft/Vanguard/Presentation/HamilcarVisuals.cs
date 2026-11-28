@@ -46,18 +46,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         internal bool PayloadHidden { get; private set; }
 
-        internal int PayloadRenderers
-        {
-            get
-            {
-                int drawn = 0;
-                if (payload != null && payload.gameObject.activeInHierarchy)
-                    foreach (MeshFilter mesh in payload.GetComponentsInChildren<MeshFilter>(false))
-                        if (mesh.sharedMesh != null && mesh.TryGetComponent(out Renderer renderer) && renderer.enabled) drawn++;
-                return drawn;
-            }
-        }
-
         internal static HamilcarVisuals Attach(Missile missile)
         {
             if (missile == null || missile.definition == null || VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Lander) return null;

@@ -489,7 +489,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         internal static bool Source(out Texture tex, out Rect uv)
         {
-            tex = null; uv = new Rect(0f, 0f, 1f, 1f);
+            uv = new Rect(0f, 0f, 1f, 1f);
             try
             {
                 DynamicMap dm = SceneSingleton<DynamicMap>.i;

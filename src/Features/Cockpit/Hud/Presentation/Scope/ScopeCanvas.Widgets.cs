@@ -84,7 +84,6 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope
 
         public void Stamp(ReadOnlySpan<char> s, float x, float y, ScopeTone tone = Ink, float size = 14f, float angle = 0f, float alpha = 1f)
         {
-            float w = Mathf.Round(TextW(s, size) + 14f), h = size + 8f;
             Text(s, x, y + 1f, tone, size, ScopeAlign.Center, true, alpha);
         }
 

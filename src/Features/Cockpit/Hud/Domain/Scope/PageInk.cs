@@ -14,17 +14,17 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         private static bool Dark(ScopeTone t) => t == ScopeTone.Bg || t == ScopeTone.Plate;
 
-        private static float Strength(ScopeTone t, float alpha) => alpha;
+        private static float Strength(float alpha) => alpha;
 
         public static InkFill Fill(float w, float h, ScopeTone tone, float alpha)
         {
             if (Dark(tone)) return InkFill.Drop;
-            float a = Strength(tone, alpha);
+            float a = Strength(alpha);
             if (a <= 0.45f && w >= 40f && h >= 40f) return InkFill.Drop;
             return a > 0.85f && w >= 14f && h >= 12f ? InkFill.Chip : InkFill.Draw;
         }
 
-        public static bool Poly(ScopeTone tone, float alpha) => !Dark(tone) && Strength(tone, alpha) > 0.45f;
+        public static bool Poly(ScopeTone tone, float alpha) => !Dark(tone) && Strength(alpha) > 0.45f;
 
         public static InkBox Box(float w, float h, ScopeTone tone, ScopeTone fill, float fillAlpha, bool chamfered, out float arm, out bool chip)
         {
