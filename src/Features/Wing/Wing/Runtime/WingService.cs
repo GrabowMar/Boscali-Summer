@@ -539,26 +539,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public Airbase LaunchField { get; private set; }
 
-        private static Airbase[] fieldCache;
-        private static float fieldCacheAt;
-
-        internal static Airbase[] AllFields()
-        {
-            bool stale = fieldCache == null || fieldCache.Length == 0 || UnityEngine.Time.realtimeSinceStartup - fieldCacheAt > 30f;
-            if (!stale) foreach (Airbase a in fieldCache) if (a == null) { stale = true; break; }
-            if (stale)
-            {
-                fieldCache = UnityEngine.Object.FindObjectsOfType<Airbase>();
-                fieldCacheAt = UnityEngine.Time.realtimeSinceStartup;
-            }
-            return fieldCache;
-        }
-
         public static List<Airbase> FriendlyFields(Aircraft from)
         {
             var fields = new List<Airbase>();
             if (from == null) return fields;
-            foreach (Airbase a in AllFields())
+            foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
             {
                 if (a == null || a.disabled || a.runways == null) continue;
                 if (a.CurrentHQ != null && a.CurrentHQ != from.NetworkHQ) continue;

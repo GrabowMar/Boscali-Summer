@@ -326,7 +326,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             Airbase best = null;
             float bestD = TouchdownFieldRadius;
-            foreach (Airbase b in AllFields())
+            foreach (Airbase b in FactionRegistry.airbaseLookup.Values)
             {
                 if (b == null || b.disabled) continue;
                 float d = (b.transform.position - at).magnitude;
