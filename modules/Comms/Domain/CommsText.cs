@@ -7,7 +7,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
 {
     /// <summary>
     /// Every string a player can put in front of another player passes through here: map
-    /// labels, poll questions and options, and the names the host stamps on a post.
+    /// labels and the names the host stamps on a post.
     ///
     /// <para>Mod labels are TextMeshPro with rich text on, so an angle bracket is markup, not a
     /// character: "&lt;size=400&gt;" in a map label would blank the screen for everyone who

@@ -41,10 +41,6 @@ namespace BoscaliSummer.Core.Game
         public static bool AiHeloCombatAvailable { get; private set; }
         public static bool CockpitRenderersAvailable { get; private set; }
         public static bool NightVisionAvailable { get; private set; }
-        public static bool RadialAvailable { get; private set; }
-        public static string RadialUnavailableReason { get; private set; }
-        public static bool RadialActionAvailable { get; private set; }
-        public static string RadialActionUnavailableReason { get; private set; }
 
         public static void Initialise()
         {
@@ -189,13 +185,9 @@ namespace BoscaliSummer.Core.Game
             try
             {
                 FieldRef<RadialMenuMain, RadialMenuAction[]>("actionsMain");
-                RadialAvailable = true;
-                RadialUnavailableReason = null;
             }
             catch (Exception e)
             {
-                RadialAvailable = false;
-                RadialUnavailableReason = e.Message;
                 Plugin.Logger?.LogWarning("Native radial wheel access unavailable: " + e.Message);
             }
 
@@ -204,13 +196,9 @@ namespace BoscaliSummer.Core.Game
                 // Only checked: the wedge fields Wing's native wheel relies on still exist in this game build.
                 foreach (string name in new[] { "actionType", "iconSprite", "backgroundSprite", "backgroundColorInactive", "backgroundColorActive", "iconImage" })
                     RequireField(typeof(RadialMenuAction), name);
-                RadialActionAvailable = true;
-                RadialActionUnavailableReason = null;
             }
             catch (Exception e)
             {
-                RadialActionAvailable = false;
-                RadialActionUnavailableReason = e.Message;
                 Plugin.Logger?.LogWarning("Native radial wedge access unavailable: " + e.Message);
             }
         }

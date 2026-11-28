@@ -63,7 +63,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return buffer.ToArray();
         }
 
-        /// <summary>A single quantised point: pings, stickers, labels and hunt marks.</summary>
+        /// <summary>A single quantised point: pings and labels.</summary>
         public static int[] Point(float x, float z) => new[] { Quantise(x), Quantise(z) };
 
         /// <summary>

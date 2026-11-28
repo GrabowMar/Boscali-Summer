@@ -57,10 +57,10 @@ namespace BoscaliSummer.Modules.Comms.Domain
         /// <summary>Ping kind, sticker, pen ink, call, option, die, throw — by verb.</summary>
         public byte Style;
 
-        /// <summary>Stroke width, poll or hunt duration index — by verb.</summary>
+        /// <summary>A stroke's width index.</summary>
         public byte Size;
 
-        /// <summary>The item, poll, challenge or hunt the verb acts on; a located call's altitude in metres.</summary>
+        /// <summary>The item the verb acts on; a located call's altitude in metres.</summary>
         public uint Target;
 
         /// <summary>Quantised interleaved points.</summary>
@@ -82,7 +82,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
         /// <summary>Forget the board: the host wiped it, or a snapshot follows.</summary>
         Reset = 2,
 
-        /// <summary>A line for the comms log: calls, rolls, and verdicts.</summary>
+        /// <summary>A line for the comms log: calls and system lines.</summary>
         Feed = 3,
 
         /// <summary>A poll's full state.</summary>
@@ -136,11 +136,11 @@ namespace BoscaliSummer.Modules.Comms.Domain
     {
         public const byte Self = 8;
 
-        /// <summary>On a reset: a snapshot follows, so forget polls and games as well as the map.</summary>
+        /// <summary>On a reset: a snapshot follows, so forget the map.</summary>
         public const byte Snapshot = 16;
 
         /// <summary>
-        /// On a snapshot's items, polls and games: old news replayed after a resync. Apply it,
+        /// On a snapshot's items: old news replayed after a resync. Apply it,
         /// but do not log, announce or pulse it a second time.
         /// </summary>
         public const byte Replay = 32;

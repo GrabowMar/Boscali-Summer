@@ -370,7 +370,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             switch (op)
             {
                 case CommsOp.Erase:
-                case CommsOp.Sync:
                     return 0.5f;
                 case CommsOp.Call:
                     return 2f;
