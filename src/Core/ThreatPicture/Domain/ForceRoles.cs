@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal enum ForceRole : byte
     {

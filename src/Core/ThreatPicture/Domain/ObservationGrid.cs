@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal sealed class ObservationGrid
     {

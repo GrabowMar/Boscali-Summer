@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal struct RingInput
     {
@@ -122,9 +122,9 @@ namespace BoscaliSummer.Modules.Intel.Domain
             for (int r = 0; r < ringCount; r++)
             {
                 ref Accumulator ring = ref rings[r];
-                if (Math.Abs(ring.MaxRange - input.MaxRange) > EnvelopeTolerance ||
-                    Math.Abs(ring.MinAltitude - input.MinAltitude) > EnvelopeTolerance ||
-                    Math.Abs(ring.MaxAltitude - input.MaxAltitude) > EnvelopeTolerance)
+                if (System.Math.Abs(ring.MaxRange - input.MaxRange) > EnvelopeTolerance ||
+                    System.Math.Abs(ring.MinAltitude - input.MinAltitude) > EnvelopeTolerance ||
+                    System.Math.Abs(ring.MaxAltitude - input.MaxAltitude) > EnvelopeTolerance)
                     continue;
                 if (Within(ring.X, ring.Z, input.X, input.Z)) return r;
             }

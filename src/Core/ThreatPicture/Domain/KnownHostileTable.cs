@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal enum UnitClass : byte
     {
@@ -53,7 +53,7 @@ namespace BoscaliSummer.Modules.Intel.Domain
         public static byte Priority(bool airDefence, bool isStatic) =>
             airDefence ? PriorityAirDefence : isStatic ? PriorityStatic : PriorityMobile;
 
-        public static bool NeedsReseed(int expected, int actual) => Math.Abs(actual - expected) > ReseedDrift;
+        public static bool NeedsReseed(int expected, int actual) => System.Math.Abs(actual - expected) > ReseedDrift;
     }
 
     internal struct KnownHostile

@@ -1,7 +1,7 @@
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal static class RingGeometry
     {

@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Intel.Configuration;
-using BoscaliSummer.Modules.Intel.Domain;
+using BoscaliSummer.Core.ThreatPicture.Domain;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Game;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Intel.Runtime
+namespace BoscaliSummer.Core.ThreatPicture
 {
     internal sealed class ThreatPictureService : MonoBehaviour, ISceneService, IThreatPicture
     {
@@ -221,7 +220,7 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             List<Unit> all = UnitRegistry.allUnits;
             if (all == null) { observationCursor = 0; return; }
             int limit = all.Count < MaximumObservationUnits ? all.Count : MaximumObservationUnits;
-            int end = Math.Min(limit, observationCursor + ObservationUnitsPerFrame);
+            int end = System.Math.Min(limit, observationCursor + ObservationUnitsPerFrame);
             int start = observationCursor;
             observationCursor = end < limit ? end : 0;
             level = observationLevel;
