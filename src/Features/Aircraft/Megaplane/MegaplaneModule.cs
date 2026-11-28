@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Megaplane
     internal sealed class MegaplaneModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("megaplane", "KY-44 Groza");
-        public Type[] PatchTypes => new[] { typeof(MegaplaneBlueprinterPatch), typeof(MegaplaneEncyclopediaPatch), typeof(MegaplaneAeroInitializePatch), typeof(MegaplanePhysicsLodPatch), typeof(MegaplaneFilterPatch), typeof(MegaplaneTurretPatch), typeof(MegaplaneLoadoutPatch), typeof(MegaplaneSavedLoadoutPatch), typeof(MegaplaneCargoStationPatch), typeof(MegaplaneHangarAvailabilityPatch), typeof(MegaplaneHangarAirStartPatch), typeof(MegaplaneBatteryFirePatch), typeof(MegaplaneBatteryAimPatch), typeof(MegaplaneSiloSelectPatch), typeof(MegaplaneSiloFirePatch), typeof(MegaplaneSelfHitPatch), typeof(MegaplaneStatusInitializePatch), typeof(MegaplaneCrashCleanupPatch), typeof(MegaplaneCrashLifecyclePatch) };
+        public Type[] PatchTypes => new[] { typeof(MegaplaneBlueprinterPatch), typeof(MegaplaneEncyclopediaPatch), typeof(MegaplaneAeroInitializePatch), typeof(MegaplanePhysicsLodPatch), typeof(MegaplaneFilterPatch), typeof(MegaplaneTurretPatch), typeof(MegaplaneLoadoutPatch), typeof(MegaplaneSavedLoadoutPatch), typeof(MegaplaneCargoStationPatch), typeof(MegaplaneHangarAvailabilityPatch), typeof(MegaplaneHangarAirStartPatch), typeof(MegaplaneBatteryFirePatch), typeof(MegaplaneBatteryAimPatch), typeof(MegaplaneSiloSelectPatch), typeof(MegaplaneSiloFirePatch), typeof(MegaplaneSelfHitPatch), typeof(MegaplaneStatusInitializePatch) };
         public void Install(ModuleContext context)
         {
             MegaplaneSettings.Current = context.Settings.Megaplane;

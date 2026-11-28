@@ -183,10 +183,8 @@ namespace BoscaliSummer.Features.Megaplane
             definition.mass = Mass;
             go.GetComponent<Rigidbody>().mass = Mass;
             go.AddComponent<MegaplaneDamage>();
-            go.AddComponent<MegaplaneCrash>();
             go.AddComponent<MegaplaneAirframeSeams>();
             go.AddComponent<MegaplaneFx>();
-            go.AddComponent<MegaplaneFlightSmoke>();
             go.AddComponent<MegaplaneReactor>();
             go.AddComponent<MegaplaneFlight>();
             go.AddComponent<MegaplaneGear>();

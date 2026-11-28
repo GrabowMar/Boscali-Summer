@@ -15,12 +15,10 @@ namespace BoscaliSummer.Features.Megaplane
 
         private readonly List<Joint> joints = new List<Joint>(15);
         private readonly HashSet<AeroPart> owners = new HashSet<AeroPart>();
-        private MegaplaneCrash crash;
         private bool changed;
 
         private void Awake()
         {
-            crash = GetComponent<MegaplaneCrash>();
             var frames = new Dictionary<string, Transform>();
             foreach (MeshFilter mesh in GetComponentsInChildren<MeshFilter>(true))
                 frames[mesh.name] = mesh.transform;
@@ -57,7 +55,6 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (!changed) return;
             changed = false;
-            if (crash != null && crash.Impacted) return;
             foreach (Joint joint in joints)
             {
                 if (joint.Open) continue;

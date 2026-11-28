@@ -22,8 +22,17 @@ namespace BoscaliSummer.Features.Megaplane
 
         private static byte[] bytes;
         private static Dictionary<string, Entry> entries;
-        private static Dictionary<string, List<string>> contactSites;
         private static Dictionary<string, Material> palette;
+        private static readonly string[] Groups = {
+            "Fuselage_Center","Fuselage_Forward","Fuselage_Cockpit","Fuselage_Aft","Fuselage_TailCone","Fuselage_Hump",
+            "Wing_Root_L","Wing_Inner_L","Wing_Mid_L","Wing_Outer_L","Wing_Tip_L",
+            "Wing_Root_R","Wing_Inner_R","Wing_Mid_R","Wing_Outer_R","Wing_Tip_R",
+            "Boom_L","Boom_R","Fin_L","Fin_R","Tailplane",
+            "Pod_L1","Pod_L2","Pod_L3","Pod_L4","Pod_R1","Pod_R2","Pod_R3","Pod_R4",
+            "NoseAssist_L","NoseAssist_R","Flap_Inner_L","Flap_Inner_R","Flap_Outer_L","Flap_Outer_R",
+            "Aileron_L","Aileron_R","Rudder_L","Rudder_R","Strongback_L","Strongback_R","HullPlate_L","HullPlate_R",
+            "ForeCheek_L","ForeCheek_R","BridgeCrown","NoseChin"
+        };
 
         internal static int Stage(float hp) => hp <= 55f ? 2 : hp < 99.99f ? 1 : 0;
 
@@ -39,7 +48,6 @@ namespace BoscaliSummer.Features.Megaplane
                 bytes = stream.ToArray();
             }
             var index = new Dictionary<string, Entry>();
-            contactSites = new Dictionary<string, List<string>>();
             using (var stream = new MemoryStream(bytes, false))
             using (var input = new BinaryReader(stream))
             {
@@ -52,11 +60,6 @@ namespace BoscaliSummer.Features.Megaplane
                     int length = input.ReadInt32();
                     index.Add(key, new Entry { Center = center, Offset = (int)stream.Position });
                     stream.Seek(length, SeekOrigin.Current);
-                    int suffix = key.IndexOf("_3_", StringComparison.Ordinal);
-                    if (suffix < 0 || !key.EndsWith("_Near", StringComparison.Ordinal)) continue;
-                    string owner = key.Substring(0, suffix);
-                    if (!contactSites.TryGetValue(owner, out var list)) contactSites.Add(owner, list = new List<string>());
-                    list.Add(key.Substring(0, key.Length - 5));
                 }
                 if (stream.Position != stream.Length) throw new InvalidDataException("Invalid Groza damage patch table.");
             }
@@ -136,51 +139,11 @@ namespace BoscaliSummer.Features.Megaplane
             var result = new List<Live>();
             foreach (MeshFilter skin in airframe.GetComponentsInChildren<MeshFilter>(true))
             {
-                int group = Array.IndexOf(MegaplaneCrash.GroupNames, skin.name);
-
-                if (group < 0 || skin.name == "ReactorCore" || skin.name == "CoolantPack_L" || skin.name == "CoolantPack_R") continue;
+                if (Array.IndexOf(Groups, skin.name) < 0) continue;
                 var owner = skin.GetComponentInParent<AeroPart>(true);
                 if (owner != null) result.Add(new Live(skin.transform, owner));
             }
             return result;
-        }
-
-        internal static string ContactSite(Transform prefab, ulong surviving, Vector3 at)
-        {
-            Load();
-            string best = null;
-            float nearest = 30f * 30f;
-            foreach (MeshFilter filter in prefab.GetComponentsInChildren<MeshFilter>(true))
-            {
-                if (!contactSites.TryGetValue(filter.name, out var sites)) continue;
-                int group = Array.IndexOf(MegaplaneCrash.GroupNames, filter.name);
-                if (group < 0 || (surviving & (1UL << group)) == 0) continue;
-                Matrix4x4 frame = prefab.worldToLocalMatrix * filter.transform.localToWorldMatrix;
-                foreach (string site in sites)
-                {
-                    Vector3 center = frame.MultiplyPoint3x4(entries[site + "_Near"].Center);
-                    float distance = (center - at).sqrMagnitude;
-                    if (distance >= nearest) continue;
-                    nearest = distance;
-                    best = site;
-                }
-            }
-            return best;
-        }
-
-        internal static void Wreck(Transform art, int stage, string contact, List<Renderer> near, List<Renderer> far)
-        {
-            for (int i = 1; i <= stage; i++) AddPair(art, art.name + "_" + i, art.name + "_" + i, near, far);
-            if (contact != null && contact.StartsWith(art.name + "_3_", StringComparison.Ordinal))
-                AddPair(art, contact, art.name + "_3", near, far);
-        }
-
-        private static void AddPair(Transform art, string key, string label, List<Renderer> near, List<Renderer> far)
-        {
-            Renderer close = Attach(art, key, label, "Near");
-            Renderer distant = Attach(art, key, label, "Far");
-            if (close != null) near.Add(close);
-            if (distant != null) far.Add(distant);
         }
 
         private static Renderer Attach(Transform parent, string key, string label, string level)

@@ -125,8 +125,6 @@ namespace BoscaliSummer.Features.Megaplane
             ServerHandlers.Release();
             ClientHandlers.Release();
             DamageHandler.Release();
-            CrashHandler.Release();
-            ResetCrashes();
             if (Instance == this) Instance = null;
         }
 
@@ -221,8 +219,6 @@ namespace BoscaliSummer.Features.Megaplane
                 (Func<NetworkReader, MegaplaneAskMessage>)MegaplaneWire.ReadAsk);
             Seams.Install<MegaplaneDamageSeed>((Action<NetworkWriter, MegaplaneDamageSeed>)MegaplaneDamageSeed.Write,
                 (Func<NetworkReader, MegaplaneDamageSeed>)MegaplaneDamageSeed.Read);
-            Seams.Install<MegaplaneCrashRecord>((Action<NetworkWriter, MegaplaneCrashRecord>)MegaplaneCrashRecord.Write,
-                (Func<NetworkReader, MegaplaneCrashRecord>)MegaplaneCrashRecord.Read);
         }
 
         private void Update()
@@ -236,8 +232,6 @@ namespace BoscaliSummer.Features.Megaplane
             ServerHandlers.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
             ClientHandlers.Swap(network?.Client?.MessageHandler);
             DamageHandler.Swap(network?.Client?.MessageHandler);
-            CrashHandler.Swap(network?.Client?.MessageHandler);
-            UpdateCrashes(network);
             if (!GameAccess.IsServer()) return;
             bool refresh = Time.unscaledTime >= nextRefresh;
             if (refresh) nextRefresh = Time.unscaledTime + 5f;
