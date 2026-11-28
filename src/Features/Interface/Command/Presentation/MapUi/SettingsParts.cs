@@ -184,8 +184,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
     {
         private const float Gap = AvGridTokens.Gap;
         private readonly List<AvPart> cells = new List<AvPart>(4);
-        private AvSlot lastSlot;
-        private bool placed;
 
         public SetRingRow(RectTransform parent) { Rect = AvLay.Child(parent, "RingRow"); }
 
@@ -232,7 +230,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            lastSlot = s; placed = true;
             int n = ShownCount();
             if (n == 0) return;
             int columns = Columns(s.W, n), at = 0;
@@ -248,13 +245,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 at++;
                 if (at % columns == 0 || at == n) { y += lineHeight + Gap; lineHeight = 0f; }
             }
-        }
-
-        public void Reflow()
-        {
-            SetShown(ShownCount() > 0);
-            if (placed && Shown) Place(lastSlot);
-            Changed();
         }
 
         public override void Restyle()

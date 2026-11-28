@@ -182,7 +182,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (!job.HasSite) return;
                 DynamicMap map = SceneSingleton<DynamicMap>.i;
                 if (map != null && !DynamicMap.mapMaximized) map.Maximize();
-                if (ModuleServices.TryGet(out IMapProjection projection)) projection.Focus(job.X, job.Z);
+                MapFocus.To(job.X, job.Z, true);
             }
 
             private void Act(JobCard card) { SourceOf(card.Row.Kind)?.Act(card.Row.Id); RequestRefresh(); }

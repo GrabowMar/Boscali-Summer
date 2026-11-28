@@ -365,7 +365,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             public readonly VanillaMfdPanelId Id;
             protected AvConsole Console { get; private set; }
             protected AvTabBar TabBar { get; private set; }
-            internal AvConsole ConsoleForAutomation => Console;
 
             protected abstract (AvIcon Icon, string Label)[] TabItems { get; }
 

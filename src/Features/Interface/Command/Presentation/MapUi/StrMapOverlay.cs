@@ -133,7 +133,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 cardDirty = true;
                 chrome.BindPlate(vm, in ui);
             }
-            IMapProjection projection = ModuleServices.TryGet(out IMapProjection p) && p.IsActive ? p : null;
+            IMapProjection projection = MfdTerrainRelief.IsDrawing ? MfdMapProjection.Instance : null;
             Relief = projection != null;
             if (planChanged) chrome.BindLegend(Plan, map.mapBackground.rectTransform.rect.width);
 
@@ -568,16 +568,5 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (tags[i] != null && tags[i].gameObject.activeInHierarchy && tags[i].Kind == kind) n++;
             return n;
         }
-
-        internal bool TryGetTagScreenPoint(StrItemId id, out Vector2 screenPoint)
-        {
-            screenPoint = default;
-            StrMapTag tag = TagFor(id);
-            DynamicMap map = SceneSingleton<DynamicMap>.i;
-            if (tag == null || map == null || map.mapImage == null) return false;
-            screenPoint = RectTransformUtility.WorldToScreenPoint(CameraOf(map), tag.Root.position);
-            return true;
-        }
-        internal StrMapCard CardView => card;
     }
 }

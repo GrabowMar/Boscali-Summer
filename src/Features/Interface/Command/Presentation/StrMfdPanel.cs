@@ -54,9 +54,6 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         internal StrControls Controls { get; } = new StrControls();
 
-        internal bool ScreenActiveForAutomation => screen != null && screen.isActive;
-        internal int PageForAutomation => console != null ? console.CurrentPage : -1;
-
         internal void Configure(CommandSettings config, IStrHub strHub, ManualLogSource logger)
         {
             Active = this;
@@ -126,7 +123,7 @@ namespace BoscaliSummer.Features.Command.Presentation
             if (ReferenceEquals(vm, boundModel) && hub.Revision == boundRevision) return;
             try
             {
-                Bind(false);
+                Bind();
             }
             catch (Exception e)
             {
@@ -199,9 +196,7 @@ namespace BoscaliSummer.Features.Command.Presentation
             Add(PageStatus, p, new StrChainPart(p.Content, Controls, hub));
         }
 
-        internal void BindNow() => Bind(true);
-
-        private void Bind(bool all)
+        private void Bind()
         {
             if (console == null || hub == null) return;
             StrViewModel vm = hub.Current;
@@ -212,12 +207,12 @@ namespace BoscaliSummer.Features.Command.Presentation
             staleMask = 0;
             for (int page = 0; page < PageCount; page++)
             {
-                if (!all && page != open) { staleMask |= 1 << page; continue; }
+                if (page != open) { staleMask |= 1 << page; continue; }
                 List<StrPart> list = pageParts[page];
                 for (int i = 0; i < list.Count; i++) list[i].Bind(vm);
             }
-            if (all || open == PageBoard) { BindLanesSection(vm); BindOrders(); }
-            if (all || open == PageStatus) BindSensors(vm);
+            if (open == PageBoard) { BindLanesSection(vm); BindOrders(); }
+            if (open == PageStatus) BindSensors(vm);
 
             string note = ReferenceEquals(vm.FooterNote, StrWords.Flavour(vm.Mode)) ? "" : vm.FooterNote;
             if (!string.Equals(vm.FooterStatus, footerStatus) || !string.Equals(note, footerNote))

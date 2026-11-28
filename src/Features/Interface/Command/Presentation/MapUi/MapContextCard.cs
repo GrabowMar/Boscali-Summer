@@ -39,7 +39,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static int ShownActions { get; private set; }
         internal static int ShownFacts { get; private set; }
-        internal static float ShownHeight => root != null ? root.sizeDelta.y : 0f;
 
         internal static bool Contains(Vector2 screen) => Visible && MapUiPointer.Contains(root, screen);
 

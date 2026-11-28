@@ -7,8 +7,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
     {
         internal const int RibbonVertices = 4;
 
-        internal const int SegmentVertices = 8;
-
         internal static void Segment(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, float feather, Color32 ink)
         {
             Vector2 delta = b - a;

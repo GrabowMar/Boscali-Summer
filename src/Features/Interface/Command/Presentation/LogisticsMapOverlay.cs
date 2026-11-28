@@ -13,7 +13,7 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation
 {
-    internal sealed class LogisticsMapOverlay : MonoBehaviour, ISceneService
+    internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.LogisticsGraphic>
     {
         private const int MaxSites = 256, MaxTrucks = 128;
         private const float RefreshInterval = 1f;
@@ -36,12 +36,6 @@ namespace BoscaliSummer.Features.Command.Presentation
             public bool Friendly;
         }
 
-        private CommandSettings settings;
-        private DynamicMap dynamicMap;
-        private GameObject root;
-        private RectTransform rootRect;
-        private LogisticsGraphic graphic;
-        private bool initialized;
         private float nextRefresh;
 
         private readonly Site[] sites = new Site[MaxSites];
@@ -54,7 +48,6 @@ namespace BoscaliSummer.Features.Command.Presentation
         private readonly int[] frontLengths = new int[FrontlineTraceLimits.MaximumTraces];
         private readonly float[] frontPressures = new float[FrontlineTraceLimits.MaximumTraces];
 
-        public bool Available => initialized && dynamicMap != null;
         public bool IndustryVisible => settings != null && settings.MapIndustry.Value;
         public bool SupplyVisible => settings != null && settings.MapSupplyRoutes.Value;
 
@@ -78,61 +71,22 @@ namespace BoscaliSummer.Features.Command.Presentation
             nextRefresh = 0f;
         }
 
-        public void Configure(CommandSettings config) => settings = config;
+        protected override string RootName => "BoscaliLogistics";
 
-        public void ResetForScene()
+        protected override bool Wanted => IndustryVisible || SupplyVisible;
+
+        public override void ResetForScene()
         {
-            if (root != null) Destroy(root);
-            root = null;
-            rootRect = null;
-            graphic = null;
-            dynamicMap = null;
-            initialized = false;
+            base.ResetForScene();
             siteCount = truckCount = routeCount = 0;
             nextRefresh = 0f;
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
+        protected override void Tick()
         {
-            if (settings == null || !settings.Enabled.Value)
-            {
-                SetShown(false);
-                return;
-            }
-            if (!initialized && DynamicMap.mapMaximized) TryInitialize();
-            if (!initialized || dynamicMap == null || dynamicMap.mapImage == null)
-            {
-                SetShown(false);
-                return;
-            }
-
-            bool shown = DynamicMap.mapMaximized && (IndustryVisible || SupplyVisible);
-            SetShown(shown);
-            if (!shown) return;
-            if (rootRect.parent != dynamicMap.mapImage.transform) MapUiAccess.AttachInk(rootRect, dynamicMap);
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshInterval;
             Refresh();
-        }
-
-        private void TryInitialize()
-        {
-            dynamicMap = SceneSingleton<DynamicMap>.i;
-            if (dynamicMap == null || dynamicMap.mapImage == null) return;
-            root = new GameObject("BoscaliLogistics", typeof(RectTransform), typeof(LogisticsGraphic));
-            rootRect = (RectTransform)root.transform;
-            MapUiAccess.AttachInk(rootRect, dynamicMap);
-            graphic = root.GetComponent<LogisticsGraphic>();
-            graphic.raycastTarget = false;
-            initialized = true;
-        }
-
-        private void SetShown(bool visible)
-        {
-            if (root == null || root.activeSelf == visible) return;
-            root.SetActive(visible);
         }
 
         private void Refresh()
@@ -227,7 +181,7 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         [RequireComponent(typeof(CanvasRenderer))]
         [DefaultExecutionOrder(101)]
-        private sealed class LogisticsGraphic : MaskableGraphic
+        internal sealed class LogisticsGraphic : MaskableGraphic
         {
             private LogisticsMapOverlay owner;
             private DynamicMap map;
@@ -244,7 +198,8 @@ namespace BoscaliSummer.Features.Command.Presentation
 
             private void LateUpdate()
             {
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 int view = active ? projection.Revision : 0;
                 float scale = transform.lossyScale.x, factor = map != null ? map.mapDisplayFactor : 0f;
                 float size = MapSymbology.SizeFactor();
@@ -258,7 +213,8 @@ namespace BoscaliSummer.Features.Command.Presentation
                 vh.Clear();
                 if (owner == null || map == null || !isActiveAndEnabled || !(map.mapDisplayFactor > 0f)) return;
                 float px = 1f / Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 float ink = Mathf.Clamp01(opacity * 2.4f);
                 Color friendly = AvTheme.RailInfo.WithAlpha(ink), hostile = AvTheme.RailDanger.WithAlpha(ink);
 

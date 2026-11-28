@@ -14,7 +14,7 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation
 {
-    internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
+    internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEnvelopeGraphic>
     {
         private const int MaxZones = 8;
         private const int MaxEmitters = 1 + MaxZones;
@@ -23,7 +23,7 @@ namespace BoscaliSummer.Features.Command.Presentation
         private static readonly System.Collections.Generic.List<GameObject> nativeZones = new System.Collections.Generic.List<GameObject>(4);
         private static bool nativeZonesHidden;
 
-        private struct Sample
+        internal struct Sample
         {
             public Vector3 Position;
             public float RadarRadius;
@@ -40,70 +40,28 @@ namespace BoscaliSummer.Features.Command.Presentation
         private static readonly AccessTools.FieldRef<MapToolTip, Image> Circle2Ref =
             AccessTools.FieldRefAccess<MapToolTip, Image>("circle2");
 
-        private CommandSettings settings;
-
-        private DynamicMap dynamicMap;
-        private GameObject root;
-        private RectTransform rootRect;
-        private ThreatEnvelopeGraphic graphic;
         private readonly Sample[] samples = new Sample[MaxEmitters];
-        private bool initialized;
 
         public float HoverSensorKm { get; private set; }
 
-        public void Configure(CommandSettings config)
-        {
-            settings = config;
-        }
+        protected override string RootName => "BoscaliHoverRanges";
 
-        public void ResetForScene()
-        {
-            if (root != null)
-            {
-                Destroy(root);
-                root = null;
-            }
+        protected override bool Wanted => MfdTerrainRelief.IsDrawing;
 
-            graphic = null;
-            rootRect = null;
-            dynamicMap = null;
+        public override void ResetForScene()
+        {
+            base.ResetForScene();
             HoverSensorKm = 0f;
-            initialized = false;
             nativeZones.Clear();
             nativeZonesHidden = false;
             TheaterFrame.Invalidate();
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
-        {
-            if (settings == null || !settings.Enabled.Value)
-            {
-                SetShown(false);
-                return;
-            }
-
-            if (!initialized && DynamicMap.mapMaximized) TryInitialize();
-
-            if (!initialized || dynamicMap == null || dynamicMap.mapImage == null)
-            {
-                SetShown(false);
-                return;
-            }
-
-            bool relief = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
-            bool shown = DynamicMap.mapMaximized && relief;
-            SetShown(shown);
-            if (!shown) return;
-
-            if (rootRect.parent != dynamicMap.mapImage.transform) MapUiAccess.AttachInk(rootRect, dynamicMap);
-            Refresh();
-        }
+        protected override void Tick() => Refresh();
 
         private void LateUpdate()
         {
-            if (root == null || !root.activeSelf || !settings.ThreatHeat.Value) return;
+            if (graphic == null || !graphic.gameObject.activeSelf || !settings.ThreatHeat.Value) return;
             MapToolTip tip = ToolTipRef(dynamicMap);
             if (tip == null) return;
             HideRangeCircle(Circle1Ref(tip));
@@ -113,21 +71,6 @@ namespace BoscaliSummer.Features.Command.Presentation
         private static void HideRangeCircle(Image circle)
         {
             if (circle != null && circle.enabled && circle.rectTransform.sizeDelta == Vector2.one) circle.enabled = false;
-        }
-
-        private void TryInitialize()
-        {
-            dynamicMap = SceneSingleton<DynamicMap>.i;
-            if (dynamicMap == null || dynamicMap.mapImage == null) return;
-
-            root = new GameObject("BoscaliHoverRanges", typeof(RectTransform), typeof(ThreatEnvelopeGraphic));
-            rootRect = (RectTransform)root.transform;
-            MapUiAccess.AttachInk(rootRect, dynamicMap);
-
-            graphic = root.GetComponent<ThreatEnvelopeGraphic>();
-            graphic.raycastTarget = false;
-
-            initialized = true;
         }
 
         internal static void AddNativeZone(GameObject circle)
@@ -146,12 +89,11 @@ namespace BoscaliSummer.Features.Command.Presentation
             foreach (GameObject zone in nativeZones) zone.SetActive(!hide);
         }
 
-        private void SetShown(bool visible)
+        protected override void SetShown(bool visible)
         {
             HideNativeZones(visible);
             if (!visible) HoverSensorKm = 0f;
-            if (root == null || root.activeSelf == visible) return;
-            root.SetActive(visible);
+            base.SetShown(visible);
         }
 
         private void Refresh()
@@ -215,7 +157,7 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         [RequireComponent(typeof(CanvasRenderer))]
         [DefaultExecutionOrder(101)]
-        private sealed class ThreatEnvelopeGraphic : MaskableGraphic
+        internal sealed class ThreatEnvelopeGraphic : MaskableGraphic
         {
             private readonly Vector2[] points = new Vector2[161];
             private readonly Sample[] sites = new Sample[MaxEmitters];
@@ -240,7 +182,8 @@ namespace BoscaliSummer.Features.Command.Presentation
 
             private void LateUpdate()
             {
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 int view = active ? projection.Revision : 0;
                 float scale = transform.lossyScale.x;
                 float factor = map != null ? map.mapDisplayFactor : 0f;
@@ -257,7 +200,8 @@ namespace BoscaliSummer.Features.Command.Presentation
                 vh.Clear();
                 if (map == null || !isActiveAndEnabled || !(map.mapDisplayFactor > 0f)) return;
                 float scale = Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 Color radar = AvTheme.RailDanger.WithAlpha(Mathf.Clamp01(opacity * 1.8f));
                 Color optical = AvTheme.RailCaution.WithAlpha(Mathf.Clamp01(opacity * 1.6f));
                 for (int i = 0; i < count; i++)

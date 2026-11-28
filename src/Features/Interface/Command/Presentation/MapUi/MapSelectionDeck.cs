@@ -34,7 +34,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static bool Folded => embedded ? MfdMapControls.Folded : folded;
 
         internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
-        internal static string CountText => count != null ? count.text : null;
         internal static string StatusLine => Line();
 
         private const string ChromeName = "NOAvionics.MapChrome";
@@ -133,8 +132,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             if (MfdMapInteractions.Feedback != null) return MfdMapInteractions.Feedback;
             if (ReliefNavigator.Turning) return "TURNING  ·  DRAG SIDEWAYS TO TURN, UP OR DOWN TO TILT";
-            if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.HoveredStackCount >= 3)
-                return MfdTerrainRelief.HoveredStackCount + " TRACKS STACKED  ·  RIGHT CLICK FOR THE STACK";
             if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.TryInspectCursor(out GlobalPosition point, out float elevation))
             {
                 string leg = MfdMapInteractions.FromMark(point);

@@ -95,7 +95,7 @@ namespace BoscaliSummer.Features.Strategic.Runtime
             float now = Time.timeSinceLevelLoad;
             if (field.Updated >= 0 && now - field.Updated < 0.5f) return field.Grid;
 
-            if (!field.SeaMasked && ModuleServices.TryGet(out ITerrainLandMask mask) && mask.TryGetIsLand(out Func<float, float, bool> isLand))
+            if (!field.SeaMasked && ModuleServices.TryGet(out IMapProjection projection) && projection.TryGetIsLand(out Func<float, float, bool> isLand))
             {
                 field.SeaMasked = true;
                 field.Back.SetSeaMask(isLand);

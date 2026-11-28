@@ -7,5 +7,7 @@ namespace BoscaliSummer.Core.Contracts
         bool TryProject(float worldX, float worldZ, out float mapX, out float mapY);
 
         bool Focus(float worldX, float worldZ);
+
+        bool TryGetIsLand(out System.Func<float, float, bool> isLand);
     }
 }

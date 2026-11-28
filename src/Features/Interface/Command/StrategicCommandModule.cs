@@ -21,7 +21,6 @@ namespace BoscaliSummer.Features.Command
             hub.Configure(context.Settings.Command);
             context.AddSceneService<StrMfdPanel>(56)
                 .Configure(context.Settings.Command, hub, context.Logger);
-            context.AddSceneService<FactionResourceRecorder>(59);
             context.AddSceneService<StrMapOverlay>(60);
         }
     }

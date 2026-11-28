@@ -23,7 +23,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private enum ForcesView { Live, Reserves, Losses, Value, Manpower }
             private enum InfoMode { Airbases, Players }
 
-            private static readonly string[] ResourceLabels = { "FUNDS", "WARHEADS", "MANPOWER", "MORALE" };
             private static readonly string[] ClassLabels = { "BUILDINGS", "VEHICLES", "SHIPS", "AIRCRAFT" };
             private static readonly string[] ViewLabels = { "LIVE", "RESERVES", "LOSSES", "VALUE", "MANPOWER" };
             private static readonly string[] ViewTitles = { "ORDER OF BATTLE · LIVE / LOST", "RESERVES BY CLASS", "LOSSES BY CLASS", "VALUE BY CLASS", "MANPOWER BY CLASS" };
@@ -32,7 +31,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private readonly InfoPanel_Faction otherSource;
             private readonly List<UnitDefinition> definitions = new List<UnitDefinition>();
             private readonly List<UnitDefinition> shownDefinitions = new List<UnitDefinition>(48);
-            private readonly float[] ledgerFraction = new float[4], lastFraction = new float[4], lastPrimary = new float[4], lastSecondary = new float[4];
+            private readonly float[] ledgerFraction = new float[4], lastFraction = new float[4], lastPrimary = new float[4];
             private readonly int[] shownLive = { -2, -2, -2, -2 };
             private readonly List<string> infoRows = new List<string>();
             private readonly List<string> infoSubs = new List<string>();
@@ -41,8 +40,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private readonly List<AvControl> ownFactionButtons = new List<AvControl>(4);
             private readonly List<AvControl> otherFactionButtons = new List<AvControl>(4);
             private readonly float[] chartPrimary = new float[4];
-            private readonly float[] chartSecondary = new float[4];
-            private readonly float[] resourceBuffer = new float[MfdResourceHistory.Capacity];
 
             private UnitRosterPart definitionGrid;
             private MfdPagingGrid infoGrid;
@@ -50,16 +47,13 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private AvButtons classBar;
             private ChoiceRow viewTabs;
             private AvSegmented infoTabs;
-            private HistoryCard history;
             private MandateStrip mandateStrip;
             private FactionHeaderPart factionHeader;
             private AvGauge[] ledgerRows;
             private AvNote directorySummary;
             private AvHazardBar moraleBar;
-            private LedgerChartPart ledgerChart;
             private AvNote mandateHeadline;
             private AvNote mandateEffect;
-            private AvSection historySection;
 
             private FacPolitics politics;
             private FacStockPart stockPart;
@@ -81,10 +75,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private Comparison<UnitDefinition> definitionOrder;
             private InfoMode infoMode;
             private int selectedPage;
-            private int renderedResourceCount = -1;
-            private float renderedResourceTime = float.NaN;
             private FactionHQ observedHq;
-            private MfdResourceHistory resourceHistory;
 
             public FactionPresenter(MFDScreen screen, InfoPanel_Faction source,
                                     InfoPanel_Faction otherSource, VanillaMfdPanelId id)
@@ -103,7 +94,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             protected override string[] TabTips { get; } = new[]
             {
-                "Economy: the country's funds, production, plants and policies, your donations and convoy purchases, and the histories of funds, warheads, manpower and morale.",
+                "Economy: the country's funds, production, plants and policies, your donations and convoy purchases.",
                 "Forces: unit types in service by class, live and lost, busiest first. Switch the view to reserves, losses, value or manpower per class.",
                 "Politics: war support and why it moved, the doctrine and its ranks, the decisions and the cabinet minutes (the morale mandate while the nation layer is off), and a directory of airbases or players.",
             };
@@ -117,7 +108,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 BuildForcesPage(CreatePage());
                 BuildStatusPage(CreatePage());
                 SelectDefinitions(0);
-                Console.Orders(PageEconomy, "Each trace keeps its own scale; a break is a missed observation, never a zero. OPPOSITION shows the last host sync.");
+                Console.Orders(PageEconomy, "OPPOSITION shows the last host sync.");
                 Console.Orders(PageForces, "Types run busiest first and idle ones are left out. RSV is mobile reserve supply; a dash means not applicable.");
                 Console.Orders(PagePolitics, "Decisions cost war support; the first press wins. The mandate is the host's 0-100 morale, and below 50 contracts pay less.");
             }
@@ -137,9 +128,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (hq != observedHq)
                 {
                     observedHq = hq;
-                    resourceHistory = FactionResourceHistoryStore.For(hq);
-                    renderedResourceCount = -1;
-                    renderedResourceTime = float.NaN;
                     definitionsDirty = ledgerDirty = true;
                     infoNext = 0f;
                     definitionGrid.ResetPage();
@@ -160,7 +148,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 factionHeader.SetLogo(hq.faction == null ? null : hq.faction.factionColorLogo);
 
                 RefreshNation(hq);
-                if (selectedPage == PageEconomy) RefreshResources(hq);
+                if (selectedPage == PageEconomy) RefreshSupply(hq);
                 else if (selectedPage == PageForces)
                 {
                     if (view == ForcesView.Live)
@@ -189,10 +177,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 definitionGrid.Set(shownDefinitions, null, ClassLabels[definitionGroup], "STATISTICS UNAVAILABLE");
                 SetForceTotals(null);
                 foreach (AvGauge row in ledgerRows) row.Set(0f, "—", AvState.Inert);
-                ledgerChart.Chart.Clear();
                 ledgerShowsData = false;
-                history.Clear("FACTION HQ UNAVAILABLE");
-                historySection.SetCaption("NO RETURN");
                 mandateHeadline.Set("REPORT UNAVAILABLE");
                 mandateEffect.Set("CONTRACT EFFECT / UNAVAILABLE");
                 mandateStrip.SetSeal(null);
@@ -310,21 +295,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 AddSupply(page, new StrDonateRow(page.Content, supplyControls, supplyHub), false);
                 convoySection = page.Section(AvIcon.Shield, "CONVOYS", "BOUGHT FROM YOUR ALLOCATION · A DEPOT DELIVERS");
                 for (int i = 0; i < StrViewModel.MaxConvoys; i++) AddSupply(page, new StrConvoyRow(page.Content, supplyControls, supplyHub, i), false);
-
-                historySection = page.Section(AvIcon.ChartLine, "TREASURY RETURNS", "NO OBSERVATIONS");
-                history = page.Add(new HistoryCard(page.Content), 1f);
-                history.Help = "Independent resource scales. One observation every " +
-                    AvNum.Seconds(MfdResourceHistory.Interval, 0) + "; up to " +
-                    AvNum.Seconds(MfdResourceHistory.Capacity * MfdResourceHistory.Interval, 0) +
-                    " retained. Missing observations break each resource trace; no backfill.";
             }
-            private void RefreshResources(FactionHQ hq)
-            {
-                if (resourceHistory == null) resourceHistory = FactionResourceHistoryStore.For(hq);
-                RefreshResourceChart();
-                RefreshSupply(hq);
-            }
-
             private void RefreshSupply(FactionHQ hq)
             {
                 Runtime.StrViewHub live = Runtime.StrViewHub.Active;
@@ -355,46 +326,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (nation) foreach (StrPart p in nationSupplyParts) { p.SetShown(true); p.Bind(vm); }
             }
 
-            private void RefreshResourceChart()
-            {
-                int count = resourceHistory != null ? resourceHistory.Count : 0;
-                float latest = count > 0 ? resourceHistory.Time(count - 1) : float.NaN;
-                if (count == renderedResourceCount && (count == 0 || latest == renderedResourceTime)) return;
-                renderedResourceCount = count;
-                renderedResourceTime = latest;
-                float onFile = count > 0 ? latest - resourceHistory.Time(0) : 0f;
-                historySection.SetCaption(count == 0 || !float.IsFinite(onFile)
-                    ? "NO OBSERVATIONS" : AvNum.Clock(Mathf.Max(0f, onFile)) + " ON FILE");
-
-                for (int series = 0; series < ResourceLabels.Length; series++)
-                {
-                    int run = resourceHistory.FiniteRun(series, resourceBuffer, out int runStart, out float lo, out float hi);
-                    ResourceHistoryTile tile = history.Tiles[series];
-                    string current = run > 0 ? FormatResource(series, resourceBuffer[run - 1]) : "—";
-                    if (run < 2)
-                    {
-                        tile.Set(resourceBuffer, 0, "—", "—", current,
-                            count == 0 ? "NO SAMPLES" : run == 0 ? "UNAVAILABLE" : "NEEDS 2 SAMPLES");
-                        continue;
-                    }
-                    float change = resourceBuffer[run - 1] - resourceBuffer[0];
-                    float duration = Mathf.Max(0f, latest - resourceHistory.Time(runStart));
-                    tile.Set(resourceBuffer, run, FormatResource(series, lo), FormatResource(series, hi), current,
-                        "CHANGE " + (change > 0f ? "+" : "") + FormatResource(series, change) + "\nWINDOW " + AvNum.Clock(duration));
-                }
-                history.Changed();
-            }
-
-            private static string FormatResource(int series, float value)
-            {
-                switch (series)
-                {
-                    case 0: return AvNum.Money(value);
-                    case 3: return AvNum.Fixed(value, 1);
-                    default: return AvNum.Fixed(value, 0);
-                }
-            }
-
             private void BuildForcesPage(AvFlow page)
             {
                 BuildFactionSelector(page);
@@ -406,8 +337,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     "Live: every unit type of the chosen class with its live and lost counts.",
                     "Reserves: what is still alive against what is stockpiled and can be brought in, per class.",
                     "Losses: units destroyed so far, per class.",
-                    "Value: the credit worth of what is alive, with the worth already lost beneath it.",
-                    "Manpower: personnel alive, with those already lost beneath.",
+                    "Value: the credit worth of what is alive, per class.",
+                    "Manpower: personnel alive, per class.",
                 };
                 for (int i = 0; i < viewTips.Length; i++) viewTabs[i].Help = viewTips[i];
 
@@ -428,11 +359,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 for (int i = 0; i < ledgerRows.Length; i++)
                 {
                     ledgerRows[i] = new AvGauge(page.Content, ClassLabels[i]);
-                    ledgerRows[i].Help = ClassLabels[i] + " in the chosen view, as a share of everything that class ever fielded. " +
-                                         "The bars below give the exact figures.";
+                    ledgerRows[i].Help = ClassLabels[i] + " in the chosen view, as a share of everything that class ever fielded.";
                 }
                 page.Row(ledgerRows[0], ledgerRows[1], ledgerRows[2], ledgerRows[3]);
-                ledgerChart = page.Add(new LedgerChartPart(page.Content, page.Inner));
                 ApplyView();
             }
 
@@ -450,7 +379,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 classBar.SetShown(live);
                 definitionGrid.SetShown(live);
                 foreach (AvGauge g in ledgerRows) g.SetShown(!live);
-                ledgerChart.SetShown(!live);
             }
 
             private void SetForceTotals(MissionStatsTracker tracker)
@@ -567,7 +495,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     if (ledgerShowsData || ledgerDirty)
                     {
                         for (int i = 0; i < ledgerRows.Length; i++) ledgerRows[i].Set(0f, "—", AvState.Inert);
-                        ledgerChart.Chart.Clear();
                     }
                     ledgerShowsData = ledgerDirty = false;
                     return;
@@ -585,20 +512,17 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     float value = reserves ? ReserveCount(hq, i) : LedgerValue(stat);
                     float denominator = reserves ? Mathf.Max(1f, value + stat.current) : Mathf.Max(1f, stat.total);
                     chartPrimary[i] = value;
-                    chartSecondary[i] = reserves || losses ? stat.current : stat.lost;
                     ledgerFraction[i] = Mathf.Clamp01(losses ? stat.lost / denominator : value / denominator);
-                    if (chartPrimary[i] != lastPrimary[i] || chartSecondary[i] != lastSecondary[i] || ledgerFraction[i] != lastFraction[i]) same = false;
+                    if (chartPrimary[i] != lastPrimary[i] || ledgerFraction[i] != lastFraction[i]) same = false;
                 }
                 if (same) return;
                 ledgerShowsData = true;
                 ledgerDirty = false;
                 for (int i = 0; i < ledgerRows.Length; i++)
                 {
-                    lastPrimary[i] = chartPrimary[i]; lastSecondary[i] = chartSecondary[i]; lastFraction[i] = ledgerFraction[i];
+                    lastPrimary[i] = chartPrimary[i]; lastFraction[i] = ledgerFraction[i];
                     ledgerRows[i].Set(ledgerFraction[i], FormatLedger(chartPrimary[i]), losses ? AvState.Caution : AvState.Ready);
                 }
-                ledgerChart.Chart.Set(chartPrimary, chartSecondary, ViewLabels[(int)view],
-                    reserves || losses ? "CURRENT" : "LOST", view == ForcesView.Value ? "CR" : view == ForcesView.Manpower ? "PAX" : "UNIT", FormatLedger);
             }
 
             private MissionStatsTracker.TypeStat LedgerCategory(MissionStatsTracker tracker)
@@ -1022,113 +946,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 }
             }
 
-            private sealed class HistoryCard : AvPart
-            {
-                private const float Gap = 6f;
-                public readonly ResourceHistoryTile[] Tiles = new ResourceHistoryTile[4];
-
-                public HistoryCard(RectTransform parent)
-                {
-                    Rect = AvLay.Child(parent, "ResourceHistory");
-                    string[] units = { "CASH", "STOCK", "PERSONNEL", "0–100" };
-                    for (int i = 0; i < Tiles.Length; i++)
-                        Tiles[i] = new ResourceHistoryTile(Rect, ResourceLabels[i], units[i]) { Parent = this };
-                    Clear("NO SAMPLES");
-                }
-
-                public string Help
-                {
-                    set { foreach (ResourceHistoryTile tile in Tiles) tile.Help = value; }
-                }
-
-                public void Clear(string reason)
-                {
-                    foreach (ResourceHistoryTile tile in Tiles)
-                        tile.Set(Array.Empty<float>(), 0, "—", "—", "—", reason);
-                    Changed();
-                }
-
-                public override float Measure(float width)
-                {
-                    float w = (width - Gap) * .5f;
-                    return Mathf.Max(Tiles[0].Measure(w), Tiles[1].Measure(w)) + Gap +
-                        Mathf.Max(Tiles[2].Measure(w), Tiles[3].Measure(w));
-                }
-
-                public override void Place(AvSlot slot)
-                {
-                    base.Place(slot);
-                    float w = (slot.W - Gap) * .5f, y = 0f;
-                    float spare = Mathf.Max(0f, slot.H - Measure(slot.W)) * .5f;
-                    for (int row = 0; row < 2; row++)
-                    {
-                        float h = Mathf.Max(Tiles[row * 2].Measure(w), Tiles[row * 2 + 1].Measure(w)) + spare;
-                        for (int col = 0; col < 2; col++)
-                            Tiles[row * 2 + col].Place(new AvSlot(col * (w + Gap), y, w, h));
-                        y += h + Gap;
-                    }
-                }
-
-                public override void Restyle()
-                {
-                    foreach (ResourceHistoryTile tile in Tiles) tile.Restyle();
-                }
-            }
-
-            private sealed class ResourceHistoryTile : FramedPart
-            {
-                private const float PlotHeight = 72f;
-                private readonly TMP_Text title, current, movement, units;
-                public readonly AvLineChart Chart;
-
-                public ResourceHistoryTile(RectTransform parent, string name, string unit)
-                    : base(parent, "History " + name)
-                {
-                    title = AvText.Make(Rect, "Title", AvTextRole.Label, name);
-                    current = AvText.Make(Rect, "Current", AvTextRole.DataStrong, "—", TextAlignmentOptions.TopRight);
-                    units = AvText.Make(Rect, "Units", AvTextRole.Micro, unit + " / OWN SCALE");
-                    movement = AvText.Make(Rect, "Movement", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft, true);
-                    Chart = new AvLineChart(Rect, PlotHeight) { Parent = this };
-                    Restyle();
-                }
-
-                public string Help { set => AvHelpTip.Attach(Rect.gameObject, value); }
-
-                public void Set(float[] samples, int count, string min, string max, string value, string change)
-                {
-                    Chart.SetSeries(samples, count, min, max, "");
-                    current.text = value;
-                    movement.text = change;
-                    Changed();
-                }
-
-                public override float Measure(float width) =>
-                    8f + 18f + 14f + PlotHeight + 4f + Mathf.Max(16f, AvText.Height(movement, width - 2f * Inset)) + 8f;
-
-                public override void Place(AvSlot slot)
-                {
-                    base.Place(slot);
-                    float w = slot.W - 2f * Inset;
-                    AvLay.Place(title.rectTransform, Inset, 8f, w * .58f, 18f);
-                    AvLay.Place(current.rectTransform, Inset + w * .58f, 8f, w * .42f, 18f);
-                    AvLay.Place(units.rectTransform, Inset, 26f, w, 14f);
-                    float note = Mathf.Max(16f, AvText.Height(movement, w));
-                    float plot = Mathf.Max(PlotHeight, slot.H - 40f - 4f - note - 8f);
-                    Chart.Place(new AvSlot(Inset, 40f, w, plot));
-                    AvLay.Place(movement.rectTransform, Inset, 44f + plot, w, note);
-                }
-
-                public override void Restyle()
-                {
-                    base.Restyle();
-                    if (title == null) return;
-                    title.color = AvTheme.RailInfo;
-                    current.color = AvTheme.TextPrimary;
-                    units.color = movement.color = AvTheme.Dim;
-                    Chart?.Restyle();
-                }
-            }
-
             private sealed class MandateStrip : FramedPart
             {
                 private const float FlagSize = 40f;
@@ -1276,21 +1093,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
                     subtitle.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
                 }
-            }
-
-            private sealed class LedgerChartPart : AvPart
-            {
-                private const float ChartHeight = 178f;
-
-                public LedgerChartPart(RectTransform parent, float width)
-                {
-                    Rect = AvLay.Child(parent, "Ledger");
-                    Chart = new MfdLedgerChart(Rect, 0f, width, ChartHeight);
-                }
-
-                public MfdLedgerChart Chart { get; }
-
-                public override float Measure(float width) => ChartHeight;
             }
         }
     }

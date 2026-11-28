@@ -6,7 +6,7 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
-    internal enum CursorShape { None, Blank, Arrow, Ground, Select, Drop, BoxAdd, BoxDrop, Grab, Orbit, Place, Move, Stack }
+    internal enum CursorShape { None, Blank, Arrow, Ground, Select, Drop, BoxAdd, BoxDrop, Grab, Orbit, Place, Move }
 
     internal static class ModCursor
     {
@@ -103,12 +103,6 @@ namespace BoscaliSummer.Core.Ui
                     Line(segs, V(16, 5.5f), V(26.5f, 16)); Line(segs, V(26.5f, 16), V(16, 26.5f));
                     Line(segs, V(16, 26.5f), V(5.5f, 16)); Line(segs, V(5.5f, 16), V(16, 5.5f));
                     Line(segs, V(13, 17.5f), V(16, 13.5f), .85f); Line(segs, V(16, 13.5f), V(19, 17.5f), .85f);
-                    break;
-                case CursorShape.Stack:
-                    Brackets(segs, c, 10.5f, 4.5f, .9f);
-                    Line(segs, V(16, 10.5f), V(21.5f, 16), .85f); Line(segs, V(21.5f, 16), V(16, 21.5f), .85f);
-                    Line(segs, V(16, 21.5f), V(10.5f, 16), .85f); Line(segs, V(10.5f, 16), V(16, 10.5f), .85f);
-                    Dot(segs, c, 1.15f);
                     break;
             }
 
