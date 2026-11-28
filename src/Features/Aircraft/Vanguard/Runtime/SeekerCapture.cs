@@ -4,14 +4,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class SeekerCapture
     {
-        private static readonly AccessTools.FieldRef<MissileSeeker, Unit> TargetUnit =
-            AccessTools.FieldRefAccess<MissileSeeker, Unit>("targetUnit");
-
         public static void Retarget(Missile threat, Unit decoy)
         {
             threat.SetTarget(decoy);
             MissileSeeker seeker = threat.GetComponent<MissileSeeker>();
-            if (seeker != null) TargetUnit(seeker) = decoy;
+            if (seeker != null) seeker.targetUnit = decoy;
             if (decoy.rb != null) threat.SetProxyFuse(decoy.transform, decoy.rb);
         }
 
@@ -19,7 +16,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             threat.SetTarget(null);
             MissileSeeker seeker = threat.GetComponent<MissileSeeker>();
-            if (seeker != null) TargetUnit(seeker) = null;
+            if (seeker != null) seeker.targetUnit = null;
         }
 
         public static bool Blind(Missile threat, Unit decoy)
@@ -28,7 +25,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (seeker is ARHSeeker)
             {
                 threat.SetTarget(null);
-                TargetUnit(seeker) = null;
+                seeker.targetUnit = null;
                 return true;
             }
             if (decoy == null || decoy.disabled) return false;

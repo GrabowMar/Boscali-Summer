@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
@@ -26,9 +25,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             internal Mesh Before, Written;
         }
         private readonly List<MeshPatch> meshPatches = new List<MeshPatch>();
-        private static readonly FieldInfo HeightEntries = AccessTools.Field(typeof(TerrainHeightMap), "allEntries");
-        private static readonly MethodInfo UnregisterHeight = AccessTools.Method(typeof(TerrainHeightMap), "UnregisterInternal");
-        private static readonly MethodInfo RegisterHeight = AccessTools.Method(typeof(TerrainHeightMap), "RegisterInternal", new[] { typeof(TerrainHeightMap.RenderFilter) });
         private int strikes;
 
         internal static bool TryGroundBurst(Vector3 center, out Vector3 ground)
@@ -127,7 +123,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void ExcavateMeshes(Vector3 center, float radius)
         {
             TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
-            var classify = AccessTools.Method(typeof(TerrainHeightMap), "IsTerrain");
             var physicMaterials = new HashSet<PhysicMaterial>();
             if (GameAssets.i != null && GameAssets.i.terrainMaterial != null) physicMaterials.Add(GameAssets.i.terrainMaterial);
             if (heightMap != null && heightMap.terrainPhysicMaterials != null)
@@ -140,7 +135,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (renderer == null || renderer.bounds.SqrDistance(center) > radius * radius) continue;
                 MeshCollider collider = renderer.GetComponent<MeshCollider>();
                 bool ground = collider != null && physicMaterials.Contains(collider.sharedMaterial);
-                if (!ground && heightMap != null && classify != null) ground = (bool)classify.Invoke(heightMap, new object[] { renderer });
+                if (!ground && heightMap != null) ground = heightMap.IsTerrain(renderer);
                 if (!ground) continue;
                 terrainObjects.Add(renderer.gameObject);
                 MeshFilter filter = renderer.GetComponent<MeshFilter>();
@@ -195,14 +190,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static void RefreshHeightMap(MeshRenderer renderer)
         {
             TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
-            if (heightMap == null || renderer == null || !(HeightEntries.GetValue(heightMap) is List<TerrainHeightMap.Entry> entries)) return;
+            if (heightMap == null || renderer == null) return;
             TerrainHeightMap.Entry found = null;
-            foreach (TerrainHeightMap.Entry entry in entries)
+            foreach (TerrainHeightMap.Entry entry in heightMap.allEntries)
                 if (entry.renderer == renderer) { found = entry; break; }
             if (found == null) return;
 
-            UnregisterHeight.Invoke(heightMap, new object[] { renderer });
-            RegisterHeight.Invoke(heightMap, new object[] { new TerrainHeightMap.RenderFilter(renderer, found.submeshFilter, found.type) });
+            heightMap.UnregisterInternal(renderer);
+            heightMap.RegisterInternal(new TerrainHeightMap.RenderFilter(renderer, found.submeshFilter, found.type));
             heightMap.SetDirty();
         }
 

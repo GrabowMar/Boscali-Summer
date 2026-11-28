@@ -22,10 +22,6 @@ namespace BoscaliSummer.Features.Skylark
 
         private const float GearDownAlt = 10f, GearDownSpeed = 25f, GearUpAlt = 15f, GearSettle = 1f, GearRest = 4f;
         private static readonly string[] Names = { "DRONE", "PLANE" };
-        private static readonly FieldInfo ModeField = AccessTools.Field(typeof(DuctedThrustSystem), "mode");
-        private static readonly AccessTools.FieldRef<DuctedThrustSystem, int> ModeRef = FieldRefs.OrNull<DuctedThrustSystem, int>("mode");
-        private static readonly AccessTools.FieldRef<PilotPlayerState, float> ThrottleRef = FieldRefs.OrNull<PilotPlayerState, float>("simulatedThrottle");
-        private static readonly AccessTools.FieldRef<Unit, RaycastHit> RadarHitRef = FieldRefs.OrNull<Unit, RaycastHit>("hit");
         private Aircraft aircraft;
         private DuctedThrustSystem propulsion;
         private SkylarkDrive drive;
@@ -35,7 +31,6 @@ namespace BoscaliSummer.Features.Skylark
         private PilotBaseState commandSource;
         private Vector3 stick, fanMix;
         private Vector2 attitudeTrim;
-        private int manual, forward;
         private bool seeded;
         private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, gearWant, gearIdle;
 
@@ -50,20 +45,18 @@ namespace BoscaliSummer.Features.Skylark
             propulsion = GetComponent<DuctedThrustSystem>();
             drive = GetComponent<SkylarkDrive>();
             engine = GetComponentInChildren<Turbofan>();
-            availableThrust = SkylarkTemplate.Get<AnimationCurve>(propulsion, "thrustAtAirspeed");
+            availableThrust = propulsion.thrustAtAirspeed;
             inputs = aircraft.GetInputs();
-            manual = Convert.ToInt32(Enum.Parse(ModeField.FieldType, "Manual"));
-            forward = Convert.ToInt32(Enum.Parse(ModeField.FieldType, "Forward"));
             foreach (LandingGear gear in GetComponentsInChildren<LandingGear>(true)) gear.onGearBreak += Broke;
         }
 
         private void Broke(LandingGear gear)
         {
-            Collider contact = SkylarkTemplate.Get<Collider>(gear, "contactCollider");
+            Collider contact = gear.contactCollider;
             UnitPart owner = contact != null && contact.attachedRigidbody != null ? contact.attachedRigidbody.GetComponentInParent<UnitPart>() : null;
             BoscaliSummer.Core.Plugin.Logger?.LogWarning("[Skylark] gear " + gear.name + " broke: contact " + (contact != null ? contact.name + " layer " + contact.gameObject.layer : "none")
-                + (owner != null && owner.parentUnit == aircraft ? " (own airframe)" : "") + ", fold " + SkylarkTemplate.Get<float>(gear, "foldAmount").ToString("0.00")
-                + ", hinge " + SkylarkTemplate.Get<Transform>(gear, "gearHinge").localEulerAngles.x.ToString("0") + ", alt " + aircraft.radarAlt.ToString("0.0") + ", state " + aircraft.gearState);
+                + (owner != null && owner.parentUnit == aircraft ? " (own airframe)" : "") + ", fold " + gear.foldAmount.ToString("0.00")
+                + ", hinge " + gear.gearHinge.localEulerAngles.x.ToString("0") + ", alt " + aircraft.radarAlt.ToString("0.0") + ", state " + aircraft.gearState);
         }
 
         internal void Set(VectorMode mode, bool announce = true)
@@ -75,7 +68,7 @@ namespace BoscaliSummer.Features.Skylark
             attitudeTrim = Vector2.zero;
             mixAuthority = 0f;
             gearWant = 0f;
-            ModeRef(propulsion) = manual;
+            propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
             if (announce) SkylarkControl.Say("MODE: " + Names[(int)mode]);
         }
 
@@ -89,9 +82,9 @@ namespace BoscaliSummer.Features.Skylark
             commandSource = source;
             stick = new Vector3(Shape(rawAxes.z, DroneStickDeadzone), Shape(rawAxes.y, DroneStickDeadzone), Shape(rawAxes.x, DroneStickDeadzone));
             float throttle = inputs.throttle;
-            if (source is PilotPlayerState player && ThrottleRef != null)
+            if (source is PilotPlayerState player)
             {
-                throttle = ThrottleRef(player);
+                throttle = player.simulatedThrottle;
                 if (PlayerSettings.throttleUseNegative) throttle = .5f * (throttle + 1f);
                 if (aircraft.GetAircraftParameters().takeoffDistance == 0f && PlayerSettings.invertCollective) throttle = 1f - throttle;
             }
@@ -105,11 +98,11 @@ namespace BoscaliSummer.Features.Skylark
             if (!seeded) Seed();
             if (SkylarkControl.FansHeld)
             {
-                if (ModeRef(propulsion) == manual) ModeRef(propulsion) = forward;
+                if (propulsion.mode == DuctedThrustSystem.DuctedThrustMode.Manual) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Forward;
                 return;
             }
 
-            if (ModeRef(propulsion) != manual) ModeRef(propulsion) = manual;
+            if (propulsion.mode != DuctedThrustSystem.DuctedThrustMode.Manual) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
             ControlsFilter filter = aircraft.GetControlsFilter();
             float altitude = aircraft.radarAlt;
             if (Mode == VectorMode.Plane)
@@ -228,8 +221,8 @@ namespace BoscaliSummer.Features.Skylark
 
         private Vector3 SurfaceVelocity(float altitude)
         {
-            if (altitude > 18f || RadarHitRef == null) return Vector3.zero;
-            var hit = RadarHitRef(aircraft);
+            if (altitude > 18f) return Vector3.zero;
+            RaycastHit hit = aircraft.hit;
             Rigidbody surface = hit.rigidbody;
             return surface != null ? surface.GetPointVelocity(hit.point) * (1f - Mathf.InverseLerp(8f, 18f, altitude)) : Vector3.zero;
         }
@@ -316,9 +309,9 @@ namespace BoscaliSummer.Features.Skylark
     {
         private static bool Prefix(LandingGear __instance)
         {
-            Aircraft aircraft = SkylarkTemplate.Get<Aircraft>(__instance, "aircraft");
+            Aircraft aircraft = __instance.aircraft;
             if (aircraft == null || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return true;
-            Collider contact = SkylarkTemplate.Get<Collider>(__instance, "contactCollider");
+            Collider contact = __instance.contactCollider;
             Rigidbody body = contact != null ? contact.attachedRigidbody : null;
             UnitPart part = body != null ? body.GetComponentInParent<UnitPart>() : null;
             if (part == null || part.parentUnit != aircraft || part.IsDetached()) return true;

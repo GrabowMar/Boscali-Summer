@@ -11,7 +11,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class TorchFx : MonoBehaviour
     {
-        private static readonly System.Reflection.FieldInfo TrailLife = AccessTools.Field(typeof(TrailEmitter), "emitLifetime");
         private ParticleSystem[] smoke;
         private TrailEmitter[] trails;
         private Light[] lamps;
@@ -65,7 +64,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             foreach (AudioSource source in sound) source.Play();
             foreach (TrailEmitter trail in trails)
             {
-                TrailLife?.SetValue(trail, TorchProfile.BurnSeconds + 5f);
+                trail.emitLifetime = TorchProfile.BurnSeconds + 5f;
                 trail.rb = aircraft.rb;
                 trail.StartTrail();
             }

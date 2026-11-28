@@ -10,9 +10,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class Sa74NativeGround
     {
-        private static readonly AccessTools.FieldRef<Shockwave, float> Yield = AccessTools.FieldRefAccess<Shockwave, float>("yieldKilotons");
-        private static readonly AccessTools.FieldRef<DecalSpawner, float> Size = AccessTools.FieldRefAccess<DecalSpawner, float>("decalSize");
-        private static readonly AccessTools.FieldRef<DecalSpawner, Material> MaterialRef = AccessTools.FieldRefAccess<DecalSpawner, Material>("decalMaterial");
         private static Material soot;
         internal static Material SootMaterial
         {
@@ -21,7 +18,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (soot != null) return soot;
                 foreach (DecalSpawner spawner in Resources.FindObjectsOfTypeAll<DecalSpawner>())
                 {
-                    Material material = MaterialRef(spawner);
+                    Material material = spawner.decalMaterial;
                     if (material != null && material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) >= 0)
                         return soot = material;
                 }
@@ -33,12 +30,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (blast == null || targetKilotons <= 0f) return;
             Shockwave source = blast.GetComponentInChildren<Shockwave>(true);
-            float originalKilotons = source != null ? Yield(source) : 0f;
+            float originalKilotons = source != null ? source.yieldKilotons : 0f;
             if (originalKilotons <= 0f) return;
             float scale = Mathf.Pow(targetKilotons / originalKilotons, 1f / 3f);
             if (source != null)
             {
-                GameObject decalObj = AccessTools.Field(typeof(Shockwave), "groundDecal")?.GetValue(source) as GameObject;
+                GameObject decalObj = source.groundDecal;
                 DecalProjector projector = decalObj != null ? decalObj.GetComponent<DecalProjector>() : null;
                 if (projector != null)
                 {
@@ -48,13 +45,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             foreach (DecalSpawner spawner in blast.GetComponentsInChildren<DecalSpawner>(true))
             {
-                Material material = MaterialRef(spawner);
+                Material material = spawner.decalMaterial;
 
                 if (material == null || material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 soot = material;
 
                 if (!groundBurst) { spawner.enabled = false; continue; }
-                Size(spawner) *= scale;
+                spawner.decalSize *= scale;
             }
         }
 
@@ -104,13 +101,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var condensation = new List<Renderer>();
             foreach (MushroomCloud mushroom in GetComponentsInChildren<MushroomCloud>(true))
             {
-                object cloudOwner = AccessTools.Field(typeof(MushroomCloud), "cloud")?.GetValue(mushroom);
-                ParticleSystem capParticles = cloudOwner != null ? AccessTools.Field(cloudOwner.GetType(), "cloudParticles")?.GetValue(cloudOwner) as ParticleSystem : null;
+                MushroomCloud.Cloud cloudOwner = mushroom.cloud;
+                ParticleSystem capParticles = cloudOwner != null ? cloudOwner.cloudParticles : null;
                 ParticleSystemRenderer capRenderer = capParticles != null ? capParticles.GetComponent<ParticleSystemRenderer>() : null;
                 if (capRenderer != null && !support.Contains(capRenderer)) support.Add(capRenderer);
-                if (!(AccessTools.Field(typeof(MushroomCloud), "cloudRings")?.GetValue(mushroom) is Array authored)) continue;
-                foreach (object ring in authored)
-                    if (ring != null && AccessTools.Field(ring.GetType(), "renderer")?.GetValue(ring) is Renderer renderer)
+                if (mushroom.cloudRings == null) continue;
+                foreach (MushroomCloud.CloudRing ring in mushroom.cloudRings)
+                    if (ring != null && ring.renderer is Renderer renderer)
                         condensation.Add(renderer);
             }
             supports = support.ToArray();
@@ -118,10 +115,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             rings = condensation.ToArray();
             ringsSuppressed = new bool[rings.Length]; ringsWereVisible = new bool[rings.Length];
             if (shockwave == null) return;
-            dustObject = AccessTools.Field(typeof(Shockwave), "groundDecal")?.GetValue(shockwave) as GameObject;
+            dustObject = shockwave.groundDecal;
             dust = dustObject != null ? dustObject.GetComponent<DecalProjector>() : null;
             if (dust != null) dust.drawDistance = Mathf.Max(dust.drawDistance, 90000f);
-            GameObject cloud = AccessTools.Field(typeof(Shockwave), "vaporCloud")?.GetValue(shockwave) as GameObject;
+            GameObject cloud = shockwave.vaporCloud;
             vapor = cloud != null ? cloud.GetComponent<Renderer>() : null;
         }
 

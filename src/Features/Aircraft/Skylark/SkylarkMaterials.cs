@@ -64,10 +64,10 @@ namespace BoscaliSummer.Features.Skylark
             foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
             {
                 Renderer[] owned = skin.Where(r => r.GetComponentInParent<UnitPart>(true) == part).ToArray();
-                SkylarkTemplate.Set(part, "damageMaterial", new DamageMaterial
+                part.damageMaterial = new DamageMaterial
                 {
                     threshold = 100f, renderers = owned.ToList(), indices = new byte[owned.Length]
-                });
+                };
                 SkylarkPartMaterials cleanup = part.gameObject.AddComponent<SkylarkPartMaterials>();
                 cleanup.Configure(owned);
             }
@@ -137,7 +137,7 @@ namespace BoscaliSummer.Features.Skylark
         private void Awake()
         {
             UnitPart part = GetComponent<UnitPart>();
-            DamageMaterial damage = SkylarkTemplate.Get<DamageMaterial>(part, "damageMaterial");
+            DamageMaterial damage = part.damageMaterial;
             damage.renderers = new List<Renderer>(renderers);
             damage.indices = new byte[renderers.Length];
             foreach (Renderer renderer in renderers)

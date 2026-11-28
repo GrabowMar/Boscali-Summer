@@ -33,16 +33,12 @@ namespace BoscaliSummer.Features.Vanguard.Patches
     [HarmonyPatch(typeof(Turret), "FixedUpdate")]
     internal static class AlexSuppressPatch
     {
-        private static readonly AccessTools.FieldRef<Turret, Unit> Target = AccessTools.FieldRefAccess<Turret, Unit>("target");
-        private static readonly AccessTools.FieldRef<Turret, float> TimeOnTarget = AccessTools.FieldRefAccess<Turret, float>("timeOnTarget");
-
         private static void Postfix(Turret __instance)
         {
             if (AlexSuppress.Count == 0) return;
-            Unit target = Target(__instance);
+            Unit target = __instance.target;
             if (!AlexSuppress.Applies(target)) return;
-            ref float held = ref TimeOnTarget(__instance);
-            held = Mathf.Max(0f, held - AlexKite.SuppressRefund(Time.deltaTime));
+            __instance.timeOnTarget = Mathf.Max(0f, __instance.timeOnTarget - AlexKite.SuppressRefund(Time.deltaTime));
             AlexSuppress.Touch(target);
         }
     }

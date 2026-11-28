@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 
@@ -14,7 +13,6 @@ namespace BoscaliSummer.Features.Megaplane
         private const float Drop = 9.756f, RecoilTravel = .88f, RecoilIn = .09f, RecoilOut = .62f, FlashSeconds = .23f;
         private const float SelectionRenewal = 1f, SelectionLease = 3f;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
-        private static readonly AccessTools.FieldRef<Gun, float> RecoilSignal = AccessTools.FieldRefAccess<Gun, float>("recoilEnergy");
         private static readonly Color ArcTint = new Color(.13f, .54f, 1f);
 
         [SerializeField] private Transform elevator, yaw, pitch, artMuzzle, elevation, nativeMuzzle;
@@ -227,9 +225,9 @@ namespace BoscaliSummer.Features.Megaplane
 
         private void LateUpdate()
         {
-            if (gun != null && RecoilSignal(gun) > 0f)
+            if (gun != null && gun.recoilEnergy > 0f)
             {
-                RecoilSignal(gun) = 0f;
+                gun.recoilEnergy = 0f;
                 shotAt = Time.time;
                 Shots++;
             }

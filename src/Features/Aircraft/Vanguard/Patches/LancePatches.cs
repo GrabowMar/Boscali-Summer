@@ -24,11 +24,11 @@ namespace BoscaliSummer.Features.Vanguard.Patches
         private static bool Prefix(Gun __instance, out LancePod __state)
         {
             __state = null;
-            if (!LanceService.Pods.TryGetValue(__instance, out LancePod pod) || pod.Owner || !LanceAccess.Ensure()) return true;
+            if (!LanceService.Pods.TryGetValue(__instance, out LancePod pod) || pod.Owner) return true;
 
             if (Time.time - pod.ShotAt < ReplayGuard) return false;
             __state = pod;
-            LanceAccess.SetTracerSize(__instance, LanceCapacitor.Tracer(PowerOf(pod)));
+            __instance.tracerSize = LanceCapacitor.Tracer(PowerOf(pod));
             return true;
         }
 

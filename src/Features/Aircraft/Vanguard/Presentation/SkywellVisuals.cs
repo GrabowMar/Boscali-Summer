@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Vanguard.Domain;
@@ -10,9 +9,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
     [DefaultExecutionOrder(1000)]
     internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     {
-        private static readonly FieldInfo RampPartField = typeof(CargoRamp).GetField("rampPart", BindingFlags.NonPublic | BindingFlags.Instance);
-        private static readonly FieldInfo CargoDoorField = typeof(MountedCargo).GetField("cargoDoor", BindingFlags.NonPublic | BindingFlags.Instance);
-
         private const int StageTow = -1, StageBelly = 0, StageFuel = 1, StageStation = 2;
         private const float Leash = SkywellZone.MaxTether + 10f;
         private const int TetherPoints = 16;
@@ -147,7 +143,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         {
             if (tanker == null || !tanker.LocalSim) return;
             foreach (CargoRamp ramp in tanker.GetComponentsInChildren<CargoRamp>())
-                if (RampPartField?.GetValue(ramp) is Component part && part != null)
+                if (ramp.rampPart is Component part && part != null)
                     foreach (UnityEngine.Joint joint in part.GetComponents<UnityEngine.Joint>())
                     {
                         joint.breakForce = float.PositiveInfinity;
@@ -328,7 +324,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         {
             if (station != null)
                 foreach (Weapon w in station.Weapons)
-                    if (w is MountedCargo cargo && CargoDoorField?.GetValue(cargo) is BayDoor door && door != null) door.OpenDoor(2f);
+                    if (w is MountedCargo cargo && cargo.cargoDoor is BayDoor door && door != null) door.OpenDoor(2f);
             foreach (CargoRamp ramp in tanker.GetComponentsInChildren<CargoRamp>())
                 ramp.OpenDoor(2f);
         }

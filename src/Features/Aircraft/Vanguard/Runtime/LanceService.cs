@@ -13,42 +13,6 @@ using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
-    internal static class LanceAccess
-    {
-        public static bool Available { get; private set; }
-        private static bool tried;
-        private static AccessTools.FieldRef<Gun, float> tracerSize;
-        private static AccessTools.FieldRef<Gun, int> bulletsLoaded;
-        private delegate void SpawnBulletFn(Gun gun, float timeOffset);
-        private static SpawnBulletFn spawnBullet;
-
-        public static bool Ensure()
-        {
-            if (Available) return true;
-            if (tried) return false;
-            tried = true;
-            try
-            {
-                tracerSize = AccessTools.FieldRefAccess<Gun, float>("tracerSize");
-                bulletsLoaded = AccessTools.FieldRefAccess<Gun, int>("bulletsLoaded");
-                spawnBullet = AccessTools.MethodDelegate<SpawnBulletFn>(AccessTools.Method(typeof(Gun), "SpawnBullet"));
-                Available = tracerSize != null && bulletsLoaded != null && spawnBullet != null;
-            }
-            catch (Exception e)
-            {
-                Available = false;
-                Plugin.Logger?.LogWarning("LANCE charge access unavailable: " + e.Message);
-            }
-            if (!Available) Plugin.Logger?.LogWarning("LANCE falls back to vanilla gun behaviour.");
-            return Available;
-        }
-
-        public static int BulletsLoaded(Gun gun) => bulletsLoaded(gun);
-        public static void SetBulletsLoaded(Gun gun, int value) => bulletsLoaded(gun) = value;
-        public static void SetTracerSize(Gun gun, float value) => tracerSize(gun) = value;
-        public static void Fire(Gun gun) => spawnBullet(gun, 0f);
-    }
-
     internal enum LancePhase : byte { Idle, Charging, Cycling, Recharging, Fault }
 
     internal struct LanceLook
@@ -211,9 +175,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         internal static LancePod LeadOf(WeaponStation station)
         {
-            if (station == null || !LanceAccess.Available) return null;
+            if (station == null) return null;
             foreach (Weapon weapon in station.Weapons)
-                if (weapon is Gun gun && gun.IsAttached() && !gun.Safety && LanceAccess.BulletsLoaded(gun) > 0 && Pods.TryGetValue(gun, out LancePod pod)) return pod;
+                if (weapon is Gun gun && gun.IsAttached() && !gun.Safety && gun.bulletsLoaded > 0 && Pods.TryGetValue(gun, out LancePod pod)) return pod;
             return null;
         }
 
@@ -251,7 +215,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static void Hold(Gun gun, WeaponStation station)
         {
-            if (gun == null || station == null || !LanceAccess.Ensure()) return;
+            if (gun == null || station == null) return;
             if (!Pods.TryGetValue(gun, out LancePod pod)) pod = Register(gun, gun.attachedUnit as Aircraft);
             Aircraft aircraft = pod.Aircraft;
             if (aircraft == null || !aircraft.LocalSim || gun.Safety || !gun.IsAttached()) return;
@@ -268,7 +232,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 return;
             }
             if (pod.Phase != LancePhase.Idle) return;
-            if (LanceAccess.BulletsLoaded(gun) <= 0 || station.Ammo <= 0)
+            if (gun.bulletsLoaded <= 0 || station.Ammo <= 0)
             {
                 if (aircraft.Player != null && now >= pod.NextEmpty)
                 {
@@ -356,7 +320,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static bool CanHold(LancePod pod) =>
             pod.Gun != null && pod.Station != null && pod.Aircraft.weaponManager.currentWeaponStation == pod.Station &&
             !pod.Station.SafetyIsOn(pod.Aircraft) && pod.Gun.IsAttached() && !pod.Gun.Safety &&
-            pod.Station.Ammo > 0 && LanceAccess.BulletsLoaded(pod.Gun) > 0;
+            pod.Station.Ammo > 0 && pod.Gun.bulletsLoaded > 0;
 
         private static void Release(LancePod pod, float now)
         {
@@ -364,7 +328,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Aircraft aircraft = pod.Aircraft;
             Volley.Clear();
             foreach (Weapon weapon in station.Weapons)
-                if (weapon is Gun g && g.IsAttached() && !g.Safety && LanceAccess.BulletsLoaded(g) > 0 && Pods.TryGetValue(g, out LancePod member)) Volley.Add(member);
+                if (weapon is Gun g && g.IsAttached() && !g.Safety && g.bulletsLoaded > 0 && Pods.TryGetValue(g, out LancePod member)) Volley.Add(member);
             int count = Volley.Count;
             if (count == 0)
             {
@@ -386,9 +350,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 Gun gun = Volley[i].Gun;
                 station.Ammo = ammoBefore - i;
-                LanceAccess.SetTracerSize(gun, LanceCapacitor.Tracer(power));
-                LanceAccess.Fire(gun);
-                LanceAccess.SetBulletsLoaded(gun, LanceAccess.BulletsLoaded(gun) - 1);
+                gun.tracerSize = LanceCapacitor.Tracer(power);
+                gun.SpawnBullet(0f);
+                gun.bulletsLoaded--;
                 gun.ammo--;
             }
             station.Ammo = ammoBefore;

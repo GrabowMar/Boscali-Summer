@@ -28,9 +28,9 @@ namespace BoscaliSummer.Features.Megaplane
 
             var template = Object.Instantiate(donor, holder);
             template.name = "StatusDisplay_KY44";
-            var status = Traverse.Create(template.GetComponent<StatusDisplay>());
-            Image backdrop = status.Field<Image>("aircraftBackground").Value;
-            var parts = status.Field<List<PartStatusDisplay>>("statusDisplays").Value;
+            StatusDisplay status = template.GetComponent<StatusDisplay>();
+            Image backdrop = status.aircraftBackground;
+            List<PartStatusDisplay> parts = status.statusDisplays;
             var thresholds = parts.GroupBy(p => p.partImage.name).ToDictionary(g => g.Key, g => g.First().redStatusThreshold);
             thresholds["reactor"] = 35f;
             thresholds["coolant_L"] = thresholds["coolant_R"] = 50f;
@@ -67,14 +67,11 @@ namespace BoscaliSummer.Features.Megaplane
     [HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.Initialize))]
     internal static class MegaplaneStatusInitializePatch
     {
-        private static readonly AccessTools.FieldRef<StatusDisplay, List<PartStatusDisplay>> Tiles =
-            AccessTools.FieldRefAccess<StatusDisplay, List<PartStatusDisplay>>("statusDisplays");
-
         private static void Postfix(StatusDisplay __instance, Aircraft aircraft)
         {
             if (!MegaplaneModule.Is(aircraft)) return;
             bool damaged = false;
-            foreach (PartStatusDisplay tile in Tiles(__instance))
+            foreach (PartStatusDisplay tile in __instance.statusDisplays)
             {
                 UnitPart part = aircraft.partLookup.Find(p => p != null && p.name == tile.partImage.name);
                 if (part == null || !part.IsDetached() && part.hitPoints >= 100f) continue;

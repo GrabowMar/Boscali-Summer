@@ -116,19 +116,19 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             definition.radarSize = 10f;
             definition.unitPrefab = prefab;
             missile.definition = definition;
-            Set(missile, "info", info);
-            Set(missile, "mass", MassKg);
-            Set(missile, "blastYield", 0f);
-            Set(missile, "pierceDamage", 0f);
-            Set(missile, "impactFuse", true);
-            Set(missile, "impactFuseDelay", 0f);
-            Set(missile, "finArea", 5f);
-            Set(missile, "torque", 0f);
-            Set(missile, "foldingFins", Array.CreateInstance(AccessTools.Field(typeof(Missile), "foldingFins").FieldType.GetElementType(), 0));
-            Set(missile, "proxyFuse", null);
-            foreach (object motor in (Array)AccessTools.Field(typeof(Missile), "motors").GetValue(missile))
+            missile.info = info;
+            missile.mass = MassKg;
+            missile.blastYield = 0f;
+            missile.pierceDamage = 0f;
+            missile.impactFuse = true;
+            missile.impactFuseDelay = 0f;
+            missile.finArea = 5f;
+            missile.torque = 0f;
+            missile.foldingFins = new Missile.FoldingFin[0];
+            missile.proxyFuse = null;
+            foreach (Missile.Motor motor in missile.motors)
             {
-                Set(motor, "thrust", 0f); Set(motor, "fuelMass", 0f);
+                motor.thrust = 0f; motor.fuelMass = 0f;
             }
             RuntimeStores.AppendMissile(definition);
             EnsureRegistered(false);
@@ -156,10 +156,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             foreach (Renderer renderer in rail.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
             foreach (Collider collider in rail.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             Sa74Model.Attach(rail.transform);
-            Set(rail, "railDirection", MountedMissile.RailDirection.Down);
-            Set(rail, "railSpeed", 6f);
-            Set(rail, "railLength", 3f);
-            Set(rail, "railDelay", 1.5f);
+            rail.railDirection = MountedMissile.RailDirection.Down;
+            rail.railSpeed = 6f;
+            rail.railLength = 3f;
+            rail.railDelay = 1.5f;
             mount.info = info;
             mount.mountName = "SA-74N (both cargo slots)";
             mount.Cargo = true;
@@ -246,7 +246,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             objects.RegisterPrefab(definition.unitPrefab.GetComponent<NetworkIdentity>());
             registeredWith = objects;
         }
-        private static void Set(object target, string field, object value) => AccessTools.Field(target.GetType(), field).SetValue(target, value);
     }
 
     internal sealed class Sa74CargoService : MonoBehaviour, ISceneService

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
@@ -17,7 +16,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     internal static class MantaStore
     {
         private const string DonorMount = "VG_Remora_ARM1_single";
-        private static readonly FieldInfo Motors = AccessTools.Field(typeof(Missile), "motors");
 
         public static readonly Type[] PatchTypes = { typeof(StoreBlockedPatch), typeof(StorePrefabsPatch) };
 
@@ -77,18 +75,18 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 definition.unitPrefab = prefab;
 
                 missile.definition = definition;
-                SetField(missile, "info", info);
-                SetField(missile, "mass", MantaRules.Mass);
-                SetField(missile, "finArea", (float)GetField(missile, "finArea") * area);
-                SetField(missile, "gLimit", MantaRules.GLimit);
-                SetField(missile, "maxTurnRate", MantaRules.TurnRate);
-                SetField(missile, "blastYield", MantaRules.BlastYield);
-                SetField(missile, "pierceDamage", MantaRules.PierceDamage);
-                foreach (object motor in (Array)Motors.GetValue(missile))
+                missile.info = info;
+                missile.mass = MantaRules.Mass;
+                missile.finArea *= area;
+                missile.gLimit = MantaRules.GLimit;
+                missile.maxTurnRate = MantaRules.TurnRate;
+                missile.blastYield = MantaRules.BlastYield;
+                missile.pierceDamage = MantaRules.PierceDamage;
+                foreach (Missile.Motor motor in missile.motors)
                 {
-                    SetField(motor, "thrust", MantaRules.Thrust);
-                    SetField(motor, "burnTime", MantaRules.BurnTime);
-                    SetField(motor, "fuelMass", MantaRules.Mass * MantaRules.FuelFraction);
+                    motor.thrust = MantaRules.Thrust;
+                    motor.burnTime = MantaRules.BurnTime;
+                    motor.fuelMass = MantaRules.Mass * MantaRules.FuelFraction;
                 }
                 prefab.GetComponent<NetworkIdentity>().PrefabHash = MantaRules.PrefabHash;
 
@@ -158,10 +156,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     }
             return true;
         }
-
-        private static void SetField(object target, string name, object value) => AccessTools.Field(target.GetType(), name).SetValue(target, value);
-
-        private static object GetField(object target, string name) => AccessTools.Field(target.GetType(), name).GetValue(target);
     }
 
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]

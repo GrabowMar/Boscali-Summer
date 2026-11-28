@@ -32,8 +32,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static readonly List<Site> Sites = new List<Site>();
         internal static uint Epoch = 1;
         internal static int Events;
-        private static readonly AccessTools.FieldRef<Missile, float> BlastYield = AccessTools.FieldRefAccess<Missile, float>("blastYield");
-        private static readonly FieldInfo Warhead = AccessTools.Field(typeof(Missile), "warhead");
         private static uint nextId;
         private static uint lastReceivedId;
         private readonly Sa74FalloutTerrain terrain = new Sa74FalloutTerrain();
@@ -141,16 +139,15 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 foreach (MissileDefinition definition in encyclopedia.missiles)
                 {
                     Missile candidate = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Missile>() : null;
-                    if (candidate != null && BlastYield(candidate) > 200f && (donor == null || BlastYield(candidate) > BlastYield(donor))) donor = candidate;
+                    if (candidate != null && candidate.blastYield > 200f && (donor == null || candidate.blastYield > donor.blastYield)) donor = candidate;
                 }
             GameObject effect = null;
-            object warhead = donor != null ? Warhead.GetValue(donor) : null;
+            Missile.Warhead warhead = donor != null ? donor.warhead : null;
             if (warhead != null)
             {
                 bool surface = groundClearance <= 120f;
-                string preferred = surface ? "terrainEffect" : "airEffect";
-                effect = AccessTools.Field(typeof(Missile.Warhead), preferred)?.GetValue(warhead) as GameObject;
-                if (effect == null) effect = AccessTools.Field(typeof(Missile.Warhead), surface ? "airEffect" : "terrainEffect")?.GetValue(warhead) as GameObject;
+                effect = surface ? warhead.terrainEffect : warhead.airEffect;
+                if (effect == null) effect = surface ? warhead.airEffect : warhead.terrainEffect;
             }
             GameObject blast = effect != null ? UnityEngine.Object.Instantiate(effect, Datum.origin) : new GameObject("SA-74N blast");
             if (effect == null) blast.transform.SetParent(Datum.origin, false);
@@ -163,7 +160,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
             if (donor != null)
             {
-                float scale = Mathf.Pow(YieldKilotons * 1e6f / BlastYield(donor), 1f / 3f);
+                float scale = Mathf.Pow(YieldKilotons * 1e6f / donor.blastYield, 1f / 3f);
                 foreach (ParticleSystem particles in blast.GetComponentsInChildren<ParticleSystem>(true))
                 {
                     var main = particles.main;
@@ -221,12 +218,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private static void BrightenFireball(MushroomCloud cloud)
         {
-            AccessTools.Field(typeof(MushroomCloud), "lensFlareIntensity")?.SetValue(cloud, AnimationCurve.Constant(0f, 1f, 0f));
-            object optional = AccessTools.Field(typeof(MushroomCloud), "fireball")?.GetValue(cloud);
-            object fireball = optional?.GetType().GetProperty("Value")?.GetValue(optional, null);
+            cloud.lensFlareIntensity = AnimationCurve.Constant(0f, 1f, 0f);
+            MushroomCloud.Fireball fireball = cloud.fireball.Value;
             if (fireball == null) return;
-            FieldInfo rendererField = AccessTools.Field(fireball.GetType(), "renderer");
-            MeshRenderer renderer = rendererField?.GetValue(fireball) as MeshRenderer;
+            MeshRenderer renderer = fireball.renderer;
             float unitRadius = .5f;
             MeshFilter filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
             if (filter != null && filter.sharedMesh != null)
@@ -245,8 +240,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 size.AddKey(new Keyframe(times[i], radii[i] / unitRadius));
                 emission.AddKey(new Keyframe(times[i], 95f * Sa74Flash.Pulse(times[i])));
             }
-            AccessTools.Field(fireball.GetType(), "sizeOverTime")?.SetValue(fireball, size);
-            AccessTools.Field(fireball.GetType(), "emitOverTime")?.SetValue(fireball, emission);
+            fireball.sizeOverTime = size;
+            fireball.emitOverTime = emission;
             var color = new Gradient();
             color.SetKeys(new[] {
                 new GradientColorKey(new Color(2.3f, 2.4f, 2.5f), 0f),
@@ -255,7 +250,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 new GradientColorKey(new Color(.8f, .23f, .04f), .55f),
                 new GradientColorKey(new Color(.12f, .05f, .02f), 1f)
             }, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-            AccessTools.Field(fireball.GetType(), "colorOverTime")?.SetValue(fireball, color);
+            fireball.colorOverTime = color;
         }
 
         private float WinterStrength()
@@ -601,8 +596,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     [HarmonyPatch(typeof(Shockwave), "Start")]
     internal static class Sa74BlastTargetsPatch
     {
-        private static readonly FieldInfo Buffer = AccessTools.Field(typeof(Shockwave), "colliderBuffer");
-        private static readonly FieldInfo Yield = AccessTools.Field(typeof(Shockwave), "yieldKilotons");
         private sealed class StartState { internal Collider[] Buffer; internal float Yield, Power, Radius; }
         private static void Prefix(Shockwave __instance, ref Collider[] ___colliderBuffer, ref float ___yieldKilotons, ref StartState __state)
         {
@@ -627,8 +620,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (__state != null)
             {
-                Buffer.SetValue(null, __state.Buffer);
-                Yield.SetValue(__instance, __state.Yield);
+                Shockwave.colliderBuffer = __state.Buffer;
+                __instance.yieldKilotons = __state.Yield;
                 if (__exception != null) __instance.enabled = false;
             }
             return __exception;

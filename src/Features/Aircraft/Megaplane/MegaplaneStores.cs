@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
@@ -68,9 +67,9 @@ namespace BoscaliSummer.Features.Megaplane
             doorGo.transform.SetParent(holdPart.transform, false);
             doorGo.transform.SetPositionAndRotation(exit.position, aircraft.transform.rotation);
             BayDoor door = doorGo.AddComponent<BayDoor>();
-            MegaplaneGuns.Set(door, "openSpeed", 1f / DoorSeconds);
-            MegaplaneGuns.Set(door, "closeSpeed", 1f / DoorSeconds);
-            MegaplaneGuns.Set(door, "hingeAngle", 0f);
+            door.openSpeed = 1f / DoorSeconds;
+            door.closeSpeed = 1f / DoorSeconds;
+            door.hingeAngle = 0f;
 
             List<WeaponMount> Options(params string[] keys) => keys.Select(k => Mount(e, k)).Where(m => m != null && m.prefab != null).ToList();
 
@@ -167,7 +166,6 @@ namespace BoscaliSummer.Features.Megaplane
         {
             options.Insert(0, null);
             var set = new HardpointSet { name = name, weaponOptions = options, precludingHardpointSets = new List<byte>() };
-            FieldInfo pylons = AccessTools.Field(typeof(Hardpoint), "pylonOptions");
             bool wingBay = prefix == MegaplaneWingBay.HardpointPrefix;
             foreach (var node in nodes.OrderBy(n => n.Key, StringComparer.Ordinal))
             {
@@ -180,9 +178,8 @@ namespace BoscaliSummer.Features.Megaplane
                     transform = position, part = position.GetComponentInParent<UnitPart>(true),
                     bayDoors = doorForPosition == null ? Array.Empty<BayDoor>() : new[] { doorForPosition },
                     doorOpenDuration = wingBay ? MegaplaneWingBay.DoorHold : DoorHold,
-                    BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>(),
+                    BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>(), pylonOptions = new Hardpoint.HardpointPylon[0],
                 };
-                pylons.SetValue(hardpoint, Array.CreateInstance(pylons.FieldType.GetElementType(), 0));
                 set.hardpoints.Add(hardpoint);
             }
             if (set.hardpoints.Count == 0) set.weaponOptions.Clear();
@@ -247,11 +244,10 @@ namespace BoscaliSummer.Features.Megaplane
     internal sealed class MegaplaneRamp : MonoBehaviour
     {
         internal const float RampOpen = -22.6f, PetalOpen = 95f, BayDoorOpen = 60f;
-        private static readonly AccessTools.FieldRef<BayDoor, float> Amount = AccessTools.FieldRefAccess<BayDoor, float>("openAmount");
         private BayDoor door;
         private readonly List<(Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end)> parts =
             new List<(Transform, Quaternion, Vector3, float, float, float)>();
-        internal float Open => door != null ? Amount(door) : 0f;
+        internal float Open => door != null ? door.openAmount : 0f;
 
         private void Awake()
         {
@@ -287,7 +283,7 @@ namespace BoscaliSummer.Features.Megaplane
     {
         private static void Prefix(WeaponManager __instance)
         {
-            Aircraft aircraft = MegaplaneCargoStation.AircraftRef(__instance);
+            Aircraft aircraft = __instance.aircraft;
             if (!MegaplaneModule.Is(aircraft)) return;
             MegaplaneStores.CompletePreset(aircraft.definition, __instance);
             Loadout fit = MegaplaneStores.UpgradeLoadout(aircraft.loadout, __instance.hardpointSets.Length);
@@ -317,17 +313,12 @@ namespace BoscaliSummer.Features.Megaplane
         }
     }
 
-    internal static class MegaplaneCargoStation
-    {
-        internal static readonly AccessTools.FieldRef<WeaponManager, Aircraft> AircraftRef = AccessTools.FieldRefAccess<WeaponManager, Aircraft>("aircraft");
-    }
-
     [HarmonyLib.HarmonyPatch(typeof(WeaponManager), "StationExistsForWeaponInfo")]
     internal static class MegaplaneCargoStationPatch
     {
         private static bool Prefix(WeaponManager __instance, WeaponInfo weaponInfo, ref WeaponStation existingStation, ref bool __result)
         {
-            Aircraft aircraft = MegaplaneCargoStation.AircraftRef(__instance);
+            Aircraft aircraft = __instance.aircraft;
             if (!MegaplaneModule.Is(aircraft)) return true;
             existingStation = weaponInfo == null ? null : System.Linq.Enumerable.FirstOrDefault(aircraft.weaponStations, s => s.WeaponInfo == weaponInfo);
             __result = existingStation != null;

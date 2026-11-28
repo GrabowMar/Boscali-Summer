@@ -70,7 +70,7 @@ namespace BoscaliSummer.Features.Skylark
                 Transform anchor = nodes[Anchors[i]];
                 anchor.rotation = Quaternion.identity;
                 var hp = new Hardpoint { transform = anchor, part = anchor.GetComponentInParent<UnitPart>(true), bayDoors = Array.Empty<BayDoor>(), BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>() };
-                SkylarkTemplate.EmptyArray(hp, "pylonOptions");
+                hp.pylonOptions = new Hardpoint.HardpointPylon[0];
                 var options = new List<WeaponMount>();
                 if (i == 0) options.Add(TurretMount);
                 else
@@ -102,8 +102,8 @@ namespace BoscaliSummer.Features.Skylark
             mount.name = TurretKey;
             mount.jsonKey = TurretKey;
 
-            SkylarkTemplate.Set(mount, "disabled", false);
-            SkylarkTemplate.Set(mount, "isEventContent", false);
+            mount.disabled = false;
+            mount.isEventContent = false;
             Halberd = Object.Instantiate(mount.info);
             Halberd.name = "WI_BS_Skylark_Halberd";
             Halberd.weaponName = "EMC-3 Halberd";
@@ -125,44 +125,44 @@ namespace BoscaliSummer.Features.Skylark
             Gun cannon = mount.prefab.GetComponentInChildren<Gun>(true);
             Turret turret = mount.prefab.GetComponentInChildren<Turret>(true);
             cannon.info = Halberd;
-            SkylarkTemplate.Set(cannon, "magazineCapacity", Rounds);
-            SkylarkTemplate.Set(cannon, "magazines", 0);
-            SkylarkTemplate.Set(cannon, "fireRate", SkylarkTurret.HybridRate);
-            SkylarkTemplate.Set(cannon, "bulletSpread", Spread);
-            SkylarkTemplate.Set(cannon, "tracerRatio", 1);
-            SkylarkTemplate.Set(cannon, "tracerSize", .55f);
-            SkylarkTemplate.Set(cannon, "tracerColor", SkylarkTurret.Tracer);
-            SkylarkTemplate.Set(cannon, "spinRate", 0f);
-            SkylarkTemplate.Set(cannon, "pitch", 1.3f);
+            cannon.magazineCapacity = Rounds;
+            cannon.magazines = 0;
+            cannon.fireRate = SkylarkTurret.HybridRate;
+            cannon.bulletSpread = Spread;
+            cannon.tracerRatio = 1;
+            cannon.tracerSize = .55f;
+            cannon.tracerColor = SkylarkTurret.Tracer;
+            cannon.spinRate = 0f;
+            cannon.pitch = 1.3f;
 
-            SkylarkTemplate.Set(cannon, "heatEnabled", false);
+            cannon.heatEnabled = false;
 
-            SkylarkTemplate.Set(cannon, "muzzleParticles", (SkylarkTemplate.Get<ParticleSystem[]>(cannon, "muzzleParticles") ?? Array.Empty<ParticleSystem>())
-                .Where(p => p != null && p.name.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) < 0).ToArray());
+            cannon.muzzleParticles = (cannon.muzzleParticles ?? Array.Empty<ParticleSystem>())
+                .Where(p => p != null && p.name.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
 
-            SkylarkTemplate.Set(turret, "traverseRange", 110f);
-            SkylarkTemplate.Set(turret, "traverseRate", 70f);
-            SkylarkTemplate.Set(turret, "elevationRate", 45f);
-            SkylarkTemplate.Set(turret, "minElevation", -60f);
-            SkylarkTemplate.Set(turret, "maxElevation", 15f);
+            turret.traverseRange = 110f;
+            turret.traverseRate = 70f;
+            turret.elevationRate = 45f;
+            turret.minElevation = -60f;
+            turret.maxElevation = 15f;
             if (nodes.TryGetValue("GunMuzzle", out Transform tip) && nodes.TryGetValue("GunPosition", out Transform ring))
             {
                 Vector3 origin = mount.prefab.transform.position - ring.position;
                 if (nodes.TryGetValue("GunTurret_Yaw", out Transform yaw) && nodes.TryGetValue("GunTurret_Pitch", out Transform pitch))
                 {
                     turret.transform.position = origin + yaw.position;
-                    Transform elevation = SkylarkTemplate.Get<Transform>(turret, "elevationTransform");
+                    Transform elevation = turret.elevationTransform;
 
                     if (elevation == null)
                     {
                         elevation = cannon.transform;
-                        SkylarkTemplate.Set(turret, "elevationTransform", elevation);
+                        turret.elevationTransform = elevation;
                     }
                     elevation.position = origin + pitch.position;
                 }
                 Transform muzzle = SkylarkTemplate.Empty("SkylarkMuzzle", cannon.transform, origin + tip.position);
-                SkylarkTemplate.Set(cannon, "muzzles", new[] { muzzle });
-                foreach (ParticleSystem particles in SkylarkTemplate.Get<ParticleSystem[]>(cannon, "muzzleParticles") ?? Array.Empty<ParticleSystem>()) particles.transform.position = muzzle.position;
+                cannon.muzzles = new[] { muzzle };
+                foreach (ParticleSystem particles in cannon.muzzleParticles ?? Array.Empty<ParticleSystem>()) particles.transform.position = muzzle.position;
             }
             else Debug.Log("[Skylark] GunMuzzle absent: the turret fires from its donor muzzle");
             mount.emptyMass = 120f;
@@ -278,10 +278,10 @@ namespace BoscaliSummer.Features.Skylark
             turret = SkylarkWeapons.FindTurret(aircraft);
             gun = turret != null ? aircraft.weaponStations[0].Weapons[0] as Gun : null;
             if (gun == null) { turret = null; return false; }
-            elevation = SkylarkTemplate.Get<Transform>(turret, "elevationTransform");
+            elevation = turret.elevationTransform;
             sources = gun.GetComponents<AudioSource>();
             volumes = sources.Select(s => s.volume).ToArray();
-            flashes = SkylarkTemplate.Get<ParticleSystem[]>(gun, "muzzleParticles") ?? Array.Empty<ParticleSystem>();
+            flashes = gun.muzzleParticles ?? Array.Empty<ParticleSystem>();
             lastAmmo = gun.ammo;
             tuned = false;
             return true;
@@ -294,8 +294,8 @@ namespace BoscaliSummer.Features.Skylark
             tuned = true;
             electric = ev;
             Rate = ev ? EvRate : HybridRate;
-            SkylarkTemplate.Set(gun, "fireRate", Rate);
-            SkylarkTemplate.Set(gun, "fireInterval", 60f / Rate);
+            gun.fireRate = Rate;
+            gun.fireInterval = 60f / Rate;
             for (int i = 0; i < sources.Length; i++) if (sources[i] != null) sources[i].volume = volumes[i] * (ev ? EvVolume : 1f);
             foreach (ParticleSystem particles in flashes)
             {

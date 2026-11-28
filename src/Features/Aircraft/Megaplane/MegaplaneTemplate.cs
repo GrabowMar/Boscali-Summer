@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using Mirage;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -24,8 +23,6 @@ namespace BoscaliSummer.Features.Megaplane
         private static bool building, failed;
         private static int failures;
 
-        private static void Set(object o, string field, object value) => AccessTools.Field(o.GetType(), field).SetValue(o, value);
-
         internal static void Register(Encyclopedia encyclopedia)
         {
             if (building || failed || encyclopedia == null || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
@@ -39,7 +36,7 @@ namespace BoscaliSummer.Features.Megaplane
                 encyclopedia.IndexLookup.Add(Definition);
                 Encyclopedia.Lookup.Add(Key, Definition);
                 MegaplaneStores.RegisterSpecialMounts(encyclopedia);
-                Set(encyclopedia, "aircraftAndVehiclesCache", null);
+                encyclopedia.aircraftAndVehiclesCache = null;
                 var manager = GameAccess.NetworkManagerOrNull;
                 if (manager != null && manager.ClientObjectManager != null)
                     manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
@@ -224,13 +221,13 @@ namespace BoscaliSummer.Features.Megaplane
 
             aircraft.cockpitViewPoint.position = pilot.TransformPoint(new Vector3(0f, .26f, .30f));
 
-            Set(aircraft, "exteriorRenderers", new Renderer[0]);
+            aircraft.exteriorRenderers = new Renderer[0];
             var displays = new List<Renderer>(2);
             Renderer donor = aircraft.cockpit.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "tacScreen");
             if (nodes.TryGetValue("SystemsScreen", out Transform systems))
                 displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
             if (donor != null && donor.sharedMaterial != null) displays.Add(BuildTacticalDisplay(donor, pilot, nodes));
-            Set(aircraft, "cockpitRenderers", displays.ToArray());
+            aircraft.cockpitRenderers = displays.ToArray();
             MegaplaneCrewDisplays.Install(aircraft, nodes);
         }
 
@@ -272,9 +269,9 @@ namespace BoscaliSummer.Features.Megaplane
                 if (c is Collider || c is Renderer || c is MeshFilter || c is FuelTank || c is AudioSource || c is LODGroup) Object.DestroyImmediate(c);
             AeroPart part = go.GetComponent<AeroPart>();
             part.Joints = new PartJoint[0];
-            Set(part, "disintegrateObjects", new GameObject[0]);
+            part.disintegrateObjects = new GameObject[0];
 
-            Set(part, "damageMaterial", new DamageMaterial());
+            part.damageMaterial = new DamageMaterial();
             return part;
         }
 
@@ -308,9 +305,9 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 if (Mapping.TryGetValue(part.name, out string node) && !NoArt.Contains(part.name)) nodes[node].SetParent(part.transform, true);
                 if (ExtraArt.TryGetValue(part.name, out string extra)) nodes[extra].SetParent(part.transform, true);
-                Set(part, "criticalPart", MegaplaneDamage.Critical.Contains(part.name));
-                Set(part, "centerOfLift", Vector3.zero);
-                Set(part, "centerOfMass", null);
+                part.criticalPart = MegaplaneDamage.Critical.Contains(part.name);
+                part.centerOfLift = Vector3.zero;
+                part.centerOfMass = null;
                 part.SetWingArea(0f);
                 if (part.Joints != null)
                     foreach (PartJoint joint in part.Joints)
@@ -320,7 +317,7 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (AeroPart part in parts)
             {
                 part.mass *= scale;
-                Set(part, "baseMass", part.mass);
+                part.baseMass = part.mass;
             }
             foreach (MeshFilter mesh in art)
             {

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -13,27 +12,12 @@ namespace BoscaliSummer.Features.Megaplane
         internal const string Prefix = "BS_Gun_";
         internal const string SideDonor = "turret_76mm_SideMount";
         internal const float SideScale = 3.2f;
-        private static readonly FieldInfo Stations = AccessTools.Field(typeof(Turret), "weaponStations");
-        private static readonly FieldInfo Parts = AccessTools.Field(typeof(Turret), "criticalParts");
-        private static readonly FieldInfo Unit = AccessTools.Field(typeof(Turret), "attachedUnit");
-        private static readonly FieldInfo Mode = AccessTools.Field(typeof(Turret), "targetAcquisitionMode");
-        private static readonly FieldInfo FireCtl = AccessTools.Field(typeof(Turret), "fireControl");
-        private static readonly FieldInfo Detectors = AccessTools.Field(typeof(Turret), "targetDetectors");
-        private static readonly FieldInfo FireRate = AccessTools.Field(typeof(Gun), "fireRate");
-        private static readonly FieldInfo Cones = AccessTools.Field(typeof(Turret), "firingCones");
         internal static string Picked { get; private set; }
         internal static string PickedSilo { get; private set; }
         internal static WeaponInfo Bastion { get; private set; }
         internal static WeaponInfo Trident { get; private set; }
 
         private struct Donor { public Transform Root; public WeaponInfo Info; public float Rate; public string Ship; }
-
-        internal static void Set(object o, string field, object value)
-        {
-            FieldInfo f = AccessTools.Field(o.GetType(), field);
-            if (f == null) Debug.LogWarning("[Megaplane] no field " + o.GetType().Name + "." + field);
-            else f.SetValue(o, value);
-        }
 
         internal static void Graft(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes, bool railgun)
         {
@@ -45,7 +29,7 @@ namespace BoscaliSummer.Features.Megaplane
                 if (prefab == null) continue;
                 foreach (Turret turret in prefab.GetComponentsInChildren<Turret>(true))
                 {
-                    if (!(Stations.GetValue(turret) is WeaponStation[] st) || st.Length == 0 || st[0].Weapons == null || st[0].Weapons.Count == 0) continue;
+                    if (!(turret.weaponStations is WeaponStation[] st) || st.Length == 0 || st[0].Weapons == null || st[0].Weapons.Count == 0) continue;
                     Transform root = turret.transform;
                     while (root.parent != null && root.parent.GetComponent<UnitPart>() == null) root = root.parent;
                     if (root.parent == null || !st.All(s => s.Weapons.All(w => w != null && w.transform.IsChildOf(root)))) continue;
@@ -55,7 +39,7 @@ namespace BoscaliSummer.Features.Megaplane
                         continue;
                     }
                     if (!(st[0].Weapons[0] is Gun gun) || gun.info == null || gun.info.missile) continue;
-                    donors.Add(new Donor { Root = root, Info = gun.info, Rate = (float)FireRate.GetValue(gun), Ship = def.jsonKey });
+                    donors.Add(new Donor { Root = root, Info = gun.info, Rate = gun.fireRate, Ship = def.jsonKey });
                 }
             }
             if (donors.Count == 0) { Debug.LogWarning("[Megaplane] no ship gun turret to borrow"); return; }
@@ -141,16 +125,16 @@ namespace BoscaliSummer.Features.Megaplane
                     sector.position = position;
                     sector.rotation = Quaternion.LookRotation(aircraft.transform.TransformDirection(new Vector3(.35f * outward, down ? -.94f : .94f, .01f)));
                     var cone = new FiringCone();
-                    Set(cone, "transform", sector);
-                    Set(cone, "coneAngle", 90f);
-                    Cones.SetValue(turret, new[] { cone });
-                    Set(turret, "traverseRange", 360f);
-                    Set(turret, "maxElevation", 88f);
+                    cone.transform = sector;
+                    cone.coneAngle = 90f;
+                    turret.firingCones = new[] { cone };
+                    turret.traverseRange = 360f;
+                    turret.maxElevation = 88f;
                 }
                 else
                 {
-                    Cones.SetValue(turret, Array.Empty<FiringCone>());
-                    Set(turret, "firesWithoutAiming", true);
+                    turret.firingCones = Array.Empty<FiringCone>();
+                    turret.firesWithoutAiming = true;
                 }
             }
         }
@@ -172,26 +156,26 @@ namespace BoscaliSummer.Features.Megaplane
             mount.Bind(clone.GetComponentInParent<AeroPart>(true), clone.GetComponentInChildren<Turret>(true));
             foreach (Turret turret in clone.GetComponentsInChildren<Turret>(true))
             {
-                Unit.SetValue(turret, aircraft);
+                turret.attachedUnit = aircraft;
 
                 AeroPart island = turret.GetComponentInParent<AeroPart>(true);
-                Parts.SetValue(turret, island != null && island.gameObject != aircraft.gameObject ? new UnitPart[] { island } : new UnitPart[0]);
-                FireCtl.SetValue(turret, null);
-                Detectors.SetValue(turret, new List<TargetDetector>());
-                Mode.SetValue(turret, System.Enum.Parse(Mode.FieldType, mode));
+                turret.criticalParts = island != null && island.gameObject != aircraft.gameObject ? new UnitPart[] { island } : new UnitPart[0];
+                turret.fireControl = null;
+                turret.targetDetectors = new List<TargetDetector>();
+                turret.targetAcquisitionMode = (Turret.TargetAcquisitionMode)System.Enum.Parse(typeof(Turret.TargetAcquisitionMode), mode);
                 Gun gun = turret.GetComponentInChildren<Gun>(true);
-                if (gun != null && gun.info != Trident) Set(turret, "aimSafetyWeapon", gun);
+                if (gun != null && gun.info != Trident) turret.aimSafetyWeapon = gun;
             }
             foreach (Weapon weapon in clone.GetComponentsInChildren<Weapon>(true)) weapon.AttachToUnit(aircraft);
         }
 
         private static void Station(Aircraft aircraft, Turret turret, Gun gun)
         {
-            if (Stations.GetValue(turret) is WeaponStation[] st && st.Length > 0) return;
+            if (turret.weaponStations is WeaponStation[] st && st.Length > 0) return;
             var station = new WeaponStation(aircraft, false, false, false, false) { WeaponInfo = gun.info };
             station.Weapons.Add(gun);
             station.Turrets.Add(turret);
-            Stations.SetValue(turret, new[] { station });
+            turret.weaponStations = new[] { station };
         }
 
         private const float BastionInterval = 2f, BastionPierce = 2.5f, BastionBlast = 5f, BastionMass = 7f;
@@ -226,12 +210,12 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 gun.info = Bastion;
 
-                Set(gun, "guidedProjectile", null);
-                Set(gun, "fireRate", 60f / BastionInterval);
-                Set(gun, "fireInterval", BastionInterval);
-                Set(gun, "magazineCapacity", BastionRounds);
-                Set(gun, "maxMagazines", 0);
-                Set(gun, "magazines", 0);
+                gun.guidedProjectile = null;
+                gun.fireRate = 60f / BastionInterval;
+                gun.fireInterval = BastionInterval;
+                gun.magazineCapacity = BastionRounds;
+                gun.maxMagazines = 0;
+                gun.magazines = 0;
             }
             Arm(aircraft, clone, "fireSupport");
             foreach (Turret turret in clone.GetComponentsInChildren<Turret>(true))
@@ -257,7 +241,7 @@ namespace BoscaliSummer.Features.Megaplane
             clone.transform.localRotation = Quaternion.identity;
             Turret turret = clone.GetComponentInChildren<Turret>(true);
             Gun gun = clone.GetComponentInChildren<Gun>(true);
-            Transform elevation = (Transform)AccessTools.Field(typeof(Turret), "elevationTransform").GetValue(turret);
+            Transform elevation = turret.elevationTransform;
             if (elevation == null) elevation = gun.transform;
 
             if (elevation != turret.transform && elevation.IsChildOf(turret.transform))
@@ -269,7 +253,7 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (Renderer r in clone.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             foreach (Gun other in clone.GetComponentsInChildren<Gun>(true).Where(g => g != gun))
             {
-                if (Stations.GetValue(turret) is WeaponStation[] st) foreach (WeaponStation s in st) s.Weapons.Remove(other);
+                if (turret.weaponStations is WeaponStation[] st) foreach (WeaponStation s in st) s.Weapons.Remove(other);
                 Object.DestroyImmediate(other);
             }
             if (Trident == null)
@@ -289,47 +273,47 @@ namespace BoscaliSummer.Features.Megaplane
                 Trident.gravMult = .5f;
             }
             gun.info = Trident;
-            Set(gun, "muzzleVelocity", RailVelocity);
-            Set(gun, "fireRate", 60f / RailInterval);
-            Set(gun, "fireInterval", RailInterval);
-            Set(gun, "magazineCapacity", RailRounds);
-            Set(gun, "maxMagazines", 0);
-            Set(gun, "magazines", 0);
-            Set(gun, "bulletSpread", .01f);
-            Set(gun, "tracerRatio", 1);
-            Set(gun, "tracerColor", new Color(.4f, 1.4f, 3f));
-            Set(gun, "heatEnabled", false);
-            Set(gun, "proximityTimer", false);
-            Set(gun, "guidedProjectile", null);
-            Set(gun, "ejectionTransform", null);
+            gun.muzzleVelocity = RailVelocity;
+            gun.fireRate = 60f / RailInterval;
+            gun.fireInterval = RailInterval;
+            gun.magazineCapacity = RailRounds;
+            gun.maxMagazines = 0;
+            gun.magazines = 0;
+            gun.bulletSpread = .01f;
+            gun.tracerRatio = 1;
+            gun.tracerColor = new Color(.4f, 1.4f, 3f);
+            gun.heatEnabled = false;
+            gun.proximityTimer = false;
+            gun.guidedProjectile = null;
+            gun.ejectionTransform = null;
 
             var recoil = new GameObject("RailRecoil").transform;
             recoil.SetParent(elevation, false);
-            Set(gun, "recoilTransform", recoil);
-            Set(gun, "recoilImpulse", 210000f);
-            Set(gun, "recoilTravel", 0f);
-            Set(turret, "traverseRange", 150f);
-            Set(turret, "traverseRate", 32f);
-            Set(turret, "elevationRate", 19f);
-            Set(turret, "minElevation", 1.5f);
-            Set(turret, "maxElevation", 65f);
-            Set(turret, "maxRange", 30000f);
-            Set(turret, "stowed", true);
+            gun.recoilTransform = recoil;
+            gun.recoilImpulse = 210000f;
+            gun.recoilTravel = 0f;
+            turret.traverseRange = 150f;
+            turret.traverseRate = 32f;
+            turret.elevationRate = 19f;
+            turret.minElevation = 1.5f;
+            turret.maxElevation = 65f;
+            turret.maxRange = 30000f;
+            turret.stowed = true;
 
             var sector = new GameObject("RailgunGroundSector").transform;
             sector.SetParent(frame, false);
             sector.rotation = Quaternion.LookRotation(-aircraft.transform.up, aircraft.transform.forward);
             var cone = new FiringCone();
-            Set(cone, "transform", sector);
-            Set(cone, "coneAngle", 88.5f);
-            Cones.SetValue(turret, new[] { cone });
+            cone.transform = sector;
+            cone.coneAngle = 88.5f;
+            turret.firingCones = new[] { cone };
             Transform muzzle = null;
             if (nodes.TryGetValue("Railgun_Muzzle", out Transform tip))
             {
                 muzzle = new GameObject("RailMuzzle").transform;
                 muzzle.SetParent(elevation, false);
                 muzzle.SetPositionAndRotation(tip.position, tip.rotation);
-                Set(gun, "muzzles", new[] { muzzle });
+                gun.muzzles = new[] { muzzle };
                 foreach (ParticleSystem p in clone.GetComponentsInChildren<ParticleSystem>(true))
                     if (p.transform.parent.GetComponentInParent<ParticleSystem>() == null)
                     {
@@ -350,7 +334,7 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 Turret turret = mount.Turret;
                 if (turret == null) continue;
-                if (!(Stations.GetValue(turret) is WeaponStation[] st) || st.Length == 0) continue;
+                if (!(turret.weaponStations is WeaponStation[] st) || st.Length == 0) continue;
                 WeaponStation station = st[0];
 
                 if (station.Weapons == null || station.Weapons.Count == 0 || station.Weapons[0] == null) continue;
@@ -360,14 +344,14 @@ namespace BoscaliSummer.Features.Megaplane
                 {
                     battery[info] = into = station;
                     into.WeaponInfo = info;
-                    if (into.Turrets == null || !into.Turrets.Contains(turret)) Set(turret, "turretIndex", into.AssignTurret(turret));
+                    if (into.Turrets == null || !into.Turrets.Contains(turret)) turret.turretIndex = into.AssignTurret(turret);
                 }
                 else if (station != into)
                 {
                     foreach (Weapon w in station.Weapons) if (w != null && !into.Weapons.Contains(w)) { into.Weapons.Add(w); w.SetWeaponStation(into); }
-                    Stations.SetValue(turret, new[] { into });
-                    Set(turret, "currentWeaponStation", into);
-                    Set(turret, "turretIndex", into.AssignTurret(turret));
+                    turret.weaponStations = new[] { into };
+                    turret.currentWeaponStation = into;
+                    turret.turretIndex = into.AssignTurret(turret);
                     into.FullAmmo = 0;
                 }
             }
@@ -383,11 +367,9 @@ namespace BoscaliSummer.Features.Megaplane
     [HarmonyPatch(typeof(WeaponManager), "OrganizeWeaponStations")]
     internal static class MegaplaneTurretPatch
     {
-        private static readonly AccessTools.FieldRef<WeaponManager, Aircraft> AircraftRef = AccessTools.FieldRefAccess<WeaponManager, Aircraft>("aircraft");
-
         private static void Prefix(WeaponManager __instance)
         {
-            if (MegaplaneModule.Is(AircraftRef(__instance))) MegaplaneGuns.Register(AircraftRef(__instance));
+            if (MegaplaneModule.Is(__instance.aircraft)) MegaplaneGuns.Register(__instance.aircraft);
         }
     }
 }

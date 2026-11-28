@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
@@ -121,7 +120,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly Dictionary<Aircraft, List<TorchPod>> Fleet = new Dictionary<Aircraft, List<TorchPod>>();
         private static readonly Dictionary<Aircraft, float> HeldUntil = new Dictionary<Aircraft, float>();
         private static readonly Dictionary<Aircraft, float> NextReplay = new Dictionary<Aircraft, float>();
-        private static readonly FieldInfo NextRound = AccessTools.Field(typeof(WeaponStation), "weaponIndex");
         private Aircraft craft;
         private TorchFx fx;
         private bool burning, spent;
@@ -165,7 +163,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (craft.LocalSim) return;
                 HeldUntil[craft] = now + TorchProfile.ReplayHold;
                 if (station == null) return;
-                NextRound?.SetValue(station, -1);
+                station.weaponIndex = -1;
                 station.Ammo += 1;
                 return;
             }
@@ -188,7 +186,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             throttle = 0f;
             ammo = 1;
             if (fx != null) fx.Restore();
-            if (station != null) NextRound?.SetValue(station, 0);
+            if (station != null) station.weaponIndex = 0;
             ReportReloading(false);
         }
 

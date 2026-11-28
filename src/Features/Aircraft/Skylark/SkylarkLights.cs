@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -17,25 +16,21 @@ namespace BoscaliSummer.Features.Skylark
         {
             NavLights manager = aircraft.GetComponentInChildren<NavLights>(true);
             if (manager == null) throw new InvalidOperationException("Skylark requires native NavLights.");
-            Array original = SkylarkTemplate.Get<Array>(manager, "navLights");
-            object left = Find(original, "navlight_L"), right = Find(original, "navlight_R");
-            object landing = Find(original, "gearLight");
-            WhiteLit = SkylarkTemplate.Get<Material>(landing, "litMaterial");
-            foreach (object record in original)
-                foreach (GameObject effect in SkylarkTemplate.Get<GameObject[]>(record, "objects"))
+            NavLights.NavLight[] original = manager.navLights;
+            NavLights.NavLight left = Find(original, "navlight_L"), right = Find(original, "navlight_R");
+            NavLights.NavLight landing = Find(original, "gearLight");
+            WhiteLit = landing.litMaterial;
+            foreach (NavLights.NavLight record in original)
+                foreach (GameObject effect in record.objects)
                     if (effect != null) effect.SetActive(false);
 
-            Type recordType = original.GetType().GetElementType();
-            Array records = Array.CreateInstance(recordType, 4);
-            records.SetValue(Bind(manager, aircraft, nodes["NavLight_L"], left, recordType,
-                "L", new Color(1f, .04f, .015f), null), 0);
-            records.SetValue(Bind(manager, aircraft, nodes["NavLight_R"], right, recordType,
-                "R", new Color(.02f, 1f, .10f), null), 1);
-            records.SetValue(Bind(manager, aircraft, nodes["NavLight_Tail"], landing, recordType,
-                "Tail", new Color(1f, .94f, .83f), null, false), 2);
+            var records = new NavLights.NavLight[4];
+            records[0] = Bind(manager, aircraft, nodes["NavLight_L"], left, "L", new Color(1f, .04f, .015f), null);
+            records[1] = Bind(manager, aircraft, nodes["NavLight_R"], right, "R", new Color(.02f, 1f, .10f), null);
+            records[2] = Bind(manager, aircraft, nodes["NavLight_Tail"], landing, "Tail", new Color(1f, .94f, .83f), null, false);
 
             LandingGear gear = aircraft.GetComponentsInChildren<LandingGear>(true)
-                .First(g => SkylarkTemplate.Get<bool>(g, "steering"));
+                .First(g => g.steering);
             Transform lamp = new GameObject("SkylarkLandingLightAnchor").transform;
             if (nodes.TryGetValue("LandingLight_Steer", out Transform steerLamp))
             {
@@ -50,18 +45,17 @@ namespace BoscaliSummer.Features.Skylark
                     + aircraft.transform.forward * .08f;
                 lamp.rotation = aircraft.transform.rotation;
             }
-            records.SetValue(Bind(manager, aircraft, lamp, landing, recordType,
-                "Landing", Color.white, gear), 3);
-            SkylarkTemplate.Set(manager, "aircraft", aircraft);
-            SkylarkTemplate.Set(manager, "navLights", records);
+            records[3] = Bind(manager, aircraft, lamp, landing, "Landing", Color.white, gear);
+            manager.aircraft = aircraft;
+            manager.navLights = records;
             Renderer[] strobes = new[] { "Strobe_Top", "Strobe_Bottom" }.Where(nodes.ContainsKey).Select(n => nodes[n].GetComponent<Renderer>()).Where(r => r != null).ToArray();
             if (strobes.Length > 0)
             {
                 SkylarkStrobe strobe = aircraft.gameObject.AddComponent<SkylarkStrobe>();
                 strobe.strobes = strobes;
-                strobe.lit = SkylarkTemplate.Get<Material>(left, "litMaterial");
+                strobe.lit = left.litMaterial;
                 strobe.dark = SkylarkMaterials.Skin;
-                strobe.navLens = SkylarkTemplate.Get<Renderer>(records.GetValue(0), "renderer");
+                strobe.navLens = records[0].renderer;
                 strobe.glows = strobes.Select(r =>
                 {
                     var point = new GameObject("SkylarkStrobeGlow");
@@ -78,18 +72,18 @@ namespace BoscaliSummer.Features.Skylark
             }
         }
 
-        private static object Find(Array records, string name)
+        private static NavLights.NavLight Find(NavLights.NavLight[] records, string name)
         {
-            foreach (object record in records)
+            foreach (NavLights.NavLight record in records)
             {
-                Renderer renderer = SkylarkTemplate.Get<Renderer>(record, "renderer");
+                Renderer renderer = record.renderer;
                 if (renderer != null && renderer.name == name) return record;
             }
             throw new InvalidOperationException("Native light donor is absent: " + name);
         }
 
-        private static object Bind(NavLights manager, Aircraft aircraft, Transform anchor,
-            object donor, Type recordType, string suffix, Color color, LandingGear gear, bool reuseEffects = true)
+        private static NavLights.NavLight Bind(NavLights manager, Aircraft aircraft, Transform anchor,
+            NavLights.NavLight donor, string suffix, Color color, LandingGear gear, bool reuseEffects = true)
         {
             var go = new GameObject("SkylarkLamp_" + suffix);
             go.layer = anchor.gameObject.layer;
@@ -100,13 +94,13 @@ namespace BoscaliSummer.Features.Skylark
             go.transform.localScale = Vector3.one * (gear == null ? .019f : .035f);
             go.AddComponent<MeshFilter>().sharedMesh = Lens();
             MeshRenderer lens = go.AddComponent<MeshRenderer>();
-            lens.sharedMaterial = SkylarkTemplate.Get<Renderer>(donor, "renderer").sharedMaterial;
+            lens.sharedMaterial = donor.renderer.sharedMaterial;
             lens.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lens.receiveShadows = false;
             var effects = new List<GameObject>();
             if (reuseEffects)
             {
-                foreach (GameObject effect in SkylarkTemplate.Get<GameObject[]>(donor, "objects"))
+                foreach (GameObject effect in donor.objects)
                 {
                     if (effect == null) continue;
                     effect.transform.SetParent(anchor, false);
@@ -135,14 +129,15 @@ namespace BoscaliSummer.Features.Skylark
                 effects.Add(point);
             }
             foreach (GameObject effect in effects) effect.SetActive(false);
-            object result = Activator.CreateInstance(recordType, true);
-            SkylarkTemplate.Set(result, "renderer", lens);
-            SkylarkTemplate.Set(result, "objects", effects.ToArray());
-            SkylarkTemplate.Set(result, "litMaterial", SkylarkTemplate.Get<Material>(donor, "litMaterial"));
-            SkylarkTemplate.Set(result, "part", anchor.GetComponentInParent<UnitPart>(true));
-            SkylarkTemplate.Set(result, "gear", gear);
-            var state = AccessTools.Field(recordType, "controlState");
-            state.SetValue(result, Enum.ToObject(state.FieldType, gear == null ? 1 : 0));
+            var result = new NavLights.NavLight
+            {
+                renderer = lens,
+                objects = effects.ToArray(),
+                litMaterial = donor.litMaterial,
+                part = anchor.GetComponentInParent<UnitPart>(true),
+                gear = gear,
+                controlState = gear == null ? NavLights.ControlledState.Auto : NavLights.ControlledState.Never,
+            };
             SkylarkLampMaterial cleanup = go.AddComponent<SkylarkLampMaterial>();
             cleanup.manager = manager;
             cleanup.lens = lens;
@@ -207,9 +202,9 @@ namespace BoscaliSummer.Features.Skylark
         private Material owned;
         private void Awake()
         {
-            foreach (object record in SkylarkTemplate.Get<Array>(manager, "navLights"))
-                if (SkylarkTemplate.Get<Renderer>(record, "renderer") == lens)
-                    owned = SkylarkTemplate.Get<Material>(record, "baseMaterial");
+            foreach (NavLights.NavLight record in manager.navLights)
+                if (record.renderer == lens)
+                    owned = record.baseMaterial;
         }
         private void OnDestroy() { if (owned != null) Object.Destroy(owned); }
     }

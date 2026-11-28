@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using UnityEngine;
@@ -14,12 +13,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapacity
     {
-        private static readonly FieldInfo Fired = AccessTools.Field(typeof(MountedMissile), "fired");
-        private static readonly FieldInfo RailDirection = AccessTools.Field(typeof(MountedMissile), "railDirection");
-        private static readonly FieldInfo RailVector = AccessTools.Field(typeof(MountedMissile), "railVector");
-        private static readonly MethodInfo RemoveFromHardpoint = AccessTools.Method(typeof(MountedMissile), "RemoveFromHardpoint");
-        private static readonly MethodInfo RailLaunch = AccessTools.Method(typeof(MountedMissile), "RailLaunch", new[] { typeof(Unit), typeof(Unit) });
-
         private readonly List<MountedMissile> cells = new List<MountedMissile>();
         private Hardpoint mount;
         private bool rearmPending;
@@ -27,9 +20,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public int MaxAmmo { get; private set; }
         public int PodIndex { get; internal set; }
 
-        internal static bool HasNativeRail => Fired?.FieldType == typeof(bool) &&
-            RailDirection?.FieldType == typeof(MountedMissile.RailDirection) && RailVector?.FieldType == typeof(Vector3) &&
-            RemoveFromHardpoint != null && RailLaunch?.ReturnType == typeof(UniTask);
+        internal static bool HasNativeRail => AccessTools.Field(typeof(MountedMissile), "fired")?.FieldType == typeof(bool) &&
+            AccessTools.Field(typeof(MountedMissile), "railDirection")?.FieldType == typeof(MountedMissile.RailDirection) &&
+            AccessTools.Field(typeof(MountedMissile), "railVector")?.FieldType == typeof(Vector3) &&
+            AccessTools.Method(typeof(MountedMissile), "RemoveFromHardpoint") != null &&
+            AccessTools.Method(typeof(MountedMissile), "RailLaunch", new[] { typeof(Unit), typeof(Unit) })?.ReturnType == typeof(UniTask);
 
         internal void AddCell(MountedMissile cell, Aircraft carrier, Hardpoint hardpoint)
         {
@@ -101,7 +96,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             MountedMissile cell = cells[cellIndex];
             if (cell == null || cell.ammo <= 0 || !cell.IsAttached()) return false;
 
-            RailVector.SetValue(cell, (MountedMissile.RailDirection)RailDirection.GetValue(cell) switch
+            cell.railVector = cell.railDirection switch
             {
                 MountedMissile.RailDirection.Forward => Vector3.forward,
                 MountedMissile.RailDirection.Backward => Vector3.back,
@@ -109,7 +104,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 MountedMissile.RailDirection.Left => Vector3.left,
                 MountedMissile.RailDirection.Right => Vector3.right,
                 _ => Vector3.down,
-            });
+            };
             Spend(cell);
             if (mount.bayDoors != null) mount.SpringOpenBayDoors();
             AegisDoors.Open(cell);
@@ -119,15 +114,15 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void Spend(MountedMissile cell)
         {
-            RemoveFromHardpoint.Invoke(cell, null);
-            Fired.SetValue(cell, true);
+            cell.RemoveFromHardpoint();
+            cell.fired = true;
             cell.ammo = 0;
             RecountAmmo();
         }
 
         private async UniTask Release(MountedMissile cell, Missile threat)
         {
-            await (UniTask)RailLaunch.Invoke(cell, new object[] { aircraft, threat });
+            await cell.RailLaunch(aircraft, threat);
             if (this != null && aircraft != null && rearmPending)
             {
                 Rearm(aircraft, null);
@@ -372,7 +367,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Vector3 closing = (target.rb != null ? target.rb.velocity : Vector3.zero) - missile.rb.velocity;
                 if (target is Missile threat && AegisEnvelope.Contact(previousInterceptRelative, relative, AegisEnvelope.ProximityRadius))
                 {
-                    float damage = Mathf.Max(AegisSnap.Damage(PierceDamage(missile), closing.magnitude, 1f), AegisIntercept.MinKillDamage);
+                    float damage = Mathf.Max(AegisSnap.Damage(missile.pierceDamage, closing.magnitude, 1f), AegisIntercept.MinKillDamage);
                     threat.TakeDamage(damage, 0f, 1f, 0f, 0f, Dealer());
                     AegisNet.Raise(launcher, AegisCue.Destroyed);
                     Detonate();
@@ -404,7 +399,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     struck = part;
                 }
             }
-            if (struck != null) struck.TakeDamage(AegisSnap.Damage(PierceDamage(missile), closing, AegisSnap.DamageScale), 0f, 1f, 0f, 0f, Dealer());
+            if (struck != null) struck.TakeDamage(AegisSnap.Damage(missile.pierceDamage, closing, AegisSnap.DamageScale), 0f, 1f, 0f, 0f, Dealer());
             AegisNet.Raise(launcher, AegisCue.SnapHit);
             Detonate();
         }

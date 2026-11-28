@@ -8,13 +8,11 @@ namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneBatteryMount : MonoBehaviour
     {
-        private static readonly AccessTools.FieldRef<Turret, bool> Stowed = AccessTools.FieldRefAccess<Turret, bool>("stowed");
-        private static readonly AccessTools.FieldRef<Turret, bool> Manual = AccessTools.FieldRefAccess<Turret, bool>("manual");
         [SerializeField] private AeroPart part;
         [SerializeField] private Turret turret;
 
         internal Turret Turret => turret;
-        internal bool Available => turret != null && part != null && part.hitPoints > 0f && !part.IsDetached() && !Stowed(turret);
+        internal bool Available => turret != null && part != null && part.hitPoints > 0f && !part.IsDetached() && !turret.stowed;
 
         internal void Bind(AeroPart owner, Turret mount)
         {
@@ -22,13 +20,12 @@ namespace BoscaliSummer.Features.Megaplane
             turret = mount;
         }
 
-        internal bool AimsAt(Unit target) => Manual(turret) || (target != null && turret.GetTarget() == target);
+        internal bool AimsAt(Unit target) => turret.manual || (target != null && turret.GetTarget() == target);
     }
 
     [HarmonyPatch]
     internal static class MegaplaneBatteryFirePatch
     {
-        private static readonly AccessTools.FieldRef<Gun, Transform[]> Muzzles = AccessTools.FieldRefAccess<Gun, Transform[]>("muzzles");
         private static readonly RaycastHit[] Hits = new RaycastHit[32];
 
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
@@ -44,7 +41,7 @@ namespace BoscaliSummer.Features.Megaplane
                 if (firingUnit.disabled || !mount.Available) return false;
 
                 if (weaponStation.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target))) return false;
-                foreach (Transform muzzle in Muzzles(__instance))
+                foreach (Transform muzzle in __instance.muzzles)
                 {
                     if (muzzle == null) continue;
                     int hitCount = Physics.RaycastNonAlloc(muzzle.position, muzzle.forward, Hits, 230f,
@@ -64,8 +61,6 @@ namespace BoscaliSummer.Features.Megaplane
     [HarmonyPatch]
     internal static class MegaplaneBatteryAimPatch
     {
-        private static readonly AccessTools.FieldRef<Turret, AimSolver> Solver = AccessTools.FieldRefAccess<Turret, AimSolver>("aimSolver");
-        private static readonly AccessTools.FieldRef<Turret, Transform> Elevation = AccessTools.FieldRefAccess<Turret, Transform>("elevationTransform");
 
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), nameof(Turret.SetTarget));
         private static bool Prepare() => TargetMethod() != null;
@@ -78,7 +73,7 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 if (__instance.GetComponentInParent<MegaplaneBatteryMount>() == null) return;
 
-                Solver(__instance).SetTarget(owner, __instance.GetTarget(), Elevation(__instance), __instance.GetWeaponStation().WeaponInfo);
+                __instance.aimSolver.SetTarget(owner, __instance.GetTarget(), __instance.elevationTransform, __instance.GetWeaponStation().WeaponInfo);
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryAim", e); }
         }
@@ -86,9 +81,6 @@ namespace BoscaliSummer.Features.Megaplane
 
     internal static class MegaplaneSiloBattery
     {
-        internal static readonly AccessTools.FieldRef<WeaponStation, int> NextCell = AccessTools.FieldRefAccess<WeaponStation, int>("weaponIndex");
-        private static readonly AccessTools.FieldRef<Weapon, float> LastLaunch = AccessTools.FieldRefAccess<Weapon, float>("lastFired");
-        private static readonly AccessTools.FieldRef<MissileLauncher, float> LaunchInterval = AccessTools.FieldRefAccess<MissileLauncher, float>("fireInterval");
 
         internal static bool IsSilo(WeaponStation station) => station != null && station.Weapons.Count > 0 && station.Weapons[0] is MissileLauncher;
 
@@ -103,7 +95,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal static bool CanUse(Aircraft aircraft, Unit target, WeaponStation station, MissileLauncher launcher)
         {
-            if (launcher.ammo <= 0 || Time.timeSinceLevelLoad - LastLaunch(launcher) < LaunchInterval(launcher)) return false;
+            if (launcher.ammo <= 0 || Time.timeSinceLevelLoad - launcher.lastFired < launcher.fireInterval) return false;
             MegaplaneBatteryMount mount = launcher.GetComponentInParent<MegaplaneBatteryMount>();
 
             return mount != null && mount.Available && (!aircraft.LocalSim || mount.AimsAt(target) || aircraft.weaponManager.currentWeaponStation == station);
@@ -127,7 +119,7 @@ namespace BoscaliSummer.Features.Megaplane
                 bool replay = !aircraft.IsServer && !aircraft.LocalSim;
                 if (!MegaplaneSiloBattery.CanLaunch(aircraft, target, __instance, replay)) return false;
                 int count = __instance.Weapons.Count;
-                int next = Mathf.Max(MegaplaneSiloBattery.NextCell(__instance), 0) % count;
+                int next = Mathf.Max(__instance.weaponIndex, 0) % count;
                 for (int step = 0; step < count; step++)
                 {
                     int index = (next + step) % count;
@@ -145,8 +137,6 @@ namespace BoscaliSummer.Features.Megaplane
     [HarmonyPatch]
     internal static class MegaplaneSiloFirePatch
     {
-        private static readonly AccessTools.FieldRef<MissileLauncher, Transform> LaunchTransform = AccessTools.FieldRefAccess<MissileLauncher, Transform>("launchTransform");
-        private static readonly AccessTools.FieldRef<MissileLauncher, Vector3> Ejection = AccessTools.FieldRefAccess<MissileLauncher, Vector3>("ejectionVelocity");
 
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(MissileLauncher), nameof(MissileLauncher.Fire));
         private static bool Prepare() => TargetMethod() != null;
@@ -180,7 +170,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (!__state.HasValue || __instance.ammo >= __state.Value.LauncherAmmo || !(owner is Aircraft aircraft)) return;
             try
             {
-                MegaplaneSiloBattery.NextCell(weaponStation) = (weaponStation.Weapons.IndexOf(__instance) + 1) % weaponStation.Weapons.Count;
+                weaponStation.weaponIndex = (weaponStation.Weapons.IndexOf(__instance) + 1) % weaponStation.Weapons.Count;
                 if (!aircraft.IsServer)
                 {
                     weaponStation.Ammo = __state.Value.StationAmmo;
@@ -189,8 +179,8 @@ namespace BoscaliSummer.Features.Megaplane
                 }
                 if (!aircraft.LocalSim)
                 {
-                    Transform cell = LaunchTransform(__instance);
-                    Vector3 velocity = inheritedVelocity + cell.TransformDirection(Ejection(__instance));
+                    Transform cell = __instance.launchTransform;
+                    Vector3 velocity = inheritedVelocity + cell.TransformDirection(__instance.ejectionVelocity);
                     NetworkSceneSingleton<Spawner>.i.SpawnMissile(__instance.missile, cell.position, cell.rotation, velocity, target, aircraft);
                 }
                 aircraft.RpcLaunchMissile(weaponStation.Number, target, aimpoint);

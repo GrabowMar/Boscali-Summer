@@ -17,13 +17,13 @@ namespace BoscaliSummer.Features.Skylark
         {
             AircraftDefinition skylark = SkylarkTemplate.Definition;
             if (hangar == null || skylark == null) return;
-            var aircraft = SkylarkTemplate.Get<AircraftDefinition[]>(hangar, "availableAircraft");
+            var aircraft = hangar.availableAircraft;
             if (aircraft == null || aircraft.Contains(skylark) || !aircraft.Any(IsCompatible)) return;
             var expanded = new AircraftDefinition[aircraft.Length + 1];
             Array.Copy(aircraft, expanded, aircraft.Length);
             expanded[aircraft.Length] = skylark;
 
-            SkylarkTemplate.Set(hangar, "availableAircraft", expanded);
+            hangar.availableAircraft = expanded;
         }
 
         private static bool IsCompatible(AircraftDefinition definition) =>

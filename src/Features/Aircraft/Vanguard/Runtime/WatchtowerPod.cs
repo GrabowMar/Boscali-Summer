@@ -14,7 +14,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     {
         public static readonly Type[] PatchTypes = new Type[0];
 
-        private static readonly AccessTools.FieldRef<MissileWarning, float> DetectionRange = Ref();
 
         private static readonly Dictionary<Aircraft, int> Fitted = new Dictionary<Aircraft, int>();
 
@@ -54,7 +53,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             MissileWarning warning = aircraft != null ? aircraft.GetMissileWarningSystem() : null;
             if (warning != null && Raised.TryGetValue(warning, out float original))
             {
-                if (DetectionRange != null) DetectionRange(warning) = original;
+                warning.detectionRange = original;
                 Raised.Remove(warning);
             }
         }
@@ -74,17 +73,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static void RaiseWarning(Aircraft aircraft)
         {
             MissileWarning warning = aircraft.GetMissileWarningSystem();
-            if (DetectionRange == null || warning == null || Raised.ContainsKey(warning) || !GameManager.GetLocalAircraft(out Aircraft me) || me != aircraft) return;
-            float original = DetectionRange(warning);
+            if (warning == null || Raised.ContainsKey(warning) || !GameManager.GetLocalAircraft(out Aircraft me) || me != aircraft) return;
+            float original = warning.detectionRange;
             Raised[warning] = original;
-            DetectionRange(warning) = PodRules.MawsRange(original);
-            Debug.Log("[Vanguard] WATCHTOWER MAWS: detectionRange " + original + " -> " + DetectionRange(warning));
-        }
-
-        private static AccessTools.FieldRef<MissileWarning, float> Ref()
-        {
-            try { return AccessTools.Field(typeof(MissileWarning), "detectionRange") != null ? AccessTools.FieldRefAccess<MissileWarning, float>("detectionRange") : null; }
-            catch (Exception) { return null; }
+            warning.detectionRange = PodRules.MawsRange(original);
+            Debug.Log("[Vanguard] WATCHTOWER MAWS: detectionRange " + original + " -> " + warning.detectionRange);
         }
     }
 

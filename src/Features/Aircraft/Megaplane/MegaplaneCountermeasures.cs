@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
@@ -38,12 +37,12 @@ namespace BoscaliSummer.Features.Megaplane
             };
             foreach (FlareEjector ejector in flares)
             {
-                if (!Refit(ejector, typeof(FlareEjector), flarePoints)) continue;
-
+                ejector.ejectionPoints = flarePoints;
+                ejector.flareDoors = Array.Empty<FlareEjector.FlareDoor>();
                 ejector.ammo = FlareCapacity;
-                AccessTools.Field(typeof(FlareEjector), "ejectionGrouping")?.SetValue(ejector, flarePoints.Length);
-                AccessTools.Field(typeof(FlareEjector), "ejectionInterval")?.SetValue(ejector, FlareInterval);
-                AccessTools.Field(typeof(FlareEjector), "ejectionVelocity")?.SetValue(ejector, FlareVelocity);
+                ejector.ejectionGrouping = flarePoints.Length;
+                ejector.ejectionInterval = FlareInterval;
+                ejector.ejectionVelocity = FlareVelocity;
             }
 
             var chaffPoints = new[]
@@ -51,17 +50,11 @@ namespace BoscaliSummer.Features.Megaplane
                 new ChaffEjector.EjectionPoint { part = stern, transform = sternLeft },
                 new ChaffEjector.EjectionPoint { part = stern, transform = sternRight },
             };
-            foreach (ChaffEjector ejector in chaff) Refit(ejector, typeof(ChaffEjector), chaffPoints);
-        }
-
-        private static bool Refit(Countermeasure ejector, Type type, Array outlets)
-        {
-            var points = AccessTools.Field(type, "ejectionPoints");
-            if (points == null) return false;
-            points.SetValue(ejector, outlets);
-            var doors = AccessTools.Field(type, "flareDoors");
-            if (doors != null) doors.SetValue(ejector, Array.CreateInstance(doors.FieldType.GetElementType(), 0));
-            return true;
+            foreach (ChaffEjector ejector in chaff)
+            {
+                ejector.ejectionPoints = chaffPoints;
+                ejector.flareDoors = Array.Empty<ChaffEjector.ChaffDoor>();
+            }
         }
 
         private static Transform Outlet(Transform root, AeroPart owner, string bank, int side, Vector3 position, Vector3 direction)

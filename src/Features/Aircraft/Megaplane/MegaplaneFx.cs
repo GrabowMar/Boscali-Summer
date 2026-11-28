@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
@@ -9,11 +8,6 @@ namespace BoscaliSummer.Features.Megaplane
     {
         private const float BurnPerSecond = .7f, BurnSecondFire = 1.4f;
         private static readonly float[] Stages = { 75f, 50f, 25f };
-        private static readonly AccessTools.FieldRef<FuelTank, GameObject> Fire = AccessTools.FieldRefAccess<FuelTank, GameObject>("fireEffect");
-        private static readonly AccessTools.FieldRef<FuelTank, GameObject> Leak = AccessTools.FieldRefAccess<FuelTank, GameObject>("leakEffect");
-        private static readonly AccessTools.FieldRef<FuelTank, GameObject> Ball = AccessTools.FieldRefAccess<FuelTank, GameObject>("fireball");
-        private static readonly AccessTools.FieldRef<DamageParticles, float> FireDamage = AccessTools.FieldRefAccess<DamageParticles, float>("fireDamage");
-        private static readonly AccessTools.FieldRef<UnitPart, GameObject[]> Fragments = AccessTools.FieldRefAccess<UnitPart, GameObject[]>("disintegrationEffects");
 
         private Aircraft aircraft;
         private MegaplaneDamage damage;
@@ -33,13 +27,13 @@ namespace BoscaliSummer.Features.Megaplane
             damage = GetComponent<MegaplaneDamage>();
             foreach (FuelTank t in GetComponentsInChildren<FuelTank>(true))
             {
-                if (fire == null) fire = Fire(t);
-                if (smoke == null) smoke = Leak(t);
-                if (fireball == null) fireball = Ball(t);
+                if (fire == null) fire = t.fireEffect;
+                if (smoke == null) smoke = t.leakEffect;
+                if (fireball == null) fireball = t.fireball;
             }
             foreach (AeroPart p in GetComponentsInChildren<AeroPart>(true))
             {
-                if (debris == null && Fragments(p) is GameObject[] f && f.Length > 0) debris = f[0];
+                if (debris == null && p.disintegrationEffects is GameObject[] f && f.Length > 0) debris = f[0];
                 if (p.gameObject == gameObject) continue;
                 AeroPart part = p;
                 skin[part] = Sample(part);
@@ -145,7 +139,7 @@ namespace BoscaliSummer.Features.Megaplane
             fx.transform.localScale = Vector3.one * size / Mathf.Max(part.transform.lossyScale.x, .01f);
             if (fx.TryGetComponent(out DamageParticles dp))
             {
-                FireDamage(dp) = 0f;
+                dp.fireDamage = 0f;
                 part.AddHostedParticles(dp);
             }
             else Destroy(fx, 20f);

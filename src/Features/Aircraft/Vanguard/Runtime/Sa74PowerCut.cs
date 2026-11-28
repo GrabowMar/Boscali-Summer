@@ -7,9 +7,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class Sa74PowerCut
     {
-        private static readonly AccessTools.FieldRef<BuildingLights, Renderer[]> BuildingRenderers = FieldRefs.OrNull<BuildingLights, Renderer[]>("renderers");
-        private static readonly AccessTools.FieldRef<BuildingLights, Light[]> BuildingLamps = FieldRefs.OrNull<BuildingLights, Light[]>("lights");
-        private static readonly AccessTools.FieldRef<Airbase, Renderer[]> RunwayLights = FieldRefs.OrNull<Airbase, Renderer[]>("runwayLights");
         private static readonly List<Renderer> renderers = new List<Renderer>();
         private static readonly List<Light> lamps = new List<Light>();
         private static float next = float.NegativeInfinity;
@@ -37,11 +34,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             listed = true;
             foreach (BuildingLights b in Object.FindObjectsOfType<BuildingLights>())
             {
-                if (BuildingRenderers != null && BuildingRenderers(b) is Renderer[] r) renderers.AddRange(r);
-                if (BuildingLamps != null && BuildingLamps(b) is Light[] l) lamps.AddRange(l);
+                if (b.renderers is Renderer[] r) renderers.AddRange(r);
+                if (b.lights is Light[] l) lamps.AddRange(l);
             }
             foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
-                if (RunwayLights != null && RunwayLights(a) is Renderer[] r) renderers.AddRange(r);
+                if (a.runwayLights is Renderer[] r) renderers.AddRange(r);
         }
     }
 }

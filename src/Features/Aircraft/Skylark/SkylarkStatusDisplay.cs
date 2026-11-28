@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Skylark
         internal static void RefitStores(Aircraft aircraft, Cockpit cockpit)
         {
             if (GameManager.IsHeadless) return;
-            GameObject source = SkylarkTemplate.Get<GameObject>(cockpit, "tacScreenUIPrefab");
+            GameObject source = cockpit.tacScreenUIPrefab;
             if (source == null || source.GetComponentInChildren<PylonIndicator>(true) == null) return;
             byte[] png = EmbeddedResources.ReadAll(typeof(SkylarkStatusDisplay).Assembly, "BoscaliSummer.Skylark.FrontProfile.png", 1024 * 1024);
             if (png == null) return;
@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.Skylark
             display.name = "BS_Skylark_TacScreen";
             PylonIndicator indicator = display.GetComponentInChildren<PylonIndicator>(true);
             Image profile = indicator.GetComponent<Image>();
-            Array oldSets = SkylarkTemplate.Get<Array>(indicator, "pylonElementSets");
+            PylonIndicator.PylonElementSet[] oldSets = indicator.pylonElementSets;
             HardpointSet[] stations = aircraft.weaponManager.hardpointSets;
             if (profile == null || oldSets == null || stations == null || oldSets.Length < stations.Length)
             {
@@ -47,17 +47,17 @@ namespace BoscaliSummer.Features.Skylark
             profile.color = Color.white;
             profile.preserveAspect = true;
 
-            Array sets = Array.CreateInstance(oldSets.GetType().GetElementType(), stations.Length);
+            var sets = new PylonIndicator.PylonElementSet[stations.Length];
             for (int i = 0; i < oldSets.Length; i++)
             {
-                object set = oldSets.GetValue(i);
-                Image[] markers = SkylarkTemplate.Get<Image[]>(set, "pylonImages");
+                PylonIndicator.PylonElementSet set = oldSets[i];
+                Image[] markers = set.pylonImages;
                 if (i >= stations.Length)
                 {
                     foreach (Image marker in markers) marker.gameObject.SetActive(false);
                     continue;
                 }
-                sets.SetValue(set, i);
+                sets[i] = set;
                 Vector3 location = aircraft.transform.InverseTransformPoint(stations[i].hardpoints[0].transform.position);
 
                 float x = -location.x * 47f / SkylarkTemplate.Scale;
@@ -68,9 +68,9 @@ namespace BoscaliSummer.Features.Skylark
                     marker.rectTransform.sizeDelta = new Vector2(11f, 8f);
                 }
             }
-            SkylarkTemplate.Set(indicator, "pylonElementSets", sets);
+            indicator.pylonElementSets = sets;
             SkylarkTacticalVector.Install(display);
-            SkylarkTemplate.Set(cockpit, "tacScreenUIPrefab", display);
+            cockpit.tacScreenUIPrefab = display;
         }
 
         internal static void Refit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
@@ -85,8 +85,8 @@ namespace BoscaliSummer.Features.Skylark
             GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
             prefab.name = "BS_Skylark_StatusDisplay";
             StatusDisplay status = prefab.GetComponent<StatusDisplay>();
-            Image background = SkylarkTemplate.Get<Image>(status, "aircraftBackground");
-            var oldParts = SkylarkTemplate.Get<List<PartStatusDisplay>>(status, "statusDisplays");
+            Image background = status.aircraftBackground;
+            var oldParts = status.statusDisplays;
             var thresholds = oldParts.Where(p => p.partImage != null).GroupBy(p => p.partImage.name)
                 .ToDictionary(g => g.Key, g => g.First().redStatusThreshold);
             foreach (Image image in oldParts.Select(p => p.partImage).Distinct().ToArray())
@@ -114,7 +114,7 @@ namespace BoscaliSummer.Features.Skylark
                     displayCondition = 1f
                 });
             }
-            SkylarkTemplate.Set(status, "statusDisplays", displays);
+            status.statusDisplays = displays;
             parameters.StatusDisplay = prefab;
             BoundParts = displays.Count;
             Sprite map = LoadSprite("BS_Skylark_Icon", false);
@@ -152,7 +152,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             NozzleGauge gauge = display.GetComponentInChildren<NozzleGauge>(true);
             if (gauge == null) return;
-            TextMeshProUGUI label = AccessTools.Field(typeof(NozzleGauge), "label")?.GetValue(gauge) as TextMeshProUGUI;
+            TextMeshProUGUI label = gauge.label;
             if (label == null) return;
             gauge.gameObject.AddComponent<SkylarkTacticalVector>().label = label;
         }

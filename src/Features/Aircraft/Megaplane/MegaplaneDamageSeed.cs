@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using Mirage;
 using Mirage.Serialization;
 using UnityEngine;
@@ -57,8 +56,6 @@ namespace BoscaliSummer.Features.Megaplane
 
     internal sealed partial class MegaplaneDamage
     {
-        private static readonly AccessTools.FieldRef<UnitPart, bool> Fragmented =
-            AccessTools.FieldRefAccess<UnitPart, bool>("fragmented");
         private SortedDictionary<byte, AeroPart> damageRoster;
         private readonly Dictionary<INetworkPlayer, float> servedAt = new Dictionary<INetworkPlayer, float>();
         private uint layout;
@@ -140,7 +137,7 @@ namespace BoscaliSummer.Features.Megaplane
                     AeroPart part = damageRoster[change.Id];
                     if (!change.Detached || part.IsDetached()) continue;
 
-                    Fragmented(part) = true;
+                    part.fragmented = true;
                     part.Detach(aircraft.rb.GetPointVelocity(part.transform.position), part.transform.position - transform.position);
                     part.gameObject.SetActive(false);
                 }

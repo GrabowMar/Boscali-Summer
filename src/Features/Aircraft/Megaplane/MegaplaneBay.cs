@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
-using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
@@ -71,20 +70,14 @@ namespace BoscaliSummer.Features.Megaplane
             var lower = new HashSet<Renderer>(groups.SelectMany(g => g.Levels.Skip(1).SelectMany(l => l.renderers)));
             var excluded = new HashSet<Renderer>();
 
-            var afterburners = AccessTools.Field(typeof(JetNozzle), "afterburners");
-            if (afterburners?.FieldType.GetElementType() is System.Type stageType)
+            foreach (JetNozzle nozzle in prefab.GetComponentsInChildren<JetNozzle>(true))
             {
-                var flame = AccessTools.Field(stageType, "flameRenderer");
-                var glow = AccessTools.Field(stageType, "nozzleGlowRenderer");
-                foreach (JetNozzle nozzle in prefab.GetComponentsInChildren<JetNozzle>(true))
+                if (nozzle.afterburners == null) continue;
+                foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
                 {
-                    if (!(afterburners.GetValue(nozzle) is System.Array stages)) continue;
-                    foreach (object stage in stages)
-                    {
-                        if (stage == null) continue;
-                        if (flame?.GetValue(stage) is Renderer fire && fire != null) excluded.Add(fire);
-                        if (glow?.GetValue(stage) is Renderer light && light != null) excluded.Add(light);
-                    }
+                    if (stage == null) continue;
+                    if (stage.flameRenderer != null) excluded.Add(stage.flameRenderer);
+                    if (stage.nozzleGlowRenderer != null) excluded.Add(stage.nozzleGlowRenderer);
                 }
             }
             var root = new GameObject("BayFighter_" + key).transform;

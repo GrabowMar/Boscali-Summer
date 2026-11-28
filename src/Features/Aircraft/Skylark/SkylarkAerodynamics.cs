@@ -24,8 +24,8 @@ namespace BoscaliSummer.Features.Skylark
                 lift.SetParent(part.transform, false);
                 lift.position = part.transform.position;
                 lift.rotation = aircraft.transform.rotation;
-                SkylarkTemplate.Set(part, "liftNormal", lift);
-                SkylarkTemplate.Set(part, "airflowChanneling", 0f);
+                part.liftNormal = lift;
+                part.airflowChanneling = 0f;
                 if (part.name == "cockpit_R") part.SetWingArea(0f);
             }
             foreach (string side in new[] { "L", "R" })
@@ -47,12 +47,12 @@ namespace BoscaliSummer.Features.Skylark
         internal void Prepare(AeroPart part)
         {
             Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);
-            SkylarkTemplate.Set(part, "centerOfLift", part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - center));
+            part.centerOfLift = part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - center);
 
             Bounds bounds = new Bounds(part.transform.position, Vector3.one * .02f);
             for (int i = 0; i < skins.Length; i++)
                 if (skinOwners[i] == part && skins[i] != null && skins[i].enabled) bounds.Encapsulate(skins[i].bounds);
-            SkylarkTemplate.Set(part, "collisionSize", Vector3.Max(bounds.extents, Vector3.one * .01f));
+            part.collisionSize = Vector3.Max(bounds.extents, Vector3.one * .01f);
         }
     }
 

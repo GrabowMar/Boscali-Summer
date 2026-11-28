@@ -30,12 +30,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly string[] ArmNames = { "ArmFL", "ArmFR", "ArmRL", "ArmRR" };
         private static readonly string[] RotorNames = { "RotorFL", "RotorFR", "RotorRL", "RotorRR" };
 
-        internal static class Shot
-        {
-            internal static readonly System.Action<Gun> Sound = AccessTools.MethodDelegate<System.Action<Gun>>(AccessTools.Method(typeof(Gun), "ShotSound"));
-            internal static readonly AccessTools.FieldRef<Gun, ParticleSystem[]> Flashes = AccessTools.FieldRefAccess<Gun, ParticleSystem[]>("muzzleParticles");
-        }
-
         private static bool soundBroken;
         private Missile missile;
         private Gun gun;
@@ -74,7 +68,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 drone.gun.AttachToUnit(missile);
                 drone.gun.ForceServerAuthority = true;
-                drone.flashes = Shot.Flashes(drone.gun);
+                drone.flashes = drone.gun.muzzleParticles;
                 if (drone.flashes != null) foreach (var flash in drone.flashes)
                     if (flash != null) flash.transform.localScale *= .3f;
             }
@@ -382,7 +376,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void Fire(bool sound)
         {
             if (sound && !soundBroken)
-                try { Shot.Sound(gun); }
+                try { gun.ShotSound(); }
                 catch (System.Exception) { soundBroken = true; }
             if (flashes != null) foreach (var flash in flashes) if (flash != null)
             {

@@ -13,7 +13,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private const float DropPhase = AegisEnvelope.SlewEnd;
         private const float DropSlewDegPerSec = 1000f;
 
-        private static readonly AccessTools.FieldRef<Missile, float> PierceDamage = AccessTools.FieldRefAccess<Missile, float>("pierceDamage");
 
         private readonly Missile missile;
         private readonly VanguardRole role;

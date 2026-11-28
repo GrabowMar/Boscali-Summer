@@ -24,17 +24,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             AiPicks = true
         });
 
-        internal static class Fields
-        {
-            public static readonly AccessTools.FieldRef<Laser, float> Power = AccessTools.FieldRefAccess<Laser, float>("power");
-            public static readonly AccessTools.FieldRef<Laser, float> MaxAngle = AccessTools.FieldRefAccess<Laser, float>("maxAngle");
-            public static readonly AccessTools.FieldRef<Laser, float> FireDamage = AccessTools.FieldRefAccess<Laser, float>("fireDamage");
-            public static readonly AccessTools.FieldRef<Laser, AnimationCurve> Curve = AccessTools.FieldRefAccess<Laser, AnimationCurve>("damageAtRange");
-            public static readonly AccessTools.FieldRef<Laser, Renderer> Beam = AccessTools.FieldRefAccess<Laser, Renderer>("beamRenderer");
-            public static readonly AccessTools.FieldRef<Laser, Transform> Direction = AccessTools.FieldRefAccess<Laser, Transform>("directionTransform");
-            public static readonly AccessTools.FieldRef<Laser, ParticleSystem[]> Muzzle = AccessTools.FieldRefAccess<Laser, ParticleSystem[]>("muzzleParticles");
-        }
-
         private static void Build(WeaponMount mount)
         {
             GameObject root = mount.prefab;
@@ -63,21 +52,21 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             info.targetRequirements = need;
 
             laser.info = info;
-            Fields.Power(laser) = SunspearProfile.Power;
-            Fields.MaxAngle(laser) = SunspearProfile.MaxAngleDeg;
-            Fields.FireDamage(laser) = SunspearProfile.FireDamage;
-            Fields.Curve(laser) = AnimationCurve.Linear(0f, 1f, SunspearProfile.RangeM, 0f);
+            laser.power = SunspearProfile.Power;
+            laser.maxAngle = SunspearProfile.MaxAngleDeg;
+            laser.fireDamage = SunspearProfile.FireDamage;
+            laser.damageAtRange = AnimationCurve.Linear(0f, 1f, SunspearProfile.RangeM, 0f);
 
             if (laser.transform != root.transform) laser.transform.rotation = root.transform.rotation;
-            Renderer beam = Fields.Beam(laser);
+            Renderer beam = laser.beamRenderer;
             GameObject art = StoreArt.Replace(root.transform, StoreArt.Sunspear, f => beam != null && f.gameObject == beam.gameObject);
             Transform aperture = art != null ? StoreArt.Joint(art.transform, "Aperture") : null;
             if (aperture != null)
             {
-                Transform dir = Fields.Direction(laser);
+                Transform dir = laser.directionTransform;
                 if (dir != null && dir != root.transform) dir.position = aperture.position;
                 if (beam != null && beam.transform != root.transform) beam.transform.position = aperture.position;
-                ParticleSystem[] flash = Fields.Muzzle(laser);
+                ParticleSystem[] flash = laser.muzzleParticles;
                 if (flash != null) foreach (ParticleSystem p in flash) if (p != null && p.transform != root.transform) p.transform.position = aperture.position;
                 root.AddComponent<SunspearTurret>();
                 log.Append("; baked pod, beam at the aperture");
@@ -95,10 +84,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (art == null && hasBody)
             {
                 Vector3 nose = root.transform.TransformPoint(new Vector3(body.center.x, body.center.y, body.max.z));
-                Transform dir = Fields.Direction(laser);
+                Transform dir = laser.directionTransform;
                 if (dir != null && dir != root.transform) dir.position = nose;
                 if (beam != null && beam.transform != root.transform) beam.transform.position = nose;
-                ParticleSystem[] muzzle = Fields.Muzzle(laser);
+                ParticleSystem[] muzzle = laser.muzzleParticles;
                 if (muzzle != null) foreach (ParticleSystem p in muzzle) if (p != null && p.transform != root.transform) p.transform.position = nose;
             }
 
@@ -162,7 +151,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Transform art = transform.Find("StoreArt_" + StoreArt.Sunspear);
             turret = art != null ? StoreArt.Joint(art, "Turret") : null;
             aperture = art != null ? StoreArt.Joint(art, "Aperture") : null;
-            dir = laser != null ? SunspearPod.Fields.Direction(laser) : null;
+            dir = laser != null ? laser.directionTransform : null;
             if (turret == null || dir == null) { enabled = false; return; }
             rest = Quaternion.Inverse(transform.rotation) * turret.rotation;
         }

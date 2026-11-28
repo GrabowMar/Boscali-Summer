@@ -18,22 +18,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly Dictionary<object, Mark> Marks = new Dictionary<object, Mark>();
         private static readonly Dictionary<TurbineEngine, float> Throttle = new Dictionary<TurbineEngine, float>();
         private static readonly Dictionary<Aircraft, float> Sags = new Dictionary<Aircraft, float>();
-        private static readonly AccessTools.FieldRef<Turbofan, float> Smoothed = Ref<Turbofan>("dynamicThrustFactorSmoothed");
-        private static readonly AccessTools.FieldRef<Turbofan, float> FanLoss = Ref<Turbofan>("parasiticThrustLoss");
-        private static readonly AccessTools.FieldRef<Turbojet, float> JetLoss = Ref<Turbojet>("parasiticThrustLoss");
 
         private readonly Dictionary<Aircraft, float> draw = new Dictionary<Aircraft, float>();
         private readonly List<Aircraft> ended = new List<Aircraft>();
-
-        private static AccessTools.FieldRef<T, float> Ref<T>(string field)
-        {
-            try { return AccessTools.FieldRefAccess<T, float>(field); }
-            catch (System.Exception)
-            {
-                Plugin.Logger?.LogWarning("LANCE engine draw: " + typeof(T).Name + "." + field + " not found; that part of the draw is off.");
-                return null;
-            }
-        }
 
         public static float ThrottleFactor(TurbineEngine engine) => Throttle.TryGetValue(engine, out float factor) ? factor : 1f;
 
@@ -84,14 +71,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 if (engine is Turbofan fan)
                 {
-                    if (FanLoss == null) continue;
-                    float dry = fan.staticThrust * (Smoothed != null ? Smoothed(fan) : 0.6f);
-                    Overlay(fan, ref FanLoss(fan), LanceDraw.JetLossNewtons(dry, sag));
+                    float dry = fan.staticThrust * fan.dynamicThrustFactorSmoothed;
+                    Overlay(fan, ref fan.parasiticThrustLoss, LanceDraw.JetLossNewtons(dry, sag));
                 }
                 else if (engine is Turbojet jet)
                 {
-                    if (JetLoss == null) continue;
-                    Overlay(jet, ref JetLoss(jet), LanceDraw.JetLossNewtons(jet.maxThrust, sag));
+                    Overlay(jet, ref jet.parasiticThrustLoss, LanceDraw.JetLossNewtons(jet.maxThrust, sag));
                 }
                 else if (engine is TurbineEngine prop)
                 {

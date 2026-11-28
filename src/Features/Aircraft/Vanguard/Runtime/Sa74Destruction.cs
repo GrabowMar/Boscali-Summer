@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
@@ -14,16 +13,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     {
         internal const int DeathBudget = 8, IndexBudget = 512, VerificationBudget = 8192;
         private const float ForestStep = 2000f;
-        private static readonly AccessTools.FieldRef<DetailRenderer, DetailRenderer.ArgBuffer> Arguments =
-            AccessTools.FieldRefAccess<DetailRenderer, DetailRenderer.ArgBuffer>("argHelper");
-        private static readonly AccessTools.FieldRef<DetailRenderer, TreeRenderer[]> Trees =
-            AccessTools.FieldRefAccess<DetailRenderer, TreeRenderer[]>("treeRenderers");
-        private static readonly AccessTools.FieldRef<TreeRenderer, GraphicsBuffer> Positions =
-            AccessTools.FieldRefAccess<TreeRenderer, GraphicsBuffer>("treePositionBuffer");
-        private static readonly AccessTools.FieldRef<TreeRenderer, float> ClearScale =
-            AccessTools.FieldRefAccess<TreeRenderer, float>("clearTreeRadiusMultiplier");
-        private static readonly FieldInfo MapSet = AccessTools.Field(typeof(MapBuilding), "buildingSet");
-        private static readonly FieldInfo MapIndex = AccessTools.Field(typeof(MapBuilding), "index");
         internal static Sa74Destruction Instance;
 
         private sealed class Target
@@ -95,7 +84,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 {
                     foreach (Building building in UnityEngine.Object.FindObjectsOfType<Building>()) Register(building);
                     foreach (MapBuilding building in UnityEngine.Object.FindObjectsOfType<MapBuilding>())
-                        Register(building, MapSet.GetValue(building) as MapBuildingSet, (int)MapIndex.GetValue(building));
+                        Register(building, building.buildingSet, building.index);
                 }
             }
             fronts.Add(new Front { Site = site });
@@ -123,12 +112,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (GameManager.IsHeadless || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             DetailRenderer detail = SceneSingleton<DetailRenderer>.i;
             if (detail == null) return;
-            TreeRenderer[] renderers = Trees(detail);
+            TreeRenderer[] renderers = detail.treeRenderers;
             if (renderers == null) return;
             foreach (TreeRenderer renderer in renderers)
             {
                 if (renderer == null) continue;
-                GraphicsBuffer buffer = Positions(renderer);
+                GraphicsBuffer buffer = renderer.treePositionBuffer;
                 if (buffer == null || !buffer.IsValid()) continue;
                 bool captured = false;
                 for (int i = 0; i < forests.Count; i++) if (forests[i].Buffer == buffer) { captured = true; break; }
@@ -226,7 +215,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             DetailRenderer detail = SceneSingleton<DetailRenderer>.i;
             if (detail == null || forests.Count == 0) return;
-            DetailRenderer.ArgBuffer arguments = Arguments(detail);
+            DetailRenderer.ArgBuffer arguments = detail.argHelper;
             for (int visited = 0; visited < fronts.Count; visited++)
             {
                 Front front = fronts[forestCursor++ % fronts.Count];
@@ -240,7 +229,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 {
                     Forest forest = forests[i];
                     if (forest.Renderer == null || !forest.Buffer.IsValid()) continue;
-                    float scale = ClearScale(forest.Renderer);
+                    float scale = forest.Renderer.clearTreeRadiusMultiplier;
                     if (scale <= 0f) continue;
                     DetailRenderer.RendererOffsets offsets = arguments.GetRenderer(forest.Renderer.ArgIndex);
                     if (offsets.Buffer == null || !offsets.Buffer.IsValid()) continue;

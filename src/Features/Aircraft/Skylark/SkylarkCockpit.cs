@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -30,41 +29,31 @@ namespace BoscaliSummer.Features.Skylark
                 member.transform.position = anchor.position;
                 member.transform.rotation = aircraft.transform.rotation;
                 member.aircraft = aircraft;
-                SkylarkTemplate.Set(member, "unitPart", cockpitPart);
+                member.unitPart = cockpitPart;
                 if (member.pilotCollider != null) member.pilotCollider.enabled = true;
                 foreach (Renderer renderer in member.GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
             }
             aircraft.cockpitViewPoint = nodes["CamPoint"];
             aircraft.cockpitViewPoint.rotation = aircraft.transform.rotation;
 
-            Renderer oldScreen = SkylarkTemplate.Get<Renderer>(cockpit, "tacScreenRender");
+            Renderer oldScreen = cockpit.tacScreenRender;
             Renderer screen = nodes["Tacscreen"].GetComponent<Renderer>();
             if (oldScreen == null || screen == null || oldScreen.sharedMaterial == null)
                 throw new InvalidOperationException("Skylark tactical display is missing its native material binding.");
             int cockpitLayer = oldScreen.gameObject.layer;
 
             screen.sharedMaterial = oldScreen.sharedMaterial;
-            SkylarkTemplate.Set(cockpit, "tacScreenRender", screen);
-            SkylarkTemplate.Set(cockpit, "aircraft", aircraft);
+            cockpit.tacScreenRender = screen;
+            cockpit.aircraft = aircraft;
             SkylarkStatusDisplay.RefitStores(aircraft, cockpit);
             SkylarkFlightStrip.Install(aircraft, cockpitPart, nodes["Tacscreen"]);
 
             Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion");
-            SingleRecord(cockpit, "joysticks", joystick =>
-            {
-                SkylarkTemplate.Set(joystick, "transform", stick);
-                SkylarkTemplate.Set(joystick, "range", 12f);
-            });
+            cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stick, range = 12f } };
             Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion");
 
             throttle.parent.position -= aircraft.transform.forward * .08f;
-            SingleRecord(cockpit, "throttles", slider =>
-            {
-                SkylarkTemplate.Set(slider, "transform", throttle);
-                SkylarkTemplate.Set(slider, "rotation", false);
-                SkylarkTemplate.Set(slider, "motion", true);
-                SkylarkTemplate.Set(slider, "range", .16f);
-            });
+            cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = .16f } };
 
             BindWarning(aircraft, nodes["MissileWarning_Lamp"].GetComponent<Renderer>());
             BindCanopy(aircraft, cockpitPart, nodes);
@@ -83,9 +72,9 @@ namespace BoscaliSummer.Features.Skylark
             screen.gameObject.layer = cockpitLayer;
             nodes["MissileWarning_Lamp"].gameObject.layer = cockpitLayer;
             foreach (Renderer renderer in exterior) renderer.gameObject.layer = cockpitPart.gameObject.layer;
-            SkylarkTemplate.Set(aircraft, "cockpitRenderers", inside.Distinct().ToArray());
-            SkylarkTemplate.Set(aircraft, "exteriorRenderers", exterior);
-            SkylarkTemplate.Set(aircraft, "groundEquipment", Array.Empty<GameObject>());
+            aircraft.cockpitRenderers = inside.Distinct().ToArray();
+            aircraft.exteriorRenderers = exterior;
+            aircraft.groundEquipment = Array.Empty<GameObject>();
             foreach (Renderer renderer in inside) renderer.enabled = false;
             foreach (Renderer renderer in exterior) renderer.enabled = true;
         }
@@ -103,32 +92,21 @@ namespace BoscaliSummer.Features.Skylark
             return motion;
         }
 
-        private static void SingleRecord(object owner, string field, Action<object> configure)
-        {
-            var member = AccessTools.Field(owner.GetType(), field);
-            Type element = member.FieldType.GetElementType();
-            Array records = Array.CreateInstance(element, 1);
-            object record = Activator.CreateInstance(element, true);
-            configure(record);
-            records.SetValue(record, 0);
-            member.SetValue(owner, records);
-        }
-
         private static void BindWarning(Aircraft aircraft, Renderer lamp)
         {
             if (lamp == null) throw new InvalidOperationException("Skylark requires a separate missile-warning lens.");
             CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
             CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
             foreach (CockpitWarningLights extra in warnings.Skip(1)) Object.DestroyImmediate(extra);
-            SkylarkTemplate.Set(warning, "aircraft", aircraft);
-            SkylarkTemplate.Set(warning, "lightRenderers", new[] { lamp });
+            warning.aircraft = aircraft;
+            warning.lightRenderers = new[] { lamp };
             lamp.enabled = false;
         }
 
         private static void BindCanopy(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
         {
             Canopy[] donors = aircraft.GetComponentsInChildren<Canopy>(true);
-            Canopy canopy = (SkylarkTemplate.Get<Canopy[]>(aircraft, "canopies") ?? Array.Empty<Canopy>())
+            Canopy canopy = (aircraft.canopies ?? Array.Empty<Canopy>())
                 .FirstOrDefault(c => c != null);
             if (canopy == null) canopy = donors.FirstOrDefault();
             if (canopy == null || !(cockpitPart is AeroPart part))
@@ -143,8 +121,8 @@ namespace BoscaliSummer.Features.Skylark
             canopy.transform.rotation = aircraft.transform.rotation;
             foreach (Renderer hidden in canopy.GetComponentsInChildren<Renderer>(true)) hidden.enabled = false;
             canopy.ejectionTransform = glass;
-            Vector3 launchForce = SkylarkTemplate.Get<Vector3>(canopy, "ejectionForce");
-            SkylarkTemplate.Set(canopy, "ejectionForce", glass.InverseTransformDirection(aircraft.transform.TransformDirection(launchForce)));
+            Vector3 launchForce = canopy.ejectionForce;
+            canopy.ejectionForce = glass.InverseTransformDirection(aircraft.transform.TransformDirection(launchForce));
             canopy.attachedPart = part;
             Renderer[] shell = new[] { "Canopy", "Canopy_Frame", "Canopy_Int", "Canopy_Frame_Int" }
                 .Select(name => nodes[name].GetComponent<Renderer>()).ToArray();
@@ -154,15 +132,11 @@ namespace BoscaliSummer.Features.Skylark
             collider.size = bounds.size;
             collider.enabled = false;
             canopy.ejectionCollider = collider;
-            SingleRecord(canopy, "canopyHinges", nativeHinge =>
-            {
-                SkylarkTemplate.Set(nativeHinge, "transform", hinge);
-                SkylarkTemplate.Set(nativeHinge, "hingeAngle", 55f);
-            });
+            canopy.canopyHinges = new[] { new Canopy.CanopyHinge { transform = hinge, hingeAngle = 55f } };
 
-            SkylarkTemplate.Set(canopy, "glassRenderers", shell.Where(r => r.sharedMaterial != null
-                && r.sharedMaterial.HasProperty("_Cracked_Amount")).ToArray());
-            SkylarkTemplate.Set(aircraft, "canopies", new[] { canopy });
+            canopy.glassRenderers = shell.Where(r => r.sharedMaterial != null
+                && r.sharedMaterial.HasProperty("_Cracked_Amount")).ToArray();
+            aircraft.canopies = new[] { canopy };
         }
 
         private static void BindLighting(Cockpit cockpit, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
@@ -172,9 +146,9 @@ namespace BoscaliSummer.Features.Skylark
             int next = 0;
             foreach (BuildingLights lighting in cockpit.GetComponentsInChildren<BuildingLights>(true))
             {
-                SkylarkTemplate.Set(lighting, "renderers", Array.Empty<Renderer>());
-                SkylarkTemplate.Set(lighting, "dependentParts", new[] { cockpitPart });
-                foreach (Light light in SkylarkTemplate.Get<Light[]>(lighting, "lights") ?? Array.Empty<Light>())
+                lighting.renderers = Array.Empty<Renderer>();
+                lighting.dependentParts = new[] { cockpitPart };
+                foreach (Light light in lighting.lights ?? Array.Empty<Light>())
                 {
                     if (light == null || anchors.Length == 0) continue;
                     light.transform.SetParent(anchors[next++ % anchors.Length], false);

@@ -8,15 +8,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class SkywellStations
     {
-        private static readonly AccessTools.FieldRef<MountedMissile, Vector3> MountedPosition = FindMountedPosition();
-
         private static readonly Dictionary<WeaponInfo, string> Names = new Dictionary<WeaponInfo, string>();
-
-        private static AccessTools.FieldRef<MountedMissile, Vector3> FindMountedPosition()
-        {
-            try { return AccessTools.FieldRefAccess<MountedMissile, Vector3>("mountedPosition"); }
-            catch (Exception) { return null; }
-        }
 
         public static bool Skip(WeaponStation s)
         {
@@ -63,8 +55,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Weapon w = r.weaponStations != null && index >= 0 && index < r.weaponStations.Count ? NextEmpty(r.weaponStations[index]) : null;
             if (w == null) return SkywellBoard.PylonPoint(r);
             Transform t = w.transform;
-            Vector3 p = w is MountedMissile mounted && t.parent != null && MountedPosition != null
-                ? t.parent.TransformPoint(MountedPosition(mounted))
+            Vector3 p = w is MountedMissile mounted && t.parent != null
+                ? t.parent.TransformPoint(mounted.mountedPosition)
                 : t.position;
 
             return (p - r.transform.position).sqrMagnitude < 0.25f ? SkywellBoard.PylonPoint(r) : p;

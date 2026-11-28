@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -25,9 +24,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private readonly Vector4[] winds = new Vector4[2];
         private readonly uint[] siteIds = new uint[2];
         private readonly MushroomPass pass = new MushroomPass();
-        private static readonly FieldInfo NativeCloud = typeof(MushroomCloud).GetField("cloud", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo NativeCloudMesh = NativeCloud?.FieldType.GetField("meshRenderer", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo NativeFireball = typeof(MushroomCloud).GetField("fireball", BindingFlags.Instance | BindingFlags.NonPublic);
         private readonly List<NativeCloudView> nativeClouds = new List<NativeCloudView>();
         private int observedEvents = -1;
         private Material material;
@@ -166,11 +162,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 {
                     Sa74BlastTag tag = cloud.GetComponentInParent<Sa74BlastTag>();
                     if (tag == null) continue;
-                    object owner = NativeCloud?.GetValue(cloud);
-                    Track(owner != null ? NativeCloudMesh?.GetValue(owner) as Renderer : null, tag.SiteId);
-                    object optional = NativeFireball?.GetValue(cloud);
-                    object fireball = optional?.GetType().GetProperty("Value")?.GetValue(optional, null);
-                    Track(fireball?.GetType().GetField("renderer", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(fireball) as Renderer, tag.SiteId);
+                    MushroomCloud.Cloud owner = cloud.cloud;
+                    Track(owner != null ? owner.meshRenderer : null, tag.SiteId);
+                    MushroomCloud.Fireball fireball = cloud.fireball.Value;
+                    Track(fireball != null ? fireball.renderer : null, tag.SiteId);
                 }
             }
             foreach (NativeCloudView view in nativeClouds)

@@ -70,8 +70,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
     internal static class AlexDeflect
     {
-        private static readonly AccessTools.FieldRef<Missile, GlobalPosition> AimPoint = AccessTools.FieldRefAccess<Missile, GlobalPosition>("aimPoint");
-        private static readonly AccessTools.FieldRef<Missile, Vector3> TargetVel = AccessTools.FieldRefAccess<Missile, Vector3>("targetVel");
         private static readonly Dictionary<Missile, Missile> Pulled = new Dictionary<Missile, Missile>();
 
         public static void Pull(Missile threat, Missile decoy) => Pulled[threat] = decoy;
@@ -88,8 +86,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Pulled.Remove(threat);
                 return;
             }
-            GlobalPosition aim = AimPoint(threat);
-            threat.SetAimpoint(aim + AlexKite.DeflectShift(decoy.GlobalPosition() - aim), TargetVel(threat));
+            GlobalPosition aim = threat.aimPoint;
+            threat.SetAimpoint(aim + AlexKite.DeflectShift(decoy.GlobalPosition() - aim), threat.targetVel);
         }
     }
 

@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
@@ -14,18 +12,12 @@ namespace BoscaliSummer.Features.Megaplane
         private const float RailDelay = 1.15f, RailLength = 6.4f, RailSpeed = 9f;
         private static readonly Vector2[] CellPositions = { new(64.25f, -8.5f), new(81.5f, -10f), new(101f, -17.4f) };
 
-        private static readonly FieldInfo Direction = AccessTools.Field(typeof(MountedMissile), "railDirection");
-        private static readonly FieldInfo Delay = AccessTools.Field(typeof(MountedMissile), "railDelay");
-        private static readonly FieldInfo Length = AccessTools.Field(typeof(MountedMissile), "railLength");
-        private static readonly FieldInfo Speed = AccessTools.Field(typeof(MountedMissile), "railSpeed");
-        private static readonly FieldInfo BayDoors = AccessTools.Field(typeof(MountedMissile), "bayDoors");
         [SerializeField] private Transform[] points;
         private Aircraft aircraft;
         private WeaponManager manager;
 
         internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            if (Direction == null || Delay == null || Length == null || Speed == null || BayDoors == null) return;
             int[] sides = { -1, 1 };
             var points = new List<Transform>(6);
             Material guide = null, lens = null;
@@ -76,12 +68,12 @@ namespace BoscaliSummer.Features.Megaplane
                 if (points[i] == null) continue;
                 foreach (MountedMissile round in points[i].GetComponentsInChildren<MountedMissile>(true))
                 {
-                    Direction.SetValue(round, MountedMissile.RailDirection.Down);
-                    Delay.SetValue(round, RailDelay);
-                    Length.SetValue(round, RailLength);
-                    Speed.SetValue(round, RailSpeed);
+                    round.railDirection = MountedMissile.RailDirection.Down;
+                    round.railDelay = RailDelay;
+                    round.railLength = RailLength;
+                    round.railSpeed = RailSpeed;
 
-                    BayDoors.SetValue(round, Array.Empty<BayDoor>());
+                    round.bayDoors = Array.Empty<BayDoor>();
                     round.priority = i;
                     byRail.Add(round);
                 }

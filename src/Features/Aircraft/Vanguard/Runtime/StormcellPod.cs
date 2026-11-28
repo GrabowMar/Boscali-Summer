@@ -13,7 +13,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static readonly string[] Carriers = { "SpecialFlarePod", "ECMPod1", "ARM1_single" };
         public static readonly Type[] PatchTypes = new Type[0];
 
-        private static readonly AccessTools.FieldRef<PowerSupply, float> MaxCharge = FieldRefs.OrNull<PowerSupply, float>("maxCharge"), ChargeRate = FieldRefs.OrNull<PowerSupply, float>("chargePerRPM");
         private static readonly Dictionary<PowerSupply, RateBoost> Boosts = new Dictionary<PowerSupply, RateBoost>();
         private static readonly List<PowerSupply> Gone = new List<PowerSupply>();
         private static bool logged;
@@ -51,9 +50,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
             if (!Boosts.TryGetValue(supply, out RateBoost boost))
             {
-                boost = new RateBoost { Original = ChargeRate != null ? ChargeRate(supply) : 0f, OriginalMax = MaxCharge != null ? MaxCharge(supply) : 0f };
+                boost = new RateBoost { Original = supply.chargePerRPM, OriginalMax = supply.maxCharge };
                 Boosts[supply] = boost;
-                if (ChargeRate != null) ChargeRate(supply) = boost.Original * PodRules.ChargeRateScale;
+                supply.chargePerRPM = boost.Original * PodRules.ChargeRateScale;
             }
             boost.Pods++;
             float baseMax = boost.OriginalMax;
@@ -63,7 +62,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!logged)
             {
                 logged = true;
-                Debug.Log("[Vanguard] STORMCELL: vanilla maxCharge " + baseMax + " -> +" + extra + ", chargePerRPM " + (ChargeRate != null ? ChargeRate(supply) : 0f));
+                Debug.Log("[Vanguard] STORMCELL: vanilla maxCharge " + baseMax + " -> +" + extra + ", chargePerRPM " + supply.chargePerRPM);
             }
             return extra;
         }
@@ -73,7 +72,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             supply.ModifyCapacitance(-extra);
             if (Boosts.TryGetValue(supply, out RateBoost boost) && --boost.Pods <= 0)
             {
-                if (ChargeRate != null) ChargeRate(supply) = boost.Original;
+                supply.chargePerRPM = boost.Original;
                 Boosts.Remove(supply);
             }
             supply.enabled = true;

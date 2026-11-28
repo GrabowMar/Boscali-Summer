@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Skylark
         private Aircraft aircraft;
         private Turbofan engine;
         private JetNozzle[] nozzles;
-        private object flyByWire;
+        private ControlsFilter.FlyByWire flyByWire;
         private float alphaLimiter;
         private float phase, airbrakeAmount;
         private float lastBlurStrength = -1f;
@@ -59,9 +59,9 @@ namespace BoscaliSummer.Features.Skylark
         {
             aircraft = GetComponent<Aircraft>();
             propulsion = GetComponent<DuctedThrustSystem>();
-            nozzles = SkylarkTemplate.Get<JetNozzle[]>(propulsion, "nozzles");
-            flyByWire = SkylarkTemplate.Get<object>(GetComponentInChildren<ControlsFilter>(), "flyByWire");
-            alphaLimiter = SkylarkTemplate.Get<float>(flyByWire, "alphaLimiterStrength");
+            nozzles = propulsion.nozzles;
+            flyByWire = GetComponentInChildren<ControlsFilter>().flyByWire;
+            alphaLimiter = flyByWire.alphaLimiterStrength;
             engine = GetComponentInChildren<Turbofan>();
             Material blur = rotorBlur[0] != null ? rotorBlur[0].sharedMaterial : null;
             if (blur != null && blur.HasProperty(BaseColor))
@@ -77,7 +77,7 @@ namespace BoscaliSummer.Features.Skylark
             flapHinges = new SkylarkHinge[flaps != null ? flaps.Length : 0];
             for (int i = 0; i < flapHinges.Length; i++)
                 if (flaps[i] != null) flapHinges[i] = new SkylarkHinge(transform, flaps[i], Vector3.right, -24f);
-            Canopy[] canopies = SkylarkTemplate.Get<Canopy[]>(aircraft, "canopies");
+            Canopy[] canopies = aircraft.canopies;
             if (canopies != null && canopies.Length > 0) primaryCanopy = canopies[0];
         }
 
@@ -87,12 +87,12 @@ namespace BoscaliSummer.Features.Skylark
             float hoverBlend = Mathf.Pow(Mathf.Sin(propulsion.angle * Mathf.Deg2Rad), 2f)
                 * (1f - Mathf.InverseLerp(35f, 70f, aircraft.speed));
 
-            SkylarkTemplate.Set(flyByWire, "alphaLimiterStrength", alphaLimiter * (1f - hoverBlend));
+            flyByWire.alphaLimiterStrength = alphaLimiter * (1f - hoverBlend);
             for (int i = 0; i < nozzles.Length; i++)
                 if (nozzles[i] != null)
                 {
-                    SkylarkTemplate.Set(nozzles[i], "pitchThrust", i < 2 ? -authority : authority);
-                    SkylarkTemplate.Set(nozzles[i], "rollThrust", i % 2 == 0 ? authority : -authority);
+                    nozzles[i].pitchThrust = i < 2 ? -authority : authority;
+                    nozzles[i].rollThrust = i % 2 == 0 ? authority : -authority;
                 }
         }
 
@@ -109,7 +109,7 @@ namespace BoscaliSummer.Features.Skylark
                     float halfSpan = Mathf.Abs(i < 2 ? front.x : rear.x);
                     float rightShare = Mathf.Clamp01(.5f + center.x / (2f * halfSpan));
                     float proportion = (i < 2 ? forwardShare : 1f - forwardShare) * (i % 2 == 0 ? 1f - rightShare : rightShare);
-                    SkylarkTemplate.Set(nozzles[i], "thrustProportion", proportion);
+                    nozzles[i].thrustProportion = proportion;
                 }
                 balanced = true;
             }
@@ -167,7 +167,7 @@ namespace BoscaliSummer.Features.Skylark
 
             if (primaryCanopy != null && !aircraft.HasEjected() && canopyBarrels != null)
             {
-                float open = SkylarkTemplate.Get<float>(primaryCanopy, "openAmount");
+                float open = primaryCanopy.openAmount;
                 bool showStruts = open > .01f;
                 for (int i = 0; i < canopyBarrels.Length; i++)
                 {

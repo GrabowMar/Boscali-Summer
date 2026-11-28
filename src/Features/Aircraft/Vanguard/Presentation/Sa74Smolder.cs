@@ -50,9 +50,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static readonly string[] GroundMaps = { "_macro_basecolor", "_macro_ao", "_splat_fields", "_splat_grass", "_splat_lush" };
         private static readonly BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private static readonly FieldInfo DamageEffectsField = typeof(UnitPart).GetField("damageEffects", InstanceFields);
-        private static readonly FieldInfo DisintegrationEffectsField = typeof(UnitPart).GetField("disintegrationEffects", InstanceFields);
-        private static readonly FieldInfo WreckageField = typeof(Building).GetField("wreckage", InstanceFields);
-        private static readonly FieldInfo FuelFireField = typeof(FuelTank).GetField("fireEffect", InstanceFields);
 
         private readonly Candidate[] candidates = new Candidate[Sa74Firestorm.CandidateSites];
         private readonly List<BurnRig> pool = new List<BurnRig>(Sa74Firestorm.ActivePool);
@@ -437,11 +434,11 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (DamageEffectsField?.GetValue(part) is IEnumerable damageEffects)
                     foreach (object item in damageEffects)
                         if (item is DamageEffect fx && fx.prefab != null) candidatesList.Add(fx.prefab);
-                if (DisintegrationEffectsField?.GetValue(part) is GameObject[] dis)
+                if (part.disintegrationEffects is GameObject[] dis)
                     foreach (GameObject go in dis) if (go != null) candidatesList.Add(go);
             }
             Building building = fuelDepot.unitPrefab.GetComponentInChildren<Building>(true);
-            GameObject wreckage = building != null ? WreckageField?.GetValue(building) as GameObject : null;
+            GameObject wreckage = building != null ? building.wreckage : null;
             if (wreckage != null) candidatesList.Add(wreckage);
 
             int bestScore = int.MinValue;
@@ -489,7 +486,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                         if (ac == null || ac.unitPrefab == null) continue;
                         foreach (FuelTank tank in ac.unitPrefab.GetComponentsInChildren<FuelTank>(true))
                         {
-                            GameObject fireFx = FuelFireField?.GetValue(tank) as GameObject;
+                            GameObject fireFx = tank.fireEffect;
                             if (fireFx == null) continue;
                             foreach (ParticleSystem system in fireFx.GetComponentsInChildren<ParticleSystem>(true))
                             {

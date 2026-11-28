@@ -323,9 +323,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static void FireGun(Gun gun, ref BulletSim bullets, Transform aim, Missile shooter, Unit target, bool sound)
         {
             if (sound)
-                try { SentinelDrone.Shot.Sound(gun); }
+                try { gun.ShotSound(); }
                 catch (Exception) { }
-            ParticleSystem[] flashes = SentinelDrone.Shot.Flashes(gun);
+            ParticleSystem[] flashes = gun.muzzleParticles;
             if (flashes != null) foreach (ParticleSystem flash in flashes) if (flash != null)
             {
                 flash.transform.SetPositionAndRotation(aim.position, aim.rotation);

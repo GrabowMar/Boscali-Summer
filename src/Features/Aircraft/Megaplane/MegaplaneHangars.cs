@@ -17,13 +17,12 @@ namespace BoscaliSummer.Features.Megaplane
             AircraftDefinition mega = MegaplaneTemplate.Definition;
             if (hangar == null || mega == null) return;
             MegaplaneStores.CompletePreset(mega);
-            var field = Traverse.Create(hangar).Field<AircraftDefinition[]>("availableAircraft");
-            AircraftDefinition[] aircraft = field.Value;
+            AircraftDefinition[] aircraft = hangar.availableAircraft;
             if (aircraft == null || aircraft.Contains(mega) || !aircraft.Any(IsDarkreach)) return;
             var expanded = new AircraftDefinition[aircraft.Length + 1];
             Array.Copy(aircraft, expanded, aircraft.Length);
             expanded[aircraft.Length] = mega;
-            field.Value = expanded;
+            hangar.availableAircraft = expanded;
         }
 
         private static bool IsDarkreach(AircraftDefinition d) => d != null && (d.jsonKey == "Darkreach" || d.unitName == "SFB-81 Darkreach");

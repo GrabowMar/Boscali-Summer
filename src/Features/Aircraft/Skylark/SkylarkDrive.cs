@@ -82,19 +82,19 @@ namespace BoscaliSummer.Features.Skylark
             mast = GetComponent<SkylarkMast>();
             All.Add(this);
             engine = GetComponentInChildren<Turbofan>();
-            nozzles = SkylarkTemplate.Get<JetNozzle[]>(GetComponent<DuctedThrustSystem>(), "nozzles");
-            turbine = SkylarkTemplate.Get<AudioSource>(engine, "turbineAudio");
+            nozzles = GetComponent<DuctedThrustSystem>().nozzles;
+            turbine = engine.turbineAudio;
             turbineVolume = turbine != null ? turbine.volume : 0f;
-            fuelMin = SkylarkTemplate.Get<float>(engine, "fuelConsumptionMin");
-            fuelMax = SkylarkTemplate.Get<float>(engine, "fuelConsumptionMax");
-            loss = SkylarkTemplate.Get<float>(engine, "parasiticThrustLoss");
-            thrust = SkylarkTemplate.Get<float>(engine, "staticThrust");
+            fuelMin = engine.fuelConsumptionMin;
+            fuelMax = engine.fuelConsumptionMax;
+            loss = engine.parasiticThrustLoss;
+            thrust = engine.staticThrust;
             irMin = new float[nozzles.Length]; irMax = new float[nozzles.Length]; fanVolume = new float[nozzles.Length];
             for (int i = 0; i < nozzles.Length; i++)
             {
-                irMin[i] = SkylarkTemplate.Get<float>(nozzles[i], "IRMin");
-                irMax[i] = SkylarkTemplate.Get<float>(nozzles[i], "IRMax");
-                fanVolume[i] = SkylarkTemplate.Get<float>(nozzles[i], "thrustMaxVolume");
+                irMin[i] = nozzles[i].IRMin;
+                irMax[i] = nozzles[i].IRMax;
+                fanVolume[i] = nozzles[i].thrustMaxVolume;
             }
             var list = new List<SkylarkHinge>();
             for (int i = 0; i < 2; i++)
@@ -217,15 +217,15 @@ namespace BoscaliSummer.Features.Skylark
             for (int i = 0; i < nozzles.Length; i++)
             {
                 if (nozzles[i] == null) continue;
-                SkylarkTemplate.Set(nozzles[i], "IRMin", irMin[i] * (electric ? Heat : 1f));
-                SkylarkTemplate.Set(nozzles[i], "IRMax", irMax[i] * (electric ? Heat : 1f));
-                SkylarkTemplate.Set(nozzles[i], "thrustMaxVolume", fanVolume[i] * (electric ? FanNoise : 1f));
+                nozzles[i].IRMin = irMin[i] * (electric ? Heat : 1f);
+                nozzles[i].IRMax = irMax[i] * (electric ? Heat : 1f);
+                nozzles[i].thrustMaxVolume = fanVolume[i] * (electric ? FanNoise : 1f);
             }
-            SkylarkTemplate.Set(engine, "fuelConsumptionMin", electric ? 0f : fuelMin);
-            SkylarkTemplate.Set(engine, "fuelConsumptionMax", electric ? 0f : fuelMax);
+            engine.fuelConsumptionMin = electric ? 0f : fuelMin;
+            engine.fuelConsumptionMax = electric ? 0f : fuelMax;
 
-            SkylarkTemplate.Set(engine, "staticThrust", electric ? thrust * EvThrust : thrust);
-            SkylarkTemplate.Set(engine, "parasiticThrustLoss", electric ? loss + thrust * EvThrust * (1f - EvThrust) : boost ? loss - thrust * BoostGain : loss);
+            engine.staticThrust = electric ? thrust * EvThrust : thrust;
+            engine.parasiticThrustLoss = electric ? loss + thrust * EvThrust * (1f - EvThrust) : boost ? loss - thrust * BoostGain : loss;
             if (turbine != null) turbine.volume = turbineVolume * (electric ? TurbineNoise : 1f);
         }
 

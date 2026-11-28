@@ -132,9 +132,9 @@ namespace BoscaliSummer.Features.Skylark
         {
             while (part != null)
             {
-                object attachment = SkylarkTemplate.Get<object>(part, "attachInfo");
-                if (attachment == null || SkylarkTemplate.Get<bool>(attachment, "detachedFromParentPart")) return part;
-                UnitPart parent = SkylarkTemplate.Get<UnitPart>(attachment, "parentPart");
+                UnitPart.AttachInfo attachment = part.attachInfo;
+                if (attachment == null || attachment.detachedFromParentPart) return part;
+                UnitPart parent = attachment.parentPart;
                 if (parent == null) return part;
                 part = parent;
             }

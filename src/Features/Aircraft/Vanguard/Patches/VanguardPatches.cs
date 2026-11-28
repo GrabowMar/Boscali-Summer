@@ -114,7 +114,6 @@ namespace BoscaliSummer.Features.Vanguard.Patches
         private static bool Prefix(Gun __instance, WeaponStation weaponStation)
         {
             if (__instance == null || weaponStation == null || !LanceService.IsLance(__instance)) return true;
-            if (!LanceAccess.Ensure()) return true;
             LanceService.Hold(__instance, weaponStation);
             return false;
         }

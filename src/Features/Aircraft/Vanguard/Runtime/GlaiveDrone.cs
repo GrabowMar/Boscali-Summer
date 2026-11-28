@@ -86,7 +86,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (drone.wingR != null) drone.wingRRest=drone.wingR.localRotation;
             drone.Wings();
             gun.AttachToUnit(missile); gun.ForceServerAuthority=true;
-            drone.flashes=SentinelDrone.Shot.Flashes(gun);
+            drone.flashes=gun.muzzleParticles;
             if (drone.flashes != null) foreach (var flash in drone.flashes)
                 if (flash != null) flash.transform.localScale*=.35f;
             Active.Add(drone);
@@ -278,7 +278,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void Fire(Unit at)
         {
-            SentinelDrone.Shot.Sound(gun);
+            gun.ShotSound();
             if (flashes != null) foreach (var flash in flashes) if (flash != null)
             {
                 flash.transform.SetPositionAndRotation(muzzle.position,muzzle.rotation);
