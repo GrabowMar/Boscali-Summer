@@ -197,7 +197,6 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             ClientHandlers.Release();
         }
 
-
         private static void InstallSerializers()
         {
             MirageSerializers.Install<TheaterPriorityQuery>((Action<NetworkWriter, TheaterPriorityQuery>)((w, v) =>

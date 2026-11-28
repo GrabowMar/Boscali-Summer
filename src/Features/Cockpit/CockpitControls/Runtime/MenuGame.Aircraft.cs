@@ -20,7 +20,6 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         private static Aircraft flareOwner;
         private static FlareEjector[] flareEjectors;
 
-
         private static Action Bind(MenuRow row) => BindVanilla(row) ?? BindContracts(row);
 
         private static void ReadAircraft(MenuWorld w)

@@ -308,7 +308,6 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 ? id == 0 && revision == 0 && posture <= (byte)TheaterWarPosture.Bold
                 : id > 0 && revision > 0 && posture == 0);
 
-
         private static void InstallSerializers()
         {
             MirageSerializers.Install<LivingFrontQuery>(

@@ -103,7 +103,6 @@ namespace BoscaliSummer.Features.Events.Networking
 
         private void OnDestroy() => ReleaseClient();
 
-
         private static void InstallSerializers()
         {
             MirageSerializers.Install<ActiveEventChanged>((Action<NetworkWriter, ActiveEventChanged>)((w, v) =>

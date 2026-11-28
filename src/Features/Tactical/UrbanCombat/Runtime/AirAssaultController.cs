@@ -100,7 +100,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 DeployFastRope(aircraft, mountedTroops, station);
         }
 
-
         private static bool IsHalo(MountedTroops troops) =>
             CargoStationRead.Mount(troops) is WeaponMount mount && mount.jsonKey == HaloMountKey;
 
