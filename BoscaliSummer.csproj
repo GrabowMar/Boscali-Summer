@@ -219,8 +219,7 @@
     </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Icons\*.png" LogicalName="BoscaliSummer.Vanguard.Icons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Art\*.png" LogicalName="BoscaliSummer.Support.Art.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Compounds\*.opsc" LogicalName="BoscaliSummer.Support.Compounds.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Compounds\Textures\*.png" LogicalName="BoscaliSummer.Support.Compounds.Textures.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\ops-compounds.bundle" Condition="Exists('src\Features\Tactical\Support\Assets\ops-compounds.bundle')" LogicalName="BoscaliSummer.Support.ops-compounds.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\spooktober.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\spooktober.bundle')">
       <LogicalName>BoscaliSummer.Spooktober.spooktober.bundle</LogicalName>
     </EmbeddedResource>
