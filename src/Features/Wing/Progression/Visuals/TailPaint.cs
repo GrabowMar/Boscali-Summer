@@ -9,11 +9,11 @@ using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Progression.Configuration;
 using BoscaliSummer.Features.Progression.Networking;
 using BoscaliSummer.Features.Progression.Presentation;
@@ -457,11 +457,11 @@ namespace BoscaliSummer.Features.Progression.Visuals
             bakeTried = true;
             try
             {
-                byte[] data = EmbeddedResources.ReadAll(typeof(TailPaint).Assembly, "BoscaliSummer.Progression.emblem.bundle", 256 * 1024);
-                AssetBundle bundle = data != null ? AssetBundle.LoadFromMemory(data) : null;
+                const string resource = "BoscaliSummer.Progression.emblem.bundle";
+                AssetBundle bundle = ModAssets.Bundle(resource, 256 * 1024);
                 if (bundle == null) return false;
                 Shader[] shaders = bundle.LoadAllAssets<Shader>();
-                bundle.Unload(false);
+                ModAssets.Release(resource, false);
                 for (int i = 0; i < shaders.Length; i++)
                     if (shaders[i] != null && shaders[i].isSupported && shaders[i].name == "Hidden/BoscaliSummer/EmblemBake")
                         bake = new Material(shaders[i]) { name = "Boscali tail paint bake", hideFlags = HideFlags.HideAndDontSave };
