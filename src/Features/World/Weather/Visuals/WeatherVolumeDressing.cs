@@ -97,8 +97,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
         internal int BodyCount => Active ? 1 : 0;
         internal int MapUpdates => mapUpdates;
         internal bool ShadowActive => shadows.Active;
-        internal int ShadowUpdates => shadows.UpdateCount;
-        internal string ShadowFailure => shadows.FailureReason ?? string.Empty;
         internal bool Active => renderer != null && renderer.enabled && near.Current != null && noise != null;
         internal bool DeckActive => Active && activeField.RowAt(0f, 0f).SheetCover > 0.75f &&
             activeField.RowAt(0f, 0f).Convective < 0.25f;
@@ -259,37 +257,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
         }
 
         internal bool InCloud(float x, float y, float z) => DensityAt(x, y, z) > 0.08f;
-
-        internal bool ProbeCloud(float centreX, float centreZ, float radius, float minRain, out Vector3 point, out float density)
-        {
-            point = Vector3.zero; density = 0f;
-            if (!Active || activeField == null) return false;
-            radius = Mathf.Clamp(radius, 500f, 15000f);
-            float bestInterior = 0f;
-            for (int ix = 0; ix < 9; ix++)
-            for (int iz = 0; iz < 9; iz++)
-            {
-                float x = centreX + (ix - 4) * radius * .25f;
-                float z = centreZ + (iz - 4) * radius * .25f;
-                if (Mathf.Abs(x) > activeField.HalfX - 1000f || Mathf.Abs(z) > activeField.HalfZ - 1000f) continue;
-                WeatherPoint weather = SampleDisplayedWeather(x, z);
-                if (weather.RainRate < minRain) continue;
-                float bottom = weather.CloudBase;
-                float top = weather.LowTop;
-                if (top <= bottom + 100f) continue;
-                for (int h = 1; h <= 3; h++)
-                {
-                    float y = Mathf.Lerp(bottom, top, h * .25f);
-                    float centre = DensityAt(x, y, z);
-                    if (centre <= bestInterior) continue;
-                    float interior = Mathf.Min(centre, Mathf.Min(DensityAt(x - 500f, y, z), DensityAt(x + 500f, y, z)),
-                        Mathf.Min(DensityAt(x, y, z - 500f), DensityAt(x, y, z + 500f)));
-                    if (interior <= bestInterior) continue;
-                    bestInterior = interior; density = centre; point = new Vector3(x, y, z);
-                }
-            }
-            return bestInterior >= .15f;
-        }
 
         internal float DensityAt(float x, float y, float z)
         {

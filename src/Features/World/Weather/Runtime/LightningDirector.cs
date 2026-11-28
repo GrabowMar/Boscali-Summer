@@ -35,8 +35,6 @@ namespace BoscaliSummer.Features.Weather.Runtime
         internal Vector4 FlashA { get; private set; }
         internal Vector4 FlashB { get; private set; }
         internal int Strikes { get; private set; }
-        internal int QueuedThunder => thunder.Queued;
-        internal int ThunderVoices => thunder.Playing;
         public void ReleaseFx() => Reset();
         public void DescribeFx(IDictionary<string, object> state)
         {

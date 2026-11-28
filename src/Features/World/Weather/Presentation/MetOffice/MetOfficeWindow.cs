@@ -226,36 +226,6 @@ namespace BoscaliSummer.Features.Weather.Presentation.MetOffice
                 control[i].Help = MetOfficeRules.Tip(id, model);
             }
         }
-
-        internal Dictionary<string, object> Readout()
-        {
-            source.Fill(model);
-            int enabled = 0;
-            for (int i = 0; i < ControlCount; i++) if (MetOfficeRules.State((MetControl)i, model).Enabled) enabled++;
-
-            return WithInput(new Dictionary<string, object>
-            {
-                { "open", IsOpen ? 1 : 0 }, { "host", model.Host ? 1 : 0 }, { "captured", model.Captured ? 1 : 0 }, { "pinnedSky", model.PinnedSky + 1 },
-                { "forced", model.Forced ? 1 : 0 }, { "browsedClass", (int)picker.Class }, { "enabledControls", enabled }, { "controls", ControlCount },
-                { "fronts", model.FrontCount }, { "salt", model.LayoutSalt }, { "inputHeld", input.MouseIsOurs ? 1 : 0 },
-            });
-        }
-
-        internal static Dictionary<string, object> InputState() => WithInput(new Dictionary<string, object>());
-
-        private static Dictionary<string, object> WithInput(Dictionary<string, object> d)
-        {
-            d["mouseEnabled"] = Enabled(true); d["keyboardEnabled"] = Enabled(false);
-            d["pauseAllowed"] = GameplayUI.AllowPauseKeybind ? 1 : 0; d["cursorFlag"] = CursorManager.GetFlag(CursorFlags.SelectionMenu) ? 1 : 0;
-            return d;
-        }
-
-        private static int Enabled(bool mouse)
-        {
-            if (!Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return -1;
-            Rewired.Controller c = mouse ? (Rewired.Controller)Rewired.ReInput.controllers.Mouse : Rewired.ReInput.controllers.Keyboard;
-            return c == null ? -1 : c.enabled ? 1 : 0;
-        }
     }
 
     internal sealed class MetTitleTint : AvPart

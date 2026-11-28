@@ -35,12 +35,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             state["fx.streaks.alive"] = ps != null ? ps.particleCount : 0;
         }
 
-        internal int AliveParticles => ps != null ? ps.particleCount : -1;
         internal bool Playing => ps != null && ps.isPlaying;
-        internal float EmissionNow => ps != null ? ps.emission.rateOverTime.constant : -1f;
         internal float ApparentSpeedNow { get; private set; }
-        internal string ShaderNow =>
-            rainMaterial != null && rainMaterial.shader != null ? rainMaterial.shader.name : "none";
 
         public void Initialize(Camera cam)
         {

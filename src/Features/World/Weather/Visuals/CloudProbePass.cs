@@ -20,10 +20,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private int passIndex = -1, copiedFrame = -1;
         private bool hooked;
 
-        internal static int FacesDrawn { get; private set; }
-
-        internal static int FeedFramesDrawn { get; private set; }
-
         private static bool Wanted(Camera camera) => !WeatherCloudPass.IsWeatherExcluded(camera) &&
             (camera.cameraType == CameraType.Reflection || FeedCamera.IsLens(camera));
 
@@ -80,8 +76,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 cmd.SetGlobalVector(CameraPosId, inverseView.GetColumn(3));
                 cmd.DrawProcedural(Matrix4x4.identity, probe, passIndex, MeshTopology.Triangles, 3);
                 context.ExecuteCommandBuffer(cmd);
-                if (camera.cameraType == CameraType.Reflection) FacesDrawn++;
-                else FeedFramesDrawn++;
             }
             finally { CommandBufferPool.Release(cmd); }
         }
