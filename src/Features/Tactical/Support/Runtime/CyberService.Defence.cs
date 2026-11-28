@@ -87,11 +87,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             return null;
         }
 
-        internal void RefreshNodesSoon(FactionHQ owner)
-        {
-            if (owner != null && factions.TryGetValue(owner, out FactionCyber f)) f.NextNodeRefresh = 0f;
-        }
-
         private static bool TryVisible(CyberDesk desk, int id, out CyberNode node)
         {
             IReadOnlyList<CyberNode> v = desk.Visible;

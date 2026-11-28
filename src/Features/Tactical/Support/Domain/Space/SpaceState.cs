@@ -88,8 +88,6 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         public int BirdInstance(BirdKind bird) => HasBird(bird) ? instances[(int)bird] : 0;
 
-        public bool BirdDown(BirdKind bird) => (byte)bird < SpaceRules.BirdCount && dead[(byte)bird];
-
         public byte LaunchedMask
         {
             get { byte m = 0; for (int i = 0; i < launched.Length; i++) if (launched[i]) m |= (byte)(1 << i); return m; }

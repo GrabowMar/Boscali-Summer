@@ -42,14 +42,12 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
     {
         public const float ThinkSeconds = 2f, BurnTrace = 70f, SafeTrace = 96f, HopBudgetTrace = 92f, PilotBurnMeters = 40000f, PilotBurnMinHoldSeconds = 45f,
             RestSeconds = 45f, AiRestSeconds = 150f, BurnSpacingSeconds = 480f, NodeBackoffSeconds = 60f, BurnBackoffSeconds = 30f, PurgeAfterSeconds = 30f;
-        public const int MaxHeldByOverlord = 2, MaxBackoffs = 32;
+        public const int MaxHeldByOverlord = 2;
         private const ulong Me = SpaceContacts.WatchOfficerId;
 
-        private readonly Dictionary<int, float> backoff = new Dictionary<int, float>(MaxBackoffs);
         private readonly List<EwSource> trucks = new List<EwSource>(AnchorRules.MaxTrucks);
         private readonly List<CyberNode> held = new List<CyberNode>(CyberRules.MaxHeldPerFaction);
-        private readonly List<int> scratch = new List<int>(MaxBackoffs);
-        private float restUntil, burnBackoffUntil, clock, lastBurnAt = float.NegativeInfinity;
+        private float restUntil, burnBackoffUntil, lastBurnAt = float.NegativeInfinity;
 
         public DirectorBias Bias = DirectorBias.Neutral(Front.Cyber);
 
@@ -58,8 +56,8 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
 
         public override void Reset()
         {
-            base.Reset(); backoff.Clear(); trucks.Clear(); held.Clear();
-            restUntil = burnBackoffUntil = clock = 0f; lastBurnAt = float.NegativeInfinity;
+            base.Reset(); trucks.Clear(); held.Clear();
+            restUntil = burnBackoffUntil = 0f; lastBurnAt = float.NegativeInfinity;
             Hops = Deepers = Burns = Drops = Purges = Failures = Thinks = 0;
             Last = default;
         }
@@ -77,18 +75,6 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
         public static float AfterHop(float trace, int heldNow, NodeKind kind, bool exploit, float factor, float window) =>
             trace + (CyberRules.HopTraceRate + CyberRules.HeldTraceRate * heldNow) * factor * CyberRules.HopSeconds(kind, exploit) +
             CyberRules.HeldTraceRate * (heldNow + 1) * factor * window;
-
-        public static int Priority(NodeKind kind)
-        {
-            switch (kind)
-            {
-                case NodeKind.SamC2: return 5;
-                case NodeKind.Radar: return 4;
-                case NodeKind.Uplink: return 3;
-                case NodeKind.Relay: return 2;
-                default: return 1;
-            }
-        }
 
         public CyberWatchPlan Step(CyberDesk desk, ICyberWatchWorld world, WatchPacer pacer, bool aiFaction, float now)
         {
@@ -262,22 +248,6 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
             foreach (HeldNode h in mine.Held)
                 if (TryNode(desk, h.NodeId, out CyberNode n) && (!found || Better(n, best))) { best = n; found = true; }
             return found;
-        }
-
-        private bool Backed(int id) => backoff.TryGetValue(id, out float until) && until > clock;
-
-        private void Back(int id, float until)
-        {
-            if (!backoff.ContainsKey(id) && backoff.Count >= MaxBackoffs) return;
-            backoff[id] = until;
-        }
-
-        private void Prune(float now)
-        {
-            if (backoff.Count == 0) return;
-            scratch.Clear();
-            foreach (var pair in backoff) if (now >= pair.Value) scratch.Add(pair.Key);
-            for (int i = 0; i < scratch.Count; i++) backoff.Remove(scratch[i]);
         }
     }
 }

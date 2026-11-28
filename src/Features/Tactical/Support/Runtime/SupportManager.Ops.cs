@@ -1,5 +1,4 @@
 using UnityEngine;
-using NuclearOption.Networking;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
 
@@ -32,9 +31,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (op == SpaceContacts.WatchOfficerId) { owner?.AddFunds(cr); return; }
             RefundAllocation(FindPlayer(owner, op), cr);
         }
-
-        internal OpResult RunOpsVerb(Player player, in SpaceCommand command) =>
-            ops != null ? ops.Verb(player, command) : new OpResult(OpOutcome.Unavailable);
 
         internal MirrorFeed<OpsStateData> OpsFeed => opsFeed ??= new MirrorFeed<OpsStateData>(opsMirror, SpaceCommandKind.OpSync);
     }

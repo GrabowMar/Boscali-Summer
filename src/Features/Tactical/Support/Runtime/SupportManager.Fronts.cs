@@ -1,4 +1,3 @@
-using NuclearOption.Networking;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Sof;
 using BoscaliSummer.Features.Support.Domain.Space;
@@ -18,9 +17,6 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal FrontMirror FrontMirror => frontMirror;
 
         internal MirrorFeed<FrontStateData> FrontFeed => frontFeed ??= new MirrorFeed<FrontStateData>(frontMirror, SpaceCommandKind.FrontSync);
-
-        internal FrontResult RunFrontVerb(Player player, in SpaceCommand command) =>
-            frontService != null ? frontService.Verb(player, command) : new FrontResult(FrontOutcome.Unavailable);
 
         private static int Pack(Front front, int value) => (int)front | (value << 2);
 

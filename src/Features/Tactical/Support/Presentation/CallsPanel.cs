@@ -236,20 +236,10 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (strip != null) strip.Rect.gameObject.SetActive(tab != OpsTab.Fronts);
         }
 
-        internal void OpenForAutomation(OpsTab next)
-        {
-            DynamicMap map = SceneSingleton<DynamicMap>.i;
-            if (map != null && !DynamicMap.mapMaximized) map.Maximize();
-            if (screen != null && !screen.isActive && installer.Bezel != null) installer.Bezel.onClick.Invoke();
-            SelectTab(next);
-        }
-
         internal void SelectTab(OpsTab next) => console?.SetPage((int)next - 1);
 
         internal bool Installed => screen != null;
-        internal bool ScreenActive => screen != null && screen.isActive;
         internal OpsTab Tab => tab;
-        internal RectTransform ConsoleRoot => ConsoleRootOrNull;
 
         internal OpsPageView View => view;
 

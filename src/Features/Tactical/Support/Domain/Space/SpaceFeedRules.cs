@@ -132,11 +132,6 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         private static string Join(string a, string b) => a.Length == 0 ? b : a + " · " + b;
 
-        public const int ContactsPerPage = 6;
-
-        public static int PageCount(int contacts, int perPage) => contacts <= 0 || perPage <= 0 ? 1 : (contacts + perPage - 1) / perPage;
-        public static int ClampPage(int page, int contacts, int perPage) => Math.Max(0, Math.Min(page, PageCount(contacts, perPage) - 1));
-
         public const float MinZoom = 1f, MaxZoom = 16f;
 
         public const int ResolvePackets = 256;

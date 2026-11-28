@@ -91,14 +91,33 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
 
     internal abstract class WatchBrainBase
     {
-        protected float nextThinkAt;
+        private const int MaxBackoffs = 32;
+        private readonly Dictionary<int, float> backoff = new Dictionary<int, float>(MaxBackoffs);
+        private readonly List<int> scratch = new List<int>(MaxBackoffs);
+        protected float nextThinkAt, clock;
 
         public void Defer(float now, float seconds)
         {
             if (SpaceRules.MissionTime(now) && float.IsFinite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
         }
 
-        public virtual void Reset() { nextThinkAt = 0f; }
+        public virtual void Reset() { nextThinkAt = clock = 0f; backoff.Clear(); }
+
+        protected bool Backed(int id) => backoff.TryGetValue(id, out float until) && until > clock;
+
+        protected void Back(int id, float until)
+        {
+            if (!backoff.ContainsKey(id) && backoff.Count >= MaxBackoffs) return;
+            backoff[id] = until;
+        }
+
+        protected void Prune(float now)
+        {
+            if (backoff.Count == 0) return;
+            scratch.Clear();
+            foreach (var pair in backoff) if (now >= pair.Value) scratch.Add(pair.Key);
+            for (int i = 0; i < scratch.Count; i++) backoff.Remove(scratch[i]);
+        }
     }
 
     internal sealed class WatchPacer

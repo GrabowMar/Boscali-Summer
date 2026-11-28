@@ -308,12 +308,6 @@ namespace BoscaliSummer.Features.Support.Presentation
             Say(accepted ? "SHOT · " + words : words, accepted ? AvUiCue.Confirm : AvUiCue.Caution);
         }
 
-        public void SteerCruise()
-        {
-            if (steering) ClearRoute();
-            else AddLeg();
-        }
-
         public void ClearRoute()
         {
             if (manager == null) return;

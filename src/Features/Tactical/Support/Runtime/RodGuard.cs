@@ -22,7 +22,6 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             estimateFor = null;
             Flight.Reset();
-            Said.Clear();
         }
 
         public static string Describe(MissileDefinition definition)
@@ -64,7 +63,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
             {
                 if (hq == null || hq == owner || hq.GetPlayers(false).Count == 0) continue;
-                try { messages.RpcHQMessage(hq, text); Note(hq, text, true); told++; }
+                try { messages.RpcHQMessage(hq, text); told++; }
                 catch (System.Exception e) { Plugin.Logger?.LogWarning("[Support] Rod warning not delivered: " + e.Message); }
             }
             return told;
@@ -74,17 +73,9 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             MessageManager messages = NetworkSceneSingleton<MessageManager>.i;
             if (hq == null) return false;
-            if (messages == null || hq.GetPlayers(false).Count == 0) { Note(hq, text, false); return false; }
-            try { messages.RpcHQMessage(hq, text); Note(hq, text, true); return true; }
+            if (messages == null || hq.GetPlayers(false).Count == 0) return false;
+            try { messages.RpcHQMessage(hq, text); return true; }
             catch (System.Exception e) { Plugin.Logger?.LogWarning("[Support] HQ message not delivered: " + e.Message); return false; }
-        }
-
-        internal static readonly System.Collections.Generic.List<string> Said = new System.Collections.Generic.List<string>(32);
-
-        private static void Note(FactionHQ hq, string text, bool sent)
-        {
-            if (Said.Count >= 32) Said.RemoveAt(0);
-            Said.Add(hq.name + "|" + text + "|" + (sent ? "sent" : "unheard"));
         }
 
         public static string InboundText(float leadSeconds) =>
