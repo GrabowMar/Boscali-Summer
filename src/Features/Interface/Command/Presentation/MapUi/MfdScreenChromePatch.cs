@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
@@ -26,7 +27,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 MfdPanelDock.OnScreenShown(__instance);
 
-                VirtualMFD mfd = MapMfdLookup.Resolve(SceneSingleton<DynamicMap>.i?.maximizedMapCanvas);
+                VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
                 if (mfd != null) MfdPanelDock.CloseOthers(mfd, __instance);
                 MfdRailPatch.ReLayoutForActiveScreen(__instance);
             }

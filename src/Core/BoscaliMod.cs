@@ -70,6 +70,7 @@ namespace BoscaliSummer.Core
             runtimeRoot.hideFlags = HideFlags.HideAndDontSave;
             UnityEngine.Object.DontDestroyOnLoad(runtimeRoot);
             sceneLifecycle = runtimeRoot.AddComponent<SceneLifecycle>();
+            sceneLifecycle.Register("core", runtimeRoot.AddComponent<MfdPageHost>(), 58);
 
             if (!Application.isBatchMode)
             {

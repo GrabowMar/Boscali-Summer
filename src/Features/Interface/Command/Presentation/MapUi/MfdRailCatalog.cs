@@ -1,4 +1,5 @@
 using System.Text;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
@@ -25,8 +26,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         public bool HasName => !string.IsNullOrEmpty(Name);
     }
-
-    internal enum MfdRailGroup { Sortie, War, Map, System, Aux }
 
     internal readonly struct MfdRailPlan
     {
@@ -68,6 +67,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public static MfdRailEntry For(string label)
         {
             string code = Sanitise(label, MaxCodeLength);
+            MfdPage page = MfdPages.Find(code);
+            if (page != null && page.Rail.Name != null)
+                return new MfdRailEntry(code, page.Rail.Name, page.Rail.Glyph, page.Rail.Group, page.Rail.Place);
 
             switch (code)
             {

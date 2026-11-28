@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
+using MfdBezel = BoscaliSummer.Core.Game.MfdBezel;
 using MfdPanelInstaller = BoscaliSummer.Core.Game.MfdPanelInstaller;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain.Ai;
@@ -179,13 +180,13 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
                 if (mfd == null) return;
                 RetireStaleScreens();
-                if (!MfdBezel.TryClaim(preferLeft: true, mfd: mfd,
+                if (!MfdBezel.TryClaim(BezelRegistry.Wmc, preferLeft: true, mfd: mfd,
                         out List<Button> buttons, out List<MFDScreen> screens, out int slot, out bool left))
                 {
                     Fail("no free bezel button on either column");
                     return;
                 }
-                MFDScreen template = MfdBezel.FindTemplate(screens) ?? MfdBezel.FindTemplate(mfd);
+                MFDScreen template = MfdBezel.FindTemplate(screens, true) ?? MfdBezel.FindTemplate(mfd, true);
                 if (template == null)
                 {
                     BezelRegistry.Release(BezelRegistry.Wmc);

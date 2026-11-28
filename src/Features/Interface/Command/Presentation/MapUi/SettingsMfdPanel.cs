@@ -84,7 +84,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (screen == null)
             {
                 if (claimed) ReleaseClaim();
-                VirtualMFD mfd = MapMfdLookup.Resolve(SceneSingleton<DynamicMap>.i?.maximizedMapCanvas);
+                VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
                 if (mfd == null) return;
                 try { Install(mfd); }
                 catch (Exception error)

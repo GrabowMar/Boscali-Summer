@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
@@ -31,7 +32,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 nextRefresh = Time.unscaledTime + 0.1f;
                 var map = SceneSingleton<DynamicMap>.i;
                 var canvas = map == null ? null : map.maximizedMapCanvas;
-                var mfd = MapMfdLookup.Resolve(canvas);
+                var mfd = MfdPanelInstaller.ResolveMfd(canvas);
                 if (mfd != null && canvas != null)
                 {
                     int count = Count(MapUiAccess.GetLeftScreens(mfd)) + Count(MapUiAccess.GetRightScreens(mfd));
@@ -62,7 +63,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         }
         public void ResetForScene()
         {
-            MapMfdLookup.Reset();
             MfdRailPatch.Reset();
             MfdTerrainRelief.Reset();
             MfdMapInteractions.Reset();

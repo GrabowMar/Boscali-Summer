@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
@@ -345,7 +346,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public static void DockOnShow(MFDScreen screen)
         {
             if (screen == null || dock == null || IsDocked(screen)) return;
-            VirtualMFD mfd = MapMfdLookup.Resolve(SceneSingleton<DynamicMap>.i?.maximizedMapCanvas);
+            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
             if (mfd == null) return;
             if (MapUiAccess.GetLeftScreens(mfd)?.Contains(screen) == true) Dock(screen, left: true);
             else if (MapUiAccess.GetRightScreens(mfd)?.Contains(screen) == true) Dock(screen, left: false);

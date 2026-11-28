@@ -99,19 +99,30 @@ namespace BoscaliSummer.Core.Game
             label.alignment = TextAlignmentOptions.Center;
         }
 
-        public static MFDScreen FindTemplate(VirtualMFD mfd)
+        public static MFDScreen FindTemplate(VirtualMFD mfd, bool preferNative = false)
         {
-            return FindTemplate(GameAccess.GetLeftMfdScreens(mfd)) ??
-                   FindTemplate(GameAccess.GetRightMfdScreens(mfd));
+            return FindTemplate(GameAccess.GetLeftMfdScreens(mfd), preferNative) ??
+                   FindTemplate(GameAccess.GetRightMfdScreens(mfd), preferNative);
         }
 
-        public static MFDScreen FindTemplate(List<MFDScreen> screens)
+        public static MFDScreen FindTemplate(List<MFDScreen> screens, bool preferNative = false)
         {
             if (screens == null) return null;
+            if (preferNative)
+            {
+                foreach (MFDScreen s in screens)
+                    if (IsNative(s) && (s.shortName == "MAP" || s.shortName == "HUD")) return s;
+                foreach (MFDScreen s in screens)
+                    if (IsNative(s)) return s;
+                return null;
+            }
             for (int i = 0; i < screens.Count; i++)
                 if (screens[i] != null && screens[i].transform.parent != null) return screens[i];
             return null;
         }
+
+        private static bool IsNative(MFDScreen s) =>
+            s != null && s.transform.parent != null && s.displayPanel != null && s.transform is RectTransform;
 
         internal static bool IsFree(List<Button> buttons, List<MFDScreen> screens, int index)
         {

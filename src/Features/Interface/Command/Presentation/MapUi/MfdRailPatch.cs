@@ -3,6 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
@@ -143,9 +144,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 MaximizePostfix(SceneSingleton<DynamicMap>.i);
             else if (DynamicMap.mapMaximized && applied)
             {
-                var map = SceneSingleton<DynamicMap>.i;
-                VirtualMFD mfd = MapMfdLookup.Resolve(map == null ? null : map.maximizedMapCanvas);
-                MfdPanelDock.DockModScreens(mfd);
+                MfdPanelDock.DockModScreens(MfdPanelInstaller.ResolveMfd());
                 ReLayoutForActiveScreen(MfdSinglePanelPatch.ActiveScreen);
             }
             DynamicMap display = SceneSingleton<DynamicMap>.i;
@@ -162,7 +161,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             }
 
             Canvas canvas = dynamicMap.maximizedMapCanvas;
-            VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
+            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd(canvas);
             if (mfd != null && MfdLayout.TryResolve(canvas, out MfdLayout.Columns columns, currentPanelWidth))
             {
                 int activeButtons = MfdRail.Count(MapUiAccess.GetLeftButtons(mfd), MapUiAccess.GetLeftScreens(mfd)) +
@@ -206,7 +205,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             currentPanelWidth = initialWidth;
             if (!MfdLayout.TryResolve(canvas, out MfdLayout.Columns columns, initialWidth)) return;
 
-            VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
+            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd(canvas);
             if (mfd == null) return;
             List<Button> leftButtons = MapUiAccess.GetLeftButtons(mfd);
             List<Button> rightButtons = MapUiAccess.GetRightButtons(mfd);
@@ -242,7 +241,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             MfdPanelDock.SyncSurfaceVisibility(__instance == null
                 ? null
-                : MapMfdLookup.Resolve(__instance.maximizedMapCanvas));
+                : MfdPanelInstaller.ResolveMfd(__instance.maximizedMapCanvas));
             Restore(onMinimize: true, dynamicMap: __instance);
             OnMinimized?.Invoke();
         }
@@ -336,7 +335,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void BuildRail(Canvas canvas, MfdLayout.Columns columns)
         {
-            VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
+            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd(canvas);
             if (mfd == null) return;
 
             MfdRail.Ensure(canvas, columns);
@@ -431,7 +430,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void DockPanels(Canvas canvas, MfdLayout.Columns columns)
         {
-            VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
+            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd(canvas);
             if (mfd == null) return;
 
             MfdPanelDock.Ensure(canvas, columns);
@@ -487,7 +486,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void EnsureFooter(Canvas canvas, MfdLayout.Columns columns)
         {
-            VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
+            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd(canvas);
             if (mfd != null) MfdMapFooter.Ensure(canvas, columns, mfd);
         }
 

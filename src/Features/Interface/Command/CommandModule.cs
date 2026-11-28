@@ -3,6 +3,7 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Features.Command.Patches;
 using BoscaliSummer.Features.Command.Presentation;
@@ -52,7 +53,7 @@ namespace BoscaliSummer.Features.Command
             AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
 
             AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
-            AvConsole.PressKey = code => MfdRail.Open(code) || (code == MfdSlots.Drones && DroneMfdPanel.OpenBezel());
+            AvConsole.PressKey = code => MfdRail.Open(code) || MfdPages.Open(code) || (code == MfdSlots.Drones && DroneMfdPanel.OpenBezel());
             context.AddSceneService<AvionicsSettingsBridge>(48).Configure(context.Settings.Command);
             TargetPresetRuntime.Configure(context.Settings.Command);
             context.AddSceneService<TargetPresetHotkeys>(49).Configure(context.Settings.Command);

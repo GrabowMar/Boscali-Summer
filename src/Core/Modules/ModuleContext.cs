@@ -66,6 +66,14 @@ namespace BoscaliSummer.Core.Modules
             return component;
         }
 
+        public T AddMfdPage<T>(T page) where T : MfdPage
+        {
+            if (page.Log == null) page.Log = Logger;
+            MfdPages.Add(page);
+            OnTeardown(() => { MfdPages.Remove(page); page.Reset(); });
+            return page;
+        }
+
         public void AddService<T>(T service) where T : class
         {
             Services.Add(service);

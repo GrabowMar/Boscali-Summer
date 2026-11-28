@@ -40,12 +40,18 @@ namespace BoscaliSummer.Core.Game
 
         public BuildFn Builder;
 
+        public bool PreferNative;
+
+        public Action Installed;
+
         public ManualLogSource Log;
         public MFDScreen Screen;
 
         public Button Bezel;
         public GameObject Root;
         public bool Failed;
+        private List<MFDScreen> boundScreens;
+        private int boundSlot = -1;
 
         public bool Tick()
         {
@@ -61,15 +67,19 @@ namespace BoscaliSummer.Core.Game
         private static VirtualMFD sharedMfd;
         private static float nextScan;
 
-        internal static VirtualMFD ResolveMfd()
+        internal static VirtualMFD ResolveMfd(Canvas canvas = null)
         {
             if (sharedMfd != null) return sharedMfd;
             float now = Time.unscaledTime;
             if (now < nextScan) return null;
-            VirtualMFD mfd =
-                SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.GetComponentInChildren<VirtualMFD>(true)
-                ?? UnityEngine.Object.FindObjectOfType<VirtualMFD>();
-            if (mfd == null) { nextScan = now + 1f; return null; }
+            nextScan = now + 1f;
+            if (canvas == null)
+            {
+                DynamicMap map = SceneSingleton<DynamicMap>.i;
+                if (map != null) canvas = map.maximizedMapCanvas;
+            }
+            VirtualMFD mfd = canvas != null ? canvas.GetComponentInChildren<VirtualMFD>(true) : null;
+            if (mfd == null) mfd = UnityEngine.Object.FindObjectOfType<VirtualMFD>(true);
             return sharedMfd = mfd;
         }
 
@@ -94,7 +104,7 @@ namespace BoscaliSummer.Core.Game
                     return;
                 }
 
-                MFDScreen template = MfdBezel.FindTemplate(screens) ?? MfdBezel.FindTemplate(mfd);
+                MFDScreen template = MfdBezel.FindTemplate(screens, PreferNative) ?? MfdBezel.FindTemplate(mfd, PreferNative);
                 if (template == null)
                 {
                     Release();
@@ -119,6 +129,7 @@ namespace BoscaliSummer.Core.Game
                 }
 
                 Log?.LogInfo(tag + " MFD installed on " + (left ? "left" : "right") + " bezel slot " + (slot + 1) + ".");
+                Installed?.Invoke();
             }
             catch (Exception e)
             {
@@ -159,6 +170,10 @@ namespace BoscaliSummer.Core.Game
         public void Reset()
         {
             Release();
+            if (boundScreens != null && boundSlot >= 0 && boundSlot < boundScreens.Count && boundScreens[boundSlot] == Screen)
+                boundScreens[boundSlot] = null;
+            boundScreens = null;
+            boundSlot = -1;
             if (Root != null) UnityEngine.Object.Destroy(Root);
             Root = null;
             Screen = null;
