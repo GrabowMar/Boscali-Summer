@@ -17,7 +17,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
     {
         private static readonly Dictionary<SeaKind, Material> Materials = new Dictionary<SeaKind, Material>();
         private static readonly Dictionary<int, Mesh> Full = new Dictionary<int, Mesh>();
-        private static Texture2D detailAlbedo, detailNormal;
 
         public static void Bind()
         {
@@ -28,85 +27,12 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
         public static Material Material(SeaLayout layout)
         {
             if (Materials.TryGetValue(layout.Kind, out Material known) && known != null) return known;
-            Texture2D albedo = null, normal = null, surface = null;
-            Material material = null;
-            try
-            {
-                albedo = Atlas(layout.Key, "albedo", false);
-                normal = Atlas(layout.Key, "normal", true);
-                surface = Atlas(layout.Key, "surface", true);
-                Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                material = new Material(lit) { name = "BoscaliSummer.Sea." + layout.Key, hideFlags = HideFlags.HideAndDontSave };
-                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", albedo);
-                if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", albedo);
-                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
-                if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
-                if (normal != null && material.HasProperty("_BumpMap"))
-                {
-                    material.SetTexture("_BumpMap", normal);
-                    material.SetFloat("_BumpScale", 1f);
-                    material.EnableKeyword("_NORMALMAP");
-                }
-                if (material.HasProperty("_MetallicGlossMap"))
-                {
-                    material.SetTexture("_MetallicGlossMap", surface);
-                    material.EnableKeyword("_METALLICSPECGLOSSMAP");
-                    material.EnableKeyword("_METALLICGLOSSMAP");
-                }
-                if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 1f);
-                if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", 1f);
-                if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
-                if (detailAlbedo == null) detailAlbedo = Atlas("Sea", "detail_albedo", true, true);
-                if (detailNormal == null) detailNormal = Atlas("Sea", "detail_normal", true, true);
-
-                material.SetTexture("_DetailMask", albedo);
-                material.SetTexture("_DetailAlbedoMap", detailAlbedo);
-                material.SetTexture("_DetailNormalMap", detailNormal);
-                material.SetTextureScale("_DetailAlbedoMap", new Vector2(32f, 32f));
-                material.SetFloat("_DetailNormalMapScale", 0.45f);
-                if (material.HasProperty("_DetailAlbedoMapScale"))
-                {
-                    material.SetFloat("_DetailAlbedoMapScale", 0.30f);
-                    material.EnableKeyword("_DETAIL_SCALED");
-                }
-                else
-                {
-                    material.SetFloat("_UVSec", 0f);
-                    material.EnableKeyword("_DETAIL_MULX2");
-                }
-                if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
-                if (material.HasProperty("_AlphaClip")) material.SetFloat("_AlphaClip", 0f);
-                Materials[layout.Kind] = material;
-                return material;
-            }
-            catch
-            {
-                if (material != null) UnityEngine.Object.Destroy(material);
-                if (albedo != null) UnityEngine.Object.Destroy(albedo);
-                if (normal != null) UnityEngine.Object.Destroy(normal);
-                if (surface != null) UnityEngine.Object.Destroy(surface);
-                throw;
-            }
-        }
-
-        private static Texture2D Atlas(string key, string map, bool linear, bool repeat = false)
-        {
-            string resource = "BoscaliSummer.Sea.Textures." + key + "_" + map + ".png";
-            byte[] bytes = EmbeddedResources.ReadAll(typeof(SeaArt).Assembly, resource, 64 * 1024 * 1024);
-            if (bytes == null) throw new InvalidDataException("missing sea texture " + resource);
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear)
-            {
-                name = key + "_" + map, hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8
-            };
-            int size = repeat ? 1024 : 2048;
-            if (!ImageConversion.LoadImage(texture, bytes, false) || texture.width != size || texture.height != size)
-            {
-                UnityEngine.Object.Destroy(texture);
-                throw new InvalidDataException("invalid " + size + "px sea texture " + resource);
-            }
-            ModAssets.CompressGpu(texture, map.EndsWith("normal"));
-            return texture;
+            AssetBundle bundle = ModAssets.Bundle("BoscaliSummer.Sea.sea.bundle", 64 * 1024 * 1024);
+            Material material = bundle == null ? null : bundle.LoadAsset<Material>("BoscaliSummer.Sea." + layout.Key);
+            if (material == null) throw new InvalidDataException("missing sea material " + layout.Key);
+            ModAssets.UseGameShader(material);
+            Materials[layout.Kind] = material;
+            return material;
         }
 
         public static Mesh Whole(SeaLayout layout, int section)

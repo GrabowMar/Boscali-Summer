@@ -210,9 +210,7 @@
     <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\*.seamodel">
       <LogicalName>BoscaliSummer.Sea.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\Textures\*.png">
-      <LogicalName>BoscaliSummer.Sea.Textures.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\sea.bundle" Condition="Exists('src\Features\World\SeaStructures\Assets\sea.bundle')" LogicalName="BoscaliSummer.Sea.sea.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Kaiju\Assets\kaiju.bundle" Condition="Exists('src\Features\Mission\Spooktober\Kaiju\Assets\kaiju.bundle')">
       <LogicalName>BoscaliSummer.Kaiju.kaiju.bundle</LogicalName>
     </EmbeddedResource>

@@ -42,14 +42,16 @@ namespace BoscaliSummer.Core.Assets
         internal static void UseGameShaders(GameObject root)
         {
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
-                foreach (Material m in r.sharedMaterials)
-                {
-                    Shader native = m != null && m.shader != null ? Shader.Find(m.shader.name) : null;
-                    if (native == null) continue;
-                    int queue = m.renderQueue;
-                    m.shader = native;
-                    m.renderQueue = queue;
-                }
+                foreach (Material m in r.sharedMaterials) UseGameShader(m);
+        }
+
+        internal static void UseGameShader(Material m)
+        {
+            Shader native = m != null && m.shader != null ? Shader.Find(m.shader.name) : null;
+            if (native == null) return;
+            int queue = m.renderQueue;
+            m.shader = native;
+            m.renderQueue = queue;
         }
 
         // Needs a readable RGBA32 texture. Normals become DXT5nm (r=1, g=y, a=x): URP's UnpackNormalmapRGorAG does a*=r and reads .ag,

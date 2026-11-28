@@ -1,0 +1,11 @@
+PASS: sea.bundle, 2 assets
+BoscaliSummer.Sea.BS_OilRig.mat
+BoscaliSummer.Sea.BS_SeaFort.mat
+texture Sea_detail_normal 1024x1024 DXT5 mips=11 Repeat aniso=8
+texture BS_OilRig_albedo 2048x2048 DXT5 mips=12 Clamp aniso=8
+texture BS_SeaFort_albedo 2048x2048 DXT5 mips=12 Clamp aniso=8
+texture BS_SeaFort_surface 2048x2048 DXT5 mips=12 Clamp aniso=8
+texture Sea_detail_albedo 1024x1024 DXT5 mips=11 Repeat aniso=8
+texture BS_OilRig_surface 2048x2048 DXT5 mips=12 Clamp aniso=8
+texture BS_SeaFort_normal 2048x2048 DXT5 mips=12 Clamp aniso=8
+texture BS_OilRig_normal 2048x2048 DXT5 mips=12 Clamp aniso=8
