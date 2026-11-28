@@ -1,6 +1,7 @@
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Modules.Autopilot.Configuration;
+using BoscaliSummer.Modules.CockpitControls.Configuration;
 using BoscaliSummer.Modules.Chatter.Configuration;
 using BoscaliSummer.Modules.Command.Configuration;
 using BoscaliSummer.Modules.Comms.Configuration;
@@ -55,6 +56,7 @@ namespace BoscaliSummer.Core.Config
         public CommsSettings Comms { get; }
         public QoLSettings QoL { get; }
         public AutopilotSettings Autopilot { get; }
+        public CockpitControlsSettings CockpitControls { get; }
         public ImmersionSettings Immersion { get; }
         public HudSettings TacBoard { get; }
         public DiagnosticSettings Diagnostics { get; }
@@ -106,6 +108,7 @@ namespace BoscaliSummer.Core.Config
                 Comms = new CommsSettings(config);
                 QoL = new QoLSettings(config);
                 Autopilot = new AutopilotSettings(config);
+                CockpitControls = new CockpitControlsSettings(config);
                 Autopilot.HoldKeys = new[] { Wing.KeyApLevel, Wing.KeyApHeading, Wing.KeyApAltitude, Wing.KeyApVerticalSpeed, Wing.KeyApSpeed, Wing.KeyApOff };
                 Immersion = new ImmersionSettings(config);
                 TacBoard = new HudSettings(config);

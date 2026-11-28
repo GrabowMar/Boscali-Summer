@@ -143,6 +143,8 @@ namespace BoscaliSummer.Core
             }
             if (settings.QoL.Enabled.Value && !Application.isBatchMode)
                 modules.Add(new QoLModule());
+            if (!Application.isBatchMode)
+                modules.Add(new BoscaliSummer.Modules.CockpitControls.CockpitControlsModule());
             if (settings.Autopilot.Enabled.Value && !Application.isBatchMode)
                 modules.Add(new AutopilotModule());
 

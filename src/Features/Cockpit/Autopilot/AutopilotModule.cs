@@ -16,14 +16,7 @@ namespace BoscaliSummer.Modules.Autopilot
         {
             typeof(AutopilotLandInputPatch),
             typeof(PlayerAutopilotPatches),
-            typeof(FlightAssistReportPatch),
-            typeof(RadialMenuLifecyclePatches),
-            typeof(MenuCancelSwallowPatch),
-            typeof(ChaffNextPatch),
-            typeof(ChaffTriggerPatch),
-            typeof(ChaffActivePatch),
-            typeof(FlareLookPatch),
-            typeof(CinematicViewPatch)
+            typeof(FlightAssistReportPatch)
         };
 
         public ModuleMetadata Metadata => Module;
@@ -44,22 +37,10 @@ namespace BoscaliSummer.Modules.Autopilot
             var landGauge = new AutopilotScopeGauge();
             landGauge.Register();
             context.OnTeardown(landGauge.Unregister);
-            context.AddSceneService<Presentation.AceRadialMenuUi>(50).Configure(settings);
-            context.AddClientKey("MENU KEY", "The key that opens the interaction menu: hold it and point, or tap it to keep the menu open.",
-                settings.AceRadialKey);
-            context.AddClientSetting("CONTROLLER", "PAD OPENS C MENU",
-                "The gamepad / HOTAS Radial Menu button opens the Boscali interaction menu instead of the game's wheel. " +
-                "Other mods' entries on the game's wheel are then out of reach.",
-                settings.OnRadialBinding);
-            context.AddClientKey("CHAFF KEY", "A key that pops one chaff salvo.", settings.ChaffKey);
             context.AddClientSetting("FLIGHT AIDS", "ILS APPROACH",
                 "Gear down near a field: the TAC BOARD shows the APPROACH page (runway funnel, localizer, glideslope).",
                 settings.IlsHud);
-            context.AddSceneService<LandingLight>(51);
-            context.AddSceneService<ChaffDispenser>(51).Configure(settings);
-            CinematicViewPatch.Setting = settings.CinematicCamera;
-            CockpitStateProbe.Initialise();
-            context.Logger.LogInfo("Autopilot land=local ownship native-autopilot takeover; interaction menu on " + (settings.OnRadialBinding.Value ? "the Radial Menu binding" : "its own key only") + ", extra key=" + settings.AceRadialKey.Value);
+            context.Logger.LogInfo("Autopilot holds and land=local ownship native-autopilot takeover");
         }
     }
 }

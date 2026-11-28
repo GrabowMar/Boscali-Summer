@@ -54,7 +54,7 @@ namespace BoscaliSummer.Core.Config
             new[] { "2 Pilot and squadron", "Comms", "Enabled", "Map comms, polls and games" },
 
             new[] { "3 Cockpit", "Radio", "Enabled", "Cockpit radio" },
-            new[] { "3 Cockpit", "Autopilot", "Enabled", "Autopilot and interaction menu" },
+            new[] { "3 Cockpit", "Autopilot", "Enabled", "Autopilot" },
             new[] { "3 Cockpit", "QoL", "Enabled", "Quality of life" },
             new[] { "3 Cockpit", "Immersion", "Enabled", "Cockpit immersion (tune it on SET > COCKPIT)" },
         };

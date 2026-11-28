@@ -16,7 +16,7 @@ namespace BoscaliSummer.Core.Ui
         private static readonly (string id, string title, string sub, string info, AvIcon icon)[] Labels =
         {
             ("command", "AVIONICS", "MFD panels and tactical map", "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.", AvIcon.Map2),
-            ("autopilot", "AUTOPILOT", "Autopilot, interaction menu", "Autopilot modes and the interaction menu (its key is under CONTROLS) for weapons, drones, wing orders and cockpit shortcuts.", AvIcon.FlightPath),
+            ("autopilot", "AUTOPILOT", "Autopilot holds, autoland", "Hold autopilot (LVL, HDG, ALT, VS, SPD, NAV) and AUTOLAND for your own aircraft. The interaction menu stays on either way.", AvIcon.FlightPath),
             ("immersion", "IMMERSION", "G cues, visor, pilot body", "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.", AvIcon.Pilot),
             ("effects", "EFFECTS", "Display grade, sharpening", "A colour grade and sharpening pass over the game image.", AvIcon.AdjustmentsHorizontal),
             ("qol", "QUALITY OF LIFE", "Small cockpit conveniences", "Small cockpit conveniences that save a few clicks.", AvIcon.Coffee),
