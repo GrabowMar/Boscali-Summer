@@ -13,7 +13,6 @@ using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Chatter;
 using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
@@ -250,15 +249,7 @@ namespace BoscaliSummer.Features.Wing.Configuration
                 "and collision bias (red).", null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 69 }));
 
             c.Bind("Debug", "ExportLogs", false, new ConfigDescription(
-                "Export the latest Wing Command log events from this session beside dll " +
-                "(WingCommand-logs.txt). Safe diagnostics only; no upload.", null,
-                new ConfigurationManagerAttributes
-                {
-                    DispName = "Export logs",
-                    CustomDrawer = WingLogExport.DrawButton,
-                    HideDefaultButton = true,
-                    Order = 65,
-                }));
+                "Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false }));
 
             VerboseLogging = c.Bind("Debug", "WingVerboseLogging", false, new ConfigDescription(
                 "Log decisions, state transitions and flight diagnostics. Applies immediately.",

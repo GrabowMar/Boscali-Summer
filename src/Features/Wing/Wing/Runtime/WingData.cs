@@ -10,7 +10,6 @@ using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Chatter;
 using BoscaliSummer.Features.Wing.Domain.Combat;
-using BoscaliSummer.Features.Wing.Domain.Diagnostics;
 using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Flight;
 using BoscaliSummer.Features.Wing.Domain.Formation;
@@ -31,11 +30,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public static void Load()
         {
             string root = WingConfig.DataRoot;
-            Write(Path.Combine(root, "tuning.defaults.json"), Tuning.Export(Tuning.Types));
-            string tuning = ReadIfExists(Path.Combine(root, "tuning.user.json"));
-            if (tuning != null)
-                foreach (string key in Tuning.Apply(tuning, Tuning.Types)) WingLog.Logger.LogWarning("[Data] tuning.user.json: ignored " + key);
-
             var errors = new List<string>();
             List<FormationDefinition> builtIns = FormationCatalog.Parse(Embedded("WingCommand.formations.json"), errors);
             foreach (string e in errors) WingLog.Logger.LogError("[Data] built-in formations: " + e);
@@ -46,7 +40,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             Formations = FormationCatalog.Merge(builtIns, custom);
 
             AirframeProfiles.Reload(WingLog.Logger);
-            WingLog.Logger.LogInfo($"[Data] {Formations.Count} formations ({custom.Count} user); tuning and airframes from {root}");
+            WingLog.Logger.LogInfo($"[Data] {Formations.Count} formations ({custom.Count} user); airframes from {root}");
         }
 
         private static string Embedded(string name)
@@ -68,18 +62,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
             {
                 WingLog.Logger.LogWarning($"[Data] could not read {path}: {e.Message}");
                 return null;
-            }
-        }
-
-        private static void Write(string path, string text)
-        {
-            try
-            {
-                File.WriteAllText(path, text);
-            }
-            catch (IOException e)
-            {
-                WingLog.Logger.LogWarning($"[Data] could not write {path}: {e.Message}");
             }
         }
     }

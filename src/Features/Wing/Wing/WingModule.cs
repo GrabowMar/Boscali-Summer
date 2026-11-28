@@ -59,7 +59,6 @@ namespace BoscaliSummer.Features.Wing
             WingLog.Init(context.Logger);
             WingSettings.Instance = context.Settings.Wing;
             WingSavedPilots.Me = context.Settings.Progression?.PilotProfile;
-            WingLogExport.Start();
             GameAccess.Initialise();
             FlightAccess.Initialise(context.Logger);
             WingNet.Init();
