@@ -217,7 +217,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 HUDOptions o = Options;
                 if (!Ready(o)) return;
                 List<HUDOptions_ToggleButton> list = buildings ? o.listBuildingTypes : o.listVehicleTypes;
-                for (int i = 0; i < list.Count; i++) list[i]?.Set(on(i));
+                for (int i = 0; i < list.Count; i++) if (list[i] != null) list[i].Set(on(i));
                 Persist(o);
             }
 

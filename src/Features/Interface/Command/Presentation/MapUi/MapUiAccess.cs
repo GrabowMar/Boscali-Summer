@@ -20,12 +20,15 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public static List<Button> GetRightButtons(VirtualMFD mfd) => GameAccess.GetRightMfdButtons(mfd);
         public static List<MFDScreen> GetLeftScreens(VirtualMFD mfd) => GameAccess.GetLeftMfdScreens(mfd);
         public static List<MFDScreen> GetRightScreens(VirtualMFD mfd) => GameAccess.GetRightMfdScreens(mfd);
-        public static RectTransform GetMfdTopInstruments(VirtualMFD mfd) =>
-            (Speed?.GetValue(mfd) as TMP_Text)?.transform.parent as RectTransform;
+        public static RectTransform GetMfdTopInstruments(VirtualMFD mfd)
+        {
+            var speed = Speed?.GetValue(mfd) as TMP_Text;
+            return speed != null ? speed.transform.parent as RectTransform : null;
+        }
 
         public static bool TryPosition(Unit unit, FactionHQ hq, out Vector3 position, FactionHQ owner = null)
         {
-            GlobalPosition? at = hq == null || (owner ?? unit.NetworkHQ) == hq ? unit.GlobalPosition() : hq.GetKnownPosition(unit);
+            GlobalPosition? at = hq == null || (owner != null ? owner : unit.NetworkHQ) == hq ? unit.GlobalPosition() : hq.GetKnownPosition(unit);
             position = at.HasValue ? at.Value.AsVector3() : default;
             return at.HasValue && float.IsFinite(position.x) && float.IsFinite(position.z);
         }

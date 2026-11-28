@@ -75,7 +75,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 foreach (WingMember m in Members)
                 {
                     if (m.Released || !m.Alive) continue;
-                    from = from ?? m.Aircraft;
+                    if (from == null) from = m.Aircraft;
                     centre += m.Last.Pos;
                     n++;
                 }
@@ -738,7 +738,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             if (ReferenceEquals(m.AssignedTarget, target)) return;
             WingLog.Verbose($"[Wing] #{m.Number} target {(target != null ? target.unitName : "own choice")}");
             m.AssignedTarget = target;
-            m.Pilot?.SetPrimaryTarget(target);
+            if (m.Pilot != null) m.Pilot.SetPrimaryTarget(target);
         }
 
         private bool CanAttack(WingMember m, Unit t)
@@ -878,7 +878,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private static Unit NativeTarget(WingMember m)
         {
-            PilotBaseState state = m.Pilot?.currentState;
+            PilotBaseState state = m.Pilot != null ? m.Pilot.currentState : null;
             if (state is AIPilotCombatModes plane) return CoreGameAccess.GetAiCurrentTarget(plane);
             if (state is AIHeloCombatState helo) return CoreGameAccess.GetAiHeloCurrentTarget(helo);
             return null;
@@ -893,7 +893,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             m.AssignedTarget = null;
 
             if ((object)a != null) claims.Release(a.persistentID.Id);
-            m.Pilot?.SetPrimaryTarget(null);
+            if (m.Pilot != null) m.Pilot.SetPrimaryTarget(null);
 
             m.ThreatSeekerType = null;
 

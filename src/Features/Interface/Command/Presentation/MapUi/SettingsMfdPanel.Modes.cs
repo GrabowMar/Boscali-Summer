@@ -84,7 +84,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                              "Saved automatically and never shared.";
                 server.Help = "Rules of this game. Host-authoritative: the host can change them, " +
                               "everyone else sees them locked.";
-                serverGlyph = server.transform.Find("Icon " + AvIcon.Database)?.GetComponent<TMP_Text>();
+                Transform glyph = server.transform.Find("Icon " + AvIcon.Database);
+                serverGlyph = glyph != null ? glyph.GetComponent<TMP_Text>() : null;
             }
 
             public void Set(bool serverMode, bool host)

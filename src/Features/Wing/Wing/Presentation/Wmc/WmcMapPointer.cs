@@ -30,11 +30,16 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 if (mapRaycaster != null && MapSelectionPolicy.IsBehindMap(raycaster.sortOrderPriority, raycaster.renderOrderPriority,
                         mapRaycaster.sortOrderPriority, mapRaycaster.renderOrderPriority)) continue;
                 MapIcon icon = hit.gameObject.GetComponentInParent<MapIcon>();
-                if (icon == null) icon = hit.gameObject.GetComponentInParent<UnitMapMarker>()?.Icon;
+                if (icon == null)
+                {
+                    UnitMapMarker marker = hit.gameObject.GetComponentInParent<UnitMapMarker>();
+                    if (marker != null) icon = marker.Icon;
+                }
                 if (icon != null)
                 {
                     overIcon = true;
-                    unit = (icon as UnitMapIcon)?.unit;
+                    UnitMapIcon unitIcon = icon as UnitMapIcon;
+                    unit = unitIcon != null ? unitIcon.unit : null;
                     hits.Clear();
                     return true;
                 }

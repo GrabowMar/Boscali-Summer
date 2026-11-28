@@ -157,8 +157,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Owner.Hub?.Select(Id, true);
         }
 
-        public void OnPointerEnter(PointerEventData e) => Owner?.Hub?.Hover(Id);
+        public void OnPointerEnter(PointerEventData e) { if (Owner != null) Owner.Hub?.Hover(Id); }
 
-        public void OnPointerExit(PointerEventData e) => Owner?.Hub?.Unhover(Id);
+        public void OnPointerExit(PointerEventData e) { if (Owner != null) Owner.Hub?.Unhover(Id); }
     }
 }

@@ -82,7 +82,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             if (key != null) key.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
             inner.Restyle();
-            Button?.Restyle();
+            if (Button != null) Button.Restyle();
         }
 
         public void SetText(string text)

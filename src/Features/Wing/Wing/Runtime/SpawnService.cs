@@ -197,7 +197,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 definition = DefaultEscort();
                 if (definition != null) WingToast.Show("Escort: " + definition.unitName);
             }
-            definition = definition ?? caller.definition;
+            if (definition == null) definition = caller.definition;
             GameObject prefab = definition != null ? definition.unitPrefab : null;
             Aircraft template = prefab != null ? prefab.GetComponent<Aircraft>() : null;
             if (template == null || template.pilots == null || template.pilots.Length == 0 || template.pilots[0] == null ||
@@ -609,7 +609,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 float off = (at - g.Spawn.Pos).Horizontal.Length;
                 if (off > 300f)
                     WingLog.Logger.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " appeared " + (off / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
-                        + " km from its launch point at " + g.Field?.name);
+                        + " km from its launch point at " + (g.Field != null ? g.Field.name : null));
                 WingService wing = WingService.Instance;
                 if (wing != null && (g.Air ? wing.AdoptAir(g.Aircraft, g.Pilot)
                         : wing.AdoptGround(g.Aircraft, g.Traffic, g.Spawn, g.HangarIndex, g.StartNode, g.Pilot, g.TaxiPrefix)))

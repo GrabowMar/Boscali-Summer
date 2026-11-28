@@ -73,12 +73,12 @@ namespace BoscaliSummer.Features.Progression.Runtime
             LastResult = "No host connection.";
         }
 
-        internal void RequestTune(Aircraft aircraft, int index) =>
-            network?.RequestPlaneTune(aircraft, index);
+        internal void RequestTune(Aircraft aircraft, int index)
+        { if (network != null) network.RequestPlaneTune(aircraft, index); }
 
         internal bool HasTunes => network != null && network.HasTunes;
 
-        internal byte TuneFor(Aircraft aircraft) => network?.TuneFor(aircraft) ?? PlaneEngineMap.Stock;
+        internal byte TuneFor(Aircraft aircraft) => network != null ? network.TuneFor(aircraft) : PlaneEngineMap.Stock;
 
         internal string TuneFeedback { get; private set; }
         internal uint TuneFeedbackAircraft { get; private set; }
@@ -95,7 +95,7 @@ namespace BoscaliSummer.Features.Progression.Runtime
         {
             states.Clear();
             generations.Clear(); openViews = 0; localGeneration = 1;
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
             localState = new PerkState();
             localRank = 0;
             localScore = 0;
@@ -185,8 +185,8 @@ namespace BoscaliSummer.Features.Progression.Runtime
                 Generation = GetGeneration(id),
                 MaximumPoints = (byte)Mathf.Min(20, settings.MaximumPoints.Value + squad.GetBonusPoints(id)),
                 ScorePerPoint = settings.ScorePerPoint.Value,
-                PlaneId = player?.Aircraft != null ? player.Aircraft.persistentID.Id : 0,
-                EngineMap = network.TuneFor(player?.Aircraft)
+                PlaneId = player != null && player.Aircraft != null ? player.Aircraft.persistentID.Id : 0,
+                EngineMap = network.TuneFor(player != null ? player.Aircraft : null)
             };
         }
 

@@ -58,8 +58,8 @@ namespace BoscaliSummer.Features.Squad.Networking
             if (now < nextRegistration) return;
             nextRegistration = now + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            MessageHandler server = network?.Server?.Active == true ? network.Server.MessageHandler : null;
-            MessageHandler client = network?.Client?.Active == true ? network.Client.MessageHandler : null;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            MessageHandler client = network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null;
             ServerHandlers.Swap(server);
             ClientHandlers.Swap(client);
             nextReply.Prune(now);
@@ -70,7 +70,8 @@ namespace BoscaliSummer.Features.Squad.Networking
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null || player.HQ == null)
             { manager.ClearLocal("Join a faction to receive squad intelligence."); return; }
             bool server = GameAccess.IsServer();
-            NetworkClient client = server ? null : GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = server || network == null ? null : network.Client;
             if (!server && (client == null || !client.Active || !client.IsConnected ||
                 client.Player == null || !client.Player.IsAuthenticated))
             { manager.ClearLocal("Squad host link unavailable."); return; }

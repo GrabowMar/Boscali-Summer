@@ -27,7 +27,8 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
         internal void Refresh(Aircraft aircraft)
         {
-            GameObject prefab = aircraft != null ? aircraft.GetAircraftParameters()?.StatusDisplay : null;
+            var parameters = aircraft != null ? aircraft.GetAircraftParameters() : null;
+            GameObject prefab = parameters != null ? parameters.StatusDisplay : null;
             if (prefab != source) Build(prefab);
             if (copy == null || overlays == null) return;
             List<UnitPart> parts = aircraft.partLookup;

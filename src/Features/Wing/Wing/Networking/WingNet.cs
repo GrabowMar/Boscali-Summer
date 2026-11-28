@@ -170,7 +170,7 @@ namespace BoscaliSummer.Features.Wing.Networking
         {
             ClearPlayers();
 
-            manager?.Server?.MessageHandler?.RegisterHandler<WcToHost>(FromClient, false);
+            if (manager != null && manager.Server != null) manager.Server.MessageHandler?.RegisterHandler<WcToHost>(FromClient, false);
             WingLog.Logger.LogInfo("[Net] host handlers registered");
         }
 
@@ -179,7 +179,7 @@ namespace BoscaliSummer.Features.Wing.Networking
             HostGreeted = false;
             Mirror = null;
 
-            manager?.Client?.MessageHandler?.RegisterHandler<WcToClient>(FromHost, true);
+            if (manager != null && manager.Client != null) manager.Client.MessageHandler?.RegisterHandler<WcToClient>(FromHost, true);
             WingLog.Logger.LogInfo("[Net] client handlers registered");
         }
 

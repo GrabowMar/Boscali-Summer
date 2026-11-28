@@ -119,7 +119,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 aircraftTrails.BeginSample(time);
                 int seen = 0;
-                if (owner?.mapIcons != null)
+                if (owner != null && owner.mapIcons != null)
                 foreach (MapIcon mapIcon in owner.mapIcons)
                 {
                     if (seen >= 48) break;
@@ -238,7 +238,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static void ProjectMarker(Transform marker, float mapDisplayFactor)
         {
             if (!IsDrawing || marker == null || mapDisplayFactor <= 0f ||
-                owner?.mapImage == null) return;
+                owner == null || owner.mapImage == null) return;
             Vector3 native = marker.localPosition;
             Vector3 fix = new Vector3(native.x / mapDisplayFactor, native.y / mapDisplayFactor, native.z);
             if (markerFixes.ContainsKey(marker) || markerFixes.Count < 256) markerFixes[marker] = fix;
@@ -332,7 +332,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void ProjectCameraIndicator()
         {
-            Transform marker = owner?.viewIndicator != null ? owner.viewIndicator.transform : null;
+            Transform marker = owner != null && owner.viewIndicator != null ? owner.viewIndicator.transform : null;
             CameraStateManager main = SceneSingleton<CameraStateManager>.i;
             if (marker == null || main == null) return;
             RectTransform image = MapImageRect(owner.mapImage);
@@ -357,7 +357,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static void FollowIcon(TargetMarker marker)
         {
-            if (!IsDrawing || marker?.Icon?.iconImage == null) return;
+            if (!IsDrawing || marker == null || marker.Icon == null || marker.Icon.iconImage == null) return;
             marker.transform.position = marker.Icon.iconImage.transform.position;
 
             if (labelFrame != Time.frameCount)
@@ -384,7 +384,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Vector2 point = RectTransformUtility.WorldToScreenPoint(uiCamera, marker.transform.position);
             Rect area = new Rect(point.x + 12f, point.y - 42f, 112f, 50f);
             bool hovered = ((Vector2)Input.mousePosition - point).sqrMagnitude < 24f * 24f;
-            bool show = owner?.mapBackground != null &&
+            bool show = owner != null && owner.mapBackground != null &&
                 MapUiPointer.Contains(owner.mapBackground.rectTransform, point) &&
                 (hovered || labelSpaces.Count < 16);
             for (int i = 0; show && i < labelSpaces.Count; i++)

@@ -238,8 +238,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 foreach (MfdIconCell c in cells) c.Restyle();
                 empty.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-                prev?.Restyle();
-                next?.Restyle();
+                if (prev != null) prev.Restyle();
+                if (next != null) next.Restyle();
             }
         }
     }

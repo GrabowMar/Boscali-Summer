@@ -213,10 +213,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private void RefreshStudio()
         {
             int key;
+            Sprite portrait = FilePortrait();
             unchecked
             {
                 key = draftRevision * 31 + draftSerial * 7 + storeVersion * 131 + rosterVersion * 17 + (problem != null ? problem.GetHashCode() : 0)
-                    + (FilePortrait()?.GetInstanceID() ?? 0) * 3 + (WingSavedPilots.IsMe(draftNew ? null : draftOriginal) ? 5 : 0);
+                    + (portrait != null ? portrait.GetInstanceID() : 0) * 3 + (WingSavedPilots.IsMe(draftNew ? null : draftOriginal) ? 5 : 0);
             }
             if (key == studioKey) return;
             studioKey = key;
@@ -280,12 +281,18 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             idFace.Number = PersonnelFile.Number(draft.Callsign, draft.Name);
             string excerpt = PersonnelFile.Excerpt(draft.Background, 150);
             idFace.Bio = excerpt.Length > 0 ? "\"" + excerpt + "\"" : "";
-            idFace.Portrait = FilePortrait() ?? PilotPortrait.Preview(draft.Selection);
+            Sprite portrait = FilePortrait();
+            idFace.Portrait = portrait != null ? portrait : PilotPortrait.Preview(draft.Selection);
             idCard.Show(idFace);
         }
 
-        private Sprite FilePortrait() => draft == null ? null
-            : PilotPortrait.FromFile(draft.Callsign) ?? (draftNew ? null : PilotPortrait.FromFile(draftOriginal));
+        private Sprite FilePortrait()
+        {
+            if (draft == null) return null;
+            Sprite own = PilotPortrait.FromFile(draft.Callsign);
+            if (own != null) return own;
+            return draftNew ? null : PilotPortrait.FromFile(draftOriginal);
+        }
 
         private void RefreshRecord()
         {

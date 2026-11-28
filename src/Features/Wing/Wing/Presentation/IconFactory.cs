@@ -46,7 +46,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (aircraftCache.TryGetValue(id, out Sprite cached) && cached != null)
                 return cached;
 
-            Sprite prepared = PrepareTransparentGlyph(source) ?? source;
+            Sprite prepared = PrepareTransparentGlyph(source);
+            if (prepared == null) prepared = source;
             aircraftCache[id] = prepared;
             return prepared;
         }

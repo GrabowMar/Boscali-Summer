@@ -206,12 +206,12 @@ namespace BoscaliSummer.Features.Progression.Presentation
             Countermeasure countermeasure = BoscaliSummer.Core.Game.AircraftReadout.ActiveCountermeasure(aircraft);
             planeSystems.Set(SystemCountermeasure, countermeasure != null ? AvNum.Thousands(countermeasure.ammo) + " READY" : "NONE");
             MissileWarning warning = aircraft.GetMissileWarningSystem();
-            int inbound = warning?.knownMissiles != null ? warning.knownMissiles.Count : 0;
+            int inbound = warning != null && warning.knownMissiles != null ? warning.knownMissiles.Count : 0;
             planeSystems.Set(SystemWarning, inbound > 0 ? AvNum.Thousands(inbound) + " TRACKED" : "CLEAR",
                 inbound > 0 ? AvState.Danger : AvState.Ready);
 
             WeaponManager manager = aircraft.weaponManager;
-            WeaponStation selected = manager?.currentWeaponStation;
+            WeaponStation selected = manager != null ? manager.currentWeaponStation : null;
             WeaponInfo selectedInfo = selected?.WeaponInfo;
             planeSelected.Set(
                 selectedInfo != null ? "SELECTED · " + (string.IsNullOrEmpty(selectedInfo.shortName) ? selectedInfo.weaponName : selectedInfo.shortName) : "NO STATION SELECTED",
@@ -299,7 +299,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
         private int CurrentPlaneStoreCount()
         {
-            if (!GameManager.GetLocalPlayer<Player>(out Player local) || local?.Aircraft == null) return 0;
+            if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.Aircraft == null) return 0;
             return local.Aircraft.weaponStations?.Count ?? 0;
         }
 

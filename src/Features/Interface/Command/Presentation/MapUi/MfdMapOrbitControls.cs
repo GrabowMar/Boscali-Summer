@@ -22,7 +22,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static void Tick(DynamicMap map)
         {
-            if (map?.mapBackground == null) return;
+            if (map == null || map.mapBackground == null) return;
             bool drawing = MfdTerrainRelief.IsDrawing;
             if (!drawing && !MfdMapControls.Shown) return;
             RectTransform slot = MapSelectionDeck.ViewSlot;

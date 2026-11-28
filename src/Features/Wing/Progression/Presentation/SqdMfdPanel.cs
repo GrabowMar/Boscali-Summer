@@ -228,8 +228,8 @@ namespace BoscaliSummer.Features.Progression.Presentation
             {
                 emblemDrawn = emblem;
                 emblemDrawnFile = wantedFile;
-                emblemSprite = (string.IsNullOrEmpty(wantedFile) ? null : EmblemRenderer.File(wantedFile))
-                    ?? emblemCanvas.Draw(emblem);
+                Sprite file = string.IsNullOrEmpty(wantedFile) ? null : EmblemRenderer.File(wantedFile);
+                emblemSprite = file != null ? file : emblemCanvas.Draw(emblem);
             }
 
             string profileKey = settings?.PilotProfile?.Value ?? string.Empty;

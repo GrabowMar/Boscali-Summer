@@ -397,7 +397,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private void RefreshDefinitionGrid(FactionHQ hq)
             {
                 if (!definitionsLoaded) PopulateDefinitions();
-                MissionStatsTracker stats = hq?.missionStatsTracker;
+                MissionStatsTracker stats = hq != null ? hq.missionStatsTracker : null;
                 int signature = definitions.Count;
                 if (stats != null)
                     unchecked
@@ -789,9 +789,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
                 public void Set(IList<UnitDefinition> entries, FactionHQ hq, string heading, string detail)
                 {
-                    bool known = hq?.missionStatsTracker != null && Encyclopedia.i != null;
+                    bool known = hq != null && hq.missionStatsTracker != null && Encyclopedia.i != null;
                     SetRecords(entries.Count, i => DefinitionLabel(entries[i]),
-                        i => DefinitionTooltip(entries[i], hq), i => entries[i]?.mapIcon,
+                        i => DefinitionTooltip(entries[i], hq), i => entries[i] != null ? entries[i].mapIcon : null,
                         i => known && entries[i] != null ? hq.missionStatsTracker.GetCurrentUnits(entries[i]) : -1,
                         i => known && entries[i] != null ? hq.missionStatsTracker.GetLostUnits(entries[i]) : -1,
                         i => known && (entries[i] is AircraftDefinition || entries[i] is VehicleDefinition)

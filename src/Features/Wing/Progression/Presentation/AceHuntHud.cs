@@ -74,7 +74,8 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
         private void Refresh(float now)
         {
-            Canvas map = SceneSingleton<DynamicMap>.i?.maximizedMapCanvas;
+            DynamicMap dynamicMap = SceneSingleton<DynamicMap>.i;
+            Canvas map = dynamicMap != null ? dynamicMap.maximizedMapCanvas : null;
             if (BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded || squad == null || !squad.HuntActive || squad.ActiveEnemyWingIndex < 0 ||
                 map != null && map.isActiveAndEnabled ||
                 !GameManager.GetLocalPlayer<Player>(out Player player) || player == null ||

@@ -42,7 +42,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public static void LeavePad(Pilot p, Aircraft a)
         {
-            Airbase.VerticalLandingPoint pad = p?.AIHeloLandingState != null &&
+            Airbase.VerticalLandingPoint pad = p != null && p.AIHeloLandingState != null &&
                 GameAccess.TryGetLandingPad(p.AIHeloLandingState, out Airbase.VerticalLandingPoint picked) ? picked : null;
             Queue<Aircraft> queue = pad?.GetLandingQueue();
             if (queue == null) return;
@@ -55,7 +55,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public static void Deregister(Airbase airbase, Aircraft a)
         {
-            if (airbase?.runways == null) return;
+            if (airbase == null || airbase.runways == null) return;
             foreach (Airbase.Runway r in airbase.runways)
                 if (r != null) r.DeregisterLanding(a);
         }

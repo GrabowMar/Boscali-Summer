@@ -550,8 +550,10 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             List<Airbase> fields = FriendlyFields(caller);
             if (LaunchField != null && fields.Contains(LaunchField)) return LaunchField;
-            if (fields.Count == 0 || ProfileReader.ClassOf(type ?? caller.definition) != AirframeClass.FixedWing) return fields.Count > 0 ? fields[0] : null;
-            return fields.Find(b => OnDeck(caller, b)) ?? fields.Find(b => !b.AttachedAirbase) ?? fields[0];
+            if (fields.Count == 0 || ProfileReader.ClassOf(type != null ? type : caller.definition) != AirframeClass.FixedWing) return fields.Count > 0 ? fields[0] : null;
+            Airbase field = fields.Find(b => OnDeck(caller, b));
+            if (field == null) field = fields.Find(b => !b.AttachedAirbase);
+            return field != null ? field : fields[0];
         }
 
         public static bool OnDeck(Aircraft a, Airbase carrier)
@@ -1036,7 +1038,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                         WingLog.Logger.LogInfo($"[Recovery] trace t={missionTime:0} #{m.Number} {r.Phase} to {r.Field.Field.Name}: " +
                                               $"{(point - pos).Horizontal.Length:0} m from the approach point, alt {pos.Y:0} " +
                                               $"(point {point.Y:0}), radar {m.Aircraft.radarAlt:0}, v {m.Aircraft.speed:0}, holding {r.Holding}, " +
-                                              $"tries {r.FailedLandings}, state {m.Pilot?.currentState?.GetType().Name ?? "none"} " +
+                                              $"tries {r.FailedLandings}, state {(m.Pilot != null ? m.Pilot.currentState : null)?.GetType().Name ?? "none"} " +
                                               $"{NativeLandingBridge.Mode(m.Pilot)}");
                     }
                     else if (r == null && m.Profile.Class != AirframeClass.FixedWing && (object)m.Aircraft != null)

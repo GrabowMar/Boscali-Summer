@@ -351,7 +351,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
         {
             if (definition == null) return null;
 
-            List<Loadout> loadouts = definition.aircraftParameters?.loadouts;
+            List<Loadout> loadouts = definition.aircraftParameters != null ? definition.aircraftParameters.loadouts : null;
             if (loadouts == null || loadouts.Count == 0) return null;
 
             return loadouts[loadouts.Count > 1 ? 1 : 0];

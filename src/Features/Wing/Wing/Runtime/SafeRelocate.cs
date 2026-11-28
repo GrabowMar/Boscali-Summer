@@ -51,7 +51,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     if (part.rb != null && !bodies.Contains(part.rb)) bodies.Add(part.rb);
                     if (!part.transform.IsChildOf(root)) objects.Add(part.gameObject);
                 }
-            WingLog.Verbose($"[Ground] relocating {a.definition?.unitName}: {bodies.Count} bodies, {objects.Count - 1} parts apart from it, " +
+            WingLog.Verbose($"[Ground] relocating {(a.definition != null ? a.definition.unitName : null)}: {bodies.Count} bodies, {objects.Count - 1} parts apart from it, " +
                                   $"from {origin} to {target} (graph y {graphY:0.00}, surface y {surfaceY:0.00} of {n} hits, offset " +
                                   $"{(a.definition != null ? a.definition.spawnOffset.y : 0f):0.00})");
             foreach (Rigidbody rb in bodies)
@@ -78,7 +78,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) FuelPrev.SetValue(f, Vector3.zero);
             }
             WingLog.Logger.LogInfo($"[Ground] moved {a.definition.unitName} to ({to.Pos.X:0}, {to.Pos.Z:0}) heading {Vec3.HeadingDeg(to.Fwd):0} (stuck, or towed round at its stand)");
-            WingManager.Instance?.StartCoroutine(Watch(a, target));
+            if (WingManager.Instance != null) WingManager.Instance.StartCoroutine(Watch(a, target));
         }
 
         private static IEnumerator Watch(Aircraft a, Vector3 target)

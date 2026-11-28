@@ -151,7 +151,7 @@ namespace BoscaliSummer.Features.Progression.Networking
 
             if (network.Server != null && network.Server.Active && network.Server.MessageHandler != null)
                 ServerHandlers.Swap(network.Server.MessageHandler);
-            if (network.Client?.MessageHandler != null) ClientHandlers.Swap(network.Client.MessageHandler);
+            if (network.Client != null && network.Client.MessageHandler != null) ClientHandlers.Swap(network.Client.MessageHandler);
         }
 
         private void OnDestroy()
@@ -164,14 +164,14 @@ namespace BoscaliSummer.Features.Progression.Networking
         {
             if (aircraft == null || mode < 0 || mode > byte.MaxValue ||
                 !PlaneEngineMap.IsDefined((byte)mode) ||
-                !GameManager.GetLocalPlayer<Player>(out Player local) || local?.Aircraft != aircraft) return;
+                !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.Aircraft != aircraft) return;
             if (GameAccess.IsServer())
             {
                 manager.ReportTune(ApplyPlaneTune(local, aircraft.persistentID.Id, (byte)mode),
                     aircraft.persistentID.Id);
                 return;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkClient client = Client();
             if (client != null && client.Active && client.IsConnected && client.Player != null && client.Player.IsAuthenticated)
                 client.Send(new PlaneTuneRequest { Protocol = ProtocolVersion,
                     AircraftId = aircraft.persistentID.Id, Mode = (byte)mode });
@@ -189,7 +189,7 @@ namespace BoscaliSummer.Features.Progression.Networking
 
         private bool ApplyPlaneTune(Player player, uint aircraftId, byte mode)
         {
-            Aircraft aircraft = player?.Aircraft;
+            Aircraft aircraft = player != null ? player.Aircraft : null;
             if (aircraft == null || aircraft.persistentID.Id != aircraftId || aircraft.disabled ||
                 !aircraft.IsLanded() || !PlaneEngineMap.IsDefined(mode)) return false;
             ulong owner = PlayerIdentity.Of(player);
@@ -198,7 +198,7 @@ namespace BoscaliSummer.Features.Progression.Networking
             lastTuneChange[owner] = Time.unscaledTime;
             if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId)) tunes.Clear();
             tunes[aircraftId] = mode;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkServer server = Server();
             if (server != null && server.Active)
                 server.SendToAll(new PlaneTuneState { Protocol = ProtocolVersion,
                     AircraftId = aircraftId, Mode = mode, Accepted = 1 },
@@ -215,7 +215,7 @@ namespace BoscaliSummer.Features.Progression.Networking
             tunes[applied.AircraftId] = applied.Mode;
             var id = new PersistentID { Id = applied.AircraftId };
             UnitRegistry.TryGetUnit<Aircraft>(id, out Aircraft aircraft);
-            if (aircraft != null && GameManager.GetLocalPlayer<Player>(out Player local) && local?.Aircraft == aircraft)
+            if (aircraft != null && GameManager.GetLocalPlayer<Player>(out Player local) && local != null && local.Aircraft == aircraft)
                 manager.ReportTune(true, applied.AircraftId);
         }
 
@@ -234,7 +234,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                 AcceptCrest(owner, design, paint);
             else
             {
-                NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+                NetworkClient client = Client();
                 if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
                     return;
                 client.Send(new CrestSubmit
@@ -251,10 +251,16 @@ namespace BoscaliSummer.Features.Progression.Networking
         private void AcceptCrest(ulong owner, EmblemDesign design, EmblemPaint paint)
         {
             if (!Crests.Set(owner, design, paint)) return;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkServer server = Server();
             if (server != null && server.Active)
                 server.SendToAll(CrestStateOf(owner, design, paint), authenticatedOnly: true, excludeLocalPlayer: true);
         }
+
+        private static NetworkClient Client()
+        { NetworkManagerNuclearOption n = GameAccess.NetworkManagerOrNull; return n != null ? n.Client : null; }
+
+        private static NetworkServer Server()
+        { NetworkManagerNuclearOption n = GameAccess.NetworkManagerOrNull; return n != null ? n.Server : null; }
 
         private static CrestState CrestStateOf(ulong owner, EmblemDesign design, EmblemPaint paint) =>
             new CrestState
@@ -300,7 +306,7 @@ namespace BoscaliSummer.Features.Progression.Networking
                 manager.Apply(manager.Handle(local, perkId), PlayerIdentity.Of(local));
                 return;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkClient client = Client();
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
             {
                 manager.ReportOffline();

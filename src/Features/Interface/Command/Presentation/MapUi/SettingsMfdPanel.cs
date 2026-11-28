@@ -130,7 +130,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (appearancePending || layoutPending) ApplyDisplayEffects();
             if (layoutPending) MfdRailPatch.Reconcile();
             if (appearancePending || layoutPending) MfdMapDeck.ApplyAppearance(settings);
-            if (overlayPending) overlay?.SyncSettings();
+            if (overlayPending && overlay != null) overlay.SyncSettings();
             if (tickerPending)
             {
                 var map = SceneSingleton<DynamicMap>.i;

@@ -247,16 +247,16 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void Restyle()
         {
-            pillFrame?.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.90f),
+            if (pillFrame != null) pillFrame.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.90f),
                 AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.88f));
             Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
             Color dim = AvStyleHost.FuiColor("muted", AvTheme.Dim);
             if (zoomLabel != null) zoomLabel.color = dim;
             if (scaleLabel != null) scaleLabel.color = ink;
             if (cursorLabel != null) cursorLabel.color = ink.WithAlpha(.92f);
-            northBtn?.Restyle();
-            perspBtn?.Restyle();
-            fitBtn?.Restyle();
+            if (northBtn != null) northBtn.Restyle();
+            if (perspBtn != null) perspBtn.Restyle();
+            if (fitBtn != null) fitBtn.Restyle();
             lastBarPx = -1f;
         }
 
