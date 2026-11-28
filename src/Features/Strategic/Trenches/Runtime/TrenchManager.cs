@@ -195,16 +195,13 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             for (int i = 0; i < traces.Length; i++) SnapHeights(traces[i]);
         }
 
-        public void Configure(TrenchesSettings config, ITerritoryIngress control)
-        {
-            settings = config;
-            territory = control;
-        }
+        public void Configure(TrenchesSettings config) => settings = config;
 
         public void ResetForScene()
         {
             planJob = null;
             growJob = null;
+            territory = null;
             reinforceLine = null;
             reinforceBegun = false;
             if (commitJob != null)
@@ -270,6 +267,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             }
             if (Datum.origin == null) return;
             if (Time.unscaledTime < nextSeedDelay) return;
+            if (!ModuleServices.TryGet(out territory)) return;
 
             if (reinforceLine != null) FinishReinforce();
             if (commitJob != null)
