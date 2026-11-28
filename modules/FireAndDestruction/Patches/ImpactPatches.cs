@@ -89,7 +89,6 @@ namespace BoscaliSummer.Fire
                 {
                     GlobalPosition at = __instance.transform.position.ToGlobalPosition();
                     int id = __instance.GetInstanceID();
-                    ImpactFireManager.Instance?.RecordWreck(at, id);
                     ImpactFireManager.Instance?.SubmitVehicleExplosion(at, id);
                 }
             }

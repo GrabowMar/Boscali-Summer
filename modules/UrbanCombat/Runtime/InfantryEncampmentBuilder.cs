@@ -251,24 +251,12 @@ namespace BoscaliSummer.Garrisons
             return best.normalized;
         }
 
-        /// <summary>How many camps one stick establishes, per base-of-operations doctrine.</summary>
-        internal static int RappelWanted(FactionHQ owner)
-        {
-            BoscaliSummer.Core.Services.ModuleServices.TryGet(
-                out BoscaliSummer.Core.Contracts.IGroundForceReadiness readiness);
-            return Mathf.Clamp(readiness != null ? readiness.InsertionCamps(owner) : 1, 1, MaximumSites);
-        }
-
         public static bool DeployRappelEncampment(Vector3 position, FactionHQ owner, Airbase airbase)
         {
             if (!BoscaliSummer.Core.Game.GameAccess.IsServer() || owner == null) return false;
-            // Base-of-operations doctrine decides how many camps one stick establishes.
-            int wanted = RappelWanted(owner);
+            // One stick establishes one camp.
             PruneFallenSites();
-            int placed = 0;
-            for (int camp = 0; camp < wanted && ActiveSiteCount < MaximumSites; camp++)
-                if (TryCreateRappelCamp(position, owner, airbase)) placed++;
-            return placed > 0;
+            return ActiveSiteCount < MaximumSites && TryCreateRappelCamp(position, owner, airbase);
         }
 
         /// <summary>

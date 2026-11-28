@@ -25,7 +25,6 @@ namespace BoscaliSummer.Modules.Trenches
         {
             TrenchManager manager = context.AddSceneService<TrenchManager>(60);
             manager.Configure(context.Settings.Trenches, context.Services.GetRequired<ITerritoryIngress>());
-            context.AddService<IFieldworksReadiness>(manager);
 
             TrenchMapOverlay overlay = context.AddSceneService<TrenchMapOverlay>(61);
             overlay.Configure(context.Settings.Trenches, manager);
@@ -41,7 +40,7 @@ namespace BoscaliSummer.Modules.Trenches
                     "Seconds between trench growth passes. Higher values reduce host work and slow fortification.",
                     15f, v => v.ToString("0") + "s"));
 
-            context.Logger.LogInfo("[Trenches] Combat fortifications ready: Command's front traces become owned-side trench curves sited on defensible relief, forest edges, clear of roads and off airfields, with beachheads dug one band landward and opposing mirror pairs facing each other across no-man's-land. Hot sectors dig fast and stand heavy, quiet ones mature slowly behind an MG screen. Each position matures from scrape through fire trench, support line and redoubt to forward saps, with up to eight native MG/ATGM/MANPADS/23mm defenders (the ATGM team watches the nearest road) and infantry works. Damage suppresses growth; losses never respawn. The theater director counts observed fieldworks when sizing attacks. Native defenders and works replicate; ditch curves replicate so clients carve the same meshes, wire and map marks locally.");
+            context.Logger.LogInfo("[Trenches] Combat fortifications ready: Command's front traces become owned-side trench curves sited on defensible relief, forest edges, clear of roads and off airfields, with beachheads dug one band landward and opposing mirror pairs facing each other across no-man's-land. Hot sectors dig fast and stand heavy, quiet ones mature slowly behind an MG screen. Each position matures from scrape through fire trench, support line and redoubt to forward saps, with up to eight native MG/ATGM/MANPADS/23mm defenders (the ATGM team watches the nearest road) and infantry works. Damage suppresses growth; losses never respawn. Native defenders and works replicate; ditch curves replicate so clients carve the same meshes, wire and map marks locally.");
         }
     }
 }

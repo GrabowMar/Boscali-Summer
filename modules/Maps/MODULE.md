@@ -1,6 +1,6 @@
 # Maps — Custom maps (`maps`)
 
-> Lists the mod's own baked map bundles in the game's map lists, builds them into playable `MapSettings` prefabs on first use, and serves the scenery kit and the loaded map's climate to other modules.
+> Lists the mod's own baked map bundles in the game's map lists, builds them into playable `MapSettings` prefabs on first use, and serves the loaded map's climate to other modules.
 
 ## Player-facing behaviour
 

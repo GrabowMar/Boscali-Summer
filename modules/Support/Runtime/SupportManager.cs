@@ -24,8 +24,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
     /// action; this class owns only authority, economy, bounded concurrency and the client's
     /// view of its own request.
     /// </summary>
-        internal sealed partial class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService,
-            IGroundForceReadiness, ITheaterStrikePicture
+        internal sealed partial class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService
         {
         private const int MaximumStrikeJobs = 2;
         private const int RequestsPerSecond = 2;
@@ -1183,7 +1182,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         // ---- Ground readiness read-out -----------------------------------------------------
 
         /// <summary>What Urban Combat may do on the ground for one faction: one position or camp.</summary>
-        int IGroundForceReadiness.InsertionCamps(FactionHQ owner) => 1;
 
 
         private static string FactionKey(FactionHQ hq)

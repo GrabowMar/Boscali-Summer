@@ -2,18 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-
-    /// <summary>
-    /// The ORBIT page's fixed arithmetic, for the compact page under the C2 chrome and for the full-screen station. Every row has a
-    /// constant height after construction; only the sensor picture takes what is left. Nothing scrolls and a refresh never moves a
-    /// row, because no height here depends on live text. Coordinates are board units, origin top-left of the area handed to
-    /// <see cref="Compute"/> (the page below the chrome, or the station below its chrome).
-    /// </summary>
-    internal sealed class SpaceFeedLayout
-    {
-        public const int Tiles6 = SpaceFeedRules.ContactsPerPage;
-    }
-
     internal enum FeedEntryKind : byte { Contact, Mark }
 
     /// <summary>One selectable target on the feed: a host-revealed contact, or a MARK whose reveal has lapsed (a fixed point).</summary>

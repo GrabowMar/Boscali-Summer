@@ -63,8 +63,6 @@ namespace BoscaliSummer.Modules.Support
             manager.ConfigureBypass(context.Settings.Diagnostics.BypassRequirements);
             manager.ConfigureDisableCooldowns(context.Settings.Diagnostics.DisableOpsCooldowns);
             context.AddService<ICameraTargetService>(manager);
-            context.AddService<ITheaterStrikePicture>(manager);
-            context.AddService<IGroundForceReadiness>(manager);
             context.AddService<ISupportCast>(manager);
             calls.Configure(manager, context.Settings.Support);
             manager.AttachCalls(calls);

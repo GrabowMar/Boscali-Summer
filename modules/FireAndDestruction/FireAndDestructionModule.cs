@@ -41,7 +41,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction
             context.AddSceneService<BuildingHitLedger>(17).Configure(fire);
             context.AddSceneService<RuinAftermathManager>(20).Configure(fire);
             context.AddSceneService<ModNet>(100);
-            context.AddService<IFireSuppressionService>(fires);
             context.AddService<IFoliageCover>(fires);
             context.AddService<IFireStarter>(fires);
 

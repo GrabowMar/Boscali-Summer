@@ -20,7 +20,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
     /// replicate to clients, who carve the same geometry locally, while native defenders
     /// and scenery replicate through vanilla Mirage spawning.
     /// </summary>
-    internal sealed class TrenchManager : MonoBehaviour, ISceneService, IFieldworksReadiness
+    internal sealed class TrenchManager : MonoBehaviour, ISceneService
     {
         public const int MaximumActiveLines = 8;
         private const float TraceRefreshSeconds = 5f;

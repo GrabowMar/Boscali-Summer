@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Domain
     internal static class CookoffPolicy
     {
         public const int MaxScheduled = 8;
-        public const int MaxWreckNotices = 8;
         public const float MinDelay = 2f;
         public const float MaxDelay = 8f;
 

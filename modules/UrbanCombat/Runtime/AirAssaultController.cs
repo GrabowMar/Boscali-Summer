@@ -413,17 +413,13 @@ namespace BoscaliSummer.Garrisons
 
         private IEnumerator ResolveRappelCamps(Vector3 position, FactionHQ owner, Airbase airbase)
         {
-            // One camp per frame: a full stick no longer bursts ~150 raycasts at once.
-            int wanted = InfantryEncampmentBuilder.RappelWanted(owner);
+            // A frame after the landing: the camp's raycasts stay off the insertion frame.
+            yield return null;
             InfantryEncampmentBuilder.PruneFallenSites();
-            int placed = 0;
-            for (int camp = 0; camp < wanted && InfantryEncampmentBuilder.ActiveSiteCount < InfantryEncampmentBuilder.MaximumSites; camp++)
-            {
-                if (InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase)) placed++;
-                yield return null;
-            }
+            bool placed = InfantryEncampmentBuilder.ActiveSiteCount < InfantryEncampmentBuilder.MaximumSites &&
+                InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
             rappelWaves--;
-            Plugin.Logger.LogInfo(placed > 0
+            Plugin.Logger.LogInfo(placed
                 ? "[AIR ASSAULT] Eight troops established MG / AT / AA / MG encampment."
                 : "[AIR ASSAULT] Encampment placement unavailable after insertion.");
         }

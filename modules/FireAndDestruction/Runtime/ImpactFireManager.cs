@@ -16,7 +16,7 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Fire
 {
-    internal sealed class ImpactFireManager : MonoBehaviour, ISceneService, IFireSuppressionService, IFoliageCover, IFireStarter
+    internal sealed class ImpactFireManager : MonoBehaviour, ISceneService, IFoliageCover, IFireStarter
     {
         private struct ImpactEvent
         {
@@ -85,9 +85,6 @@ namespace BoscaliSummer.Fire
         private readonly Queue<ImpactEvent> impacts = new Queue<ImpactEvent>(MaximumImpacts);
         private readonly Queue<VehicleExplosionEvent> vehicleExplosions = new Queue<VehicleExplosionEvent>(32);
         private readonly List<ScheduledCookoff> scheduledCookoffs = new List<ScheduledCookoff>(CookoffPolicy.MaxScheduled);
-        private readonly WreckNotice[] wrecks = new WreckNotice[CookoffPolicy.MaxWreckNotices];
-        private int wreckCount;
-        private int wreckHead;
         private readonly Queue<ScorchMark> scorches = new Queue<ScorchMark>(MaximumScorchQueue);
         private readonly List<FireSite> fires = new List<FireSite>(32);
         private readonly Dictionary<long, float> cellCooldowns = new Dictionary<long, float>();
@@ -158,8 +155,6 @@ namespace BoscaliSummer.Fire
             impacts.Clear();
             vehicleExplosions.Clear();
             scheduledCookoffs.Clear();
-            wreckCount = 0;
-            wreckHead = 0;
             scorches.Clear();
             cellCooldowns.Clear();
             vehicleCooldowns.Clear();
@@ -186,32 +181,6 @@ namespace BoscaliSummer.Fire
 
         bool IFoliageCover.Ready => forestIndex.Ready;
         bool IFoliageCover.Contains(float x, float z) => forestIndex.Contains(x, z);
-
-        public int CopyWrecks(WreckNotice[] dest)
-        {
-            if (dest == null || dest.Length == 0) return 0;
-            int n = dest.Length < wreckCount ? dest.Length : wreckCount;
-            for (int i = 0; i < n; i++)
-                dest[i] = wrecks[(wreckHead + i) % CookoffPolicy.MaxWreckNotices];
-            return n;
-        }
-
-        internal void RecordWreck(GlobalPosition position, int instanceId)
-        {
-            Vector3 local = position.ToLocalPosition();
-            float now = Time.timeSinceLevelLoad;
-            var notice = new WreckNotice(local.x, local.y, local.z, instanceId, now);
-            if (wreckCount < CookoffPolicy.MaxWreckNotices)
-            {
-                wrecks[(wreckHead + wreckCount) % CookoffPolicy.MaxWreckNotices] = notice;
-                wreckCount++;
-            }
-            else
-            {
-                wrecks[wreckHead] = notice;
-                wreckHead = (wreckHead + 1) % CookoffPolicy.MaxWreckNotices;
-            }
-        }
 
         public void SubmitImpact(GlobalPosition position, bool explosive, int salt)
         {

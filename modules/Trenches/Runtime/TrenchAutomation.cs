@@ -23,8 +23,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")) ||
                 GameManager.gameState != GameState.SinglePlayer || !GameAccess.IsServer())
                 return Failure("TrenchAutomation", "Step", "requires a hosted single-player nomodkit scenario");
-            // The manager is a scene service on the module host, published as IFieldworksReadiness.
-            TrenchManager manager = ModuleServices.TryGet(out IFieldworksReadiness fieldworks) ? fieldworks as TrenchManager : null;
+            TrenchManager manager = UnityEngine.Object.FindObjectOfType<TrenchManager>();
             if (manager == null) return Failure("TrenchAutomation", "Step", "no trench manager");
             IReadOnlyList<TrenchLine> lines = manager.Lines;
             switch (Text(args, "action"))
