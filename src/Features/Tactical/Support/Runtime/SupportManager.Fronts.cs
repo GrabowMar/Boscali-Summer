@@ -23,9 +23,6 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal int FrontSetDirective(Front front, FrontDirective directive) =>
             FrontRules.IsValid(front, directive) ? SendSpace(SpaceCommandKind.FrontDirective, Pack(front, (int)directive), null) : 0;
 
-        internal int FrontSetFocus(Front front, float x, float z) =>
-            SendSpace(SpaceCommandKind.FrontFocus, 0, new[] { Pack(front, 0), SofCodes.PackPoint(x, z) });
-
         internal int FrontQueue(Front front, ProgrammeId programme, byte kind = 0, bool hasPoint = false, float x = 0f, float z = 0f) =>
             FrontRules.BelongsTo(front, programme) && (programme == ProgrammeId.LaunchSatellite ? GeoSpace.TryUnpackLaunch(kind, out _, out _) : kind <= 3)
                 ? SendSpace(SpaceCommandKind.FrontQueue, 0, new[] { Pack(front, (int)programme | (kind << 4)), hasPoint ? SofCodes.PackPoint(x, z) : 0 }) : 0;

@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
         public const float DamagedHealth = 0.5f, GraceSeconds = 120f;
 
         public const float EwReach = 32000f, DamagedReachFactor = 0.6f;
-        public const float RebuildTruck = 100f, RebuildDataCenter = 300f, TimerPerMinute = 40f;
+        public const float RebuildTruck = 100f, RebuildDataCenter = 300f;
         public const float TraceLockSeconds = 90f, TraceRevealSeconds = 120f;
         public const int MaxTrucks = 2, MaxDataCenters = 2;
 
@@ -25,30 +25,7 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
         public static float Reach(AnchorHealth health) =>
             health == AnchorHealth.Live ? EwReach : health == AnchorHealth.Damaged ? EwReach * DamagedReachFactor : 0f;
 
-        public static float TimerProgress(float seconds) =>
-            !float.IsFinite(seconds) || seconds <= 0f ? 0f : TimerPerMinute / 60f * Math.Min(seconds, 60f);
-
         public static float RebuildGoal(AnchorKind kind) => kind == AnchorKind.EwTruck ? RebuildTruck : RebuildDataCenter;
-    }
-
-    internal sealed class RebuildBar
-    {
-        public RebuildBar(float goal) { Goal = goal > 0f && float.IsFinite(goal) ? goal : 1f; }
-
-        public float Goal { get; }
-        public float Value { get; private set; }
-        public bool Complete => Value >= Goal;
-        public float Fraction => Math.Min(1f, Value / Goal);
-
-        public float Fund(float amount)
-        {
-            if (!float.IsFinite(amount) || amount <= 0f) return 0f;
-            float take = Math.Min(amount, Goal - Value);
-            Value += take;
-            return take;
-        }
-
-        public void Reset() { Value = 0f; }
     }
 
     internal readonly struct SiteCandidate

@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public static readonly Color Crt = Rgb(0x04101A, 0.97f), CrtBar = Rgb(0x07202B, 0.98f), Phosphor = Rgb(0x22E6FF), PhosphorDim = Rgb(0x7FB3C4),
             PhosphorInk = Rgb(0xD8F7FF), Trace = Rgb(0xFF5A4F), Hop = Rgb(0xFF3DF2);
 
-        public static readonly Color Manila = Rgb(0xCDBA8A), Typewriter = Rgb(0x221C12), Grease = Rgb(0xE5483C), Khaki = Rgb(0x7B7251),
+        public static readonly Color Typewriter = Rgb(0x221C12), Grease = Rgb(0xE5483C), Khaki = Rgb(0x7B7251),
             Board = Rgb(0x16170F, 0.93f), Gold = Rgb(0xE9C46A), OliveGlass = Rgb(0x1E2014, 0.96f), FieldInk = Rgb(0xEFE6CF), BoardInk = Rgb(0xA89F78);
 
         public static Color Rgba(float r, float g, float b, float a) => new Color(r, g, b, a);

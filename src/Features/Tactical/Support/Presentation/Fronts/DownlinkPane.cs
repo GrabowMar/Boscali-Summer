@@ -32,13 +32,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         internal int AcquirePhase => last != null && last.Feed != null ? SpaceFeedRules.AcquirePhase(Time.unscaledTime - acqAt, last.Feed.Link, Slow, out _) : 3;
 
-        internal bool DownlinkAt(out Vector2 at)
-        {
-            DownlinkPane p = enlarged.Visible ? enlarged : docked.Visible ? docked : null;
-            at = p != null ? p.ScreenCentre : default;
-            return p != null;
-        }
-
         internal void ReleaseDownlink() { coarse.Release(); fine.Release(); }
 
         private static bool HasPicture(SpaceFeedView f) => f != null && f.Image != null && f.ImageKind != FeedImageKind.None && f.Refusal.Length == 0;
@@ -336,8 +329,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 t.fontSizeMax = size;
                 return t;
             }
-
-            public Vector2 ScreenCentre => RectTransformUtility.WorldToScreenPoint(null, pic.TransformPoint(pic.rect.center));
 
             public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse)
             {
