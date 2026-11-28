@@ -3,14 +3,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
-using BoscaliSummer.Core.Util;
-
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal static class DestructionAssets
     {
-        private static AssetBundle bundle;
         private static bool attempted;
         private static readonly Dictionary<string, Shader> shaders = new Dictionary<string, Shader>();
         private static UniversalAdditionalCameraData depthCamera;
@@ -47,9 +45,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 attempted = true;
                 try
                 {
-                    byte[] bytes = EmbeddedResources.ReadAll(typeof(DestructionAssets).Assembly,
-                        "BoscaliSummer.Destruction.structure.bundle", 8 * 1024 * 1024);
-                    if (bytes != null) bundle = AssetBundle.LoadFromMemory(bytes);
+                    AssetBundle bundle = ModAssets.Bundle("BoscaliSummer.Destruction.structure.bundle", 8 * 1024 * 1024);
                     if (bundle != null)
                         foreach (Shader shader in bundle.LoadAllAssets<Shader>())
                         {

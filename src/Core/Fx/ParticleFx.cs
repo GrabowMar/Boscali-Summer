@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Core.Fx
 {
@@ -41,19 +41,11 @@ namespace BoscaliSummer.Core.Fx
             attempted = true;
             try
             {
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(ParticleFx).Assembly, Resource, 64 * 1024 * 1024);
-                AssetBundle bundle = bytes != null ? AssetBundle.LoadFromMemory(bytes) : null;
+                AssetBundle bundle = ModAssets.Bundle(Resource, 64 * 1024 * 1024);
                 if (bundle == null) return null;
                 foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
                 {
-                    foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-                        foreach (Material m in r.sharedMaterials)
-                            if (m != null && m.shader != null && Shader.Find(m.shader.name) is Shader native)
-                            {
-                                int queue = m.renderQueue;
-                                m.shader = native;
-                                m.renderQueue = queue;
-                            }
+                    ModAssets.UseGameShaders(go);
                     prefabs[go.name] = go;
                 }
                 Debug.Log("[Fx] particles.bundle: " + prefabs.Count + " prefab(s)");
