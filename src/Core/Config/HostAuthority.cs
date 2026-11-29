@@ -40,7 +40,7 @@ namespace BoscaliSummer.Core.Config
             s.Support.SatCameraEnabled, s.Support.OpticalSceneRadius,
             s.Support.ElintRadius, s.Support.EmpRadius, s.Support.FlareBarrageRadius, s.Support.FlareBarrageCount,
             s.Support.FlareBarrageDuration, s.Support.MaximumRange,
-            s.Support.PerkPriceScale,
+            s.Support.PerkPriceScale, s.Support.SpacePadCap, s.Support.SpaceSatsPerPad, s.Support.SpaceKineticCap,
 
             s.TheaterOps.FrontlineTacticsEnabled,
 

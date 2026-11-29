@@ -3,6 +3,9 @@ using BepInEx.Logging;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Ui;
 
+// nomodkit's dev-only sim hooks assembly; it is deployed to sandboxes only, never shipped.
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("BoscaliSummer.SimHooks")]
+
 namespace BoscaliSummer.Core
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
@@ -13,7 +16,7 @@ namespace BoscaliSummer.Core
     {
         public const string PluginGuid = "com.marci.boscalisummer";
         public const string PluginName = "Boscali Summer";
-        public const string PluginVersion = "0.2.16";
+        public const string PluginVersion = "0.2.17.1";
 
         internal static new ManualLogSource Logger { get; private set; }
         internal static ModConfiguration Settings { get; private set; }

@@ -34,7 +34,7 @@ namespace BoscaliSummer.Core.Fx
             return go;
         }
 
-        private static GameObject Prefab(string id)
+        internal static GameObject Prefab(string id)
         {
             if (prefabs.TryGetValue(id, out GameObject found)) return found;
             if (attempted) return null;

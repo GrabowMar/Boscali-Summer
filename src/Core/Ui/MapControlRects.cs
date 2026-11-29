@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
@@ -34,7 +35,33 @@ namespace BoscaliSummer.Core.Ui
             count = 0;
         }
 
-        internal static bool Contains(Vector2 screenPoint)
+        // A map layer that owns a left drag starting under the pointer (the space re-home drag) answers this at press time.
+        // While that drag is held the whole map counts as a control, so native pan, the relief grab and box select stand down.
+        internal static Func<Vector2, bool> DragProbe;
+        private static int probedFrame = -1;
+        private static bool dragClaimed;
+
+        internal static bool DragClaimed
+        {
+            get
+            {
+                if (Input.GetMouseButtonDown(0))
+                {
+                    if (probedFrame == Time.frameCount) return dragClaimed;
+                    probedFrame = Time.frameCount;
+                    dragClaimed = false; // also what a re-entrant query from inside the probe sees
+                    try { dragClaimed = DragProbe != null && DragProbe(Input.mousePosition); }
+                    catch (Exception) { dragClaimed = false; }
+                }
+                else if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0)) dragClaimed = false;
+                return dragClaimed;
+            }
+        }
+
+        internal static bool Contains(Vector2 screenPoint) => DragClaimed || OverRects(screenPoint);
+
+        /// <summary>Over a registered floating window only (ignores a claimed drag).</summary>
+        internal static bool OverRects(Vector2 screenPoint)
         {
             for (int i = count - 1; i >= 0; i--)
             {
