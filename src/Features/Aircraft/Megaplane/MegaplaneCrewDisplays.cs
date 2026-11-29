@@ -8,8 +8,6 @@ namespace BoscaliSummer.Features.Megaplane
     {
         private static readonly int BaseTransform = Shader.PropertyToID("_BaseMap_ST");
         private static readonly int MainTransform = Shader.PropertyToID("_MainTex_ST");
-        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        private static readonly int MainColor = Shader.PropertyToID("_Color");
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         [SerializeField] private Aircraft carrier;
         [SerializeField] private AeroPart bridge;
@@ -76,13 +74,12 @@ namespace BoscaliSummer.Features.Megaplane
             if (screen == null || shown[desk] == row) return;
             shown[desk] = row;
             screen.GetPropertyBlock(block);
-            var offset = new Vector4(1f, 1f, 0f, -Mathf.Max(row, 0) / 8f);
+            // A dark desk collapses onto the atlas corner texel (unpowered phosphor in every row): Unlit/Texture has
+            // no colour tint, and a white _BaseColor would re-light the URP/Lit fallback.
+            var offset = row < 0 ? new Vector4(0f, 0f, .5f / 2048f, .5f / 2048f) : new Vector4(1f, 1f, 0f, -row / 8f);
             block.SetVector(BaseTransform, offset);
             block.SetVector(MainTransform, offset);
-            Color light = row < 0 ? Color.black : Color.white;
-            block.SetColor(BaseColor, light);
-            block.SetColor(MainColor, light);
-            block.SetColor(Emission, light);
+            block.SetColor(Emission, row < 0 ? Color.black : Color.white);
             screen.SetPropertyBlock(block);
         }
 

@@ -10,6 +10,7 @@ from cabin_finish import assign_finish, assign_projected_finish
 from command_post import build_command_post
 from crew_graphics import ROLES, assign_print, assign_screen
 from finish import new_paint
+from flightdeck import SEAT_AFT
 from forebody import Surface, child_mesh
 
 
@@ -29,7 +30,7 @@ INSULATION, PIPING = "CrewInsulation", "CrewPiping"
 
 def palette():
     for name, color, gloss in (
-        (LINER, (.115, .141, .159), .27), (PANEL, (.088, .103, .113), .34),
+        (LINER, (.20, .225, .245), .27), (PANEL, (.15, .17, .185), .34),
         (CLOTH, (.081, .082, .060), .13), (STRAP, (.25, .241, .164), .19),
         (FLOOR_MAT, (.054, .069, .075), .31), (GOLD, (.50, .30, .087), .33),
         (LIGHT, (.55, .43, .26), .34), (IND, (.44, .21, .048), .32),
@@ -266,25 +267,56 @@ def chair(f, pilot):
                  for w, d, k in ((.043, .257, .143), (.062, .305, .163), (.050, .281, .187))],
                 CLOTH, smooth_sides=True)
     lower, upper = pan_height+.04, back_height-.017
+    # Flight-deck seats get a charcoal shell: right behind the eye a pale one glares under the flood.
+    shell_mat = RUBBER if pilot else PANEL
     f.rings([[(x, y+v, z) for x, v in profile(width*s, depth, .036)]
              for z, y, depth, s in ((lower, -.176, .102, .79), (lower+.079, -.174, .119, .94),
-                                    (upper, -.238, .078, .68))], PANEL)
+                                    (upper, -.238, .078, .68))], shell_mat)
     f.cushion((0, -.145, (lower+upper)/2), width-.086, upper-lower-.043, .089, .066, on_back=True)
+    # Raised side bolsters on the back cushion and the seat pan.
+    for sign in (-1, 1):
+        f.cushion((sign*(width/2-.065), -.118, lower+.05+(upper-lower-.19)/2), .062,
+                  upper-lower-.19, .076, .026, on_back=True)
+        f.cushion((sign*(width/2-.047), .024, pan_height+.07), .060, .37, .08, .024)
     f.panel(0, -.257, (lower+upper)/2, width-.144, upper-lower-.14, .061, DARK, .043)
     vertical_finish(f, 0, -.289, (lower+upper)/2, width-.181, upper-lower-.182, "charcoal")
     if pilot:
-        f.rod((-.089, -.219, 1.037), (-.089, -.235, 1.126), .017, EDGE, 8)
-        f.rod((.089, -.219, 1.037), (.089, -.235, 1.126), .017, EDGE, 8)
-        f.panel(0, -.231, 1.140, .344, .181, .150, PANEL, .052)
-        f.cushion((0, -.149, 1.140), .286, .128, .075, .051, on_back=True)
+        # A padded headrest about 0.28 x 0.22 on two posts, its face 0.2 m behind the eye.
+        f.rod((-.07, -.230, 1.037), (-.07, -.262, 1.112), .013, EDGE, 8)
+        f.rod((.07, -.230, 1.037), (.07, -.262, 1.112), .013, EDGE, 8)
+        f.panel(0, -.272, 1.150, .280, .220, .090, RUBBER, .06)
+        f.cushion((0, -.207, 1.150), .262, .196, .065, .06, on_back=True)
         f.panel(0, -.297, .778, .283, .290, .025, PANEL, .035)
+        f.slab(0, .02, pan_height+.094, .064, .052, .012, EDGE, .012)
         for sign in (-1, 1):
             x = sign*.137
-            points = ((x-.024, -.115, 1.065), (x+.024, -.115, 1.065),
-                      (x*.28+.024, .074, pan_height+.10), (x*.28-.024, .074, pan_height+.10))
-            f.face(points, STRAP, (0, 1, .18))
+            # Shoulder straps leave the shell under the headrest, lie on the back
+            # cushion and run down to the buckle on the seat cushion.
+            # The top end tucks into the headrest cushion (lowest at z 1.076) and the
+            # strap follows the back cushion's top bevel 5 mm proud of it.
+            harness(f, ((x, -.170, 1.090), (x, -.136, 1.0746), (x, -.0966, 1.0251),
+                        (x*.55, -.096, pan_height+.09)), (0, -1, 0))
+            # Shoulder-strap adjuster and the lap-belt end fitting: webbing with hardware on it.
+            f.slab(x*.775, -.093, (1.0251+pan_height+.09)/2, .058, .016, .034, EDGE, .005)
+            f.slab(sign*(width/2-.10), -.02, pan_height+.095, .03, .05, .016, EDGE, .005)
+            harness(f, ((x*.55, -.096, pan_height+.09), (x*.2, .02, pan_height+.087)), (0, 0, -1))
+            harness(f, ((sign*(width/2-.08), -.06, pan_height+.087), (sign*.035, .02, pan_height+.087)),
+                    (0, 0, -1))
             f.panel(x*.88, -.315, .778, .039, .233, .013, STRAP, .009)
             f.panel(x*.88, -.324, .784, .051, .029, .009, EDGE, .005)
+
+
+def harness(f, path, facing, width=.05, thick=.007):
+    """A flat webbing strip along path; facing points into the surface it lies on."""
+    facing = Vector(facing)
+    rows = []
+    for i, p in enumerate(map(Vector, path)):
+        tangent = (Vector(path[min(i+1, len(path)-1)]) - Vector(path[max(i-1, 0)])).normalized()
+        side = tangent.cross(facing).normalized()*width/2
+        lift = facing*thick
+        rows.append([p-side, p+side, p+side+lift, p-side+lift])
+    for a, b in zip(rows, rows[1:]):
+        f.rings([a, b], STRAP)
 
 
 def vertical_finish(f, x, y, z, width, height, tile):
@@ -331,11 +363,15 @@ def consoles(f, role):
     # The screen is a separate runtime mesh. The bevel wraps the glass, with
     # the task strip set above the seated operator's field of view.
     screen_surround(f)
+    for low, high in ((.924, .953), (1.223, 1.252)):
+        f.face(((-.366, .7685, low), (.174, .7685, low), (.174, .7685, high), (-.366, .7685, high)),
+               DARK, (0, -1, 0))
     f.slab(-.096, .813, 1.344, .699, .192, .053, PANEL, .025)
     f.slab(-.096, .772, 1.316, .411, .042, .009, LIGHT, .011)
     vertical_finish(f, 0, .828, 1.450, 1.140, .100, role.lower())
     f.panel(.425, .815, 1.081, .342, .388, .063, DARK, .029)
-    vertical_finish(f, .425, .782, 1.14, .303, .153,
+    # Printed toggles sit above the rotary selectors, not under them.
+    vertical_finish(f, .425, .782, 1.185, .303, .153,
                     "comms_strip" if role == "Comms" else "thermal" if role == "Engineering" else "power")
     for x in (.31, .426, .542):
         for z in (.971, 1.068):
@@ -356,7 +392,8 @@ def consoles(f, role):
 
 
 def station_screen(role, f, owner):
-    points = ((-.366, .768, .924), (.174, .768, .924), (.174, .768, 1.252), (-.366, .768, 1.252))
+    # 0.54 x 0.27 m matches the 2:1 page cells; consoles() fills the bands above and below.
+    points = ((-.366, .768, .953), (.174, .768, .953), (.174, .768, 1.223), (-.366, .768, 1.223))
     f.face(points, DARK, (0, -1, 0))
     obj = f.finish("FlightDeck_StationScreen_" + role, owner)
     assign_screen(obj, role, corners=f.corners(points))
@@ -418,11 +455,11 @@ def fit_crew_room(nodes):
     pressure_door(aft)
     parts = [cabin.finish("FlightDeck_CabinLiner", owner), aft.finish("FlightDeck_AftPressureDoor", owner),
              build_command_post(Frame, owner, FLOOR)]
-    for label, x in (("Pilot", -1.15), ("Copilot", .92)):
-        seat = Frame((x, 100.70, FLOOR))
+    for label, x in (("Pilot", -.52), ("Copilot", .52)):
+        seat = Frame((x, 100.70 - SEAT_AFT, FLOOR))
         chair(seat, pilot=True)
         parts.append(seat.finish("FlightDeck_Seat_" + label, owner))
-        parts.append(locator("FlightDeck_SeatMount_" + label, (x, 100.725, 4.725), owner))
+        parts.append(locator("FlightDeck_SeatMount_" + label, (x, 100.725 - SEAT_AFT, 4.725), owner))
     watch = Frame()
     bank = Frame()
     for role, side, y in STATIONS:

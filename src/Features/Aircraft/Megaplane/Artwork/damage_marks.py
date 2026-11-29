@@ -6,7 +6,7 @@ import zlib
 from pathlib import Path
 import numpy as np
 
-ASSETS = Path(__file__).resolve().parent.parent / "Assets"
+ASSETS = Path(__file__).resolve().parent.parent / "Assets" / "Source" / "megaplane"
 SIZE = 512
 
 

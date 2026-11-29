@@ -30,12 +30,19 @@ namespace BoscaliSummer.Features.Megaplane
             if (nodes.TryGetValue("FlightDeck_CabinLiner", out Transform shell) &&
                 shell.TryGetComponent(out cabin.liner))
                 cabin.lensSlot = System.Array.FindIndex(cabin.liner.sharedMaterials, m => m.name == "BS_Megaplane_CrewDome_Emit");
-            var fixtures = new List<Light>(7)
+            var fixtures = new List<Light>(8)
             {
-                MakeLamp(front, Vector3.down, new Color(1f, .89f, .76f), 2.65f, 5.1f, 140f, 112f),
+                // Instrument flood: thrown forward-down (45 deg) from behind the seats onto the panel faces and glareshield
+                // 1.7-2.5 m ahead (33-40 deg below the lamp, inside the inner cone). The 72 deg cone tops out ~9 deg below
+                // horizontal so it stops short of the windscreen (~8 deg below); the mid lamp covers the floor.
+                MakeLamp(front, new Vector3(0f, -1.4f, 1.4f), new Color(1f, .89f, .76f), 4.2f, 5.6f, 72f, 52f),
                 MakeLamp(mid, Vector3.down, new Color(1f, .86f, .68f), 3.75f, 5.1f, 140f, 112f),
                 MakeLamp(aft, Vector3.down, new Color(1f, .81f, .60f), 3.65f, 5.1f, 140f, 112f)
             };
+            // Panel flood behind the overhead: a warm fill down the main panel, pedestal and side consoles (~1.3 m
+            // away). The backlit legends and displays carry the night picture; brighter, it washes the deck out.
+            if (nodes.TryGetValue("FlightDeck_LampPanel", out Transform flood))
+                fixtures.Add(MakeLamp(flood, new Vector3(0f, -1.1f, .52f), new Color(1f, .8f, .6f), .95f, 2.6f, 100f, 70f));
             foreach (string role in new[] { "Nav", "Comms", "Engineering", "Cargo" })
             {
                 if (!nodes.TryGetValue("FlightDeck_TaskLamp_" + role, out Transform lens)) continue;

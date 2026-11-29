@@ -16,7 +16,7 @@ from mathutils.geometry import convex_hull_2d
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-ASSETS = HERE.parent/"Assets"
+ASSETS = HERE.parent/"Assets" / "Source" / "megaplane"
 sys.path.insert(0, str(HERE))
 from bsmp import read_model
 from export_bsmp import write_model

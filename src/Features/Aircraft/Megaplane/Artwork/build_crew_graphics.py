@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 
-ASSETS = Path(__file__).resolve().parents[1] / "Assets"
+ASSETS = Path(__file__).resolve().parents[1] / "Assets" / "Source" / "megaplane"
 W, H = 512, 256
 DARK = "#10180f"
 FIELD = "#1e281a"

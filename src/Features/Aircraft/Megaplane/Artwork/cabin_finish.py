@@ -6,7 +6,7 @@ NAME = "CabinFinish"
 FILENAME = "BS_Megaplane_CabinFinish_Tex.png"
 SIZE = 1024
 GUTTER = 4
-ASSETS = Path(__file__).resolve().parents[1] / "Assets"
+ASSETS = Path(__file__).resolve().parents[1] / "Assets" / "Source" / "megaplane"
 TILES = {
     # left, top, width, height in top-down image coordinates
     "charcoal": (0, 0, 256, 256), "olive": (256, 0, 256, 256),

@@ -73,7 +73,7 @@ def verify(nodes):
 
 if __name__=="__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    path=Path(sys.argv[sys.argv.index("--")+1]) if "--" in sys.argv else HERE.parent/"Assets/megaplane.mesh.gz"
-    nodes={obj.name:obj for obj in read_model(path,HERE.parent/"Assets")}
+    path=Path(sys.argv[sys.argv.index("--")+1]) if "--" in sys.argv else HERE.parent/"Assets/Source/megaplane/megaplane.mesh.gz"
+    nodes={obj.name:obj for obj in read_model(path,HERE.parent/"Assets" / "Source" / "megaplane")}
     bpy.context.view_layer.update()
     verify(nodes)

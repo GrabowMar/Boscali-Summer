@@ -33,8 +33,8 @@ from mathutils import Matrix, Vector
 
 HERE = Path(__file__).resolve().parent
 MODULE = HERE.parent
-REPO = MODULE.parents[1]
-ASSETS = MODULE / "Assets"
+REPO = MODULE.parents[3]
+ASSETS = MODULE / "Assets" / "Source" / "megaplane"
 SOURCE = REPO / "assets" / "KY44Groza"
 MESH = "modules/Megaplane/Assets/megaplane.mesh.gz"
 sys.path.insert(0,str(HERE))
@@ -87,7 +87,7 @@ def stage(root):
     cam.location = (-245,265,100)
     cam.rotation_euler = (Vector((0,-2,3))-cam.location).to_track_quat("-Z","Y").to_euler()
     for name, eye, target, lens in (
-        ("Flight deck review", (-1.08,100.49,5.46), (-1.03,102.09,5.04), 16),
+        ("Flight deck review", (-.52,100.69,5.39), (-.30,102.0,4.95), 16),
         ("Crew cabin review", (.03,95.98,5.65), (0,99.65,5.21), 15),
         ("Command post review", (-.28,96.64,5.67), (-1.14,95.99,5.08), 24),
         ("Watch station review", (-.79,98.66,5.56), (-1.89,98.10,5.13), 23),

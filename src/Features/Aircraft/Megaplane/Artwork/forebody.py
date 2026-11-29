@@ -168,13 +168,14 @@ def make_forebody(nodes):
                     continue
                 v1=high
                 corners=[cap(a,v0),cap(b,v0),cap(b,v1),cap(a,v1)]
-                margin=.047 if abs(middle)>.25 else .060
+                # Posts come out at about 7 cm on the 0.9-1.25 m panes, with a 3 cm reveal.
+                margin=.024 if abs(middle)>.25 else .032
                 u,w=a+(b-a)*margin,b-(b-a)*margin
-                i,j=v0+(v1-v0)*.075,v1-(v1-v0)*.065
+                i,j=v0+(v1-v0)*.045,v1-(v1-v0)*.040
                 lip=[cap(u,i),cap(w,i),cap(w,j),cap(u,j)]
                 centre=sum(lip,Vector())/4
-                inward=Vector((sin(middle),cos(middle),.9)).normalized()*.055
-                pane=[(p-centre)*.974+centre-inward for p in lip]
+                inward=Vector((sin(middle),cos(middle),.9)).normalized()*.03
+                pane=[(p-centre)*.988+centre-inward for p in lip]
                 for k in range(4):
                     n=(k+1)%4
                     frame.face([corners[k],corners[n],lip[n],lip[k]],"Skin",direction)

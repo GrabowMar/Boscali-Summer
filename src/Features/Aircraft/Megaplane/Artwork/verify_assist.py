@@ -159,8 +159,8 @@ def verify(nodes):
 
 
 if __name__=="__main__":
-    path=Path(sys.argv[sys.argv.index("--")+1]) if "--" in sys.argv else HERE.parent/"Assets/megaplane.mesh.gz"
+    path=Path(sys.argv[sys.argv.index("--")+1]) if "--" in sys.argv else HERE.parent/"Assets/Source/megaplane/megaplane.mesh.gz"
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    imported=read_model(path,HERE.parent/"Assets")
+    imported=read_model(path,HERE.parent/"Assets" / "Source" / "megaplane")
     bpy.context.view_layer.update()
     verify({o.name:o for o in imported})

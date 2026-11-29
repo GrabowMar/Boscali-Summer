@@ -28,11 +28,18 @@ namespace BoscaliSummer.Features.Megaplane
                 Shader native = Shader.Find(m.shader.name);
                 if (native == null || native == m.shader) native = Shader.Find("Unlit/Texture");
                 if (native == null)
-                {   // the game ships neither: an emissive URP/Lit screen
+                {   // the game ships neither: an emissive URP/Lit screen with no albedo, specular or sky reflection
                     native = Shader.Find("Universal Render Pipeline/Lit");
                     if (native == null) return;
                     Texture screen = m.GetTexture("_BaseMap");
                     m.shader = native;
+                    m.SetColor("_BaseColor", Color.black);
+                    m.SetFloat("_Smoothness", 0f);
+                    m.SetFloat("_Metallic", 0f);
+                    m.SetFloat("_SpecularHighlights", 0f);
+                    m.SetFloat("_EnvironmentReflections", 0f);
+                    m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                    m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
                     m.SetTexture("_EmissionMap", screen);
                     m.SetColor("_EmissionColor", Color.white);
                     m.EnableKeyword("_EMISSION");

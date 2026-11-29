@@ -8,6 +8,11 @@ namespace BoscaliSummer.Features.Skylark
 {
     internal static class SkylarkCockpit
     {
+        // Seated pilot body's helmet eye in the cockpit frame; the view point and eye-relative cockpit placements use it.
+        // The seat, pilot and eye sit SeatAft further back than the pack places them, for knee room to the panel and stick.
+        internal const float SeatAft = .06f;
+        internal static readonly Vector3 EyePoint = new Vector3(0f, .667f, 1.239f - SeatAft);
+
         internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
             Cockpit cockpit = aircraft.GetComponentInChildren<Cockpit>(true);
@@ -15,6 +20,12 @@ namespace BoscaliSummer.Features.Skylark
             if (cockpit == null || cockpitPart == null || aircraft.pilots.Length == 0)
                 throw new InvalidOperationException("Skylark requires the native cockpit, damage part and pilot.");
             aircraft.cockpit = cockpitPart;
+
+            Vector3 aft = -aircraft.transform.forward * (SeatAft * SkylarkTemplate.Scale / 1.15f);
+            var seatParts = new[] { "EjectionSeat", "Seat_Pedestal", "pilot", "pilot_R" }
+                .Where(nodes.ContainsKey).Select(name => nodes[name]).ToList();
+            foreach (Transform part in seatParts)
+                if (!seatParts.Any(other => other != part && part.IsChildOf(other))) part.position += aft;
 
             Pilot pilot = aircraft.pilots[0];
 
@@ -34,6 +45,9 @@ namespace BoscaliSummer.Features.Skylark
             }
             aircraft.cockpitViewPoint = nodes["CamPoint"];
             aircraft.cockpitViewPoint.rotation = aircraft.transform.rotation;
+            // The pack's CamPoint (y .6325) is 3.5 cm under the seated pilot body's helmet eye (y .667, .73 above the pelvis); using the
+            // body's eye keeps the view, the over-nose line and the HUD framing the same with the pilot body on or off.
+            aircraft.cockpitViewPoint.position = aircraft.transform.TransformPoint(EyePoint *(SkylarkTemplate.Scale / 1.15f));
 
             Renderer oldScreen = cockpit.tacScreenRender;
             Renderer screen = nodes["Tacscreen"].GetComponent<Renderer>();
@@ -47,10 +61,12 @@ namespace BoscaliSummer.Features.Skylark
             SkylarkStatusDisplay.RefitStores(aircraft, cockpit);
             SkylarkFlightStrip.Install(aircraft, cockpitPart, nodes["Tacscreen"]);
 
-            Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion");
+            // The stick node sits 5.35 cm above the boot (Stick_Base top, y -.021); pivoting there keeps the shaft foot in the boot.
+            Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion", -aircraft.transform.up * (.0535f * SkylarkTemplate.Scale / 1.15f));
             cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stick, range = 12f } };
-            Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion");
+            Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion", Vector3.zero);
 
+            // Travel .16 starts .08 aft of the modelled pose; SkylarkCockpitDetails' quadrant housing covers the lever foot over it.
             throttle.parent.position -= aircraft.transform.forward * .08f;
             cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = .16f } };
 
@@ -79,11 +95,11 @@ namespace BoscaliSummer.Features.Skylark
             foreach (Renderer renderer in exterior) renderer.enabled = true;
         }
 
-        private static Transform MotionPivot(Transform visual, Aircraft aircraft, string name)
+        private static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)
         {
             Transform offset = new GameObject(name + "Offset").transform;
             offset.SetParent(visual.parent, false);
-            offset.SetPositionAndRotation(visual.position, aircraft.transform.rotation);
+            offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
             Transform motion = new GameObject(name).transform;
             motion.SetParent(offset, false);
 
@@ -113,7 +129,7 @@ namespace BoscaliSummer.Features.Skylark
             foreach (Canopy extra in donors.Where(c => c != canopy)) Object.DestroyImmediate(extra);
             Transform glass = nodes["Canopy"];
             glass.gameObject.layer = canopy.gameObject.layer;
-            Transform hinge = MotionPivot(nodes["CanopyMount"], aircraft, "SkylarkCanopyHinge");
+            Transform hinge = MotionPivot(nodes["CanopyMount"], aircraft, "SkylarkCanopyHinge", Vector3.zero);
 
             canopy.transform.SetParent(glass, false);
             canopy.transform.localPosition = Vector3.zero;

@@ -129,4 +129,4 @@ def build(directory):
 
 
 if __name__ == "__main__":
-    build(Path(__file__).resolve().parent.parent / "Assets")
+    build(Path(__file__).resolve().parent.parent / "Assets" / "Source" / "megaplane")

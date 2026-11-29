@@ -25,7 +25,7 @@ def first_hit(objects, eye, direction):
 
 def inspect():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    assets = here.parent / "Assets"
+    assets = here.parent / "Assets" / "Source" / "megaplane"
     nodes = {obj.name: obj for obj in read_model(assets / "megaplane.mesh.gz", assets)}
     bpy.context.view_layer.update()
     room = [obj for obj in nodes.values() if obj.type == "MESH" and obj.name.startswith("FlightDeck_")]
@@ -58,8 +58,8 @@ def inspect():
             aisle += 1
 
     windows = 0
-    for x, side in ((-1.15, -1), (.92, 1)):
-        eye = Vector((x, 100.707, 5.436))
+    for x, side in ((-.52, -1), (.52, 1)):
+        eye = Vector((x, 100.694, 5.39))
         for angle in range(0, 91, 5):
             yaw = math.radians(side * angle)
             for elevation in (0, 2, 4):
@@ -75,7 +75,7 @@ def inspect():
         facing = Vector((1 if center.x < 0 else -1, 0, 0))
         eye = center + facing * .72 + Vector((0, 0, .19))
         for offset_y in (-.258, -.172, -.086, 0, .086, .172, .258):
-            for offset_z in (-.156, -.117, -.078, -.039, 0, .039, .078, .117, .156):
+            for offset_z in (-.130, -.117, -.078, -.039, 0, .039, .078, .117, .130):
                 ray = (center + Vector((0, offset_y, offset_z)) - eye).normalized()
                 hit = first_hit(room, eye, ray)
                 assert hit and hit[1] == screen.name and hit[2].dot(facing) > .99, (role, offset_y, offset_z, hit)

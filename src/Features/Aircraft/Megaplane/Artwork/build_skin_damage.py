@@ -7,7 +7,7 @@ import struct
 import zlib
 import numpy as np
 
-ASSETS=Path(__file__).resolve().parent.parent/"Assets"
+ASSETS=Path(__file__).resolve().parent.parent/"Assets" / "Source" / "megaplane"
 SIDES=("L","R")
 NAMES={"Fuselage_"+s for s in ("Center","Forward","Cockpit","Aft","TailCone","Hump")}|{"Tailplane","ForeCheek_L","ForeCheek_R","BridgeCrown","NoseChin"}
 NAMES.update(stem+"_"+side for stem in ("Wing_Root","Wing_Inner","Wing_Mid","Wing_Outer","Wing_Tip",

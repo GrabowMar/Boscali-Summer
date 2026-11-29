@@ -85,7 +85,7 @@ def check_radome(folder,nodes):
 
 def verify(folder,before):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    nodes={o.name:o for o in read_model(folder/"megaplane.mesh.gz",HERE.parent/"Assets")}
+    nodes={o.name:o for o in read_model(folder/"megaplane.mesh.gz",HERE.parent/"Assets" / "Source" / "megaplane")}
     bpy.context.view_layer.update()
     expected=set(BAYS)
     helper={n for n in nodes if n.startswith("ForeHullProxy_")}
@@ -113,7 +113,7 @@ def verify(folder,before):
             if gone!=name:assert first(solids,o,d,{gone})[1]==name
     check_radome(folder,nodes)
     if before:
-        old=read_model(before/"megaplane.mesh.gz",HERE.parent/"Assets")
+        old=read_model(before/"megaplane.mesh.gz",HERE.parent/"Assets" / "Source" / "megaplane")
         bpy.context.view_layer.update()
         obj=next(o for o in old if o.name.rsplit(".",1)[0]=="Fuselage_Cockpit")
         baseline=near_surface(obj); intact={n:outer_skin(nodes[n]) for n in expected}
@@ -132,4 +132,4 @@ def verify(folder,before):
 
 if __name__=="__main__":
     args=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
-    verify(Path(args[0]) if args else HERE.parent/"Assets",Path(args[1]) if len(args)>1 else None)
+    verify(Path(args[0]) if args else HERE.parent/"Assets" / "Source" / "megaplane",Path(args[1]) if len(args)>1 else None)

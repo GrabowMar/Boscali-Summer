@@ -12,7 +12,7 @@ LABEL = "#96b1b1"
 GOOD = "#85e2cc"
 AMBER = "#f4bc72"
 RED = "#ff907d"
-ATLAS = Path(__file__).resolve().parents[1] / "Assets/BS_Megaplane_Systems.png"
+ATLAS = Path(__file__).resolve().parents[1] / "Assets/Source/megaplane/BS_Megaplane_Systems.png"
 
 
 def build():

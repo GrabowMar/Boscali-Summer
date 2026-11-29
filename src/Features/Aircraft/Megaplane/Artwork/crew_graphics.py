@@ -6,7 +6,7 @@ import bpy
 from finish import new_paint
 
 ROLES = ("Nav", "Comms", "Engineering", "Cargo")
-ASSETS = Path(__file__).resolve().parents[1] / "Assets"
+ASSETS = Path(__file__).resolve().parents[1] / "Assets" / "Source" / "megaplane"
 
 
 def _material(name, luminous):

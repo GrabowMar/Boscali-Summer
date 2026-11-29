@@ -391,7 +391,7 @@ def verify(nodes):
 
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    path = HERE.parent/'Assets/megaplane.mesh.gz'
+    path = HERE.parent/'Assets/Source/megaplane/megaplane.mesh.gz'
     art = read_model(path)
     bpy.context.view_layer.update()
     verify({obj.name:obj for obj in art})

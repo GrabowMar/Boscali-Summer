@@ -72,7 +72,7 @@ def first(surfaces, names, origin, direction):
 
 def verify(folder):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    nodes = {obj.name:obj for obj in read_model(folder/"megaplane.mesh.gz", HERE.parent/"Assets")}
+    nodes = {obj.name:obj for obj in read_model(folder/"megaplane.mesh.gz", HERE.parent/"Assets" / "Source" / "megaplane")}
     bpy.context.view_layer.update()
     center = "Fuselage_Center"
     render_names = {center, "HullPlate_L", "HullPlate_R", "Detail_HullServiceBay_L", "Detail_HullServiceBay_R"}
@@ -120,5 +120,5 @@ def verify(folder):
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[sys.argv.index("--")+1]) if "--" in sys.argv else HERE.parent/"Assets"
+    folder = Path(sys.argv[sys.argv.index("--")+1]) if "--" in sys.argv else HERE.parent/"Assets" / "Source" / "megaplane"
     verify(folder)

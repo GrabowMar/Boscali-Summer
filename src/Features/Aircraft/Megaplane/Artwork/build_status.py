@@ -192,4 +192,4 @@ def build_status(mesh_path, atlas_path, manifest_path):
 
 if __name__=="__main__":
     assets=Path(__file__).resolve().parent.parent/"Assets"
-    build_status(assets/"megaplane.mesh.gz",assets/"BS_Megaplane_Status.png",assets/"megaplane-status.txt")
+    build_status(assets/"Source"/"megaplane"/"megaplane.mesh.gz",assets/"BS_Megaplane_Status.png",assets/"megaplane-status.txt")
