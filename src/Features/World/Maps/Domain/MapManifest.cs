@@ -162,6 +162,8 @@ namespace BoscaliSummer.Features.Maps.Domain
             if (string.IsNullOrEmpty(bundleHash)) return "the sidecar has no bundleHash (it was not written by the bake)";
             if (stream == null || !stream.CanSeek || stream.Length == 0) return "the bundle is missing or empty";
             if (bundleBytes > 0 && stream.Length != bundleBytes) return "the bundle is " + stream.Length + " bytes, the sidecar says " + bundleBytes;
+            // Only a loose file can be stale; the resource inside the running DLL is the sidecar's own bake, so skip its hash.
+            if (!(stream is System.IO.FileStream)) return null;
             string actual;
             using (SHA256 sha = SHA256.Create())
                 actual = BitConverter.ToString(sha.ComputeHash(stream), 0, 4).Replace("-", "").ToLowerInvariant();

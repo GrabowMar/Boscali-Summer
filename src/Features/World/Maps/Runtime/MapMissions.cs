@@ -96,8 +96,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
                         if (mode.bote != null && Chainloader.PluginInfos.ContainsKey("com.minec.bote"))
                             root.Merge(mode.bote, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Concat });
                     }
-                    Own(root, entry.Manifest, mode?.sides);
+                    Own(root, entry.Manifest, mode);
                     Stand(root, entry.Manifest, mode?.sides);
+                    if (mode != null && root["airbases"] is JArray bases)   // what the mode sims match: "<UniqueName>=<faction>", "off" when disabled
+                        Plugin.Logger?.LogInfo("[Maps] " + key.Key + " airbases: " + string.Join(", ", bases.OfType<JObject>().Select(a =>
+                            (string)a["UniqueName"] + "=" + ((bool?)a["Disabled"] == true ? "off" : (string)a["faction"]))));
                     json = root.ToString(Formatting.None);
                     return true;
                 }
@@ -108,7 +111,9 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 }
             }
 
-            private static void Own(JObject root, MapManifest manifest, Dictionary<string, string> sides)
+            /// <summary>Every strip of the map becomes an airbase. Free flight gives a strip the mission leaves out to its side;
+            /// a mode lists the strips it plays on, so one it leaves out is closed (Disabled, no faction), never a live base.</summary>
+            private static void Own(JObject root, MapManifest manifest, MapMode mode)
             {
                 if (!(root["airbases"] is JArray airbases)) root["airbases"] = airbases = new JArray();
                 for (int n = 0; n < manifest.strips.Length; n++)
@@ -117,9 +122,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     string name = manifest.displayName + " Strip " + (n + 1);
                     if (!(airbases.FirstOrDefault(a => a is JObject && (string)a["UniqueName"] == name) is JObject airbase))
                     {
-                        string side = sides != null && sides.TryGetValue(strip?.side ?? "", out string named) && !string.IsNullOrEmpty(named) ? named :
-                            strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
-                        airbases.Add(airbase = new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
+                        string side = strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
+                        airbases.Add(airbase = mode != null
+                            ? new JObject { ["UniqueName"] = name, ["faction"] = "None", ["Disabled"] = true, ["Capturable"] = false }
+                            : new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
                     }
                     if (strip == null) continue;
                     // Always from the manifest so the name and map icon follow the current bake.

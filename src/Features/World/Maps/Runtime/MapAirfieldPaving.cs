@@ -15,15 +15,19 @@ namespace BoscaliSummer.Features.Maps.Runtime
         private static bool MarkingMaterial(Material material) => material != null &&
             (material.name == "runway_markings" || material.name == "runway_skidmarks");
 
-        public static bool TryBorrow(Airbase airbase, Transform pad, MapEntry entry, MapManifest.Strip strip, float along, float across)
+        // Borrows the donor's runway1 pavement, plus its markings only when `markings` (its numbers fit this strip);
+        // `painted` says whether they came, so the baked marks stay on otherwise.
+        public static bool TryBorrow(Airbase airbase, Transform pad, MapEntry entry, MapManifest.Strip strip, float along, float across,
+            bool markings, out bool painted)
         {
+            painted = false;
             var parts = new List<(MeshRenderer Renderer, Mesh Mesh, bool Paint)>();
             try
             {
                 foreach (MeshRenderer renderer in airbase.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     Material[] materials = renderer.sharedMaterials;
-                    bool paint = materials.Any(MarkingMaterial);
+                    bool paint = markings && materials.Any(MarkingMaterial);
                     if (!paint && !materials.Any(RunwayMaterial)) continue;
                     var filter = renderer.GetComponent<MeshFilter>();
                     if (filter == null || filter.sharedMesh == null) continue;
@@ -37,11 +41,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 Plugin.Logger?.LogWarning($"[Maps] {strip.name}: could not read installed runway art: {error.Message}");
             }
 
-            if (!parts.Any(p => !p.Paint) || !parts.Any(p => p.Paint))
+            if (!parts.Any(p => !p.Paint))
             {
                 foreach (var part in parts) Object.Destroy(part.Mesh);
                 return false;
             }
+            painted = parts.Any(p => p.Paint);
 
             Transform paving = Surface(pad, "VanillaRunway", .135f);
             Transform decals = Surface(pad, "VanillaRunwayDecals", .175f);
@@ -65,18 +70,31 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return true;
         }
 
-        public static void Lights(Airbase airbase, Transform pad, float along, float across)
+        // Hides the donor's art; with `lit`, keeps its runway lights, moved (not scaled) out to this strip's size and
+        // set on the paving, so a fixture stays upright and its own shape.
+        public static void Lights(Airbase airbase, Transform pad, float along, float across, bool lit)
         {
             Transform lights = Surface(pad, "VanillaRunwayLights", .25f);
+            var moves = new List<(Transform Light, Vector3 At)>();
             foreach (Renderer renderer in airbase.GetComponentsInChildren<Renderer>(true))
             {
                 Material material = renderer.sharedMaterial;
-                bool keep = renderer.transform != airbase.transform && (renderer.name == "lights" ||
+                bool keep = lit && renderer.transform != airbase.transform && (renderer.name == "lights" ||
                     (material != null && material.name == "MeshLight"));
-                if (keep) renderer.transform.SetParent(lights, true);
-                else renderer.enabled = false;
+                if (!keep)
+                {
+                    renderer.enabled = false;
+                    continue;
+                }
+                Vector3 local = lights.InverseTransformPoint(renderer.transform.position);
+                moves.Add((renderer.transform, lights.TransformPoint(new Vector3(local.x * across, 0f, local.z * along))));
             }
-            lights.localScale = new Vector3(across, .06f, along);
+            // Every target is taken before any light moves: a light parented under another would otherwise move twice.
+            foreach (var move in moves)
+            {
+                move.Light.SetParent(lights, true);
+                move.Light.position = move.At;
+            }
         }
 
         private static Transform Surface(Transform pad, string name, float height)

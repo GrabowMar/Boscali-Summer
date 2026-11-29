@@ -104,7 +104,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             settings.ReflectionProbePoint = probe.transform;
             settings.factionMusic = donor.factionMusic;
             settings.SeaLanes = SeaLanes(m);
-            settings.RoadNetwork = Roads(m);
+            settings.RoadNetwork = Roads(m, settings.transform.Find("Roads"));
             entry.Owned.Add(settings.RoadNetwork);
             entry.Owned.Add(settings.SeaLanes);
         }
@@ -126,17 +126,27 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return asset;
         }
 
-        private static RoadNetworkSO Roads(MapManifest manifest)
+        private static RoadNetworkSO Roads(MapManifest manifest, Transform baked)
         {
             var asset = ScriptableObject.CreateInstance<RoadNetworkSO>();
             asset.hideFlags = HideFlags.DontUnloadUnusedAsset;
             asset.RoadNetwork = new RoadNetwork();
+            // The bake's bridge_N decks under Roads, in map metres; a deck's mesh reaches length/2 along its local z.
+            var bridges = new List<(Vector2 At, float Reach)>();
+            foreach (Transform deck in baked != null ? baked.Cast<Transform>() : Enumerable.Empty<Transform>())
+            {
+                var filter = deck.name.StartsWith("bridge_", StringComparison.Ordinal) ? deck.GetComponent<MeshFilter>() : null;
+                Mesh mesh = filter != null ? filter.sharedMesh : null;
+                if (mesh != null) bridges.Add((new Vector2(deck.localPosition.x, deck.localPosition.z), mesh.bounds.extents.z));
+            }
             foreach (MapManifest.Way way in manifest.roads ?? Array.Empty<MapManifest.Way>())
                 for (int i = 0; way != null && way.points != null && i + 5 < way.points.Length; i += 3)
                 {
                     var road = new Road();
                     road.AddPoint(new GlobalPosition(way.points[i], way.points[i + 1], way.points[i + 2]));
                     road.AddPoint(new GlobalPosition(way.points[i + 3], way.points[i + 4], way.points[i + 5]));
+                    var middle = new Vector2(way.points[i] + way.points[i + 3], way.points[i + 2] + way.points[i + 5]) * .5f;
+                    road.SetBridge(bridges.Any(b => Vector2.Distance(b.At, middle) <= b.Reach));
                     road.CalcLength();
                     asset.RoadNetwork.roads.Add(road);
                 }
@@ -208,11 +218,16 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 runway.End.position = midpoint + forward * (length * .5f);
                 runway.width = width;
                 foreach (Collider collider in copy.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-                bool native = paved && MapAirfieldPaving.TryBorrow(airbase, pad, entry, strip, length / originalLength, width / originalWidth);
-                MapAirfieldPaving.Lights(airbase, pad, length / originalLength, width / originalWidth);
+                // The donor's numbers and bars only fit a strip on its own bearing (either way) and of about its length.
+                float bearing = Mathf.Abs(Mathf.DeltaAngle(Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg, strip.heading));
+                float stretch = strip.length / originalLength;
+                bool fits = Mathf.Min(bearing, 180f - bearing) <= 5f && stretch >= .9f && stretch <= 1.1f;
+                bool painted = false;
+                bool native = paved && MapAirfieldPaving.TryBorrow(airbase, pad, entry, strip, length / originalLength, width / originalWidth, fits, out painted);
+                MapAirfieldPaving.Lights(airbase, pad, length / originalLength, width / originalWidth, paved);
                 foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true)) collider.gameObject.layer = PhysicsLayers.Statics;
                 ExtendApron(pad, strip, PensReach(manifest, n));
-                DressPaving(pad, materials, native);
+                DressPaving(pad, materials, native, painted);
 
                 airbase.taxiNetwork = Network(strip.taxi);
                 Exits(airbase, runway, strip);
@@ -239,7 +254,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 }
                 identities.Add(copy.GetComponent<NetworkIdentity>());
                 Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} Strip {n + 1}: {donor.name}, {length:F1} x {width:F1} m, " +
-                    $"{(native ? "native runway and markings" : "generated runway surface")}, local taxi and mission hangars.");
+                    $"{(native ? painted ? "native runway and markings" : "native runway, generated markings" : "generated runway surface")}, local taxi and mission hangars.");
             }
             return identities;
         }
@@ -286,20 +301,21 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return along.magnitude;
         }
 
-        private static void DressPaving(Transform pad, Dictionary<string, Material> materials, bool native)
+        private static void DressPaving(Transform pad, Dictionary<string, Material> materials, bool native, bool painted)
         {
             foreach (MeshRenderer baked in pad.GetComponentsInChildren<MeshRenderer>(true))
             {
                 switch (baked.name)
                 {
                     case "runway":
-                    case "marks":
                     case "runway1":
+                    case "asphalt_dirtedge":
+                        Show(baked, materials, !native);
+                        break;
+                    case "marks":
                     case "runway_markings":
                     case "runway_skidmarks":
-                    case "asphalt_dirtedge":
-                        baked.enabled = !native;
-                        if (!native && materials.TryGetValue(baked.name, out Material surface)) baked.sharedMaterial = surface;
+                        Show(baked, materials, !painted);
                         break;
                     case "apron":
                     case "taxi":
@@ -308,6 +324,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
                         break;
                 }
             }
+        }
+
+        private static void Show(MeshRenderer baked, Dictionary<string, Material> materials, bool shown)
+        {
+            baked.enabled = shown;
+            if (shown && materials.TryGetValue(baked.name, out Material surface)) baked.sharedMaterial = surface;
         }
 
         private static RoadNetwork Network(float[] flat)
@@ -347,9 +369,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         private static void Service(Airbase airbase, MapManifest.Strip strip)
         {
-            Transform[] original = airbase.servicePoints ?? Array.Empty<Transform>();
-            Transform first = original.FirstOrDefault(p => p != null);
-            Quaternion heading = first != null ? first.rotation : airbase.transform.rotation;
+            Quaternion heading = Quaternion.Euler(0f, strip.heading + 90f, 0f); // nose out of the spur, toward the taxiway
             var points = new Transform[(strip.service?.Length ?? 0) / 3];
             for (int i = 0; i < points.Length; i++)
             {
