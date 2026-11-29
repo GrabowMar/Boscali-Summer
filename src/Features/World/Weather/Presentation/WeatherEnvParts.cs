@@ -202,6 +202,7 @@ namespace BoscaliSummer.Features.Weather.Presentation
     {
         public string Code = "", Word = "", Category = "", Metar = "";
         public WeatherRegimeType Regime;
+        public bool Snow;
         public float Cover;
         public AvState State = AvState.Info, CategoryState = AvState.Info;
     }
@@ -236,7 +237,7 @@ namespace BoscaliSummer.Features.Weather.Presentation
 
             AvText.Set(cover, d.Metar.Length > 0 ? d.Metar : AvNum.Percent(d.Cover) + " COVER");
             AvText.Set(catValue, (d.CategoryState == AvState.Caution || d.CategoryState == AvState.Danger ? AvStates.Glyph(d.CategoryState) : "") + d.Category);
-            glyph.SetKind(d.Regime);
+            glyph.SetKind(d.Regime, d.Snow);
             coverFrac = Mathf.Clamp01(d.Cover);
             state = d.State; catState = d.CategoryState;
             Tint();
@@ -704,6 +705,8 @@ namespace BoscaliSummer.Features.Weather.Presentation
             _ => Cloud,
         };
 
+        public void SetSnow(bool snow) => AvText.Set(labels[2], snow ? "SNOW" : "RAIN");
+
         public void Set(int litMask, AvState s)
         {
             if (litMask == mask && s == state) return;
@@ -831,14 +834,14 @@ namespace BoscaliSummer.Features.Weather.Presentation
             Restyle();
         }
 
-        public void Set(int i, string timeText, bool isNow, WeatherRegimeType regime, string codeText, float rainProbability, AvState s, bool showGlyph = true)
+        public void Set(int i, string timeText, bool isNow, WeatherRegimeType regime, string codeText, float rainProbability, AvState s, bool showGlyph = true, bool snow = false)
         {
             if (i < 0 || i >= count) return;
             AvText.Set(time[i], timeText);
             bool alarm = s == AvState.Caution || s == AvState.Danger;
             AvText.Set(code[i], (alarm ? AvStates.Glyph(s) : "") + (codeText ?? ""));
             glyph[i].gameObject.SetActive(showGlyph);
-            glyph[i].SetKind(regime);
+            glyph[i].SetKind(regime, snow);
             rain[i] = Mathf.Clamp01(rainProbability);
             state[i] = s;
             if (isNow) nowIndex = i;

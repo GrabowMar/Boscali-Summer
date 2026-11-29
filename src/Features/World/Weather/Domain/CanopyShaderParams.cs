@@ -20,5 +20,8 @@ namespace BoscaliSummer.Features.Weather.Domain
             float warmth = Scalar.Clamp01((temperatureC + 10f) / 40f);
             return 0.2f + deficit * 0.8f + warmth * 0.4f;
         }
+
+        // Per-second melt of flakes resting on glass; cockpit heat melts them slowly even below 0 C.
+        public static float SnowMelt(float temperatureC) => 0.25f + 0.75f * Scalar.Clamp01((temperatureC + 3f) / 6f);
     }
 }

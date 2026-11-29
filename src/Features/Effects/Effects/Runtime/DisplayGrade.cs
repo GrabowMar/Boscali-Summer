@@ -92,7 +92,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
                     env.TryGet(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
                 {
                     shade = snap.CloudShade01;
-                    rain = snap.Precipitation01;
+                    rain = snap.Precipitation01 * (1f - snap.Snow01);
                 }
                 cinematic.Apply(cinema, level, transform, new CinematicAtmosphere(sunHeight, shade, rain, altitude));
             }

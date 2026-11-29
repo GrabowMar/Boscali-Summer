@@ -12,6 +12,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private Camera camera;
         private bool hooked;
         private int executedFrame = -1;
+        private float parkedAt = -1f;
 
         internal CanopySceneCopy() { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques; }
 
@@ -50,6 +51,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
                 context.ExecuteCommandBuffer(cmd);
                 executedFrame = Time.frameCount;
+                parkedAt = -1f;
             }
             finally { CommandBufferPool.Release(cmd); }
         }
@@ -58,7 +60,10 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             if (target != null && target.width == width && target.height == height) return true;
             Release();
-            var created = new RenderTexture(width, height, 0, RenderTextureFormat.ARGBHalf)
+            // Alpha is never read; 11-11-10 halves memory and copy bandwidth where supported.
+            RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
+                ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGBHalf;
+            var created = new RenderTexture(width, height, 0, format)
             {
                 name = "BoscaliCanopyScene",
                 useMipMap = true,
@@ -80,12 +85,23 @@ namespace BoscaliSummer.Features.Weather.Visuals
             target = null;
         }
 
+        // Stops the copy at once but keeps the texture a few seconds, so wet/dry flicker does not reallocate it.
+        internal void Park()
+        {
+            if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+            hooked = false;
+            if (target == null) return;
+            if (parkedAt < 0f) parkedAt = Time.unscaledTime;
+            else if (Time.unscaledTime - parkedAt > 5f) Dispose();
+        }
+
         public void Dispose()
         {
             if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
             hooked = false;
             camera = null;
             executedFrame = -1;
+            parkedAt = -1f;
             Release();
         }
     }

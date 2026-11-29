@@ -30,6 +30,10 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         private readonly ArApproach tunnel = new ArApproach();
         private readonly SkyOptics optics = new SkyOptics();
         private NearMissCrack crack;
+        private const float OpticsPeriod = .25f;
+        private float opticsAge = OpticsPeriod, opticsRainAhead;
+        private bool opticsSky;
+        private WeatherViewSample opticsHere;
 
         internal NearMissCrack Crack => crack ??= new NearMissCrack(gameObject);
 
@@ -81,20 +85,30 @@ namespace BoscaliSummer.Features.Immersion.Runtime
 
         private void Optics(Camera camera, Vector3 global, bool enabled, float dt)
         {
-            WeatherViewSample here = default;
-            float rainAhead = 0f;
-            IWeatherView view = null;
-            bool sky = enabled && ModuleServices.TryGet(out view) && !(view is Object lost && lost == null) &&
-                       view.TrySample(global.x, global.z, out here);
-            if (sky && RenderSettings.sun != null)
+            opticsAge += dt;
+            if (!enabled) { opticsSky = false; opticsAge = OpticsPeriod; }
+            else if (opticsAge >= OpticsPeriod)
             {
-                Vector3 away = RenderSettings.sun.transform.forward;
-                away.y = 0f;
-                Vector3 at = global + away.normalized * 4000f;
-                if (view.TrySample(at.x, at.z, out WeatherViewSample far)) rainAhead = far.Rain01;
+                // Each TrySample is a full live-field sample; 4 Hz is plenty for slowly easing glyphs.
+                opticsAge = 0f;
+                opticsRainAhead = 0f;
+                opticsSky = ModuleServices.TryGet(out IWeatherView view) && !(view is Object lost && lost == null) &&
+                            view.TrySample(global.x, global.z, out opticsHere);
+                if (opticsSky && RenderSettings.sun != null)
+                {
+                    Vector3 away = RenderSettings.sun.transform.forward;
+                    away.y = 0f;
+                    Vector3 at = global + away.normalized * 4000f;
+                    // No rainbow in snowfall: only the liquid share counts.
+                    if (view.TrySample(at.x, at.z, out WeatherViewSample far)) opticsRainAhead = far.Rain01 * (1f - Snow());
+                }
             }
-            optics.Tick(camera, enabled, sky, here, rainAhead, global.y, dt);
+            optics.Tick(camera, enabled, opticsSky, opticsHere, opticsRainAhead, global.y, dt);
         }
+
+        private static float Snow() =>
+            ModuleServices.TryGet(out IFlightEnvironmentView view) && view.TryGet(out FlightEnvironmentSnapshot s) && s.ValidWeather
+                ? Mathf.Clamp01(s.Snow01) : 0f;
 
         private static float Humidity()
         {
@@ -125,6 +139,8 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             boom.Reset();
             tunnel.Reset();
             optics.Reset();
+            opticsSky = false;
+            opticsAge = OpticsPeriod;
         }
 
         public void ReleaseFx()

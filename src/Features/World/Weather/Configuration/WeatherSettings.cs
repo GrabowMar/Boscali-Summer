@@ -42,6 +42,7 @@ namespace BoscaliSummer.Features.Weather.Configuration
         public ConfigEntry<KeyCode> ConsoleKey { get; }
         public ConfigEntry<bool> ConsoleKeyRequiresCtrl { get; }
         public ConfigEntry<float> AtmosphericHaze { get; }
+        public ConfigEntry<bool> TerrainSnowEnabled { get; }
 
         public WeatherSettings(ConfigFile config)
         {
@@ -192,6 +193,10 @@ namespace BoscaliSummer.Features.Weather.Configuration
                     "Low-altitude aerial mist, depth haze and warm golden-hour horizon scatter (0 = native haze). " +
                     "Thins smoothly with altitude and boosts dawn/dusk sun shafts. Client-local; applies now.",
                     new AcceptableValueRange<float>(0.0f, 1.0f)));
+
+            TerrainSnowEnabled = config.Bind(section, "TerrainSnowEnabled", true,
+                "Snow cover on cold nearby terrain: builds up in snowfall, melts above freezing, and maps cold enough " +
+                "start snow-covered. Drawn in the terrain wet pass, so it requires TerrainRainEnabled. Client-local; applies now.");
         }
 
         private static readonly (float Near, float Far, bool Half, bool Temporal)[] QualityTiers =

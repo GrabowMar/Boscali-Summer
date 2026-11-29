@@ -122,6 +122,7 @@ namespace BoscaliSummer.Features.Weather.Presentation
             data.Top = cloudTop;
             data.VisibilityKm = built ? localPoint.VisibilityKm : -1f;
             data.Rain = weather.LocalRainIntensity;
+            data.Snow = built && WeatherClimate.Snow(localPoint.Temperature) >= 0.5f;
             data.Turbulence = weather.CurrentTurbulence;
             data.WindKts = kts;
             data.WindFrom = from;

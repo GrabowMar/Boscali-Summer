@@ -32,6 +32,8 @@ namespace BoscaliSummer.Features.Weather.Presentation
 
         public string Metar = "";
         public float Cover, Deck, Top, VisibilityKm = -1f, Rain, Turbulence;
+        // Surface precipitation falls as snow (now and, for want of a forecast temperature, the next hour).
+        public bool Snow;
         public float WindKts;
         public int WindFrom, WindTo;
 
@@ -175,9 +177,10 @@ namespace BoscaliSummer.Features.Weather.Presentation
                     bool cloud = d.ViewCloud > 0.08f;
                     bool wet = d.ViewRain > 0.02f;
                     bool coldWet = d.ViewTemperature < 0f && Mathf.Max(d.ViewRain, d.ViewMoisture) > 0.02f;
-                    string air = coldWet ? "COLD MOISTURE" : wet ? "RAIN" : cloud ? "IN CLOUD" : "CLEAR AIR";
+                    string fall = WeatherClimate.Snow(d.ViewTemperature) >= 0.5f ? "SNOW" : "RAIN";
+                    string air = wet ? fall : coldWet ? "COLD MOISTURE" : cloud ? "IN CLOUD" : "CLEAR AIR";
                     viewAirRow.Set("VIEW AIR · " + air,
-                        "CLOUD " + AvNum.Percent(d.ViewCloud) + " · RAIN " + AvNum.Percent(d.ViewRain) +
+                        "CLOUD " + AvNum.Percent(d.ViewCloud) + " · " + fall + " " + AvNum.Percent(d.ViewRain) +
                         " · MOISTURE " + AvNum.Percent(d.ViewMoisture),
                         AvNum.Fixed(d.ViewTemperature, 0) + "°C EST", coldWet ? AvState.Caution : AvState.Info);
                 }
@@ -186,6 +189,7 @@ namespace BoscaliSummer.Features.Weather.Presentation
 
             int lit = EnvStateRow.LitFor(d.Regime);
             if (d.VisibilityKm >= 0f && d.VisibilityKm < 5f) lit |= EnvStateRow.Mist;
+            stateRow.SetSnow(d.Snow);
             stateRow.Set(lit, RegimeState(d.Regime));
             stateRow.SetHelp(d.Briefing);
             briefRow.SetShown(d.Story.Length > 0);
@@ -198,13 +202,14 @@ namespace BoscaliSummer.Features.Weather.Presentation
                     d.NextMarker, d.ForecastHeld ? "HELD" : "MOVING", d.ForecastHeld ? AvState.Inert : AvState.Info);
             }
 
-            if (Moved(ref cardKey, ref cardSeen, HashCode.Combine(d.Code, d.Name, d.Metar, (int)d.Regime, Mathf.RoundToInt(d.Cover * 100f), cat, (int)catState)))
+            if (Moved(ref cardKey, ref cardSeen, HashCode.Combine(d.Code, d.Name, d.Metar, (int)d.Regime, Mathf.RoundToInt(d.Cover * 100f), cat, (int)catState, d.Snow)))
                 card.Set(new EnvSky
                 {
                     Code = d.Code,
                     Word = d.Name,
                     Metar = d.Metar,
                     Regime = d.Regime,
+                    Snow = d.Snow,
                     Cover = d.Cover,
                     State = RegimeState(d.Regime),
                     Category = cat,
@@ -263,7 +268,7 @@ namespace BoscaliSummer.Features.Weather.Presentation
                 EnvForecastRow r = rows[i];
                 AvState st = r.Regime == WeatherRegimeType.Storm ? AvState.Danger
                     : r.Rain > 0.2f ? AvState.Caution : RegimeState(r.Regime);
-                outlook.Set(i, i == 0 ? "NOW" : "+" + r.OffsetMinutes, i == 0, r.Regime, r.Code, r.Rain, st);
+                outlook.Set(i, i == 0 ? "NOW" : "+" + r.OffsetMinutes, i == 0, r.Regime, r.Code, r.Rain, st, true, d.Snow);
             }
         }
 

@@ -45,7 +45,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 material.renderQueue = BeforeDeckQueue;
             }
 
-            if (ladderDone && originals.Count > 0) nextScan = now + FoundRescanSeconds;
+            // A scene with no heat-haze material after the full ladder stays without one until the scene changes.
+            if (ladderDone) nextScan = originals.Count > 0 ? now + FoundRescanSeconds : float.MaxValue;
         }
 
         public void Restore()
