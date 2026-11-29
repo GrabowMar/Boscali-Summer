@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Megaplane
             bool spreading = hurt >= 2;
 
             float rate = critical && cooling < .5f ? Mathf.Lerp(1f / 20f, 1f / 34f, cooling * 2f)
-                       : spreading ? 1f / 48f : -1f / 12f;
+                       : spreading ? 1f / 48f : carrier.disabled ? 0f : -1f / 12f; // a falling wreck never reports the core cooling
             Heat = Mathf.Clamp01(Heat + rate * Time.deltaTime);
             if (Heat < 1f)
             {

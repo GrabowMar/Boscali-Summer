@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         private void Update()
         {
-            if (aircraft == null) return;
+            if (aircraft == null || aircraft.disabled) return; // hydraulics died: surfaces freeze where they were
             ControlInputs input = aircraft.GetInputs();
             float dt = Time.deltaTime;
             flap = Mathf.MoveTowards(flap, aircraft.NetworkgearDeployed && !aircraft.disabled ? 1f : 0f, dt / FlapSeconds);

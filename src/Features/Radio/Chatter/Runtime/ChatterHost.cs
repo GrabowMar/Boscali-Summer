@@ -272,13 +272,11 @@ namespace BoscaliSummer.Features.Chatter.Runtime
 
         private void OnAired(ChatterAired line)
         {
-            ModuleServices.TryGet<IRadioComms>(out var receiver);
             float spoken = Receiving && MilitaryVolume > 0f ? voices.Play(line, transform, MilitaryVolume) : 0f;
             if (spoken > 0f)
             {
                 director.Hold(Time.time, spoken);
                 line.Seconds = Mathf.Max(line.Seconds, spoken);
-                if (MilitaryVolume > 0f) receiver?.DuckMilitary(spoken);
             }
             if (Receiving && spoken > 0f) ChatterAudio.Transmit(spoken);
 

@@ -7,7 +7,7 @@ programming. Base Broadcast is the same mercenary group station for all factions
 
 MILITARY CHANNEL receives command, AWACS, tower and battlefield communications
 independently of station playback. Turn RECEIVE off to stop communications; use
-its separate volume keys to adjust speech. Music gently ducks while speech airs.
+its separate volume keys to adjust speech. Speech plays on top of the music.
 Station STOP and music deck STOP do not turn military receive off.
 
 To add music, create a folder here, put .mp3, .ogg or .wav tracks directly inside it,

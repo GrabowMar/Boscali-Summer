@@ -52,6 +52,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (aftSilo.Root == null) aftSilo = forwardSilo;
             Picked = (side != null ? side.jsonKey + " x" + SideScale : "no side mount") + " + " + ciws.Ship + "/" + ciws.Root.name + (railgun ? " + rail " + heavy.Ship + "/" + heavy.Root.name : "");
             PickedSilo = string.Join(", ", new[] { forwardSilo, aftSilo }.Where(d => d.Root != null).Select(d => d.Ship + "/" + d.Info.weaponName + " x" + d.Rate));
+            Debug.Log("[Megaplane] silo donors: " + PickedSilo);
 
             foreach (KeyValuePair<string, Transform> node in nodes.Where(n => n.Key.StartsWith("GunMount_") || n.Key.StartsWith("SiloMount_")).ToList())
             {
@@ -142,6 +143,10 @@ namespace BoscaliSummer.Features.Megaplane
         {
             GameObject clone = Object.Instantiate(donor, parent);
             clone.name = name;
+            // NL-98 / R9 donors keep half their cells outside the turret; cloned, those still point at the donor prefab
+            // (near the floating origin, i.e. beside the player), so missiles fired from them spawned there.
+            foreach (MissileLauncher l in clone.GetComponentsInChildren<MissileLauncher>(true))
+                if (l.launchTransforms != null) l.launchTransforms = l.launchTransforms.Where(t => t != null && t.IsChildOf(clone.transform)).ToArray();
             foreach (Joint j in clone.GetComponentsInChildren<Joint>(true)) Object.DestroyImmediate(j);
             foreach (Rigidbody rb in clone.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(rb);
             foreach (UnitPart part in clone.GetComponentsInChildren<UnitPart>(true)) Object.DestroyImmediate(part);

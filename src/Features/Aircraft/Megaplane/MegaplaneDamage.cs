@@ -20,6 +20,9 @@ namespace BoscaliSummer.Features.Megaplane
         private (string stem, string side)[] keys;
         private readonly HashSet<Transform> scaled = new HashSet<Transform>();
         private readonly HashSet<AeroPart> dirty = new HashSet<AeroPart>();
+        // A dedicated server never runs the detach locally (RpcBreakPart needs a client), so IsDetached stays false there.
+        private readonly HashSet<AeroPart> broken = new HashSet<AeroPart>();
+        private MegaplaneFx fx;
         private float nextBreak, nextCheck;
         private int shed;
         private List<MegaplaneSkinDamage.Live> skins;
@@ -52,11 +55,14 @@ namespace BoscaliSummer.Features.Megaplane
         internal float DetachedMass { get; private set; }
         internal IEnumerable<string> Lost => parts.Where(p => p != null && p.IsDetached()).Select(p => p.name);
 
+        internal bool Gone(AeroPart p) => p == null || p.IsDetached() || broken.Contains(p);
+
         internal static bool Detachable(AeroPart p) => p != null && !Core.Contains(p.name) && !Critical.Contains(p.name) && p.parentUnit != null && p.gameObject != p.parentUnit.gameObject;
 
         private void Awake()
         {
             aircraft = GetComponent<Aircraft>();
+            fx = GetComponent<MegaplaneFx>();
             skins = MegaplaneSkinDamage.Bind(gameObject);
             parts = GetComponentsInChildren<AeroPart>(true).Where(p => p.gameObject != gameObject).ToArray();
             sectionMass = parts.Select(p => p.mass).ToArray();
@@ -87,7 +93,8 @@ namespace BoscaliSummer.Features.Megaplane
             groundTime = 0f;
         }
 
-        private bool ImpactArmed => !impacted && aircraft != null && !aircraft.disabled && aircraft.LocalSim && aircraft.NetId != 0 &&
+        // Stays armed once disabled: a shot-down Groza is exactly the one that must die when it reaches the ground.
+        private bool ImpactArmed => !impacted && aircraft != null && aircraft.LocalSim && aircraft.NetId != 0 &&
             aircraft.rb != null && !aircraft.rb.isKinematic && Datum.origin != null;
 
         private void FixedUpdate()
@@ -169,8 +176,8 @@ namespace BoscaliSummer.Features.Megaplane
         private void GroundKill()
         {
             impacted = true;
-            AeroPart critical = parts.FirstOrDefault(p => p != null && p.name == "fuselage_F" && !p.IsDetached());
-            if (critical == null) critical = parts.FirstOrDefault(p => p != null && Critical.Contains(p.name) && !p.IsDetached());
+            AeroPart critical = parts.FirstOrDefault(p => p != null && p.name == "fuselage_F" && !Gone(p));
+            if (critical == null) critical = parts.FirstOrDefault(p => p != null && Critical.Contains(p.name) && !Gone(p));
             if (critical == null) return;
             if (aircraft.IsServer) critical.TakeDamage(0f, 0f, 1f, 0f, 1000f, PersistentID.None);
             else aircraft.Damage(critical.id, new DamageInfo(0f, 0f, 0f, 1000f));
@@ -178,7 +185,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal void AfterHit(AeroPart part)
         {
-            if (part == null || part.hitPoints > 0f || !aircraft.IsServer || part.IsDetached()) return;
+            if (part == null || part.hitPoints > 0f || !aircraft.IsServer || Gone(part)) return;
 
             if (Detachable(part)) Break(part);
             else if (Critical.Contains(part.name))
@@ -192,12 +199,15 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal void Break(AeroPart part, bool dying = false)
         {
-            if (part == null || part.IsDetached() || !(Detachable(part) || dying && part.parentUnit != null && part.gameObject != part.parentUnit.gameObject)) return;
+            if (part == null || Gone(part) || !(Detachable(part) || dying && part.parentUnit != null && part.gameObject != part.parentUnit.gameObject)) return;
             Vector3 pos = part.transform.position, out_ = pos - aircraft.rb.worldCenterOfMass;
             out_.y = 0f;
             Vector3 inherited = aircraft.rb.GetPointVelocity(pos);
             Vector3 v = part.TryGetComponent(out MegaplaneForebodyPanel panel)
                 ? panel.ReleaseVelocity(inherited) : inherited + out_.normalized * 4f + Vector3.down * 3f;
+            broken.Add(part);
+            if (fx == null) fx = GetComponent<MegaplaneFx>();
+            if (fx != null) fx.Breaking(part);
             aircraft.DetachPart(part.id, v, pos - aircraft.transform.position);
         }
 
@@ -246,7 +256,7 @@ namespace BoscaliSummer.Features.Megaplane
                 for (int i = 0; i < forebody.Length; i++)
                 {
                     AeroPart panel = forebody[i];
-                    float loss = panel == null || panel.IsDetached() ? 1f : .15f * (1f - Mathf.Clamp01(panel.hitPoints * .01f));
+                    float loss = Gone(panel) ? 1f : .15f * (1f - Mathf.Clamp01(panel.hitPoints * .01f));
                     var section = MegaplaneForebodyPanel.Sections[i];
                     opened += section.share * loss;
                     bias += section.face.x * loss;
@@ -258,7 +268,7 @@ namespace BoscaliSummer.Features.Megaplane
             for (int i = 0; i < parts.Length; i++)
             {
                 AeroPart p = parts[i];
-                bool up = p != null && !p.IsDetached();
+                bool up = !Gone(p);
                 if (!up) detachedMass += sectionMass[i];
                 string side = keys[i].side, stem = keys[i].stem;
 
@@ -291,11 +301,11 @@ namespace BoscaliSummer.Features.Megaplane
                     AeroPart next = null;
                     if (aircraft.rb.velocity.sqrMagnitude > 40f * 40f)
                         foreach (AeroPart panel in forebody)
-                            if (panel != null && !panel.IsDetached() && panel.hitPoints < 40f &&
+                            if (!Gone(panel) && panel.hitPoints < 40f &&
                                 (next == null || panel.hitPoints < next.hitPoints)) next = panel;
                     if (next == null)
-                        next = parts.Where(p => p != null && p.parentUnit != null && p.gameObject != p.parentUnit.gameObject && !p.IsDetached())
-                            .OrderByDescending(p => (p.transform.position - transform.position).sqrMagnitude).FirstOrDefault();
+                        next = parts.Where(p => !Gone(p) && Detachable(p))
+                            .OrderBy(p => p.hitPoints).ThenByDescending(p => (p.transform.position - transform.position).sqrMagnitude).FirstOrDefault();
                     if (next != null) { Break(next, true); shed++; }
                 }
                 nextBreak = Time.time + Random.Range(BreakupMin, BreakupMax);
@@ -309,7 +319,7 @@ namespace BoscaliSummer.Features.Megaplane
             g += Mathf.Abs(transform.InverseTransformDirection(aircraft.rb.angularVelocity).x) * .8f;
             foreach (AeroPart p in parts)
             {
-                if (p == null || p.hitPoints >= 50f || p.IsDetached() || !Detachable(p)) continue;
+                if (p == null || p.hitPoints >= 50f || Gone(p) || !Detachable(p)) continue;
                 float holds = 1.15f + .5f * Mathf.Max(p.hitPoints, 0f) / 50f;
                 if (g > holds && Random.value < .5f) Break(p);
             }
