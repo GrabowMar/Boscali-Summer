@@ -22,10 +22,10 @@ namespace BoscaliSummer.Features.Support.Runtime
             manager = support;
         }
 
-        public void HoldStation(FactionHQ owner, BirdKind bird, float now)
+        public void HoldStation(FactionHQ owner, int slot, float until)
         {
             FactionRun run = RunFor(owner);
-            if (run != null) run.RestUntil[(int)bird] = now + Math.Max(GeoSpace.DirectorGap, GeoOrbit.PeriodSeconds(bird));
+            if (run != null && (uint)slot < SpaceProgression.SlotCount) run.RestUntil[slot] = Math.Max(run.RestUntil[slot], until);
         }
 
         public void Tick(float missionNow)
@@ -56,7 +56,8 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private void RepositionBirds(FactionHQ owner, FactionRun run, float now)
         {
-            if (now < run.NextGeoLook) return;
+            // Human satellites may be tasked but are never moved by the watch officer.
+            if (now < run.NextGeoLook || manager.HumanCount(owner) > 0) return;
             run.NextGeoLook = now + 5f;
             if (!service.TryWatchParts(owner, out SpaceState state, out SpaceObservations observations, out _)) return;
             float x, z;
@@ -73,10 +74,10 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
             Vector2 span = Core.Game.TheaterFrame.Resolve();
             float u = GeoSpace.U(x, span.x), v = GeoSpace.V(z, span.y);
-            int bird = GeoSpace.PickBird(state, now, run.RestUntil, u, v);
-            if (bird < 0) return;
-            if (manager.Fronts != null && manager.Fronts.CollectionImminent(owner, (BirdKind)bird, now)) return;
-            if (service.TryRelocate(owner, bird, u, v, now, out _) == GeoSpace.Refusal.None) run.RestUntil[bird] = now + GeoSpace.DirectorGap;
+            int slot = GeoSpace.PickBird(state, now, run.RestUntil, u, v);
+            if (slot < 0) return;
+            if (manager.Fronts != null && manager.Fronts.CollectionImminent(owner, slot, now)) return;
+            if (service.TryRelocate(owner, slot, u, v, now, out _) == GeoSpace.Refusal.None) run.RestUntil[slot] = now + GeoSpace.DirectorGap;
         }
 
         public void ResetForScene()
@@ -99,7 +100,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             public readonly WatchOfficerBrain Brain = new WatchOfficerBrain();
             public readonly Host Host;
-            public readonly float[] RestUntil = new float[SpaceRules.BirdCount];
+            public readonly float[] RestUntil = new float[SpaceProgression.SlotCount];
             public readonly List<SpaceContact> Reveals = new List<SpaceContact>(SpaceContacts.MaxReveals);
             public float NextGeoLook;
             public FactionRun(SpaceService service, SupportManager manager, FactionHQ owner) { Host = new Host(service, manager, owner); }
@@ -158,18 +159,22 @@ namespace BoscaliSummer.Features.Support.Runtime
                     targets.Add(new WatchTarget(c.Id, c.X, c.Z, value, kind, c.Moving, IsStrategic(unit), c.ExpiresAt, FrontMeters(c.X, c.Z)));
                 }
                 Vector2 span = BoscaliSummer.Core.Game.TheaterFrame.Resolve();
-                if (inputs.RadarReadyIn <= 0f && !(manager.Fronts != null && manager.Fronts.CollectionImminent(owner, BirdKind.Radar, now)))
+                if (inputs.RadarReadyIn <= 0f)
                     foreach (WatchSite site in sites)
                         if (Overhead(state, BirdKind.Radar, now, site, span)) into.Add(site);
                 if (into.Count > 0) return;
                 inputs.RadarReadyIn = float.PositiveInfinity;
-                if (inputs.OpticalReadyIn <= 0f && !(manager.Fronts != null && manager.Fronts.CollectionImminent(owner, BirdKind.Optical, now)))
+                if (inputs.OpticalReadyIn <= 0f)
                     foreach (WatchSite site in sites)
                         if (site.OpticalOk && Overhead(state, BirdKind.Optical, now, site, span)) into.Add(site);
             }
 
-            private static bool Overhead(SpaceState state, BirdKind kind, float now, in WatchSite site, Vector2 span) =>
-                state.Covers(kind, now, GeoSpace.U(site.X, span.x), GeoSpace.V(site.Z, span.y));
+            // A covering satellite of the kind that has no NEXT PASS of its own coming up.
+            private bool Overhead(SpaceState state, BirdKind kind, float now, in WatchSite site, Vector2 span)
+            {
+                int slot = state.CoveringSlot(kind, now, GeoSpace.U(site.X, span.x), GeoSpace.V(site.Z, span.y));
+                return slot >= 0 && !(manager.Fronts != null && manager.Fronts.CollectionImminent(owner, slot, now));
+            }
 
             private float Ready(SpaceState state, SupportActionId action, BirdTask task, float now) =>
                 manager.ActionEnabled(action) ? state.ReadyIn(task, now) : float.PositiveInfinity;
@@ -261,9 +266,9 @@ namespace BoscaliSummer.Features.Support.Runtime
                 if (!manager.ActionEnabled(action)) return false;
                 float now = SupportManager.MissionNow();
                 BirdKind bird = radar ? BirdKind.Radar : BirdKind.Optical;
-                if (!Overhead(state, bird, now, site, BoscaliSummer.Core.Game.TheaterFrame.Resolve()) ||
-                    (manager.Fronts != null && manager.Fronts.CollectionImminent(owner, bird, now))) return false;
-                if (!state.TryReserve(radar ? BirdTask.Scan : BirdTask.Camera, now, out SpaceTaskReservation receipt)) return false;
+                Vector2 span = BoscaliSummer.Core.Game.TheaterFrame.Resolve();
+                if (!Overhead(state, bird, now, site, span) ||
+                    !state.TryReserve(radar ? BirdTask.Scan : BirdTask.Camera, now, GeoSpace.U(site.X, span.x), GeoSpace.V(site.Z, span.y), out SpaceTaskReservation receipt)) return false;
                 var transaction = new SpaceActionTransaction(service, owner, state, receipt, manager.TaskSecondsOf(action));
                 var point = new GlobalPosition(site.X, 0f, site.Z);
                 SpaceObservations.OpenWalk walk;

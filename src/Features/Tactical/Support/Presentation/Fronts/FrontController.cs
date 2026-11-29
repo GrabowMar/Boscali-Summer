@@ -211,7 +211,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             {
                 case Front.Space:
                     OpsStateData ops = manager.OpsMirror.Known ? manager.OpsMirror.State : null;
-                    view.IncomingBird = ops != null && ops.Active ? ops.IncomingBird : -1;
+                    // The views still speak kinds (P3 moves them to slots).
+                    view.IncomingBird = ops != null && ops.Active && ops.IncomingBird >= 0 && ops.IncomingBird < OpsWire.SlotCount ? (int)ops.Slots[ops.IncomingBird].Kind : -1;
                     view.IncomingSeconds = view.IncomingBird < 0 ? 0f : Math.Max(0f, ops.IncomingDeadline - now);
                     view.IncomingLaunched = view.IncomingBird >= 0 && ops.IncomingLaunched;
                     view.IncomingClear = view.IncomingBird >= 0 && ops.IncomingClear;
@@ -254,8 +255,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             {
                 Allocation = (int)manager.LocalAllocation, Grades = manager.LocalGrades(), Now = now, CostScale = manager.Settings != null ? manager.Settings.ProgrammeCostScale.Value : 1f,
                 Utc = DateTime.UtcNow, Frame = Frame(), HasBird = hasBird,
-                BirdsDown = manager.OpsMirror.Known ? ops.BirdsDown : (byte)0, BirdsLaunched = manager.OpsMirror.Known ? ops.BirdsLaunched : (byte)0,
-                EnemyTrackIds = manager.OpsMirror.Known && ops.Active ? ops.EnemyTrackIds : null,
+                BirdsDown = manager.OpsMirror.Known ? ops.BirdsDown(now) : (byte)0, BirdsLaunched = manager.OpsMirror.Known ? ops.BirdsLaunched : (byte)0,
+                EnemyTrackIds = manager.OpsMirror.Known && ops.Active ? EnemyKindTracks(ops) : null,
                 SpaceLinked = space.Known && space.State.Active, Family = space.State.Family,
                 RadarSeconds = SpaceFeedRules.RadarReadySeconds(space.State.RadarReadyAt, now), RadarUnavailable = space.State.RadarReadyAt == SpaceWire.RadarUnavailable,
                 Price = id => manager.Quote(id).Cost, Faction = "", Callsign = ""
@@ -265,8 +266,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             if (c.World.FobUp) foreach (OpsRow r in ops.Rows) if (r.Domain == OpDomain.Sof && r.Kind == OpKind.Fob && r.State == OpState.Done && r.EndsAt > c.FobUntil) c.FobUntil = r.EndsAt;
             if (manager.OpsMirror.Known && ops.Active)
             {
-                for (int k = 0; k < 3; k++) { geoOwn[k] = ops.Geo[k]; geoFoe[k] = ops.Geo[3 + k]; }
-                c.Geo = geoOwn; c.EnemyGeo = geoFoe; c.Collections = ops.Collections;
+                for (int k = 0; k < 3; k++)
+                {
+                    geoOwn[k] = ops.KindGeo((BirdKind)k, now);
+                    int foe = ops.EnemyKindSlot((BirdKind)k);
+                    geoFoe[k] = foe < 0 ? default : ops.Geo[OpsWire.SlotCount + foe];
+                }
+                for (int k = 0; k < kindPasses.Length; k++) { int s = ops.KindSlot((BirdKind)k, now); kindPasses[k] = s < 0 ? default : ops.Slots[s].Pass; }
+                c.Geo = geoOwn; c.EnemyGeo = geoFoe; c.Collections = kindPasses;
             }
             if (calls != null && calls.TryAimPoint(out GlobalPosition aim)) { c.AimKnown = true; c.AimU = c.Frame.U(aim.x); c.AimV = c.Frame.V(aim.z); }
             c.Airbases = ReadAirbases(GameManager.GetLocalPlayer(out Player me) && me != null ? me.HQ : null);
@@ -285,6 +292,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         }
 
         private readonly GeoBird[] geoOwn = new GeoBird[3], geoFoe = new GeoBird[3];
+        private readonly OrbitCollection[] kindPasses = new OrbitCollection[OrbitCollection.SensorCount];
+        private readonly int[] kindTracks = new int[3];
+
+        private int[] EnemyKindTracks(OpsStateData ops)
+        {
+            for (int k = 0; k < kindTracks.Length; k++) { int s = ops.EnemyKindSlot((BirdKind)k); kindTracks[k] = s < 0 ? 0 : ops.EnemyTrackIds[s]; }
+            return kindTracks;
+        }
         private readonly List<AirbaseFix> airbaseFixes = new List<AirbaseFix>(32);
         private readonly Dictionary<int, string> airbaseNames = new Dictionary<int, string>(32);
 
@@ -491,21 +506,29 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public void RelocateBird(int birdKind, float u, float v)
         {
             Touch();
-            if (Gate()) Sent(Front.Space, manager.RelocateBird(birdKind, u, v), "NO HOST LINK", SpaceCommandKind.None, "TRACK TRANSFER");
+            if (Gate() && TrySlot(birdKind, out int slot)) Sent(Front.Space, manager.RelocateBird(slot, u, v), "NO HOST LINK", SpaceCommandKind.None, "TRACK TRANSFER");
         }
 
         public bool Retime(int birdKind, bool advance) =>
-            Gate() && Sent(Front.Space, manager.FrontRephaseBird(birdKind, advance), "NO HOST LINK", SpaceCommandKind.None, "RETIME PASS");
+            Gate() && TrySlot(birdKind, out int slot) && Sent(Front.Space, manager.FrontRephaseBird(slot, advance), "NO HOST LINK", SpaceCommandKind.None, "RETIME PASS");
 
         public bool BookPass(int birdKind, Vector2 world)
         {
-            if (!Gate()) return false;
+            if (!Gate() || !TrySlot(birdKind, out int slot)) return false;
             MapFrame frame = Frame();
-            return Sent(Front.Space, manager.FrontBookPass(birdKind, frame.U(world.x), frame.V(world.y)), "NO HOST LINK", SpaceCommandKind.None, "BOOK COLLECTION");
+            return Sent(Front.Space, manager.FrontBookPass(slot, frame.U(world.x), frame.V(world.y)), "NO HOST LINK", SpaceCommandKind.None, "BOOK COLLECTION");
         }
 
         public bool CancelPass(int birdKind) =>
-            Gate() && Sent(Front.Space, manager.FrontCancelPass(birdKind), "NO HOST LINK", SpaceCommandKind.None, "CANCEL COLLECTION");
+            Gate() && TrySlot(birdKind, out int slot) && Sent(Front.Space, manager.FrontCancelPass(slot), "NO HOST LINK", SpaceCommandKind.None, "CANCEL COLLECTION");
+
+        // shortcut: the kind-based tab acts on the first linked slot of that kind, P3 sends real slots.
+        private bool TrySlot(int birdKind, out int slot)
+        {
+            slot = manager.OpsMirror.Known ? manager.OpsMirror.State.KindSlot((BirdKind)birdKind, SupportManager.MissionNow()) : -1;
+            if (slot < 0) Say("NEGATIVE: NO SATELLITE", AvState.Danger);
+            return slot >= 0;
+        }
 
         public bool SendOrbitalTarget(int contactId) => feed != null && Gate() && feed.SendOrbitalTarget(contactId);
     }

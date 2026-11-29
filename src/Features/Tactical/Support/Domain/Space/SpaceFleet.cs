@@ -25,6 +25,9 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public bool AutoEvade;
         // RechargeEnd is pushed back by the time spent DARK (recharge paused).
         public float Fuel, RechargeEnd, BusyUntil, OrbitAt, DarkAt, HandoverUntil;
+        // Orbit track and the runtime instance id; Move copies both with the rest of the struct.
+        public GeoBird Geo;
+        public int Instance;
     }
 
     /// <summary>Slot bits (1 &lt;&lt; slot) of what one Tick resolved.</summary>
@@ -42,6 +45,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         private const int PerPad = SpaceProgression.MaxSatsPerPad;
         private readonly FleetPad[] pads = new FleetPad[SpaceProgression.MaxPads];
         private readonly FleetSat[] sats = new FleetSat[SpaceProgression.SlotCount];
+        private readonly bool[] captured = new bool[SpaceProgression.MaxPads];
+        private readonly float[] capturedAt = new float[SpaceProgression.MaxPads];
         private int padCap, satsPerPad, kineticCap;
         private float lastTick;
 
@@ -59,6 +64,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public bool FirstPadUsed { get; private set; }
         public float ArmingUntil { get; private set; } = float.NegativeInfinity;
 
+        public float LastTick => lastTick;
         public FleetPad Pad(int pad) => pads[pad];
         public FleetSat Sat(int slot) => sats[slot];
         public static int Home(int slot) => slot / PerPad;
@@ -75,7 +81,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public bool Live(int pad) => State(pad) == PadState.Live || State(pad) == PadState.Damaged;
         public int LivePads { get { int n = 0; for (int p = 0; p < pads.Length; p++) if (Live(p)) n++; return n; } }
         public int Load(int pad) { int n = 0; for (int i = 0; i < PerPad; i++) if (sats[pad * PerPad + i].Phase != SatPhase.None) n++; return n; }
-        public int Room(int pad) => Live(pad) ? Math.Max(0, satsPerPad - Load(pad)) : 0;
+        // A captured pad cannot launch, so it takes no new work (AUTO, re-home and the auto re-home skip it too).
+        public int Room(int pad) => Live(pad) && !captured[pad] ? Math.Max(0, satsPerPad - Load(pad)) : 0;
         public int FreeRoom { get { int n = 0; for (int p = 0; p < pads.Length; p++) n += Room(p); return n; } }
         public int Capacity => LivePads * satsPerPad;
         public int FirstPad(PadState state) { for (int p = 0; p < pads.Length; p++) if (State(p) == state) return p; return -1; }
@@ -123,6 +130,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         {
             ref FleetPad p = ref pads[pad];
             p.Building = false; p.Placed = true; p.Health = 1f; p.Phase = PadPhase.Idle;
+            captured[pad] = false;
             if (pad == 0) FirstPadUsed = true;
             for (int i = 0; i < PerPad; i++) Relink(pad * PerPad + i, now);
         }
@@ -133,8 +141,18 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             if (!Live(pad)) return 0f;
             float h = Math.Clamp(float.IsFinite(health) ? health : 0f, 0f, 1f);
             if (h <= 0f) return PadLost(pad, now, costScale);
-            pads[pad].Health = h;
+            pads[pad].Health = captured[pad] ? Math.Min(h, SpaceRules.DamagedHealth) : h;
             return 0f;
+        }
+
+        /// <summary>Airbase captured: the pad stays a target but is DAMAGED at best and cannot launch.</summary>
+        public bool Captured(int pad) => captured[pad];
+
+        public void SetCaptured(int pad, bool on)
+        {
+            if (on && !captured[pad]) capturedAt[pad] = lastTick;
+            captured[pad] = on;
+            if (on && Live(pad)) pads[pad].Health = Math.Min(pads[pad].Health, SpaceRules.DamagedHealth);
         }
 
         /// <summary>
@@ -252,9 +270,12 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public FrontOutcome BeginCountdown(int slot, float now)
         {
             if (sats[slot].Phase != SatPhase.Queued) return FrontOutcome.NotQueued;
+            // Design §3: the kinetic checks are re-run at launch (the slot itself already counts once).
+            if (sats[slot].Kind == BirdKind.Kinetic && Count(BirdKind.Kinetic) - 1 >= Limit(BirdKind.Kinetic)) return FrontOutcome.KindUp;
+            if (sats[slot].Kind == BirdKind.Kinetic && !SensorUp()) return FrontOutcome.NeedsSensor;
             int pad = Home(slot);
             if (!Live(pad)) return FrontOutcome.NoPad;
-            if (pads[pad].Phase != PadPhase.Idle) return FrontOutcome.PadBusy;
+            if (pads[pad].Phase != PadPhase.Idle || captured[pad]) return FrontOutcome.PadBusy;
             pads[pad].Phase = PadPhase.Countdown;
             pads[pad].PhaseEnd = now + (State(pad) == PadState.Damaged ? SpaceProgression.DamagedCountdownSeconds : SpaceProgression.CountdownSeconds);
             sats[slot].Phase = SatPhase.Launching;
@@ -307,9 +328,11 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public float RechargeLeft(int slot, float now) => Math.Max(0f, sats[slot].RechargeEnd - now);
 
         public void SetFuel(int slot, float fuel) => sats[slot].Fuel = Math.Clamp(float.IsFinite(fuel) ? fuel : 0f, 0f, 100f);
+        public void SetGeo(int slot, in GeoBird g) { sats[slot].Geo = g; SetFuel(slot, g.Fuel); }
+        public void SetInstance(int slot, int instance) => sats[slot].Instance = instance;
         public void SetAutoEvade(int slot, bool on) => sats[slot].AutoEvade = on;
 
-        /// <summary>Pad phases, orbit arrival (ARMING), recharge (paused while dark), grace → DARK, handover end, stale rows on DOWN pads.</summary>
+        /// <summary>Pad phases, orbit arrival (ARMING), recharge (paused while dark), grace → DARK, handover end, stale rows on DOWN or captured pads.</summary>
         public FleetEvents Tick(float now)
         {
             float last = lastTick;
@@ -329,7 +352,9 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             {
                 ref FleetSat s = ref sats[i];
                 int bit = 1 << i;
-                if (s.Phase == SatPhase.Queued && State(Home(i)) == PadState.Down && now >= pads[Home(i)].LostAt + SpaceProgression.RowWaitSeconds)
+                int home = Home(i);
+                if (s.Phase == SatPhase.Queued && ((State(home) == PadState.Down && now >= pads[home].LostAt + SpaceProgression.RowWaitSeconds) ||
+                    (captured[home] && now >= capturedAt[home] + SpaceProgression.RowWaitSeconds)))
                 {
                     s = default; cancelled |= bit; continue;
                 }

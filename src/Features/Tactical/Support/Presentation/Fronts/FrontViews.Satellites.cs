@@ -16,9 +16,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         internal static void Satellites(FrontRoomView v, in FrontInputs c, IReadOnlyList<OpsSiteRow> sites)
         {
             v.Pads.Clear(); v.Fleet.Clear(); v.Hostile.Clear(); v.Ghosts.Clear();
-            int alive = 0;
-            foreach (OrbitTrackView b in v.Birds) if (b.Own && b.Alive) alive |= 1 << (int)b.Kind;
-            Pads(v, c, sites, alive);
+            OpsStateData ops = SupportManager.Active != null && SupportManager.Active.OpsMirror.Known ? SupportManager.Active.OpsMirror.State : null;
+            Pads(v, c, sites, ops);
             QueuedCounts queued = FrontLadder.Queued(v.Row.Queue);
             v.BirdsUp = 0;
             for (int k = 0; k < Kinds.Length; k++)
@@ -30,7 +29,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 {
                     Kind = k, Bus = b.Bus, Callsign = Names[k], State = state, Tone = tone, Up = up, Fuel = up ? b.Fuel : 0f, Covers = up ? Covers(v, b) : "", Perk = PerkLine(v, k),
                     CanRelocate = up && !b.Relocating && b.Geo.DeltaV >= GeoOrbit.NodeDeltaV(b.Kind, GeoOrbit.MinimumNodeChange),
-                    Launch = Offer(Front.Space, ProgrammeId.LaunchSatellite, (byte)k, v.Row, queued, c),
+                    Launch = LaunchOffer(k, v.Row, queued, c),
                 });
             }
             for (int i = 0; i < v.Row.Queue.Count; i++)
@@ -43,12 +42,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                     Label = "FIRST CROSSING · " + Names[(int)kind]
                 });
             }
-            v.BirdCap = Math.Min(FrontRules.BirdCap, FrontRules.BirdsPerPad * v.PadsUp);
+            v.BirdCap = ops != null ? ops.SatCap : 0;
             v.Asat = Offer(Front.Space, ProgrammeId.Asat, 0, v.Row, queued, c);
-            foreach (OrbitTrackView b in v.Birds)
+            for (int i = 0; ops != null && ops.Active && i < OpsWire.SlotCount; i++)
             {
-                if (b.Own) continue;
-                v.Hostile.Add(new HostileBirdView { Kind = (int)b.Kind, Id = b.TrackId, Word = GeoSpace.Names[(int)b.Kind] });
+                if (ops.EnemyTrackIds[i] <= 0) continue;
+                int kind = (int)ops.Geo[OpsWire.SlotCount + i].Payload;
+                if (kind >= Kinds.Length) continue;
+                v.Hostile.Add(new HostileBirdView { Kind = kind, Id = ops.EnemyTrackIds[i], Word = GeoSpace.Names[kind] });
             }
             v.CoverageGap = "";
 
@@ -61,20 +62,25 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             }
         }
 
-        private static void Pads(FrontRoomView v, in FrontInputs c, IReadOnlyList<OpsSiteRow> sites, int alive)
+        internal static bool PadUp(SiteState s) => s == SiteState.Up || s == SiteState.Damaged;
+        internal static bool PadBuilding(SiteState s) => s == SiteState.Building || s == SiteState.Rebuilding;
+
+        private static void Pads(FrontRoomView v, in FrontInputs c, IReadOnlyList<OpsSiteRow> sites, OpsStateData ops)
         {
             int present = 0, down = 0, taken = 0;
             for (int i = 0; sites != null && i < sites.Count; i++)
             {
                 if (sites[i].Slot >= FrontRules.PadCap) continue;
                 present |= 1 << sites[i].Slot;
-                if (sites[i].State != SiteState.Up) down |= 1 << sites[i].Slot;
+                if (!PadUp(sites[i].State)) down |= 1 << sites[i].Slot;
             }
             for (int i = 0; i < v.Queue.Count; i++)
             {
                 FrontQueueRow q = v.Row.Queue[i];
-                int slot = q.Id == ProgrammeId.UplinkSite ? FrontLadder.PadSlot(present, down, ref taken) : -1;
+                if (q.Id != ProgrammeId.UplinkSite) continue;
+                int slot = q.Slot >= 0 && q.Slot < FrontRules.PadCap && (taken & (1 << q.Slot)) == 0 ? q.Slot : FrontLadder.PadSlot(present, down, ref taken);
                 if (slot < 0) continue;
+                taken |= 1 << slot;
                 FrontQueueView qv = v.Queue[i];
                 var p = new PadView
                 {
@@ -88,27 +94,32 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             {
                 OpsSiteRow s = sites[i];
                 if (s.Slot >= FrontRules.PadCap || (taken & (1 << s.Slot)) != 0) continue;
-                bool up = s.State == SiteState.Up;
-                v.Pads.Add(new PadView { Slot = s.Slot, Name = SiteName(s.Slot), Up = up, Lost = !up, U = c.Frame.U(s.X), V = c.Frame.V(s.Z), Place = PlaceOf(s.X, s.Z, c), Links = "" });
+                bool up = PadUp(s.State), building = PadBuilding(s.State), unplaced = s.State == SiteState.Building; // a first build has no host position yet
+                v.Pads.Add(new PadView { Slot = s.Slot, Name = SiteName(s.Slot), Up = up, Building = building, Lost = !up && !building,
+                    U = unplaced ? -1f : c.Frame.U(s.X), V = unplaced ? -1f : c.Frame.V(s.Z), Place = unplaced ? "AUTO PLACE" : PlaceOf(s.X, s.Z, c), Links = "" });
             }
             v.Pads.Sort((a, b) => a.Slot.CompareTo(b.Slot));
             v.PadsUp = 0;
-            int kind = 0;
+            int used = ops != null ? ops.AliveMask | ops.LaunchingMask : 0;
             for (int i = 0; i < v.Pads.Count; i++)
             {
                 PadView p = v.Pads[i];
                 if (!p.Up) continue;
                 v.PadsUp++;
-                string links = "";
-                for (int n = 0; n < FrontRules.BirdsPerPad; n++)
-                {
-                    while (kind < Kinds.Length && (alive & (1 << kind)) == 0) kind++;
-                    if (kind >= Kinds.Length) break;
-                    links += (links.Length > 0 ? ", " : "") + Names[kind++];
-                }
-                p.Links = "LINKS " + (links.Length > 0 ? links : "NONE");
+                int load = 0;
+                for (int s = p.Slot * SpaceProgression.MaxSatsPerPad; s < (p.Slot + 1) * SpaceProgression.MaxSatsPerPad; s++) if ((used & (1 << s)) != 0) load++;
+                p.Links = "LINKS " + load + "/" + FrontRules.BirdsPerPad;
                 v.Pads[i] = p;
             }
+        }
+
+        private static FrontOfferView LaunchOffer(int k, FrontRow row, in QueuedCounts queued, in FrontInputs c)
+        {
+            // The legacy card launches STANDARD from the AUTO pad: (byte)k == PackLaunch(k, Balanced, 0).
+            FrontOfferView o = Offer(Front.Space, ProgrammeId.LaunchSatellite, (byte)k, row, queued, c);
+            o.Cost = SpaceProgression.Cost((BirdKind)k, SatelliteBus.Balanced, c.CostScale);
+            o.BuildSeconds = (int)SpaceProgression.BuildSeconds((BirdKind)k, SatelliteBus.Balanced);
+            return o;
         }
 
         private static string Pct(float share) => (int)(Mathf.Clamp01(share) * 100f) + " %";
@@ -191,12 +202,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             IReadOnlyList<BoscaliSummer.Features.Support.Domain.Ops.OpsSiteRow> own = m != null ? m.OpsMirror.Sites : null;
             IReadOnlyList<CyberNodeRow> foe = m != null && m.CyberMirror.Known ? m.CyberMirror.State.Nodes : null;
             int up = 0, n = own != null ? own.Count : 0;
-            for (int i = 0; i < n; i++) if (own[i].State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Up) up++;
+            for (int i = 0; i < n; i++) if (PadUp(own[i].State)) up++;
             string space = c.Family == SpaceFamilyState.Dark ? "DARK" : "DEGRADED";
             for (int i = 0; i < n; i++)
             {
                 BoscaliSummer.Features.Support.Domain.Ops.OpsSiteRow s = own[i];
-                bool live = s.State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Up, rebuilding = s.State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Rebuilding;
+                if (s.State == SiteState.Building) continue; // not placed yet: no position to draw, the queue row reports the build
+                bool live = PadUp(s.State), rebuilding = PadBuilding(s.State);
                 v.Sites.Add(new OrbitSiteView
                 {
                     X = c.Frame.U(s.X), Y = c.Frame.V(s.Z), Own = true, Live = live, Rebuilding = rebuilding, Name = SiteName(s.Slot),

@@ -149,12 +149,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             FactionHQ hq = GameManager.GetLocalPlayer(out Player player) && player != null ? player.HQ : null;
             for (int k = 0; k < Birds; k++)
             {
-                bool lost = (ops.BirdsDown & ops.BirdsLaunched & (1 << k)) != 0;
+                bool lost = (ops.BirdsDown(now) & ops.BirdsLaunched & (1 << k)) != 0;
                 present[k] = !lost && hq != null && manager.HasSpaceBird(hq, (BirdKind)k);
-                geo[k] = ops.Geo[k];
-                int id = ops.EnemyTrackIds[k];
+                geo[k] = ops.KindGeo((BirdKind)k, now);
+                int foe = ops.EnemyKindSlot((BirdKind)k);
+                int id = foe < 0 ? 0 : ops.EnemyTrackIds[foe];
                 present[Birds + k] = id > 0;
-                geo[Birds + k] = ops.Geo[Birds + k];
+                geo[Birds + k] = foe < 0 ? default : ops.Geo[OpsWire.SlotCount + foe];
                 if (id != trackIds[k]) { trackIds[k] = id; hostileTags[k] = id > 0 ? "T" + id : ""; }
             }
             active = desk != null && desk.Active;
@@ -162,15 +163,18 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (active)
             {
                 IReadOnlyList<OpsSiteRow> own = manager.OpsMirror.Sites;
-                for (int i = 0; i < own.Count && siteCount < MaxSites; i++, siteCount++)
-                { siteX[siteCount] = own[i].X; siteZ[siteCount] = own[i].Z; siteOwn[siteCount] = true; siteLive[siteCount] = own[i].State == SiteState.Up; }
+                for (int i = 0; i < own.Count && siteCount < MaxSites; i++)
+                {
+                    if (own[i].State == SiteState.Building) continue; // not placed yet: the row carries no position
+                    siteX[siteCount] = own[i].X; siteZ[siteCount] = own[i].Z; siteOwn[siteCount] = true; siteLive[siteCount] = own[i].State == SiteState.Up || own[i].State == SiteState.Damaged; siteCount++;
+                }
                 List<CyberNodeRow> foe = manager.CyberMirror.Known ? manager.CyberMirror.State.Nodes : null;
                 for (int i = 0; foe != null && i < foe.Count && siteCount < MaxSites; i++)
                 {
                     if (foe[i].Kind != NodeKind.Uplink) continue;
                     siteX[siteCount] = foe[i].X; siteZ[siteCount] = foe[i].Z; siteOwn[siteCount] = false; siteLive[siteCount] = true; siteCount++;
                 }
-                for (int k = 0; k < collections.Length; k++) collections[k] = ops.Collections[k];
+                for (int k = 0; k < collections.Length; k++) { int s = ops.KindSlot((BirdKind)k, now); collections[k] = s < 0 ? default : ops.Slots[s].Pass; }
             }
             SpaceFeedView fv = feed != null ? feed.View : null;
             look = active && downlinkOpen != null && downlinkOpen() && fv != null && fv.HasLook;

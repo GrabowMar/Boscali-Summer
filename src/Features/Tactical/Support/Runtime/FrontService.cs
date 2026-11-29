@@ -36,7 +36,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             public readonly bool[] CounterOn = new bool[FrontRules.FrontCount];
             public CounterPressure Pressure = CounterPressure.None;
             public FrontStateData Cache;
-            public readonly CollectionOrder[] Collections = new CollectionOrder[OrbitCollection.SensorCount];
+            public readonly CollectionOrder[] Collections = new CollectionOrder[SpaceProgression.SlotCount];
             public float CacheAt = float.NegativeInfinity;
 
             public float NextAiAsat;
@@ -239,11 +239,16 @@ namespace BoscaliSummer.Features.Support.Runtime
             var w = new FrontWorld();
             var s = new FrontSides();
             s.UplinksTotal = FrontRules.PadCap;
+            w.FleetLaunches = true;
             if (space != null && space.TryGetStateCoarse(hq, out SpaceState state))
             {
                 w.BirdsUp = (byte)(~state.DownMask & ((1 << SpaceRules.BirdCount) - 1));
                 for (int i = 0; i < SpaceRules.BirdCount; i++) if ((w.BirdsUp & (1 << i)) != 0) s.BirdsUp++;
-                w.PadsLive = s.UplinksLive = state.LiveUplinkCount;
+            }
+            if (space != null && space.TryGetFleet(hq, out SpaceFleet fleet))
+            {
+                w.PadsLive = s.UplinksLive = fleet.LivePads;
+                s.UplinksTotal = fleet.PadCap;
             }
             if (cyber != null && cyber.TryDesk(hq, out CyberDesk cd))
             {
@@ -301,7 +306,12 @@ namespace BoscaliSummer.Features.Support.Runtime
                 var front = (Front)i;
                 if (!f.Book.QuartermasterDue(front, now, humans)) continue;
                 QueuedCounts queued = f.Book.Queued(front);
-                if (FrontLadder.Next(front, f.World, queued, out ProgrammeId id, out byte kind) && now >= f.BlockedUntil[i, (int)id] &&
+                ProgrammeId id = ProgrammeId.Readiness;
+                byte kind = 0;
+                bool next = front == Front.Space
+                    ? space != null && space.TryGetFleet(f.Owner, out SpaceFleet fleet) && FrontLadder.NextSpace(fleet, f.Book.Side(front).Budget, humans, out id, out kind, now < f.BlockedUntil[i, (int)ProgrammeId.UplinkSite])
+                    : FrontLadder.Next(front, f.World, queued, out id, out kind);
+                if (next && now >= f.BlockedUntil[i, (int)id] &&
                     Queue(f, front, id, kind, false, 0f, 0f, false, now) == FrontOutcome.Queued) continue;
                 if (humans) continue;
                 bool sam = front == Front.Cyber && cyber != null && cyber.TryBestSamNode(f.Owner, out _);
@@ -324,13 +334,15 @@ namespace BoscaliSummer.Features.Support.Runtime
                 switch (e.Id)
                 {
                     case ProgrammeId.LaunchSatellite:
-                        if (space != null && GeoSpace.TryUnpackLaunch(e.Kind, out bird, out SatelliteBus bus))
+                        if (space != null && GeoSpace.TryUnpackLaunch(e.Kind, out bird, out _))
                         {
-                            ok = space.TryLaunchBird(owner, bird, bus, e.HasPoint, e.X, e.Z);
-                            if (!ok) failure = space.CheckLaunch(owner, bird);
+                            failure = space.BeginLaunch(owner, e.Slot, e.HasPoint, e.X, e.Z, e.Cost);
+                            ok = failure == FrontOutcome.None;
                         }
                         break;
-                    case ProgrammeId.UplinkSite: ok = space != null && space.TryBuildPad(owner, e.HasPoint, e.X, e.Z, out failure); break;
+                    case ProgrammeId.UplinkSite:
+                        ok = space != null && space.TryBuildPad(owner, e.Slot, e.HasPoint, e.X, e.Z, out failure);
+                        break;
                     case ProgrammeId.DataCenter: ok = cyber != null && cyber.TryBuildDataCenter(owner, e.HasPoint, e.X, e.Z, out failure); break;
                     case ProgrammeId.EwTruck: ok = cyber != null && cyber.TryDeployTruck(owner, e.HasPoint, e.X, e.Z, out failure); break;
                     case ProgrammeId.Camp: ok = sof != null && sof.TryBuildCamp(owner, e.HasPoint, e.X, e.Z, out failure); break;
@@ -358,6 +370,9 @@ namespace BoscaliSummer.Features.Support.Runtime
                 Plugin.Logger?.LogWarning("[Support.Fronts] " + owner.name + " " + FrontWords.Programme(e.Id) + " effect threw: " + ex.Message);
             }
             if (!ok && failure == FrontOutcome.None) failure = FrontOutcome.Unavailable;
+            // Release after the catch too, so a throwing BeginLaunch/TryBuildPad does not leak the reserved slot or pad (both no-op once state moved on).
+            if (!ok && space != null && e.Id == ProgrammeId.LaunchSatellite) space.ReleaseLaunch(owner, e.Slot);
+            if (!ok && space != null && e.Id == ProgrammeId.UplinkSite) space.ReleasePad(owner, e.Slot);
             f.Book.Settle(e, ok ? FrontOutcome.None : failure, now);
 
             if (!ok && !e.HasPoint && e.Owner == 0 && (failure == FrontOutcome.NoSpot || failure == FrontOutcome.NoSite || failure == FrontOutcome.NotHeld))
@@ -479,6 +494,10 @@ namespace BoscaliSummer.Features.Support.Runtime
                 case SpaceCommandKind.BookPass: result = BookCollection(f, c.Ids, now); break;
                 case SpaceCommandKind.CancelPass: result = CancelCollection(f, c.Target); break;
                 case SpaceCommandKind.TruckMove: result = MoveTruck(f, c.Ids); break;
+                case SpaceCommandKind.Deorbit: result = Deorbit(f, c.Target, name); break;
+                case SpaceCommandKind.SetAutoEvade: result = SetAutoEvade(f, c.Ids); break;
+                case SpaceCommandKind.Rehome: result = Rehome(f, c.Ids, name); break;
+                case SpaceCommandKind.SetAutoRebuild: result = SetAutoRebuild(f, c.Ids); break;
                 default: result = new FrontResult(FrontOutcome.Unavailable); break;
             }
             if (result.Ok) f.CacheAt = float.NegativeInfinity;
@@ -514,19 +533,109 @@ namespace BoscaliSummer.Features.Support.Runtime
             return new FrontResult(FrontOutcome.FocusSet);
         }
 
+        private static bool IsSlot(int slot) => slot >= 0 && slot < SpaceProgression.SlotCount;
+
+        private static bool IsPad(int pad) => pad >= 0 && pad < SpaceProgression.MaxPads;
+
+        // SpaceService returns None for success; a reply needs a good outcome.
+        private static FrontResult Done(FrontOutcome o, int detail = 0) => new FrontResult(o == FrontOutcome.None ? FrontOutcome.Ok : o, detail);
+
         private FrontResult Relocate(FactionFront f, int[] ids, float now)
         {
-            if (ids == null || ids.Length != 2 || ids[0] < 0 || ids[0] >= SpaceRules.BirdCount || !GeoSpace.TryUnpack(ids[1], out float u, out float v)) return new FrontResult(FrontOutcome.BadAmount);
-            if (space == null) return new FrontResult(FrontOutcome.Unavailable);
-            var before = space.TryGetStateCoarse(f.Owner, out SpaceState state) ? state.Geo((BirdKind)ids[0]) : default;
+            if (ids == null || ids.Length != 2 || !IsSlot(ids[0]) || !GeoSpace.TryUnpack(ids[1], out float u, out float v)) return new FrontResult(FrontOutcome.BadAmount);
+            if (space == null || !space.TryGetStateCoarse(f.Owner, out SpaceState state)) return new FrontResult(FrontOutcome.Unavailable);
+            GeoBird before = state.SlotGeo(ids[0]);
             switch (space.TryRelocate(f.Owner, ids[0], u, v, now, out GeoBird after, holdStation: true))
             {
                 case GeoSpace.Refusal.None: return new FrontResult(FrontOutcome.Relocated, Mathf.CeilToInt(after.Duration), Mathf.RoundToInt(before.Fuel - after.Fuel));
                 case GeoSpace.Refusal.Moving: return new FrontResult(FrontOutcome.Burning);
                 case GeoSpace.Refusal.NoMove: return new FrontResult(FrontOutcome.NoMove);
                 case GeoSpace.Refusal.NoFuel: return new FrontResult(FrontOutcome.NoFuel, Mathf.CeilToInt(GeoSpace.BurnFuelCost(before, u, v)));
+                case GeoSpace.Refusal.Dark: return new FrontResult(FrontOutcome.SatDark);
+                case GeoSpace.Refusal.Handover: return new FrontResult(FrontOutcome.Unavailable);
                 default: return new FrontResult(FrontOutcome.BirdLost);
             }
+        }
+
+        // Open point (design §7): any teammate may DEORBIT or RE-HOME; the name is logged.
+        private FrontResult Deorbit(FactionFront f, int slot, string by)
+        {
+            if (!IsSlot(slot)) return new FrontResult(FrontOutcome.BadAmount);
+            if (space == null) return new FrontResult(FrontOutcome.Unavailable);
+            FrontOutcome o = space.Deorbit(f.Owner, slot, ops != null && ops.AsatThreatens(f.Owner, slot));
+            if (o == FrontOutcome.None)
+            {
+                f.Collections[slot] = null;
+                Plugin.Logger?.LogInfo("[Support.Fronts] " + f.Owner.name + " " + by + " ordered DEORBIT of slot " + slot + ".");
+            }
+            return Done(o);
+        }
+
+        private FrontResult SetAutoEvade(FactionFront f, int[] ids)
+        {
+            if (ids == null || ids.Length != 2 || !IsSlot(ids[0]) || (uint)ids[1] > 1) return new FrontResult(FrontOutcome.BadAmount);
+            return Done(space != null ? space.SetAutoEvade(f.Owner, ids[0], ids[1] != 0) : FrontOutcome.Unavailable);
+        }
+
+        private FrontResult Rehome(FactionFront f, int[] ids, string by)
+        {
+            if (ids == null || ids.Length != 2 || !IsSlot(ids[0]) || !IsPad(ids[1])) return new FrontResult(FrontOutcome.BadAmount);
+            if (space == null) return new FrontResult(FrontOutcome.Unavailable);
+            int from = ids[0];
+            FrontOutcome o = space.Rehome(f.Owner, from, ids[1], out int to);
+            if (o != FrontOutcome.None) return new FrontResult(o);
+            if (to != from && IsSlot(to))
+            {
+                f.Book.Reslot(Front.Space, ProgrammeId.LaunchSatellite, from, to);
+                f.Collections[to] = f.Collections[from];
+                f.Collections[from] = null;
+                Plugin.Logger?.LogInfo("[Support.Fronts] " + f.Owner.name + " " + by + " ordered RE-HOME of slot " + from + " to " + SpaceProgression.PadName(ids[1]) + " (slot " + to + ").");
+            }
+            return new FrontResult(FrontOutcome.Ok, to);
+        }
+
+        private FrontResult SetAutoRebuild(FactionFront f, int[] ids)
+        {
+            if (ids == null || ids.Length != 2 || !IsPad(ids[0]) || (uint)ids[1] > 1) return new FrontResult(FrontOutcome.BadAmount);
+            return Done(space != null ? space.SetAutoRebuild(f.Owner, ids[0], ids[1] != 0) : FrontOutcome.Unavailable);
+        }
+
+        /// <summary>SpaceService refunds (scrub, cancelled rows) land in the SPACE budget; overflow above the cap goes back to the faction.</summary>
+        internal void RefundSpace(FactionHQ owner, float amount, string why)
+        {
+            if (owner == null || !float.IsFinite(amount) || amount <= 0f || !factions.TryGetValue(owner, out FactionFront f)) return;
+            f.Book.Side(Front.Space).Budget += amount;
+            Trim(f);
+            f.CacheAt = float.NegativeInfinity;
+            Plugin.Logger?.LogInfo("[Support.Fronts] " + owner.name + " SPACE refund " + Mathf.RoundToInt(amount) + " (" + (why ?? "") + ").");
+        }
+
+        /// <summary>The fleet dropped queued slots (300 s on a DOWN pad): their launch rows go and the funded part comes back.</summary>
+        internal void OnSlotsCancelled(FactionHQ owner, int slotMask)
+        {
+            if (owner == null || slotMask == 0 || !factions.TryGetValue(owner, out FactionFront f)) return;
+            for (int slot = 0; slot < SpaceProgression.SlotCount; slot++)
+                if ((slotMask & (1 << slot)) != 0) f.Book.CancelSlot(Front.Space, ProgrammeId.LaunchSatellite, slot, FrontOutcome.NoPad, out _);
+            Trim(f);
+            f.CacheAt = float.NegativeInfinity;
+        }
+
+        /// <summary>AUTO-REBUILD: a priority row once the SPACE budget covers the rebuild; None (retry next tick) until then.</summary>
+        internal FrontOutcome QueueRebuild(FactionHQ owner, int pad, float now)
+        {
+            if (owner == null || space == null || !IsPad(pad) || !factions.TryGetValue(owner, out FactionFront f)) return FrontOutcome.Unavailable;
+            if (f.Book.HasSlotRow(Front.Space, ProgrammeId.UplinkSite, pad)) return FrontOutcome.None;
+            FrontOutcome r = space.CheckPad(owner, pad + 1, false, 0f, 0f, out int at, out bool rebuild);
+            if (r != FrontOutcome.None) return r;
+            if (!rebuild) return FrontOutcome.NoPad;
+            float price = SpaceProgression.RebuildPrice(at, f.Book.CostScale);
+            if (f.Book.Side(Front.Space).Budget < price) return FrontOutcome.None;
+            r = space.ReservePad(owner, at, true);
+            if (r != FrontOutcome.None) return r;
+            r = f.Book.Enqueue(Front.Space, ProgrammeId.UplinkSite, (byte)(at + 1), false, 0f, 0f, 0, false, f.World, now, 0, at, price, SpaceProgression.RebuildSeconds, true);
+            if (r != FrontOutcome.None) space.ReleasePad(owner, at);
+            else f.CacheAt = float.NegativeInfinity;
+            return r;
         }
 
         private FrontResult Queue(FactionFront f, int[] ids, bool human, float now)
@@ -538,6 +647,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             int loadout = packed >> 4;
             if (id == ProgrammeId.LaunchSatellite && (loadout > byte.MaxValue || !GeoSpace.TryUnpackLaunch((byte)loadout, out _, out _)))
                 return new FrontResult(FrontOutcome.KindUp);
+            if (id == ProgrammeId.UplinkSite && loadout > SpaceProgression.MaxPads) return new FrontResult(FrontOutcome.BadAmount);
             float px = 0f, pz = 0f;
             bool hasPoint = ids[1] != 0;
             if (hasPoint && !SofCodes.TryUnpackPoint(ids[1], out px, out pz)) return new FrontResult(FrontOutcome.NoSpot);
@@ -553,23 +663,54 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
 
             FrontWorld world = f.World;
-            if (front == Front.Space)
-                foreach (var item in pending)
-                {
-                    if (item.Side != f) continue;
-                    if (item.Event.Id == ProgrammeId.LaunchSatellite && GeoSpace.TryUnpackLaunch(item.Event.Kind, out BirdKind bird, out _)) world.BirdsUp |= (byte)(1 << (int)bird);
-                    else if (item.Event.Id == ProgrammeId.UplinkSite) world.PadsLive++;
-                }
-            if (id != ProgrammeId.LaunchSatellite) kind = 0;
+            if (id != ProgrammeId.LaunchSatellite && id != ProgrammeId.UplinkSite) kind = 0;
 
-            if (human && hasPoint && id != ProgrammeId.LaunchSatellite && Placement(f.Owner, f.Book.Side(front), id, true, x, z) == FrontOutcome.None && f.Book.AdoptPick(front, id, x, z, now))
+            if (human && hasPoint && id != ProgrammeId.LaunchSatellite && id != ProgrammeId.UplinkSite &&
+                Placement(f.Owner, f.Book.Side(front), id, true, x, z) == FrontOutcome.None && f.Book.AdoptPick(front, id, x, z, now))
                 return FrontOutcome.Queued;
-            FrontOutcome r = f.Book.RefusalCode(front, id, kind, world);
-            int targetTrack = 0;
-            if (r == FrontOutcome.None && id == ProgrammeId.Asat && (ops == null || !ops.TryResolveAsatQueueTrack(f.Owner, requestedTrack, out targetTrack)))
-                r = FrontOutcome.NoEnemyTrack;
-            if (r == FrontOutcome.None) r = Placement(f.Owner, f.Book.Side(front), id, hasPoint, x, z);
-            if (r == FrontOutcome.None) r = f.Book.Enqueue(front, id, kind, hasPoint, x, z, 0, human, world, now, targetTrack);
+            FrontOutcome r;
+            int targetTrack = 0, slot = -1;
+            float cost = float.NaN, build = float.NaN;
+            bool rebuild = false;
+            switch (id)
+            {
+                // The fleet decides launches and pads at queue time (design check order), then reserves the slot or pad for the row.
+                case ProgrammeId.LaunchSatellite:
+                    r = space != null ? space.CheckLaunch(f.Owner, kind) : FrontOutcome.Unavailable;
+                    if (r == FrontOutcome.None) r = f.Book.RefusalCode(front, id, kind, world);
+                    if (r == FrontOutcome.None) r = space.ReserveLaunch(f.Owner, kind, out slot);
+                    if (r == FrontOutcome.None && GeoSpace.TryUnpackLaunch(kind, out BirdKind bird, out SatelliteBus bus))
+                    {
+                        cost = SpaceProgression.Cost(bird, bus, f.Book.CostScale);
+                        build = SpaceProgression.BuildSeconds(bird, bus);
+                    }
+                    break;
+                case ProgrammeId.UplinkSite:
+                    // A rebuild is a priority row: it skips QueueFull.
+                    r = space != null ? space.CheckPad(f.Owner, kind, hasPoint, x, z, out slot, out rebuild) : FrontOutcome.Unavailable;
+                    if (r == FrontOutcome.None && !rebuild) r = f.Book.RefusalCode(front, id, kind, world);
+                    SpaceFleet fleet = null;
+                    if (r == FrontOutcome.None && !space.TryGetFleet(f.Owner, out fleet)) r = FrontOutcome.Unavailable;
+                    if (r == FrontOutcome.None)
+                    {
+                        cost = rebuild ? SpaceProgression.RebuildPrice(slot, f.Book.CostScale) : fleet.PadPrice(slot, f.Book.CostScale);
+                        build = rebuild ? SpaceProgression.RebuildSeconds : SpaceProgression.PadSeconds(slot);
+                        r = space.ReservePad(f.Owner, slot, rebuild);
+                    }
+                    break;
+                default:
+                    r = f.Book.RefusalCode(front, id, kind, world);
+                    if (r == FrontOutcome.None && id == ProgrammeId.Asat) r = ops != null ? ops.CheckAsatQueue(f.Owner, requestedTrack, out targetTrack) : FrontOutcome.Unavailable;
+                    if (r == FrontOutcome.None) r = Placement(f.Owner, f.Book.Side(front), id, hasPoint, x, z);
+                    break;
+            }
+            bool reserved = r == FrontOutcome.None && (id == ProgrammeId.LaunchSatellite || id == ProgrammeId.UplinkSite);
+            if (r == FrontOutcome.None) r = f.Book.Enqueue(front, id, kind, hasPoint, x, z, 0, human, world, now, targetTrack, slot, cost, build, rebuild);
+            if (reserved && r != FrontOutcome.None)
+            {
+                if (id == ProgrammeId.LaunchSatellite) space.ReleaseLaunch(f.Owner, slot);
+                else space.ReleasePad(f.Owner, slot);
+            }
             if (!human && (r == FrontOutcome.NoSpot || r == FrontOutcome.NoSite || r == FrontOutcome.NotHeld)) f.BlockedUntil[(int)front, (int)id] = now + BlockedSeconds;
             if (hasPoint && r != FrontOutcome.None)
                 Plugin.Logger?.LogInfo("[Support.Fronts] " + f.Owner.name + " " + FrontWords.Programme(id) + " at " + Mathf.RoundToInt(x) + ", " + Mathf.RoundToInt(z) + " refused: " + r + ".");
@@ -580,7 +721,6 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             switch (id)
             {
-                case ProgrammeId.UplinkSite: return space != null ? space.CheckPad(owner, hasPoint, x, z) : FrontOutcome.Unavailable;
                 case ProgrammeId.DataCenter: return cyber != null ? cyber.CheckDataCenter(owner, hasPoint, x, z) : FrontOutcome.Unavailable;
                 case ProgrammeId.EwTruck:
                     if (cyber == null) return FrontOutcome.Unavailable;

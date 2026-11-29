@@ -15,6 +15,14 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public int TargetTrack;
         public bool HasPoint, Waiting;
         public float X, Z;
+
+        // Launch rows: the reserved fleet slot 0..8; pad rows: the pad 0..2. -1 = none.
+        public int Slot = -1;
+
+        // A pad rebuild that jumped the queue (outside MaxQueue).
+        public bool Priority;
+
+        public FrontQueueRow() { }
     }
 
     internal struct FrontLogRow
@@ -63,6 +71,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             {
                 FrontQueueRow a = Queue[i], b = o.Queue[i];
                 if (a.Id != b.Id || a.Percent != b.Percent || a.Row != b.Row || a.Waiting != b.Waiting || a.Kind != b.Kind || a.Owner != b.Owner || a.HasPoint != b.HasPoint || a.TargetTrack != b.TargetTrack ||
+                    a.Slot != b.Slot || a.Priority != b.Priority ||
                     (a.HasPoint && (!SpaceMirror.SamePoint(a.X, b.X) || !SpaceMirror.SamePoint(a.Z, b.Z)))) return false;
             }
             for (int i = 0; i < Log.Count; i++) if (Log[i].Code != o.Log[i].Code || Log[i].A != o.Log[i].A || Log[i].B != o.Log[i].B) return false;
@@ -93,7 +102,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 
     internal static class FrontWire
     {
-        public const int MaxQueue = FrontRules.MaxQueue, MaxLog = FrontRules.LogCapacity, MaxName = 16;
+        // Up to one priority rebuild row per pad rides outside FrontRules.MaxQueue.
+        public const int MaxQueue = FrontRules.MaxQueue + SpaceProgression.MaxPads, MaxLog = FrontRules.LogCapacity, MaxName = 16;
         private const int MinQueueBytes = 7, MaxOwner = 8, MinLogBytes = 7;
         private const byte FlagFocus = 1, FlagLock = 2;
 
@@ -120,7 +130,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                     w.WriteByte((byte)r.Id); w.WriteByte(r.Percent); w.WriteByte((byte)r.BuildLeft); w.WriteByte((byte)(r.BuildLeft >> 8));
                     w.WriteByte((byte)r.Row); w.WriteByte((byte)(r.Row >> 8));
                     w.WriteByte((byte)((r.HasPoint ? 1 : 0) | (r.Waiting ? 2 : 0) | ((r.Kind & 3) << 2) | ((r.Owner & 15) << 4)));
-                    if (r.Id == ProgrammeId.LaunchSatellite) w.WriteByte((byte)(r.Kind >> 2));
+                    if (r.Id == ProgrammeId.LaunchSatellite) { w.WriteByte((byte)((r.Kind >> 2) & 15)); w.WriteByte((byte)(r.Slot + 1)); }
+                    else if (r.Id == ProgrammeId.UplinkSite) w.WriteByte((byte)((r.Slot + 1) | (r.Priority ? 0x10 : 0)));
                     if (r.Id == ProgrammeId.Asat) SpaceWire.WriteVar(w, (uint)Math.Max(0, r.TargetTrack));
                     if (r.HasPoint) { SpaceWire.WriteCoordinate(w, r.X); SpaceWire.WriteCoordinate(w, r.Z); }
                 }
@@ -183,9 +194,17 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                     };
                     if (row.Id == ProgrammeId.LaunchSatellite)
                     {
-                        if (!r.TryReadByte(out byte bus) || bus > (byte)SatelliteBus.Wideband) return Bad();
-                        row.Kind |= (byte)(bus << 2);
+                        // Bits 0-1 bus, 2-3 pad choice; then slot + 1 (0 = not reserved).
+                        if (!r.TryReadByte(out byte busPad) || busPad > 15 || !r.TryReadByte(out byte slot) || slot > SpaceProgression.SlotCount) return Bad();
+                        row.Kind |= (byte)(busPad << 2);
+                        row.Slot = slot - 1;
                         if (!GeoSpace.TryUnpackLaunch(row.Kind, out _, out _)) return Bad();
+                    }
+                    else if (row.Id == ProgrammeId.UplinkSite)
+                    {
+                        // Kind = pad choice 0..3; then pad + 1 (0 = not reserved) | priority 0x10.
+                        if (!r.TryReadByte(out byte pad) || (pad & ~0x1F) != 0 || (pad & 15) > SpaceProgression.MaxPads) return Bad();
+                        row.Slot = (pad & 15) - 1; row.Priority = (pad & 0x10) != 0;
                     }
                     else if (row.Kind != 0) return Bad();
                     if (row.Id == ProgrammeId.Asat && !SpaceWire.ReadInt(r, out row.TargetTrack)) return Bad();

@@ -47,7 +47,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public const int MaxPads = 3, MaxSatsPerPad = 3, SlotCount = MaxPads * MaxSatsPerPad, MaxKinetic = 2;
         public const float FirstPadPrice = 150f, RebuildShare = 0.5f, RebuildSeconds = 75f, RebuildCooling = 30f,
             CountdownSeconds = 30f, DamagedCountdownSeconds = 45f, AscentSeconds = 40f, TurnaroundSeconds = 60f,
-            HandoverSeconds = 30f, ScrubRefund = 0.5f, RowWaitSeconds = 300f, DeorbitSeconds = 10f, DodgeDeltaV = 200f;
+            HandoverSeconds = 30f, ScrubRefund = 0.5f, RowWaitSeconds = 300f, DeorbitSeconds = 10f, DodgeDeltaV = 200f,
+            PadSpacingMetres = 10000f, RodPadShare = 0.6f, RodPadFloor = 0.5f;
 
         private static readonly float[] padPrices = { 200f, 350f, 500f }, padSeconds = { 90f, 120f, 150f };
 

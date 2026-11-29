@@ -251,7 +251,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             PadView pad = Pad(last, slot);
             actions.Touch();
             if (pad.Building) Donate(actions, Front.Space, last, pad.Row);
-            else if (pad.Lost && pad.U >= 0f && padWhy.Length == 0) actions.Queue(Front.Space, ProgrammeId.UplinkSite, 0, true, pad.U, pad.V);
+            else if (pad.Lost && pad.U >= 0f && padWhy.Length == 0) actions.Queue(Front.Space, ProgrammeId.UplinkSite, (byte)(slot + 1), true, pad.U, pad.V); // rebuild names its PAD-n
         }
 
         private void Posture(int i)
@@ -644,6 +644,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (armed == SpacePick.LaunchStation) station = "RIGHT-CLICK THE MAP FOR THE CROSSING · ESC CANCELS";
 
             FrontOfferView offer = selected.Launch;
+            offer.Cost = SpaceProgression.Cost(launchKind, bus, v.CostScale);
+            offer.BuildSeconds = (int)SpaceProgression.BuildSeconds(launchKind, bus);
             int chip = queued ? ChipAp(row) : 0;
             bool canQueue = !waiting && draft && string.IsNullOrEmpty(offer.Refusal);
             bool go = canQueue && v.PadsUp > 0 && v.Row.Budget >= offer.Cost;

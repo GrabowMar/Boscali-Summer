@@ -174,7 +174,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public float FeedAge = -1f;
         public string FocusGrid = "";
-        public readonly List<FrontQueueView> Queue = new List<FrontQueueView>(FrontRules.MaxQueue);
+        public readonly List<FrontQueueView> Queue = new List<FrontQueueView>(FrontWire.MaxQueue);
         public readonly List<FrontOfferView> Offers = new List<FrontOfferView>(4);
         public readonly List<FrontPerkView> Perks = new List<FrontPerkView>(8);
 
@@ -209,11 +209,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public readonly List<FleetCardView> Fleet = new List<FleetCardView>(FrontRules.BirdCap);
         public readonly List<HostileBirdView> Hostile = new List<HostileBirdView>(FrontRules.BirdCap);
         public FrontOfferView Asat;
-        public readonly List<MapGhostView> Ghosts = new List<MapGhostView>(FrontRules.MaxQueue);
+        public readonly List<MapGhostView> Ghosts = new List<MapGhostView>(FrontWire.MaxQueue);
 
         public string CoverageGap = "";
 
         public int PadsUp, BirdsUp, BirdCap;
+        public float CostScale = 1f;
 
         public readonly NetworkRoomView Network = new NetworkRoomView();
         public readonly ShadowRoomView Shadow = new ShadowRoomView();

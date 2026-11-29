@@ -28,7 +28,10 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         RephaseBird = 30, BookPass = 31, CancelPass = 32,
 
-        SendOrbitalIntel = 33
+        SendOrbitalIntel = 33,
+
+        // Protocol 49: per-satellite verbs. Deorbit: Target = slot; SetAutoEvade [slot, on]; Rehome [slot, pad] (reply Detail = new slot); SetAutoRebuild [pad, on].
+        Deorbit = 34, SetAutoEvade = 35, Rehome = 36, SetAutoRebuild = 37
     }
 
     internal enum ProbableClass : byte { Unknown = 0, Hostile = 1, Neutral = 2, Friendly = 3 }
@@ -67,7 +70,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             Kind == SpaceCommandKind.ClaimTasked || IsCyberVerb || IsSofVerb || IsOpsVerb || IsFrontVerb;
 
         public bool IsFrontVerb => (Kind >= SpaceCommandKind.FrontDirective && Kind <= SpaceCommandKind.FrontDonate) || Kind == SpaceCommandKind.RelocateBird ||
-            (Kind >= SpaceCommandKind.TruckMove && Kind <= SpaceCommandKind.CancelPass);
+            (Kind >= SpaceCommandKind.TruckMove && Kind <= SpaceCommandKind.CancelPass) || (Kind >= SpaceCommandKind.Deorbit && Kind <= SpaceCommandKind.SetAutoRebuild);
 
         public bool IsOpsVerb => Kind >= SpaceCommandKind.OpFund && Kind <= SpaceCommandKind.OpCancel;
 
@@ -258,6 +261,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceCommandKind.FrontDirective:
                 case SpaceCommandKind.CancelPass:
                 case SpaceCommandKind.SendOrbitalIntel:
+                case SpaceCommandKind.Deorbit:
                     WriteVar(w, (uint)Math.Max(0, c.Target));
                     break;
                 case SpaceCommandKind.SendTasked:
@@ -272,6 +276,9 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceCommandKind.TruckMove:
                 case SpaceCommandKind.RephaseBird:
                 case SpaceCommandKind.BookPass:
+                case SpaceCommandKind.SetAutoEvade:
+                case SpaceCommandKind.Rehome:
+                case SpaceCommandKind.SetAutoRebuild:
                     int count = Math.Min(c.Ids?.Length ?? 0, SpaceCommand.MaxIds);
                     w.WriteByte((byte)count);
                     for (int i = 0; i < count; i++) WriteVar(w, (uint)Math.Max(0, c.Ids[i]));
@@ -283,7 +290,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         {
             if (!r.TryReadByte(out byte version)) return default;
             if (version != protocol) return new SpaceCommand(version, SpaceCommandKind.None, 0);
-            if (!r.TryReadByte(out byte kindByte) || kindByte < (byte)SpaceCommandKind.OpenFeed || kindByte > (byte)SpaceCommandKind.SendOrbitalIntel ||
+            if (!r.TryReadByte(out byte kindByte) || kindByte < (byte)SpaceCommandKind.OpenFeed || kindByte > (byte)SpaceCommandKind.SetAutoRebuild ||
                 !ReadInt(r, out int request)) return default;
             var kind = (SpaceCommandKind)kindByte;
             switch (kind)
@@ -301,6 +308,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceCommandKind.FrontDirective:
                 case SpaceCommandKind.CancelPass:
                 case SpaceCommandKind.SendOrbitalIntel:
+                case SpaceCommandKind.Deorbit:
                     return ReadInt(r, out int target) ? new SpaceCommand(version, kind, request, target) : default;
                 case SpaceCommandKind.SendTasked:
                 case SpaceCommandKind.SofMission:
@@ -314,6 +322,9 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceCommandKind.TruckMove:
                 case SpaceCommandKind.RephaseBird:
                 case SpaceCommandKind.BookPass:
+                case SpaceCommandKind.SetAutoEvade:
+                case SpaceCommandKind.Rehome:
+                case SpaceCommandKind.SetAutoRebuild:
                     if (!r.TryReadByte(out byte count) || count == 0 || count > SpaceCommand.MaxIds || r.Remaining < count) return default;
                     if (kind != SpaceCommandKind.SendTasked && count != (kind == SpaceCommandKind.FrontPriority ? 3 : 2) &&
                         !(kind == SpaceCommandKind.FrontQueue && count == 3)) return default;
@@ -348,7 +359,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 (kindByte < (byte)SpaceCommandKind.OpFund || kindByte > (byte)SpaceCommandKind.OpCancel) &&
                 (kindByte < (byte)SpaceCommandKind.FrontDirective || kindByte > (byte)SpaceCommandKind.FrontDonate) && kindByte != (byte)SpaceCommandKind.RelocateBird &&
                 kindByte != (byte)SpaceCommandKind.CyberPurge && kindByte != (byte)SpaceCommandKind.SofSweep &&
-                (kindByte < (byte)SpaceCommandKind.TruckMove || kindByte > (byte)SpaceCommandKind.SendOrbitalIntel)) || !ReadInt(r, out int request) ||
+                (kindByte < (byte)SpaceCommandKind.TruckMove || kindByte > (byte)SpaceCommandKind.SetAutoRebuild)) || !ReadInt(r, out int request) ||
                 !r.TryReadByte(out byte outcome) || !r.TryReadByte(out byte replay) || replay > 1 ||
                 !ReadInt(r, out int call) || !ReadInt(r, out int charged) || !ReadInt(r, out int detail) ||
                 !ReadText(r, SpaceReply.MaxClaimant, out string claimant)) return default;

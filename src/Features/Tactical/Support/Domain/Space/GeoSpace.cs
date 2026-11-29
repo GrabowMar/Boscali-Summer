@@ -43,7 +43,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             return true;
         }
 
-        public enum Refusal : byte { None, Dead, Moving, NoMove, NoFuel }
+        public enum Refusal : byte { None, Dead, Moving, NoMove, NoFuel, Dark = 5, Handover = 6 }
 
         public static Refusal Check(in GeoBird bird, bool alive, float now, float u, float v) =>
             !alive ? Refusal.Dead : PlanBurn(bird, now, u, v, out _);
@@ -92,14 +92,16 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             new GeoBird(bird.ToU, bird.ToV, u, v, now, bird.Fuel - cost, bird.Bus, bird.Payload, bird.EpochAt, epoch, arrival,
                 bird.OrbitRevision == int.MaxValue ? 1 : bird.OrbitRevision + 1);
 
+        /// <summary>The linked slot that can move its track over (u, v) cheapest, or -1. <paramref name="restUntil"/> is per slot.</summary>
         public static int PickBird(SpaceState state, float now, float[] restUntil, float u, float v)
         {
             int best = -1; float bestCost = float.MaxValue;
-            for (int i = 0; i < SpaceRules.BirdCount; i++)
+            for (int i = 0; i < SpaceProgression.SlotCount && i < restUntil.Length; i++)
             {
-                var kind = (BirdKind)i;
-                GeoBird g = state.Geo(kind);
-                if (!state.HasBird(kind) || g.Moving(now) || g.Fuel <= DirectorMinFuel || now < restUntil[i] ||
+                if (!state.Linked(i, now)) continue;
+                BirdKind kind = state.Fleet.Sat(i).Kind;
+                GeoBird g = state.SlotGeo(i);
+                if (g.Moving(now) || g.Fuel <= DirectorMinFuel || now < restUntil[i] ||
                     g.NextPass(now, u, v, Footprint(kind, g.Bus), out _)) continue;
                 float cost = BurnFuelCost(g, u, v);
                 if (cost > 0f && cost < bestCost && cost < g.Fuel - DirectorMinFuel * 0.5f) { bestCost = cost; best = i; }

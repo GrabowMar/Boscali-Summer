@@ -32,7 +32,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public static string Programme(ProgrammeId id, byte kind)
         {
             if (id != ProgrammeId.LaunchSatellite || !GeoSpace.TryUnpackLaunch(kind, out BirdKind bird, out SatelliteBus bus)) return Programme(id);
-            return Programme(id) + " · " + Bird((int)bird) + (bus == SatelliteBus.Balanced ? "" : " · " + bus.ToString().ToUpperInvariant());
+            return Programme(id) + " · " + Bird((int)bird) + (bus == SatelliteBus.Balanced ? "" : " · " + SpaceProgression.Drive(bus).Name);
         }
 
         public static string TruckMove(FrontOutcome code) =>
@@ -140,8 +140,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontLogCode.Queued: return call + Programme(id) + " QUEUED";
                 case FrontLogCode.Started: return call + Programme(id) + " FUNDED, BUILD " + FrontRules.Clock(row.B);
                 case FrontLogCode.Done:
-                    return call + (id == ProgrammeId.LaunchSatellite ? "SATELLITE LAUNCHED" : Programme(id) + " COMPLETE");
-                case FrontLogCode.Effect: return call + "SATELLITE IN ORBIT · " + Bird(row.B);
+                    return call + (id == ProgrammeId.LaunchSatellite ? "SATELLITE BUILT" : Programme(id) + " COMPLETE");
+                case FrontLogCode.Effect: return call + "SATELLITE ON THE PAD · " + Bird(row.B);
                 case FrontLogCode.Failed:
                     string cause = Refusal((FrontOutcome)(byte)row.B, f);
                     return call + Programme(id) + " FAILED · " + (cause.Length > 0 ? cause : "NOTHING TO DO") + " · FUNDS RETURNED";

@@ -74,7 +74,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (owner == null) return false;
             if (GameAccess.IsServer()) return TryGetSpaceStateCoarse(owner, out SpaceState state) && state.HasBird(bird);
             return spaceMirror.Known && spaceMirror.State.Active && GameManager.GetLocalPlayer<Player>(out Player local) &&
-                local != null && ReferenceEquals(local.HQ, owner) && (byte)bird < SpaceRules.BirdCount && opsMirror.BirdUp(bird);
+                local != null && ReferenceEquals(local.HQ, owner) && (byte)bird < SpaceRules.BirdCount && opsMirror.BirdUp(bird, MissionNow());
         }
 
         internal bool TryGetSpaceFamily(FactionHQ owner, out SpaceFamilyState family)
@@ -153,7 +153,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             FrontFeed.Want(key != 0);
             FrontFeed.Update(network);
             Visuals.OpsFlightVisuals.Tick(opsMirror, MissionNow());
-            Visuals.FrontEffectVisuals.Tick(frontMirror, opsMirror, MissionNow());
+            Visuals.FrontEffectVisuals.Tick(opsMirror, MissionNow());
             float t = Time.unscaledTime;
             if (spaceMirror.NeedsFull && t >= nextResync)
             {
