@@ -85,7 +85,8 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (damage.Restoring) return;
             Vector3 root = part.transform.position;
-            if (stage.TryGetValue(part, out int s) && s >= 2) Spawn(fireball, part, .90f, root);
+            bool deathBlow = aircraft != null && aircraft.disabled && MegaplaneDamage.Critical.Contains(part.name);
+            if (stage.TryGetValue(part, out int s) && s >= 2 || deathBlow) Spawn(fireball, part, deathBlow ? 1.4f : .90f, root);
             Spawn(debris, part, .85f, root);
             stage.Remove(part);
             trails.Remove(part);

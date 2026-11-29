@@ -35,11 +35,6 @@ namespace BoscaliSummer.Features.Megaplane
                     if (root.parent == null || !st.All(s => s.Weapons.All(w => w != null && w.transform.IsChildOf(root)))) continue;
                     if (st[0].Weapons[0] is MissileLauncher ml && ml.info != null)
                     {
-                        // A launch point outside the clone keeps pointing at the donor prefab, whose position is near the
-                        // floating origin, i.e. next to the player (modded ships). Only donors whose cells come along.
-                        foreach (WeaponStation s in st) foreach (Weapon w in s.Weapons) if (w is MissileLauncher l)
-                            Debug.Log("[Megaplane] probe " + def.jsonKey + "/" + l.info.weaponName + " root=" + root.name + " launcher=" + l.name +
-                                " cells=" + (l.launchTransforms == null ? "null" : string.Join("|", l.launchTransforms.Select(t => t == null ? "NULL" : t.name + (t.IsChildOf(root) ? "" : "!OUT:" + t.root.name + "@" + t.position + (t.gameObject.scene.IsValid() ? "" : "(asset)"))))));
                         silos.Add(new Donor { Root = root, Info = ml.info, Rate = st.Sum(s => s.Weapons.Sum(w => w.ammo)), Ship = def.jsonKey });
                         continue;
                     }
@@ -148,6 +143,10 @@ namespace BoscaliSummer.Features.Megaplane
         {
             GameObject clone = Object.Instantiate(donor, parent);
             clone.name = name;
+            // NL-98 / R9 donors keep half their cells outside the turret; cloned, those still point at the donor prefab
+            // (near the floating origin, i.e. beside the player), so missiles fired from them spawned there.
+            foreach (MissileLauncher l in clone.GetComponentsInChildren<MissileLauncher>(true))
+                if (l.launchTransforms != null) l.launchTransforms = l.launchTransforms.Where(t => t != null && t.IsChildOf(clone.transform)).ToArray();
             foreach (Joint j in clone.GetComponentsInChildren<Joint>(true)) Object.DestroyImmediate(j);
             foreach (Rigidbody rb in clone.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(rb);
             foreach (UnitPart part in clone.GetComponentsInChildren<UnitPart>(true)) Object.DestroyImmediate(part);

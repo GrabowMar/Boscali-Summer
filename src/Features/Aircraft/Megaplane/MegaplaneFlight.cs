@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Megaplane
         private const float VertGain = .9f, VertAccel = 3f, SideGain = 1f, LateralAccel = 7f;
         private const float AttitudeKp = 1.1f, AttitudeKd = 2.1f;
         private const float RudderRate = 2.5f, EnergyTrade = .5f;
-        private const float CrashFade = 30f, SinkDrag = 9.81f / 3600f;
+        private const float CrashFade = 8f, SinkDrag = 9.81f / 3600f;
         internal const float LiftMinSpeed = 45f, LiftClimb = 20f;
         private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f;
 

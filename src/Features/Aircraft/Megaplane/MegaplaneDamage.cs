@@ -87,7 +87,8 @@ namespace BoscaliSummer.Features.Megaplane
             groundTime = 0f;
         }
 
-        private bool ImpactArmed => !impacted && aircraft != null && !aircraft.disabled && aircraft.LocalSim && aircraft.NetId != 0 &&
+        // Stays armed once disabled: a shot-down Groza is exactly the one that must die when it reaches the ground.
+        private bool ImpactArmed => !impacted && aircraft != null && aircraft.LocalSim && aircraft.NetId != 0 &&
             aircraft.rb != null && !aircraft.rb.isKinematic && Datum.origin != null;
 
         private void FixedUpdate()
