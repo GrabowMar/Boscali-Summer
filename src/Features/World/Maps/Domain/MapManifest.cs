@@ -69,6 +69,8 @@ namespace BoscaliSummer.Features.Maps.Domain
             public float[] service = Array.Empty<float>();
 
             public float[] pad = Array.Empty<float>();
+
+            public float[] pave = Array.Empty<float>();
         }
 
         [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }

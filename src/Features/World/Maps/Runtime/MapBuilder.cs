@@ -211,6 +211,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 bool native = paved && MapAirfieldPaving.TryBorrow(airbase, pad, entry, strip, length / originalLength, width / originalWidth);
                 MapAirfieldPaving.Lights(airbase, pad, length / originalLength, width / originalWidth);
                 foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true)) collider.gameObject.layer = PhysicsLayers.Statics;
+                ExtendApron(pad, strip);
                 DressPaving(pad, materials, native);
 
                 airbase.taxiNetwork = Network(strip.taxi);
@@ -242,6 +243,22 @@ namespace BoscaliSummer.Features.Maps.Runtime
             }
             return identities;
         }
+
+        // The baked apron slab (0.12 m above the strip) ends at along ±pave[0], right through the inner revetments: a wheel
+        // on each side banks the aircraft past 2.87° and the game's taxi AI abandons it. Extend the slab under every pen.
+        private static void ExtendApron(Transform pad, MapManifest.Strip strip)
+        {
+            if (strip.pave == null || strip.pave.Length < 3 || strip.pave[0] <= 0f || strip.pave[2] <= strip.pave[1]) return;
+            var extension = new GameObject("apron_extension").AddComponent<BoxCollider>();
+            extension.transform.SetParent(pad, false);
+            extension.gameObject.layer = PhysicsLayers.Statics;
+            extension.sharedMaterial = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+            float half = Mathf.Max(strip.pave[0], ApronHalfLength);
+            extension.center = new Vector3((strip.pave[1] + strip.pave[2]) * .5f, ApronTop - .5f, 0f);
+            extension.size = new Vector3(strip.pave[2] - strip.pave[1], 1f, 2f * half);
+        }
+
+        private const float ApronHalfLength = 215f, ApronTop = .12f; // outer revetment at along 195 plus its 13 m half footprint
 
         private static float RunwaySpan(Airbase.Runway runway)
         {
