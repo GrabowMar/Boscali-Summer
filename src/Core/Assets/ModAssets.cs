@@ -1,42 +1,36 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
+using BoscaliSummer.Core.Util;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Assets
 {
     internal static class ModAssets
     {
-        // The stream must outlive the bundle: LoadFromStream reads lazily.
-        private static readonly Dictionary<string, KeyValuePair<AssetBundle, Stream>> open = new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, AssetBundle> open = new(StringComparer.Ordinal);
 
         // Cached, failures included, so callers keep their "attempted" semantics. Null if missing, over maxBytes or refused.
-        internal static AssetBundle Bundle(string logicalName, long maxBytes)
+        // LoadFromMemory, not LoadFromStream: Unity reads a stream lazily from its native threads (async texture upload,
+        // mip-limit reloads) relying on one shared position, and that race crashed the D3D12 texture code (2026-11-28/29 dumps).
+        internal static AssetBundle Bundle(string logicalName, int maxBytes)
         {
-            if (open.TryGetValue(logicalName, out KeyValuePair<AssetBundle, Stream> entry)) return entry.Key;
+            if (open.TryGetValue(logicalName, out AssetBundle cached)) return cached;
             AssetBundle bundle = null;
-            Stream stream = null;
             try
             {
-                stream = typeof(ModAssets).Assembly.GetManifestResourceStream(logicalName);
-                if (stream != null && stream.Length > 0 && stream.Length <= maxBytes) bundle = AssetBundle.LoadFromStream(stream);
+                byte[] bytes = EmbeddedResources.ReadAll(typeof(ModAssets).Assembly, logicalName, maxBytes);
+                if (bytes != null) bundle = AssetBundle.LoadFromMemory(bytes);
             }
             catch (Exception error) { Debug.LogError("[Assets] " + logicalName + ": " + error.Message); }
-            if (bundle == null && stream != null)
-            {
-                stream.Dispose();
-                stream = null;
-            }
-            open[logicalName] = new KeyValuePair<AssetBundle, Stream>(bundle, stream);
+            open[logicalName] = bundle;
             return bundle;
         }
 
         internal static void Release(string logicalName, bool unloadAllLoadedObjects)
         {
-            if (!open.TryGetValue(logicalName, out KeyValuePair<AssetBundle, Stream> entry)) return;
+            if (!open.TryGetValue(logicalName, out AssetBundle bundle)) return;
             open.Remove(logicalName);
-            if (entry.Key != null) entry.Key.Unload(unloadAllLoadedObjects);
-            if (entry.Value != null) entry.Value.Dispose();
+            if (bundle != null) bundle.Unload(unloadAllLoadedObjects);
         }
 
         internal static void UseGameShaders(GameObject root)
