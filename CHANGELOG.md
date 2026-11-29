@@ -2,32 +2,58 @@
 
 ## 0.2.15 — Territorial Expansion (full update)
 
-The complete Territorial Expansion update: everything from parts 1/2 and 2/3, finished. Still an alpha: expect
-rough edges. Multiplayer remains experimental; all players should use the same mod version.
+> **The complete Territorial Expansion.** Everything from parts 1/2 and 2/3, finished and polished.
+> Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
 
-- **Maps, finished:** Marisol Islands, Ashkara, Hvitsund and Tassara are rebaked on a 163.84 km grid with a
-  horizon backdrop, reshaped terrain and every plant drawn by the game's own tree renderer. Sixty-four new scenery
-  kinds (harbours, oil works, polar stations, desert and Mediterranean towns, nature) draw GPU-instanced. The
-  battlefield grid scales with the map, and game-mode arenas and routes follow each map's own mode mission.
-- **KY-44 Groza rebuilt:** a long-body flying carrier with a remade flight deck, crew room, side gallery and
-  six-seat crew deck, wing and drone bays, live pilot instruments and lamps. Flaps, plating, cooling and the
-  reactor take damage separately, synced in multiplayer, and fighters recover into the moving bay.
-- **Skylark:** sharper 4096 skins with clean seams and flush rivets, a reworked cockpit and its own flight mode.
-- **HUD and drones:** new airframe and camera layout, a drone feed view and drone guns.
-- **Night vision:** a modern phosphor look.
-- **Aces:** an ace-hunt HUD and squad manager updates.
-- **OPS:** rebuilt around orbital passes and mission intel.
-- **SA-74N:** Theater Command's release warning is the last voice; after impact the radio carries only static.
-- **Faster and lighter:** the mod's art loads from one packed `BoscaliSummer.bspack` with compressed textures,
-  hundreds of runtime fixes cut reflection and per-frame allocations, and developer-only code is gone from the
-  player build.
-- **Fixes:** the STR page no longer throws before a nation view exists; the `[Radio] Volume` key is no longer reset
-  on every start; headings no longer drift when wrapped.
-- **Removed:** faction resource-history charts, relief-map clustering badges and the Skylark's decorative cockpit panels.
+### 🗺️ Four finished theatres
 
-**Install:** extract `BoscaliSummer-0.2.15.zip` into the Nuclear Option game folder. The DLL needs the
-`BoscaliSummer.bspack` and `Maps` folder that sit beside it in the zip. Requires BepInEx 5.4.23+; Blueprinter
-enables the bundled custom content. Back up saves and configuration before updating.
+**Marisol Islands · Ashkara · Hvitsund · Tassara**, rebaked from the ground up.
+
+- Reshaped terrain on a 163.84 km grid, framed by a horizon backdrop
+- Every plant drawn by the game's own tree renderer
+- **64 new scenery kinds**: harbours, oil works, polar stations, desert and Mediterranean towns, wild nature
+- GPU-instanced scenery, so dense towns stay smooth
+- The battlefield grid scales with the map; game-mode arenas and routes follow each map's own mission
+
+### ✈️ KY-44 Groza, rebuilt
+
+A long-body flying carrier, inside and out.
+
+- Remade flight deck, crew room, side gallery and a six-seat crew deck
+- Wing bays and a drone bay; fighters recover into the moving bay
+- Live pilot instruments and exterior lamps
+- Flaps, plating, cooling and the reactor take damage separately, synced in multiplayer
+
+### 🛩️ Skylark
+
+- Sharper 4096 skins with clean seams and flush rivets
+- A reworked cockpit and its own flight mode
+
+### 🎯 In the cockpit
+
+- **HUD and drones:** a new airframe and camera layout, a live drone feed view and drone guns
+- **Night vision:** a modern phosphor look
+- **Aces:** an ace-hunt HUD and an improved squad manager
+- **OPS:** rebuilt around orbital passes and mission intel
+
+### ⚡ Faster and lighter
+
+- The mod's art loads from one packed `BoscaliSummer.bspack` with compressed textures
+- Hundreds of runtime optimisations: less reflection, fewer per-frame allocations
+- A leaner player build
+
+### 🔧 Fixes
+
+- The STR page opens cleanly before a nation view exists
+- The `[Radio] Volume` setting keeps your value between starts
+- Headings stay exact when wrapped
+
+### 📦 Install
+
+1. Extract `BoscaliSummer-0.2.15.zip` into the Nuclear Option game folder.
+2. Keep `BoscaliSummer.bspack` and the `Maps` folder next to the DLL: the mod needs them.
+
+Requires **BepInEx 5.4.23+**. **Blueprinter** unlocks the bundled custom content. Back up saves and settings before updating.
 
 ## 0.2.15 — Territorial Expansion 2/3
 
