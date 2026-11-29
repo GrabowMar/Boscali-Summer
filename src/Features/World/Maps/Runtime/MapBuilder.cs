@@ -249,14 +249,18 @@ namespace BoscaliSummer.Features.Maps.Runtime
         private static void ExtendApron(Transform pad, MapManifest.Strip strip, float reach)
         {
             if (strip.pave == null || strip.pave.Length < 3 || strip.pave[0] <= 0f || strip.pave[2] <= strip.pave[1]) return;
-            float half = Mathf.Max(strip.pave[0], reach);
-            if (half <= strip.pave[0]) return;
-            var extension = new GameObject("apron_extension").AddComponent<BoxCollider>();
-            extension.transform.SetParent(pad, false);
-            extension.gameObject.layer = PhysicsLayers.Statics;
-            extension.sharedMaterial = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
-            extension.center = new Vector3((strip.pave[1] + strip.pave[2]) * .5f, ApronTop - .5f, 0f);
-            extension.size = new Vector3(strip.pave[2] - strip.pave[1], 1f, 2f * half);
+            float half = Mathf.Max(strip.pave[0], reach), length = half - strip.pave[0];
+            if (length <= 0f) return;
+            // One box past each end of the baked slab, none coplanar with it; no PhysicMaterial, like the slab, so
+            // LandingGear treats it as tarmac (terrainMaterial would make wheels sink and drag as on dirt).
+            foreach (float end in new[] { -1f, 1f })
+            {
+                var extension = new GameObject("apron_extension").AddComponent<BoxCollider>();
+                extension.transform.SetParent(pad, false);
+                extension.gameObject.layer = PhysicsLayers.Statics;
+                extension.center = new Vector3((strip.pave[1] + strip.pave[2]) * .5f, ApronTop - .5f, end * (strip.pave[0] + length * .5f));
+                extension.size = new Vector3(strip.pave[2] - strip.pave[1], 1f, length);
+            }
         }
 
         // How far along the strip its aircraft shelters reach, footprint included.
