@@ -1502,7 +1502,7 @@ name = "Midtgrunnen"              # splits the approach into two carrier channel
 x = 1638
 z = -30310
 rx = 3000
-rz = 1000
+rz = 1200                         # its lobed edge came 900 m in at 1000: the crest assert read the sound's slope
 angle = 90
 depth = [22, 40]
 
@@ -1513,8 +1513,8 @@ role = "main"
 length = 2400
 surface = "asphalt"
 donor = "none"
-x = 9421
-z = -18678
+x = 9121                          # off the knoll that rises 25 m 300 m north-east of the old site
+z = -18578
 heading = 95
 
 [[preset.strips]]

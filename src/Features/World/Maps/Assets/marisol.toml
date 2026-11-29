@@ -254,7 +254,7 @@ name = "Cerro Mirador"
 x = 1500
 z = 1800
 radius = 1000
-height = 400                 # erosion takes some off: the crest lands near the spec's 327 m radar peak
+height = 385                 # erosion takes some off: the crest lands near the spec's 327 m radar peak (400 gave 369 m)
 lock = 0.5
 valleys = 4
 

@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from kit import foliage, geology, harbour, helios, industrial, landmarks, medit, military, nature, oil, polar, village
+from kit import foliage, geology, harbour, helios, industrial, landmarks, medit, military, nature, oil, polar, trees, village
 from kit.builder import KitMesh
 
 GROUPS = (
@@ -34,9 +34,10 @@ GROUPS = (
     ("helios", helios.KINDS),
     ("medit", medit.KINDS),
     ("nature", nature.KINDS),
+    ("trees", trees.KINDS),
 )
 NEW_GROUPS = {"harbour", "oil", "polar", "helios", "medit", "nature"}  # map overhaul 2: every variant goes on the QA sheet
-ATLAS_PNG = HERE.parents[2] / "modules/Maps/Assets/Source/KitTextures/kit_atlas_b.png"
+ATLAS_PNG = HERE.parents[2] / "src/Features/World/Maps/Assets/Source/KitTextures/kit_atlas_b.png"
 AFLOAT = ("sea_stack", "pier", "jetty", "boat", "wreck", "buoy", "breakwater", "quay", "sea_fortress", "rig_platform",
           "cargo_ship", "fishing_boat", "limestone_stack")
 NO_DIRT = ("sea_stack", "pier", "jetty", "oil_rig", "breakwater", "quay", "sea_fortress", "rig_platform", "rig_bridge",

@@ -19,7 +19,7 @@ BLENDER = Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
 CACHE = Path(os.environ.get("NO_DEV_ROOT") or r"D:\DEV\nuclear-option") / "cache"
 CACHE_REF = CACHE / "mapkit-ref"
 CACHE_QA = CACHE / "mapkit-qa"
-OUT_BYTES = MOD_ROOT / "modules/Maps/Assets/Source/kit_models.bytes"
+OUT_BYTES = MOD_ROOT / "src/Features/World/Maps/Assets/Source/kit_models.bytes"
 
 REF_TEXTURES = ("concrete_paving_b", "hangar_b", "gabion_b", "rocky_b")
 

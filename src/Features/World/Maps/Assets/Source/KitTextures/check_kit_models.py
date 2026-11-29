@@ -40,6 +40,7 @@ EXPECTED_KINDS = {
     "pine": 4, "pine_clump": 2, "olive": 3, "cypress": 3, "jungle_tree": 4, "jungle_clump": 2, "mangrove": 2,
     "date_palm": 3, "scrub": 4, "limestone_outcrop": 3, "limestone_stack": 3, "mesa": 2, "lava_rock": 3,
     "scree_cluster": 3, "dune_piece": 3,
+    **{f"tree_{s}": 1 for s in ("jungle", "pine", "conifer", "conifer_snow", "palm", "date_palm", "acacia", "olive", "cypress", "mangrove", "scrub")},
 }
 
 # LOD0 triangle limits of DESIGN.md 6.4, by draw class ("" is a tree clump for the tree renderer)
