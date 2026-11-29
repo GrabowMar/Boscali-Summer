@@ -35,6 +35,11 @@ namespace BoscaliSummer.Features.Megaplane
                     if (root.parent == null || !st.All(s => s.Weapons.All(w => w != null && w.transform.IsChildOf(root)))) continue;
                     if (st[0].Weapons[0] is MissileLauncher ml && ml.info != null)
                     {
+                        // A launch point outside the clone keeps pointing at the donor prefab, whose position is near the
+                        // floating origin, i.e. next to the player (modded ships). Only donors whose cells come along.
+                        foreach (WeaponStation s in st) foreach (Weapon w in s.Weapons) if (w is MissileLauncher l)
+                            Debug.Log("[Megaplane] probe " + def.jsonKey + "/" + l.info.weaponName + " root=" + root.name + " launcher=" + l.name +
+                                " cells=" + (l.launchTransforms == null ? "null" : string.Join("|", l.launchTransforms.Select(t => t == null ? "NULL" : t.name + (t.IsChildOf(root) ? "" : "!OUT:" + t.root.name + "@" + t.position + (t.gameObject.scene.IsValid() ? "" : "(asset)"))))));
                         silos.Add(new Donor { Root = root, Info = ml.info, Rate = st.Sum(s => s.Weapons.Sum(w => w.ammo)), Ship = def.jsonKey });
                         continue;
                     }
@@ -52,6 +57,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (aftSilo.Root == null) aftSilo = forwardSilo;
             Picked = (side != null ? side.jsonKey + " x" + SideScale : "no side mount") + " + " + ciws.Ship + "/" + ciws.Root.name + (railgun ? " + rail " + heavy.Ship + "/" + heavy.Root.name : "");
             PickedSilo = string.Join(", ", new[] { forwardSilo, aftSilo }.Where(d => d.Root != null).Select(d => d.Ship + "/" + d.Info.weaponName + " x" + d.Rate));
+            Debug.Log("[Megaplane] silo donors: " + PickedSilo);
 
             foreach (KeyValuePair<string, Transform> node in nodes.Where(n => n.Key.StartsWith("GunMount_") || n.Key.StartsWith("SiloMount_")).ToList())
             {
