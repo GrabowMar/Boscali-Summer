@@ -43,6 +43,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
                 var settings = root.AddComponent<MapSettings>();
                 Fill(settings, entry, donor);
+                if (entry.Manifest.terrain != null) GpuTerrain(root.transform, entry);
                 int chunks = MarkTerrain(root.transform.Find("Terrain"));
                 MapGround.Dress(root.transform.Find("Terrain"), entry, manager);
                 List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, manager);
@@ -143,6 +144,44 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return asset;
         }
 
+        /// <summary>
+        /// A GPU-terrain bundle (map.json <c>terrain</c>, kit docs/map-overhaul/R8-GPU-TERRAIN-DEM.md R8.1.9): keeps the base field
+        /// on the CPU, reads the baked quadtree nodes, and adds the ground's
+        /// TerrainCollider. The GPU draw itself is set up on the live map (<see cref="MapGround.Attach"/>).
+        /// </summary>
+        private static void GpuTerrain(Transform root, MapEntry entry)
+        {
+            MapManifest.TerrainInfo info = entry.Manifest.terrain;
+            var height = entry.Bundle.LoadAsset<Texture2D>("height");
+            var nodes = entry.Bundle.LoadAsset<TextAsset>("nodes");
+            if (height == null || nodes == null || height.width != info.res || height.height != info.res || height.format != TextureFormat.R16 || !height.isReadable)
+                throw new InvalidOperationException("the bundle's GPU terrain lacks a readable " + info.res + "² R16 height or its nodes");
+            ushort[] samples = height.GetPixelData<ushort>(0).ToArray();
+            // The game's texture quality drops the top mip of every mipmapped texture (QualitySettings.globalTextureMipmapLimit
+            // was 1 in the T3 sim), so the bundle's 4096² texture is 2048² on the GPU and BS_Height's Loads read zeros. A
+            // texture without mips keeps every texel: the GPU gets one made from the CPU copy, and the bundle's is let go.
+            var texture = new Texture2D(info.res, info.res, TextureFormat.R16, false, true) { name = "TerrainHeight", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            texture.SetPixelData(samples, 0);
+            texture.Apply(false, true);
+            Resources.UnloadAsset(height);
+            byte[] raw = nodes.bytes;
+            var floats = new float[raw.Length / 4];
+            Buffer.BlockCopy(raw, 0, floats, 0, floats.Length * 4);
+            entry.Field = new TerrainField(samples, info.res, info.cell, info.floor, info.span);
+            entry.HeightTexture = texture;
+            entry.Owned.Add(texture);
+            entry.Nodes = floats;
+            PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+            if (ground == null) throw new InvalidOperationException("the game's terrain physics material was not found");
+            long before = Terrain.MapTerrainAutomation.Memory().now;
+            entry.Owned.Add(Terrain.MapTerrainCollider.Build(root, entry.Field, info.holes, ground, out entry.ColliderMs));
+            entry.ColliderWorkingSetMiB = Terrain.MapTerrainAutomation.Memory().now - before;
+            Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " collides on one TerrainCollider of " + entry.Field.ColliderSide + "² vertices, built in " +
+                entry.ColliderMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms (working set +" + entry.ColliderWorkingSetMiB + " MiB).");
+        }
+
+        /// <summary>The game knows ground by its physics material: grass, tree scatter and landing-gear sink all test for it. A GPU
+        /// bundle's fallback chunks have no collider (its ground collides on the TerrainCollider), so here they only get the layer.</summary>
         private static int MarkTerrain(Transform terrain)
         {
             if (terrain == null || terrain.childCount == 0) throw new InvalidOperationException("the bundle has no Terrain chunks");

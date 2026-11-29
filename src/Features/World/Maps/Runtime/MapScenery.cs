@@ -65,10 +65,16 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var materials = new List<Material>();
             bool headless = GameManager.IsHeadless;
             Shader instanceShader = MapSceneryInstances.IsSupported ? MapKitCatalog.InstanceShader : null;
-            int placed = 0, solids = 0;
+            int placed = 0, solids = 0, seated = 0;
             for (int i = 0; i < count; i++)
             {
                 SceneryRecord record = SceneryRecord.Read(bytes, i);
+                if (entry.Field != null)   // GPU terrain: onto the bilinear surface it draws and collides with (R8.1.7)
+                {
+                    float was = record.y;
+                    record.y = entry.Field.Seat(record.x, record.y, record.z);
+                    if (record.y != was) seated++;
+                }
                 if (record.kind < names.Length && MapTowns.Place(names[record.kind], new Vector3(record.x, record.y, record.z), record.YawDegrees, i))
                 {
                     placed++;
@@ -113,7 +119,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 go.AddComponent<MeshRenderer>().sharedMaterial = batch.Value.Material;
             }
             scenery.gameObject.AddComponent<MapSceneryCuller>();
-            logger?.LogInfo("[Maps] scenery: " + solids + " solids");
+            logger?.LogInfo("[Maps] scenery: " + solids + " solids" + (entry.Field != null ? ", " + seated + " of " + count + " seated on the GPU terrain's surface" : ""));
             return placed;
         }
 
