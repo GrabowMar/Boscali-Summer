@@ -497,6 +497,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             try { panel.Present(frame); }
             catch (Exception e) { PatchGuard.Report("Hud.Present", e); }
             cluster.Board = panel.KeepClearBox;
+            cluster.Airframe = panel.AirframeBox;
 
             try
             {

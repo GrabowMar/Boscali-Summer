@@ -111,7 +111,7 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         public const float SpineH = (666f - 12f) / 0.85f;
 
-        public const float AirframeW = 150f, AirframeStackW = 140f, AirframeH = 156f;
+        public const float AirframeW = 190f, AirframeStackW = 140f, AirframeH = 198f;
 
         public static BoardRect AirframeSlot(in BoardGeometry geo, bool stack)
         {

@@ -177,6 +177,10 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public RectF KeepClearBox => root != null && root.gameObject.activeInHierarchy ? BoardBox : default;
 
+        private RectF airframeBox;
+
+        public RectF AirframeBox => airframeRect != null && airframeRect.gameObject.activeInHierarchy ? airframeBox : default;
+
         public bool ShowsWing => wingPainted && root != null && root.gameObject.activeInHierarchy;
 
         internal bool RwrOpen => rwrOpen;
@@ -364,13 +368,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             if (root.anchoredPosition != rootPosition) root.anchoredPosition = rootPosition;
             Vector2 rootSize = new Vector2(Whole(geo.Width * unit), Whole(geo.Height * unit));
             if (root.sizeDelta != rootSize) root.sizeDelta = rootSize;
-            float extraLeft = 0f;
-            if (allow.ShowSystems && !underNative && boardStack)
-            {
-                BoardRect airSlot = ScopeLayout.AirframeSlot(geo, true);
-                extraLeft = Mathf.Max(0f, -airSlot.X) * unit;
-            }
-            BoardBox = ScopeLayout.Box(screenW, screenH, boxFromRight, fromTop, rootSize.x + extraLeft, rootSize.y);
+            BoardBox = ScopeLayout.Box(screenW, screenH, boxFromRight, fromTop, rootSize.x, rootSize.y);
             PaintShade(end, fromTop);
 
             ScopePalette pal = Palette();

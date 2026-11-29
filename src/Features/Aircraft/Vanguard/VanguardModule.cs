@@ -100,7 +100,6 @@ namespace BoscaliSummer.Features.Vanguard
             Presentation.DroneLinkService drones = context.AddSceneService<Presentation.DroneLinkService>(60);
             drones.Configure(net);
             context.AddService<IDroneCommand>(drones);
-            context.AddSceneService<Presentation.DroneFeedHud>(60).Configure(drones);
             var scopeGauges = new VanguardScopeGauges(drones);
             scopeGauges.Register();
             context.OnTeardown(scopeGauges.Unregister);

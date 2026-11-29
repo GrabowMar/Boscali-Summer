@@ -107,6 +107,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public RectF Board;
 
+        public RectF Airframe;
+
         private RectF avoid;
 
         public bool Ensure()
@@ -354,24 +356,17 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 WriteClimb(f.ClimbMps, units);
             }
 
-            RectF uav = UavCard(screenW, screenH);
+            // Feeds stand on the corner airframe: target on it, missile on the target (or on the airframe when there is no target feed).
+            RectF air = new RectF(Airframe.CenterX / scale, Airframe.CenterY / scale, Airframe.Width / scale, Airframe.Height / scale);
             RectF keepOff = active ? ThirdPersonHudLayout.AltitudeBlock(screenW, screenH, avoid) : default;
-            RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, uav, avoid, keepOff);
-            RectF missileRect = ThirdPersonHudLayout.MissileCard(screenW, screenH, uav, avoid, keepOff, targetRect);
+            RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, air, avoid, keepOff);
+            RectF missileRect = ThirdPersonHudLayout.MissileCard(screenW, screenH, cameraTexture != null ? targetRect : air, avoid, keepOff);
 
             PresentTargetCard(cameraTexture, cameraCode, rangeM, closureMps, targetRect, ink, units);
             PresentMissileCard(missileRect, ink, units);
 
             MissileFeedCamera.CardOnScreen = !(missile.Active && !(root.gameObject.activeInHierarchy && (BoscaliSummer.Core.Ui.HudLayer.Over == null || BoscaliSummer.Core.Ui.HudLayer.Over.Group == null || BoscaliSummer.Core.Ui.HudLayer.Over.Group.alpha > 0.01f)));
             PaintSymbols(screenW, screenH, ink, cameraTexture != null ? targetRect : default, f.BankDeg, f.SlipDeg, active, missileFeed != null ? missileRect : default);
-        }
-
-        private static RectF UavCard(float screenW, float screenH)
-        {
-            Rect px = FeedCorner.Uav;
-            if (px.width <= 0f || px.height <= 0f || Screen.width <= 0 || Screen.height <= 0) return default;
-            float kx = screenW / Screen.width, ky = screenH / Screen.height;
-            return new RectF((px.center.x - Screen.width * 0.5f) * kx, (px.center.y - Screen.height * 0.5f) * ky, px.width * kx, px.height * ky);
         }
 
         private static void Style(Box box, Color ink, Color? lit)

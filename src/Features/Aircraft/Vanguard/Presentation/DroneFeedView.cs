@@ -81,7 +81,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         public override float Measure(float width) => Mathf.Round(width * 9f / 16f);
 
-        public Color? Ink;
+        public Color? Ink { get; set; }
 
         private float TapeRow => big ? pad + line * 2f + 2f : pad;
 

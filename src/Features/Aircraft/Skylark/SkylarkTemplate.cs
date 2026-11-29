@@ -284,7 +284,7 @@ namespace BoscaliSummer.Features.Skylark
                 lift.rotation = tail ? motion.rotation : Quaternion.identity;
                 part.liftNormal = lift;
                 surface.visibleMesh = motion.gameObject;
-                surface.servoSpeed = 60f;
+                surface.servoSpeed = 120f;
             }
             foreach (string side in new[] { "L", "R" })
             {
@@ -298,12 +298,12 @@ namespace BoscaliSummer.Features.Skylark
             }
             ControlsFilter filter = aircraft.GetComponentInChildren<ControlsFilter>(true);
             ControlsFilter.FlyByWire fbw = filter.flyByWire;
-            fbw.gLimitPositive = 7.5f;
+            fbw.gLimitPositive = 9f;
             fbw.cornerSpeed = 95f;
             fbw.maxRollSpeed = 210f;
-            fbw.maxRollAngularVel = 5.5f;
-            fbw.maxPitchAngularVel = 1.4f;
-            fbw.yawTightness = 1.3f;
+            fbw.maxRollAngularVel = 7f;
+            fbw.maxPitchAngularVel = 2.1f;
+            fbw.yawTightness = 1.8f;
             ControlsFilter.AutoHover hover = filter.autoHover;
             hover.hoverBaseThrottle = .5f;
             hover.customAxis1Position = 0f;
@@ -345,7 +345,7 @@ namespace BoscaliSummer.Features.Skylark
                 {
                     transform = thrust,
                     part = part,
-                    swivelRate = 1f,
+                    swivelRate = 3f,
                     swivelDegrees = -90f,
                     swivelGain = 1f,
                     yawSwivel = i % 2 == 0 ? .22f : -.22f,
@@ -363,7 +363,9 @@ namespace BoscaliSummer.Features.Skylark
                 engine.staticThrust = MaxThrust;
                 engine.fuelConsumptionMin = .10f;
                 engine.fuelConsumptionMax = .65f;
-                engine.spoolRate = 1100f;
+                // Light to idle in ~1 s and idle to full in ~1.5 s instead of the donor jet's slow start and spool.
+                engine.startupRate = Mathf.Max(engine.startupRate, engine.minRPM);
+                engine.spoolRate = Mathf.Max(1100f, (engine.maxRPM - engine.minRPM) / 1.5f);
             }
         }
 

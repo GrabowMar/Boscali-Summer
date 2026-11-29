@@ -12,14 +12,18 @@ namespace BoscaliSummer.Features.Skylark
     internal sealed class SkylarkFlightMode : MonoBehaviour
     {
         private const float HoverAlt = 1.5f, PlaneSeedSpeed = 60f;
-        private const float DroneMaxTilt = 39f, DroneForwardSpeed = 34f, DroneReverseSpeed = 16f, DroneSideSpeed = 23f;
-        private const float DroneAttitudeP = 13f, DroneAttitudeD = 5.4f, DroneMaxTiltAccel = 14f;
-        private const float DroneYawRate = 1.85f, DroneYawGain = 5.5f, DroneMaxYawAccel = 9f;
+        private const float DroneMaxTilt = 45f, DroneForwardSpeed = 34f, DroneReverseSpeed = 16f, DroneSideSpeed = 23f;
+        private const float DroneAttitudeP = 26f, DroneAttitudeD = 8f, DroneMaxTiltAccel = 28f;
+        private const float DroneYawRate = 2.2f, DroneYawGain = 8f, DroneMaxYawAccel = 14f;
+        // Share of the wanted sideways acceleration pushed straight onto the body, so moves start before the airframe has tilted.
+        private const float DroneDirectShare = .45f, NozzleSlew = 150f;
         private const float DroneStickDeadzone = .055f, DroneThrottleDeadband = .045f;
-        private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 1.35f;
+        private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 3f;
         private const float DroneHoverReserve = .96f, DroneMinHorizontalAccel = 1.5f;
+        // Hold: once braked below the latch speed, pull back to the latched point; gains sit well under the velocity loop.
+        private const float HoldLatchSpeed = 1.2f, HoldLatchClimb = .6f, HoldPosGain = .7f, HoldPosMaxSpeed = 4f, HoldAltGain = 1.2f, HoldAltMaxSpeed = 2f;
+        private const float AxisLockFrom = .2f, AxisLockTo = .4f, PlaneLiftMargin = 1.08f;
 
-        private const float GearDownAlt = 10f, GearDownSpeed = 25f, GearUpAlt = 15f, GearSettle = 1f, GearRest = 4f;
         private static readonly string[] Names = { "DRONE", "PLANE" };
         private Aircraft aircraft;
         private DuctedThrustSystem propulsion;
@@ -30,8 +34,9 @@ namespace BoscaliSummer.Features.Skylark
         private PilotBaseState commandSource;
         private Vector3 stick, fanMix;
         private Vector2 attitudeTrim;
-        private bool seeded;
-        private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, gearWant, gearIdle;
+        private bool seeded, holdingPlanar, holdingAltitude;
+        private Vector3 holdPoint;
+        private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, holdAltitude, lastDroneStep;
 
         internal VectorMode Mode { get; private set; }
         internal float Angle => propulsion.angle;
@@ -66,7 +71,6 @@ namespace BoscaliSummer.Features.Skylark
             collectiveTrim = 0f;
             attitudeTrim = Vector2.zero;
             mixAuthority = 0f;
-            gearWant = 0f;
             propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
             if (announce) SkylarkControl.Say("MODE: " + Names[(int)mode]);
         }
@@ -117,7 +121,6 @@ namespace BoscaliSummer.Features.Skylark
                 return;
             }
             Vector3 relativeVelocity = body.velocity - SurfaceVelocity(altitude);
-            AutoGear(altitude, relativeVelocity.y);
             if (aircraft.IsAutoHoverEnabled() || !aircraft.LocalSim || commandSource == null || aircraft.pilots[0].currentState != commandSource)
             {
                 collectiveTrim = 0f;
@@ -138,6 +141,11 @@ namespace BoscaliSummer.Features.Skylark
                 return;
             }
             bool airborne = altitude > .35f;
+            float dt = Time.fixedDeltaTime;
+            // Any frame spent outside drone flight (plane, fans held, auto hover, engine off) drops the holds.
+            if (Time.fixedTime - lastDroneStep > dt * 1.5f || !airborne) holdingPlanar = holdingAltitude = false;
+            lastDroneStep = Time.fixedTime;
+            Vector3 surfaceVelocity = body.velocity - relativeVelocity;
             Vector3 up = transform.up;
             Vector3 heading = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
             if (heading.sqrMagnitude < .001f) heading = Vector3.Cross(transform.right, Vector3.up);
@@ -148,10 +156,22 @@ namespace BoscaliSummer.Features.Skylark
             float nominalThrust = availableThrust.Evaluate(aircraft.speed);
             float driveScale = drive.FanThrustScale;
 
-            Vector3 desiredVelocity = Vector3.ClampMagnitude(new Vector3(stick.x, 0f, stick.z), 1f);
-            desiredVelocity = heading * (desiredVelocity.z * (desiredVelocity.z >= 0f ? DroneForwardSpeed : DroneReverseSpeed))
-                + right * (desiredVelocity.x * DroneSideSpeed);
-            Vector3 planarError = desiredVelocity - Vector3.ProjectOnPlane(relativeVelocity, Vector3.up);
+            Vector3 command = new Vector3(stick.x, 0f, stick.z);
+            float sideAbs = Mathf.Abs(command.x), forwardAbs = Mathf.Abs(command.z);
+            // Axis lock: a minor stick component well under the major one is dropped, so moves stay on axis.
+            command.x *= Mathf.InverseLerp(AxisLockFrom, AxisLockTo, sideAbs / Mathf.Max(forwardAbs, .001f));
+            command.z *= Mathf.InverseLerp(AxisLockFrom, AxisLockTo, forwardAbs / Mathf.Max(sideAbs, .001f));
+            command = Vector3.ClampMagnitude(command, 1f);
+            Vector3 desiredVelocity = heading * (command.z * (command.z >= 0f ? DroneForwardSpeed : DroneReverseSpeed)) + right * (command.x * DroneSideSpeed);
+            Vector3 planarVelocity = Vector3.ProjectOnPlane(relativeVelocity, Vector3.up);
+            if (command.sqrMagnitude > 0f) holdingPlanar = false;
+            else if (airborne && !holdingPlanar && planarVelocity.magnitude < HoldLatchSpeed) { holdingPlanar = true; holdPoint = body.position; }
+            if (holdingPlanar)
+            {
+                holdPoint += surfaceVelocity * dt;
+                desiredVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(holdPoint - body.position, Vector3.up) * HoldPosGain, HoldPosMaxSpeed);
+            }
+            Vector3 planarError = desiredVelocity - planarVelocity;
             float maxTilt = Mathf.Lerp(12f, DroneMaxTilt, Mathf.InverseLerp(.35f, 5f, altitude));
 
             float reservedAccel = nominalThrust * Mathf.Min(1f, driveScale) * DroneHoverReserve / mass;
@@ -188,12 +208,20 @@ namespace BoscaliSummer.Features.Skylark
                 fanMix.y = Mathf.Clamp(yawAccel * .16f, -1f, 1f);
                 fanMix.z = Mathf.Clamp(-Vector3.Dot(tiltAccel, transform.forward) * differential + attitudeTrim.y * trimAuthority, -1f, 1f);
                 body.AddTorque((tiltAccel + up * yawAccel) * (.28f * authority * thrustAuthority), ForceMode.Acceleration);
+                body.AddForce(horizontalAccel * (DroneDirectShare * authority * thrustAuthority), ForceMode.Acceleration);
             }
             else attitudeTrim = Vector2.zero;
 
             float descent = Mathf.Lerp(.85f, DroneDescentSpeed, Mathf.InverseLerp(.4f, 19f, altitude));
             float climbStick = Shape((pilotThrottle - .5f) * 2f, DroneThrottleDeadband * 2f);
             float targetVertical = climbStick * (climbStick >= 0f ? DroneClimbSpeed : descent);
+            if (climbStick != 0f) holdingAltitude = false;
+            else if (airborne && !holdingAltitude && Mathf.Abs(relativeVelocity.y) < HoldLatchClimb) { holdingAltitude = true; holdAltitude = body.position.y; }
+            if (holdingAltitude)
+            {
+                holdAltitude += surfaceVelocity.y * dt;
+                targetVertical = Mathf.Clamp((holdAltitude - body.position.y) * HoldAltGain, -HoldAltMaxSpeed, HoldAltMaxSpeed);
+            }
             float verticalError = targetVertical - relativeVelocity.y;
             float nozzleTilt = (90f - propulsion.angle) * Mathf.Deg2Rad;
             float verticalProjection = Mathf.Max(.45f, up.y * Mathf.Cos(nozzleTilt) + transform.forward.y * Mathf.Sin(nozzleTilt));
@@ -229,41 +257,32 @@ namespace BoscaliSummer.Features.Skylark
         private static float Shape(float input, float deadzone)
         {
             float amount = Mathf.InverseLerp(deadzone, 1f, Mathf.Abs(input));
-            return Mathf.Sign(input) * amount * Mathf.Lerp(.32f, 1f, amount);
+            return Mathf.Sign(input) * amount * Mathf.Lerp(.8f, 1f, amount);
         }
 
         private void CommandAngle(float degrees)
         {
             CommandedAngle = degrees;
             inputs.customAxis1 = 1f - degrees / 90f;
+            // The game slews nozzles at 40 deg/s; step them ourselves first, keeping its 45 deg floor for slow, airborne flight.
+            float floor = aircraft.radarAlt > 1f && aircraft.speed < propulsion.minSpeedForForward ? 45f : 0f;
+            propulsion.angle = Mathf.MoveTowards(propulsion.angle, Mathf.Clamp(Mathf.Max(degrees, floor), 0f, propulsion.swivelLimit), NozzleSlew * Time.fixedDeltaTime);
         }
 
         private float PlaneAngle()
         {
             float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 103f, aircraft.speed));
             float nosedown = -Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
-            float transitionAngle = Mathf.Clamp((aircraft.gearDeployed ? 71f : 68f) + nosedown, 45f, 82f);
-            float lowSpeedAngle = transitionAngle * (1f - wingLift);
+            // Lowest nozzle angle that still carries the weight the wing does not, so the rest of the thrust pushes forward.
+            float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale * Mathf.Max(.5f, engine != null ? engine.GetThrustRatio() : 1f);
+            float unsupported = (1f - wingLift) * Mathf.Max(1f, aircraft.GetMass()) * Physics.gravity.magnitude * PlaneLiftMargin;
+            float holdAngle = Mathf.Asin(Mathf.Clamp01(unsupported / Mathf.Max(1f, thrust))) * Mathf.Rad2Deg;
+            float lowSpeedAngle = Mathf.Clamp(holdAngle + nosedown * (1f - wingLift), 0f, 82f);
             if (aircraft.radarAlt < .35f) lowSpeedAngle *= Mathf.InverseLerp(.45f, .9f, inputs.throttle);
             float pull = Mathf.Clamp01(-inputs.pitch);
 
             float pullAssist = pull * Mathf.Lerp(30f, 45f, Mathf.InverseLerp(.75f, 1f, pull));
             return Mathf.Max(lowSpeedAngle, pullAssist);
-        }
-
-        private void AutoGear(float altitude, float climb)
-        {
-            if (aircraft.gearState != LandingGear.GearState.LockedExtended && aircraft.gearState != LandingGear.GearState.LockedRetracted) return;
-            bool down = aircraft.gearState == LandingGear.GearState.LockedExtended;
-            float want = !down && altitude < GearDownAlt && aircraft.speed < GearDownSpeed && (climb < -.5f || altitude < 4f) ? 1f
-                : down && altitude > GearUpAlt && climb > 1f ? -1f : 0f;
-            gearIdle += Time.fixedDeltaTime;
-            gearWant = want != 0f && Mathf.Sign(want) == Mathf.Sign(gearWant) ? gearWant + want * Time.fixedDeltaTime : want * Time.fixedDeltaTime;
-            if (Mathf.Abs(gearWant) < GearSettle || gearIdle < GearRest) return;
-            aircraft.SetGear(gearWant > 0f);
-            SkylarkControl.Say(gearWant > 0f ? "GEAR DOWN (AUTO)" : "GEAR UP (AUTO)");
-            gearWant = 0f;
-            gearIdle = 0f;
         }
 
         private void Seed()

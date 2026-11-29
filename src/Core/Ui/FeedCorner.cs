@@ -1,4 +1,3 @@
-using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Ui.Pure;
 
@@ -6,8 +5,6 @@ namespace BoscaliSummer.Core.Ui
 {
     internal static class FeedCorner
     {
-        public static Rect Uav;
-
         public const float Width = 264f, Header = 18f, Strip = 16f;
 
         public const float ShelfText = 0f, StateInset = 0f;
