@@ -38,7 +38,7 @@ A long-body flying carrier, inside and out.
 
 ### ⚡ Faster and lighter
 
-- The mod's art loads from one packed `BoscaliSummer.bspack` with compressed textures
+- The mod's art loads from asset bundles with compressed textures
 - Hundreds of runtime optimisations: less reflection, fewer per-frame allocations
 - A leaner player build
 
@@ -51,7 +51,7 @@ A long-body flying carrier, inside and out.
 ### 📦 Install
 
 1. Extract `BoscaliSummer-0.2.15.zip` into the Nuclear Option game folder.
-2. Keep `BoscaliSummer.bspack` and the `Maps` folder next to the DLL: the mod needs them.
+2. Keep the `Maps` folder next to the DLL: the mod's maps need it.
 
 Requires **BepInEx 5.4.23+**. **Blueprinter** unlocks the bundled custom content. Back up saves and settings before updating.
 
