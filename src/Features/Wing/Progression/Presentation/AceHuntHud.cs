@@ -1,6 +1,7 @@
 using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
@@ -15,6 +16,8 @@ namespace BoscaliSummer.Features.Progression.Presentation
     internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     {
         private const float CardS = 7f, CloseM = 8000f, PortraitSize = 40f, PortraitGap = 8f;
+        // The intro plays before the card; the stamp plays when the ace hunting you goes down.
+        private const float IntroS = 4.6f, IntroOutS = 0.6f, StampS = 5.5f, BarH = 92f;
 
         private enum Tone : byte { Ink, Bright, Caution, Warning }
         private struct Tinted { public Graphic Graphic; public Tone Tone; }
@@ -44,6 +47,16 @@ namespace BoscaliSummer.Features.Progression.Presentation
         private readonly char[] scratch = new char[24];
         private string distance = "";
 
+        private RectTransform intro, barTop, barBottom, stamp;
+        private CanvasGroup introGroup, stampGroup;
+        private TMP_Text introBanner, introTitle, introLead, introTier, stampHead, stampWing, stampFate;
+        private AvVector introLines, stampLines;
+        private AudioSource sfx;
+        private float introAt = -99f, stampAt = -99f;
+        private int introHunt = -1, introCues;
+        private bool huntUp, stampCued;
+        private string huntWing, stampWingName;
+
         public void Configure(ISquadView view) => squad = view;
 
         private void OnEnable() => HudLayer.Paint += OnPaint;
@@ -68,33 +81,53 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 lastK = k;
             }
             screenWidth = canvasRoot.rect.width / k;
-            Track();
-            Animate(now);
+            if (huntUp)
+            {
+                Track();
+                Animate(now);
+            }
+            AnimateIntro(now);
+            AnimateStamp(now);
         }
 
         private void Refresh(float now)
         {
             DynamicMap dynamicMap = SceneSingleton<DynamicMap>.i;
             Canvas map = dynamicMap != null ? dynamicMap.maximizedMapCanvas : null;
-            if (BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded || squad == null || !squad.HuntActive || squad.ActiveEnemyWingIndex < 0 ||
+            bool blocked = BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded || squad == null ||
                 map != null && map.isActiveAndEnabled ||
                 !GameManager.GetLocalPlayer<Player>(out Player player) || player == null ||
-                player.Aircraft == null || player.Aircraft.disabled || player.Aircraft.HasEjected() || !Ensure())
+                player.Aircraft == null || player.Aircraft.disabled || player.Aircraft.HasEjected() || !Ensure();
+            huntUp = !blocked && squad.HuntActive && squad.ActiveEnemyWingIndex >= 0;
+            if (!huntUp)
             {
-                if (root != null) root.gameObject.SetActive(false);
+                if (!blocked) WatchForKill(now);
+                bool stampUp = !blocked && now - stampAt < StampS;
+                if (root != null)
+                {
+                    root.gameObject.SetActive(stampUp);
+                    card.gameObject.SetActive(false);
+                    marker.gameObject.SetActive(false);
+                }
                 shown = false;
                 TopCentre.CardUp = false;
                 return;
             }
+            EnemyWingView wing = squad.GetEnemyWing(squad.ActiveEnemyWingIndex);
+            huntWing = wing.WingName;
             if (shownHuntId != squad.ActiveHuntId)
             {
                 shownHuntId = squad.ActiveHuntId;
-                introducedAt = now;
+                if (introHunt != shownHuntId)
+                {
+                    introHunt = shownHuntId;
+                    StartIntro(wing, now);
+                }
+                introducedAt = Mathf.Max(now, introAt + IntroS);
                 stickyContent = 0f;
             }
             root.gameObject.SetActive(true);
             Recolor();
-            EnemyWingView wing = squad.GetEnemyWing(squad.ActiveEnemyWingIndex);
             if (shown && SameWing(shownWing, wing)) return;
             shown = true;
             shownWing = wing;
@@ -164,8 +197,193 @@ namespace BoscaliSummer.Features.Progression.Presentation
             markerLabel = MarkerLabel(marker);
             marker.gameObject.SetActive(false);
 
+            intro = Holder(root, "Ace Intro", 0f, 0f, 0f, 0f);
+            introGroup = intro.gameObject.AddComponent<CanvasGroup>();
+            introGroup.blocksRaycasts = false;
+            barTop = Bar(intro);
+            barBottom = Bar(intro);
+            introLines = AvVector.Create(Holder(intro, "Lines", 0f, 0f, 0f, 0f), "Lines", 64, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
+            introBanner = Centred(intro, HudType.Emphasis, HudStep.Emphasis, Tone.Warning, BannerY);
+            introTitle = Centred(intro, HudType.Hero, HudStep.Hero, Tone.Bright, TitleY);
+            introLead = Centred(intro, HudType.Value, HudStep.Value, Tone.Bright, 106f);
+            introTier = Centred(intro, HudType.Label, HudStep.Label, Tone.Caution, 78f);
+            intro.gameObject.SetActive(false);
+
+            stamp = Holder(root, "Ace Down", 0f, StampY, 0f, 0f);
+            stampGroup = stamp.gameObject.AddComponent<CanvasGroup>();
+            stampGroup.blocksRaycasts = false;
+            stampLines = AvVector.Create(Holder(stamp, "Lines", 0f, 0f, 0f, 0f), "Lines", 16, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
+            stampHead = Centred(stamp, HudType.Hero, HudStep.Hero, Tone.Warning, 0f);
+            stampHead.text = "ACE DOWN";
+            stampWing = Centred(stamp, HudType.Emphasis, HudStep.Emphasis, Tone.Ink, StrikeY);
+            stampFate = Centred(stamp, HudType.Label, HudStep.Label, Tone.Caution, -78f);
+            stamp.gameObject.SetActive(false);
+
             Recolor();
             return true;
+        }
+
+        private const float BannerY = 212f, TitleY = 152f, StampY = 150f, StrikeY = -46f;
+
+        private void StartIntro(EnemyWingView wing, float now)
+        {
+            introAt = now;
+            introCues = 0;
+            string ace = wing.AceName ?? "";
+            int separator = ace.IndexOf(" / ", System.StringComparison.Ordinal);
+            string name = separator < 0 ? ace : ace.Substring(0, separator);
+            string handle = separator < 0 ? "" : ace.Substring(separator + 3);
+            introBanner.text = AceHuntHudCopy.Banner(wing.Returns);
+            introTitle.text = AceHuntHudCopy.Title(wing.Symbol, wing.WingName);
+            introLead.text = AceHuntHudCopy.Lead(name, handle);
+            introTier.text = AceHuntHudCopy.Tier(wing.Tier, wing.Skill, wing.MemberCount, wing.Returns);
+        }
+
+        private void AnimateIntro(float now)
+        {
+            float t = now - introAt;
+            bool up = t >= 0f && t < IntroS && huntUp;
+            if (intro.gameObject.activeSelf != up) intro.gameObject.SetActive(up);
+            if (!up) return;
+            bool calm = AvFxDriver.ReducedMotion;
+            if (introCues == 0) { introCues = 1; Cue("master-caution", 0.9f); }
+            if (introCues == 1 && t >= 0.9f) { introCues = 2; Cue("emp-cockpit-static", 0.55f); }
+
+            float inK = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.35f));
+            float outK = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - (IntroS - IntroOutS)) / IntroOutS));
+            float bars = inK * (1f - outK), text = 1f - outK;
+            introGroup.alpha = 1f;
+            barTop.sizeDelta = barBottom.sizeDelta = new Vector2(screenWidth + 40f, BarH);
+            barTop.anchoredPosition = new Vector2(0f, 540f + BarH * 0.5f - BarH * bars);
+            barBottom.anchoredPosition = new Vector2(0f, -540f - BarH * 0.5f + BarH * bars);
+
+            introBanner.alpha = text * (calm || t > 1.4f || TopCentre.Lit(t, TopCentre.UrgentHz * 1.5f) ? 1f : 0.1f);
+            float punch = Mathf.Clamp01((t - 0.45f) / 0.25f);
+            introTitle.alpha = text * punch;
+            float scale = calm ? 1f : Mathf.Lerp(1.45f, 1f, Mathf.SmoothStep(0f, 1f, punch));
+            introTitle.rectTransform.localScale = new Vector3(scale, scale, 1f);
+            introLead.alpha = text;
+            introLead.maxVisibleCharacters = calm ? 999 : Mathf.Clamp((int)((t - 1.0f) / TopCentre.TypeS), 0, 999);
+            introTier.alpha = text * Mathf.Clamp01((t - 1.7f) / 0.3f);
+
+            // hazard rules race out from the banner, and one scan line sweeps the title
+            AvQuadBuffer b = introLines.Buffer;
+            b.Clear();
+            Rgba alert = VanillaHudStyle.Colours.Alert.ToRgba().WithAlpha(text);
+            Rgba faint = alert.WithAlpha(text * HudInk.LineMid);
+            float bannerHalf = introBanner.GetPreferredValues(introBanner.text).x * 0.5f + 18f;
+            float reach = Mathf.Max(0f, screenWidth * 0.5f - bannerHalf - 40f) * (calm ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.6f)));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x0 = side * bannerHalf, left = side < 0 ? x0 - reach : x0;
+                AvStrokes.Fill(b, left, BannerY + 5f, reach, 2f, alert);
+                AvStrokes.Fill(b, left, BannerY - 7f, reach, 1f, faint);
+                for (float c = 16f; c < reach && c < 400f; c += 26f) AvStrokes.Chevron(b, x0 + side * c, BannerY - 1f, 5f, side < 0 ? 180f : 0f, 1.5f, faint);
+            }
+            if (!calm && t > 0.45f && t < 1.25f)
+            {
+                float sweep = (t - 0.45f) / 0.8f, half = 360f;
+                AvStrokes.Fill(b, -half + 2f * half * sweep, TitleY - 30f, 3f, 60f, VanillaHudStyle.InkHi.ToRgba().WithAlpha(0.8f * (1f - sweep)));
+            }
+            introLines.Commit();
+        }
+
+        private void WatchForKill(float now)
+        {
+            if (huntWing == null && stampWingName == null) return;
+            string watch = huntWing ?? stampWingName;
+            string status = null;
+            for (int i = 0; i < squad.EnemyWingCount; i++)
+            {
+                EnemyWingView w = squad.GetEnemyWing(i);
+                if (w.WingName == watch) { status = w.Status; break; }
+            }
+            bool down = status != null && status.StartsWith("ACE ", System.StringComparison.Ordinal);
+            if (huntWing != null)
+            {
+                huntWing = null;
+                if (!down) return;
+                stampWingName = watch;
+                stampAt = now;
+                stampCued = false;
+                stampWing.text = (watch ?? "").ToUpperInvariant();
+            }
+            // an ejected ace shows DEFEATED first and MIA once the survivor is seen
+            if (down) stampFate.text = AceHuntHudCopy.Fate(status);
+            if (now - stampAt >= StampS) stampWingName = null;
+        }
+
+        private void AnimateStamp(float now)
+        {
+            float t = now - stampAt;
+            bool up = t >= 0f && t < StampS && !huntUp;
+            if (stamp.gameObject.activeSelf != up) stamp.gameObject.SetActive(up);
+            if (!up) return;
+            bool calm = AvFxDriver.ReducedMotion;
+            if (!stampCued) { stampCued = true; Cue("hull-thud", 1f); }
+            float slam = Mathf.Clamp01(t / 0.16f);
+            float scale = calm ? 1f : Mathf.Lerp(2.4f, 1f, slam * slam);
+            stampHead.rectTransform.localScale = new Vector3(scale, scale, 1f);
+            float shake = calm || t < 0.16f ? 0f : 9f * Mathf.Clamp01(1f - (t - 0.16f) / 0.45f);
+            stamp.anchoredPosition = new Vector2(Mathf.Sin(t * 91f) * shake, StampY + Mathf.Cos(t * 77f) * shake * 0.6f);
+            stampGroup.alpha = Mathf.Clamp01(t / 0.08f) * Mathf.Clamp01((StampS - t) / 0.8f);
+            float rest = Mathf.Clamp01((t - 0.35f) / 0.25f);
+            stampWing.alpha = stampFate.alpha = rest;
+
+            AvQuadBuffer b = stampLines.Buffer;
+            b.Clear();
+            Rgba alert = VanillaHudStyle.Colours.Alert.ToRgba();
+            float headHalf = stampHead.GetPreferredValues(stampHead.text).x * 0.5f + 24f;
+            AvStrokes.Bracket(b, -headHalf, -30f, headHalf * 2f, 60f, 14f, 2f, alert.WithAlpha(rest));
+            float wingHalf = stampWing.GetPreferredValues(stampWing.text).x * 0.5f + 6f;
+            float strike = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.6f) / 0.3f));
+            AvStrokes.Fill(b, -wingHalf, StrikeY - 1f, wingHalf * 2f * strike, 3f, alert);
+            stampLines.Commit();
+        }
+
+        private void Cue(string name, float volume)
+        {
+            AudioClip clip = BoscaliSummer.Core.Fx.SfxClips.Get(name);
+            if (clip == null) return;
+            if (sfx == null)
+            {
+                sfx = gameObject.AddComponent<AudioSource>();
+                sfx.playOnAwake = false;
+                sfx.spatialBlend = 0f;
+            }
+            if (sfx.outputAudioMixerGroup == null)
+            {
+                AudioMixerGroup group = SoundManager.i != null ? SoundManager.i.InterfaceMixer : null;
+                if (group == null) return;
+                sfx.outputAudioMixerGroup = group;
+            }
+            sfx.PlayOneShot(clip, volume);
+        }
+
+        private static RectTransform Bar(RectTransform parent)
+        {
+            var go = new GameObject("Letterbox", typeof(RectTransform), typeof(CanvasRenderer));
+            go.transform.SetParent(parent, false);
+            var image = go.AddComponent<Image>();
+            image.color = new Color(0f, 0f, 0f, 0.82f);
+            image.raycastTarget = false;
+            RectTransform rect = image.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            return rect;
+        }
+
+        private TMP_Text Centred(RectTransform parent, float size, HudStep step, Tone tone, float y)
+        {
+            TextMeshProUGUI label = HudText.Make(parent, "Label", font, fontMaterial, TextAlignmentOptions.Center, size, TextOverflowModes.Overflow);
+            RectTransform rect = label.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, y);
+            rect.sizeDelta = new Vector2(1400f, size * 1.6f);
+            label.richText = false;
+            label.characterSpacing = HudType.Tracking(step) + (step == HudStep.Emphasis ? 6f : 0f);
+            if (HudType.Bold(step, tone == Tone.Warning)) label.fontStyle |= FontStyles.Bold;
+            Tint(label, tone);
+            return label;
         }
 
         private void Animate(float now)
@@ -174,7 +392,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             float t = now - introducedAt;
             float enter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / TopCentre.EnterS));
             float exit = Mathf.Clamp01((t - CardS) / TopCentre.ExitS);
-            bool cardUp = exit < 1f && !TopCentre.LineUp;
+            bool cardUp = t >= 0f && exit < 1f && !TopCentre.LineUp;
             if (card.gameObject.activeSelf != cardUp) card.gameObject.SetActive(cardUp);
             TopCentre.CardUp = cardUp;
             if (!cardUp) return;
@@ -392,7 +610,10 @@ namespace BoscaliSummer.Features.Progression.Presentation
         public void ResetForScene()
         {
             if (root != null) Destroy(root.gameObject);
-            root = card = marker = null;
+            root = card = marker = intro = barTop = barBottom = stamp = null;
+            huntUp = false;
+            huntWing = stampWingName = null;
+            stampAt = introAt = -99f;
             canvasRoot = null;
             tinted.Clear();
             portraitKey = null;
@@ -412,6 +633,28 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
     internal static class AceHuntHudCopy
     {
+        public static string Banner(int returns) =>
+            returns > 0 ? "WARNING  ·  KNOWN ACE RETURNING" : "WARNING  ·  ENEMY ACE SQUADRON INBOUND";
+
+        public static string Title(string symbol, string wing) =>
+            ((symbol ?? "") + "  " + (wing ?? "")).Trim().ToUpperInvariant();
+
+        public static string Lead(string name, string handle)
+        {
+            string lead = "LEAD  " + (name ?? "").ToUpperInvariant();
+            return string.IsNullOrEmpty(handle) ? lead : lead + "  \"" + handle.ToUpperInvariant() + "\"";
+        }
+
+        public static string Tier(int tier, string skill, int members, int returns)
+        {
+            string line = "TIER " + tier + (string.IsNullOrEmpty(skill) ? "" : "  ·  " + skill.ToUpperInvariant()) +
+                (members > 0 ? "  ·  " + members + " AIRCRAFT" : "");
+            return returns > 0 ? line + "  ·  ENCOUNTER " + (returns + 1) + ". THEY REMEMBER YOU." : line;
+        }
+
+        public static string Fate(string status) =>
+            status != null && status.IndexOf("MIA", System.StringComparison.Ordinal) >= 0 ? "PILOT EJECTED  ·  MAY RETURN" : "KILL CONFIRMED";
+
         public static string Flight(string wingName, int alive, int members)
         {
             string wing = string.IsNullOrEmpty(wingName) ? "" : wingName.ToUpperInvariant();

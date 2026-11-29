@@ -28,6 +28,7 @@ namespace BoscaliSummer.Features.Squad.Runtime
             public uint Event;
             public string Notice = "Kills raise enemy HEAT. At full heat they send an ace wing after you.", Speaker = "SQUAD", Chatter = "";
             public float NextSpawnAttempt;
+            public bool HeatWarned;
         }
 
         private sealed class Hunt
@@ -345,6 +346,14 @@ namespace BoscaliSummer.Features.Squad.Runtime
             if (career.Hq != player.HQ) { career.Hq = player.HQ; career.ProvokedHq = null; }
             float threshold = career.Rules.Threshold(settings.HeatThreshold.Value);
             if (career.Rules.Heat < threshold) career.Rules.Cool(now, threshold);
+            float heat01 = career.Rules.Heat / threshold;
+            if (heat01 < 0.5f) career.HeatWarned = false;
+            else if (!career.HeatWarned && heat01 >= 0.75f && !career.Rules.Hunting && settings.EnemyAceHunts.Value && WingLink.SquadAvailable)
+            {
+                career.HeatWarned = true;
+                Notice(career, "HEAT 75%. Enemy command has your signature. An ace wing is close to launching.", "INTEL",
+                    "Your kills are getting noticed on the other side. Expect someone with a name to come looking.");
+            }
             if (!allowSpawn || !settings.EnemyAceHunts.Value || !WingLink.SquadAvailable || career.Rules.Hunting ||
                 !Flyable(aircraft) || !Hostile(career.ProvokedHq, player.HQ) || now < career.NextSpawnAttempt ||
                 career.Rules.Heat < threshold) return;
