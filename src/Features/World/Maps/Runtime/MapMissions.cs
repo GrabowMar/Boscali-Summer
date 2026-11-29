@@ -137,11 +137,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 for (int n = 0; n < manifest.structures.Length; n++)
                 {
                     MapManifest.Structure s = manifest.structures[n];
-                    if (s == null || string.IsNullOrEmpty(s.type)) continue;
+                    // An airfield's own buildings come with the vanilla airbase MapBuilder copies onto the strip.
+                    if (s == null || string.IsNullOrEmpty(s.type) || s.airbase >= 0) continue;
                     Quaternion turn = Quaternion.Euler(0f, s.yaw, 0f);
-                    Vector3 position = StructurePosition(manifest, s);
+                    var position = new Vector3(s.x, s.y, s.z);
 
-                    string owner = sides != null && s.airbase < 0 && sides.TryGetValue("loose", out string free) ? free :
+                    string owner = sides != null && sides.TryGetValue("loose", out string free) ? free :
                         sides != null && sides.TryGetValue(s.side ?? "", out string named) ? named : s.side == "red" ? "Primeva" : s.side == "blue" ? "Boscali" : "";
                     var unit = new JObject
                     {
@@ -160,29 +161,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
                         continue;
                     }
                     unit["capturable"] = false;
-                    string field = s.airbase >= 0 && s.airbase < manifest.strips.Length ? manifest.displayName + " Strip " + (s.airbase + 1) : "";
-                    unit["Airbase"] = field;
-
-                    JToken strip = field == "" ? null : (root["airbases"] as JArray)?.FirstOrDefault(a => (string)a["UniqueName"] == field);
-                    if (strip != null) unit["faction"] = (string)strip["faction"] == "None" || string.IsNullOrEmpty((string)strip["faction"]) ? "Neutral" : (string)strip["faction"];
+                    unit["Airbase"] = "";
                     unit["factoryOptions"] = new JObject { ["productionType"] = "", ["productionTime"] = 900f };
                     buildings.Add(unit);
                 }
-            }
-
-            private static Vector3 StructurePosition(MapManifest manifest, MapManifest.Structure structure)
-            {
-                var position = new Vector3(structure.x, structure.y, structure.z);
-                if (structure.type != "VehicleDepot1" || structure.airbase < 0 || structure.airbase >= manifest.strips.Length)
-                    return position;
-
-                MapManifest.Strip strip = manifest.strips[structure.airbase];
-                if (strip == null || strip.padWidth < 400f) return position;
-                var center = new Vector3(strip.x, strip.y, strip.z);
-                Vector3 right = Quaternion.Euler(0f, strip.heading, 0f) * Vector3.right;
-                float across = Vector3.Dot(position - center, right);
-                if (across <= 0f || across >= 180f) return position;
-                return position + right * (180f - across);
             }
 
             public override UniTask<Sprite> GetPreview(string key, CancellationToken token = default) =>
