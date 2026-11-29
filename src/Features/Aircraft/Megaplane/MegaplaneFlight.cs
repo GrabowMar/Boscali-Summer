@@ -176,11 +176,16 @@ namespace BoscaliSummer.Features.Megaplane
             float support = Mathf.Clamp01(1f - crash / CrashFade) * .85f;
             Vector3 v = rb.velocity;
             rb.AddForce(-Physics.gravity * support + Vector3.up * (v.y < 0f ? v.y * v.y * SinkDrag : 0f), ForceMode.Acceleration);
-            float side = wingL < wingR ? -1f : 1f;
-            bank = Mathf.MoveTowards(bank, side * Mathf.Min(55f, 5f + crash * 2f), RollRate * dt);
-            heading = Mathf.Repeat(heading + Mathf.Clamp(9.81f * Mathf.Tan(bank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg, -2f, 2f) * dt, 360f);
-            float pitch = Mathf.Lerp(0f, 25f, crash / 20f);
-            Steer(pitch, heading, bank, AttitudeKp * .6f, AttitudeKd * .8f);
+            // The more lopsided the wreck, the harder it rolls into the dead wing and the steeper it noses over;
+            // the attitude hold slackens as it goes, so a long fall ends tumbling rather than gliding.
+            float asym = Mathf.Clamp01(Mathf.Abs(wingL - wingR) * 3f);
+            float side = Mathf.Abs(wingL - wingR) > .02f ? (wingL < wingR ? -1f : 1f) : (aircraft.NetId & 1) == 0 ? 1f : -1f;
+            bank = Mathf.MoveTowards(bank, side * Mathf.Min(Mathf.Lerp(55f, 135f, asym), 5f + crash * (2f + 10f * asym)), RollRate * (1f + asym) * dt);
+            float turnBank = Mathf.Clamp(bank, -80f, 80f);
+            heading = Mathf.Repeat(heading + Mathf.Clamp(9.81f * Mathf.Tan(turnBank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg, -3f, 3f) * dt, 360f);
+            float pitch = Mathf.Lerp(0f, 25f + 35f * asym, crash / Mathf.Lerp(20f, 10f, asym)) + Sway(13f) * 6f;
+            float slack = Mathf.Lerp(1f, .4f, crash / 15f);
+            Steer(pitch, heading, bank, AttitudeKp * .6f * slack, AttitudeKd * .8f * slack);
         }
 
         private void Steer(float pitch, float yaw, float roll, float kp, float kd)

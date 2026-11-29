@@ -39,7 +39,7 @@ namespace BoscaliSummer.Features.Megaplane
                 Transform f = fans[i];
                 if (f == null) continue;
                 float target = f.IsChildOf(transform) ? throttle * MegaplaneFlight.PodHealth(engines[i]) : 0f;
-                float change = target > rotorSpeed[i] ? SpoolUp : SpoolDown;
+                float change = target > rotorSpeed[i] ? SpoolUp : f.IsChildOf(transform) ? SpoolDown : .6f; // a torn-off fan stops fast
                 rotorSpeed[i] = Mathf.MoveTowards(rotorSpeed[i], target, change * Time.deltaTime);
                 sum += rotorSpeed[i];
                 angle[i] = Mathf.Repeat(angle[i] + rate[i] * rotorSpeed[i] * Time.deltaTime, 360f);

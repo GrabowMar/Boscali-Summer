@@ -106,7 +106,7 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (var pair in damageRoster)
             {
                 AeroPart part = pair.Value;
-                bool detached = part == null || part.IsDetached();
+                bool detached = part == null || Gone(part); // a dedicated server never detaches locally
                 if (detached || part.hitPoints < 100f)
                     records.Add(new MegaplaneDamageSeed.Part { Id = pair.Key, Health = part != null ? part.hitPoints : 0f, Detached = detached });
             }
