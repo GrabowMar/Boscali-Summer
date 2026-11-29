@@ -221,6 +221,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                     view.OutgoingSeconds = view.OutgoingTrackId == 0 ? 0f : Math.Max(0f, ops.OutgoingDeadline - now);
                     view.OutgoingLaunched = view.OutgoingTrackId != 0 && ops.OutgoingLaunched;
                     FrontViews.Orbit(view, c);
+                    view.Ops = ops != null && ops.Active ? ops : null;
+                    if (manager.Settings != null)
+                    {
+                        view.Slots.PadCap = manager.Settings.SpacePadCap.Value;
+                        view.Slots.SatsPerPad = manager.Settings.SpaceSatsPerPad.Value;
+                        view.Slots.KineticCap = manager.Settings.SpaceKineticCap.Value;
+                    }
+                    SpaceTabText.Mirror(view.Slots, view.Ops, now);
                     if (feed != null) { view.Feed = feed.View; view.CollectionReport = feed.CollectionReport(now); }
                     break;
                 case Front.Cyber:
@@ -503,32 +511,37 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public void Touch() { if (feed != null && desk != null && desk.Active) feed.Touch(); }
 
-        public void RelocateBird(int birdKind, float u, float v)
+        // ---- SPACE slot verbs (slot 0..8, pad 0..2; protocol 49) ----
+
+        // IFrontActions still names it a bird kind; since P3 it is a slot.
+        public void RelocateBird(int slot, float u, float v) => Move(slot, u, v);
+
+        public bool Move(int slot, float u, float v)
         {
             Touch();
-            if (Gate() && TrySlot(birdKind, out int slot)) Sent(Front.Space, manager.RelocateBird(slot, u, v), "NO HOST LINK", SpaceCommandKind.None, "TRACK TRANSFER");
+            return Gate() && Sent(Front.Space, manager.RelocateBird(slot, u, v), "NO SATELLITE", SpaceCommandKind.None, "MOVE");
         }
 
-        public bool Retime(int birdKind, bool advance) =>
-            Gate() && TrySlot(birdKind, out int slot) && Sent(Front.Space, manager.FrontRephaseBird(slot, advance), "NO HOST LINK", SpaceCommandKind.None, "RETIME PASS");
+        public bool Dodge(int slot, bool advance) =>
+            Gate() && Sent(Front.Space, manager.FrontRephaseBird(slot, advance), "NO SATELLITE", SpaceCommandKind.None, "DODGE");
 
-        public bool BookPass(int birdKind, Vector2 world)
-        {
-            if (!Gate() || !TrySlot(birdKind, out int slot)) return false;
-            MapFrame frame = Frame();
-            return Sent(Front.Space, manager.FrontBookPass(slot, frame.U(world.x), frame.V(world.y)), "NO HOST LINK", SpaceCommandKind.None, "BOOK COLLECTION");
-        }
+        public bool NextPass(int slot, float u, float v) =>
+            Gate() && Sent(Front.Space, manager.FrontBookPass(slot, u, v), "NO SATELLITE", SpaceCommandKind.None, "NEXT PASS");
 
-        public bool CancelPass(int birdKind) =>
-            Gate() && TrySlot(birdKind, out int slot) && Sent(Front.Space, manager.FrontCancelPass(slot), "NO HOST LINK", SpaceCommandKind.None, "CANCEL COLLECTION");
+        public bool CancelNextPass(int slot) =>
+            Gate() && Sent(Front.Space, manager.FrontCancelPass(slot), "NO SATELLITE", SpaceCommandKind.None, "CANCEL PASS");
 
-        // shortcut: the kind-based tab acts on the first linked slot of that kind, P3 sends real slots.
-        private bool TrySlot(int birdKind, out int slot)
-        {
-            slot = manager.OpsMirror.Known ? manager.OpsMirror.State.KindSlot((BirdKind)birdKind, SupportManager.MissionNow()) : -1;
-            if (slot < 0) Say("NEGATIVE: NO SATELLITE", AvState.Danger);
-            return slot >= 0;
-        }
+        public bool Deorbit(int slot) =>
+            Gate() && Sent(Front.Space, manager.FrontDeorbit(slot), "NO SATELLITE", SpaceCommandKind.None, "DEORBIT");
+
+        public bool SetAutoEvade(int slot, bool on) =>
+            Gate() && Sent(Front.Space, manager.FrontSetAutoEvade(slot, on), "NO SATELLITE", SpaceCommandKind.None, "AUTO-EVADE " + (on ? "ON" : "OFF"));
+
+        public bool Rehome(int slot, int pad) =>
+            Gate() && Sent(Front.Space, manager.FrontRehome(slot, pad), "NO SATELLITE OR PAD", SpaceCommandKind.None, "RE-HOME TO " + SpaceProgression.PadName(pad));
+
+        public bool SetAutoRebuild(int pad, bool on) =>
+            Gate() && Sent(Front.Space, manager.FrontSetAutoRebuild(pad, on), "NO PAD", SpaceCommandKind.None, "AUTO-REBUILD " + (on ? "ON" : "OFF"));
 
         public bool SendOrbitalTarget(int contactId) => feed != null && Gate() && feed.SendOrbitalTarget(contactId);
     }

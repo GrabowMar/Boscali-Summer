@@ -332,6 +332,11 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public void SetInstance(int slot, int instance) => sats[slot].Instance = instance;
         public void SetAutoEvade(int slot, bool on) => sats[slot].AutoEvade = on;
 
+        // Client mirror (SpaceTabText.Mirror): rebuilt from the OPS wire every refresh, no checks.
+        public void Restore(int pad, in FleetPad p) => pads[pad] = p;
+        public void Restore(int slot, in FleetSat s) => sats[slot] = s;
+        public void Restore(bool firstPadUsed, float now) { FirstPadUsed = firstPadUsed; lastTick = now; }
+
         /// <summary>Pad phases, orbit arrival (ARMING), recharge (paused while dark), grace → DARK, handover end, stale rows on DOWN or captured pads.</summary>
         public FleetEvents Tick(float now)
         {

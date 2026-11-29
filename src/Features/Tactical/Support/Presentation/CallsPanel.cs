@@ -10,6 +10,7 @@ using BoscaliSummer.Features.Support.Configuration;
 using BoscaliSummer.Features.Support.Domain.C2;
 using BoscaliSummer.Features.Support.Domain.Calls;
 using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
 using BoscaliSummer.Features.Support.Presentation.Space;
@@ -75,20 +76,20 @@ namespace BoscaliSummer.Features.Support.Presentation
             downlink = spaceDownlink;
             if (desk != null)
             {
-                desk.FocusBird = kind => Focus(kind, 0);
-                desk.FocusHostile = id => Focus(-1, id);
+                desk.FocusSlot = slot => Focus(() => { if (space != null) space.FocusSlot(slot); else desk.Slot = slot; });
+                desk.FocusHostile = id => Focus(() => { if (space != null) space.FocusHostile(id); else desk.Hostile = id; });
+                desk.FocusPad = pad => Focus(() => { if (space != null) space.FocusPad(pad); else desk.Pad = pad; });
+                desk.RehomeDrop = (slot, pad) => { if (fronts != null) fronts.Rehome(slot, pad); };
             }
         }
 
-        // A map icon click: bring the panel up on SPACE with that satellite or track selected.
-        private void Focus(int bird, int hostile)
+        // A map icon click: bring the panel up on SPACE with that satellite, pad or track selected and scrolled into view.
+        private void Focus(Action select)
         {
             if (!Visible) Open();
             wantSpace = true;
             ShowSpace();
-            if (bird >= 0) { if (space != null) space.Select(bird); else desk.Bird = bird; }
-            else if (space != null) space.SelectHostile(hostile);
-            else desk.Hostile = hostile;
+            select();
             RefreshSoon();
         }
 
@@ -118,7 +119,12 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         protected override void Tick()
         {
-            if (desk != null) desk.Active = Console != null && Visible && tab == OpsTab.Space;
+            bool active = Console != null && Visible && tab == OpsTab.Space;
+            if (desk != null)
+            {
+                if (desk.Active && !active) space?.Leave(); // panel closed on the SPACE tab: drop picks and drafts too
+                desk.Active = active;
+            }
             ShowSpace();
             space?.Tick();
             if (Time.unscaledTime >= failedUntil && Console != null && Visible) PollTabKeys();
@@ -190,7 +196,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             {
                 "[1] Ops fronts: status, blocker, your skill grade, superiority, your support, what is building. OPEN shows CYBER and SOF in their window and SPACE on the SPACE tab.",
                 "[2] Click a perk to arm it, aim (pod, map right-click or a team laser), then FIRE. The cruise block steers your salvo.",
-                "[3] Space: your satellites on the map, passes, track changes, launches, pads, standing orders and hostile tracks. Map picks are a right-click; Esc cancels."
+                "[3] Space: build a launch pad, pick a drive and payload, launch, then operate the fleet. NEXT says what to do. Map picks are a right-click; Esc cancels."
             };
             AvControl[] tabButtons = TabBar.Rect.GetComponentsInChildren<AvControl>(true);
             for (int i = 0; i < tabButtons.Length && i < hints.Length; i++) tabButtons[i].Help = hints[i];
@@ -216,11 +222,11 @@ namespace BoscaliSummer.Features.Support.Presentation
                     if (r.Front == front) perkRows[r.Id] = p1.Add(new PerkRowPart(p1.Content, InspectPerk, r.Id));
             }
 
-            space = new SpacePage(console.Page(2), manager, fronts, desk ?? new SpaceDesk(), downlink, RefreshSoon, ReleaseMap);
+            space = new SpacePage(console.Page(2), manager, fronts, desk ?? new SpaceDesk(), downlink, id => { if (calls != null) calls.Press(id); }, RefreshSoon, ReleaseMap);
 
             console.Orders(0, "OPEN a front: CYBER and SOF open their window, SPACE opens the SPACE tab.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
-            console.Orders(2, "Select a satellite, then book a pass, open its DOWNLINK or plan a new track. Map picks: right-click the map; Esc cancels.");
+            console.Orders(2, "Follow NEXT. Select a satellite card: right-click the map to aim it, then fire its action, MOVE, DODGE or RE-HOME it. Esc cancels a pick.");
         }
 
         private void ReleaseMap()
@@ -298,8 +304,24 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (fronts == null || space == null || Console == null) return;
             space.Paint(fronts.SpaceView());
             fronts.Words(Front.Space, out string words, out AvState tone);
-            Console.Footer.Set(words.Length > 0 ? words : "SPACE · SELECT A SATELLITE OR A TRACK", words.Length > 0 ? tone : AvState.Inert);
+            Console.Footer.Set(words.Length > 0 ? words : "SPACE · FOLLOW NEXT", words.Length > 0 ? tone : AvState.Inert);
         }
+
+        // FRONTS card SPACE line: stage + capacity and NEXT from the same client fleet mirror as the SPACE tab.
+        private void PaintSpaceCard()
+        {
+            FrontCardPart card = cards[(int)Front.Space];
+            FrontRoomView v = fronts != null ? fronts.SpaceView() : null;
+            if (card == null || v == null) return;
+            if (v.Ops == null) { card.SpaceLine("—", ""); return; }
+            float now = v.Now;
+            SpaceStage stage = SpaceProgression.Stage(v.Slots, now);
+            string capacity = SpaceProgression.CapacityText(v.Slots, now);
+            card.SpaceLine(SpaceWords[(int)stage] + (capacity.Length > 0 ? " · " + capacity : ""),
+                "NEXT: " + SpaceProgression.Next(v.Slots, now, SpacePage.AskFor(v, BirdKind.Radar, SatelliteBus.Wideband, 0)));
+        }
+
+        private static readonly string[] SpaceWords = { "S1 PAD", "S1 BUILDING", "S2 LAUNCH", "S3 LAUNCHING", "S4 OPERATE", "PADS FULL", "AT CAP", "PAD LOST" };
 
         private void FollowArm()
         {
@@ -324,6 +346,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             {
                 allocationRow?.Set("ALLOCATION", Count(AheadWords, v.FrontsAhead), OpsPageViews.Ap(v.Allocation), v.Alerts > 0 ? AvState.Danger : v.Allocation > 0 ? AvState.Ready : AvState.Caution);
                 for (int i = 0; i < cards.Length; i++) cards[i]?.Paint(v.Cards[i]);
+                PaintSpaceCard();
             }
 
             if (tab == OpsTab.Perks)

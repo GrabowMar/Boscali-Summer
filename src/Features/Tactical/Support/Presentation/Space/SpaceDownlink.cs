@@ -38,10 +38,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             this.spaceView = spaceView;
         }
 
-        public void Open(int birdKind)
+        /// <summary>Opens on own satellite <paramref name="slot"/> (0..8); the feed itself follows that slot's payload kind.</summary>
+        public void Open(int slot)
         {
-            if (birdKind < 0 || birdKind > (int)BirdKind.Kinetic || feed == null || !Build()) return;
-            Select(birdKind);
+            if (slot < 0 || slot >= SpaceDesk.Slots || manager == null || !manager.OpsMirror.Known || feed == null || !Build()) return;
+            if (desk != null) desk.Slot = slot;
+            Show(manager.OpsMirror.State.Slots[slot].Kind);
             if (IsOpen) return;
             window.Show();
             skin.Apply();
@@ -58,11 +60,21 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (pane != null) pane.Release();
         }
 
+        // The pane's kind buttons: select the first linked satellite of that kind on the desk.
         private void Select(int kind)
         {
-            if (desk != null) desk.Bird = kind;
+            if (desk != null && manager != null && manager.OpsMirror.Known)
+            {
+                int slot = manager.OpsMirror.State.KindSlot((BirdKind)kind, SupportManager.MissionNow());
+                if (slot >= 0) desk.Slot = slot;
+            }
+            Show((BirdKind)kind);
+        }
+
+        private void Show(BirdKind kind)
+        {
             feed.Touch();
-            feed.SetSource((BirdKind)kind);
+            feed.SetSource(kind);
             nextPaint = 0f;
         }
 

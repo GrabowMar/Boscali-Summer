@@ -7,7 +7,7 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
@@ -18,14 +18,19 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
-    // Satellites on the in-game map (relief and flat): own birds and hostile coarse tracks always; tracks, footprints,
-    // uplink sites, collections, desk aim/preview and the downlink look only while the OPS SPACE tab is shown.
+    // The SPACE front on the in-game map (relief and flat). Own satellites and hostile sectors always; while the OPS SPACE tab
+    // is shown (desk.Active) also, bottom to top: pad ring, own pads, enemy pads, link lines, ghosts, tracks + footprints,
+    // aims, hostile sectors, ASAT marks and the downlink look (SpaceMapDraw.cs). The pick banner rides the map's top edge.
+    // Left-click selects (desk.FocusSlot/FocusHostile/FocusPad); dragging a satellite or its link line onto an own pad calls
+    // desk.RehomeDrop. Right-click belongs to the tab (SupportManager.ArmLocalPick).
     [DefaultExecutionOrder(101)]
-    internal sealed class SpaceMapLayer : MonoBehaviour, ISceneService
+    internal sealed partial class SpaceMapLayer : MonoBehaviour, ISceneService
     {
-        private const int Birds = 3, Marks = Birds * 2, RingPoints = 48, MaxSites = 8;
-        private const float PullSeconds = 0.25f, ClickPx = 20f, DragPx = 6f;
-        private readonly string[] hostileTags = { "", "", "" };
+        private const int Slots = SpaceDesk.Slots, Pads = SpaceDesk.Pads, Marks = Slots * 2, RingPoints = 48, MaxBases = 32, MaxGhosts = 3;
+        private const float PullSeconds = 0.25f, ClickPx = 20f, DragPx = 8f;
+
+        // The live layer for sim hooks; set on Awake, cleared on destroy (statics outlive modules).
+        internal static SpaceMapLayer Active { get; private set; }
 
         private SupportManager manager;
         private SpaceFeedController feed;
@@ -33,36 +38,52 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private Func<bool> downlinkOpen;
 
         private RectTransform root;
-        private AvVector overlay;
+        private AvVector overlay, drag;
         private readonly RectTransform[] marks = new RectTransform[Marks];
         private readonly AvVector[] icons = new AvVector[Marks];
         private readonly TMP_Text[] labels = new TMP_Text[Marks];
-        private readonly bool[] iconSelected = new bool[Marks];
+        private readonly byte[] iconLook = new byte[Marks];
+        private readonly int[] labelKey = new int[Marks];
         private readonly bool[] markShown = new bool[Marks];
+        private readonly float[] markX = new float[Marks], markY = new float[Marks];
+
+        private RectTransform banner;
+        private AvVector bannerPlate;
+        private TMP_Text bannerText;
+        private string bannerShown = "";
 
         // pulled data
-        private readonly GeoBird[] geo = new GeoBird[Marks];      // 0..2 own, 3..5 hostile
-        private readonly bool[] present = new bool[Marks];
-        private readonly int[] trackIds = new int[Birds];
-        private readonly float[] siteX = new float[MaxSites], siteZ = new float[MaxSites];
-        private readonly bool[] siteOwn = new bool[MaxSites], siteLive = new bool[MaxSites];
-        private readonly OrbitCollection[] collections = new OrbitCollection[OrbitCollection.SensorCount];
-        private int siteCount;
+        private OpsStateData ops;
+        private readonly GeoBird[] geo = new GeoBird[Marks];      // 0..8 own slots, 9..17 hostile sectors
+        private readonly bool[] present = new bool[Marks], darkMark = new bool[Marks];
+        private readonly int[] trackIds = new int[Slots];
+        private int alive, dark, launching;
+        private readonly OpsSiteRow[] pads = new OpsSiteRow[Pads];
+        private readonly bool[] padRow = new bool[Pads];
+        private readonly OpsSiteRow[] enemyPads = new OpsSiteRow[OpsWire.MaxEnemySites];
+        private int enemyPadCount, padsPresent, padsLive, padsUp, padsPlaced, padsBuilding;
+        private readonly float[] baseX = new float[MaxBases], baseZ = new float[MaxBases];
+        private int baseCount;
+        private bool ring;
+        private readonly float[] ghostX = new float[MaxGhosts], ghostZ = new float[MaxGhosts], ghostShare = new float[MaxGhosts], padShare = new float[Pads];
+        private readonly int[] ghostPad = new int[MaxGhosts];
+        private int ghostCount;
         private bool active, look;
         private float lookU, lookV, lookKm, lookAspect = 1f;
         private float now, nextPull, width = 1000f, height = 1000f;
 
         // rebuild keys
         private bool dirty = true;
-        private float builtScale, builtFactor;
+        private float builtScale, builtFactor, scaleNow = 1f;
         private int builtRevision = int.MinValue;
         private bool builtProjected;
 
-        private readonly float[] tx = new float[SpaceMarks.TrackSamples + 1], tz = new float[SpaceMarks.TrackSamples + 1];
-        private readonly bool[] tLink = new bool[SpaceMarks.TrackSamples + 1];
-        private readonly float[] rx = new float[RingPoints], rz = new float[RingPoints];
+        // own pad marker positions in root space (valid while padShown), for clicks and drops
+        private readonly float[] padMx = new float[Pads], padMy = new float[Pads];
+        private readonly bool[] padShown = new bool[Pads];
 
-        private bool pressed;
+        private bool pressed, dragging;
+        private int dragSlot = -1, probeSlot = -1;
         private Vector2 pressAt;
 
         private static Color Own => RoomInk.Ice;
@@ -72,6 +93,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal SpaceDesk Desk => desk;
         internal int ShownMarks { get { int n = 0; for (int i = 0; i < Marks; i++) if (markShown[i]) n++; return n; } }
         internal bool RootShown => root != null && root.gameObject.activeInHierarchy;
+        internal bool RingShown => active && ring;
 #endif
 
         public void Configure(SupportManager manager, SpaceFeedController feed, SpaceDesk desk, Func<bool> downlinkOpen)
@@ -80,17 +102,29 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             dirty = true;
         }
 
+        private void Awake() { Active = this; MapControlRects.DragProbe = ProbeDrag; }
+
+        private void OnEnable() { Active = this; MapControlRects.DragProbe = ProbeDrag; }
+
         public void ResetForScene()
         {
             if (root != null) Destroy(root.gameObject);
-            root = null; overlay = null;
-            Array.Clear(marks, 0, Marks); Array.Clear(icons, 0, Marks); Array.Clear(labels, 0, Marks);
-            Array.Clear(present, 0, Marks); Array.Clear(markShown, 0, Marks);
-            for (int i = 0; i < Birds; i++) trackIds[i] = 0;
-            siteCount = 0; nextPull = 0f; dirty = true; pressed = false;
+            if (banner != null) Destroy(banner.gameObject);
+            root = null; overlay = drag = null; banner = null; bannerPlate = null; bannerText = null; bannerShown = "";
+            Array.Clear(marks, 0, Marks); Array.Clear(icons, 0, Marks); Array.Clear(labels, 0, Marks); Array.Clear(notes, 0, notes.Length);
+            Array.Clear(present, 0, Marks); Array.Clear(markShown, 0, Marks); Array.Clear(trackIds, 0, Slots);
+            Array.Clear(padRow, 0, Pads); Array.Clear(padShown, 0, Pads);
+            ClearLabels();
+            ops = null; enemyPadCount = baseCount = ghostCount = 0; alive = dark = launching = 0;
+            nextPull = 0f; dirty = true; pressed = dragging = false; dragSlot = -1;
         }
 
-        private void OnDestroy() => ResetForScene();
+        private void OnDestroy()
+        {
+            if (Active == this) Active = null;
+            if (MapControlRects.DragProbe != null && ReferenceEquals(MapControlRects.DragProbe.Target, this)) MapControlRects.DragProbe = null;
+            ResetForScene();
+        }
 
         private void LateUpdate()
         {
@@ -98,7 +132,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (manager == null || map == null || map.mapImage == null || !DynamicMap.mapMaximized || !Live())
             {
                 if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
-                pressed = false;
+                if (banner != null && banner.gameObject.activeSelf) banner.gameObject.SetActive(false);
+                EndDrag();
                 return;
             }
             if (root == null) Build();
@@ -112,7 +147,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
             root.SetAsLastSibling();
             float factor = map.mapDisplayFactor, scale = Mathf.Abs(root.lossyScale.x);
-            if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(scale) || scale < .001f) { root.gameObject.SetActive(false); return; }
+            if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(scale) || scale < .001f) { root.gameObject.SetActive(false); EndDrag(); return; }
+            scaleNow = scale;
             IMapProjection projection = ModuleServices.TryGet(out IMapProjection p) && p.IsActive ? p : null;
 
             if (Time.unscaledTime >= nextPull) { nextPull = Time.unscaledTime + PullSeconds; Pull(); }
@@ -124,17 +160,22 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 DrawOverlay(factor, scale, projection);
             }
             PlaceMarks(factor, scale, projection);
-            Clicks(map);
+            Banner(map);
+            Pointer(map);
         }
 
         // The click must land on the visible map viewport and not on a floating window (downlink pop-up) over it.
         private static bool OverMap(DynamicMap map, Vector2 p)
         {
             RectTransform bg = map.mapBackground != null ? map.mapBackground.rectTransform : null;
-            if (bg == null || MapControlRects.Contains(p) || GameplayUI.GameIsPaused || !Application.isFocused) return false;
-            Canvas c = bg.GetComponentInParent<Canvas>();
-            Camera cam = c != null && c.renderMode != RenderMode.ScreenSpaceOverlay ? c.worldCamera : null;
-            return RectTransformUtility.RectangleContainsScreenPoint(bg, p, cam);
+            if (bg == null || MapControlRects.OverRects(p) || GameplayUI.GameIsPaused || !Application.isFocused) return false;
+            return RectTransformUtility.RectangleContainsScreenPoint(bg, p, CameraOf(bg));
+        }
+
+        private static Camera CameraOf(RectTransform t)
+        {
+            Canvas c = t.GetComponentInParent<Canvas>();
+            return c != null && c.renderMode != RenderMode.ScreenSpaceOverlay ? c.worldCamera : null;
         }
 
         private bool Live() => manager.OpsMirror.Known && manager.OpsMirror.State.Active &&
@@ -145,41 +186,82 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             now = SupportManager.MissionNow();
             MapFrame frame = FrontController.Frame();
             width = frame.W; height = frame.H;
-            OpsStateData ops = manager.OpsMirror.State;
-            FactionHQ hq = GameManager.GetLocalPlayer(out Player player) && player != null ? player.HQ : null;
-            for (int k = 0; k < Birds; k++)
+            ops = manager.OpsMirror.State;
+            alive = ops.AliveMask; dark = ops.DarkMask; launching = ops.LaunchingMask;
+            for (int i = 0; i < Slots; i++)
             {
-                bool lost = (ops.BirdsDown(now) & ops.BirdsLaunched & (1 << k)) != 0;
-                present[k] = !lost && hq != null && manager.HasSpaceBird(hq, (BirdKind)k);
-                geo[k] = ops.KindGeo((BirdKind)k, now);
-                int foe = ops.EnemyKindSlot((BirdKind)k);
-                int id = foe < 0 ? 0 : ops.EnemyTrackIds[foe];
-                present[Birds + k] = id > 0;
-                geo[Birds + k] = foe < 0 ? default : ops.Geo[OpsWire.SlotCount + foe];
-                if (id != trackIds[k]) { trackIds[k] = id; hostileTags[k] = id > 0 ? "T" + id : ""; }
+                present[i] = (alive & (1 << i)) != 0;
+                darkMark[i] = (dark & (1 << i)) != 0 || (present[i] && ops.Slots[i].DarkAt <= now);
+                geo[i] = present[i] ? ops.Geo[i] : default;
+                int id = ops.EnemyTrackIds[i];
+                present[Slots + i] = id > 0;
+                darkMark[Slots + i] = id > 0 && (ops.EnemyLive & (1 << i)) == 0;
+                geo[Slots + i] = id > 0 ? ops.Geo[OpsWire.SlotCount + i] : default;
+                trackIds[i] = id;
             }
             active = desk != null && desk.Active;
-            siteCount = 0;
-            if (active)
-            {
-                IReadOnlyList<OpsSiteRow> own = manager.OpsMirror.Sites;
-                for (int i = 0; i < own.Count && siteCount < MaxSites; i++)
-                {
-                    if (own[i].State == SiteState.Building) continue; // not placed yet: the row carries no position
-                    siteX[siteCount] = own[i].X; siteZ[siteCount] = own[i].Z; siteOwn[siteCount] = true; siteLive[siteCount] = own[i].State == SiteState.Up || own[i].State == SiteState.Damaged; siteCount++;
-                }
-                List<CyberNodeRow> foe = manager.CyberMirror.Known ? manager.CyberMirror.State.Nodes : null;
-                for (int i = 0; foe != null && i < foe.Count && siteCount < MaxSites; i++)
-                {
-                    if (foe[i].Kind != NodeKind.Uplink) continue;
-                    siteX[siteCount] = foe[i].X; siteZ[siteCount] = foe[i].Z; siteOwn[siteCount] = false; siteLive[siteCount] = true; siteCount++;
-                }
-                for (int k = 0; k < collections.Length; k++) { int s = ops.KindSlot((BirdKind)k, now); collections[k] = s < 0 ? default : ops.Slots[s].Pass; }
-            }
+            PullPads();
             SpaceFeedView fv = feed != null ? feed.View : null;
             look = active && downlinkOpen != null && downlinkOpen() && fv != null && fv.HasLook;
             if (look) { lookU = fv.LookU; lookV = fv.LookV; lookKm = fv.LookKm; lookAspect = Mathf.Max(0.1f, fv.ImageAspect); }
             dirty = true;
+        }
+
+        private void PullPads()
+        {
+            Array.Clear(padRow, 0, Pads);
+            padsPresent = padsLive = padsUp = padsPlaced = padsBuilding = 0;
+            IReadOnlyList<OpsSiteRow> own = manager.OpsMirror.Sites;
+            for (int i = 0; i < own.Count; i++)
+            {
+                int p = own[i].Slot;
+                if (p >= Pads) continue;
+                pads[p] = own[i]; padRow[p] = true; padsPresent |= 1 << p;
+                if (own[i].State == SiteState.Up || own[i].State == SiteState.Damaged) padsLive |= 1 << p;
+                if (own[i].State == SiteState.Up) padsUp |= 1 << p;
+                if (own[i].State == SiteState.Building || own[i].State == SiteState.Rebuilding) padsBuilding |= 1 << p;
+                if (own[i].State != SiteState.Building) padsPlaced |= 1 << p; // a first build carries no host position yet
+            }
+            enemyPadCount = 0;
+            for (int i = 0; i < ops.EnemySites.Count && enemyPadCount < enemyPads.Length; i++) enemyPads[enemyPadCount++] = ops.EnemySites[i];
+            ring = desk != null && SpaceMarks.ShowPadRing(desk.Pick == SpacePick.Pad, padsPresent, padsLive, padsBuilding, alive | launching);
+            baseCount = 0;
+            if (active && ring) ReadBases();
+
+            // Pad builds: a picked spot with no placed pad yet is a ghost; a placed rebuild shows its pie on the pad.
+            ghostCount = 0;
+            Array.Clear(padShare, 0, Pads);
+            FrontMirror fm = manager.FrontMirror;
+            if (!active || !fm.Known) return;
+            List<FrontQueueRow> queue = fm.State.Fronts[(int)Front.Space].Queue;
+            for (int i = 0; i < queue.Count; i++)
+            {
+                FrontQueueRow q = queue[i];
+                if (q.Id != ProgrammeId.UplinkSite || q.Slot < 0 || q.Slot >= Pads) continue;
+                bool building = i == 0 && q.Percent >= 100 && !q.Waiting;
+                float share = SpaceMarks.BuildShare(building, q.Percent, q.BuildLeft, q.Priority ? SpaceProgression.RebuildSeconds : SpaceProgression.PadSeconds(q.Slot));
+                if ((padsPlaced & (1 << q.Slot)) != 0) padShare[q.Slot] = Mathf.Max(padShare[q.Slot], share);
+                else if (q.HasPoint && ghostCount < MaxGhosts) { ghostX[ghostCount] = q.X; ghostZ[ghostCount] = q.Z; ghostShare[ghostCount] = share; ghostPad[ghostCount++] = q.Slot; }
+            }
+        }
+
+        // Held airbases (not ships) the pad ring is drawn round; same read as FrontController.ReadAirbases.
+        private void ReadBases()
+        {
+            FactionHQ mine = GameManager.GetLocalPlayer(out Player player) && player != null ? player.HQ : null;
+            if (mine == null || FactionRegistry.airbaseLookup == null) return;
+            int examined = 0;
+            foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
+            {
+                if (++examined > 128 || baseCount >= MaxBases) break;
+                try
+                {
+                    if (a == null || a.AttachedAirbase || a.UnitDestroyed() || a.CurrentHQ != mine) continue;
+                    GlobalPosition p = (a.center != null ? a.center : a.transform).GlobalPosition();
+                    baseX[baseCount] = p.x; baseZ[baseCount] = p.z; baseCount++;
+                }
+                catch (Exception) { }
+            }
         }
 
         private void Build()
@@ -191,36 +273,45 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             CanvasGroup group = go.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             group.interactable = false;
-            overlay = AvVector.Create(root, "Space tracks", 2048);
+            overlay = AvVector.Create(root, "Space overlay", 8192);
+            drag = AvVector.Create(root, "Rehome drag", 128);
             for (int i = 0; i < Marks; i++)
             {
-                RectTransform m = AvLay.Child(root, i < Birds ? "Bird " + i : "Hostile " + (i - Birds));
+                RectTransform m = AvLay.Child(root, i < Slots ? "Sat " + i : "Hostile " + (i - Slots));
                 m.anchorMin = m.anchorMax = m.pivot = new Vector2(.5f, .5f);
                 m.sizeDelta = Vector2.zero;
                 icons[i] = AvVector.Create(m, "Icon", 64);
-                TMP_Text label = AvText.Make(m, "Callsign", AvTextRole.DataSmall, i < Birds ? FrontViews.BirdCallsign(i) : "", TextAlignmentOptions.Top);
-                label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(.5f, .5f);
-                label.rectTransform.pivot = new Vector2(.5f, 1f);
-                label.rectTransform.sizeDelta = new Vector2(120f, 18f);
-                label.rectTransform.anchoredPosition = new Vector2(0f, -12f);
-                label.color = i < Birds ? Own : Foe;
-                label.raycastTarget = false;
-                labels[i] = label;
+                labels[i] = MapLabel(m, "Callsign", i < Slots ? Own : Foe);
+                labels[i].rectTransform.anchoredPosition = new Vector2(0f, -12f);
                 marks[i] = m;
-                iconSelected[i] = true;     // forces the first icon draw
-                DrawIcon(i, false);
+                iconLook[i] = 255;      // forces the first icon draw
+                labelKey[i] = -1;
                 m.gameObject.SetActive(false);
             }
+            BuildLabels();
         }
 
-        private void DrawIcon(int i, bool selected)
+        private static TMP_Text MapLabel(RectTransform parent, string name, Color ink)
         {
-            if (iconSelected[i] == selected && icons[i].Buffer.Count > 0) return;
-            iconSelected[i] = selected;
+            TMP_Text label = AvText.Make(parent, name, AvTextRole.DataSmall, "", TextAlignmentOptions.Top);
+            label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(.5f, .5f);
+            label.rectTransform.pivot = new Vector2(.5f, 1f);
+            label.rectTransform.sizeDelta = new Vector2(160f, 18f);
+            label.color = ink;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        // look: bit 0 selected, bit 1 dark
+        private void DrawIcon(int i, bool selected, bool unlit)
+        {
+            byte want = (byte)((selected ? 1 : 0) | (unlit ? 2 : 0));
+            if (iconLook[i] == want) return;
+            iconLook[i] = want;
             AvQuadBuffer b = icons[i].Buffer;
             b.Clear();
-            Rgba ink = (i < Birds ? Own : Foe).ToRgba();
-            if (i < Birds) { AvStrokes.Ring(b, 0f, 0f, 6f, 16, 1.6f, ink); AvStrokes.Fill(b, -2f, -2f, 4f, 4f, ink); }
+            Rgba ink = (unlit ? RoomInk.DarkSat : i < Slots ? Own : Foe).ToRgba();
+            if (i < Slots) { AvStrokes.Ring(b, 0f, 0f, 6f, 16, 1.6f, ink); if (!unlit) AvStrokes.Fill(b, -2f, -2f, 4f, 4f, ink); }
             else AvStrokes.Diamond(b, 0f, 0f, 7f, 1.6f, ink);
             if (selected) AvStrokes.Bracket(b, -12f, -12f, 24f, 24f, 5f, 1.4f, ink);
             icons[i].Commit();
@@ -233,130 +324,203 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             {
                 bool show = present[i];
                 float x = 0f, z = 0f, mx = 0f, my = 0f;
-                if (show && i < Birds) show = SpaceMarks.SubPoint(geo[i], live, width, height, out x, out z);
+                if (show && i < Slots) show = SpaceMarks.SubPoint(geo[i], live, width, height, out x, out z);
                 else if (show) { geo[i].Project(now, out float u, out float v); x = SpaceMarks.X(u, width); z = SpaceMarks.Z(v, height); }
                 show = show && Project(x, z, factor, projection, out mx, out my);
                 if (show != markShown[i]) { markShown[i] = show; marks[i].gameObject.SetActive(show); }
                 if (!show) continue;
+                markX[i] = mx; markY[i] = my;
                 marks[i].anchoredPosition = new Vector2(mx, my);
                 marks[i].localScale = new Vector3(inverse, inverse, 1f);
-                if (i >= Birds) AvText.Set(labels[i], hostileTags[i - Birds]);
-                DrawIcon(i, desk != null && (i < Birds ? desk.Bird == i : desk.Hostile != 0 && desk.Hostile == trackIds[i - Birds]));
+                MarkLabel(i);
+                DrawIcon(i, desk != null && (i < Slots ? desk.Slot == i : desk.Hostile != 0 && desk.Hostile == trackIds[i - Slots]), darkMark[i]);
             }
         }
 
-        private void DrawOverlay(float factor, float scale, IMapProjection projection)
+        // Callsign strings are built only when the slot's kind/serial or the track id changes.
+        private void MarkLabel(int i)
         {
-            AvQuadBuffer b = overlay.Buffer;
+            int key = i < Slots ? (ops.Slots[i].Loadout & 3) | (ops.Slots[i].Serial << 2) : trackIds[i - Slots];
+            if (key == labelKey[i]) return;
+            labelKey[i] = key;
+            AvText.Set(labels[i], i < Slots ? SpaceProgression.SatName(ops.Slots[i].Kind, ops.Slots[i].Serial) : "T" + key);
+        }
+
+        private void Banner(DynamicMap map)
+        {
+            string text = desk != null && desk.Active ? desk.Banner ?? "" : "";
+            RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
+            if (text.Length == 0 || viewport == null)
+            {
+                if (banner != null && banner.gameObject.activeSelf) banner.gameObject.SetActive(false);
+                return;
+            }
+            if (banner == null)
+            {
+                var go = new GameObject("Boscali Space Pick Banner", typeof(RectTransform));
+                banner = (RectTransform)go.transform;
+                CanvasGroup group = go.AddComponent<CanvasGroup>();
+                group.blocksRaycasts = false;
+                group.interactable = false;
+                bannerPlate = AvVector.Create(banner, "Plate", 8);
+                bannerText = AvText.Make(banner, "Text", AvTextRole.Label, "", TextAlignmentOptions.Center);
+                bannerText.rectTransform.anchorMin = bannerText.rectTransform.anchorMax = bannerText.rectTransform.pivot = new Vector2(.5f, .5f);
+                bannerText.rectTransform.sizeDelta = new Vector2(640f, 24f);
+                bannerText.color = RoomInk.Telemetry;
+                bannerText.raycastTarget = false;
+                bannerShown = "";
+            }
+            if (banner.parent != viewport)
+            {
+                banner.SetParent(viewport, false);
+                banner.anchorMin = banner.anchorMax = banner.pivot = new Vector2(.5f, 1f);
+                banner.anchoredPosition = new Vector2(0f, -10f);
+                banner.sizeDelta = new Vector2(640f, 26f);
+            }
+            if (!banner.gameObject.activeSelf) banner.gameObject.SetActive(true);
+            banner.SetAsLastSibling();
+            if (string.Equals(text, bannerShown, StringComparison.Ordinal)) return;
+            bannerShown = text;
+            AvText.Set(bannerText, text);
+            float w = Mathf.Min(640f, AvText.Width(bannerText) + 24f);
+            AvQuadBuffer b = bannerPlate.Buffer;
             b.Clear();
-            if (active)
-            {
-                float px = 1f / scale;
-                Rgba telemetry = RoomInk.Telemetry.ToRgba();
-                for (int k = 0; k < Birds; k++)
-                {
-                    if (!present[k] || !geo[k].Orbital) continue;
-                    bool selected = desk.Bird == k;
-                    Rgba ink = Own.ToRgba();
-                    int n = SpaceMarks.Track(geo[k], now, width, height, tx, tz, tLink);
-                    float pmx = 0f, pmy = 0f;
-                    bool prevOk = false;
-                    for (int i = 0; i < n; i++)
-                    {
-                        bool ok = Project(tx[i], tz[i], factor, projection, out float mx, out float my);
-                        if (ok && prevOk && tLink[i])
-                            AvStrokes.Line(b, pmx, pmy, mx, my, (selected ? 2f : 1.1f) * px,
-                                ink.WithAlpha(i <= SpaceMarks.PastSamples ? 0.23f : selected ? 0.82f : 0.4f));
-                        pmx = mx; pmy = my; prevOk = ok;
-                    }
-                    if (SpaceMarks.SubPoint(geo[k], now, width, height, out float sx, out float sz))
-                    {
-                        SpaceMarks.Ring(sx, sz, (BirdKind)k, geo[k].Bus, width, rx, rz);
-                        PolyRing(b, factor, projection, 1.2f * px, ink.WithAlpha(selected ? 0.7f : 0.35f));
-                    }
-                }
-                for (int i = 0; i < siteCount; i++)
-                {
-                    if (!Project(siteX[i], siteZ[i], factor, projection, out float mx, out float my)) continue;
-                    Rgba ink = (siteOwn[i] ? Own : Foe).ToRgba().WithAlpha(siteLive[i] ? 1f : 0.4f);
-                    AvStrokes.Bracket(b, mx - 7f * px, my - 7f * px, 14f * px, 14f * px, 4f * px, 1.5f * px, ink);
-                    AvStrokes.Cross(b, mx, my, 3f * px, 1.2f * px, ink);
-                }
-                for (int k = 0; k < collections.Length; k++)
-                {
-                    OrbitCollection c = collections[k];
-                    if (c.Status != OrbitCollection.Queued || c.At < now) continue;
-                    if (Project(SpaceMarks.X(c.U, width), SpaceMarks.Z(c.V, height), factor, projection, out float mx, out float my))
-                        AvStrokes.Diamond(b, mx, my, 7f * px, 1.6f * px, telemetry);
-                }
-                if (desk.HasAim && Project(SpaceMarks.X(desk.AimU, width), SpaceMarks.Z(desk.AimV, height), factor, projection, out float ax, out float ay))
-                {
-                    AvStrokes.DashedRing(b, ax, ay, 14f * px, 12, 0.6f, 1.6f * px, telemetry);
-                    AvStrokes.Cross(b, ax, ay, 4f * px, 1.2f * px, telemetry);
-                }
-                if (desk.HasPreview && Project(SpaceMarks.X(desk.PreviewU, width), SpaceMarks.Z(desk.PreviewV, height), factor, projection, out float qx, out float qy))
-                {
-                    AvStrokes.Ring(b, qx, qy, 9f * px, 20, 1.6f * px, telemetry);
-                    AvStrokes.Cross(b, qx, qy, 13f * px, 1f * px, telemetry);
-                }
-                if (desk.HasLaunch && Project(SpaceMarks.X(desk.LaunchU, width), SpaceMarks.Z(desk.LaunchV, height), factor, projection, out float lx, out float ly))
-                {
-                    AvStrokes.Diamond(b, lx, ly, 11f * px, 1.6f * px, telemetry);
-                    AvStrokes.Cross(b, lx, ly, 6f * px, 1f * px, telemetry);
-                }
-                if (look) DrawLook(b, factor, projection, px, telemetry);
-            }
-            overlay.Commit();
+            AvStrokes.Fill(b, -w * 0.5f, -13f, w, 26f, RoomInk.Plate.ToRgba());
+            AvStrokes.Line(b, -w * 0.5f, -13f, w * 0.5f, -13f, 1.5f, RoomInk.Telemetry.ToRgba());
+            bannerPlate.Commit();
         }
 
-        private void DrawLook(AvQuadBuffer b, float factor, IMapProjection projection, float px, Rgba ink)
-        {
-            float cx = SpaceMarks.X(lookU, width), cz = SpaceMarks.Z(lookV, height);
-            float hw = lookKm * 500f, hh = lookKm * 500f / lookAspect;
-            rx[0] = cx - hw; rz[0] = cz - hh; rx[1] = cx + hw; rz[1] = cz - hh;
-            rx[2] = cx + hw; rz[2] = cz + hh; rx[3] = cx - hw; rz[3] = cz + hh;
-            float lx = 0f, ly = 0f;
-            for (int i = 0; i <= 4; i++)
-            {
-                if (!Project(rx[i % 4], rz[i % 4], factor, projection, out float mx, out float my)) return;
-                if (i > 0) AvStrokes.Line(b, lx, ly, mx, my, 1.8f * px, ink);
-                lx = mx; ly = my;
-            }
-            if (Project(cx, cz, factor, projection, out float ox, out float oy)) AvStrokes.Cross(b, ox, oy, 4f * px, 1f * px, ink.WithAlpha(0.6f));
-        }
+        // ---- pointer: left-click selects, a drag from a satellite (icon or link line) onto an own pad re-homes it ----
 
-        private void PolyRing(AvQuadBuffer b, float factor, IMapProjection projection, float w, Rgba ink)
+        private void Pointer(DynamicMap map)
         {
-            float fx = 0f, fy = 0f, lx = 0f, ly = 0f;
-            bool first = false, last = false;
-            for (int i = 0; i < RingPoints; i++)
+            Vector2 mouse = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0))
             {
-                bool ok = Project(rx[i], rz[i], factor, projection, out float mx, out float my);
-                if (i == 0) { first = ok; fx = mx; fy = my; }
-                else if (ok && last) AvStrokes.Line(b, lx, ly, mx, my, w, ink);
-                lx = mx; ly = my; last = ok;
+                bool claimed = MapControlRects.DragClaimed; // runs ProbeDrag once this frame if the map has not asked yet
+                pressed = OverMap(map, mouse) && !PickerBusy() && desk != null;
+                pressAt = mouse;
+                dragging = false;
+                dragSlot = pressed && claimed ? probeSlot : -1;
             }
-            if (first && last) AvStrokes.Line(b, lx, ly, fx, fy, w, ink);
-        }
-
-        private void Clicks(DynamicMap map)
-        {
-            if (Input.GetMouseButtonDown(0)) { pressed = OverMap(map, Input.mousePosition); pressAt = Input.mousePosition; }
+            if (pressed && dragSlot >= 0 && !dragging && (mouse - pressAt).sqrMagnitude >= DragPx * DragPx) dragging = true;
+            if (dragging) DrawDrag(mouse);
             if (!Input.GetMouseButtonUp(0) || !pressed) return;
             pressed = false;
-            Vector2 mouse = Input.mousePosition;
-            if ((mouse - pressAt).sqrMagnitude >= DragPx * DragPx || MapPicker.IsBusy || desk == null || !OverMap(map, mouse)) return;
-            int best = -1;
-            float bestSq = ClickPx * ClickPx;
+            bool wasDrag = dragging;
+            int slot = dragSlot;
+            dragging = false; dragSlot = -1;
+            if (wasDrag) ClearDrag();
+            if (PickerBusy() || desk == null || !OverMap(map, mouse) || !Local(mouse, out Vector2 local)) return;
+            if (wasDrag)
+            {
+                int pad = desk.Active ? HitPad(local) : -1;
+                if (DropOk(slot, pad)) desk.RehomeDrop?.Invoke(slot, pad);
+                return;
+            }
+            if ((mouse - pressAt).sqrMagnitude >= DragPx * DragPx) return;     // a map pan, not a click
+            float reach = ClickPx / scaleNow, best = reach * reach;
+            int hit = -1;
             for (int i = 0; i < Marks; i++)
             {
                 if (!markShown[i]) continue;
-                float d = ((Vector2)marks[i].position - mouse).sqrMagnitude;
-                if (d < bestSq) { bestSq = d; best = i; }
+                float d = Sq(markX[i] - local.x, markY[i] - local.y);
+                if (d < best) { best = d; hit = i; }
             }
-            if (best < 0) return;
-            if (best < Birds) desk.FocusBird?.Invoke(best);
-            else desk.FocusHostile?.Invoke(trackIds[best - Birds]);
+            int padHit = active ? HitPad(local) : -1;
+            if (padHit >= 0 && Sq(padMx[padHit] - local.x, padMy[padHit] - local.y) < best) { desk.FocusPad?.Invoke(padHit); return; }
+            if (hit < 0) return;
+            if (hit < Slots) desk.FocusSlot?.Invoke(hit);
+            else desk.FocusHostile?.Invoke(trackIds[hit - Slots]);
+        }
+
+        // Our own default AIM pick holds MapPicker while a satellite is selected; it must not lock out the layer's clicks.
+        private bool PickerBusy() => MapPicker.IsBusy && !(desk != null && desk.Pick == SpacePick.Aim);
+
+        // MapControlRects.DragProbe: at left press, claim the drag when it starts on an own satellite or its link line, so
+        // the map does not pan or box-select under the re-home drag. Uses last frame's marker positions.
+        private bool ProbeDrag(Vector2 mouse)
+        {
+            probeSlot = -1;
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            if (desk == null || !desk.Active || root == null || !root.gameObject.activeInHierarchy || map == null ||
+                !OverMap(map, mouse) || PickerBusy() || !Local(mouse, out Vector2 at)) return false;
+            int slot = HitSatellite(at, links: true);
+            if (slot < 0 || (alive & (1 << slot)) == 0) return false;
+            probeSlot = slot;
+            return true;
+        }
+
+        // A re-home drop needs another live pad with room (the host no-ops on the home pad and refuses a full one).
+        private bool DropOk(int slot, int pad) =>
+            slot >= 0 && pad >= 0 && pad != SpaceFleet.Home(slot) && (alive & (1 << slot)) != 0 &&
+            (padsLive & (1 << pad)) != 0 && SpaceMarks.Load(pad, alive | launching) < SpaceMarks.PerPad;
+
+        private void EndDrag()
+        {
+            if (dragging) ClearDrag();
+            pressed = dragging = false; dragSlot = -1;
+        }
+
+        private bool Local(Vector2 screen, out Vector2 local) =>
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, CameraOf(root), out local);
+
+        private static float Sq(float x, float y) => x * x + y * y;
+
+        /// <summary>Nearest own satellite whose icon (or, with links, link line) is under the pointer; -1 none.</summary>
+        private int HitSatellite(Vector2 at, bool links)
+        {
+            float reach = ClickPx / scaleNow, best = reach;
+            int hit = -1;
+            for (int i = 0; i < Slots; i++)
+            {
+                if (!markShown[i]) continue;
+                float d = Mathf.Sqrt(Sq(markX[i] - at.x, markY[i] - at.y));
+                int home = SpaceFleet.Home(i);
+                if (links && padShown[home] && LinkOf(i) != LinkStyle.None)
+                    d = Mathf.Min(d, SpaceMarks.SegmentDistance(at.x, at.y, markX[i], markY[i], padMx[home], padMy[home]));
+                if (d < best) { best = d; hit = i; }
+            }
+            return hit;
+        }
+
+        private int HitPad(Vector2 at)
+        {
+            float reach = 1.5f * ClickPx / scaleNow, best = reach * reach;
+            int hit = -1;
+            for (int p = 0; p < Pads; p++)
+            {
+                if (!padShown[p]) continue;
+                float d = Sq(padMx[p] - at.x, padMy[p] - at.y);
+                if (d < best) { best = d; hit = p; }
+            }
+            return hit;
+        }
+
+        private LinkStyle LinkOf(int slot) =>
+            ops == null || (alive & (1 << slot)) == 0 ? LinkStyle.None : SpaceMarks.Link(darkMark[slot], ops.Slots[slot].DarkAt, ops.Slots[slot].HandoverUntil, now);
+
+        private void DrawDrag(Vector2 mouse)
+        {
+            AvQuadBuffer b = drag.Buffer;
+            b.Clear();
+            if (Local(mouse, out Vector2 at) && dragSlot >= 0 && markShown[dragSlot])
+            {
+                float px = 1f / scaleNow;
+                int pad = HitPad(at);
+                bool ok = DropOk(dragSlot, pad);
+                Rgba ink = (ok ? RoomInk.PadRing : RoomInk.Telemetry).ToRgba();
+                if (ok) AvStrokes.Ring(b, padMx[pad], padMy[pad], 16f * px, 20, 2f * px, ink); // ring first: the target cue is never cut
+                Dashed(b, markX[dragSlot], markY[dragSlot], at.x, at.y, 6f * px, 4f * px, 1.6f * px, ink);
+            }
+            drag.Commit();
+        }
+
+        private void ClearDrag()
+        {
+            if (drag == null) return;
+            drag.Buffer.Clear();
+            drag.Commit();
         }
 
         private static bool Project(float x, float z, float factor, IMapProjection projection, out float mapX, out float mapY)

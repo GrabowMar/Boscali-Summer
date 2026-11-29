@@ -142,13 +142,21 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                     FleetSat sat = f.Sat(s);
                     return "Re-home " + Name(sat) + " or rebuild " + PadName(SpaceFleet.Home(s)) + " within " + FrontRules.Clock(sat.DarkAt - now) + ".";
                 }
+                case SpaceStage.Pad when RebuildPad(f) >= 0:
+                case SpaceStage.AtCap when RebuildPad(f) >= 0:
+                {
+                    int p = RebuildPad(f);
+                    float cool = f.Pad(p).CoolingEnd - now;
+                    return cool > 0f ? PadName(p) + " can be rebuilt in " + FrontRules.Clock(cool) + "."
+                        : "Rebuild " + PadName(p) + " (" + RebuildPrice(p, ask.CostScale) + " funds) in PADS.";
+                }
                 case SpaceStage.Pad:
                     return f.FirstPadUsed ? "Build a launch pad near a held airbase." : "Build your first launch pad near a held airbase.";
                 case SpaceStage.Building:
                     return PadName(f.FirstPad(PadState.Building)) + " ready in " + FrontRules.Clock(ask.PadEta) + ". Chip in to speed it up.";
                 case SpaceStage.PadsFull: return "Build " + PadName(f.NextPadSlot()) + " to add satellites.";
                 case SpaceStage.AtCap: return "Orbit full " + f.Occupied + "/" + f.PadCap * f.SatsPerPad + ". Deorbit one to replace it.";
-                case SpaceStage.Operate: return "Right-click the map to aim " + Name(f.Sat(f.FirstSat(SatPhase.Orbit))) + ".";
+                case SpaceStage.Operate: return "Right-click the map to aim " + Name(f.Sat(FirstLinked(f, now))) + ".";
                 case SpaceStage.Launching:
                 {
                     int s = f.FirstSat(SatPhase.Launching);
@@ -163,6 +171,16 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                         Cost(ask.Kind, ask.Bus, ask.CostScale) + " funds, " + FrontRules.Clock(ToOrbitSeconds(ask.Kind, ask.Bus)) + " to orbit).";
                 }
             }
+        }
+
+        /// <summary>The DOWN pad to rebuild when every pad slot is used (no new pad can be built), else -1.</summary>
+        public static int RebuildPad(SpaceFleet f) => f.NextPadSlot() < 0 ? f.FirstPad(PadState.Down) : -1;
+
+        /// <summary>First satellite in orbit that is not dark, else the first in orbit, else -1.</summary>
+        public static int FirstLinked(SpaceFleet f, float now)
+        {
+            for (int i = 0; i < SlotCount; i++) if (f.Sat(i).Phase == SatPhase.Orbit && !f.Dark(i, now)) return i;
+            return f.FirstSat(SatPhase.Orbit);
         }
 
         private static string Name(in FleetSat sat) => SatName(sat.Kind, sat.Serial);

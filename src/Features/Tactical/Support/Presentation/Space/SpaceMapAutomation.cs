@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             args ??= new Dictionary<string, object>();
             string verb = args.TryGetValue("do", out object d) ? d as string : "read";
             var panel = MfdPages.Find(MfdSlots.Ops) as CallsPanel;
-            SpaceMapLayer layer = Object.FindObjectOfType<SpaceMapLayer>();
+            SpaceMapLayer layer = SpaceMapLayer.Active;
             SpaceDesk desk = layer != null ? layer.Desk : null;
             SupportManager manager = SupportManager.Active;
             SpaceService space = Object.FindObjectOfType<SpaceService>();
@@ -38,7 +38,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     if (panel != null) panel.SelectTab(OpsTab.Space);
                     return new Dictionary<string, object> { ["opened"] = opened };
                 case "bird":
-                    desk?.FocusBird?.Invoke(Int(args, "kind", 0));
+                {
+                    // "slot" selects that slot; legacy "kind" selects the first satellite of that payload.
+                    int slot = Int(args, "slot", -1);
+                    OpsStateData ops = manager != null && manager.OpsMirror.Known ? manager.OpsMirror.State : null;
+                    if (slot < 0 && ops != null) slot = ops.KindSlot((BirdKind)Int(args, "kind", 0), SupportManager.MissionNow());
+                    if (slot >= 0) desk?.FocusSlot?.Invoke(slot);
+                    break;
+                }
+                case "select-pad":
+                    desk?.FocusPad?.Invoke(Int(args, "pad", 0));
                     break;
                 case "close":
                     if (panel != null) panel.SelectTab(OpsTab.Fronts);
@@ -83,12 +92,15 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 ["layer"] = layer != null,
                 ["rootShown"] = layer != null && layer.RootShown,
                 ["marks"] = layer != null ? layer.ShownMarks : -1,
+                ["ring"] = layer != null && layer.RingShown,
                 ["deskActive"] = desk != null && desk.Active,
-                ["bird"] = desk != null ? desk.Bird : -2,
+                ["bird"] = desk != null ? desk.Slot : -2,
+                ["pad"] = desk != null ? desk.Pad : -2,
+                ["pick"] = desk != null ? desk.Pick.ToString().ToUpperInvariant() : "",
                 ["hostile"] = desk != null ? desk.Hostile : 0,
             };
             ReadFleet(read, space, hq, args.ContainsKey("mark"));
-            ReadWire(read, manager, desk != null ? desk.Bird : -1);
+            ReadWire(read, manager, desk != null ? desk.Slot : -1);
             if (args.TryGetValue("key", out object key) && key is string k)
                 return read.TryGetValue(k, out object one) ? one : null; // lets wait_until poll a single key
             Plugin.Logger?.LogInfo("[Support.SpaceSim] " + (args.TryGetValue("tag", out object tag) ? tag : verb) +
@@ -129,14 +141,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
         }
 
-        private static void ReadWire(Dictionary<string, object> read, SupportManager manager, int kind)
+        private static void ReadWire(Dictionary<string, object> read, SupportManager manager, int slot)
         {
             OpsStateData ops = manager != null && manager.OpsMirror.Known ? manager.OpsMirror.State : null;
             read["wireAlive"] = ops != null ? (int)ops.AliveMask : 0;
             read["wireDark"] = ops != null ? (int)ops.DarkMask : 0;
             read["wireLaunching"] = ops != null ? (int)ops.LaunchingMask : 0;
             read["wireSites"] = ops != null ? ops.Sites.Count : 0;
-            read["birdSlot"] = ops != null && kind >= 0 && kind < SpaceRules.BirdCount ? ops.KindSlot((BirdKind)kind, SupportManager.MissionNow()) : -1;
+            read["birdSlot"] = ops != null && slot >= 0 && slot < OpsWire.SlotCount && (ops.AliveMask & (1 << slot)) != 0 ? slot : -1;
         }
 
         private static int Int(Dictionary<string, object> args, string key, int fallback) =>

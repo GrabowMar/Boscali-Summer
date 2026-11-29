@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Ui.Pure;
@@ -215,6 +216,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public int PadsUp, BirdsUp, BirdCap;
         public float CostScale = 1f;
+
+        // SPACE tab (slot based): the mirrored OPS state (null until known) and the fleet rebuilt from it.
+        public OpsStateData Ops;
+        public readonly SpaceFleet Slots = new SpaceFleet();
 
         public readonly NetworkRoomView Network = new NetworkRoomView();
         public readonly ShadowRoomView Shadow = new ShadowRoomView();
