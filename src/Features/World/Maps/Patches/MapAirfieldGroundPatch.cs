@@ -42,6 +42,8 @@ namespace BoscaliSummer.Features.Maps.Patches
                     float lift = ground - at.y;
                     if (lift <= MinLift || lift >= MaxLift) continue;
                     spawn.position = new Vector3(at.x, ground, at.z);
+                    // The spawn point may carry meshes/colliders (doors, the Hangar itself); keep those planted.
+                    foreach (Transform child in spawn) child.position -= Vector3.up * lift;
                     lifted = Mathf.Max(lifted, lift);
                 }
                 if (lifted > 0f)
