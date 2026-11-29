@@ -184,7 +184,7 @@ def limestone_outcrop(b: KitMesh, v: int):
         r = rng.uniform(5.0, 9.0) * (1.4 if k == 0 else 1.0)
         at = (0.0, 0.0) if k == 0 else (rng.uniform(-11, 11), rng.uniform(-9, 9))
         _organic_rock_lump(b, (*at, r * 0.5), (r, r * rng.uniform(0.7, 1.0), r * rng.uniform(1.0, 1.9)), 5000 + v * 11 + k,
-                           LIMESTONE if k % 2 == 0 else LIMESTONE_D, subdiv=2 if b.mid else 1, rough=0.5)
+                           LIMESTONE if k % 2 == 0 else LIMESTONE_D, subdiv=2 if b.fine else 1, rough=0.5)
     if b.fine:
         for k in range(3):
             b.rock((rng.uniform(-13, 13), rng.uniform(-11, 11), 0.6), rng.uniform(1.2, 2.4), LIMESTONE_D, 5050 + k, alpha=MAT_ROCK)
@@ -242,7 +242,7 @@ def lava_rock(b: KitMesh, v: int):
         r = rng.uniform(2.6, 4.6) * (1.5 if k == 0 else 1.0)
         at = (0.0, 0.0) if k == 0 else (rng.uniform(-6, 6), rng.uniform(-5, 5))
         _organic_rock_lump(b, (*at, r * 0.22), (r * rng.uniform(1.0, 1.5), r, r * rng.uniform(0.6, 1.0)), 5300 + v * 9 + k,
-                           LAVA if k % 2 == 0 else LAVA_L, subdiv=2 if b.mid else 1, rough=0.7)
+                           LAVA if k % 2 == 0 else LAVA_L, subdiv=2 if b.fine else 1, rough=0.7)
 
 
 def scree_cluster(b: KitMesh, v: int):

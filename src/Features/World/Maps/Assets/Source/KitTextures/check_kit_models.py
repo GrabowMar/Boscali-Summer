@@ -3,12 +3,13 @@
 import argparse
 import json
 import math
+import os
 import struct
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[5]
-REPORTS = ROOT / "reports" / "map-buildings-2026-11-20"
+HERE = Path(__file__).resolve().parent  # M/src/Features/World/Maps/Assets/Source/KitTextures
+REPORTS = Path(os.environ.get("NO_DEV_ROOT") or r"D:\DEV\nuclear-option") / "cache" / "mapkit-qa"  # as run_kit_pipeline.py, never in the repo
 
 EXPECTED_KINDS = {
     "acacia": 3, "antenna_field": 1, "barn": 2, "billboard": 1, "boat": 2,
@@ -40,6 +41,8 @@ EXPECTED_KINDS = {
     "pine": 4, "pine_clump": 2, "olive": 3, "cypress": 3, "jungle_tree": 4, "jungle_clump": 2, "mangrove": 2,
     "date_palm": 3, "scrub": 4, "limestone_outcrop": 3, "limestone_stack": 3, "mesa": 2, "lava_rock": 3,
     "scree_cluster": 3, "dune_piece": 3,
+    # map polish WP7: storytelling kinds (kit/story_*.py)
+    "frigate": 3, "aircraft_wreck": 3, "trench_line": 2, "relief_camp": 2, "stilt_house": 3,
     **{f"tree_{s}": 1 for s in ("jungle", "pine", "conifer", "conifer_snow", "palm", "date_palm", "acacia", "olive", "cypress", "mangrove", "scrub")},
 }
 
@@ -56,8 +59,17 @@ SCATTER_LOD1_CAPS = {
     "cairn": 80, "tank_trap": 160, "debris": 180,
 }
 
+# LOD chains must actually reduce: from LOD0 >= LOD_RATIO_MIN tris, LOD1 <= .75 and LOD2 <= .45 of LOD0
+LOD_RATIO_MIN, LOD1_RATIO, LOD2_RATIO = 150, 0.75, 0.45
+# waived: small kinds already near their minimum silhouette, and the backlog of kinds not yet gated behind b.mid/b.fine
+LOD_RATIO_WAIVE = {
+    "airport_terminal", "boat", "breakwater", "bunker", "cargo_ship", "castle", "chapel", "city_wall", "company_cabin",
+    "courtyard_house", "fishing_boat", "gate", "jetty", "lighthouse", "market", "mirror_field", "pier", "pipe_rack",
+    "railgun", "resort_hotel", "ruins", "vehicle_wreck", "warehouse", "water_pump", "wreck",
+}
+
 WATER_EXTEND_KINDS = {"buoy", "boat", "oil_rig", "pier", "jetty", "iceberg", "iceberg_tabular", "ice_floe", "sea_stack", "wreck",
-                      "rig_bridge"}  # the bridge hangs at deck height
+                      "rig_bridge", "frigate", "stilt_house"}  # the bridge hangs at deck height
 
 
 def read(path):
@@ -115,7 +127,7 @@ def check(path, target):
     shapes = read(path)
     problems, kinds = [], {}
     atlas = None
-    atlas_path = ROOT / "modules" / "Maps" / "Assets" / "Source" / "KitTextures" / "kit_decals.png"
+    atlas_path = HERE / "kit_decals.png"
     if atlas_path.is_file():
         from PIL import Image
         atlas = Image.open(atlas_path).convert("RGBA")
@@ -146,6 +158,10 @@ def check(path, target):
         for i in range(len(tri_counts) - 1):
             if tri_counts[i] < tri_counts[i + 1]:
                 problems.append(f"{s['name']}: LOD{i} ({tri_counts[i]}) < LOD{i+1} ({tri_counts[i+1]})")
+        if len(tri_counts) == 3 and tri_counts[0] >= LOD_RATIO_MIN and kind not in LOD_RATIO_WAIVE:
+            for i, r in ((1, LOD1_RATIO), (2, LOD2_RATIO)):
+                if tri_counts[i] > r * tri_counts[0]:
+                    problems.append(f"{s['name']}: LOD{i} {tri_counts[i]} > {r} x LOD0 {tri_counts[0]}")
 
         if kind in SCATTER_LOD1_CAPS and len(tri_counts) > 1 and tri_counts[1] > SCATTER_LOD1_CAPS[kind]:
             problems.append(f"{s['name']}: LOD1 {tri_counts[1]} exceeds scatter cap {SCATTER_LOD1_CAPS[kind]}")
@@ -205,22 +221,23 @@ def check(path, target):
                 problems.append(f"missing kind {k}")
             elif kinds[k]["shapes"] != exp_v:
                 problems.append(f"{k}: {kinds[k]['shapes']} shapes, expected {exp_v}")
-        if len(kinds) != 133 or len(shapes) != 279:
-            problems.append(f"expected 133 kinds / 279 shapes, got {len(kinds)} / {len(shapes)}")
+        want_k, want_s = len(EXPECTED_KINDS), sum(EXPECTED_KINDS.values())
+        if len(kinds) != want_k or len(shapes) != want_s:
+            problems.append(f"expected {want_k} kinds / {want_s} shapes, got {len(kinds)} / {len(shapes)}")
 
     tot = [sum(k["lod"][i] for k in kinds.values()) for i in range(3)]
-    report = {"shapes": len(shapes), "kinds": len(kinds), "lod": tot, "kinds_detail": kinds, "problems": problems}
+    report = {"shapes": len(shapes), "kinds": len(kinds), "lod": tot, "decal_atlas": atlas is not None, "kinds_detail": kinds, "problems": problems}
     REPORTS.mkdir(parents=True, exist_ok=True)
     (REPORTS / "kit-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"shapes": len(shapes), "kinds": len(kinds), "lod": tot, "problems": len(problems)}, indent=2))
-    for p in problems[:40]:
+    print(json.dumps({"shapes": len(shapes), "kinds": len(kinds), "lod": tot, "decal_atlas": atlas is not None, "problems": len(problems)}, indent=2))
+    for p in problems[:80]:
         print("FAIL:", p)
     return 0 if not problems else 1
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--file", default="modules/Maps/Assets/Source/kit_models.bytes")
+    ap.add_argument("--file", default=str(HERE.parent / "kit_models.bytes"))
     ap.add_argument("--target", action="store_true")
     a = ap.parse_args()
     sys.exit(check(Path(a.file), a.target))

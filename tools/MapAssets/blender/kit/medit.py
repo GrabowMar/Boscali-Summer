@@ -167,10 +167,10 @@ def mud_fort(b: KitMesh, v: int):
     if b.mid:
         b.box((-8, -8, 9.3), (6.0, 5.0, 0.25), MUD_D, alpha=MAT_CONCRETE)
         b.box((10, 8, 1.5), (4.0, 6.0, 1.6), MUD_D, alpha=MAT_CONCRETE)
-        for x in (-12.0, -4.0, 4.0, 12.0):
+    if b.fine:
+        for x in (-12.0, -4.0, 4.0, 12.0):  # wall merlons: LOD0 only, the towers keep theirs at LOD1
             for sy in (-1, 1):
                 b.box((x, sy * 20, 8.3), (1.6, 0.9, 0.45), MUD_D, alpha=MAT_CONCRETE)
-    if b.fine:
         b.cyl((2, 2, 0), 1.2, 0.8, STONE, 8)
         for x in (-10.0, -6.0):
             b.box((x, -2.95, 6.5), (0.4, 0.06, 0.6), BLACK)

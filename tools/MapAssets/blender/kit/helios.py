@@ -16,7 +16,7 @@ def _scaffold_tower(b: KitMesh, x, y, half, h, lift=4.0):
     levels = int(h / lift)
     for k in range(1, levels + 1):
         z = k * lift
-        if b.mid or k == levels:
+        if b.fine or k == levels or (b.mid and k % 2 == 0):  # LOD1: ledgers on every second lift
             for i in range(4):
                 b.beam((*corners[i], z), (*corners[(i + 1) % 4], z), 0.07, IRON, 3)
         if b.mid and k % 2:
@@ -131,7 +131,7 @@ def scaffold(b: KitMesh, v: int):
     """Construction scaffold: v=0 free-standing tower 6 x 6 x 20 m, v=1 facade scaffold 20 m long (along X), 16 m high."""
     if v == 0:
         _scaffold_tower(b, 0, 0, 3.0, 20.0)
-        if b.mid:
+        if b.fine:
             ladder(b, (0, -3.1, 0), 20.0, 180, rungs=14)
         return
     for x in (-8.0, -3.0, 2.0, 7.0):

@@ -1,7 +1,10 @@
-"""Build all 133 scenery kinds (279 shapes) in Blender 5.3 and write BSK3 kit_models.bytes.
+"""Build all 149 scenery kinds (303 shapes, as check_kit_models.EXPECTED_KINDS) in Blender 5.3 and write BSK3 kit_models.bytes.
 
 Usage:
-  nomod blender tools/MapAssets/blender/make_kit.py -- <out.bytes> [thumbs_dir [ref_textures_dir]] [--only group]
+  nomod blender tools/MapAssets/blender/make_kit.py -- <out.bytes> [thumbs_dir [ref_textures_dir]] [--only group|kind]
+
+With --only, out.bytes is not written (the pipeline passes the shipped path); thumbs_dir/manifest.json gets the
+per-shape LOD triangle counts and dimensions.
 """
 
 import argparse
@@ -18,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from kit import foliage, geology, harbour, helios, industrial, landmarks, medit, military, nature, oil, polar, trees, village
+from kit import foliage, geology, harbour, helios, industrial, landmarks, medit, military, nature, oil, polar, story, trees, village
 from kit.builder import KitMesh
 
 GROUPS = (
@@ -35,13 +38,14 @@ GROUPS = (
     ("medit", medit.KINDS),
     ("nature", nature.KINDS),
     ("trees", trees.KINDS),
+    ("story", story.KINDS),  # last: the shape order of the existing groups stays as it was
 )
-NEW_GROUPS = {"harbour", "oil", "polar", "helios", "medit", "nature"}  # map overhaul 2: every variant goes on the QA sheet
+NEW_GROUPS = {"harbour", "oil", "polar", "helios", "medit", "nature", "story"}  # map overhaul 2: every variant goes on the QA sheet
 ATLAS_PNG = HERE.parents[2] / "src/Features/World/Maps/Assets/Source/KitTextures/kit_atlas_b.png"
 AFLOAT = ("sea_stack", "pier", "jetty", "boat", "wreck", "buoy", "breakwater", "quay", "sea_fortress", "rig_platform",
-          "cargo_ship", "fishing_boat", "limestone_stack")
+          "cargo_ship", "fishing_boat", "limestone_stack", "frigate")
 NO_DIRT = ("sea_stack", "pier", "jetty", "oil_rig", "breakwater", "quay", "sea_fortress", "rig_platform", "rig_bridge",
-           "core_catwalk", "nunatak", "limestone_stack")
+           "core_catwalk", "nunatak", "limestone_stack", "frigate")
 
 SHAPES = [row for _, kinds in GROUPS for row in kinds]
 
@@ -195,9 +199,9 @@ def build_all(out: Path, thumbs: Path | None, textures: Path | None, only_group:
     manifest = {}
 
     for group_name, kinds in GROUPS:
-        if only_group and group_name != only_group:
-            continue
         for kind, fn, variants, solid, draw, mat_tag in kinds:
+            if only_group and only_group not in (group_name, kind):  # --only takes a group or a single kind
+                continue
             mode = {"m": "model", "s": "sway", "i": "ice", "t": "tree", "a": "atlas"}[mat_tag]
             solids = solid if isinstance(solid, tuple) else (solid,) * variants  # per variant when a kind mixes both
             lods_n = 1 if mat_tag == "t" else 3

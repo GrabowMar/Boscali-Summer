@@ -274,13 +274,13 @@ def watchtower(b: KitMesh, v: int):
         for y in (-1.8, 1.8):
             b.beam((x, y, -0.3), (x * 0.7, y * 0.7, 6.5), 0.14, WOOD, 4)
     b.box((0, 0, 6.4), (2.4, 2.4, 0.2), WOOD)
-    railing(b, (-2.2, -2.2, 6.5), (2.2, -2.2, 6.5), 0.9, 4)
-    railing(b, (-2.2, 2.2, 6.5), (2.2, 2.2, 6.5), 0.9, 4)
+    if b.mid:
+        railing(b, (-2.2, -2.2, 6.5), (2.2, -2.2, 6.5), 0.9, 4)
+        railing(b, (-2.2, 2.2, 6.5), (2.2, 2.2, 6.5), 0.9, 4)
     b.gable_roof((0, 0, 8.3), (2.5, 2.5, 1.1), TILE, ridge_axis='x', overhang=0.35)
     b.box((1.5, 1.2, 7.4), (0.5, 0.5, 0.6), PANEL_D)
-    if b.mid:
-        ladder(b, (0, -2.2, 0), 6.4, 180, rungs=8)
     if b.fine:
+        ladder(b, (0, -2.2, 0), 6.4, 180, rungs=8)
         b.beam((1.5, 1.2, 8.0), (1.5, 1.2, 10.6), 0.05, IRON, 3)
         b.rock((0, -3.0, 0.35), 0.8, SANDBAG, 88, (1.4, 0.9, 0.5), alpha=MAT_GABION)
 

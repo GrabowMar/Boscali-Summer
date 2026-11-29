@@ -280,7 +280,7 @@ def antenna_field(b: KitMesh, v: int):
             x, y = i * 26.0, j * 26.0
             b.box((x, y, -0.1), (0.85, 0.85, 0.45), CONCRETE_D, alpha=MAT_CONCRETE)
             b.cyl((x, y, 0.3), 0.28, 22.0, IRON, 4 if b.mid else 3, r2=0.14)
-            if b.mid:
+            if b.fine or (b.mid and (i + j) % 2 == 0):  # LOD1 keeps the dipoles on 5 of the 9 masts
                 b.box((x, y, 20.5), (3.4, 0.10, 0.10), STEEL)
                 b.box((x, y, 18.5), (0.10, 3.4, 0.10), STEEL)
     if b.fine:

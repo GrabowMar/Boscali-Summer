@@ -204,7 +204,7 @@ class KitMesh:
         return self._add(v, col, Matrix.Translation(c) @ turn(rot), alpha=alpha)
 
     def cyl(self, base, r, h, col, seg=16, r2=None, rot=(0, 0, 0), caps=True, shade=1.0, alpha=None):
-        n = seg if seg <= 8 else self.seg(seg)
+        n = 3 if self.lod == 2 and r < 0.1 else seg if seg <= 8 else self.seg(seg)  # thin rods: 3 sides at LOD2
         v = bmesh.ops.create_cone(
             self.bm, cap_ends=caps, segments=n, radius1=r,
             radius2=r if r2 is None else r2, depth=h,
@@ -230,9 +230,9 @@ class KitMesh:
 
     def beam(self, a, b, r, col, seg=6, alpha=None):
         a, d = Vector(a), Vector(b) - Vector(a)
-        if d.length < 1e-5:
+        if d.length < 1e-5 or (self.lod == 2 and r < 0.06):  # under 6 cm radius a beam is sub-pixel at LOD2 range
             return []
-        n = seg if seg <= 4 else self.seg(seg)
+        n = 3 if self.lod == 2 and r < 0.1 else seg if seg <= 4 else self.seg(seg)
         v = bmesh.ops.create_cone(
             self.bm, cap_ends=self.mid, segments=n, radius1=r, radius2=r, depth=d.length,
         )["verts"]
