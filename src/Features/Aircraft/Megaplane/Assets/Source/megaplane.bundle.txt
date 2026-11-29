@@ -1033,9 +1033,9 @@ texture BS_Megaplane_Display_Emit_Tex 1024x512 DXT5 mips=11 Repeat Trilinear ani
 texture BS_Megaplane_Systems 1024x512 RGBA32 mips=11 Clamp Trilinear aniso=8
 texture BS_Megaplane_Hazard_Tex 512x512 DXT5 mips=10 Repeat Trilinear aniso=8
 texture BS_Megaplane_Panels 2048x2048 DXT5 mips=12 Repeat Trilinear aniso=8
-texture BS_Megaplane_Panels_M 2048x2048 DXT5 mips=12 Repeat Trilinear aniso=8
+texture BS_Megaplane_Panels_M 4096x4096 DXT5 mips=13 Repeat Trilinear aniso=8
 texture BS_Megaplane_Burnt_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
-texture BS_Megaplane_Panels_N 2048x2048 DXT5 mips=12 Repeat Trilinear aniso=8
+texture BS_Megaplane_Panels_N 4096x4096 DXT5 mips=13 Repeat Trilinear aniso=8
 texture BS_Megaplane_NonSkid_Tex 512x512 DXT5 mips=10 Repeat Trilinear aniso=8
 texture BS_Megaplane_Primer_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
 texture BS_Megaplane_CabinFinish_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
