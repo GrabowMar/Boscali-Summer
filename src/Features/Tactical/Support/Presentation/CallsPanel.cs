@@ -12,13 +12,14 @@ using BoscaliSummer.Features.Support.Domain.Calls;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Features.Support.Presentation.Space;
 using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation
 {
-    internal enum OpsTab : byte { Fronts = 1, Perks = 2 }
+    internal enum OpsTab : byte { Fronts = 1, Perks = 2, Space = 3 }
 
     internal sealed class CallsPanel : MfdPage
     {
@@ -28,6 +29,10 @@ namespace BoscaliSummer.Features.Support.Presentation
         private readonly SupportManager manager;
         private readonly CallsController calls;
         private readonly FrontController fronts;
+        private readonly SpaceDesk desk;
+        private readonly SpaceDownlink downlink;
+        private SpacePage space;
+        private bool wantSpace;
         private AvRow allocationRow;
         private readonly FrontCardPart[] cards = new FrontCardPart[FrontRules.FrontCount];
         private readonly Dictionary<SupportActionId, PerkRowPart> perkRows = new Dictionary<SupportActionId, PerkRowPart>(16);
@@ -57,15 +62,41 @@ namespace BoscaliSummer.Features.Support.Presentation
         private int aimCellX = int.MinValue, aimCellZ;
         private string aimGrid = "";
 
-        public CallsPanel(SupportManager supportManager, CallsController callsController, FrontController frontController)
+        public CallsPanel(SupportManager supportManager, CallsController callsController, FrontController frontController, SpaceDesk spaceDesk, SpaceDownlink spaceDownlink)
             : base(MfdSlots.Ops, "SUPPORT", "BoscaliOperations.Screen", true, MfdMount.Claim,
-                (AvIcon.Flag, "OPS FRONTS"), (AvIcon.Target, "PERKS"))
+                (AvIcon.Flag, "OPS FRONTS"), (AvIcon.Target, "PERKS"), (AvIcon.Satellite, "SPACE"))
         {
             Rail = new MfdRailInfo("SUPPORT", AvIcon.CallDown, MfdRailGroup.War, 2);
             manager = supportManager;
             calls = callsController;
             fronts = frontController;
             Log = ((ISupportHost)supportManager).Logger;
+            desk = spaceDesk;
+            downlink = spaceDownlink;
+            if (desk != null)
+            {
+                desk.FocusBird = kind => Focus(kind, 0);
+                desk.FocusHostile = id => Focus(-1, id);
+            }
+        }
+
+        // A map icon click: bring the panel up on SPACE with that satellite or track selected.
+        private void Focus(int bird, int hostile)
+        {
+            if (!Visible) Open();
+            wantSpace = true;
+            ShowSpace();
+            if (bird >= 0) { if (space != null) space.Select(bird); else desk.Bird = bird; }
+            else if (space != null) space.SelectHostile(hostile);
+            else desk.Hostile = hostile;
+            RefreshSoon();
+        }
+
+        private void ShowSpace()
+        {
+            if (!wantSpace || Console == null) return;
+            wantSpace = false;
+            if (tab != OpsTab.Space) SelectTab(OpsTab.Space);
         }
 
         protected override float RefreshInterval => 0.2f;
@@ -80,10 +111,16 @@ namespace BoscaliSummer.Features.Support.Presentation
             inspectedPerk = lastArmed = null;
             failedUntil = 0f;
             pageCanvas = null;
+            space = null;
+            wantSpace = false;
+            desk?.Reset();
         }
 
         protected override void Tick()
         {
+            if (desk != null) desk.Active = Console != null && Visible && tab == OpsTab.Space;
+            ShowSpace();
+            space?.Tick();
             if (Time.unscaledTime >= failedUntil && Console != null && Visible) PollTabKeys();
         }
 
@@ -106,7 +143,7 @@ namespace BoscaliSummer.Features.Support.Presentation
                 Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) return;
             if (GameplayUI.GameIsPaused || !Application.isFocused) return;
             if (!C2Tabs.KeyAllowed(PointerOverPage(), false, InputFieldChecker.InsideInputField)) return;
-            for (int d = 1; d <= 2; d++)
+            for (int d = 1; d <= 3; d++)
             {
                 if (!Input.GetKeyDown(KeyCode.Alpha0 + d) && !Input.GetKeyDown(KeyCode.Keypad0 + d)) continue;
                 if (FavouriteOwns(KeyCode.Alpha0 + d) || FavouriteOwns(KeyCode.Keypad0 + d)) return;
@@ -151,8 +188,9 @@ namespace BoscaliSummer.Features.Support.Presentation
         {
             string[] hints =
             {
-                "[1] Ops fronts: status, blocker, your skill grade, superiority, your support, what is building. OPEN for its window.",
-                "[2] Click a perk to arm it, aim (pod, map right-click or a team laser), then FIRE. The cruise block steers your salvo."
+                "[1] Ops fronts: status, blocker, your skill grade, superiority, your support, what is building. OPEN shows CYBER and SOF in their window and SPACE on the SPACE tab.",
+                "[2] Click a perk to arm it, aim (pod, map right-click or a team laser), then FIRE. The cruise block steers your salvo.",
+                "[3] Space: your satellites on the map, passes, track changes, launches, pads, standing orders and hostile tracks. Map picks are a right-click; Esc cancels."
             };
             AvControl[] tabButtons = TabBar.Rect.GetComponentsInChildren<AvControl>(true);
             for (int i = 0; i < tabButtons.Length && i < hints.Length; i++) tabButtons[i].Help = hints[i];
@@ -178,13 +216,22 @@ namespace BoscaliSummer.Features.Support.Presentation
                     if (r.Front == front) perkRows[r.Id] = p1.Add(new PerkRowPart(p1.Content, InspectPerk, r.Id));
             }
 
-            console.Orders(0, "OPEN a front for its map, programmes and perks.");
+            space = new SpacePage(console.Page(2), manager, fronts, desk ?? new SpaceDesk(), downlink, RefreshSoon, ReleaseMap);
+
+            console.Orders(0, "OPEN a front: CYBER and SOF open their window, SPACE opens the SPACE tab.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
+            console.Orders(2, "Select a satellite, then book a pass, open its DOWNLINK or plan a new track. Map picks: right-click the map; Esc cancels.");
+        }
+
+        private void ReleaseMap()
+        {
+            if (calls != null && (calls.Armed != null || calls.TaskedArmedId != 0 || calls.SteeringCruise)) calls.Disarm();
         }
 
         private void OpenFront(Front front)
         {
-            if (fronts != null) fronts.Open(front);
+            if (front == Front.Space) SelectTab(OpsTab.Space);
+            else if (fronts != null) fronts.Open(front);
         }
 
         private void StripPress(bool fire, int id)
@@ -210,9 +257,11 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private void OnPage(int page)
         {
-            tab = (OpsTab)(page + 1);
+            var next = (OpsTab)(page + 1);
+            if (tab == OpsTab.Space && next != OpsTab.Space) space?.Leave();
+            tab = next;
             RefreshSoon();
-            if (strip != null) strip.Rect.gameObject.SetActive(tab != OpsTab.Fronts);
+            if (strip != null) strip.Rect.gameObject.SetActive(tab == OpsTab.Perks);
         }
 
         internal void SelectTab(OpsTab next) => Console?.SetPage((int)next - 1);
@@ -224,6 +273,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private void Paint()
         {
+            if (tab == OpsTab.Space) { PaintSpace(); return; }
             float now = SupportManager.MissionNow();
             tiles.Clear();
             foreach (CallRow row in CallSheet.Rows)
@@ -241,6 +291,14 @@ namespace BoscaliSummer.Features.Support.Presentation
             view.FrontWords = fronts != null && SupportManager.MissionNow() - fronts.LastWordsAt < 8f ? fronts.LastWords : "";
             view.FrontWordsTone = fronts != null ? fronts.LastWordsTone : AvState.Inert;
             Paint(view);
+        }
+
+        private void PaintSpace()
+        {
+            if (fronts == null || space == null || Console == null) return;
+            space.Paint(fronts.SpaceView());
+            fronts.Words(Front.Space, out string words, out AvState tone);
+            Console.Footer.Set(words.Length > 0 ? words : "SPACE · SELECT A SATELLITE OR A TRACK", words.Length > 0 ? tone : AvState.Inert);
         }
 
         private void FollowArm()

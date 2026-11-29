@@ -40,8 +40,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         bool BookPass(int birdKind, Vector2 world) => false;
         bool CancelPass(int birdKind) => false;
         bool SendOrbitalTarget(int contactId) => false;
-
-        ISpaceFeedActions Orbit { get; }
     }
 
     internal readonly struct ColumnTab

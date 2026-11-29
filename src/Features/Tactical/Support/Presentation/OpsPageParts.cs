@@ -129,7 +129,8 @@ namespace BoscaliSummer.Features.Support.Presentation
             stampIcon = AvIcons.Make(Rect, AvIcon.Clock, 14f, AvInk.Dim);
             open = AvControl.Make(Rect, new AvControl.Spec("OPEN", () => onOpen?.Invoke(front), AvButtonStyle.Primary));
             open.SingleLine();
-            open.Help = "Open the " + FrontRules.Name(front) + " front window: map, rail, programmes and perks.";
+            open.Help = front == Front.Space ? "Show the SPACE tab: satellites, launches, pads and hostile tracks, drawn on the map."
+                : "Open the " + FrontRules.Name(front) + " front window: map, rail, programmes and perks.";
 
             pips = OpsParts.Pips(Rect, "Pip", CallSheet.MaxGrade - 1);
             readiness = FrontKit.Mono(Rect, "Readiness", 86f, 36f, 26f, 18f, 12f, TextAlignmentOptions.MidlineLeft, true);
