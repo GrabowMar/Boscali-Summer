@@ -25,6 +25,24 @@ namespace BoscaliSummer.Features.Megaplane
         private List<MegaplaneSkinDamage.Live> skins;
         private float nextSkinCheck;
 
+        // Ground impact: terrain contacts reach only the root body (not a critical part), so the simulating peer kills explicitly.
+        private static readonly (string mesh, Vector3 point)[] Keel = {
+            ("Fuselage_Center", new Vector3(0, -11.8f, 0)), ("Fuselage_Forward", new Vector3(0, -11.8f, 37)),
+            ("Fuselage_Aft", new Vector3(0, -10, -35)), ("Fuselage_TailCone", new Vector3(0, 6, -88)),
+            ("Wing_Tip_L", new Vector3(-167, 6, -51)), ("Wing_Tip_R", new Vector3(167, 6, -51)),
+            ("Boom_L", new Vector3(-30, 10, -114)), ("Boom_R", new Vector3(30, 10, -114)),
+            ("Pod_L1", new Vector3(-30, -13.2f, 20)), ("Pod_R1", new Vector3(30, -13.2f, 20)),
+            ("Pod_L2", new Vector3(-53, -12.2f, 13)), ("Pod_R2", new Vector3(53, -12.2f, 13)),
+            ("Pod_L3", new Vector3(-111, -5.8f, -15)), ("Pod_R3", new Vector3(111, -5.8f, -15)),
+            ("Pod_L4", new Vector3(-134, -5.1f, -27)), ("Pod_R4", new Vector3(134, -5.1f, -27))
+        };
+        private const float KillClosing = 14f, ScrapeClosing = 7f, ScrapeSpeed = 48f, PressInTime = 1.5f, UprightDot = .84f;
+        private AeroPart[] keelOwners;
+        private Vector3 lastOrigin, incoming, incomingSpin;
+        private Quaternion lastRotation;
+        private bool sweepValid, impacted;
+        private float groundTime, groundStep = float.NegativeInfinity;
+
         internal float LiftL { get; private set; } = 1f;
         internal float LiftR { get; private set; } = 1f;
         internal float PitchAuthority { get; private set; } = 1f;
@@ -54,6 +72,105 @@ namespace BoscaliSummer.Features.Megaplane
                 if (n == "fuselage_F" || n.StartsWith("wing2_") || n.StartsWith("gearbay_")) part.onParentDetached += LoseMount;
                 part.onApplyDamage += e => dirty.Add(part);
             }
+            MeshFilter[] meshes = GetComponentsInChildren<MeshFilter>(true);
+            keelOwners = new AeroPart[Keel.Length];
+            for (int i = 0; i < Keel.Length; i++)
+            {
+                MeshFilter mesh = meshes.FirstOrDefault(m => m.name == Keel[i].mesh);
+                if (mesh != null) keelOwners[i] = mesh.GetComponentInParent<AeroPart>(true);
+            }
+        }
+
+        private void OnEnable()
+        {
+            impacted = sweepValid = false;
+            groundTime = 0f;
+        }
+
+        private bool ImpactArmed => !impacted && aircraft != null && !aircraft.disabled && aircraft.LocalSim && aircraft.NetId != 0 &&
+            aircraft.rb != null && !aircraft.rb.isKinematic && Datum.origin != null;
+
+        private void FixedUpdate()
+        {
+            if (!ImpactArmed) { sweepValid = false; return; }
+            Rigidbody rb = aircraft.rb;
+            if (Time.fixedTime - groundStep > 2.5f * Time.fixedDeltaTime) groundTime = 0f;
+            Vector3 origin = rb.position - Datum.originPosition;
+            Quaternion rotation = rb.rotation;
+            incoming = rb.velocity;
+            incomingSpin = rb.angularVelocity;
+            bool continuous = sweepValid && (origin - lastOrigin).sqrMagnitude < 6400f;
+            if (continuous && (origin.y < 235f || aircraft.radarAlt < 230f))
+            {
+                Vector3 lowest = Vector3.positiveInfinity;
+                for (int i = 0; i < Keel.Length; i++)
+                {
+                    AeroPart owner = keelOwners[i];
+                    if (owner != null && owner.IsDetached()) continue;
+                    // Swept from last step to this one, so a fast descent cannot tunnel through the terrain skin.
+                    Vector3 a = lastOrigin + lastRotation * Keel[i].point + Datum.originPosition;
+                    Vector3 b = origin + rotation * Keel[i].point + Datum.originPosition;
+                    if ((b - a).sqrMagnitude > .0025f && Physics.Linecast(a, b, out RaycastHit hit, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) &&
+                        Destructive(hit.normal, PointVelocity(hit.point))) { GroundKill(); return; }
+                    if (b.y < lowest.y) lowest = b;
+                }
+                if (lowest.y < Datum.LocalSeaY)
+                {
+                    if (Destructive(Vector3.up, PointVelocity(lowest))) { GroundKill(); return; }
+                    PressIn();
+                }
+            }
+            lastOrigin = origin;
+            lastRotation = rotation;
+            sweepValid = true;
+        }
+
+        private void OnCollisionEnter(Collision collision) => Contact(collision);
+        private void OnCollisionStay(Collision collision) => Contact(collision);
+
+        private void Contact(Collision collision)
+        {
+            if (!ImpactArmed || collision.collider == null) return;
+            Collider other = collision.collider;
+            if (other.gameObject.layer != PhysicsLayers.Statics && other.gameObject.layer != PhysicsLayers.Water && !(other is TerrainCollider)) return;
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                ContactPoint hit = collision.GetContact(i);
+                if (Destructive(hit.normal, PointVelocity(hit.point))) { GroundKill(); return; }
+            }
+            // A belly slide (holding altitude into rising ground) never closes fast; time it instead.
+            if (!aircraft.NetworkgearDeployed || incoming.sqrMagnitude > ScrapeSpeed * ScrapeSpeed) PressIn();
+        }
+
+        private Vector3 PointVelocity(Vector3 at) => incoming + Vector3.Cross(incomingSpin, at - aircraft.rb.worldCenterOfMass);
+
+        // Normals point from the ground toward this body: closing is the speed into the surface, upright compares it with the deck.
+        private bool Destructive(Vector3 normal, Vector3 velocity)
+        {
+            if (normal.sqrMagnitude < .9f) return false;
+            float closing = -Vector3.Dot(velocity, normal);
+            bool upright = Vector3.Dot(transform.up, normal) >= UprightDot;
+            return closing >= KillClosing ||
+                (!aircraft.NetworkgearDeployed || !upright) && closing >= ScrapeClosing && velocity.sqrMagnitude > ScrapeSpeed * ScrapeSpeed;
+        }
+
+        private void PressIn()
+        {
+            if (groundStep == Time.fixedTime) return;
+            groundStep = Time.fixedTime;
+            groundTime += Time.fixedDeltaTime;
+            if (groundTime > PressInTime) GroundKill();
+        }
+
+        // Same routes as AeroPart impact damage: the server damages directly, an owning client goes through CmdDamage.
+        private void GroundKill()
+        {
+            impacted = true;
+            AeroPart critical = parts.FirstOrDefault(p => p != null && p.name == "fuselage_F" && !p.IsDetached());
+            if (critical == null) critical = parts.FirstOrDefault(p => p != null && Critical.Contains(p.name) && !p.IsDetached());
+            if (critical == null) return;
+            if (aircraft.IsServer) critical.TakeDamage(0f, 0f, 1f, 0f, 1000f, PersistentID.None);
+            else aircraft.Damage(critical.id, new DamageInfo(0f, 0f, 0f, 1000f));
         }
 
         internal void AfterHit(AeroPart part)
@@ -112,7 +229,7 @@ namespace BoscaliSummer.Features.Megaplane
                 float side = Mathf.Clamp(at.x / 120f, -1f, 1f);
                 float response = part.TryGetComponent(out MegaplaneForebodyPanel _) ?
                     .25f * Mathf.Clamp01(aircraft.rb.velocity.magnitude / 95f) : 1f;
-                aircraft.rb.AddRelativeTorque(response * new Vector3(.04f * Mathf.Sign(-at.z), .03f * side, -.16f * side), ForceMode.VelocityChange);
+                aircraft.rb.AddRelativeTorque(.5f * response * new Vector3(.04f * Mathf.Sign(-at.z), .03f * side, -.16f * side), ForceMode.VelocityChange);
             }
         }
 
@@ -186,11 +303,11 @@ namespace BoscaliSummer.Features.Megaplane
         {
             float rightUp = transform.right.y;
             float g = 1f / Mathf.Sqrt(Mathf.Max(1f - rightUp * rightUp, .05f));
-            g += Mathf.Abs(aircraft.rb.angularVelocity.x) * .8f;
+            g += Mathf.Abs(transform.InverseTransformDirection(aircraft.rb.angularVelocity).x) * .8f;
             foreach (AeroPart p in parts)
             {
                 if (p == null || p.hitPoints >= 50f || p.IsDetached() || !Detachable(p)) continue;
-                float holds = 1f + .5f * Mathf.Max(p.hitPoints, 0f) / 50f;
+                float holds = 1.15f + .5f * Mathf.Max(p.hitPoints, 0f) / 50f;
                 if (g > holds && Random.value < .5f) Break(p);
             }
         }

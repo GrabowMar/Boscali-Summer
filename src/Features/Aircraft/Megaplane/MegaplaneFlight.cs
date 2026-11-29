@@ -7,12 +7,12 @@ namespace BoscaliSummer.Features.Megaplane
     {
         internal const float MinSpeed = 70f, MaxSpeed = 170f;
 
-        private const float MaxBank = 40f, MaxClimb = 20f;
-        private const float RollRate = 12f, RollAccel = 14f, ClimbRamp = 4f;
-        private const float SpeedGain = .35f, Accel = 2.2f, Decel = 1.6f;
-        private const float VertGain = .9f, VertAccel = 4f, SideGain = 1f, LateralAccel = 8.5f;
-        private const float AttitudeKp = 1.6f, AttitudeKd = 2.5f;
-        private const float RudderRate = 2.5f;
+        private const float MaxBank = 32f, MaxClimb = 20f;
+        private const float RollRate = 8f, RollAccel = 8f, ClimbRamp = 3f;
+        private const float SpeedGain = .28f, Accel = 2.2f, Decel = 1.2f;
+        private const float VertGain = .9f, VertAccel = 3f, SideGain = 1f, LateralAccel = 7f;
+        private const float AttitudeKp = 1.1f, AttitudeKd = 2.1f;
+        private const float RudderRate = 2.5f, EnergyTrade = .5f;
         private const float CrashFade = 30f, SinkDrag = 9.81f / 3600f;
         internal const float LiftMinSpeed = 45f, LiftClimb = 20f;
         private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f;
@@ -150,8 +150,10 @@ namespace BoscaliSummer.Features.Megaplane
 
             float topSpeed = MaxSpeed * (.3f + .7f * Thrust) * (.88f + .12f * yawAuth);
             if (damage != null) topSpeed *= 1f - damage.ForebodyDrag;
-            float speed = Mathf.Lerp(minSpeed, Mathf.Max(topSpeed, minSpeed), Mathf.Clamp01(input.throttle));
             float climb = Mathf.Clamp(climbCmd + (altitude - aircraft.GlobalPosition().y) * .1f, -maxClimb, maxClimb * Mathf.Max(climbAuthority, .05f) + noseLift * AssistClimb);
+            // Trade height for speed in the target itself: an added acceleration would just be cancelled by the speed loop.
+            float speed = Mathf.Lerp(minSpeed, Mathf.Max(topSpeed, minSpeed), Mathf.Clamp01(input.throttle));
+            speed = Mathf.Clamp(speed - EnergyTrade * climb, minSpeed, Mathf.Max(MaxSpeed, minSpeed));
             Vector3 flat = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             Vector3 error = flat * speed + Vector3.up * climb - v;
 

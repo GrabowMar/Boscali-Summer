@@ -88,11 +88,12 @@ namespace BoscaliSummer.Features.Megaplane
             p.aircraftGLimit = 1.5f;
             p.maxSpeed = MegaplaneFlight.MaxSpeed;
             p.cornerSpeed = 120f;
-            p.turningRadius = 4000f;
+            p.turningRadius = 5000f;
             p.minimumRadarAlt = 300f;
             ((Unit)aircraft).definition = definition;
 
-            AddIsland(go.transform, "body_F", null);
+            ArmorProperties bodyArmor = AddIsland(go.transform, "body_F", null).GetArmorProperties();
+            if (bodyArmor != null) bodyArmor.pierceTolerance = 30f; // fuselage-grade; the tail donor carries 5
             AddIsland(go.transform, "hump", null);
             AddIsland(go.transform, "pod1_L", "engine_L");
             AddIsland(go.transform, "pod1_R", "engine_R");
@@ -429,7 +430,7 @@ namespace BoscaliSummer.Features.Megaplane
         public Unit GetUnit() => Owner.GetUnit();
         public float GetMass() => Owner.GetMass();
         public Transform GetTransform() => Owner.GetTransform();
-        private const float HitPointScale = 8f;
+        private const float HitPointScale = 11f;
     }
 
     internal sealed class MegaplaneDamageGroup : MonoBehaviour
