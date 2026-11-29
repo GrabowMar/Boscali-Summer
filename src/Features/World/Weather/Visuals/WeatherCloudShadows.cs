@@ -61,7 +61,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             }
             GlobalPosition eye = camera.transform.GlobalPosition();
 
-            bool keyChanged = key == null || !field.Key.SameTape(key) || field.Frame.Offset != builtOffset;
+            bool keyChanged = key == null || !field.Key.SameTape(key) || Math.Abs(field.Frame.Offset - builtOffset) > CloudMaps.DriftRebuild;
             bool turned = Vector3.Dot(projectedDirection, light.transform.forward) < 0.9986f;
             if (keyChanged || turned)
             {
@@ -196,7 +196,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 try
                 {
                     var snapshot = new WeatherField();
-                    snapshot.Build(requestKey, time, halfX, halfZ, hour, haze);
+                    snapshot.Build(requestKey, time, halfX, halfZ, hour, haze, requestKey.Dynamic);
                     var body = new CloudBodies(noise, WeatherVolumeDressing.NoiseSize, snapshot.Tape, snapshot.Frame, snapshot.PrevailingHeading, 0f, snapshot);
                     var pixels = new byte[Size * Size];
                     const int samples = 14;

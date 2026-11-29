@@ -587,8 +587,9 @@ namespace BoscaliSummer.Features.Weather.Runtime
             }
 
             LevelInfo level = LevelInfo.i;
+            // Clients get the same drift from the synced key and mission clock, so motion needs no extra traffic.
             field.Build(fieldKey, missionTime, fieldSpan.x * 0.5f, fieldSpan.y * 0.5f,
-                level != null ? level.timeOfDay : 12f);
+                level != null ? level.timeOfDay : 12f, moving: fieldKey.Dynamic);
             CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
             if (camera != null)
             {

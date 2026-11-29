@@ -178,7 +178,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                             {
                                 if (time == start)
                                 {
-                                    historyField.Build(field.Key, time, field.HalfX, field.HalfZ, field.HourOfDay);
+                                    historyField.Build(field.Key, time, field.HalfX, field.HalfZ, field.HourOfDay, moving: field.Key.Dynamic);
                                     oldRain = forcedRain ?? Mathf.Clamp01(historyField.Sample(gx, gz).RainRate / 20f);
                                 }
                                 s.Wet = AtmosphericSurfaceMath.AdvanceWetness(s.Wet, oldRain, Mathf.Min(15f, missionTime - time));
