@@ -43,6 +43,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
         public readonly List<MapScenery.PlacementBatch> SceneryInstances = new List<MapScenery.PlacementBatch>();
 
         public readonly Dictionary<int, Material> TreeMaterials = new Dictionary<int, Material>();
+        /// <summary>A GPU-terrain bundle's base field on the CPU, its height texture and quadtree nodes; null on a mesh bundle.</summary>
+        public TerrainField Field;
+        public Texture2D HeightTexture;
+        public float[] Nodes;
+        public double ColliderMs;
+        public long ColliderWorkingSetMiB;
     }
 
     internal static class MapCatalog
@@ -223,6 +229,9 @@ namespace BoscaliSummer.Features.Maps.Runtime
             entry.Owned.Clear();
             entry.SceneryInstances.Clear();
             entry.TreeMaterials.Clear();
+            entry.Field = null;
+            entry.HeightTexture = null;
+            entry.Nodes = null;
             if (entry.Bundle != null) entry.Bundle.Unload(true);
             entry.Bundle = null;
             entry.BundleStream?.Dispose();

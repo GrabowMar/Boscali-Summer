@@ -41,6 +41,20 @@ namespace BoscaliSummer.Features.Maps.Domain
         public Way[] roads = Array.Empty<Way>();
         public View[] views = Array.Empty<View>();
         public Stats stats = new Stats();
+        /// <summary>Null on a mesh bundle: the bake's GPU terrain (R8.1.9), whose height and nodes the runtime draws and collides with.</summary>
+        public TerrainInfo terrain;
+
+        /// <summary>map.json <c>terrain</c>: the base field (res x res R16 at <c>cell</c> m over floor .. floor + span), the quadtree
+        /// depth and node count, the collider's hole boxes (5 floats each) and the fallback chunks' stride.</summary>
+        [Serializable]
+        internal sealed class TerrainInfo
+        {
+            public int res, depth, nodes, fallbackStride;
+            public float cell, floor, span, residualH;
+            public float[] holes = new float[0];
+            public bool detail;
+            public string[] layers = new string[0];
+        }
 
         [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
 

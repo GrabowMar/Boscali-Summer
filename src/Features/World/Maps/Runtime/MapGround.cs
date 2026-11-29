@@ -16,9 +16,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal static class MapGround
     {
-        private const string Sample = "_SampleTexture2D_", SampleEnd = "_Texture_1_Texture2D";
+        internal const string Sample = "_SampleTexture2D_", SampleEnd = "_Texture_1_Texture2D";
         private const string BreakupTerrain = "Vector1_8215e5f818784b058d0f93c84222a604", BreakupNormal = "_normalBreakup",
-            BreakupSplat = "Vector1_1d51f5d8cc7b4687b932a5b404890ae6", FieldsAngle = "3bd9a1d970ff4fbc9888fa54a498dd5f";
+            BreakupSplat = "Vector1_1d51f5d8cc7b4687b932a5b404890ae6";
+        internal const string FieldsAngle = "3bd9a1d970ff4fbc9888fa54a498dd5f";
 
         private static readonly (string texture, string property, int fallback)[] Layers =
         {
@@ -26,7 +27,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             ("splat_rock", "_splat_rock", 0), ("splat_lush", "_splat_lush", 0), ("splat_extra", "_splat_fields", 0),
         };
 
-        private static readonly Dictionary<string, (string[] albedo, string[] normal)> SkinSlots = new Dictionary<string, (string[], string[])>
+        internal static readonly Dictionary<string, (string[] albedo, string[] normal)> SkinSlots = new Dictionary<string, (string[], string[])>
         {
             ["sand"] = (new[] { "8fd7ac9820c240c383887165ff5b5476" }, new[] { "aea52007ac564f6fbe5b78277e135f0b" }),
             ["dunes"] = (new[] { "dacba2ee34424733acff4f8c92baea27" }, new[] { "a4670c2df1194ad9a22c4dbe817ab097" }),
@@ -184,6 +185,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             MapSettingsManager manager = SceneSingleton<MapSettingsManager>.i;
             MapCatalog.CloseOthers(entry, manager);
             MapScenery.AttachInstances(entry, instance.transform);
+            if (entry.Field != null) Terrain.MapTerrain.AttachLive(entry, instance.transform);
             if (instance.GetComponentInChildren<TerrainHeightMap>(true) != null) return;
             MapManifest manifest = entry.Manifest;
             MapSettings donor = manager == null ? null : manager.Maps.Where(m => m != null && m.Prefab != null && !IsOurs(m.Prefab))
@@ -225,6 +227,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             foreach (TerrainScatter scatter in holder.GetComponentsInChildren<TerrainScatter>(true)) scatter.mapSettings = instance;
             detail.blastManager = blast;
             detail.terrainHeight = heights;
+            if (entry.Field != null) Terrain.MapTerrainHeightBake.Attach(heights, instance.transform, entry.Field, detail.windowSize);   // no ground mesh to register
 
             var mask = entry.Bundle.LoadAsset<Texture2D>("grass_mask");
             MapManifest.Grass cover = manifest.grass ?? new MapManifest.Grass();

@@ -125,6 +125,8 @@
     <!-- The baked maps ship inside the DLL, so a bare-DLL install is complete; a loose Maps\<id>.bsmap of the right size still overrides it. -->
     <EmbeddedResource Include="src\Features\World\Maps\Assets\*.bsmap" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\World\Maps\Assets\scenery-instancing.bundle" Condition="Exists('src\Features\World\Maps\Assets\scenery-instancing.bundle')" LogicalName="BoscaliSummer.Maps.scenery-instancing.bundle" />
+    <!-- The GPU terrain's shader and cull kernels (nomodkit tools/MapAssets/Terrain/Build-TerrainShaders.ps1). -->
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\terrain-gpu.bundle" Condition="Exists('src\Features\World\Maps\Assets\terrain-gpu.bundle')" LogicalName="BoscaliSummer.Maps.terrain-gpu.bundle" />
   </ItemGroup>
   <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">
     <ItemGroup><MapSidecar Include="src\Features\World\Maps\Assets\*.map.json" /></ItemGroup>
