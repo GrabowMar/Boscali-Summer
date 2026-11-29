@@ -23,6 +23,9 @@ A long-body flying carrier, inside and out.
 - Wing bays and a drone bay; fighters recover into the moving bay
 - Live pilot instruments and exterior lamps
 - Flaps, plating, cooling and the reactor take damage separately, synced in multiplayer
+- A tougher hull and an armoured forward body
+- Heavier, steadier handling: gentler banks and rolls, and climbs that trade away speed
+- Hitting the ground or ditching hard now destroys it
 
 ### 🛩️ Skylark
 
@@ -44,6 +47,8 @@ A long-body flying carrier, inside and out.
 
 ### 🔧 Fixes
 
+- Aircraft spawn on the ground in every hangar and revetment on the mod's maps
+- Every airfield shows its name, and game-mode objectives, bases and garrisons line up with the rebuilt maps
 - The STR page opens cleanly before a nation view exists
 - The `[Radio] Volume` setting keeps your value between starts
 - Headings stay exact when wrapped
