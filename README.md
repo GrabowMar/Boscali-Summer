@@ -198,7 +198,6 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
-   Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.bspack
    Nuclear Option/BepInEx/plugins/BoscaliSummer/Maps/
    ```
 

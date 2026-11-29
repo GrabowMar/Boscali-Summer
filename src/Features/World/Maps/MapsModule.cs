@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Maps
     internal sealed class MapsModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("maps", "Custom maps");
-        public Type[] PatchTypes => new[] { typeof(MapLoaderListPatch), typeof(MapEnablePatch), typeof(NewMissionTilesPatch), typeof(MapLaunchPatch), typeof(MapGroundPatch), typeof(MapForeignAirbasePatch), typeof(MapGridPatch), typeof(MapLoadTimePatch) };
+        public Type[] PatchTypes => new[] { typeof(MapLoaderListPatch), typeof(MapEnablePatch), typeof(NewMissionTilesPatch), typeof(MapLaunchPatch), typeof(MapGroundPatch), typeof(MapForeignAirbasePatch), typeof(MapAirfieldGroundPatch), typeof(MapGridPatch), typeof(MapLoadTimePatch) };
 
         private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash;
 
