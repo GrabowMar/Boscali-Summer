@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.2.15 — Territorial Expansion (full update)
+## 0.2.16 — Territorial Expansion
 
-> **The complete Territorial Expansion.** Everything from parts 1/2 and 2/3, finished and polished.
+> **The complete Territorial Expansion.** Everything from parts 1/2 and 2/3, finished and polished, now a single
+> `BoscaliSummer.dll` with the four maps inside.
 > Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
 
 ### 🗺️ Four finished theatres
@@ -55,8 +56,10 @@ A long-body flying carrier, inside and out.
 
 ### 📦 Install
 
-1. Extract `BoscaliSummer-0.2.15.zip` into the Nuclear Option game folder.
-2. Keep the `Maps` folder next to the DLL: the mod's maps need it.
+1. Download `BoscaliSummer.dll` and put it in `Nuclear Option/BepInEx/plugins/BoscaliSummer/`. The maps are inside it.
+2. Updating from a zip install? Replace the DLL; the old `Maps` folder can be deleted.
+
+The first start after installing or updating takes a few extra seconds while BepInEx scans the larger DLL.
 
 Requires **BepInEx 5.4.23+**. **Blueprinter** unlocks the bundled custom content. Back up saves and settings before updating.
 

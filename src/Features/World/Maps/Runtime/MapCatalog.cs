@@ -157,8 +157,16 @@ namespace BoscaliSummer.Features.Maps.Runtime
             if (entry.Bundle != null) return true;
             MapManifest manifest = entry.Manifest;
 
-            Stream stream = OpenAsset(manifest.id + ".bsmap", out string source);
-            string problem = stream == null || stream.Length > MaxBundleBytes ? "the bundle is missing or too large" : manifest.BundleProblem(stream);
+            Stream stream = OpenBundle(manifest, out string source);
+            string problem = Check(manifest, stream);
+            if (problem != null && source != "the mod" && typeof(MapCatalog).Assembly.GetManifestResourceInfo(Prefix + manifest.id + ".bsmap") != null)
+            {
+                Plugin.Logger?.LogWarning("[Maps] " + source + " is unusable (" + problem + "); using the copy inside the mod.");
+                stream?.Dispose();
+                stream = typeof(MapCatalog).Assembly.GetManifestResourceStream(Prefix + manifest.id + ".bsmap");
+                source = "the mod";
+                problem = Check(manifest, stream);
+            }
             if (problem == null && (entry.Bundle = AssetBundle.LoadFromStream(stream)) == null) problem = "Unity could not open the bundle";
             if (problem != null)
             {
@@ -173,6 +181,33 @@ namespace BoscaliSummer.Features.Maps.Runtime
             if (chart != null) entry.Details.MapImage = chart;
             Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " build " + entry.Hash + " opened from " + source + " (" + size / (1024 * 1024) + " MiB).");
             return true;
+        }
+
+        private static string Check(MapManifest manifest, Stream stream) =>
+            stream == null || stream.Length > MaxBundleBytes ? "the bundle is missing or too large" : manifest.BundleProblem(stream);
+
+        // A loose Maps\<id>.bsmap wins only when it is this build's bake (its size matches the sidecar); a stale one left by
+        // an older zip install falls back to the copy inside the DLL.
+        private static Stream OpenBundle(MapManifest manifest, out string source)
+        {
+            Assembly assembly = typeof(MapCatalog).Assembly;
+            string file = manifest.id + ".bsmap";
+            if (LooseMatches(assembly, manifest) || assembly.GetManifestResourceInfo(Prefix + file) == null) return OpenAsset(file, out source);
+            source = "the mod";
+            return assembly.GetManifestResourceStream(Prefix + file);
+        }
+
+        private static bool LooseMatches(Assembly assembly, MapManifest manifest)
+        {
+            try
+            {
+                string loose = Path.Combine(Path.GetDirectoryName(assembly.Location) ?? "", "Maps", manifest.id + ".bsmap");
+                return File.Exists(loose) && (manifest.bundleBytes <= 0 || new FileInfo(loose).Length == manifest.bundleBytes);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException || error is NotSupportedException)
+            {
+                return false;
+            }
         }
 
         private static void Unload(MapEntry entry, MapSettingsManager manager)
@@ -227,7 +262,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             }
             string loose = Path.Combine(Path.GetDirectoryName(assembly.Location) ?? "", "Maps", manifest.id + ".bsmap");
             long have = File.Exists(loose) ? new FileInfo(loose).Length : -1;
-            bool embedded = have < 0 && assembly.GetManifestResourceInfo(Prefix + manifest.id + ".bsmap") != null;
+            bool embedded = assembly.GetManifestResourceInfo(Prefix + manifest.id + ".bsmap") != null;
             if (!embedded && (have < 0 || (manifest.bundleBytes > 0 && have != manifest.bundleBytes)))
             {
                 Log?.LogWarning("[Maps] " + manifest.displayName + " is not listed: " + (have < 0 ? loose + " is missing"

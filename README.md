@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.15-alpha"><img src="https://img.shields.io/badge/release-0.2.15_Territorial_Expansion-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.15, Territorial Expansion"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.16-alpha"><img src="https://img.shields.io/badge/release-0.2.16_Territorial_Expansion-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.16, Territorial Expansion"></a>
   <img src="https://img.shields.io/badge/status-alpha-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: alpha">
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.6-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.6">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -40,7 +40,7 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
 
-New in **0.2.15** (*Territorial Expansion*, the full update): finished maps with sixty-four new scenery kinds, the rebuilt **KY-44 Groza** flying carrier, a sharper Skylark, drone feeds and drone guns, modern night vision and a lighter, faster mod.
+New in **0.2.16** (*Territorial Expansion*, the full update): finished maps with sixty-four new scenery kinds, the rebuilt **KY-44 Groza** flying carrier, a sharper Skylark, drone feeds and drone guns, modern night vision and a lighter, faster mod.
 
 Since *Territorial Expansion 2/3*: a new campaign start, **The Tassara Job**, flown for Meridian Freight with Paragon or Renegade radio replies; oil rigs and sea fortresses that break apart point by point; and lived-in scenery on the mod's maps.
 
@@ -194,17 +194,16 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 **Then:**
 
 1. Install BepInEx into the game folder, start the game once so it creates its folders, and close it.
-2. Download **`BoscaliSummer-0.2.15.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.15-alpha) and extract it into the game folder. You should end up with:
+2. Download **`BoscaliSummer.dll`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.16-alpha) and put it here (create the `BoscaliSummer` folder). The maps are inside the DLL:
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
-   Nuclear Option/BepInEx/plugins/BoscaliSummer/Maps/
    ```
 
 3. If you used the stand-alone **Wing Command** mod, delete it — it's built in now, and the old plugin is switched off at startup.
 4. Start the game.
 
-**Updating?** Close the game, replace the `BoscaliSummer` folder, start again, and restart fully after every update.<br>
+**Updating?** Close the game, replace `BoscaliSummer.dll`, start again, and restart fully after every update. A `Maps` folder left by an older zip install is no longer needed and can be deleted.<br>
 **Using NOMM, the community mod manager?** Close the game before you enable, disable or update anything in it: NOMM moves switched-off mods to `BepInEx/disabledPlugins`. Boscali Summer isn't in the NOMM catalogue, so install it by hand as above.<br>
 **Uninstalling?** Delete `BepInEx/plugins/BoscaliSummer`. To drop your settings and saved data too, also delete `com.marci.boscalisummer.cfg` and the `BoscaliSummer` folder in `BepInEx/config`.
 
@@ -237,7 +236,7 @@ Start with `BepInEx/LogOutput.log` — copy it **before** you restart, because t
 <summary><b>Nothing from the mod shows up in game</b></summary>
 <br>
 
-- Check the path: `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`. Some ZIP tools add an extra folder level.
+- Check the path: `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`. Make sure the browser saved the whole file (about 800 MB).
 - Make sure you have **BepInEx 5**, not 6, and that you started the game once after installing it.
 - Search the log for `Boscali Summer`. No lines at all means BepInEx never loaded the plugin. A `Module failed` line names the module that didn't start and why.
 

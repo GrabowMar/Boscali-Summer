@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>BoscaliSummer</AssemblyName>
     <RootNamespace>BoscaliSummer</RootNamespace>
-    <Version>0.2.15</Version>
+    <Version>0.2.16</Version>
     <DebugType>portable</DebugType>
     <NoWarn>$(NoWarn);CS0436;MSB3277</NoWarn>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -122,10 +122,14 @@
   </ItemGroup>
   <ItemGroup Label="Custom maps">
     <EmbeddedResource Include="src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
+    <!-- The baked maps ship inside the DLL, so a bare-DLL install is complete; a loose Maps\<id>.bsmap of the right size still overrides it. -->
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\*.bsmap" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\World\Maps\Assets\scenery-instancing.bundle" Condition="Exists('src\Features\World\Maps\Assets\scenery-instancing.bundle')" LogicalName="BoscaliSummer.Maps.scenery-instancing.bundle" />
   </ItemGroup>
   <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">
     <ItemGroup><MapSidecar Include="src\Features\World\Maps\Assets\*.map.json" /></ItemGroup>
+    <ItemGroup><MapSidecar Update="@(MapSidecar)" Bundle="src\Features\World\Maps\Assets\$([System.String]::Copy('%(Filename)').Replace('.map', '')).bsmap" /></ItemGroup>
+    <Warning Condition="'%(MapSidecar.Bundle)' != '' And !Exists('%(MapSidecar.Bundle)')" Text="No %(MapSidecar.Bundle): this build ships without that map. Run nomod map bake." />
     <Warning Condition="'@(MapSidecar)' == ''" Text="No baked map in src\Features\World\Maps\Assets: this build ships without the mod's own maps. Run nomod map gen and nomod map bake." />
     <Warning Condition="!Exists('src\Features\World\Maps\Assets\mapkit.bskit')" Text="No src\Features\World\Maps\Assets\mapkit.bskit: this build ships without the scenery kit. Run nomod map kit." />
   </Target>
