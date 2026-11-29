@@ -4,6 +4,5 @@ namespace BoscaliSummer.Core.Contracts
     {
         bool ReceiveMilitary { get; }
         float MilitaryVolume { get; }
-        void DuckMilitary(float seconds);
     }
 }
