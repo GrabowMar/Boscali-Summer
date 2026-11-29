@@ -18,35 +18,21 @@ TestResults/
 /reports/
 /output/
 /trajectory-*.json
-# nomodkit owns development tools and links its tests into the mod checkout.
+# nomodkit owns development tools and tests (mods/boscalisummer/); it links its tests into the mod checkout.
 /tests/
-/tools/*
-# Architecture map generator and boundary check (see tools/arch/README.md).
-!/tools/arch/
-!/tools/MapAssets/
+/tools/
 
 # ---------------------------------------------------------------------------------------------
-# Documentation: Markdown is local-only (specs, plans, agent notes); only these are published
+# Documentation is local-only (specs, plans, architecture, agent notes); only these are published
 # ---------------------------------------------------------------------------------------------
+/docs/
 *.md
 !/README.md
 !/CHANGELOG.md
 !/CONTRIBUTING.md
-/docs/*
-!/docs/COMMUNITY_FIXES_2026-10-14.md
-!/docs/MISSION_COMPATIBILITY.md
-!/docs/GAMEMODES.md
-# Architecture docs for contributors and AI agents: the guide, generated maps and per-module maps.
-!/docs/README.md
-!/docs/architecture/
-!/docs/generated/
-!/AGENTS.md
-!/CLAUDE.md
-!**/MODULE.md
-!/tools/arch/README.md
 
 # ---------------------------------------------------------------------------------------------
-# Source art stays local: Blender files, textures, previews and versioned bundle exports.
+# Source art lives in nomodkit (mods/boscalisummer/art); Blender files, textures and previews never come back here.
 # Only the bundles the csproj embeds are published.
 # ---------------------------------------------------------------------------------------------
 /assets/**
