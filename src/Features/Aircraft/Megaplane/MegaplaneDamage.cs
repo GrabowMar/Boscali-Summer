@@ -133,13 +133,16 @@ namespace BoscaliSummer.Features.Megaplane
             if (!ImpactArmed || collision.collider == null) return;
             Collider other = collision.collider;
             if (other.gameObject.layer != PhysicsLayers.Statics && other.gameObject.layer != PhysicsLayers.Water && !(other is TerrainCollider)) return;
+            bool tilted = false;
             for (int i = 0; i < collision.contactCount; i++)
             {
                 ContactPoint hit = collision.GetContact(i);
                 if (Destructive(hit.normal, PointVelocity(hit.point))) { GroundKill(); return; }
+                tilted |= Vector3.Dot(transform.up, hit.normal) < UprightDot;
             }
             // A belly slide (holding altitude into rising ground) never closes fast; time it instead.
-            if (!aircraft.NetworkgearDeployed || incoming.sqrMagnitude > ScrapeSpeed * ScrapeSpeed) PressIn();
+            // An upright gear-down rollout above 48 m/s is a runway landing (the plane cannot slow quickly), not a press-in.
+            if (!aircraft.NetworkgearDeployed || tilted && incoming.sqrMagnitude > ScrapeSpeed * ScrapeSpeed) PressIn();
         }
 
         private Vector3 PointVelocity(Vector3 at) => incoming + Vector3.Cross(incomingSpin, at - aircraft.rb.worldCenterOfMass);
