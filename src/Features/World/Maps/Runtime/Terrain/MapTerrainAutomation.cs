@@ -22,11 +22,27 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
     {
         private static readonly Dictionary<string, Color32[]> frames = new Dictionary<string, Color32[]>();
 
+        // Mono's Process.WorkingSet64 reads 0 in the game: ask Windows.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MemoryCounters
+        {
+            public uint cb, PageFaultCount;
+            public UIntPtr PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage, QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")]
+        private static extern bool GetProcessMemoryInfo(IntPtr process, out MemoryCounters counters, uint size);
+
         /// <summary>Working set, its peak and the private commit, in MiB.</summary>
         internal static (long now, long peak, long commit) Memory()
         {
+            var counters = new MemoryCounters { cb = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemoryCounters)) };
+            if (!GetProcessMemoryInfo(GetCurrentProcess(), out counters, counters.cb)) return (0, 0, 0);
             const long MiB = 1024 * 1024;
-            using (var process = System.Diagnostics.Process.GetCurrentProcess()) return (process.WorkingSet64 / MiB, process.PeakWorkingSet64 / MiB, process.PrivateMemorySize64 / MiB);
+            return ((long)counters.WorkingSetSize.ToUInt64() / MiB, (long)counters.PeakWorkingSetSize.ToUInt64() / MiB, (long)counters.PagefileUsage.ToUInt64() / MiB);
         }
 
         public static Dictionary<string, object> Step(Dictionary<string, object> args)

@@ -61,10 +61,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         public static IReadOnlyList<MapEntry> All => entries ?? (entries = Scan(typeof(MapCatalog).Assembly));
 
-        internal static long WorkingSetMiB()
-        {
-            using (var process = System.Diagnostics.Process.GetCurrentProcess()) return process.WorkingSet64 / (1024 * 1024);
-        }
+        internal static long WorkingSetMiB() => Terrain.MapTerrainAutomation.Memory().now;
 
         public static string HashFor(string prefabName) => Find(prefabName)?.Hash ?? "";
 
