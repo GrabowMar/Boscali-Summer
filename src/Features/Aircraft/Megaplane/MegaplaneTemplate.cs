@@ -228,7 +228,7 @@ namespace BoscaliSummer.Features.Megaplane
             aircraft.cockpitViewPoint.localScale = Vector3.one;
 
             aircraft.exteriorRenderers = Array.Empty<Renderer>();
-            // The main panel leans back to face the eye (Artwork/flightdeck.py TILT); sockets carry no rotation.
+            // The main panel leans back to face the eye (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py TILT); sockets carry no rotation.
             foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
                 if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
             var displays = new List<Renderer>(2);
@@ -249,7 +249,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         // The seated pilot's hands follow the donor cockpit's stick and throttle levers (Cockpit.joysticks/throttles), which
         // RefitAirframe leaves where the Darkreach had them. Carry each lever so the palm lands on the Groza's modelled
-        // grips: the yoke horn and the pedestal throttles (Artwork/flightdeck.py STICK_GRIP, THROTTLE_GRIP).
+        // grips: the yoke horn and the pedestal throttles (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py STICK_GRIP, THROTTLE_GRIP).
         private static void FitHandControls(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
             Cockpit controls = aircraft.cockpit.GetComponentInChildren<Cockpit>(true);

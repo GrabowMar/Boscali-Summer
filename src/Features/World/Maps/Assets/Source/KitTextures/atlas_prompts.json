@@ -1,5 +1,5 @@
 {
-  "note": "Cells of kit_atlas_b.png (8 x 8 grid of 256 px, row 0 at the top). A raw tile atlas_src/<name>.png (made with genimage.py from `prompt`) replaces the drawn fallback. tools/MapAssets/blender/kit/atlas.py reads `cell`.",
+  "note": "Cells of kit_atlas_b.png (8 x 8 grid of 256 px, row 0 at the top). A raw tile atlas_src/<name>.png (made with genimage.py from `prompt`) replaces the drawn fallback. nomodkit mods/boscalisummer/tools/MapAssets/blender/kit/atlas.py reads `cell`.",
   "style": "flat orthographic texture tile, seamless edges, low-contrast weathered paint, no perspective, no shadows, no text, matches a low-poly military flight sim",
   "cells": {
     "plain": {"cell": [0, 0, 1, 1], "prompt": "plain off-white painted surface, very faint grime", "fallback": [246, 246, 244], "pattern": "plain"},
