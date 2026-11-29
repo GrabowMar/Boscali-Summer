@@ -115,10 +115,17 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 {
                     MapManifest.Strip strip = manifest.strips[n];
                     string name = manifest.displayName + " Strip " + (n + 1);
-                    if (airbases.Any(a => (string)a["UniqueName"] == name)) continue;
-                    string side = sides != null && sides.TryGetValue(strip?.side ?? "", out string named) && !string.IsNullOrEmpty(named) ? named :
-                        strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
-                    airbases.Add(new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
+                    if (!(airbases.FirstOrDefault(a => a is JObject && (string)a["UniqueName"] == name) is JObject airbase))
+                    {
+                        string side = sides != null && sides.TryGetValue(strip?.side ?? "", out string named) && !string.IsNullOrEmpty(named) ? named :
+                            strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
+                        airbases.Add(airbase = new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
+                    }
+                    if (strip == null) continue;
+                    // Always from the manifest so the name and map icon follow the current bake.
+                    airbase["DisplayName"] = string.IsNullOrEmpty(strip.name) ? name : strip.name;
+                    airbase["Center"] = new JObject { ["x"] = strip.x, ["y"] = strip.y, ["z"] = strip.z };
+                    airbase["SelectionPosition"] = new JObject { ["x"] = strip.x, ["y"] = strip.y, ["z"] = strip.z };
                 }
             }
 
