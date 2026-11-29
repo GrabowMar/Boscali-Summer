@@ -48,7 +48,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, manager);
                 NetworkIdentity towns = MapTowns.Begin(root.transform, manager);
                 if (towns != null) identities.Add(towns);
-                int strips = identities.Count - (towns != null ? 1 : 0);
+                int strips = identities.Count(i => i != null && i.GetComponent<Airbase>() != null);
                 var network = root.AddComponent<NetworkMap>();
                 network.MapPrefix = MapPrefix;
                 network.NetworkObjects = identities.ToArray();
@@ -156,218 +156,97 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return terrain.childCount;
         }
 
+        // Each strip gets a whole vanilla airbase, unchanged: its runway, taxiways, lights, colliders, hangars and tower, turned
+        // and moved as one rigid body so the runway lies on the strip. The baked pad under it is hidden.
         private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettingsManager manager)
         {
             MapManifest manifest = entry.Manifest;
             var identities = new List<NetworkIdentity>();
             MapSettings[] vanilla = manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab))
                 .Select(m => m.Prefab).ToArray();
+            Building[] fieldBuildings = vanilla.SelectMany(m => m.GetComponentsInChildren<Building>(true)).Where(b => b.MapAirbase != null).ToArray();
             Airbase[] donors = vanilla.SelectMany(m => m.GetComponentsInChildren<Airbase>(true))
-                .Where(a => a.runways != null && a.runways.Length == 1 && a.runways[0].Start != null && a.runways[0].End != null)
+                .Where(a => a.attachedUnit == null && a.runways != null && a.runways.Length > 0 && a.runways[0].Start != null && a.runways[0].End != null)
+                // Our strips are flat: a sloped runway (airbase_island5 climbs 6 m) would dip under or stand above the terrain.
+                .Where(a => Mathf.Abs(a.runways[0].Start.position.y - a.runways[0].End.position.y) < 1f)
+                .Where(a => fieldBuildings.Any(b => b.MapAirbase == a && b.GetComponentInChildren<Hangar>(true) != null))
                 .ToArray();
             if (airfields == null || donors.Length == 0)
             {
-                Plugin.Logger?.LogWarning("[Maps] No vanilla airstrip to copy: " + manifest.displayName + " has no land bases, carriers still work.");
+                Plugin.Logger?.LogWarning("[Maps] No vanilla airbase to copy: " + manifest.displayName + " has no land bases, carriers still work.");
                 return identities;
             }
-            var materials = new Dictionary<string, Material>();
-            foreach (MapSettings map in vanilla)
-                foreach (MeshRenderer part in map.GetComponentsInChildren<MeshRenderer>(true))
-                    foreach (Material material in part.sharedMaterials)
-                        if (material != null && !materials.ContainsKey(material.name)) materials.Add(material.name, material);
 
             for (int n = 0; n < manifest.strips.Length; n++)
             {
                 MapManifest.Strip strip = manifest.strips[n];
                 Transform pad = airfields.Find("strip_" + n);
                 if (pad == null) continue;
-                bool paved = strip.surface == "asphalt";
-                var donor = donors.FirstOrDefault(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
-                if (donor == null && paved) donor = donors.FirstOrDefault(a => a.name == "airbase_desert1");
-                if (donor == null) donor = donors
-                    .OrderBy(a => a.name.StartsWith("highwaystrip", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                    .ThenBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();
+                Airbase donor = donors.FirstOrDefault(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
+                if (donor == null) donor = donors.OrderBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();
+                foreach (Renderer baked in pad.GetComponentsInChildren<Renderer>(true)) baked.enabled = false;
+                foreach (Collider baked in pad.GetComponentsInChildren<Collider>(true)) baked.enabled = false;
+
+                Vector3 pivot = (donor.runways[0].Start.position + donor.runways[0].End.position) * .5f;
+                Vector3 along = donor.runways[0].End.position - donor.runways[0].Start.position;
+                along.y = 0f;
+                Vector3 forward = pad.forward;
+                forward.y = 0f;
+                Quaternion turn = Quaternion.Euler(0f, Vector3.SignedAngle(along, forward, Vector3.up), 0f);
+                var target = new Vector3(strip.x, strip.y, strip.z);
+                Vector3 Place(Vector3 p) => target + turn * (p - pivot);
 
                 var copy = Object.Instantiate(donor.gameObject, airfields);
                 copy.name = "airbase_" + manifest.id + "_" + (n + 1);
+                copy.transform.SetPositionAndRotation(Place(donor.transform.position), turn * donor.transform.rotation);
                 var airbase = copy.GetComponent<Airbase>();
                 airbase.MapTower = null;
-                var runway = airbase.runways[0];
-                Vector3 forward = pad.forward;
-                Vector3 along = runway.End.position - runway.Start.position;
-                along.y = 0f;
-                float originalLength = along.magnitude;
-                float originalWidth = runway.GetWidth();
-                var midpoint = new Vector3(strip.x, strip.y + .15f, strip.z);
-                Quaternion turn = Quaternion.FromToRotation(along, forward);
-                copy.transform.rotation = turn * copy.transform.rotation;
-                copy.transform.position += midpoint - (runway.Start.position + runway.End.position) * .5f;
-                float length = paved && Mathf.Abs(originalLength - strip.length) < 1f ? originalLength : strip.length;
-                float width = strip.width > 0f ? strip.width : originalWidth;
-                runway.Start.position = midpoint - forward * (length * .5f);
-                runway.End.position = midpoint + forward * (length * .5f);
-                runway.width = width;
-                foreach (Collider collider in copy.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-                bool native = paved && MapAirfieldPaving.TryBorrow(airbase, pad, entry, strip, length / originalLength, width / originalWidth);
-                MapAirfieldPaving.Lights(airbase, pad, length / originalLength, width / originalWidth);
-                foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true)) collider.gameObject.layer = PhysicsLayers.Statics;
-                ExtendApron(pad, strip, PensReach(manifest, n));
-                DressPaving(pad, materials, native);
+                // The taxi network is stored in world coordinates, so it does not follow the transform.
+                foreach (Road road in airbase.taxiNetwork?.roads ?? new List<Road>())
+                {
+                    for (int i = 0; i < road.points.Count; i++) road.points[i] = new GlobalPosition(Place(road.points[i].AsVector3()));
+                    road.UpdateBB();
+                    road.CalcLength();
+                }
 
-                airbase.taxiNetwork = Network(strip.taxi);
-                Exits(airbase, runway, strip);
-                Service(airbase, strip);
-                Pads(airbase, strip);
+                int hangars = 0;
+                foreach (Building original in fieldBuildings.Where(b => b.MapAirbase == donor))
+                {
+                    var made = Object.Instantiate(original.gameObject, airfields);
+                    made.transform.SetPositionAndRotation(Place(original.transform.position), turn * original.transform.rotation);
+                    var building = made.GetComponent<Building>();
+                    building.MapAirbase = airbase;
+                    building.MapUniqueName = original.MapUniqueName + "_" + manifest.id + "_" + (n + 1);
+                    foreach (Hangar hangar in made.GetComponentsInChildren<Hangar>(true))
+                    {
+                        hangar.parentAirbase = airbase;
+                        hangars++;
+                    }
+                    if (donor.MapTower == original) airbase.MapTower = building;
+                    var identity = made.GetComponent<NetworkIdentity>();
+                    if (identity != null) identities.Add(identity);
+                }
+
                 SavedAirbase saved = airbase.airbaseSettings;
                 if (saved != null)
                 {
                     saved.UniqueName = manifest.displayName + " Strip " + (n + 1);
                     saved.DisplayName = string.IsNullOrEmpty(strip.name) ? saved.UniqueName : strip.name;
                     saved.faction = "";
-                    saved.Tower = "";
-                    saved.roads = airbase.taxiNetwork;
-                    saved.ServicePoints = Points(strip.service);
-                    saved.VerticalLandingPoints = Points(strip.pad);
-                    if (saved.runways != null && saved.runways.Count > 0 && saved.runways[0] != null)
-                    {
-                        SavedRunway layout = saved.runways[0];
-                        layout.Width = width;
-                        layout.Start = new GlobalPosition(runway.Start.position);
-                        layout.End = new GlobalPosition(runway.End.position);
-                        layout.exitPoints = runway.exitPoints.Select(p => new GlobalPosition(p.position)).ToArray();
-                    }
+                    saved.Tower = airbase.MapTower != null ? airbase.MapTower.MapUniqueName : "";
                 }
                 identities.Add(copy.GetComponent<NetworkIdentity>());
-                Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} Strip {n + 1}: {donor.name}, {length:F1} x {width:F1} m, " +
-                    $"{(native ? "native runway and markings" : "generated runway surface")}, local taxi and mission hangars.");
+                Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} Strip {n + 1}: the game's {donor.name} as is " +
+                    $"({RunwaySpan(donor.runways[0]):F0} m runway, {hangars} hangars).");
             }
             return identities;
         }
-
-        // The baked apron slab (0.12 m above the strip) ends at along ±pave[0], through some revetments and shelters: a wheel
-        // on each side banks the aircraft past 2.87° and the game's taxi AI abandons it. Extend the slab under every pen.
-        private static void ExtendApron(Transform pad, MapManifest.Strip strip, float reach)
-        {
-            if (strip.pave == null || strip.pave.Length < 3 || strip.pave[0] <= 0f || strip.pave[2] <= strip.pave[1]) return;
-            float half = Mathf.Max(strip.pave[0], reach), length = half - strip.pave[0];
-            if (length <= 0f) return;
-            // One box past each end of the baked slab, none coplanar with it; no PhysicMaterial, like the slab, so
-            // LandingGear treats it as tarmac (terrainMaterial would make wheels sink and drag as on dirt).
-            foreach (float end in new[] { -1f, 1f })
-            {
-                var extension = new GameObject("apron_extension").AddComponent<BoxCollider>();
-                extension.transform.SetParent(pad, false);
-                extension.gameObject.layer = PhysicsLayers.Statics;
-                extension.center = new Vector3((strip.pave[1] + strip.pave[2]) * .5f, ApronTop - .5f, end * (strip.pave[0] + length * .5f));
-                extension.size = new Vector3(strip.pave[2] - strip.pave[1], 1f, length);
-            }
-        }
-
-        // How far along the strip its aircraft shelters reach, footprint included.
-        private static float PensReach(MapManifest manifest, int n)
-        {
-            MapManifest.Strip strip = manifest.strips[n];
-            float heading = strip.heading * Mathf.Deg2Rad, reach = 0f;
-            foreach (MapManifest.Structure s in manifest.structures ?? Array.Empty<MapManifest.Structure>())
-            {
-                if (s == null || s.airbase != n || s.scenery || (s.type != "revetment1" && s.type != "shelter1" && s.type != "hangar_med")) continue;
-                float along = (s.x - strip.x) * Mathf.Sin(heading) + (s.z - strip.z) * Mathf.Cos(heading);
-                reach = Mathf.Max(reach, Mathf.Abs(along) + PenHalfFootprint);
-            }
-            return reach;
-        }
-
-        private const float ApronTop = .12f, PenHalfFootprint = 45f; // hangar_med is 80 m wide; a margin for the taxi stub
 
         private static float RunwaySpan(Airbase.Runway runway)
         {
             Vector3 along = runway.End.position - runway.Start.position;
             along.y = 0f;
             return along.magnitude;
-        }
-
-        private static void DressPaving(Transform pad, Dictionary<string, Material> materials, bool native)
-        {
-            foreach (MeshRenderer baked in pad.GetComponentsInChildren<MeshRenderer>(true))
-            {
-                switch (baked.name)
-                {
-                    case "runway":
-                    case "marks":
-                    case "runway1":
-                    case "runway_markings":
-                    case "runway_skidmarks":
-                    case "asphalt_dirtedge":
-                        baked.enabled = !native;
-                        if (!native && materials.TryGetValue(baked.name, out Material surface)) baked.sharedMaterial = surface;
-                        break;
-                    case "apron":
-                    case "taxi":
-                    case "asphalt":
-                        if (materials.TryGetValue("asphalt", out Material asphalt)) baked.sharedMaterial = asphalt;
-                        break;
-                }
-            }
-        }
-
-        private static RoadNetwork Network(float[] flat)
-        {
-            var network = new RoadNetwork();
-            for (int i = 0; flat != null && i + 5 < flat.Length; i += 6)
-            {
-                var road = new Road();
-                road.AddPoint(new GlobalPosition(flat[i], flat[i + 1], flat[i + 2]));
-                road.AddPoint(new GlobalPosition(flat[i + 3], flat[i + 4], flat[i + 5]));
-                road.UpdateBB();
-                road.CalcLength();
-                network.roads.Add(road);
-            }
-            return network;
-        }
-
-        private static List<GlobalPosition> Points(float[] flat)
-        {
-            var list = new List<GlobalPosition>();
-            for (int i = 0; flat != null && i + 2 < flat.Length; i += 3) list.Add(new GlobalPosition(flat[i], flat[i + 1], flat[i + 2]));
-            return list;
-        }
-
-        private static void Exits(Airbase airbase, Airbase.Runway runway, MapManifest.Strip strip)
-        {
-            var made = new List<Transform>();
-            for (int i = 0; strip.exits != null && i + 3 < strip.exits.Length; i += 4)
-            {
-                Transform exit = new GameObject("exit_" + made.Count).transform;
-                exit.parent = airbase.transform;
-                exit.SetPositionAndRotation(new Vector3(strip.exits[i], strip.exits[i + 1], strip.exits[i + 2]), Quaternion.Euler(0f, strip.exits[i + 3], 0f));
-                made.Add(exit);
-            }
-            runway.exitPoints = made.Count > 0 ? made.ToArray() : new Transform[] { runway.Start, runway.End };
-        }
-
-        private static void Service(Airbase airbase, MapManifest.Strip strip)
-        {
-            Transform[] original = airbase.servicePoints ?? Array.Empty<Transform>();
-            Transform first = original.FirstOrDefault(p => p != null);
-            Quaternion heading = first != null ? first.rotation : airbase.transform.rotation;
-            var points = new Transform[(strip.service?.Length ?? 0) / 3];
-            for (int i = 0; i < points.Length; i++)
-            {
-                Transform point = new GameObject("service_" + i).transform;
-                point.SetParent(airbase.transform, false);
-                point.SetPositionAndRotation(new Vector3(strip.service[i * 3], strip.service[i * 3 + 1], strip.service[i * 3 + 2]), heading);
-                points[i] = point;
-            }
-            airbase.servicePoints = points;
-        }
-
-        private static void Pads(Airbase airbase, MapManifest.Strip strip)
-        {
-            airbase.verticalLandingPoints = Array.Empty<Airbase.VerticalLandingPoint>();
-            if (strip.pad == null || strip.pad.Length < 3) return;
-            var pad = Airbase.VerticalLandingPoint.FromSaved(airbase, new GlobalPosition(strip.pad[0], strip.pad[1], strip.pad[2]));
-            if (strip.pad.Length >= 4) pad.point.rotation = Quaternion.Euler(0f, strip.pad[3], 0f);
-            airbase.verticalLandingPoints = new[] { pad };
         }
     }
 }
