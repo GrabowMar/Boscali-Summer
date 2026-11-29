@@ -188,7 +188,7 @@ namespace BoscaliSummer.Features.Support.Configuration
             FrontShare = config.Bind("Support", "FrontShare", 0.03f,
                 new ConfigDescription("Host: the share of a faction's funds that flows into its SPACE, CYBER and SOF fronts every 60 s (0 = fronts live on donations only).", new AcceptableValueRange<float>(0f, 0.10f)));
             FrontShareCap = config.Bind("Support", "FrontShareCap", FrontRules.DefaultShareCap,
-                new ConfigDescription("Host: the most funds one faction's fronts take per 60 s tick, however rich the treasury (default 250: a satellite relaunch in about 8 minutes).", new AcceptableValueRange<float>(0f, FrontRules.MaxShareCap)));
+                new ConfigDescription("Host: the most funds one faction's fronts take per 60 s tick, however rich the treasury (default 250).", new AcceptableValueRange<float>(0f, FrontRules.MaxShareCap)));
             FrontSeed = config.Bind("Support", "FrontSeed", FrontRules.SeedFunds,
                 new ConfigDescription("Host: the funds each SPACE, CYBER and SOF front starts a mission with (default 500: a first pad and satellite). Read when a faction's fronts open.", new AcceptableValueRange<float>(0f, FrontRules.MaxSeed)));
             ProgrammeCostScale = config.Bind("Support", "ProgrammeCostScale", 1f,

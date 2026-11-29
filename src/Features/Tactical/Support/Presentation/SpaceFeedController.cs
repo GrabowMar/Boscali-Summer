@@ -330,7 +330,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (state.Family == SpaceFamilyState.Dark) { view.Refusal = "NEGATIVE: SPACE OFFLINE — BUILD A LAUNCH PAD"; return; }
             if (!GameManager.GetLocalPlayer(out Player player) || player == null || !manager.HasSpaceBird(player.HQ, draft.Source))
             {
-                view.Refusal = "NEGATIVE: NO " + C2Orbit.BirdName(draft.Source) + " SATELLITE — LAUNCH ONE ON SATELLITES";
+                view.Refusal = "NEGATIVE: NO " + GeoSpace.Names[(int)draft.Source] + " SATELLITE — LAUNCH ONE ON SATELLITES";
                 return;
             }
             if (draft.Source == BirdKind.Radar) FillRadar(state, now);

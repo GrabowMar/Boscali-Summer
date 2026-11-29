@@ -70,7 +70,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             return Refusal.None;
         }
 
-        public static float RephaseFuelCost(in GeoBird bird, float shift) => 100f * GeoOrbit.PhaseDeltaV(bird.Payload, shift) / bird.DeltaVCapacity;
+        public static float RephaseFuelCost(in GeoBird bird, float shift) => 100f * GeoOrbit.PhaseDeltaV(shift) / bird.DeltaVCapacity;
 
         public static Refusal PlanRephase(in GeoBird bird, float now, float shift, out GeoBird after)
         {

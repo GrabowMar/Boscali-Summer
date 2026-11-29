@@ -434,8 +434,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             else desk.FocusHostile?.Invoke(trackIds[hit - Slots]);
         }
 
-        // Our own default AIM pick holds MapPicker while a satellite is selected; it must not lock out the layer's clicks.
-        private bool PickerBusy() => MapPicker.IsBusy && !(desk != null && desk.Pick == SpacePick.Aim);
+        private static bool PickerBusy() => MapPicker.IsBusy;
 
         // MapControlRects.DragProbe: at left press, claim the drag when it starts on an own satellite or its link line, so
         // the map does not pan or box-select under the re-home drag. Uses last frame's marker positions.

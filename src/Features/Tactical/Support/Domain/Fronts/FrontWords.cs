@@ -126,7 +126,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             id == ProgrammeId.LaunchSatellite ? "SATELLITE" : id == ProgrammeId.UplinkSite ? "UPLINK" : id == ProgrammeId.DataCenter ? "DATA CENTER" :
             id == ProgrammeId.EwTruck ? "EW TRUCK" : id == ProgrammeId.Camp ? "CAMP" : FrontRules.Info(id).Name;
 
-        public static string Bird(int kind) => kind == 0 ? "OPTICAL" : kind == 1 ? "RADAR" : "KINETIC";
+        public static string Bird(int kind) => GeoSpace.Names[Math.Clamp(kind, 0, GeoSpace.Names.Length - 1)];
 
         public static string CounterEffect(Front f) =>
             f == Front.Space ? "ENEMY SOF EXPOSURE +50 %" : f == Front.Cyber ? "ENEMY SPACE COOLDOWNS x1.5" : "ENEMY CYBER TRACE +30 %";

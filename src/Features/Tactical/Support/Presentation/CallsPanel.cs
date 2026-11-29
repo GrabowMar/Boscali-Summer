@@ -226,7 +226,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
             console.Orders(0, "OPEN a front: CYBER and SOF open their window, SPACE opens the SPACE tab.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
-            console.Orders(2, "Follow NEXT. Select a satellite card: right-click the map to aim it, then fire its action, MOVE, DODGE or RE-HOME it. Esc cancels a pick.");
+            console.Orders(2, "Follow NEXT. Select a satellite card: press AIM, right-click the map to aim it, then fire its action, MOVE, DODGE or RE-HOME it. Esc cancels a pick.");
         }
 
         private void ReleaseMap()

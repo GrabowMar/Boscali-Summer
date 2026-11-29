@@ -11,7 +11,7 @@ using BoscaliSummer.Ui.Pure;
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
     // S4 FLEET: one card per satellite (orbit or launching), grouped by home pad, dark ones last. Collapsed: chip + name row.
-    // Expanded (the selected slot): payload actions with their lock, [MOVE][DODGE][RE-HOME][DEORBIT], AUTO-EVADE, NEXT PASS, [VIEW].
+    // Expanded (the selected slot): payload actions, [NEXT PASS][AIM] with their lock, [MOVE][DODGE][RE-HOME][DEORBIT], AUTO-EVADE, NEXT PASS, [VIEW].
     internal sealed class TabFleet
     {
         private sealed class Card
@@ -47,8 +47,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             c.Head = f.Add(new AvRow(f.Content, () => { if (c.Slot >= 0) s.ToggleSlot(c.Slot); }));
             c.Head.Help = "Select this satellite: the map shows its track, footprint, aim and link to its home pad.";
             c.Acts = f.Buttons(OpsKit.Spec("ACTION", () => Perk(c, 0), AvButtonStyle.Primary), OpsKit.Spec("ACTION", () => Perk(c, 1), AvButtonStyle.Primary),
-                OpsKit.Spec("NEXT PASS", () => NextPass(c)));
+                OpsKit.Spec("NEXT PASS", () => NextPass(c)), OpsKit.Spec("AIM", () => s.Aim(c.Slot)));
             c.Acts.Controls[2].Help = "Collect automatically at the next pass peak over this satellite's aim (costs its recharge).";
+            c.Acts.Controls[3].Help = "Arm one right-click on the map: it sets this satellite's aim. Press again or Esc to cancel.";
             c.ActLock = f.Add(new AvNote(f.Content));
             c.Verbs = f.Buttons(OpsKit.Spec("MOVE", () => Move(c)), OpsKit.Spec("DODGE", () => s.Dodge(c.Slot)),
                 OpsKit.Spec("RE-HOME", () => s.Rehome(c.Slot)), OpsKit.Spec("DEORBIT", () => Deorbit(c), AvButtonStyle.Danger));
@@ -210,8 +211,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             next.gameObject.SetActive(sensor);
             OpsKit.Label(next, booked ? "CANCEL PASS" : "NEXT PASS");
             OpsKit.Enable(next, booked || (s.Desk.HasAim[slot] && lockText.Length == 0));
+            bool aiming = s.Armed == SpacePick.Aim && s.Desk.Slot == slot;
+            c.Acts.Controls[3].Latched = aiming;
 
-            string hint = s.Desk.HasAim[slot] ? "AIM SET · ACTIONS: PRESS, THEN RIGHT-CLICK THE TARGET" : "RIGHT-CLICK THE MAP TO AIM " + SpaceTabText.Name(v.Slots, slot);
+            string hint = aiming ? "RIGHT-CLICK THE MAP TO AIM " + SpaceTabText.Name(v.Slots, slot) + " · ESC CANCELS"
+                : s.Desk.HasAim[slot] ? "AIM SET · ACTIONS: PRESS, THEN RIGHT-CLICK THE TARGET" : "PRESS AIM, THEN RIGHT-CLICK THE MAP";
             c.ActLock.Set(lockText.Length > 0 ? lockText : perkWhy.Length > 0 ? perkWhy : hint, lockText.Length > 0 || perkWhy.Length > 0 ? AvState.Caution : AvState.Info);
         }
 

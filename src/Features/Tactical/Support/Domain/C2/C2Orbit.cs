@@ -8,9 +8,6 @@ namespace BoscaliSummer.Features.Support.Domain.C2
     {
         public static string TrackId(int id) => "T" + id.ToString(CultureInfo.InvariantCulture);
 
-        public static string BirdName(BirdKind bird) =>
-            bird == BirdKind.Optical ? "OPTICAL" : bird == BirdKind.Radar ? "RADAR" : "KINETIC";
-
         public static string BirdState(BirdKind bird, bool linked, bool hasBird, SpaceFamilyState family, int radarSeconds, bool radarUnavailable, out C2Tone tone)
         {
             tone = C2Tone.Danger;

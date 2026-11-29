@@ -156,7 +156,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                     return PadName(f.FirstPad(PadState.Building)) + " ready in " + FrontRules.Clock(ask.PadEta) + ". Chip in to speed it up.";
                 case SpaceStage.PadsFull: return "Build " + PadName(f.NextPadSlot()) + " to add satellites.";
                 case SpaceStage.AtCap: return "Orbit full " + f.Occupied + "/" + f.PadCap * f.SatsPerPad + ". Deorbit one to replace it.";
-                case SpaceStage.Operate: return "Right-click the map to aim " + Name(f.Sat(FirstLinked(f, now))) + ".";
+                case SpaceStage.Operate: return "Press AIM on " + Name(f.Sat(FirstLinked(f, now))) + ", then right-click the map.";
                 case SpaceStage.Launching:
                 {
                     int s = f.FirstSat(SatPhase.Launching);

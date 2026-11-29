@@ -687,7 +687,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         {
             Color ink = RoomInk.Engrave, dim = Mc.Steel;
             string mode = f.Mode == DownlinkMode.Ir ? "IR WHITE-HOT" : f.Mode == DownlinkMode.Sar ? "SAR STRIP" : f.Mode == DownlinkMode.Strike ? "STRIKE VIEW" : SpaceFeedRules.ModeWord(f.Mode);
-            Burn(tl, who + " / " + C2Orbit.BirdName(f.Source) + " / " + mode, ink, 8f, 6f, 10.5f, false);
+            Burn(tl, who + " / " + GeoSpace.Names[(int)f.Source] + " / " + mode, ink, 8f, 6f, 10.5f, false);
             string t1 = f.Telemetry[1], t2 = f.Telemetry[2];
             Burn(tl2, !live ? "NO FRAME · STANDBY" : t1.Length > 0 && t2.Length > 0 ? t1 + " · " + t2 : t1 + t2, dim, 8f, 25f, 10f, false);
             bool collected = live && f.LookNote == "BOOKED COLLECTION";

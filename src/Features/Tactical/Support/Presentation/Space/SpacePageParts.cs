@@ -13,11 +13,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 {
     // The OPS panel SPACE tab (design §4): header, S1 pad, launch wizard, fleet, pads, hostile space. This class owns the
     // selection, the map picks and the second-press confirms; the Tab* parts paint and call back into it.
-    // Map picks go through SupportManager.ArmLocalPick (right-click completes, Esc cancels); with nothing armed the selected
-    // satellite holds a default AIM pick so a right-click sets its aim.
+    // Map picks go through SupportManager.ArmLocalPick (right-click completes, Esc cancels); nothing is armed until a button
+    // asks, so the map's own right-click (Command menu, wing orders) stays free.
     internal sealed class SpacePage
     {
-        private const float ConfirmSeconds = 5f, DefaultRetrySeconds = 3f;
+        private const float ConfirmSeconds = 5f;
 
         internal readonly SupportManager Manager;
         internal readonly FrontController Fronts;
@@ -34,10 +34,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly TabHostile hostile;
 
         private SpacePick armed;
-        private bool armedDefault, aimSuppressed, perkPick;
+        private bool perkPick;
         private int seenSlot = -1;
         private SpaceStage seenStage;
-        private float nextDefault, failedUntil;
+        private float failedUntil;
         private string confirmKey = "";
         private float confirmUntil;
         private RectTransform scrollTo;
@@ -70,8 +70,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         }
 
         internal void Refresh() => refresh?.Invoke();
-        // Any press on the tab: also lifts the Esc hold on the default AIM pick.
-        internal void Touch() { aimSuppressed = false; if (Fronts != null) Fronts.Touch(); }
+        internal void Touch() { if (Fronts != null) Fronts.Touch(); }
 
         // ---- selection ----------------------------------------------------------------------------------------------------------
 
@@ -88,15 +87,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         }
 
         // The selection moved (here, or behind our back: downlink kind buttons, a vanished slot): the old satellite's
-        // MOVE ghost, RE-HOME pick, default AIM and confirms must not carry over to the new one.
+        // MOVE ghost, RE-HOME and AIM picks and confirms must not carry over to the new one.
         private void Deselected()
         {
-            if (armed == SpacePick.Move || armed == SpacePick.Rehome || armedDefault) EndPicks();
+            if (SlotPick()) EndPicks();
             Desk.HasMove = false;
             if (Desk.Pick == SpacePick.Move) Desk.Pick = SpacePick.None;
             ClearConfirm();
-            aimSuppressed = false;
         }
+
+        private bool SlotPick() => armed == SpacePick.Move || armed == SpacePick.Rehome || armed == SpacePick.Aim;
 
         internal void SelectPad(int p) { Touch(); Desk.Pad = Desk.Pad == p ? -1 : p; Refresh(); }
 
@@ -140,12 +140,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal bool Arm(SpacePick kind, string label, string banner)
         {
             Touch();
-            bool again = armed == kind && !armedDefault;
+            bool again = armed == kind;
             EndPicks();
             if (again) { Refresh(); return false; }
             releaseMap?.Invoke();
             if (Manager == null || !Manager.ArmLocalPick(label, q => Picked(kind, q))) { Refresh(); return false; }
-            armed = kind; armedDefault = false; aimSuppressed = false;
+            armed = kind;
             Desk.Pick = kind;
             Desk.Banner = banner;
             if (kind == SpacePick.Pad) PadMiss = "";
@@ -169,8 +169,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private void OnPicked(SpacePick kind, GlobalPosition p)
         {
-            bool wasDefault = armedDefault;
-            armed = SpacePick.None; armedDefault = false;
+            armed = SpacePick.None;
             Desk.Pick = SpacePick.None; Desk.Banner = "";
             MapFrame frame = FrontController.Frame();
             float u = GeoBird.ClampStation(frame.U(p.x)), v = GeoBird.ClampStation(frame.V(p.z));
@@ -196,10 +195,18 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     break;
                 default:
                     if (Desk.Slot >= 0) { Desk.HasAim[Desk.Slot] = true; Desk.AimU[Desk.Slot] = u; Desk.AimV[Desk.Slot] = v; }
-                    if (wasDefault) nextDefault = 0f;
                     break;
             }
             Refresh();
+        }
+
+        /// <summary>AIM: one right-click sets the satellite's aim, then the pick ends; pressing again cancels.</summary>
+        internal void Aim(int slot)
+        {
+            if (!Linked || slot < 0) return;
+            if (Desk.Slot != slot) SelectSlot(slot);
+            string name = SpaceTabText.Name(F, slot);
+            Arm(SpacePick.Aim, "AIM " + name, "RIGHT-CLICK THE MAP TO AIM " + name + " · ESC CANCELS");
         }
 
         internal string MoveBanner() => "RIGHT-CLICK: NEW CROSSING FOR " + SpaceTabText.Name(F, Desk.Slot) + " · ESC CANCELS";
@@ -208,16 +215,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal void EndPicks()
         {
             if (armed != SpacePick.None && Manager != null && Manager.LocalPickArmed) Manager.Disarm();
-            armed = SpacePick.None; armedDefault = false;
+            armed = SpacePick.None;
             Desk.Pick = SpacePick.None; Desk.Banner = "";
             Desk.HasMove = false;
         }
 
-        /// <summary>Perk button on a card: our default AIM would block the perk's own map pick.</summary>
+        /// <summary>Perk button on a card: an armed pick of ours would block the perk's own map pick.</summary>
         internal void FirePerk(SupportActionId id)
         {
             Touch();
-            EndPicks(); // the perk arms its own map pick; the default AIM waits until it is gone
+            EndPicks(); // the perk arms its own map pick
             perk?.Invoke(id);
             // The perk's own pick ignores the desk aim: say so on the map while it waits for a right-click.
             perkPick = Manager != null && Manager.LocalPickArmed;
@@ -249,34 +256,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (armed != SpacePick.None && (Manager == null || !Manager.LocalPickArmed))
             {
                 if (armed == SpacePick.Pad) PadMiss = "";
-                // Esc, or someone else took the map: the pick and its ghost end; the default AIM waits for the next selection.
-                armed = SpacePick.None; armedDefault = false;
+                // Esc, or someone else took the map: the pick and its ghost end.
+                armed = SpacePick.None;
                 Desk.Pick = SpacePick.None; Desk.Banner = ""; Desk.HasMove = false;
-                aimSuppressed = true;
                 Refresh();
             }
-            DefaultAim();
         }
 
-        private void DefaultAim()
-        {
-            if (armed != SpacePick.None || aimSuppressed || Manager == null || View == null || !Desk.Active || Desk.Slot < 0) return;
-            if (Time.unscaledTime < nextDefault || !DynamicMap.mapMaximized || (Fronts != null && Fronts.IsOpen)) return;
-            if (Manager.LocalPickArmed || Manager.ArmedAction.HasValue || MapPicker.IsBusy || F.Sat(Desk.Slot).Phase != SatPhase.Orbit) return;
-            nextDefault = Time.unscaledTime + DefaultRetrySeconds;
-            string name = SpaceTabText.Name(F, Desk.Slot);
-            if (!Manager.ArmLocalPick("AIM " + name, q => Picked(SpacePick.Aim, q))) return;
-            armed = SpacePick.Aim; armedDefault = true;
-            Desk.Pick = SpacePick.Aim;
-            Desk.Banner = "RIGHT-CLICK: AIM " + name;
-        }
 
         internal void Leave()
         {
             EndPicks();
             ClearConfirm();
             Desk.HasDraft = false;
-            aimSuppressed = false;
             PadMiss = "";
         }
 
@@ -368,7 +360,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             View = v;
             float now = v.Now;
             Stage = SpaceProgression.Stage(v.Slots, now);
-            // S4's NEXT says "right-click to aim": select that satellite once on entering OPERATE (a deselect then stays).
+            // S4's NEXT says "press AIM on it": select that satellite once on entering OPERATE (a deselect then stays).
             if (Stage == SpaceStage.Operate && seenStage != SpaceStage.Operate && Desk.Slot < 0 && Linked)
             {
                 Desk.Slot = SpaceProgression.FirstLinked(v.Slots, now);
@@ -377,7 +369,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             seenStage = Stage;
             if (Desk.Slot >= 0 && (!Linked || v.Slots.Sat(Desk.Slot).Phase == SatPhase.None))
             {
-                if (armed == SpacePick.Move || armed == SpacePick.Rehome || armedDefault) EndPicks();
+                if (SlotPick()) EndPicks();
                 Desk.Slot = -1;
             }
             if (Desk.Hostile > 0 && !hostile.Has(Desk.Hostile)) Desk.Hostile = 0;

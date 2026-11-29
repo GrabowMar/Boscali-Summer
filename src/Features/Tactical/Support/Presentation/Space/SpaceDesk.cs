@@ -21,7 +21,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public SpacePick Pick;              // armed map pick
         public string Banner = "";          // pick-mode banner shown along the map's top edge ("" = none)
 
-        // Per-satellite aim (right-click with no pick armed sets the selected satellite's aim).
+        // Per-satellite aim (the card's AIM button arms one right-click that sets it).
         public readonly bool[] HasAim = new bool[Slots];
         public readonly float[] AimU = new float[Slots], AimV = new float[Slots];
 
