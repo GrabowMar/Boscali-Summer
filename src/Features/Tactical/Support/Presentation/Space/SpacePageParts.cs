@@ -26,6 +26,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly Action<SupportActionId> perk;
         private readonly Action refresh, releaseMap;
 
+        private readonly OrbitScope scope;
         private readonly TabHeader header;
         private readonly TabPad pad;
         private readonly TabWizard wizard;
@@ -61,6 +62,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         {
             Manager = manager; Fronts = fronts; Desk = desk; Downlink = downlink;
             this.perk = perk; this.refresh = refresh; this.releaseMap = releaseMap;
+            scope = p.Add(new OrbitScope(p.Content));
+            scope.Set(this);
             header = new TabHeader(p, this);
             pad = new TabPad(p, this);
             wizard = new TabWizard(p, this);
@@ -236,7 +239,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal void Tick()
         {
             if (Time.unscaledTime < failedUntil) return;
-            try { TickPicks(); }
+            try { TickPicks(); scope.Tick(); }
             catch (Exception e)
             {
                 failedUntil = Time.unscaledTime + 2f;

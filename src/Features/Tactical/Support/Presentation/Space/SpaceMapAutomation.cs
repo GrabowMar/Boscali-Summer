@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             SpaceMapLayer layer = SpaceMapLayer.Active;
             SpaceDesk desk = layer != null ? layer.Desk : null;
             SupportManager manager = SupportManager.Active;
-            SpaceService space = Object.FindObjectOfType<SpaceService>();
+            SpaceService space = manager != null ? manager.Space : null; // FindObjectOfType misses the mod's scene services
             FactionHQ hq = GameManager.GetLocalPlayer(out Player player) && player != null ? player.HQ : null;
             int request = -1;
             switch (verb)

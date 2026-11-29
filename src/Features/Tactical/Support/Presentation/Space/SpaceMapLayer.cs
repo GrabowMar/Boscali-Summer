@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using TMPro;
 using NuclearOption.Networking;
@@ -44,6 +44,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly TMP_Text[] labels = new TMP_Text[Marks];
         private readonly byte[] iconLook = new byte[Marks];
         private readonly int[] labelKey = new int[Marks];
+        private readonly float[] labelWidth = new float[Marks];
         private readonly bool[] markShown = new bool[Marks];
         private readonly float[] markX = new float[Marks], markY = new float[Marks];
 
@@ -110,7 +111,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         {
             if (root != null) Destroy(root.gameObject);
             if (banner != null) Destroy(banner.gameObject);
-            root = null; overlay = drag = null; banner = null; bannerPlate = null; bannerText = null; bannerShown = "";
+            root = null; overlay = drag = fx = null; banner = null; bannerPlate = null; bannerText = null; bannerShown = "";
             Array.Clear(marks, 0, Marks); Array.Clear(icons, 0, Marks); Array.Clear(labels, 0, Marks); Array.Clear(notes, 0, notes.Length);
             Array.Clear(present, 0, Marks); Array.Clear(markShown, 0, Marks); Array.Clear(trackIds, 0, Slots);
             Array.Clear(padRow, 0, Pads); Array.Clear(padShown, 0, Pads);
@@ -160,6 +161,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 DrawOverlay(factor, scale, projection);
             }
             PlaceMarks(factor, scale, projection);
+            DrawFx(factor, scale, projection);
             Banner(map);
             Pointer(map);
         }
@@ -274,6 +276,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             group.blocksRaycasts = false;
             group.interactable = false;
             overlay = AvVector.Create(root, "Space overlay", 8192);
+            fx = AvVector.Create(root, "Space fx", 2048);
             drag = AvVector.Create(root, "Rehome drag", 128);
             for (int i = 0; i < Marks; i++)
             {
@@ -282,7 +285,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 m.sizeDelta = Vector2.zero;
                 icons[i] = AvVector.Create(m, "Icon", 64);
                 labels[i] = MapLabel(m, "Callsign", i < Slots ? Own : Foe);
-                labels[i].rectTransform.anchoredPosition = new Vector2(0f, -12f);
+                labels[i].rectTransform.anchoredPosition = new Vector2(0f, -16f);
                 marks[i] = m;
                 iconLook[i] = 255;      // forces the first icon draw
                 labelKey[i] = -1;
@@ -302,19 +305,55 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             return label;
         }
 
-        // look: bit 0 selected, bit 1 dark
+        // look: bit 0 selected, bit 1 dark, bits 2-3 payload; redrawn on a look or label-width change
         private void DrawIcon(int i, bool selected, bool unlit)
         {
-            byte want = (byte)((selected ? 1 : 0) | (unlit ? 2 : 0));
+            int kind = i < Slots && ops != null ? (int)ops.Slots[i].Kind & 3 : 0;
+            byte want = (byte)((selected ? 1 : 0) | (unlit ? 2 : 0) | (kind << 2));
             if (iconLook[i] == want) return;
             iconLook[i] = want;
             AvQuadBuffer b = icons[i].Buffer;
             b.Clear();
             Rgba ink = (unlit ? RoomInk.DarkSat : i < Slots ? Own : Foe).ToRgba();
-            if (i < Slots) { AvStrokes.Ring(b, 0f, 0f, 6f, 16, 1.6f, ink); if (!unlit) AvStrokes.Fill(b, -2f, -2f, 4f, 4f, ink); }
-            else AvStrokes.Diamond(b, 0f, 0f, 7f, 1.6f, ink);
-            if (selected) AvStrokes.Bracket(b, -12f, -12f, 24f, 24f, 5f, 1.4f, ink);
+            float w = Mathf.Max(24f, labelWidth[i] + 10f);
+            // callsign plate under the label: dark slab, accent bar on the left
+            AvStrokes.Fill(b, -w * 0.5f, -30f, w, 14f, RoomInk.Plate.ToRgba().WithAlpha(0.72f));
+            AvStrokes.Fill(b, -w * 0.5f, -30f, 2f, 14f, ink);
+            if (i < Slots) Satellite(b, (BirdKind)kind, unlit, ink, 1.4f);
+            else
+            {
+                AvStrokes.Diamond(b, 0f, 0f, 8f, 1.8f, ink);
+                AvStrokes.Line(b, -18f, 0f, -8f, 0f, 1.4f, ink.WithAlpha(0.7f));
+                AvStrokes.Line(b, 8f, 0f, 18f, 0f, 1.4f, ink.WithAlpha(0.7f));
+            }
+            if (selected) AvStrokes.Bracket(b, -23f, -13f, 46f, 26f, 6f, 1.6f, ink);
             icons[i].Commit();
+        }
+
+        // Bus with two solar wings; the payload shows under it: RADAR dish, OPTICAL lens, KINETIC rod. k scales it.
+        private static void Satellite(AvQuadBuffer b, BirdKind kind, bool unlit, Rgba ink, float k)
+        {
+            Rgba wing = ink.WithAlpha(unlit ? 0.18f : 0.42f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x0 = (side < 0 ? -14f : 5f) * k, ww = 9f * k, h = 3f * k;
+                AvStrokes.Fill(b, x0, -h, ww, 2f * h, wing);
+                AvStrokes.Line(b, x0, -h, x0 + ww, -h, 0.9f, ink);
+                AvStrokes.Line(b, x0, h, x0 + ww, h, 0.9f, ink);
+                AvStrokes.Line(b, x0 + ww / 3f, -h, x0 + ww / 3f, h, 0.7f, ink.WithAlpha(0.6f));
+                AvStrokes.Line(b, x0 + ww * 2f / 3f, -h, x0 + ww * 2f / 3f, h, 0.7f, ink.WithAlpha(0.6f));
+            }
+            AvStrokes.Line(b, -5f * k, 0f, -3.5f * k, 0f, 1.2f, ink);
+            AvStrokes.Line(b, 3.5f * k, 0f, 5f * k, 0f, 1.2f, ink);
+            float c = 3.5f * k;
+            if (unlit) { AvStrokes.Bracket(b, -c, -c, 2f * c, 2f * c, 2f * c, 1.2f, ink); return; }
+            AvStrokes.Fill(b, -c, -c, 2f * c, 2f * c, ink);
+            switch (kind)
+            {
+                case BirdKind.Radar: AvStrokes.Arc(b, 0f, -9f * k, 5f * k, 40f, 140f, 6, 1.6f, ink); break;
+                case BirdKind.Kinetic: AvStrokes.Line(b, 0f, -c, 0f, -9f * k, 2f, AvInk.Hostile.ToRgba()); break;
+                default: AvStrokes.Ring(b, 0f, -6f * k, 1.8f * k, 8, 1.4f, ink); break;
+            }
         }
 
         private void PlaceMarks(float factor, float scale, IMapProjection projection)
@@ -329,6 +368,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 show = show && Project(x, z, factor, projection, out mx, out my);
                 if (show != markShown[i]) { markShown[i] = show; marks[i].gameObject.SetActive(show); }
                 if (!show) continue;
+                groundX[i] = mx; groundY[i] = my; groundWX[i] = x; groundWZ[i] = z;
+                my += LiftOf(geo[i]) * inverse; // the bird rides above its ground point
                 markX[i] = mx; markY[i] = my;
                 marks[i].anchoredPosition = new Vector2(mx, my);
                 marks[i].localScale = new Vector3(inverse, inverse, 1f);
@@ -343,7 +384,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             int key = i < Slots ? (ops.Slots[i].Loadout & 3) | (ops.Slots[i].Serial << 2) : trackIds[i - Slots];
             if (key == labelKey[i]) return;
             labelKey[i] = key;
-            AvText.Set(labels[i], i < Slots ? SpaceProgression.SatName(ops.Slots[i].Kind, ops.Slots[i].Serial) : "T" + key);
+            AvText.Set(labels[i], i < Slots ? SpaceProgression.SatName(ops.Slots[i].Kind, ops.Slots[i].Serial) : "TRK T" + key);
+            labelWidth[i] = AvText.Width(labels[i]);
+            iconLook[i] = 255; // the plate follows the label width
         }
 
         private void Banner(DynamicMap map)

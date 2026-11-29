@@ -34,7 +34,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public TabFleet(AvFlow p, SpacePage s)
         {
             this.s = s;
-            head = p.Section(AvIcon.Satellite, "FLEET");
+            head = p.Section(AvIcon.Satellite, "CONSTELLATION");
             for (int i = 0; i < cards.Length; i++) cards[i] = Build(p);
         }
 

@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public TabPads(AvFlow p, SpacePage s)
         {
             this.s = s;
-            head = p.Section(AvIcon.Building, "PADS");
+            head = p.Section(AvIcon.Building, "LAUNCH COMPLEXES");
             for (int i = 0; i < rows.Length; i++)
             {
                 int pad = i;

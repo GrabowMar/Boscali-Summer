@@ -225,6 +225,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         VanillaSupportCatalog ISupportHost.Vanilla => vanilla;
         int ISupportHost.SceneGeneration => sceneGeneration;
 
+        internal SpaceService Space => space;
+
         internal void AttachSpace(SpaceService service)
         {
             space = service;

@@ -24,7 +24,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public TabHostile(AvFlow p, SpacePage s)
         {
             this.s = s;
-            satHead = p.Section(AvIcon.Crosshair, "HOSTILE SPACE");
+            satHead = p.Section(AvIcon.Crosshair, "SPACETRACK // HOSTILE ORBITS");
             for (int i = 0; i < sats.Length; i++)
             {
                 int k = i;
@@ -34,7 +34,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             intercept = p.Add(new AvRow(p.Content));
             acts = p.Buttons(OpsKit.Spec("INTERCEPT", Intercept, AvButtonStyle.Danger), OpsKit.Spec("CHIP IN", () => FrontPanels.Donate(s.Fronts, Front.Space, s.View, chipRow)));
             acts.Controls[0].Help = "ASAT on the selected track: launcher at your pad, 60 s countdown. Press twice.";
-            padHead = p.Section(AvIcon.Target, "HOSTILE PADS");
+            padHead = p.Section(AvIcon.Target, "SPACETRACK // HOSTILE PADS");
             for (int i = 0; i < pads.Length; i++) pads[i] = p.Add(new AvRow(p.Content));
         }
 
