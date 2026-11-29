@@ -13,12 +13,14 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         Relocated = 32, NoFuel = 33, Burning = 34, NoMove = 35, BirdLost = 36, NoSite = 37,
         NoPad = 38, PadFull = 39, KindUp = 40, NoDataCenter = 41, DataCenterFull = 42, NoCamp = 43, CampFull = 44, NotHeld = 45,
         NotOwnGround = 46, TooFar = 47, FobMax = 48, NoSpot = 49, Packing = 50, TruckBusy = 51, NoEnemyTrack = 52,
-        Rephased = 53, PassBooked = 54, PassCancelled = 55, NoPass = 56, NoDeltaV = 57
+        Rephased = 53, PassBooked = 54, PassCancelled = 55, NoPass = 56, NoDeltaV = 57,
+        DriverTooLight = 58, NeedsSensor = 59, PadBusy = 60, OpsDisabled = 61, DeorbitBlocked = 62, Scrubbed = 63, SatDark = 64,
+        NoFreePad = 65, PadTooClose = 66, PadCooling = 67, ShipBase = 68
     }
 
     internal static class FrontWords
     {
-        public const byte MaxOutcome = (byte)FrontOutcome.NoDeltaV;
+        public const byte MaxOutcome = (byte)FrontOutcome.ShipBase;
 
         public static bool Good(FrontOutcome o) => (o >= FrontOutcome.Ok && o <= FrontOutcome.FocusCleared) || o == FrontOutcome.Relocated ||
             o == FrontOutcome.Rephased || o == FrontOutcome.PassBooked || o == FrontOutcome.PassCancelled;
@@ -69,6 +71,16 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontOutcome.TruckBusy: return "TRUCK IS BUSY";
                 case FrontOutcome.NoEnemyTrack: return "NO CONFIRMED HOSTILE SATELLITE TRACK";
                 case FrontOutcome.NoPass: return "NO USABLE PASS FOR THIS ORDER";
+                case FrontOutcome.DriverTooLight: return "NEEDS STANDARD OR HEAVY DRIVE";
+                case FrontOutcome.NeedsSensor: return "NEEDS A SENSOR UP";
+                case FrontOutcome.PadBusy: return "PAD BUSY · WAIT FOR TURNAROUND";
+                case FrontOutcome.OpsDisabled: return "OPERATIONS ARE OFF";
+                case FrontOutcome.DeorbitBlocked: return "DEORBIT LOCKED · ASAT INBOUND";
+                case FrontOutcome.SatDark: return "SATELLITE IS DARK";
+                case FrontOutcome.NoFreePad: return "NO LIVE PAD WITH ROOM";
+                case FrontOutcome.PadTooClose: return "TOO CLOSE TO ANOTHER PAD";
+                case FrontOutcome.PadCooling: return "PAD COOLING · REBUILD SOON";
+                case FrontOutcome.ShipBase: return "SHIP BASE · PICK A LAND AIRBASE";
                 default: return "";
             }
         }
@@ -101,6 +113,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontOutcome.PassBooked: return "COLLECTION BOOKED · T-" + FrontRules.Clock(detail);
                 case FrontOutcome.PassCancelled: return "COLLECTION CANCELLED";
                 case FrontOutcome.NoDeltaV: return "INSUFFICIENT MANEUVER RESERVE";
+                case FrontOutcome.Scrubbed: return "LAUNCH SCRUBBED · HALF REFUNDED";
                 case FrontOutcome.NoFuel: return "NOT ENOUGH FUEL · NEEDS " + Math.Max(1, detail) + " %";
                 case FrontOutcome.Burning: return "BIRD IS MID-BURN · WAIT FOR IT TO PARK";
                 case FrontOutcome.NoMove: return "ALREADY OVER THAT POINT";

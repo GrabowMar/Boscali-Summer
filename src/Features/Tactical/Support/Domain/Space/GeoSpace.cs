@@ -13,20 +13,21 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public const float DirectorGap = 180f;
         private const int Grid = 16383;
 
-        public static float Footprint(BirdKind bird, SatelliteBus bus) => Reach[(int)bird] * (bus switch
-        {
-            SatelliteBus.Agile => 0.82f,
-            SatelliteBus.Wideband => 1.25f,
-            _ => 1f
-        });
+        // Space remake: footprint ignores drive; bus kept so callers keep the signature.
+        public static float Footprint(BirdKind bird, SatelliteBus bus) => Reach[(int)bird];
 
-        public static byte PackLaunch(BirdKind bird, SatelliteBus bus) => (byte)((byte)bird | ((byte)bus << 2));
+        // Bits 0-1 payload, 2-3 drive, 4-5 pad choice (0 = AUTO, 1..3 = PAD-n), 6-7 zero.
+        public static byte PackLaunch(BirdKind bird, SatelliteBus bus, int pad = 0) =>
+            (byte)((byte)bird | ((byte)bus << 2) | ((pad & 3) << 4));
 
-        public static bool TryUnpackLaunch(byte packed, out BirdKind bird, out SatelliteBus bus)
+        public static bool TryUnpackLaunch(byte packed, out BirdKind bird, out SatelliteBus bus) => TryUnpackLaunch(packed, out bird, out bus, out _);
+
+        public static bool TryUnpackLaunch(byte packed, out BirdKind bird, out SatelliteBus bus, out int pad)
         {
             bird = (BirdKind)(packed & 3);
-            bus = (SatelliteBus)(packed >> 2);
-            return (byte)bird < SpaceRules.BirdCount && bus <= SatelliteBus.Wideband;
+            bus = (SatelliteBus)((packed >> 2) & 3);
+            pad = (packed >> 4) & 3;
+            return (byte)bird < SpaceRules.BirdCount && bus <= SatelliteBus.Wideband && packed < 64;
         }
 
         public static float U(float x, float width) => Scalar.Clamp01(x / Math.Max(1000f, width) + 0.5f);

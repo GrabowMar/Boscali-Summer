@@ -57,8 +57,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         public static float PhaseDeltaV(BirdKind payload, float shift)
         {
-            float fraction = Math.Abs(shift) / PeriodSeconds(payload);
-            return fraction <= 0f ? 0f : CircularSpeed(payload) * fraction * (2f / 3f);
+            // Space remake: a dodge (rephase) is a flat burn whatever the shift.
+            return shift == 0f ? 0f : SpaceProgression.DodgeDeltaV;
         }
 
         public static void Direction(BirdKind payload, out float x, out float y)
