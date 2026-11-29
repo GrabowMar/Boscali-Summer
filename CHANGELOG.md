@@ -40,6 +40,17 @@ A long-body flying carrier, inside and out.
 - **Aces:** an ace-hunt HUD and an improved squad manager
 - **OPS:** rebuilt around orbital passes and mission intel
 
+### 💥 Building damage, rebuilt
+
+- Hits blow a dark breach into the wall with a soot streak, flying debris, a dust jet and a hot glow
+- Buildings that keep taking hits start smoking, then burn, then shed debris from the roof before they go
+- A destroyed building shudders, leans and pancakes into a rolling dust cloud, with a delayed boom you hear at the speed of sound
+- Ruins smoke black, then grey, then fade over twenty minutes, and stay readable from several kilometres away
+- Strafing leaves lines of pock marks and concrete dust
+- Buildings destroyed before you joined now show their rubble, without replaying the collapse
+- Much cheaper: no more mesh carving on hits, and every effect comes from pooled particles and decals
+- The host no longer knocks down a building's supports when the one above collapses
+
 ### ⚡ Faster and lighter
 
 - The mod's art loads from asset bundles with compressed textures
