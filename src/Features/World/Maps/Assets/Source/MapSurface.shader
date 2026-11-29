@@ -9,6 +9,9 @@ Shader "Boscali/MapSurface"
     //   0.48 <= a < 0.65: gabion / timber / canvas (_TexC / _TexCN)
     //   0.72 <= a <=0.78: cutout decal atlas (_DecalTex)
     //   a > 0.85        : weathered concrete / plaster (_TexA / _TexAN)
+    // On KitAtlas (_Atlas = 1) the albedo is the vertex colour times the kit atlas at the mesh UV and the normal comes
+    // from _AtlasNormal; the mesh writes alpha 1, which is not a surface class there. _Atlas is a float, not a keyword,
+    // so the instanced shader (shipped without a material) keeps the branch.
     Properties
     {
         _Sway ("Wind Sway (m)", Float) = 0
@@ -33,6 +36,9 @@ Shader "Boscali/MapSurface"
         _TexTile ("Repeats per metre", Vector) = (.0625, .05, .16, .08)
         _TexGain ("Brightness to middle grey", Vector) = (1, 1, 1, 1)
         _NormalStrength ("Surface Normal Strength", Range(0,2)) = 0.75
+        _Atlas ("Kit atlas surface", Float) = 0
+        _AtlasTex ("Kit atlas", 2D) = "white" {}
+        _AtlasNormal ("Kit atlas normal", 2D) = "bump" {}
     }
     SubShader
     {
@@ -45,6 +51,7 @@ Shader "Boscali/MapSurface"
         float _Sway, _Cull, _Detail, _Textured;
         float _DetailSurfaces, _DetailScale, _DetailStrength, _DecalStrength, _NormalStrength;
         float4 _TexTile, _TexGain;
+        float _Atlas;
         CBUFFER_END
         float3 SwayedWS(float3 positionOS, half weight)
         {
@@ -75,6 +82,7 @@ Shader "Boscali/MapSurface"
             SAMPLER(sampler_TexA);
             TEXTURE2D(_DetailTex); TEXTURE2D(_DetailNormal); TEXTURE2D(_DecalTex);
             SAMPLER(sampler_DetailTex); SAMPLER(sampler_DetailNormal); SAMPLER(sampler_DecalTex);
+            TEXTURE2D(_AtlasTex); TEXTURE2D(_AtlasNormal); SAMPLER(sampler_AtlasTex);
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float2 uv : TEXCOORD0; };
             struct Varyings
             {
@@ -149,7 +157,8 @@ Shader "Boscali/MapSurface"
 
                 #ifdef _TEXTURED
                 half a = i.color.a;
-                if (a > .85)
+                if (_Atlas > .5) { } // the atlas branch below owns the surface
+                else if (a > .85)
                 {
                     // Concrete / plaster
                     albedo *= lerp(half3(1, 1, 1), SAMPLE_TEXTURE2D(_TexA, sampler_TexA, i.uv * _TexTile.x).rgb * _TexGain.x, 0.85);
@@ -190,6 +199,18 @@ Shader "Boscali/MapSurface"
                     smoothness = 0.08;
                 }
                 #endif
+
+                if (_Atlas > .5)
+                {
+                    albedo = i.color.rgb * SAMPLE_TEXTURE2D(_AtlasTex, sampler_AtlasTex, i.uv).rgb;
+                    half3 an = UnpackNormal(SAMPLE_TEXTURE2D(_AtlasNormal, sampler_AtlasTex, i.uv));
+                    half3 q1 = ddx(i.positionWS), q2 = ddy(i.positionWS);
+                    float2 s1 = ddx(i.uv), s2 = ddy(i.uv);
+                    half3 q2perp = cross(q2, normal), q1perp = cross(normal, q1);
+                    half3 at = q2perp * s1.x + q1perp * s2.x, ab = q2perp * s1.y + q1perp * s2.y;
+                    normal = PerturbNormal(normal, at, ab, rsqrt(max(max(dot(at, at), dot(ab, ab)), 1e-8)), an, _NormalStrength * nearFade);
+                    smoothness = 0.16;
+                }
 
                 #ifdef _DETAIL
                 if (decal > .5)

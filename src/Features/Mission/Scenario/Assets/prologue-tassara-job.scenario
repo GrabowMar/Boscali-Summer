@@ -15,7 +15,7 @@ campaign boscali-summer 0
 without events theater-ops air-survival strategic-command dynamic-operations support high-command squad progression kaiju spooktober urban-combat trenches
 
 about
-| Tassara, a sand sea with three airstrips and a rock range down the border. The army cannot be seen stopping an unmarked cargo flight that left the
+| Tassara, a hot coast under the Tell, a high steppe, then the Sahara: seif dunes and a rock range down the border. The army cannot be seen stopping an unmarked cargo flight that left the
 | smugglers' strip at Camp Tifa at dawn, so the Ministry has hired somebody who does not officially exist: Meridian Freight & Aviation Services,
 | cargo on the books, security consulting off them.
 |
@@ -47,19 +47,19 @@ unit esc_2        new aircraft SmallFighter1 side=pirates at -9000 1800 -3300 he
 unit esc_3        new aircraft SmallFighter1 side=pirates at -10200 1900 -2000 heading=75 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
 unit esc_4        new aircraft SmallFighter1 side=pirates at -10200 1900 -3600 heading=75 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
 
-# The crash site (the LZ) is a flat pan at -500, -3500, west of the range. Meridian's ground team arrives when the helicopter sets down.
-unit gravel_1     new vehicle Truck2-MRAP side=pmc at -380 438.7 -3560 heading=270 skill=0.8
-unit gravel_2     new vehicle Truck2-MRAP side=pmc at -330 439.7 -3420 heading=270 skill=0.8
-unit gravel_3     new vehicle LCV45 side=pmc at -440 441.5 -3350 heading=270 skill=0.8
+# The crash site (the LZ) is a flat pan of reg at -500, -3500 (ground about 380 m), between the seif dunes and the range. Meridian's ground team arrives when the helicopter sets down.
+unit gravel_1     new vehicle Truck2-MRAP side=pmc at -380 379.6 -3560 heading=270 skill=0.8
+unit gravel_2     new vehicle Truck2-MRAP side=pmc at -330 379.6 -3420 heading=270 skill=0.8
+unit gravel_3     new vehicle LCV45 side=pmc at -440 381.2 -3350 heading=270 skill=0.8
 
 # The smugglers' recovery party: technicals from the west, then a gunship that was not on the manifest, then trucks and a gun that points up.
-unit tech_1       new vehicle LCV45 side=pirates at -3000 390.3 -3900 heading=90 skill=0.5 to=-600,-3550
-unit tech_2       new vehicle LCV45 side=pirates at -3100 383.4 -3300 heading=90 skill=0.5 to=-600,-3400
-unit tech_3       new vehicle Truck2-MRAP side=pirates at -3300 390.5 -3650 heading=90 skill=0.5 to=-650,-3500
+unit tech_1       new vehicle LCV45 side=pirates at -2600 380.6 -2900 heading=120 skill=0.5 to=-600,-3550
+unit tech_2       new vehicle LCV45 side=pirates at -2900 380.9 -2700 heading=120 skill=0.5 to=-600,-3400
+unit tech_3       new vehicle Truck2-MRAP side=pirates at -2800 379.4 -3200 heading=100 skill=0.5 to=-650,-3500
 unit gunship      new aircraft AttackHelo1 side=pirates at -4300 640 -2200 heading=100 speed=50 skill=0.6 loadout=turret_30mmHE_750+AGM1_quad_internal+RocketPod1_triple+IRMS1_double+IRMS1_double
-unit mrap_1       new vehicle Truck2-MRAP side=pirates at -600 412.8 -6300 heading=0 skill=0.5 to=-500,-3700
-unit mrap_2       new vehicle Truck2-MRAP side=pirates at -300 418.1 -6500 heading=0 skill=0.5 to=-400,-3700
-unit aa_1         new vehicle SPAAG1 side=pirates at -1500 393.8 -5800 heading=20 skill=0.6 to=-300,-4300
+unit mrap_1       new vehicle Truck2-MRAP side=pirates at -600 374.9 -6300 heading=0 skill=0.5 to=-500,-3700
+unit mrap_2       new vehicle Truck2-MRAP side=pirates at -300 376.2 -6500 heading=0 skill=0.5 to=-400,-3700
+unit aa_1         new vehicle SPAAG1 side=pirates at -1150 370.0 -6000 heading=20 skill=0.6 to=-300,-4300
 
 # Staging.
 objective stage_wing wait 8
@@ -81,7 +81,7 @@ objective cargo_escaped pirates wait 600
   then victory 8
 
 # Part 2: the crash site, two hours later.
-objective lz pmc "Fly low to the crash site" reach -500 480 -3500 range=400
+objective lz pmc "Fly low to the crash site" reach -500 420 -3500 range=400
 objective team_drop wait 2
   then spawn gravel_1 gravel_2 gravel_3
   then start hold_lz wave_1 wave_2 wave_3 team_lost

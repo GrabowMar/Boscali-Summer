@@ -21,6 +21,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             public readonly List<Part> Parts = new List<Part>();
             public KitManifest.Kind Kind;
             public List<SceneryRecord> Instances;
+            public bool Solid;
         }
         private sealed class Batch { public Vector3 Origin; public Material Material; public List<CombineInstance> Pieces = new List<CombineInstance>(); }
         internal sealed class PlacementBatch
@@ -64,7 +65,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var materials = new List<Material>();
             bool headless = GameManager.IsHeadless;
             Shader instanceShader = MapSceneryInstances.IsSupported ? MapKitCatalog.InstanceShader : null;
-            int placed = 0;
+            int placed = 0, solids = 0;
             for (int i = 0; i < count; i++)
             {
                 SceneryRecord record = SceneryRecord.Read(bytes, i);
@@ -80,8 +81,9 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     shapes[record.kind << 8 | variant] = shape = Resolve(kind, variant, instanceShader != null);
                 if (shape == null) continue;
                 char draw = Range(kind);
-                if (kind.solid)
+                if (shape.Solid)
                 {
+                    solids++;
                     GameObject solid = Object.Instantiate(shape.Template, scenery);
                     solid.name = draw + "_" + kind.name;
                     solid.transform.SetLocalPositionAndRotation(Position(record), Quaternion.Euler(0f, record.YawDegrees, 0f));
@@ -111,6 +113,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 go.AddComponent<MeshRenderer>().sharedMaterial = batch.Value.Material;
             }
             scenery.gameObject.AddComponent<MapSceneryCuller>();
+            logger?.LogInfo("[Maps] scenery: " + solids + " solids");
             return placed;
         }
 
@@ -241,7 +244,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 return null;
             }
             var shape = new Shape { Template = template, Kind = kind };
-            if (kind.solid) return shape;
+            shape.Solid = kind.solid || template.GetComponentInChildren<MeshCollider>(true) != null;
+            if (shape.Solid) return shape;
             Matrix4x4 toTemplate = template.transform.worldToLocalMatrix;
             bool levels = template.GetComponent<LODGroup>() != null;
             foreach (MeshFilter filter in template.GetComponentsInChildren<MeshFilter>(true))

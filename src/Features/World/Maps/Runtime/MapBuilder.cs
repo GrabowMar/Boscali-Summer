@@ -54,6 +54,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 network.NetworkObjects = identities.ToArray();
                 settings.NetworkMap = network;
                 int lakes = Water(root.transform.Find("Water"));
+                MapHorizon.Attach(root.transform);
+                MapVault.Attach(root.transform);
                 MapTowns.DressRoads(root.transform.Find("Roads"), manager);
                 MapTowns.DressPlots(root.transform.Find("Plots"), manager);
                 int scenery = MapScenery.Place(root.transform, entry);
@@ -98,7 +100,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             };
             var probe = new GameObject("ReflectionProbePoint");
             probe.transform.SetParent(settings.transform, false);
-            probe.transform.localPosition = new Vector3(0f, 200f, 0f);
+            probe.transform.localPosition = m.strips != null && m.strips.Length > 0 ? new Vector3(m.strips[0].x, m.strips[0].y + 200f, m.strips[0].z) : new Vector3(0f, 200f, 0f);
             settings.ReflectionProbePoint = probe.transform;
             settings.factionMusic = donor.factionMusic;
             settings.SeaLanes = SeaLanes(m);

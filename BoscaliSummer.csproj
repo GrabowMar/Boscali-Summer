@@ -121,7 +121,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
   </ItemGroup>
   <ItemGroup Label="Custom maps">
-    <EmbeddedResource Include="src\Features\World\Maps\Assets\*.bsmap;src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\World\Maps\Assets\scenery-instancing.bundle" Condition="Exists('src\Features\World\Maps\Assets\scenery-instancing.bundle')" LogicalName="BoscaliSummer.Maps.scenery-instancing.bundle" />
   </ItemGroup>
   <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">

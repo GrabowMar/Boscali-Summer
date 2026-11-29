@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Maps
     internal sealed class MapsModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("maps", "Custom maps");
-        public Type[] PatchTypes => new[] { typeof(MapLoaderListPatch), typeof(MapEnablePatch), typeof(NewMissionTilesPatch), typeof(MapLaunchPatch), typeof(MapGroundPatch), typeof(MapForeignAirbasePatch) };
+        public Type[] PatchTypes => new[] { typeof(MapLoaderListPatch), typeof(MapEnablePatch), typeof(NewMissionTilesPatch), typeof(MapLaunchPatch), typeof(MapGroundPatch), typeof(MapForeignAirbasePatch), typeof(MapGridPatch), typeof(MapLoadTimePatch) };
 
         private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash;
 
@@ -34,6 +34,7 @@ namespace BoscaliSummer.Features.Maps
 
             MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
             MapScenery.Configure(context.Logger);
+            MapCatalog.Log = context.Logger;
             context.OnTeardown(() =>
             {
                 BoscaliMission.ExtraGroups -= missions.Groups;
@@ -42,6 +43,7 @@ namespace BoscaliSummer.Features.Maps
                 MapBuilds.Catalog = MapBuilds.Hosted = () => "";
                 MapClimate.Current = () => null;
                 MapScenery.Configure(null);
+                MapCatalog.Log = null;
                 MapKitCatalog.Close();
             });
         }

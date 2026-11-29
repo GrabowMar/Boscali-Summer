@@ -1,4 +1,4 @@
-"""Build all 69 scenery kinds (147 shapes) in Blender 5.3 and write BSK3 kit_models.bytes.
+"""Build all 133 scenery kinds (279 shapes) in Blender 5.3 and write BSK3 kit_models.bytes.
 
 Usage:
   nomod blender tools/MapAssets/blender/make_kit.py -- <out.bytes> [thumbs_dir [ref_textures_dir]] [--only group]
@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from kit import foliage, geology, industrial, landmarks, military, village
+from kit import foliage, geology, harbour, helios, industrial, landmarks, medit, military, nature, oil, polar, village
 from kit.builder import KitMesh
 
 GROUPS = (
@@ -28,7 +28,19 @@ GROUPS = (
     ("military", military.KINDS),
     ("industrial", industrial.KINDS),
     ("village", village.KINDS),
+    ("harbour", harbour.KINDS),
+    ("oil", oil.KINDS),
+    ("polar", polar.KINDS),
+    ("helios", helios.KINDS),
+    ("medit", medit.KINDS),
+    ("nature", nature.KINDS),
 )
+NEW_GROUPS = {"harbour", "oil", "polar", "helios", "medit", "nature"}  # map overhaul 2: every variant goes on the QA sheet
+ATLAS_PNG = HERE.parents[2] / "modules/Maps/Assets/Source/KitTextures/kit_atlas_b.png"
+AFLOAT = ("sea_stack", "pier", "jetty", "boat", "wreck", "buoy", "breakwater", "quay", "sea_fortress", "rig_platform",
+          "cargo_ship", "fishing_boat", "limestone_stack")
+NO_DIRT = ("sea_stack", "pier", "jetty", "oil_rig", "breakwater", "quay", "sea_fortress", "rig_platform", "rig_bridge",
+           "core_catwalk", "nunatak", "limestone_stack")
 
 SHAPES = [row for _, kinds in GROUPS for row in kinds]
 
@@ -98,6 +110,25 @@ def dressed_material(folder: Path):
     return mat
 
 
+def atlas_material():
+    """For QA renders only: vertex colour times the kit atlas, as the _Atlas shader branch draws it."""
+    mat = bpy.data.materials.new("kit_qa_atlas")
+    mat.use_nodes = True
+    nodes, link = mat.node_tree.nodes, mat.node_tree.links.new
+    out = nodes["Principled BSDF"]
+    out.inputs["Roughness"].default_value = 0.8
+    colour, image, both = nodes.new("ShaderNodeAttribute"), nodes.new("ShaderNodeTexImage"), nodes.new("ShaderNodeMix")
+    colour.attribute_name = "c"
+    both.data_type, both.blend_type = "RGBA", "MULTIPLY"
+    both.inputs[0].default_value = 1.0
+    link(colour.outputs["Color"], both.inputs[6])
+    if ATLAS_PNG.is_file():
+        image.image = bpy.data.images.load(str(ATLAS_PNG))
+        link(image.outputs["Color"], both.inputs[7])
+    link(both.outputs[2], out.inputs["Base Color"])
+    return mat
+
+
 def setup_render(textures: Path | None):
     scene = bpy.context.scene
     for o in list(bpy.data.objects):
@@ -138,7 +169,12 @@ def render_thumb(me, path: Path, mat=None):
     cam = bpy.data.objects.new("qa_cam", bpy.data.cameras.new("qa_cam"))
     scene.collection.objects.link(cam)
     cam.data.type = "ORTHO"
-    cam.data.ortho_scale = size * 0.92
+    view = Vector((0.88, 1.25, 0.72)).normalized()
+    right = Vector((0, 0, 1)).cross(view).normalized()
+    up = view.cross(right)
+    corners = [Vector((x, y, z)) - mid for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+    # fit the bounding box into the 340 x 260 frame, so tall shapes are not cut off
+    cam.data.ortho_scale = 2.1 * max(max(abs(c.dot(right)) for c in corners), max(abs(c.dot(up)) for c in corners) * 340 / 260)
     cam.data.clip_start = 0.05
     cam.data.clip_end = size * 20.0
     cam.location = mid + Vector((0.88, 1.25, 0.72)).normalized() * size * 3.0
@@ -152,6 +188,7 @@ def render_thumb(me, path: Path, mat=None):
 
 def build_all(out: Path, thumbs: Path | None, textures: Path | None, only_group: str | None = None):
     mat = setup_render(textures) if thumbs else None
+    atlas_mat = atlas_material() if thumbs and textures and textures.is_dir() else None
     blob, total = [], 0
     lines = []
     manifest = {}
@@ -160,15 +197,16 @@ def build_all(out: Path, thumbs: Path | None, textures: Path | None, only_group:
         if only_group and group_name != only_group:
             continue
         for kind, fn, variants, solid, draw, mat_tag in kinds:
-            mode = {"m": "model", "s": "sway", "i": "ice", "t": "tree"}[mat_tag]
+            mode = {"m": "model", "s": "sway", "i": "ice", "t": "tree", "a": "atlas"}[mat_tag]
+            solids = solid if isinstance(solid, tuple) else (solid,) * variants  # per variant when a kind mixes both
             lods_n = 1 if mat_tag == "t" else 3
-            wet = 0.8 if kind in ("sea_stack", "pier", "jetty", "boat", "wreck", "buoy") else None
-            dirt = 1.4 if (solid and mat_tag == "m" and kind not in ("sea_stack", "pier", "jetty", "oil_rig")) else 0.0
+            wet = 0.8 if kind in AFLOAT else None
+            dirt = 1.4 if (any(solids) and mat_tag == "m" and kind not in NO_DIRT) else 0.0
             for v in range(variants):
                 shape_name = f"{kind}_{v}"
                 name_b = shape_name.encode("ascii")
                 draw_byte = ord(draw) if draw else 0
-                part = [struct.pack("<B", len(name_b)) + name_b + struct.pack("<BBBB", solid, draw_byte, ord(mat_tag), lods_n)]
+                part = [struct.pack("<B", len(name_b)) + name_b + struct.pack("<BBBB", solids[v], draw_byte, ord(mat_tag), lods_n)]
                 counts = []
                 dim = (0.0, 0.0, 0.0)
                 for lod in range(lods_n):
@@ -179,8 +217,8 @@ def build_all(out: Path, thumbs: Path | None, textures: Path | None, only_group:
                         pts = rows[:, :3]
                         span = pts.max(axis=0) - pts.min(axis=0)
                         dim = tuple(round(float(x), 1) for x in span)
-                        if thumbs and (v == 0 or shape_name in QA_EXTRA_VARIANTS):
-                            render_thumb(me, thumbs / f"{group_name}__{shape_name}.png", mat)
+                        if thumbs and (v == 0 or shape_name in QA_EXTRA_VARIANTS or group_name in NEW_GROUPS):
+                            render_thumb(me, thumbs / f"{group_name}__{shape_name}.png", atlas_mat if mat_tag == "a" and atlas_mat else mat)
                     # Convert Blender Z-up (+Y forward) -> Unity Y-up (+Z forward)
                     rows_u = rows.copy()
                     rows_u[:, :6] = rows[:, [0, 2, 1, 3, 5, 4]]
