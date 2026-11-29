@@ -1,4 +1,4 @@
-{"bundleHash": "a81481a6", "bundleBytes": 86799076,
+{"bundleHash": "ba4006af", "bundleBytes": 86369757,
  "id": "tassara",
  "displayName": "Tassara",
  "prefabName": "bs.tassara",
@@ -75,25 +75,94 @@
  },
  "forests": [
   {
-   "name": "jungle",
-   "mesh": "jungle_clump",
-   "texture": "",
-   "count": 3478,
+   "name": "tree_jungle",
+   "mesh": "tree_jungle",
+   "texture": "tree_jungle",
+   "count": 1306,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
    "altitudeMin": 0.0,
    "altitudeMax": 900.0
   },
   {
-   "name": "pine",
-   "mesh": "pine_clump",
-   "texture": "",
-   "count": 85641,
+   "name": "tree_pine",
+   "mesh": "tree_pine",
+   "texture": "tree_pine",
+   "count": 32942,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
    "altitudeMin": 0.0,
-   "altitudeMax": 900.0,
-   "tint": [
-    0.5,
-    0.56,
-    0.36
-   ]
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_acacia",
+   "mesh": "tree_acacia",
+   "texture": "tree_acacia",
+   "count": 704,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_scrub",
+   "mesh": "tree_scrub",
+   "texture": "tree_scrub",
+   "count": 15419,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_date_palm",
+   "mesh": "tree_date_palm",
+   "texture": "tree_date_palm",
+   "count": 571,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_palm",
+   "mesh": "tree_palm",
+   "texture": "tree_palm",
+   "count": 3,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_olive",
+   "mesh": "tree_olive",
+   "texture": "tree_olive",
+   "count": 393,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_cypress",
+   "mesh": "tree_cypress",
+   "texture": "tree_cypress",
+   "count": 118,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
+  },
+  {
+   "name": "tree_mangrove",
+   "mesh": "tree_mangrove",
+   "texture": "tree_mangrove",
+   "count": 13,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 900.0
   }
  ],
  "kinds": [
@@ -15776,8 +15845,8 @@
   "lakes": 2,
   "sealedPockets": 0,
   "solids": 888,
-  "forestTrees": 89119,
-  "scenery": 31135,
+  "forestTrees": 51469,
+  "scenery": 16405,
   "towns": 10,
   "rivers": 0,
   "bridges": 91,
