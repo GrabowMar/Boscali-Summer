@@ -365,7 +365,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             var go = new GameObject("Letterbox", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(parent, false);
             var image = go.AddComponent<Image>();
-            image.color = new Color(0f, 0f, 0f, 0.82f);
+            image.color = AvStyleHost.FuiFill("ace-backdrop", Color.black * .82f);
             image.raycastTarget = false;
             RectTransform rect = image.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
