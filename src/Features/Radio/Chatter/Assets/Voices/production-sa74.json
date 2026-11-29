@@ -21,58 +21,6 @@
         "b7p9JAe7al9O63Ji6StZ"
       ],
       "direction": "eleven_v4 with heavy emotion tags via REST 2026-11-21 (take 1 stability 0, take 2 stability 0.3)"
-    },
-    {
-      "id": "472ed450",
-      "event": "command.sa74.flash",
-      "role": "sa74-emergency",
-      "text": "Flash! Flash! Nuclear detonation! All aircraft, turn away! The shock front is coming. Get down, get down!",
-      "voice_id": "9qnp8OblNJwOWL0wEG96",
-      "priority": "emergency",
-      "generation_ids": [
-        "MeXlFEf0lRzIHgPUbpuA",
-        "sTJteYKbs7sYnPli4uoe"
-      ],
-      "direction": "eleven_v4 with heavy emotion tags via REST 2026-11-21 (take 1 stability 0, take 2 stability 0.3)"
-    },
-    {
-      "id": "bcfc53b4",
-      "event": "command.sa74.ground",
-      "role": "sa74-emergency",
-      "text": "Everything is on fire! Get those people inside! Away from the windows! Oh God, the trees are gone! Command, do you read?",
-      "voice_id": "eqTJwmPoRkTnoeoLAKog",
-      "priority": "emergency",
-      "generation_ids": [
-        "RjBwtjByBr45CPiNASEJ",
-        "P9X5gi4Fq4QtbQuUOn3d"
-      ],
-      "direction": "eleven_v4 with heavy emotion tags via REST 2026-11-21 (take 1 stability 0, take 2 stability 0.3)"
-    },
-    {
-      "id": "0e16dcac",
-      "event": "command.sa74.wing",
-      "role": "sa74-emergency",
-      "text": "Skywatch, this is Dagger! I've lost the whole flight! There's nothing on the scope! Somebody answer me!",
-      "voice_id": "uC1r2TVqMMkHyjSAteKk",
-      "priority": "emergency",
-      "generation_ids": [
-        "bzuX800tquYyR51RehXs",
-        "FsjABy0REtMcDs7xHvvj"
-      ],
-      "direction": "eleven_v4 with heavy emotion tags via REST 2026-11-21 (take 1 stability 0, take 2 stability 0.3)"
-    },
-    {
-      "id": "0b35373d",
-      "event": "command.sa74.last",
-      "role": "sa74-emergency",
-      "text": "We can't see the sun. The roof is coming down! Get back! Command, please, we're still here! We are still...",
-      "voice_id": "hWhGhek2FTOGZaByvSGa",
-      "priority": "emergency",
-      "generation_ids": [
-        "T9OyQe7vWAqT27XTu4ef",
-        "kQhQH8r0cEXTo0cOQW0K"
-      ],
-      "direction": "eleven_v4 with heavy emotion tags via REST 2026-11-21 (take 1 stability 0, take 2 stability 0.3)"
     }
   ],
   "backgrounds": [
@@ -82,54 +30,6 @@
         "command.sa74.release"
       ],
       "prompt": "ElevenLabs eleven_text_to_sound_v2 12 s loop, 2026-11-21 (see .nomodkit/sa74-radio gen_beds prompts): bed-sa74-release",
-      "takes": 2,
-      "relative_rms_db": -12,
-      "lowpass_hz": 3600,
-      "fade_in_seconds": 0.05,
-      "fade_out_seconds": 0.2
-    },
-    {
-      "id": "bed-sa74-flash",
-      "events": [
-        "command.sa74.flash"
-      ],
-      "prompt": "ElevenLabs eleven_text_to_sound_v2 12 s loop, 2026-11-21 (see .nomodkit/sa74-radio gen_beds prompts): bed-sa74-flash",
-      "takes": 2,
-      "relative_rms_db": -12,
-      "lowpass_hz": 3600,
-      "fade_in_seconds": 0.05,
-      "fade_out_seconds": 0.2
-    },
-    {
-      "id": "bed-sa74-ground",
-      "events": [
-        "command.sa74.ground"
-      ],
-      "prompt": "ElevenLabs eleven_text_to_sound_v2 12 s loop, 2026-11-21 (see .nomodkit/sa74-radio gen_beds prompts): bed-sa74-ground",
-      "takes": 2,
-      "relative_rms_db": -12,
-      "lowpass_hz": 3600,
-      "fade_in_seconds": 0.05,
-      "fade_out_seconds": 0.2
-    },
-    {
-      "id": "bed-sa74-wing",
-      "events": [
-        "command.sa74.wing"
-      ],
-      "prompt": "ElevenLabs eleven_text_to_sound_v2 12 s loop, 2026-11-21 (see .nomodkit/sa74-radio gen_beds prompts): bed-sa74-wing",
-      "takes": 2,
-      "relative_rms_db": -12,
-      "lowpass_hz": 3600,
-      "fade_in_seconds": 0.05,
-      "fade_out_seconds": 0.2
-    },
-    {
-      "id": "bed-sa74-last",
-      "events": [
-        "command.sa74.last"
-      ],
-      "prompt": "ElevenLabs eleven_text_to_sound_v2 12 s loop, 2026-11-21 (see .nomodkit/sa74-radio gen_beds prompts): bed-sa74-last",
       "takes": 2,
       "relative_rms_db": -12,
       "lowpass_hz": 3600,

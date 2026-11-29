@@ -77,15 +77,3 @@ a26032a8	boscali-wing	wing.damaged	Taking damage! Still flying. Cover me!
 a6a0e6a3	boscali-enemy	enemy.lastwords	We're hit! I can't get out!
 d9e517f0	boscali-enemy	enemy.lastwords	Mayday! Losing control!
 1ee1d0e7	boscali-enemy	enemy.splash	Target down. Stay on the others.
-7df6832d	boscali-ground	command.survivor.ground	Is anybody still on this net? We survived the blast. There's no answer from command.
-86cb2468	boscali-ground	command.survivor.ground	I can hear someone... Keep talking. Please, keep talking.
-946e14ef	boscali-ground	command.survivor.ground	We've got wounded here. If anyone can hear this, we're still alive.
-d88f037d	boscali-captain	command.survivor.captain	This is a surviving naval station. The flash... We've lost contact with the fleet. Is anyone receiving?
-f1ae4f0e	boscali-captain	command.survivor.captain	All surviving crews, stay together. Keep calling. We need to know who's still out there.
-947ed144	boscali-paratrooper	command.survivor.paratrooper	Drop lead to any station. We made it through the blast. The squad's trying to regroup.
-6d078cc9	boscali-paratrooper	command.survivor.paratrooper	Anybody receiving? We've got survivors. Don't give up on this channel.
-3b0a10ef	boscali-skywatch	awacs.survivor	Skywatch to any surviving station. The picture's gone. I'm still here. Is anyone else receiving?
-e78ffe68	boscali-skywatch	awacs.survivor	Emergency traffic. If you can hear this, stay on the net. We're trying to make contact.
-6e930bb2	boscali-skywatch	awacs.survivor	I keep calling... Nothing back. Please, someone answer.
-b1fa5d78	boscali-wing	wing.survivor	I saw the flash. I'm still flying. Is anybody left on this frequency?
-10670577	boscali-wing	wing.survivor	Any friendly aircraft, respond. I can't raise my flight. Please respond.

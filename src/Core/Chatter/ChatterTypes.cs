@@ -18,11 +18,10 @@ namespace BoscaliSummer.Core.Chatter
                 default:
                     if (character == "ground" || character == "paratrooper" ||
                         evt == "command.basetaken" || evt == "command.baselost" || evt == "command.basewithdraw" ||
-                        evt == "command.insertion" || evt == "command.survivor.ground" || evt == "command.survivor.paratrooper" ||
-                        evt == "command.sa74.ground" || evt == "command.sa74.last")
+                        evt == "command.insertion")
                         return ChatterChannel.Ground;
                     if (character == "captain" ||
-                        evt == "command.carrierevac" || evt == "command.shiplost" || evt == "command.survivor.captain")
+                        evt == "command.carrierevac" || evt == "command.shiplost")
                         return ChatterChannel.Naval;
                     return ChatterChannel.Command;
             }

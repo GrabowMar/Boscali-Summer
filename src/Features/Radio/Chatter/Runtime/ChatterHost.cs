@@ -203,11 +203,8 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (RadioAftermath.Blocking)
             {
                 if (receive && settings.Radio != ChatterLevel.Off && MilitaryVolume > 0f &&
-                    RadioAftermath.TryEmergency(Time.time, !voices.Loading, director.Busy(Time.time), out int stage))
-                    Emergency(stage);
-                if (receive && settings.Radio != ChatterLevel.Off && MilitaryVolume > 0f &&
-                    RadioAftermath.TrySurvivor(Time.time, !voices.Loading, director.Busy(Time.time), out int role))
-                    Survivor(role);
+                    RadioAftermath.TryEmergency(Time.time, !voices.Loading, director.Busy(Time.time), out _))
+                    Emergency();
                 if (receive) director.Tick(Time.time, canTalk);
                 strip?.Question(false, 0f, 0f, "", "", null);
                 strip?.Tick(GameManager.GetLocalAircraft(out Aircraft survivor) && survivor != null);
@@ -256,35 +253,13 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 if (word.Trim().Length > 0) director.Conditions.Add(word.Trim().ToLowerInvariant());
         }
 
-        private void Survivor(int role)
+        private void Emergency()
         {
-            string evt, character, callsign;
-            ChatterNet net;
-            switch (role)
-            {
-                case 1: evt = "awacs.survivor"; character = "skywatch"; callsign = "SKYWATCH / SURVIVOR"; net = ChatterNet.Awacs; break;
-                case 2: evt = "wing.survivor"; character = "survivor-pilot"; callsign = "STRANDED FLIGHT"; net = ChatterNet.Wing; break;
-                case 3: evt = "command.survivor.captain"; character = "captain"; callsign = "BRIDGE / SURVIVOR"; net = ChatterNet.Command; break;
-                case 4: evt = "command.survivor.paratrooper"; character = "paratrooper"; callsign = "DROP LEAD / SURVIVOR"; net = ChatterNet.Command; break;
-                default: evt = "command.survivor.ground"; character = "ground"; callsign = "GROUND / SURVIVOR"; net = ChatterNet.Command; break;
-            }
-            ChatterSpeaker speaker = Station(net, callsign);
-            speaker.Character = character;
-            director.Level = settings.Radio;
-            try { director.Raise(Time.time, evt, speaker, "survivor:" + RadioAftermath.Revision + ":" + RadioAftermath.SurvivorCalls); }
-            finally { director.Level = ChatterLevel.Off; }
-        }
-
-        private void Emergency(int stage)
-        {
-            string[] events = { "release", "flash", "ground", "wing", "last" };
-            string[] callsigns = { "THEATER COMMAND", "SKYWATCH / FLASH", "GROUND / PANIC", "DAGGER / PANIC", "GROUND / LAST SIGNAL" };
-            ChatterNet net = stage == 1 ? ChatterNet.Awacs : stage == 3 ? ChatterNet.Wing : ChatterNet.Command;
-            ChatterSpeaker speaker = Station(net, callsigns[stage]);
+            ChatterSpeaker speaker = Station(ChatterNet.Command, "THEATER COMMAND");
             speaker.Character = "sa74-emergency";
             director.Level = settings.Radio;
-            try { director.Raise(Time.time, "command.sa74." + events[stage], speaker,
-                "sa74-emergency:" + RadioAftermath.Revision + ":" + stage); }
+            try { director.Raise(Time.time, "command.sa74.release", speaker,
+                "sa74-emergency:" + RadioAftermath.Revision + ":0"); }
             finally { director.Level = ChatterLevel.Off; }
         }
 

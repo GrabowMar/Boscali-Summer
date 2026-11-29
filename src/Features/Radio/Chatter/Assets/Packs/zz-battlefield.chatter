@@ -242,31 +242,3 @@
 @enemy.splash ambient
 !replace
 [*] Target down. Stay on the others.
-
-# Sparse SA-74N aftermath: exact recorded survivor calls, never ordinary battle traffic.
-@command.survivor.ground tactical
-!replace
-[*] Is anybody still on this net? We survived the blast. There's no answer from command.
-[*] I can hear someone... Keep talking. Please, keep talking.
-[*] We've got wounded here. If anyone can hear this, we're still alive.
-
-@command.survivor.captain tactical
-!replace
-[*] This is a surviving naval station. The flash... We've lost contact with the fleet. Is anyone receiving?
-[*] All surviving crews, stay together. Keep calling. We need to know who's still out there.
-
-@command.survivor.paratrooper tactical
-!replace
-[*] Drop lead to any station. We made it through the blast. The squad's trying to regroup.
-[*] Anybody receiving? We've got survivors. Don't give up on this channel.
-
-@awacs.survivor tactical
-!replace
-[*] Skywatch to any surviving station. The picture's gone. I'm still here. Is anyone else receiving?
-[*] Emergency traffic. If you can hear this, stay on the net. We're trying to make contact.
-[*] I keep calling... Nothing back. Please, someone answer.
-
-@wing.survivor tactical
-!replace
-[*] I saw the flash. I'm still flying. Is anybody left on this frequency?
-[*] Any friendly aircraft, respond. I can't raise my flight. Please respond.
