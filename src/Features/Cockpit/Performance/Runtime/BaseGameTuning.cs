@@ -303,7 +303,13 @@ namespace BoscaliSummer.Features.Performance.Runtime
             float budget = want
                 ? FiniteRange(settings.TextureStreamingBudgetMb.Value, 128f, 8192f, 1024f)
                 : streamingBudgetApplied;
-            if (want && streamingApplied && budget != streamingBudgetApplied) SyncStreaming(false);
+            // Budget change while on: retune in place; an off/on cycle per slider step hitches the game.
+            if (want && streamingApplied && budget != streamingBudgetApplied)
+            {
+                streamingBudgetApplied = budget;
+                QualitySettings.streamingMipmapsMemoryBudget = budget;
+                return;
+            }
             if (want == streamingApplied) return;
             if (want)
             {
