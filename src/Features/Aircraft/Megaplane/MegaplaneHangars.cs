@@ -41,6 +41,52 @@ namespace BoscaliSummer.Features.Megaplane
         private static void Prefix(Hangar __instance) => MegaplaneHangars.Include(__instance);
     }
 
+    // BOTE AircraftSelectionMenuPatches.SpawnPreview: the Groza does not fit on an airbase's selection pad, so it is
+    // previewed on a temporary pad far from the base, and the camera is brought back for the next aircraft.
+    [HarmonyPatch]
+    internal static class MegaplanePreviewPatch
+    {
+        private static bool displaced;
+
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(AircraftSelectionMenu), "SpawnPreview");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(AircraftSelectionMenu __instance, out (Transform Pad, GameObject Temp) __state)
+        {
+            __state = default;
+            try
+            {
+                Airbase airbase = __instance.airbase;
+                if (airbase == null) return;
+                int index = __instance.selectionIndex;
+                AircraftDefinition selected = index >= 0 && index < __instance.aircraftSelection.Count ? __instance.aircraftSelection[index] : null;
+                if (selected == null || selected.jsonKey != MegaplaneTemplate.Key)
+                {
+                    if (displaced) SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
+                    displaced = false;
+                    return;
+                }
+                var temp = new GameObject("BS_GrozaPreviewPad") { layer = PhysicsLayers.Statics };
+                temp.transform.SetPositionAndRotation(new GlobalPosition(100000f, 0f, 0f).ToLocalPosition(), airbase.aircraftSelectionTransform.rotation);
+                BoxCollider pad = temp.AddComponent<BoxCollider>();
+                pad.isTrigger = true;
+                pad.size = new Vector3(400f, 1f, 400f);
+                __state = (airbase.aircraftSelectionTransform, temp);
+                airbase.aircraftSelectionTransform = temp.transform;
+                displaced = true;
+                SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
+            }
+            catch (Exception e) { BoscaliSummer.Core.Diagnostics.PatchGuard.Report("Megaplane.Preview", e); }
+        }
+
+        private static void Postfix(AircraftSelectionMenu __instance, (Transform Pad, GameObject Temp) __state)
+        {
+            if (__state.Temp == null) return;
+            __instance.airbase.aircraftSelectionTransform = __state.Pad;
+            UnityEngine.Object.Destroy(__state.Temp);
+        }
+    }
+
     [HarmonyPatch(typeof(Hangar), "SpawnAircraft")]
     internal static class MegaplaneHangarAirStartPatch
     {

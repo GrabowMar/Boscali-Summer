@@ -18,7 +18,7 @@ from bridge_instruments import (DARK, GO, LEGEND, RUBBER, SKIN, TRIM, bolt,
 from forebody import Surface, child_mesh
 
 SEATS = (-.52, .52)            # crew_room seats and seat mounts use the same x
-SEAT_AFT = .07                 # seats, mounts and the eye sit this far aft of the source layout (knee and yoke room)
+SEAT_AFT = .10                # seats, mounts and the eye sit this far aft of the source layout (knee and yoke room)
 EYE_Z = 5.40                   # game eye = pilot locator + (0, .30, .26) in Blender axes
 Y0, Z_ROW = 101.42, 4.97       # main panel face line at the centre, display row height
 TILT = radians(20)

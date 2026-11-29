@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
@@ -21,13 +24,40 @@ namespace BoscaliSummer.Features.Megaplane
         }
 
         internal bool AimsAt(Unit target) => turret.manual || (target != null && turret.GetTarget() == target);
+
+        private static readonly RaycastHit[] Hits = new RaycastHit[32];
+        // Weak keys: turrets die with their Groza, nothing to clear on rollback. Empty array = not a Groza battery turret.
+        private static readonly ConditionalWeakTable<Turret, Weapon[]> Barrels = new ConditionalWeakTable<Turret, Weapon[]>();
+
+        // Every weapon on this battery turret (BOTE TurretPatches.turretWeaponLookup).
+        internal static Weapon[] BarrelsOf(Turret turret) => Barrels.GetValue(turret, t =>
+            t.GetComponentInParent<MegaplaneBatteryMount>() != null ? t.GetComponentsInChildren<Weapon>(true) : Array.Empty<Weapon>());
+
+        internal static Weapon AimWeapon(Turret turret, Weapon[] barrels) =>
+            turret.aimSafetyWeapon != null ? turret.aimSafetyWeapon : barrels.Length > 0 ? barrels[0] : null;
+
+        // True when the barrel line runs into our own hull within 230 m.
+        internal static bool HullMasked(Unit owner, Weapon aim)
+        {
+            if (!(aim is Gun gun) || gun.muzzles == null) return false;
+            foreach (Transform muzzle in gun.muzzles)
+            {
+                if (muzzle == null) continue;
+                int hitCount = Physics.RaycastNonAlloc(muzzle.position, muzzle.forward, Hits, 230f,
+                    ~(int)PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hitCount; i++)
+                {
+                    MegaplaneHitbox hull = Hits[i].collider.GetComponent<MegaplaneHitbox>();
+                    if (hull != null && hull.Owner != null && hull.Owner.parentUnit == owner) return true;
+                }
+            }
+            return false;
+        }
     }
 
     [HarmonyPatch]
     internal static class MegaplaneBatteryFirePatch
     {
-        private static readonly RaycastHit[] Hits = new RaycastHit[32];
-
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
         private static bool Prepare() => TargetMethod() != null;
 
@@ -40,21 +70,88 @@ namespace BoscaliSummer.Features.Megaplane
                 if (mount == null) return true;
                 if (firingUnit.disabled || !mount.Available) return false;
 
-                if (weaponStation.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target))) return false;
-                foreach (Transform muzzle in __instance.muzzles)
-                {
-                    if (muzzle == null) continue;
-                    int hitCount = Physics.RaycastNonAlloc(muzzle.position, muzzle.forward, Hits, 230f,
-                        ~(int)PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore);
-                    for (int i = 0; i < hitCount; i++)
-                    {
-                        MegaplaneHitbox hull = Hits[i].collider.GetComponent<MegaplaneHitbox>();
-                        if (hull != null && hull.Owner != null && hull.Owner.parentUnit == firingUnit) return false;
-                    }
-                }
-                return true;
+                // Hull masking now sets Safety in MegaplaneBatterySafetyPatch, which the game's Gun.Fire already honours.
+                return !(weaponStation.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target)));
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryGunFire", e); return false; }
+        }
+    }
+
+    // BOTE TurretPatches.AimTurret: after each aim tick, every barrel on the turret shares one safety state, closed
+    // while off target (vanilla only gates aimSafetyWeapon) or while the barrel points into our own hull.
+    [HarmonyPatch]
+    internal static class MegaplaneBatterySafetyPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods() => new MethodBase[]
+        {
+            AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(Vector3) }),
+            AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(WeaponStation) }),
+        }.Where(m => m != null);
+        private static bool Prepare() => TargetMethods().Any();
+
+        private static void Postfix(Turret __instance)
+        {
+            if (__instance.firesWithoutAiming) return;
+            Unit owner = __instance.GetAttachedUnit();
+            if (!MegaplaneModule.Is(owner) || !owner.LocalSim) return;
+            try
+            {
+                Weapon[] barrels = MegaplaneBatteryMount.BarrelsOf(__instance);
+                if (barrels.Length == 0) return;
+                bool safe = (__instance.aimSafetyWeapon != null && !__instance.onTarget) ||
+                            MegaplaneBatteryMount.HullMasked(owner, MegaplaneBatteryMount.AimWeapon(__instance, barrels));
+                foreach (Weapon w in barrels) if (w != null) w.Safety = safe;
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.BatterySafety", e); }
+        }
+    }
+
+    // BOTE GunPatches.SpawnBullet: merged stations hand every gun the station's first turret, so observed-bullet
+    // fire correction lands on the wrong mount. Give each gun a BulletSim bound to its own turret.
+    [HarmonyPatch]
+    internal static class MegaplaneBatteryBulletPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), "SpawnBullet");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(Gun __instance)
+        {
+            if (__instance.bulletSim != null || !MegaplaneModule.Is(__instance.attachedUnit)) return;
+            try
+            {
+                Turret own = __instance.GetComponentInParent<Turret>();
+                if (own != null && MegaplaneBatteryMount.BarrelsOf(own).Length > 0)
+                    __instance.bulletSim = BulletSim.Create(__instance.attachedUnit, __instance, own);
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.BatteryBullet", e); }
+        }
+    }
+
+    // BOTE WeaponStationPatches.RemoteFireSingle: Gun.SpawnBullet sends one remote-fire per slow gun, and every
+    // remote-fire replays every gun on the station, so four Bastions shot 16 rounds on the host and remote clients.
+    // Collapse them into one volley per fire interval (BOTE uses a fixed 0.15 s for its sequential guns).
+    [HarmonyPatch]
+    internal static class MegaplaneBatteryVolleyPatch
+    {
+        private sealed class Volley { public float Last = float.NegativeInfinity; }
+        private static readonly ConditionalWeakTable<WeaponStation, Volley> Volleys = new ConditionalWeakTable<WeaponStation, Volley>();
+
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.RemoteFireSingle));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(WeaponStation __instance, Unit owner)
+        {
+            if (!MegaplaneModule.Is(owner) || __instance.Weapons == null || __instance.Weapons.Count < 2) return true;
+            try
+            {
+                float window = Mathf.Max(.15f, __instance.WeaponInfo != null ? __instance.WeaponInfo.fireInterval * .9f : 0f);
+                Volley volley = Volleys.GetOrCreateValue(__instance);
+                float now = Time.realtimeSinceStartup;
+                if (now - volley.Last < window) return false;
+                volley.Last = now;
+                return true;
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.BatteryVolley", e); return true; }
         }
     }
 
@@ -71,9 +168,14 @@ namespace BoscaliSummer.Features.Megaplane
             if (!MegaplaneModule.Is(owner) || owner.disabled) return;
             try
             {
-                if (__instance.GetComponentInParent<MegaplaneBatteryMount>() == null) return;
-
-                __instance.aimSolver.SetTarget(owner, __instance.GetTarget(), __instance.elevationTransform, __instance.GetWeaponStation().WeaponInfo);
+                Weapon[] barrels = MegaplaneBatteryMount.BarrelsOf(__instance);
+                if (barrels.Length == 0) return;
+                Weapon aim = MegaplaneBatteryMount.AimWeapon(__instance, barrels);
+                if (aim == null) return;
+                // BOTE TurretPatches.SetTarget: every barrel gets the target, and the solver leads from the gun itself.
+                Unit target = __instance.GetTarget();
+                foreach (Weapon w in barrels) if (w != null) w.SetTarget(target);
+                __instance.aimSolver.SetTarget(owner, target, aim.transform, aim.info);
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryAim", e); }
         }

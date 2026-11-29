@@ -165,8 +165,8 @@ def inspect(model_file=None, assets=None):
         if centre.x > 0:
             seat_eye.x = nodes["FlightDeck_SeatMount_Copilot"].matrix_world.translation.x
         if abs(centre.x - seat_eye.x) < .2:
-            # Seats sit SEAT_AFT back for knee room; large-aircraft panels sit 0.7-0.9 m from the eye.
-            assert .65 <= (centre - seat_eye).length <= .92, f"Primary display {(centre - seat_eye).length:.2f} m from the eye"
+            # Seats sit SEAT_AFT back for knee room; large-aircraft panels sit 0.7-0.95 m from the eye.
+            assert .65 <= (centre - seat_eye).length <= .95, f"Primary display {(centre - seat_eye).length:.2f} m from the eye"
         a, b, c, d = sorted(points, key=lambda q: (q.z, q.x))
         for i in range(1, 10):
             for j in range(1, 10):

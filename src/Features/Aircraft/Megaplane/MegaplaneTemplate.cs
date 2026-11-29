@@ -220,7 +220,11 @@ namespace BoscaliSummer.Features.Megaplane
         {
             Transform pilot = nodes["pilot"];
 
-            aircraft.cockpitViewPoint.position = pilot.TransformPoint(new Vector3(0f, .26f, .30f));
+            // The donor hangs the eye on the pilot's head bone, which settles after spawn and tilted the view until the
+            // next camera switch re-levelled it (CameraCockpitState.EnterState). Fix it to the cockpit instead.
+            aircraft.cockpitViewPoint.SetParent(aircraft.cockpit.transform, false);
+            aircraft.cockpitViewPoint.SetPositionAndRotation(pilot.TransformPoint(new Vector3(0f, .26f, .30f)), aircraft.cockpit.transform.rotation);
+            aircraft.cockpitViewPoint.localScale = Vector3.one;
 
             aircraft.exteriorRenderers = Array.Empty<Renderer>();
             // The main panel leans back to face the eye (Artwork/flightdeck.py TILT); sockets carry no rotation.

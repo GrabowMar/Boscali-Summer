@@ -213,6 +213,20 @@ namespace BoscaliSummer.Features.Megaplane
             parameters.StandardLoadouts[0].loadout.weapons[Outboard] = manta;
         }
 
+        // One of the authored presets that this airbase and faction can arm, or null. Vanilla AI picks a random
+        // mount per set, which hands the Groza random cargo, paratroops and strike stores that don't go together.
+        internal static Loadout AiPreset(WeaponManager manager, Airbase airbase)
+        {
+            AircraftParameters parameters = manager.aircraft.definition.aircraftParameters;
+            if (parameters == null || parameters.StandardLoadouts == null) return null;
+            FactionHQ hq = airbase != null ? airbase.CurrentHQ : manager.aircraft.NetworkHQ;
+            HardpointSet[] sets = manager.hardpointSets;
+            List<StandardLoadout> legal = parameters.StandardLoadouts.Where(p => p != null && !p.disabled && p.loadout != null &&
+                p.loadout.weapons.Count <= sets.Length && p.loadout.weapons.Select((m, i) => m == null || sets[i].weaponOptions.Contains(m) &&
+                    WeaponChecker.MountAllowedHQ(m, hq) && (airbase == null || WeaponChecker.MountAllowedAirbase(m, airbase))).All(ok => ok)).ToList();
+            return legal.Count == 0 ? null : new Loadout { weapons = new List<WeaponMount>(legal[UnityEngine.Random.Range(0, legal.Count)].loadout.weapons) };
+        }
+
         internal static Loadout UpgradeLoadout(Loadout loadout, int slots)
         {
             if (loadout == null || slots != SlotCount) return loadout;
@@ -288,6 +302,21 @@ namespace BoscaliSummer.Features.Megaplane
             MegaplaneStores.CompletePreset(aircraft.definition, __instance);
             Loadout fit = MegaplaneStores.UpgradeLoadout(aircraft.loadout, __instance.hardpointSets.Length);
             if (fit != aircraft.loadout) aircraft.Networkloadout = fit;
+        }
+    }
+
+    [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.SelectAIAircraftWeapons))]
+    internal static class MegaplaneAiLoadoutPatch
+    {
+        private static void Postfix(WeaponManager __instance, Airbase parentAirbase, ref Loadout __result)
+        {
+            if (!MegaplaneModule.Is(__instance.aircraft)) return;
+            try
+            {
+                Loadout preset = MegaplaneStores.AiPreset(__instance, parentAirbase);
+                if (preset != null) __result = preset;
+            }
+            catch (Exception error) { PatchGuard.Report("Megaplane.AiLoadout", error); }
         }
     }
 

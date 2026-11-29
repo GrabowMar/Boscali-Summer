@@ -20,7 +20,7 @@ THROAT = 99.24
 SEAT_X = 1.12
 STATIONS = (("Nav", -1, 98.18), ("Comms", 1, 98.18),
             ("Engineering", -1, 96.62), ("Cargo", 1, 96.62))
-LAMPS = (("Forward", 99.71, 6.225), ("Mid", 97.41, 6.296), ("Aft", 96.19, 6.296))
+LAMPS = (("Forward", 99.71, 6.145), ("Mid", 97.41, 6.296), ("Aft", 96.19, 6.296))
 LINER, PANEL, EDGE = "CrewLiner", "CrewPanel", "DeckRail"
 DARK, RUBBER = "DeckRecess", "DeckPadding"
 CLOTH, STRAP = "CrewUpholstery", "CrewWebbing"
@@ -182,7 +182,7 @@ def shell(f):
         a, b = aft[0], front[0]
         rear, nose = section(aft), section(front)
         for i, material in enumerate((FLOOR_MAT, DARK, PANEL, LINER, INSULATION, INSULATION)):
-            if (i == 3 and a >= THROAT) or (i >= 4 and a >= 100.74):
+            if (i == 3 and a >= THROAT) or (i >= 4 and a >= THROAT):   # the deck headliner roofs it
                 continue
             for sign in (-1, 1):
                 points = [(sign*x, y, z) for (x, z), y in
@@ -212,7 +212,7 @@ def equipment_liner(f):
             f.rod((sign*1.52, y-.55, 2.057), (sign*1.52, y+.55, 2.057), .013, EDGE, 6)
             f.slab(sign*1.54, y-.48, 2.07, .17, .088, .078, PANEL, .014)
     # Raised sheet-metal bridges between the insulated headliner tiles.
-    for y in (96.80, 98.01, 99.20):
+    for y in (96.80, 98.01):     # the deck headliner's throat rib replaces the one at 99.20
         f.slab(0, y, 2.166, 3.11, .095, .113, LINER, .021)
     for y in (96.29, 97.40, 98.57):
         f.finish_face(((-.68, y-.43, 2.249), (.68, y-.43, 2.249),
@@ -448,13 +448,16 @@ def fit_crew_room(nodes):
     owner = nodes["Fuselage_Cockpit"]
     remove_old_furnishings(nodes)
     palette()
+    from side_gallery import deck_headliner, fit_side_galleries   # it builds on this module's Frame
     cabin = Frame()
     shell(cabin)
     equipment_liner(cabin)
+    deck_headliner(Frame((0, 0, 0), batch=cabin), bpy.data.objects["Glass_Canopy"],
+                   bpy.data.objects["Int_BridgeLining"])
     aft = Frame((0, HATCH, FLOOR), (-1, 0, 0), (0, -1, 0))
     pressure_door(aft)
     parts = [cabin.finish("FlightDeck_CabinLiner", owner), aft.finish("FlightDeck_AftPressureDoor", owner),
-             build_command_post(Frame, owner, FLOOR)]
+             build_command_post(Frame, owner, FLOOR), fit_side_galleries(nodes, owner)]
     for label, x in (("Pilot", -.52), ("Copilot", .52)):
         seat = Frame((x, 100.70 - SEAT_AFT, FLOOR))
         chair(seat, pilot=True)

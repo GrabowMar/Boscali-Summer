@@ -343,16 +343,17 @@ namespace BoscaliSummer.Features.Megaplane
                 {
                     battery[info] = into = station;
                     into.WeaponInfo = info;
-                    if (into.Turrets == null || !into.Turrets.Contains(turret)) turret.turretIndex = into.AssignTurret(turret);
                 }
                 else if (station != into)
                 {
                     foreach (Weapon w in station.Weapons) if (w != null && !into.Weapons.Contains(w)) { into.Weapons.Add(w); w.SetWeaponStation(into); }
                     turret.weaponStations = new[] { into };
                     turret.currentWeaponStation = into;
-                    turret.turretIndex = into.AssignTurret(turret);
                     into.FullAmmo = 0;
                 }
+                // Every turret goes on the station's list, also a second turret already sharing it, so selecting the
+                // station hands all of them to the pilot (vanilla SetStationActive; BOTE needs a SetActiveStation patch).
+                if (into.Turrets == null || !into.Turrets.Contains(turret)) turret.turretIndex = into.AssignTurret(turret);
             }
             foreach (WeaponStation into in battery.Values)
             {
