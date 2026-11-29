@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.Effects.NightVision
         private const int MaxHotUnits = 40, MaxCachedUnits = 200;
 
         private const float MinAngularSize = 0.0025f;
-        private static readonly Color Phosphor = new Color(0.68f, 0.88f, 0.84f), HeatColor = new Color(1f, 0.40f, 0.055f);
+        private static readonly Color Phosphor = new Color(0.78f, 0.86f, 0.93f), HeatColor = new Color(1f, 0.40f, 0.055f);
 
         private readonly Dictionary<Unit, NvgPass.HotRenderer[]> renderers = new Dictionary<Unit, NvgPass.HotRenderer[]>();
         private readonly List<(float Distance, Unit Unit, float Heat)> candidates = new List<(float, Unit, float)>(64);
@@ -140,9 +140,10 @@ namespace BoscaliSummer.Features.Effects.NightVision
             color.postExposure.value = gain.Ev;
             color.colorFilter.value = Color.white;
             color.saturation.value = Saturation;
-            bloom.threshold.value = Mathf.Lerp(1.15f, 0.85f, level);
-            bloom.intensity.value = 0.25f;
-            bloom.scatter.value = 0.55f;
+            // Modern filmless autogated tubes: tight, small halos around point lights.
+            bloom.threshold.value = Mathf.Lerp(1.3f, 1.0f, level);
+            bloom.intensity.value = 0.14f;
+            bloom.scatter.value = 0.4f;
 
             if (grain != null) grain.intensity.value = 0f;
             if (vignette != null) vignette.intensity.value = 0.24f;

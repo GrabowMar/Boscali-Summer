@@ -51,6 +51,10 @@ Shader "Boscali/NvgPhosphor"
                 // around navigation lights or inventing detail in an empty black sky.
                 l += clamp((l - surround) * 0.18, -l * 0.12, l * 0.12);
                 float exposure = max(_NvgResponse.x, 0.0001);
+                // Local-area processing, as digital/fused goggles do (CLAHE-style): pull each
+                // region toward the gain target so shadowed valleys and lit towns both hold detail.
+                float local = luma(tex2Dlod(_MainTex, float4(i.uv, 0, max(0.0, _NvgNoise.w - 2.0))).rgb) * exposure;
+                l *= clamp(pow(max(local, 1e-5) / 0.12, -0.3), 0.6, 2.0);
                 float signal = l * exposure;
                 signal *= 1.0 + 0.12 / (1.0 + signal * 8.0);
                 signal /= 1.0 + signal / 2.5;
@@ -71,7 +75,8 @@ Shader "Boscali/NvgPhosphor"
                     float down = tex2D(_BoscaliNvgHeatMask, i.uv - float2(0, d.y)).r;
                     float up = tex2D(_BoscaliNvgHeatMask, i.uv + float2(0, d.y)).r;
                     float edge = max(0.0, hot - min(min(left, right), min(up, down)));
-                    contour = saturate(edge * 1.8) + hot * 0.025;
+                    // Fused-goggle thermal fill: the hull glows faintly, the outline carries the cue.
+                    contour = saturate(edge * 1.8) + hot * 0.07;
                 }
                 return float4(signal * tint / exposure + _NvgHeatColor.rgb * contour, c.a);
             }

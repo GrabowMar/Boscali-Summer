@@ -50,7 +50,7 @@ namespace BoscaliSummer.Features.Effects.Configuration
                 "Stamp a scorch mark on a building wall where an explosive hit lands. " +
                 "Client-local cosmetic: nothing is tracked or sent to other players.");
             NightVisionLook = config.Bind("QoL", "NightVisionLook", NvgLook.Fused,
-                "How night vision looks. Vanilla: the game's own green picture. WhitePhosphor: clean mint-white phosphor, fine signal grain and protected highlights; gain adapts to the view. Fused: the same with amber thermal contours on hot units.");
+                "How night vision looks. Vanilla: the game's own green picture. WhitePhosphor: modern blue-white phosphor tube with digital local-contrast processing, small halos, fine grain and protected highlights; gain adapts to the view. Fused: the same with amber thermal outlines on hot units, like current fused goggles.");
         }
     }
 }

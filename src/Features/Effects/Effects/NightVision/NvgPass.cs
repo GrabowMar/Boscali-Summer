@@ -82,13 +82,13 @@ namespace BoscaliSummer.Features.Effects.NightVision
                 ScriptableRenderer renderer = renderingData.cameraData.renderer;
                 cmd.GetTemporaryRT(FrameId, frame, FilterMode.Bilinear);
                 cmd.Blit(renderer.cameraColorTargetHandle, FrameId);
+                cmd.GenerateMips(FrameId); // the phosphor pass reads a low mip for local-area contrast
                 cmd.SetGlobalColor(TintId, Tint);
                 cmd.SetGlobalVector(ResponseId, new Vector4(Exposure, 0f, 0f, 0f));
                 cmd.SetGlobalVector(NoiseId, new Vector4(Noise.x, Noise.y, (Time.frameCount & 63) * 7.31f,
                     Mathf.Max(0f, Mathf.Round(Mathf.Log(frame.width / (float)MeterSize, 2f)))));
                 if (meterNow)
                 {
-                    cmd.GenerateMips(FrameId);
                     cmd.Blit(FrameId, meter, phosphor, 1);
                     int generation = meterGeneration;
                     cmd.RequestAsyncReadback(meter, request => OnMeter(request, generation));
