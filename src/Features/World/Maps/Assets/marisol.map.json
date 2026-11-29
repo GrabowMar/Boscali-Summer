@@ -1,4 +1,4 @@
-{"bundleHash": "931718c8", "bundleBytes": 137246218,
+{"bundleHash": "3247a02f", "bundleBytes": 137507477,
  "id": "marisol",
  "displayName": "Marisol Islands",
  "prefabName": "bs.marisol",
@@ -81,25 +81,84 @@
  },
  "forests": [
   {
-   "name": "jungle",
-   "mesh": "jungle_clump",
-   "texture": "",
-   "count": 400029,
+   "name": "tree_jungle",
+   "mesh": "tree_jungle",
+   "texture": "tree_jungle",
+   "count": 448029,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
    "altitudeMin": 0.0,
    "altitudeMax": 1150.0
   },
   {
-   "name": "pine",
-   "mesh": "pine_clump",
-   "texture": "",
+   "name": "tree_pine",
+   "mesh": "tree_pine",
+   "texture": "tree_pine",
    "count": 271,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
    "altitudeMin": 0.0,
-   "altitudeMax": 1150.0,
-   "tint": [
-    0.5,
-    0.56,
-    0.36
-   ]
+   "altitudeMax": 1150.0
+  },
+  {
+   "name": "tree_acacia",
+   "mesh": "tree_acacia",
+   "texture": "tree_acacia",
+   "count": 78,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 1150.0
+  },
+  {
+   "name": "tree_scrub",
+   "mesh": "tree_scrub",
+   "texture": "tree_scrub",
+   "count": 286,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 1150.0
+  },
+  {
+   "name": "tree_palm",
+   "mesh": "tree_palm",
+   "texture": "tree_palm",
+   "count": 3304,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 1150.0
+  },
+  {
+   "name": "tree_olive",
+   "mesh": "tree_olive",
+   "texture": "tree_olive",
+   "count": 4,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 1150.0
+  },
+  {
+   "name": "tree_cypress",
+   "mesh": "tree_cypress",
+   "texture": "tree_cypress",
+   "count": 1,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 1150.0
+  },
+  {
+   "name": "tree_mangrove",
+   "mesh": "tree_mangrove",
+   "texture": "tree_mangrove",
+   "count": 7422,
+   "scaleMin": 0.8,
+   "scaleMax": 1.25,
+   "altitudeMin": 0.0,
+   "altitudeMax": 1150.0
   }
  ],
  "kinds": [
@@ -60544,8 +60603,8 @@
   "lakes": 0,
   "sealedPockets": 0,
   "solids": 1764,
-  "forestTrees": 400300,
-  "scenery": 25992,
+  "forestTrees": 459395,
+  "scenery": 2897,
   "towns": 17,
   "rivers": 58,
   "bridges": 34,
