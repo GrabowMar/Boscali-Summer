@@ -37,6 +37,9 @@ namespace BoscaliSummer.Features.Maps.Patches
             if (building == null || MapCatalog.Loaded() == null) return;
             Hangar[] hangars = building.GetComponentsInChildren<Hangar>(true);
             if (hangars.Length == 0) return;
+            // A client instantiates at the server's local (floating-origin) position; Building.OnStartClient snaps it to
+            // startPosition, but its listener may fire after the Hangar's. Do the same snap first so we probe the right column.
+            building.transform.position = building.startPosition.ToLocalPosition();
             Physics.SyncTransforms();
             float lifted = 0f;
             foreach (Hangar hangar in hangars) lifted = Mathf.Max(lifted, Lift(hangar, building.transform));
