@@ -173,6 +173,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
                     if (!row.Word("off")) return "gamemusic needs: off";
                     def.GameMusic = false;
                     return null;
+                case "luck": return row.Number(out float luck) && luck >= 1f && luck <= 9f && (def.Luck = (int)luck) == luck ? null : "luck is a whole number of near misses, 1 to 9";
                 case "cast": return ReadCast(row, def);
                 case "unit": return ReadUnit(row, def, line);
                 case "copy":
@@ -426,15 +427,15 @@ namespace BoscaliSummer.Features.Scenario.Domain
                     action.Kind = ActionKind.Reply;
                     action.Seconds = 12f;
                     action.Name = row.More && !row.Args[row.At].Quoted ? row.Next() : null;
-                    if (!ScenarioDef.IsId(action.Name) || action.Name.Length > 48) return "reply needs an id (lower-case letters, digits, '-'): reply <id> \"Prompt\" paragon=\"...\" renegade=\"...\"";
+                    if (!ScenarioDef.IsId(action.Name) || action.Name.Length > 48) return "reply needs an id (lower-case letters, digits, '-'): reply <id> \"Prompt\" peacemaker=\"...\" profiteer=\"...\"";
                     if (row.Quoted(out action.Text) && !Words(action.Text)) return "a reply's prompt is up to " + MaxTextChars + " characters";
-                    action.Paragon = row.Opt("paragon");
-                    action.Renegade = row.Opt("renegade");
-                    if (!Words(action.Paragon) || !Words(action.Renegade)) return "reply needs paragon=\"line\" and renegade=\"line\", up to " + MaxTextChars + " characters each";
-                    action.ParagonVoice = row.Opt("paragon_voice");
-                    action.RenegadeVoice = row.Opt("renegade_voice");
-                    if (action.ParagonVoice != null && !IsFileName(action.ParagonVoice) || action.RenegadeVoice != null && !IsFileName(action.RenegadeVoice))
-                        return "paragon_voice and renegade_voice need a file name (an .mp3 or .ogg beside the script)";
+                    action.Peacemaker = row.Opt("peacemaker");
+                    action.Profiteer = row.Opt("profiteer");
+                    if (!Words(action.Peacemaker) || !Words(action.Profiteer)) return "reply needs peacemaker=\"line\" and profiteer=\"line\", up to " + MaxTextChars + " characters each";
+                    action.PeacemakerVoice = row.Opt("peacemaker_voice");
+                    action.ProfiteerVoice = row.Opt("profiteer_voice");
+                    if (action.PeacemakerVoice != null && !IsFileName(action.PeacemakerVoice) || action.ProfiteerVoice != null && !IsFileName(action.ProfiteerVoice))
+                        return "peacemaker_voice and profiteer_voice need a file name (an .mp3 or .ogg beside the script)";
                     action.Title = row.Opt("as") ?? "ronin";
                     if (!row.Opt("timeout", ref action.Seconds) || action.Seconds < 2f || action.Seconds > 120f) return "timeout is 2 to 120 seconds";
                     break;

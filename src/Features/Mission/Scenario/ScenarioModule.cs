@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Scenario
 
         public ModuleMetadata Metadata => Module;
 
-        public Type[] PatchTypes => new[] { typeof(LaunchMissionPatch), typeof(StopObjectivePatch) };
+        public Type[] PatchTypes => new[] { typeof(LaunchMissionPatch), typeof(StopObjectivePatch), typeof(MissileLuckPatch) };
 
         public void Install(ModuleContext context)
         {
@@ -36,7 +36,10 @@ namespace BoscaliSummer.Features.Scenario
             });
 
             if (Application.isBatchMode) return;
-            context.AddSceneService<ScenarioHost>(95).Configure(library, missions.ScriptOf, context.Settings.Scenario, context.Logger);
+            ScenarioHost host = context.AddSceneService<ScenarioHost>(95);
+            host.Configure(library, missions.ScriptOf, context.Settings.Scenario, context.Logger);
+            MissileLuckPatch.Spare = host.Spare;
+            context.OnTeardown(() => MissileLuckPatch.Spare = null);
         }
 
         private static IEnumerable<KeyValuePair<string, string>> PeaceOf(ScenarioDef def)

@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
 
         void Orders(string unit, string order, string target, float x, float z, float radius);
 
-        void Reply(string prompt, string paragon, string renegade, float timeout);
+        void Reply(string prompt, string peacemaker, string profiteer, float timeout);
 
         void Music(string file, float volume, bool loop);
 
@@ -79,6 +79,19 @@ namespace BoscaliSummer.Features.Scenario.Domain
 
         private ScenarioAction? replying;
 
+        public int LuckLeft { get; private set; }
+
+        // A missile that had the pilot: true = it misses (flag luck-<n>, then luck-out with the last), false = luck is spent and it kills.
+        public bool SpendLuck()
+        {
+            if (LuckLeft <= 0) return false;
+            LuckLeft--;
+            string flag = "luck-" + (def.Luck - LuckLeft);
+            if (Flags.Add(flag)) Raise(TriggerKind.Flag, flag);
+            if (LuckLeft == 0 && Flags.Add("luck-out")) Raise(TriggerKind.Flag, "luck-out");
+            return true;
+        }
+
         public bool Idle => current == null && queue.Count == 0 && raised.Count == 0 && now >= busyUntil && !stage.Waiting;
 
         public ScenarioRunner(ScenarioDef def, IScenarioStage stage, Func<string, bool> remembered = null)
@@ -86,6 +99,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
             this.def = def ?? throw new ArgumentNullException(nameof(def));
             this.stage = stage ?? throw new ArgumentNullException(nameof(stage));
             this.remembered = remembered;
+            LuckLeft = def.Luck;
         }
 
         public void Raise(TriggerKind kind, string name = null) => raised.Add(new KeyValuePair<TriggerKind, string>(kind, name));
@@ -140,12 +154,12 @@ namespace BoscaliSummer.Features.Scenario.Domain
             }
         }
 
-        public void Answer(bool paragon)
+        public void Answer(bool peacemaker)
         {
             if (replying == null) return;
             ScenarioAction offer = replying.Value;
             replying = null;
-            string kind = paragon ? "paragon" : "renegade";
+            string kind = peacemaker ? "peacemaker" : "profiteer";
             string flag = offer.Name + "-" + kind;
             if (Flags.Add(flag)) Raise(TriggerKind.Flag, flag);
             int count = 1;
@@ -154,7 +168,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
             stage.Remember(kind + "-" + count);
             Run(new ScenarioAction
             {
-                Kind = ActionKind.Say, Name = offer.Title, Text = paragon ? offer.Paragon : offer.Renegade, Voice = paragon ? offer.ParagonVoice : offer.RenegadeVoice
+                Kind = ActionKind.Say, Name = offer.Title, Text = peacemaker ? offer.Peacemaker : offer.Profiteer, Voice = peacemaker ? offer.PeacemakerVoice : offer.ProfiteerVoice
             });
         }
 
@@ -231,7 +245,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
                     break;
                 case ActionKind.Reply:
                     replying = action;
-                    stage.Reply(action.Text, action.Paragon, action.Renegade, action.Seconds);
+                    stage.Reply(action.Text, action.Peacemaker, action.Profiteer, action.Seconds);
                     break;
                 case ActionKind.Seat:
                     stage.Seat(action.Name, action.X, action.Y, action.Z, action.Heading, action.Speed);

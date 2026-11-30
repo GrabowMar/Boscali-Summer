@@ -92,7 +92,7 @@ namespace BoscaliSummer.Features.Scenario.Domain
 
         public string[] Names;
 
-        public string Paragon, Renegade, ParagonVoice, RenegadeVoice;
+        public string Peacemaker, Profiteer, PeacemakerVoice, ProfiteerVoice;
     }
 
     internal sealed class ScenarioBeat
@@ -121,6 +121,9 @@ namespace BoscaliSummer.Features.Scenario.Domain
         public float Ending = -1f;
 
         public bool GameMusic = true;
+
+        // Missiles that would have hit the pilot and miss instead; the hit after the last one kills. 0 = off.
+        public int Luck;
         public readonly List<string> Without = new List<string>(), Hold = new List<string>(), Begin = new List<string>();
 
         public readonly List<ScenarioSide> Locked = new List<ScenarioSide>();

@@ -52,6 +52,30 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
         private Func<Mission, ScenarioDef> scriptOf;
 
+        // The host of the running mission, for the dev sim hooks (ScenarioAutomation).
+        internal static ScenarioHost Active { get; private set; }
+
+        internal string Describe()
+        {
+            if (runner == null || script == null) return "no script";
+            var flags = new List<string>(runner.Flags);
+            flags.Sort(StringComparer.Ordinal);
+            return script.Id + " finished=" + (runner.Finished ? 1 : 0) + " luck=" + runner.LuckLeft + " flags=" + string.Join(",", flags);
+        }
+
+        // "name=x,y,z" for each scripted unit asked for; "gone" once it is destroyed or before it is spawned.
+        internal string Where(string names)
+        {
+            var parts = new List<string>();
+            foreach (string name in names.Split(','))
+            {
+                Unit unit = Named(name);
+                parts.Add(name + "=" + (unit == null || unit.disabled ? "gone"
+                    : unit.transform.position.x.ToString("0") + "," + unit.transform.position.y.ToString("0") + "," + unit.transform.position.z.ToString("0")));
+            }
+            return string.Join(" ", parts);
+        }
+
         internal void Configure(ScenarioLibrary scripts, Func<Mission, ScenarioDef> resolve, ScenarioSettings configuration, ManualLogSource logger)
         {
             scriptOf = resolve;
@@ -59,6 +83,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             settings = configuration;
             log = logger;
             MissionProfile.Preparing += Listen;
+            Active = this;
         }
 
         private void Listen()
@@ -160,7 +185,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 foreach (ScenarioAction action in beat.Actions)
                 {
                     if (action.Kind == ActionKind.Enlist) ownJoin = true;
-                    foreach (string recording in new[] { action.Voice, action.ParagonVoice, action.RenegadeVoice })
+                    foreach (string recording in new[] { action.Voice, action.PeacemakerVoice, action.ProfiteerVoice })
                         if (recording != null && !voiceClips.ContainsKey(recording))
                         {
                             voiceClips[recording] = null;
@@ -413,6 +438,52 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             finally { if (clip != null) Destroy(clip); }
         }
 
+        private const float LuckRange = 40f, LuckHoldSeconds = 1f;
+        private Missile spared;
+        private Vector3 sparedVelocity;
+        private float sparedUntil;
+
+        // Called before any missile goes off (MissileLuckPatch). True = it does not: the missile is thrown past the pilot.
+        // shortcut: the host's own pilot only, story missions are flown solo; give every player a count before a co-op story.
+        internal bool Spare(Missile missile)
+        {
+            if (missile == null) return false;
+            if (missile == spared) return Time.time < sparedUntil;
+            if (runner == null || script == null || script.Luck <= 0 || !GameAccess.IsServer()) return false;
+            if (!GameManager.GetLocalAircraft(out Aircraft own) || own == null || own.disabled || own.rb == null) return false;
+            if (missile.targetID != own.persistentID || !missile.IsArmed()) return false;
+            if ((missile.transform.position - own.transform.position).sqrMagnitude > LuckRange * LuckRange) return false;
+            if (!runner.SpendLuck())
+            {
+                own.DisableUnit();
+                return false;
+            }
+            Vector3 relative = missile.rb.velocity - own.rb.velocity;
+            Vector3 aside = Vector3.Cross(relative, own.transform.right);
+            if (aside.sqrMagnitude < 1f) aside = own.transform.up;
+            aside.Normalize();
+            spared = missile;
+            sparedVelocity = own.rb.velocity + (relative.normalized + 0.25f * aside).normalized * Mathf.Max(relative.magnitude, 250f);
+            sparedUntil = Time.time + LuckHoldSeconds;
+            missile.SetTarget(null);
+            missile.SetTangible(false);
+            missile.transform.position = own.transform.position + aside * 14f;
+            missile.rb.position = missile.transform.position;
+            missile.rb.velocity = sparedVelocity;
+            string left = runner.LuckLeft == 0 ? "LUCK IS OUT. THE NEXT ONE KILLS" : "NEAR MISS. LUCK LEFT: " + runner.LuckLeft;
+            if (ModuleServices.TryGet(out IHudBoard board) && board != null) board.Notice("luck", runner.LuckLeft == 0 ? HudTone.Warning : HudTone.Caution, left);
+            else view.Hint(left, 6f);
+            log?.LogInfo("[Scenario] luck spent, " + runner.LuckLeft + " left.");
+            return true;
+        }
+
+        private void FixedUpdate()
+        {
+            // The game stops a missile whose impact did not detonate; keep the spared one moving until it is clear.
+            if (spared == null || Time.time >= sparedUntil) { spared = null; return; }
+            if (spared.rb != null) spared.rb.velocity = sparedVelocity;
+        }
+
         private void Watch(float now)
         {
             if (!joined && GameAccess.TryGetLocalFaction(out FactionHQ hq))
@@ -454,18 +525,18 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
         public bool Waiting => replying || (view != null && view.VideoPlaying);
 
-        public void Reply(string prompt, string paragon, string renegade, float timeout)
+        public void Reply(string prompt, string peacemaker, string profiteer, float timeout)
         {
             replying = true;
             replyUntil = Time.time + timeout;
-            view.Reply(prompt, paragon, renegade, Time.time, replyUntil);
+            view.Reply(prompt, peacemaker, profiteer, Time.time, replyUntil);
         }
 
-        private void Answered(bool paragon)
+        private void Answered(bool peacemaker)
         {
             replying = false;
             view.Reply(null, null, null, 0f, 0f);
-            runner.Answer(paragon);
+            runner.Answer(peacemaker);
         }
 
         public void Leave()
@@ -754,6 +825,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
         private void OnDestroy()
         {
+            if (Active == this) Active = null;
             MissionProfile.Preparing -= Listen;
             MissionManager.onObjectiveStarted -= ObjectiveStarted;
             MissionManager.onObjectiveComplete -= ObjectiveDone;

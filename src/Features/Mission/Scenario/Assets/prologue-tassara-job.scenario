@@ -1,10 +1,13 @@
 # Boscali Summer, prologue: The Tassara Job.
-# Meridian Freight & Aviation Services, a half-legal contractor, is hired by the Tassara Ministry to stop an unmarked cargo flight leaving Camp Tifa. The escorts
-# fire first, the cargo plane is forced down near the border range, and two hours later the player flies a helicopter with the ground team to the wreck.
-# The crew's cargo is PALA weapons for the coup in the Boscali Republic: the hook north into Ignus.
-# Design: docs/superpowers/specs/2026-11-19-prologue-tassara-job-design.md. Voice lines: docs/superpowers/specs/2026-11-19-prologue-voice-manifest.tsv.
-# Generated from a template (voice file ids numbered per cast, vehicle heights read from the map); edit this file directly from now on.
-# The company name is only written in the cast roles and the briefing: search for Meridian to rename it.
+# Meridian Freight & Aviation Services is nearly broke: three CI-22 Crickets, one leased helicopter, one old APC and a few trucks, four months into a six-month,
+# underpaid Long Reach Petroleum contract: counterinsurgency patrols over the old Tifa wells in a civil war that went stale long ago. RONIN flies the dawn
+# patrol alone, stops militia trucks at a pump station, then is sent to look at a radar contact behind the range: an unlogged cargo flight in Tassaran army
+# paint. WIDOW and PICKLE scramble to join him, the escorts fire first, the cargo plane is forced down on the south flats. Two hours later RONIN flies the
+# Ibis with a search team to the wreck and holds it until the road column arrives. The crates are Hanhai missiles on Tassaran army papers, bound for Primeva.
+# On the flight home the two owners decide to move the firm north, to the Bos war; they have no ship, and getting one is the next mission.
+# Company, cast, radio rules and art style: nomodkit mods/boscalisummer/world/meridian-company.md and cast-meridian.md. Voice lines: cutscenes/prologue-voices.tsv.
+# Replies are PEACEMAKER or PROFITEER (flags <id>-peacemaker / <id>-profiteer, counted as peacemaker-N / profiteer-N).
+# Ground heights were read in the game from the current Tassara bake (sim scenario-prologue-ground, ScenarioAutomation.Ground), plus 0.8 m. The company name is only in the cast roles and the briefing.
 
 scenario prologue-tassara-job
 title "Prologue: The Tassara Job"
@@ -15,76 +18,90 @@ campaign boscali-summer 0
 without events theater-ops air-survival strategic-command dynamic-operations support high-command squad progression kaiju spooktober urban-combat trenches
 
 about
-| Tassara, a hot coast under the Tell, a high steppe, then the Sahara: seif dunes and a rock range down the border. The army cannot be seen stopping an unmarked cargo flight that left the
-| smugglers' strip at Camp Tifa at dawn, so the Ministry has hired somebody who does not officially exist: Meridian Freight & Aviation Services,
-| cargo on the books, security consulting off them.
+| Tassara. The civil war here started in 2039 and ran out of money long ago. What is left is militia who strip oil pumps for parts, and Long Reach
+| Petroleum, which pays as little as it can to stop them. That is the contract of Meridian Freight & Aviation Services: twenty-seven people, three
+| CI-22 Crickets, one helicopter, one old APC and a few trucks. Four months into six, and nearly broke.
 |
-| You fly for Meridian as RONIN. Identify the cargo aircraft, shadow it, and do not fire first. Make it turn back or put it down. Two hours later,
-| be in a helicopter over the crash site with a ground team, before the smugglers' trucks arrive.
+| You fly for Meridian as RONIN. Dawn patrol, alone: three checkpoints over the Tifa field. Your wing is on readiness at the strip. Whatever you find,
+| nobody fires first.
 |
-| Your replies in the radio net are your own. The firm's boss, Mr. Ledger, keeps count.
+| Your replies in the radio net are your own: PEACEMAKER or PROFITEER. Luck is with you three times: three missiles that have you will miss. The fourth will not.
 
 # ------------------------------------------------------------------------------------------------ the world
-time 11
+time 6.5
 weather 0.1
 ending 15
 gamemusic off
+# Three missiles that would have hit the pilot miss; the next one kills (flags luck-1..3, luck-out).
+luck 3
 # The regular sides stay out of it: the pilot is enlisted into the firm by the story.
 lock bdf
 lock pala
 peace pmc bdf pala
 peace pirates bdf pala
 
-# Meridian's flight, in the air south of Fort Tassara with the player. Pickle is young, good, and knows it.
-unit deacon       new aircraft CAS1 side=pmc at -1800 2300 8300 heading=215 speed=200 skill=0.9 loadout=gun_ammo_35mm_720+gun_30mm_rotary_pod++gunpod_20mm+Rocket2_4Podx3++AAM3_double+AGM1_double
-unit pickle       new aircraft CAS1 side=pmc at -2250 2330 8200 heading=215 speed=200 skill=0.35 loadout=gun_ammo_35mm_720+gun_30mm_rotary_pod++gunpod_20mm+Rocket2_4Podx3++AAM3_double+AGM1_double
-unit widow        new aircraft CAS1 side=pmc at -1600 2300 8700 heading=215 speed=200 skill=0.8 loadout=gun_ammo_35mm_720+gun_30mm_rotary_pod++gunpod_20mm+Rocket2_4Podx3++AAM3_double+AGM1_double
+# Meridian flies CI-22 Crickets, the cheapest armed aircraft there is (default loadout). The wing is on readiness at the forward strip (-3000, 6000) and is scrambled by the story. Pickle is young, good, and knows it.
+unit widow        new aircraft COIN side=pmc at -3200 1300 5400 heading=200 speed=140 skill=0.8
+unit pickle       new aircraft COIN side=pmc at -3600 1330 5600 heading=200 speed=140 skill=0.35
+# Gravel's truck patrol at pump station four, the first checkpoint.
+unit patrol_1     new vehicle Truck2-MRAP side=pmc at -6000 395.9 5000 heading=90 skill=0.8
+# The Hill militia stripping pump station six, the third checkpoint.
+unit coin_1       new vehicle LCV45 side=pirates at -5000 419.7 2000 heading=300 skill=0.4
+unit coin_2       new vehicle LCV45 side=pirates at -5060 420.6 2040 heading=300 skill=0.4
 
-# The smugglers' cargo flight: a VL-49 and four light fighters, out of Camp Tifa and bound east for the border range.
-unit hauler_plane new aircraft QuadVTOL1 side=pirates at -9500 1700 -2800 heading=75 speed=110 skill=0.6
-unit esc_1        new aircraft SmallFighter1 side=pirates at -9000 1800 -2300 heading=75 speed=150 skill=0.45 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
-unit esc_2        new aircraft SmallFighter1 side=pirates at -9000 1800 -3300 heading=75 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
-unit esc_3        new aircraft SmallFighter1 side=pirates at -10200 1900 -2000 heading=75 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
-unit esc_4        new aircraft SmallFighter1 side=pirates at -10200 1900 -3600 heading=75 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
+# The cargo flight (Tassaran army paint, nobody's papers): a VL-49 and two light fighters, low along the flats south of the range, eastbound.
+unit hauler_plane new aircraft QuadVTOL1 side=pirates at -13000 1700 -8500 heading=85 speed=110 skill=0.6
+unit esc_1        new aircraft SmallFighter1 side=pirates at -12500 1800 -8000 heading=85 speed=150 skill=0.45 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
+unit esc_2        new aircraft SmallFighter1 side=pirates at -12500 1800 -9000 heading=85 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
 
-# The crash site (the LZ) is a flat pan of reg at -500, -3500 (ground about 380 m), between the seif dunes and the range. Meridian's ground team arrives when the helicopter sets down.
-unit gravel_1     new vehicle Truck2-MRAP side=pmc at -380 379.6 -3560 heading=270 skill=0.8
-unit gravel_2     new vehicle Truck2-MRAP side=pmc at -330 379.6 -3420 heading=270 skill=0.8
-unit gravel_3     new vehicle LCV45 side=pmc at -440 381.2 -3350 heading=270 skill=0.8
+# The crash site (the LZ) is on the south flats at -6000, -9000 (ground 285 m). Meridian's road column, the old APC and two trucks, arrives when the hold ends.
+unit gravel_1     new vehicle AFV8_APC side=pmc at -5880 285.7 -9060 heading=270 skill=0.8
+unit gravel_2     new vehicle Truck2-MRAP side=pmc at -5830 285.7 -8920 heading=270 skill=0.8
+unit gravel_3     new vehicle Truck2-MRAP side=pmc at -5940 285.7 -8850 heading=270 skill=0.8
 
-# The smugglers' recovery party: technicals from the west, then a gunship that was not on the manifest, then trucks and a gun that points up.
-unit tech_1       new vehicle LCV45 side=pirates at -2600 380.6 -2900 heading=120 skill=0.5 to=-600,-3550
-unit tech_2       new vehicle LCV45 side=pirates at -2900 380.9 -2700 heading=120 skill=0.5 to=-600,-3400
-unit tech_3       new vehicle Truck2-MRAP side=pirates at -2800 379.4 -3200 heading=100 skill=0.5 to=-650,-3500
-unit gunship      new aircraft AttackHelo1 side=pirates at -4300 640 -2200 heading=100 speed=50 skill=0.6 loadout=turret_30mmHE_750+AGM1_quad_internal+RocketPod1_triple+IRMS1_double+IRMS1_double
-unit mrap_1       new vehicle Truck2-MRAP side=pirates at -600 374.9 -6300 heading=0 skill=0.5 to=-500,-3700
-unit mrap_2       new vehicle Truck2-MRAP side=pirates at -300 376.2 -6500 heading=0 skill=0.5 to=-400,-3700
-unit aa_1         new vehicle SPAAG1 side=pirates at -1150 370.0 -6000 heading=20 skill=0.6 to=-300,-4300
+# The owners' recovery party: technicals from the west, then a gunship that was not on anybody's list, then trucks and a gun that points up from the east.
+unit tech_1       new vehicle LCV45 side=pirates at -8100 285.9 -8900 heading=90 skill=0.5 to=-6100,-9050
+unit tech_2       new vehicle LCV45 side=pirates at -8400 285.8 -8700 heading=90 skill=0.5 to=-6100,-8900
+unit tech_3       new vehicle Truck2-MRAP side=pirates at -8300 285.8 -9200 heading=90 skill=0.5 to=-6150,-9000
+unit gunship      new aircraft AttackHelo1 side=pirates at -10500 600 -8000 heading=100 speed=50 skill=0.6 loadout=turret_30mmHE_750+AGM1_quad_internal+RocketPod1_triple+IRMS1_double+IRMS1_double
+unit mrap_1       new vehicle Truck2-MRAP side=pirates at -3200 450.5 -8800 heading=270 skill=0.5 to=-5900,-8950
+unit mrap_2       new vehicle Truck2-MRAP side=pirates at -2900 446.1 -9000 heading=270 skill=0.5 to=-5800,-9050
+unit aa_1         new vehicle SPAAG1 side=pirates at -3500 466.4 -8600 heading=270 skill=0.6 to=-5500,-8800
 
 # Staging.
-objective stage_wing wait 8
-  then spawn deacon pickle widow
+objective stage_patrol wait 2
+  then spawn patrol_1
+objective stage_coin wait 1
+  then spawn coin_1 coin_2
 objective stage_convoy wait 2
-  then spawn hauler_plane esc_1 esc_2 esc_3 esc_4
+  then spawn hauler_plane esc_1 esc_2
+objective stage_wing wait 2
+  then spawn widow pickle
 
-# Part 1: the cargo flight.
-objective find_cargo pmc "Find the cargo flight" reach -9500 1800 -2800 range=5000
-  then start roe escorts force_down cargo_escaped shots_clock
-objective roe pmc "Shadow and identify. Do not fire first." wait 3000
-objective escorts pmc "Destroy the escorts" destroy esc_1 esc_2 esc_3 esc_4
+# Part 1: the dawn patrol, alone.
+objective cp1 pmc "Patrol: pump station four" reach -6000 1500 5000 range=1500
+objective cp2 pmc "Patrol: the west wells" reach -9500 1500 3000 range=1500
+objective cp3 pmc "Patrol: pump station six" reach -5000 1500 2000 range=2000
+objective coin pmc "Stop the militia trucks at pump station six" destroy coin_1 coin_2
+
+# Part 2: the contact behind the range.
+objective find_cargo pmc "Investigate the radar contact south of the range" reach -9500 1800 -8500 range=5000
+objective roe pmc "Shadow the flight. Weapons tight." wait 3000
+# The wing needs this long from the strip in a Cricket.
+objective join_up wait 110
+objective escorts pmc "Destroy the escorts" destroy esc_1 esc_2
 objective force_down pmc "Force the cargo aircraft down" destroy hauler_plane
   then stop cargo_escaped
 # The escorts open fire by themselves; if nobody has been hit by this time the story says they did.
 objective shots_clock wait 40
-# Lose: the cargo crosses the range and the buyer takes delivery.
-objective cargo_escaped pirates wait 600
+# Lose: the cargo leaves the concession.
+objective cargo_escaped pirates wait 800
   then victory 8
 
-# Part 2: the crash site, two hours later.
-objective lz pmc "Fly low to the crash site" reach -500 420 -3500 range=400
+# Part 3: the crash site, two hours later.
+objective lz pmc "Fly to the crash site on the south flats" reach -6000 330 -9000 range=400
 objective team_drop wait 2
-  then spawn gravel_1 gravel_2 gravel_3
-  then start hold_lz wave_1 wave_2 wave_3 team_lost
+  then start hold_lz wave_1 wave_2 wave_3
 objective wave_1 wait 20
   then spawn tech_1 tech_2 tech_3
   then start techs
@@ -95,88 +112,116 @@ objective wave_3 wait 105
   then spawn mrap_1 mrap_2 aa_1
 objective techs pmc "Hold off the technicals" destroy tech_1 tech_2 tech_3
 objective gunship_wave pmc "Stop the gunship" destroy gunship
-objective hold_lz pmc "Hold the site" wait 150
-  then start interrogate
-# Lose: the ground team is cut down.
-objective team_lost pirates destroy gravel_1 gravel_2 gravel_3 need=60%
-  then victory 8
+objective hold_lz pmc "Hold the site until the column arrives" wait 150
+  then spawn gravel_1 gravel_2 gravel_3
 objective interrogate pmc "Question the crew" wait 3000
-# The end: the story completes this after the last line; the clock is a fallback.
-objective north pmc "Head north to Ignus" wait 3000
+# Part 4: home with the first crates. The story finishes the mission on arrival.
+objective home pmc "Fly the crates back to the strip" reach -3000 470 6000 range=700
+# The end: the story completes this after the last line and the closing film.
+objective debrief pmc "Shut down at the strip" wait 3000
   then victory 15
 
 # ------------------------------------------------------------------------------------------------ the story
-cast ronin     wing    "RONIN"        "Meridian flight lead"
-cast widow     wing    "WIDOW"        "Meridian, weapons officer"
-cast deacon    wing    "DEACON"       "Meridian, wing"
-cast pickle    wing    "PICKLE"       "Meridian, wing"
-cast speedbump wing    "SPEEDBUMP"    "Meridian, helicopter pilot"
-cast gravel    wing    "GRAVEL"       "Meridian ground team"
-cast sentry    awacs   "SENTRY"       "Ministry air control, on loan"
-cast ops       command "MERIDIAN OPS" "Meridian dispatch"
-cast ledger    command "LEDGER"       "Managing director, Meridian"
+# How they talk: radio traffic between people who have worked together for months. Callsign first when it matters, short calls, but human: contractions,
+# dry humour, fear, relief. Brevity words only where a pilot would really use them. The flight is Dagger: Ronin (One), Widow (Two), Pickle (Three). The ground force is Hammer. The Ibis is Seven-One.
+cast ronin     wing    "RONIN"        "Dagger One, flight lead"
+cast widow     wing    "WIDOW"        "Dagger Two, weapons officer"
+cast pickle    wing    "PICKLE"       "Dagger Three"
+cast speedbump wing    "SPEEDBUMP"    "Maintenance lead, flies the parts run"
+cast gravel    wing    "GRAVEL"       "Hammer, quick reaction force"
+cast sentry    awacs   "SENTRY"       "Meridian ground radar, Tifa strip"
+cast ops       command "TIFA TOWER"   "Meridian dispatch"
+cast deacon    command "DEACON"       "Operations director, co-owner"
+cast ledger    command "LEDGER"       "Commercial director, co-owner"
 cast kestrel   enemy   "KESTREL"      "Escort lead"
-cast hauler    enemy   "HAULER"       "Cargo pilot"
+cast hauler    enemy   "HAULER"       "Cargo pilot, Tassaran army reserve"
 
-# The opening video (nomodkit mods/boscalisummer/cutscenes/prologue-intro) ends on the title card, so no card here.
+# The opening video (nomodkit mods/boscalisummer/cutscenes/prologue-intro, narrated by SENTRY) ends on the title card, so no card here.
 beat intro when start
   video "pro-intro.mp4"
   dip
   enlist pmc
-  seat "A-19 Brawler" at -2000 2300 8500 heading=215 speed=200
+  seat "CI-22 Cricket" at -2000 2000 9000 heading=225 speed=130
 
-# Radio check, tasking, the rules. Short turns, people step on each other, the boss leaks one memory and moves on.
+# Day 121. One aircraft, three checkpoints.
 beat brief when join
-  # The flight is staged after the join (it was staged at mission start, before the pilot joined the firm's side).
-  start stage_wing
-  orders deacon follow player
-  orders widow follow player
-  orders pickle follow player
-  say ops "Meridian flight, Ops. Channel's recorded. Check in, in order." voice=pro-ops-01.mp3
-  say deacon "Deacon, up." voice=pro-deacon-01.mp3
-  say widow "Widow, up." voice=pro-widow-01.mp3
-  say pickle "Pickle, up. Three. Coffee's cold, guns are warm." voice=pro-pickle-01.mp3
-  say deacon "Pickle. Just up." voice=pro-deacon-02.mp3
-  say ops "Ronin, you're on the board. Camp Tifa departure, oh six forty. One heavy, four escorts. Eastbound." voice=pro-ops-02.mp3
-  hint "Find the cargo flight, south-west of you"
-  say widow "Escorts armed?" voice=pro-widow-02.mp3
-  say ops "Assume so." voice=pro-ops-03.mp3
-  say ledger "Morning. The army can't be seen stopping that flight. We can." voice=pro-ledger-01.mp3
-  say ledger "Flat fee. Bonus if the cargo comes back intact. Airframes we lose come off the top." voice=pro-ledger-02.mp3
-  say pickle "Define intact. Asking for the bonus." voice=pro-pickle-02.mp3
-  say deacon "Pickle." voice=pro-deacon-03.mp3
-  say ledger "Rules. Identify. Shadow. Turn them--" voice=pro-ledger-03.mp3
-  say sentry "Meridian flight, Sentry. One heavy, four fast, no squawk. Two one zero, fourteen kilometres." voice=pro-sentry-01.mp3
-  say ledger "Turn them back, or put them down." voice=pro-ledger-04.mp3
-  say deacon "Copy." voice=pro-deacon-04.mp3
-  say ledger "Nobody fires first. I signed for a first shot once." voice=pro-ledger-05.mp3
-  reply roe "LEDGER: nobody fires first." paragon="Copy. We look, we don't touch." renegade="And if they shoot first?" paragon_voice=pro-ronin-01.mp3 renegade_voice=pro-ronin-02.mp3 timeout=15
+  start stage_patrol cp1
+  say ops "Morning, Ronin. Tifa Tower. You're airborne at zero six ten. Route Bravo, same three checkpoints as always." voice=pro-ops-01.mp3
+  say sentry "Ronin, Sentry. I've got you on radar. And nothing else. Shocking, I know." voice=pro-sentry-01.mp3
+  say deacon "Ronin, Deacon. Easy one today. Gravel's truck is out at pump four. Swing by and say hello." voice=pro-deacon-01.mp3
+  hint "Fly the patrol: pump station four, south-west"
 
-beat roe-p when flag roe-paragon
-  say ledger "Good. That costs nothing." voice=pro-ledger-06.mp3
-  flag roe-done
+beat cp1 when done cp1
+  say gravel "Ronin, Gravel. Yeah, I see you. Pump four's quiet. Somebody was here last night, though. Fresh tracks." voice=pro-gravel-01.mp3
+  say deacon "That'll be the Hill boys, shopping for parts. Keep going, Ronin. West wells." voice=pro-deacon-02.mp3
+  start cp2
+  hint "Next checkpoint: the west wells" seconds=10
 
-beat roe-r when flag roe-renegade
-  say ledger "Then there's a clause. Self-defence is billable. A dead pilot is not." voice=pro-ledger-07.mp3
-  flag roe-done
+beat cp2 when done cp2
+  say ledger "All stations, Ledger. Good news and bad. Long Reach paid month three. It is late, and it is short." voice=pro-ledger-01.mp3
+  say deacon "Of course it is. Two more months of this, people. Then we find something that pays." voice=pro-deacon-03.mp3
+  say ops "Ronin, Tower. Pump six next, then come home. Coffee's on." voice=pro-ops-02.mp3
+  start cp3
+  hint "Last checkpoint: pump station six" seconds=10
 
-beat approach when flag roe-done
+beat cp3 when done cp3
+  start stage_coin
+  say sentry "Ronin, Sentry. Hang on. Two vehicles at pump six, and they're not ours." voice=pro-sentry-02.mp3
+  say gravel "That's them. I'm twenty minutes out on these roads, Ronin. It's you or nobody." voice=pro-gravel-02.mp3
+  say deacon "He's right. You're the only one there. Your call how you play it." voice=pro-deacon-04.mp3
+  reply coin "DEACON: two militia trucks at pump six. Your call." peacemaker="I'll buzz them first. Give them a chance to run." profiteer="Clause nine pays per truck. I'm going in hot." peacemaker_voice=pro-ronin-01.mp3 profiteer_voice=pro-ronin-02.mp3 timeout=12
+
+beat coin-p when flag coin-peacemaker
+  say deacon "Fine by me. One pass. If they shoot at you, you finish it." voice=pro-deacon-05.mp3
+  flag coin-go
+
+beat coin-r when flag coin-profiteer
+  say deacon "Your call. Cleared hot. Make it quick." voice=pro-deacon-06.mp3
+  flag coin-go
+
+beat coin-go when flag coin-go
+  start coin
+  hint "Stop the militia trucks at pump station six" seconds=12
+
+beat coin-done when done coin
+  say gravel "Good shooting. I'll come pick up the pieces. Again." voice=pro-gravel-03.mp3
+  say ops "Two vehicles, logged. That's clause nine. Mr. Ledger will be thrilled." voice=pro-ops-03.mp3
+  say sentry "Uh. Break, break. Sentry. I've got something. South-west, low, behind the range. It keeps dropping off my scope." voice=pro-sentry-03.mp3
+  say deacon "We've got nothing down there. Nobody does. Ronin, go take a look. Just look." voice=pro-deacon-07.mp3
   start stage_convoy find_cargo
   orders esc_1 follow hauler_plane
   orders esc_2 follow hauler_plane
-  orders esc_3 follow hauler_plane
-  orders esc_4 follow hauler_plane
-  say sentry "Ronin, Sentry. Convoy's twelve kilometres ahead. Stay high. Stay boring." voice=pro-sentry-02.mp3
-  hint "Find the cargo flight" seconds=12
+  hint "Investigate the radar contact south of the range" seconds=12
 
 beat found when done find_cargo
   music "synthetic-warfront.mp3" volume=0.3 loop
-  say pickle "Tally five. One fat transport, four little friends. Flying it like they own the sky." voice=pro-pickle-03.mp3
-  say deacon "They're not hiding. They're not worried." voice=pro-deacon-05.mp3
-  say widow "Widow. Four escorts, two missiles each. Transport's unarmed. Probably." voice=pro-widow-03.mp3
-  say kestrel "Unidentified flight, escort lead. Restricted airspace. Turn away. I ask once." voice=pro-kestrel-01.mp3
-  say ops "Flight, Ops. Registration check. Transport belongs to a company in a free port. That company belongs to a company in another free port." voice=pro-ops-04.mp3
-  hint "Shadow the cargo aircraft. Do not fire first" seconds=15
+  say sentry "Okay, I've got them properly now. One big one, two fast ones. No transponder. Heading east like they own the place." voice=pro-sentry-04.mp3
+  say ops "No flight plan filed. The paint says Tassaran army. I called the army. They say it isn't theirs." voice=pro-ops-04.mp3
+  say deacon "Right. Scramble Dagger. Widow, Pickle, get airborne. Ronin, stay on them. Weapons tight. We do not shoot first." voice=pro-deacon-08.mp3
+  reply roe "DEACON: weapons tight. We do not shoot first." peacemaker="Copy, weapons tight. I'll just keep them company." profiteer="Copy. But if they shoot first, I'm sending them a bill." peacemaker_voice=pro-ronin-03.mp3 profiteer_voice=pro-ronin-04.mp3 timeout=12
+
+beat roe-p when flag roe-peacemaker
+  say deacon "Good man. Stay out of their gun range." voice=pro-deacon-09.mp3
+  flag roe-done
+
+beat roe-r when flag roe-profiteer
+  say ledger "Self-defence I can invoice, Ronin. Anything else I cannot. Stay inside it." voice=pro-ledger-02.mp3
+  flag roe-done
+
+beat shadow when flag roe-done
+  start stage_wing join_up roe cargo_escaped
+  say kestrel "Unknown aircraft, this is escort lead. This is a military flight. Turn around. I'm only going to say it once." voice=pro-kestrel-01.mp3
+  say widow "Ronin, Widow. We're up. Two minutes out. Don't do anything brave." voice=pro-widow-01.mp3
+  say pickle "What she said. Save some for us." voice=pro-pickle-01.mp3
+  hint "Shadow the flight until your wing arrives" seconds=15
+
+beat joined when done join_up
+  orders widow follow player
+  orders pickle follow player
+  say widow "Two's on your wing. I count three. One heavy, two jets." voice=pro-widow-02.mp3
+  say pickle "Three's in. Jets. And we brought Crickets. Great." voice=pro-pickle-02.mp3
+  say widow "They've got missiles, we've got guns. And that transport's riding heavy. That hold is full." voice=pro-widow-03.mp3
+  start shots_clock
 
 beat src-hit when damaged pickle 90
   flag fire-open
@@ -185,218 +230,225 @@ beat src-clock when done shots_clock
   flag fire-open
 
 beat shots when flag fire-open
-  say kestrel "Escorts. Weapons free." voice=pro-kestrel-02.mp3
-  say pickle "Spiked! Pickle's spiked, missile in the air, my six--" voice=pro-pickle-04.mp3
-  say widow "Missile launch. Theirs. Ronin." voice=pro-widow-04.mp3
+  say kestrel "Escorts, weapons free. Clear them off." voice=pro-kestrel-02.mp3
+  say pickle "Whoa. He's locked me. Missile's off the rail. Three's defending!" voice=pro-pickle-03.mp3
+  say widow "That's a launch. They fired first. Ronin, they fired first." voice=pro-widow-04.mp3
+  say deacon "That's it. Weapons free. Look after each other." voice=pro-deacon-10.mp3
   complete roe
+  start escorts force_down
   hint "Destroy the escorts" seconds=15
-  reply fire "PICKLE has a missile on him. Your call." paragon="Pickle, flares, break right. Deacon, stay with him." renegade="Pickle, don't break. Kill him first." paragon_voice=pro-ronin-03.mp3 renegade_voice=pro-ronin-04.mp3 timeout=10
+  reply fire "PICKLE has a missile on him. Your call." peacemaker="Pickle, flares, break right! Widow, get on him." profiteer="Pickle, hold it steady. Keep him busy. I've got the shot." peacemaker_voice=pro-ronin-05.mp3 profiteer_voice=pro-ronin-06.mp3 timeout=10
 
-beat fire-p when flag fire-paragon
-  say deacon "Covering. Pickle, flares. Now." voice=pro-deacon-06.mp3
-  say pickle "Flares away, breaking right. Missile's chasing chaff. Thanks, Deacon." voice=pro-pickle-05.mp3
+beat fire-p when flag fire-peacemaker
+  say widow "On it. Pickle, break now. Now!" voice=pro-widow-05.mp3
+  say pickle "Breaking. Flares out. It went for the flares. Thanks, Widow. I owe you one." voice=pro-pickle-04.mp3
 
-beat fire-r when flag fire-renegade
-  say deacon "Copy. Pickle. You heard him." voice=pro-deacon-07.mp3
-  say pickle "Holding! He's on me. Ronin, kill him fast. Kill him fast--" voice=pro-pickle-06.mp3
+beat fire-r when flag fire-profiteer
+  say widow "...Seriously? Fine. Copy." voice=pro-widow-06.mp3
+  say pickle "I'm the bait. Got it. Take the shot, Ronin. Any time. Any time now!" voice=pro-pickle-05.mp3
 
-# The big one: Pickle fights for the jet until Deacon makes him let go; he jokes once he is down.
+# Pickle fights for the aircraft until Deacon orders him out.
 beat pickle-down when destroyed pickle
   flag pickle-down
-  say pickle "I'm hit! Right engine's gone, fire light, she's rolling on me--" voice=pro-pickle-07.mp3
-  say deacon "Pickle. Eject." voice=pro-deacon-08.mp3
-  say pickle "Not yet, I can hold her, give me two seconds--" voice=pro-pickle-08.mp3
-  say deacon "Eject. Now." voice=pro-deacon-09.mp3
-  say pickle "Damn it. Ejecting." voice=pro-pickle-09.mp3
-  say widow "Chute. I have one chute." voice=pro-widow-05.mp3
-  say deacon "Copy that. God." voice=pro-deacon-10.mp3
-  say pickle "Ronin, Pickle. Chute's good. I'm down. Everything's attached." voice=pro-pickle-10.mp3
-  say pickle "Tell Ledger the jet was already like that." voice=pro-pickle-11.mp3
-  say ledger "Ops, put the ground team on that pilot. Replacement is fourteen months." voice=pro-ledger-08.mp3
-  say ops "Ground team tasked." voice=pro-ops-05.mp3
-  hint "Pickle ejected: the ground team will pick him up" seconds=10
+  say pickle "I'm hit. Three's hit. Right engine's gone. I've got a fire light." voice=pro-pickle-06.mp3
+  say deacon "Pickle, it's Deacon. Get out of it. Eject." voice=pro-deacon-11.mp3
+  say pickle "No, hang on. I can get her home. I can." voice=pro-pickle-07.mp3
+  say deacon "Son, that is an order. Eject. Now." voice=pro-deacon-12.mp3
+  say pickle "...Ejecting." voice=pro-pickle-08.mp3
+  say widow "I see a chute. Good chute. He's out." voice=pro-widow-07.mp3
+  say pickle "Three's on the ground. In one piece. Mostly embarrassed." voice=pro-pickle-09.mp3
+  say deacon "Hammer, we've got a pilot down, south of the range. Gravel, go get our boy." voice=pro-deacon-13.mp3
+  say gravel "Already rolling." voice=pro-gravel-04.mp3
+  say ledger "That was a third of our air force, and a lease penalty. I am glad he is alive. Both things are true." voice=pro-ledger-03.mp3
+  hint "Pickle ejected: the guard force will pick him up" seconds=10
 
 beat kestrel-down when destroyed esc_1
-  say kestrel "That's not possible." voice=pro-kestrel-03.mp3
-  say kestrel "I'm hit! Cargo, go, go, make the range--" voice=pro-kestrel-04.mp3
-  say hauler "Kestrel? Kestrel, say again! They said boxes. Only boxes." voice=pro-hauler-01.mp3
+  say kestrel "I'm hit. Escort lead is out of it. Cargo, run. Just run east." voice=pro-kestrel-03.mp3
+  say hauler "Escort lead? Escort lead! You cannot leave me. I am alone here!" voice=pro-hauler-01.mp3
 
 beat splash-2 when destroyed esc_2
-  say deacon "Splash one." voice=pro-deacon-11.mp3
-
-beat splash-3 when destroyed esc_3
-  say widow "Another down." voice=pro-widow-06.mp3
+  say widow "Got him. Splash one." voice=pro-widow-08.mp3
+  say sentry "Sentry. That's another one off my scope. Nice." voice=pro-sentry-05.mp3
 
 beat src-cargo when done force_down
   flag cargo-grounded
 
 beat escorts-down when done escorts unless=cargo-grounded
-  say sentry "Sentry. Escorts are gone. Cargo's turning for the range. I lose him in the passes." voice=pro-sentry-03.mp3
-  say ledger "The bonus is forty percent of the fee. It's on that airframe." voice=pro-ledger-09.mp3
-  reply cargo "HAULER is running for the range." paragon="Hauler, Ronin. Put it on the ground. Nobody else has to die." renegade="Widow. His engine." paragon_voice=pro-ronin-05.mp3 renegade_voice=pro-ronin-06.mp3 timeout=12
+  say sentry "Escorts are gone. The big one's running east, low. Once he's past the range, I lose him." voice=pro-sentry-06.mp3
+  say ledger "An army flight the army denies. I would very much like to see what is in it. On the ground. In one piece." voice=pro-ledger-04.mp3
+  reply cargo "HAULER is running east." peacemaker="Cargo, this is Ronin. Land it on the flats and you walk away. You have my word." profiteer="Widow, take out one engine. Keep the hold in one piece." peacemaker_voice=pro-ronin-07.mp3 profiteer_voice=pro-ronin-08.mp3 timeout=12
 
-beat cargo-p when flag cargo-paragon
-  say hauler "If I land, they'll... no. Okay. Okay. The flats, south of the range. Don't shoot." voice=pro-hauler-02.mp3
+beat cargo-p when flag cargo-peacemaker
+  say hauler "...Okay. Okay. I am landing. On the flats. Please. Do not shoot." voice=pro-hauler-02.mp3
 
-beat cargo-r when flag cargo-renegade
-  say widow "Tracking. Fox two." voice=pro-widow-07.mp3
-  say hauler "Engine! I'm hit, I've lost the engine, putting her down, don't shoot, don't shoot--" voice=pro-hauler-03.mp3
-  say ledger "The engine was a third of the bonus. Noted." voice=pro-ledger-10.mp3
+beat cargo-r when flag cargo-profiteer
+  say widow "One engine. Fox two." voice=pro-widow-09.mp3
+  say hauler "Fire! Engine fire! I am going down. Stop shooting, please!" voice=pro-hauler-03.mp3
+  say ledger "That engine was worth money, Ronin. I have noted it." voice=pro-ledger-05.mp3
 
 beat cargo-down when done force_down
   flag cargo-grounded
-  say sentry "Cargo's down on the flats. Wheels up. Three out of the aircraft." voice=pro-sentry-04.mp3
-  say deacon "Full flaps. Flat flare. That's a freight pilot." voice=pro-deacon-12.mp3
-  say ops "Recovery party moving from the west. Trucks. One gunship, not declared. Two hours out." voice=pro-ops-06.mp3
-  say ledger "Back to the strip. Fuel, rearm, the helicopter. We take that site first." voice=pro-ledger-11.mp3
+  say widow "He's down. South flats, in one piece. Three people walking away from it." voice=pro-widow-10.mp3
+  say deacon "Nice work, Dagger. Come home. Gravel, take Hammer south. I want that wreck." voice=pro-deacon-14.mp3
+  say gravel "Two hours on these roads. Maybe more, in that APC." voice=pro-gravel-05.mp3
+  say ops "Deacon, Tower. Vehicles just left Camp Tifa, heading for the wreck. And a helicopter nobody has listed." voice=pro-ops-05.mp3
+  say deacon "Then we beat them to it. Ronin, you're taking the Ibis. I'll find you a search team." voice=pro-deacon-15.mp3
   music stop
   flag part1-done
 
 # The time-skip: the pilot's aircraft is removed, the helicopter handed over, with a prerendered shot in between.
 beat skip when flag part1-done
-  card "TWO HOURS LATER" "Forward strip, Tassara border" seconds=5
+  card "TWO HOURS LATER" "Meridian forward strip, Tifa concession" seconds=5
   dip
   leave
   video "pro-heli.mp4"
-  clock 13.5
-  seat "UH-90 Ibis" at -3000 760 4500 heading=190 speed=45
+  clock 9
+  seat "UH-90 Ibis" at -3000 750 6000 heading=191 speed=45
   flag in-heli
 
 beat heli-brief when flag in-heli
-  say speedbump "Seven-One, Speedbump. I've got the checklist, you've got the stick. Rotors are turning. That's good. That's good, right?" voice=pro-speedbump-01.mp3
-  say widow "Widow, right seat. Radios and gun are mine. Speedbump. Breathe." voice=pro-widow-08.mp3
-  say gravel "Gravel. Four aboard. West side of the wreck, inside the berm." voice=pro-gravel-01.mp3
-  say sentry "Seven-One, Sentry. Trucks on the old road, ten minutes back. Rotary contact, nine seconds. Then nothing." voice=pro-sentry-05.mp3
-  say ledger "Every hour someone else holds that crew, they're worth less. Low and fast." voice=pro-ledger-12.mp3
-  hint "Fly low to the crash site" seconds=15
+  say speedbump "Ronin, it's Speedbump. Look, I'm a mechanic. I fly this thing to pick up parts. She's all yours." voice=pro-speedbump-01.mp3
+  say widow "Widow, left seat. I've got the gun. Try not to scratch his helicopter." voice=pro-widow-11.mp3
+  say deacon "You've got four of Gravel's people in the back. Get them to that wreck and hold it till the column shows up." voice=pro-deacon-16.mp3
+  say gravel "We're through the range. This APC's doing its best. Give me thirty minutes." voice=pro-gravel-06.mp3
+  hint "Fly south over the range to the crash site" seconds=15
   start lz
-  say speedbump "Ronin, soft or fast? On the ground, I mean. I've only done soft. On a pad. With a flag on it." voice=pro-speedbump-02.mp3
-  reply heli "SPEEDBUMP: soft or fast, Ronin?" paragon="Soft. We've got time." renegade="Fast. Hard if you have to." paragon_voice=pro-ronin-07.mp3 renegade_voice=pro-ronin-08.mp3 timeout=12
 
-beat heli-p when flag heli-paragon
-  say speedbump "Soft. Okay. Slow and smooth. I can do that. I did it once. In training. Mostly." voice=pro-speedbump-03.mp3
-  say widow "He's fine. Speedbump, eyes outside." voice=pro-widow-09.mp3
-
-beat heli-r when flag heli-renegade
-  say speedbump "Fast. Right. Fast and hard. Hard's sort of my thing. Ask the landing gear." voice=pro-speedbump-04.mp3
-  say gravel "Hard's fine." voice=pro-gravel-02.mp3
+# Below the ridge line the ground radar loses them.
+beat ridge when near -4500 -1500 range=2500 if=in-heli
+  say sentry "Seven-One, Sentry. You're dropping below my horizon. Past that ridge I can't see you. Sorry." voice=pro-sentry-07.mp3
+  say speedbump "So nobody's watching us. Wonderful." voice=pro-speedbump-02.mp3
+  say widow "I'm watching. You just fly." voice=pro-widow-12.mp3
 
 beat lz-reached when done lz
   flag lz-reached
-  say speedbump "That's the wreck. It's bigger. Up close, it's a lot bigger. Flat patch by the tail. There. There." voice=pro-speedbump-05.mp3
-  say gravel "LZ's cold. Put us down." voice=pro-gravel-03.mp3
+  say speedbump "There. That's the wreck. Flat ground by the tail." voice=pro-speedbump-03.mp3
+  say widow "Looks quiet. Nothing moving. Put us down." voice=pro-widow-13.mp3
   hint "Land at the crash site" seconds=20
   countdown 45 "LAND AT THE LZ" flag=lz-timeout
 
 beat touchdown when landed if=lz-reached unless=team-dropped
   flag team-dropped
   countdown stop
-  say gravel "Out. Wreck's ours. Ronin, watch the road." voice=pro-gravel-04.mp3
+  say widow "Team's out. They've got the wreck. Lift off, Ronin. Let's watch those tracks." voice=pro-widow-14.mp3
   start team_drop
 
 beat lz-late when flag lz-timeout unless=team-dropped
   flag team-dropped
-  say speedbump "I'm not landing in that! I'm hovering, I'm hovering, Gravel, go, go!" voice=pro-speedbump-06.mp3
-  say gravel "Ropes. Go." voice=pro-gravel-05.mp3
+  say speedbump "We can't sit here! I'll hold a hover. Team, go, go!" voice=pro-speedbump-04.mp3
+  say widow "Ropes are out. They're down." voice=pro-widow-15.mp3
   start team_drop
 
-beat pickle-found when flag team-dropped if=pickle-down
-  say gravel "Got your wingman. Truck two. Sunburn, nothing else." voice=pro-gravel-06.mp3
-  say pickle "Ronin, Pickle. They gave me water and a hat. Lost a boot. Next round's on the smugglers." voice=pro-pickle-12.mp3
-  say ledger "Stay with the medic, Pickle." voice=pro-ledger-13.mp3
-
 beat wave1 when done wave_1
-  say sentry "Technicals, three, from the west. Fast." voice=pro-sentry-06.mp3
-  say gravel "Contact west. Speedbump." voice=pro-gravel-07.mp3
-  say speedbump "On it! I'm on it. Widow, that's three, that's three, right?" voice=pro-speedbump-07.mp3
-  say widow "Three. Left of the road. Engaging." voice=pro-widow-10.mp3
+  say widow "Company. West side. Three trucks, coming fast." voice=pro-widow-16.mp3
+  say speedbump "Those have guns on them. Those trucks have guns!" voice=pro-speedbump-05.mp3
+  say widow "They usually do. Line me up." voice=pro-widow-17.mp3
   hint "Destroy the technicals" seconds=12
 
 beat techs-down when done techs
-  say gravel "West is clear." voice=pro-gravel-08.mp3
+  say widow "That's the last one. West is clear." voice=pro-widow-18.mp3
 
 beat wave2 when done wave_2
-  say sentry "Gunship. West, nine kilometres, low. Closing." voice=pro-sentry-07.mp3
-  say speedbump "That's us. We're the cover. That's us." voice=pro-speedbump-08.mp3
-  say widow "Launch! Flares. Ronin, break, break!" voice=pro-widow-11.mp3
-  say speedbump "Oh no." voice=pro-speedbump-09.mp3
+  say widow "Helicopter. West, low. Oh, that's a gunship." voice=pro-widow-19.mp3
+  say speedbump "A real one?" voice=pro-speedbump-06.mp3
+  say widow "Missile! Flares! Break left, break left!" voice=pro-widow-20.mp3
   hint "Stop the gunship" seconds=12
 
 beat gun-down when done gunship_wave
-  say widow "Gunship's down." voice=pro-widow-12.mp3
-  say speedbump "We got him. We, okay. We got him." voice=pro-speedbump-10.mp3
-  say gravel "Back to work." voice=pro-gravel-09.mp3
+  say widow "Got him. Gunship's down." voice=pro-widow-21.mp3
+  say speedbump "We just shot down a gunship. In my parts hauler. Nobody's going to believe me." voice=pro-speedbump-07.mp3
 
 beat wave3 when done wave_3
-  say sentry "More trucks from the south. And a gun that points up. Gravel, two minutes." voice=pro-sentry-08.mp3
-  say gravel "Copy. Ronin, stay up." voice=pro-gravel-10.mp3
+  say widow "More trucks, from the east. And something with a big gun on it. Stay low." voice=pro-widow-22.mp3
+  say gravel "Seven-One, Gravel. We can see your smoke. Two minutes. Hang in there." voice=pro-gravel-07.mp3
 
-# The interrogation: the same facts either way, a different temperature.
+# Luck: three missiles that had the pilot miss at the last moment (script line `luck 3`); the fourth kills. The net notices.
+beat luck-1 when flag luck-1
+  say sentry "Sentry. I had that down as a hit. It just... missed you." voice=pro-sentry-08.mp3
+  say deacon "Don't get used to it." voice=pro-deacon-17.mp3
+
+beat luck-2 when flag luck-2
+  say deacon "That's twice, Ronin." voice=pro-deacon-18.mp3
+  say ledger "I cannot insure luck. I have asked." voice=pro-ledger-06.mp3
+
+beat luck-3 when flag luck-3
+  say deacon "That's three. Nobody gets a fourth. Fly like you know it." voice=pro-deacon-19.mp3
+
+# The column arrives; the interrogation: the same facts either way, a different temperature. The crates were never for this war.
 beat interrogate when done hold_lz
-  say gravel "Site's ours. Crew's alive. Pilot, loadmaster, a kid. Nobody's hurt." voice=pro-gravel-11.mp3
-  say hauler "I don't know what's in the crates. I don't. I fly, they pay me. I have a daughter." voice=pro-hauler-04.mp3
-  say gravel "Crates say PALA." voice=pro-gravel-12.mp3
-  say hauler "...I can read." voice=pro-hauler-05.mp3
-  say gravel "Ronin. He's stalling. How do you want it?" voice=pro-gravel-13.mp3
-  reply grill "GRAVEL: the pilot is stalling." paragon="Sit him down. Water. Let him talk." renegade="Do what you have to. We're short on time." paragon_voice=pro-ronin-09.mp3 renegade_voice=pro-ronin-10.mp3 timeout=15
+  start interrogate
+  say gravel "Column's here. APC's on the track. Okay. The site's ours." voice=pro-gravel-08.mp3
+  say gravel "Three crew, all alive. And the crates are missiles. Brand new. Hanhai made, Tassaran army paperwork." voice=pro-gravel-09.mp3
+  say hauler "I am army. Reserve. I fly what the papers tell me to fly." voice=pro-hauler-04.mp3
+  say gravel "Ronin. He knows where these were going. How do you want me to ask him?" voice=pro-gravel-10.mp3
+  reply grill "GRAVEL: he knows where the crates were going." peacemaker="Give him water and some shade. Then just ask him." profiteer="We don't have all day. Make him talk." peacemaker_voice=pro-ronin-09.mp3 profiteer_voice=pro-ronin-10.mp3 timeout=15
 
-beat grill-p when flag grill-paragon
-  say gravel "Water. Blanket. Medic." voice=pro-gravel-14.mp3
-  say hauler "Thank you. Thank you." voice=pro-hauler-06.mp3
-  say gravel "Take your time." voice=pro-gravel-15.mp3
-  say hauler "A colonel. PALA. He pays in dollars. Cash." voice=pro-hauler-07.mp3
-  say gravel "Where. When." voice=pro-gravel-16.mp3
-  say hauler "Agrapol. The harbour. The twelfth of June. Rifles. Rockets, a lot of rockets. I knew it wasn't only boxes." voice=pro-hauler-08.mp3
+beat grill-p when flag grill-peacemaker
+  say gravel "Sit down. Drink something." voice=pro-gravel-11.mp3
+  say hauler "Thank you. Thank you." voice=pro-hauler-05.mp3
+  say gravel "Where were the crates going?" voice=pro-gravel-12.mp3
+  say hauler "Not here. Never here. To Haddar, the port. Then a ship, north. To Primeva." voice=pro-hauler-06.mp3
+  say hauler "Every week. For one year now. More each month. Tassara is only the paper." voice=pro-hauler-07.mp3
   flag grill-done
 
-beat grill-r when flag grill-renegade
-  say gravel "Copy." voice=pro-gravel-17.mp3
-  say hauler "No, no, wait, wait--" voice=pro-hauler-09.mp3
-  say hauler "PALA! It's PALA, a colonel, he pays double for quiet flights, Agrapol, the harbour, the twelfth, rifles, rockets, that's all, that's all I swear!" voice=pro-hauler-10.mp3
-  say widow "Gravel." voice=pro-widow-13.mp3
-  say gravel "Done. Twenty seconds. He'll live." voice=pro-gravel-18.mp3
-  say speedbump "...I'm watching the road." voice=pro-speedbump-11.mp3
+beat grill-r when flag grill-profiteer
+  say gravel "Okay." voice=pro-gravel-13.mp3
+  say hauler "No. Wait. Wait, please--" voice=pro-hauler-08.mp3
+  say hauler "Haddar! The port! Then a ship, north, to Primeva! Every week, one year! That is all I know!" voice=pro-hauler-09.mp3
+  say widow "Gravel. That's enough." voice=pro-widow-23.mp3
+  say gravel "I'm done. He's fine." voice=pro-gravel-14.mp3
   flag grill-done
 
+beat pickle-found when flag grill-done if=pickle-down
+  say gravel "Oh, and we picked up Pickle on the way in. He's walking. Complaining, mostly." voice=pro-gravel-15.mp3
+  say pickle "Ronin, it's Pickle. Sorry about the plane. I really liked that plane." voice=pro-pickle-10.mp3
+  say ledger "So did the leasing company, Pickle." voice=pro-ledger-07.mp3
+
+# The flight home: the owners decide, and ask the flight lead.
 beat intel when flag grill-done
-  say gravel "Twelfth of June. Agrapol. That's all of it." voice=pro-gravel-19.mp3
-  say widow "Agrapol's the Republic's fleet harbour." voice=pro-widow-14.mp3
-  say ops "Report's filed, Mr. Ledger." voice=pro-ops-07.mp3
-  say ledger "Ops. Days to the twelfth." voice=pro-ledger-14.mp3
-  say ops "Thirty-eight." voice=pro-ops-08.mp3
-  say ledger "Who do we have in Ignus?" voice=pro-ledger-15.mp3
-  say ops "Four contacts. Two PALA. Two government." voice=pro-ops-09.mp3
-  say ledger "Call all four." voice=pro-ledger-16.mp3
-  say ledger "Ronin, pack up. We're going north." voice=pro-ledger-17.mp3
-  start north
-  reply north "LEDGER: we're going north, to Ignus." paragon="The government ones first. They should know." renegade="What's the rate?" paragon_voice=pro-ronin-11.mp3 renegade_voice=pro-ronin-12.mp3 timeout=15
+  complete interrogate
+  say gravel "So. Hanhai builds them, Tassara signs for them, Primeva gets them. Every week." voice=pro-gravel-16.mp3
+  say widow "That's not smuggling. That's a supply line." voice=pro-widow-24.mp3
+  say deacon "Put two crates on the Ibis. The column brings the rest. Ronin, come on home." voice=pro-deacon-20.mp3
+  hint "Fly the crates back to the strip, north over the range" seconds=15
+  say ledger "Deacon, think about it. Primeva is arming through a war nobody watches. You do not stock like that for a ceasefire." voice=pro-ledger-08.mp3
+  say ledger "It will be the Bos archipelago. Weeks, I think. Not months. And up there, people pay." voice=pro-ledger-09.mp3
+  say deacon "You want to move the company." voice=pro-deacon-21.mp3
+  say ledger "Before everyone else works it out. But Crickets do not cross oceans. We would need a ship." voice=pro-ledger-10.mp3
+  say deacon "Ronin. You're the one who'd be flying it. What do you think?" voice=pro-deacon-22.mp3
+  reply north "DEACON: Ledger wants to move the firm north, to the Bos war." peacemaker="If a war's coming, somebody should warn them. Then we take the work." profiteer="Depends. What does that war pay?" peacemaker_voice=pro-ronin-11.mp3 profiteer_voice=pro-ronin-12.mp3 timeout=15
 
-beat north-p when flag north-paragon
-  say ledger "Government first. Then the others. Same hour." voice=pro-ledger-18.mp3
+beat north-p when flag north-peacemaker
+  say ledger "We will warn them. And then we will invoice them." voice=pro-ledger-11.mp3
+  say deacon "Ha. Fair enough. North it is." voice=pro-deacon-23.mp3
   flag north-done
 
-beat north-r when flag north-renegade
-  say ledger "Double the Ministry's rate. Hazard on top. Same figure for all four." voice=pro-ledger-19.mp3
+beat north-r when flag north-profiteer
+  say ledger "Three times this. Plus hazard pay." voice=pro-ledger-12.mp3
+  say deacon "Then I suppose we're going north." voice=pro-deacon-24.mp3
   flag north-done
 
-beat ending-r when flag north-done if=renegade-4
-  say ledger "You priced everything today, Ronin. I noticed." voice=pro-ledger-20.mp3
+beat ending-r when flag north-done if=profiteer-4
+  say ledger "You priced everything today, Ronin. You will fit in very well up there." voice=pro-ledger-13.mp3
 
-beat ending-p when flag north-done unless=renegade-4
-  say ledger "You kept the crew breathing and the firm clean. I don't know yet what that costs." voice=pro-ledger-21.mp3
+beat ending-p when flag north-done unless=profiteer-4
+  say deacon "You kept people alive today, Ronin. It cost us money. Do it again tomorrow." voice=pro-deacon-25.mp3
 
-beat finale when flag north-done
-  say speedbump "North. Okay. Heading three five zero. I'm just going to fly now." voice=pro-speedbump-12.mp3
-  say sentry "Meridian, Sentry. Scope's clear. This conversation didn't happen." voice=pro-sentry-09.mp3
+beat homeward when flag north-done
+  start home
+  say ledger "As for the ship. Calder Lines has an old freight liner, and a pirate problem. I will make a call." voice=pro-ledger-14.mp3
+
+beat finale when done home
+  start debrief
+  say speedbump "There's the strip. And the crates are still in the back. I checked." voice=pro-speedbump-08.mp3
+  say sentry "Seven-One, Sentry. Got you back on radar. Good to see you." voice=pro-sentry-09.mp3
+  say ops "Tower. Welcome home. Mr. Ledger's notice to Long Reach is on my desk. Thirty days." voice=pro-ops-06.mp3
   remember tassara-job
   finish
   video "pro-outro.mp4"
-  card "Prologue complete" "Meridian Freight & Aviation Services bills the Ministry by the hour. Losses will be itemised." seconds=8
-  complete north
+  card "Prologue complete" "Meridian Freight & Aviation Services gave Long Reach Petroleum thirty days' notice. Next: a ship." seconds=8
+  complete debrief
 
 # Losing.
-beat lost-team when done team_lost
-  say ledger "Gravel's team is gone. I won't put a number on that. Not on this net." voice=pro-ledger-22.mp3
-
 beat lost-cargo when done cargo_escaped
-  say ledger "Cargo's across the range. Penalty clause applies. I'll have the figure by morning." voice=pro-ledger-23.mp3
+  say deacon "He's past the range. That's outside our concession. Let him go. Come home, everyone." voice=pro-deacon-26.mp3
