@@ -330,7 +330,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (state.Family == SpaceFamilyState.Dark) { view.Refusal = "NEGATIVE: SPACE OFFLINE — BUILD A LAUNCH PAD"; return; }
             if (!GameManager.GetLocalPlayer(out Player player) || player == null || !manager.HasSpaceBird(player.HQ, draft.Source))
             {
-                view.Refusal = "NEGATIVE: NO " + C2Orbit.BirdName(draft.Source) + " SATELLITE — LAUNCH ONE ON SATELLITES";
+                view.Refusal = "NEGATIVE: NO " + GeoSpace.Names[(int)draft.Source] + " SATELLITE — LAUNCH ONE ON SATELLITES";
                 return;
             }
             if (draft.Source == BirdKind.Radar) FillRadar(state, now);
@@ -343,7 +343,9 @@ namespace BoscaliSummer.Features.Support.Presentation
             capturedAt = -1f;
             var ops = manager.OpsMirror;
             if ((int)bird >= OrbitCollection.SensorCount || !ops.Known || !ops.State.Active || ops.State.Faction != lastFaction) return false;
-            OrbitCollection collection = ops.State.Collections[(int)bird];
+            int slot = ops.State.KindSlot(bird, now);
+            if (slot < 0) return false;
+            OrbitCollection collection = ops.State.Slots[slot].Pass;
             if (collection.Status != OrbitCollection.Collected || now - collection.At >= OrbitCollection.RetainSeconds) return false;
             Fronts.MapFrame frame = Fronts.FrontController.Frame();
             aim = new GlobalPosition(frame.X(collection.U), 0f, frame.Z(collection.V));

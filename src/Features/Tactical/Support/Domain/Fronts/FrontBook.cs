@@ -10,6 +10,9 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public byte BirdsUp;
         public int DataCentersLive, TrucksLive, CampsLive, Teams;
         public bool HasHeldBuilding, FobUp;
+
+        // The SpaceFleet checks launches and pads at queue time; the legacy BirdsUp/PadsLive math stays for FrontLaunchTests.
+        public bool FleetLaunches;
     }
 
     internal enum DonateStatus : byte { Ok, NotQueued, InvalidAmount }
@@ -37,6 +40,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public bool HasPoint;
         public float X, Z;
         public ushort Row;
+        public int Slot = -1;
+        public bool Priority;
     }
 
     internal sealed class FrontProgrammeEntry
@@ -48,6 +53,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public int TargetTrack;
         public bool HasPoint;
         public float X, Z;
+        public int Slot = -1;
+        public bool Priority;
 
         public bool Waiting;
 
@@ -89,6 +96,9 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public string PriorityByName = "";
 
         private ushort nextRow = 1;
+
+        // CancelRow has no clock of its own; its log row carries the last tick time.
+        private float lastNow;
 
         public readonly float[] LastHumanQueue = { float.NaN, float.NaN, float.NaN };
 
@@ -147,7 +157,9 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 
         public FrontOutcome RefusalCode(Front f, ProgrammeId id, byte kind, in FrontWorld w)
         {
-            if (sides[(int)f].Queue.Count >= FrontRules.MaxQueue) return FrontOutcome.QueueFull;
+            int normal = 0;
+            foreach (FrontProgrammeEntry e in sides[(int)f].Queue) if (!e.Priority) normal++;
+            if (normal >= FrontRules.MaxQueue) return FrontOutcome.QueueFull;
             return FrontLadder.Check(f, id, kind, w, Queued(f));
         }
 
@@ -160,21 +172,63 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             return q;
         }
 
-        public FrontOutcome Enqueue(Front f, ProgrammeId id, byte kind, bool hasPoint, float x, float z, byte owner, bool human, in FrontWorld w, float now, int targetTrack = 0)
+        /// <summary>A NaN cost or build uses FrontRules. A priority row (pad rebuild) skips QueueFull and goes in after the started head.</summary>
+        public FrontOutcome Enqueue(Front f, ProgrammeId id, byte kind, bool hasPoint, float x, float z, byte owner, bool human, in FrontWorld w, float now, int targetTrack = 0,
+            int slot = -1, float cost = float.NaN, float build = float.NaN, bool priority = false)
         {
-            FrontOutcome r = RefusalCode(f, id, kind, w);
+            FrontOutcome r = priority ? FrontLadder.Check(f, id, kind, w, Queued(f)) : RefusalCode(f, id, kind, w);
             if (r != FrontOutcome.None) return r;
             FrontSide s = sides[(int)f];
-            s.Queue.Add(new FrontProgrammeEntry
+            var e = new FrontProgrammeEntry
             {
-                Id = id, Cost = FrontRules.Cost(id, CostScale), Build = FrontRules.BuildSeconds(id), Row = nextRow, Kind = id == ProgrammeId.LaunchSatellite ? kind : (byte)0, Owner = owner,
+                Id = id, Cost = float.IsFinite(cost) && cost > 0f ? cost : FrontRules.Cost(id, CostScale), Build = float.IsFinite(build) && build >= 0f ? build : FrontRules.BuildSeconds(id),
+                Row = nextRow, Kind = id == ProgrammeId.LaunchSatellite || id == ProgrammeId.UplinkSite ? kind : (byte)0, Owner = owner,
                 HasPoint = hasPoint && float.IsFinite(x) && float.IsFinite(z), X = x, Z = z, TargetTrack = id == ProgrammeId.Asat ? targetTrack : 0,
-                Waiting = !FrontLadder.Ready(id, w)
-            });
+                Slot = slot, Priority = priority, Waiting = !FrontLadder.Ready(id, w)
+            };
+            int at = s.Queue.Count;
+            if (priority) { at = 0; while (at < s.Queue.Count && (s.Queue[at].Started || s.Queue[at].Priority)) at++; }
+            s.Queue.Insert(at, e);
+            lastNow = Math.Max(lastNow, now);
             if (++nextRow == 0) nextRow = 1;
             if (human) LastHumanQueue[(int)f] = now;
             AddLog(s, FrontLogCode.Queued, (int)id, 0, now);
             return FrontOutcome.None;
+        }
+
+        public bool CancelRow(Front f, ushort row, FrontOutcome why, out float refunded)
+        {
+            refunded = 0f;
+            FrontSide s = sides[(int)f];
+            FrontProgrammeEntry e = Find(s, row);
+            if (e == null) return false;
+            s.Queue.Remove(e);
+            refunded = e.Funded;
+            s.Budget += refunded;
+            AddLog(s, FrontLogCode.Failed, (int)e.Id, (int)why, lastNow);
+            return true;
+        }
+
+        public bool CancelSlot(Front f, ProgrammeId id, int slot, FrontOutcome why, out float refunded)
+        {
+            refunded = 0f;
+            FrontProgrammeEntry e = FindSlot(sides[(int)f], id, slot);
+            return e != null && CancelRow(f, e.Row, why, out refunded);
+        }
+
+        public void Reslot(Front f, ProgrammeId id, int from, int to)
+        {
+            FrontProgrammeEntry e = FindSlot(sides[(int)f], id, from);
+            if (e != null) e.Slot = to;
+        }
+
+        public bool HasSlotRow(Front f, ProgrammeId id, int slot) => FindSlot(sides[(int)f], id, slot) != null;
+
+        private static FrontProgrammeEntry FindSlot(FrontSide s, ProgrammeId id, int slot)
+        {
+            if (slot < 0) return null;
+            foreach (FrontProgrammeEntry e in s.Queue) if (e.Id == id && e.Slot == slot) return e;
+            return null;
         }
 
         public bool AdoptPick(Front f, ProgrammeId id, float x, float z, float now)
@@ -236,6 +290,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public List<FrontEvent> Tick(float now, in FrontWorld w)
         {
             var events = new List<FrontEvent>();
+            lastNow = Math.Max(lastNow, now);
             for (int i = 0; i < LastHumanQueue.Length; i++) if (float.IsNaN(LastHumanQueue[i])) LastHumanQueue[i] = now;
             Prune(w, now);
             Advance(now, w);
@@ -246,7 +301,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 {
                     FrontProgrammeEntry done = s.Queue[0];
                     s.Queue.RemoveAt(0);
-                    events.Add(new FrontEvent { Front = (Front)i, Id = done.Id, Cost = done.Cost, Kind = done.Kind, Owner = done.Owner, HasPoint = done.HasPoint, X = done.X, Z = done.Z, Row = done.Row, TargetTrack = done.TargetTrack });
+                    events.Add(new FrontEvent { Front = (Front)i, Id = done.Id, Cost = done.Cost, Kind = done.Kind, Owner = done.Owner, HasPoint = done.HasPoint, X = done.X, Z = done.Z, Row = done.Row, TargetTrack = done.TargetTrack, Slot = done.Slot, Priority = done.Priority });
                     Advance(now, w);
                 }
             }
@@ -370,7 +425,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                     {
                         Id = e.Id, Percent = (byte)(e.Started || e.Remaining <= 0.0001f ? 100 : Math.Clamp(Math.Floor(e.Funded / e.Cost * 100f), 0, 99)),
                         BuildLeft = (ushort)Math.Clamp(Math.Round(e.Started ? e.BuildEnd - now : e.Build), 0, ushort.MaxValue),
-                        Row = e.Row, Kind = e.Kind, Owner = e.Owner, HasPoint = e.HasPoint, X = e.X, Z = e.Z, Waiting = e.Waiting, TargetTrack = e.TargetTrack
+                        Row = e.Row, Kind = e.Kind, Owner = e.Owner, HasPoint = e.HasPoint, X = e.X, Z = e.Z, Waiting = e.Waiting, TargetTrack = e.TargetTrack,
+                        Slot = e.Slot, Priority = e.Priority
                     });
                 r.Log.AddRange(s.Log);
             }

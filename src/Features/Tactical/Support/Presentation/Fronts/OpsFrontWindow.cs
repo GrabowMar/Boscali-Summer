@@ -60,14 +60,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private void Build(Transform uiRoot)
         {
             if (uiRoot.GetComponentInParent<Canvas>() != null) backdrop = Backdrop(uiRoot);
-            window = AvWindow.Build(uiRoot, "OpsFront", "OPS · SPACE FRONT", WindowWidth, WindowHeight, SortOrder);
+            window = AvWindow.Build(uiRoot, "OpsFront", "OPS · CYBER FRONT", WindowWidth, WindowHeight, SortOrder);
             window.Closed += OnWindowClosed;
             window.CloseControl.Help = "Close the window (Esc). Keyboard and joystick stay live; the mouse drives the window.";
             window.Footer.Set("Keyboard and joystick stay live; the mouse drives this window. It closes with Esc.", AvState.Inert);
             titleText = window.Root.Find("Title").GetComponent<TMP_Text>();
             RectTransform r = window.Root;
 
-            emblem = FrontArt.Fill(r, FrontArt.Emblem(Front.Space), AvGridTokens.Pad, 4f, 22f, 22f, Color.white);
+            emblem = FrontArt.Fill(r, FrontArt.Emblem(Front.Cyber), AvGridTokens.Pad, 4f, 22f, 22f, Color.white);
             if (emblem != null) AvLay.Place(titleText.rectTransform, AvGridTokens.Pad + 28f, 0f, WindowWidth - 2f * AvGridTokens.Pad - 64f, TitleH);
 
             FrontKit.Solid(r, "Body", 0f, TitleH, WindowWidth, WindowHeight - TitleH - FooterH, AvInk.Ground.WithAlpha(0.98f)).transform.SetAsFirstSibling();
@@ -78,17 +78,17 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             stripMid = FrontKit.Mono(r, "StripMid", WindowWidth * 0.5f - 400f, sy, 800f, StripH, 11.5f, TextAlignmentOptions.Midline, true, 4f);
             stripRight = FrontKit.Mono(r, "StripRight", WindowWidth - Pad - 428f, sy, 420f, StripH, 11f, TextAlignmentOptions.MidlineRight, true, 1.5f);
 
-            string[] names = { "SPACE · ORBIT", "CYBER · NETWORK", "SOF · SHADOW" };
-            string[] help = { "The SPACE front's room: satellites, ground tracks and the live camera.",
-                "The CYBER front's room: your data centers and EW trucks, the enemy node graph and the nodes you hop.", "The SOF front's room: teams, camps and the infiltration map." };
-            float tw = 150f, tabX = (WindowWidth - (3f * tw + 12f)) * 0.5f, tabEnd = tabX + 3f * tw + 12f;
+            // SPACE has no room here: it lives on the OPS panel's SPACE tab and the map. Rooms stay indexed by (int)Front.
+            string[] names = { "", "CYBER · NETWORK", "SOF · SHADOW" };
+            string[] help = { "", "The CYBER front's room: your data centers and EW trucks, the enemy node graph and the nodes you hop.", "The SOF front's room: teams, camps and the infiltration map." };
+            float tw = 150f, tabX = (WindowWidth - (2f * tw + 6f)) * 0.5f, tabEnd = tabX + 2f * tw + 6f;
 
             headRight = FrontKit.Mono(r, "HeadRight", tabEnd + 16f, 0f, WindowWidth - 44f - tabEnd - 16f, TitleH, 11f, TextAlignmentOptions.MidlineRight, true, 1f);
-            for (int i = 0; i < 3; i++)
+            for (int i = (int)Front.Cyber; i < 3; i++)
             {
                 int slot = i;
                 AvControl c = AvControl.Make(r, new AvControl.Spec(names[i], () => { actions.Touch(); actions.SelectFront((Front)slot); }, AvButtonStyle.Default));
-                AvLay.Place(c.Rect, tabX + i * (tw + 6f), 3f, tw, 24f);
+                AvLay.Place(c.Rect, tabX + (i - (int)Front.Cyber) * (tw + 6f), 3f, tw, 24f);
                 c.SingleLine();
                 c.Help = help[i];
                 tabs[i] = c;
@@ -98,11 +98,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             float cx = Pad + HeroW + Gap, cw = WindowWidth - Pad - cx, ty = my + AvGridTokens.Tab + 6f, ch = mh - (ty - my);
             RectTransform hero = AvLay.Child(r, "Hero");
             AvLay.Place(hero, Pad, my, HeroW, mh);
-            rooms[(int)Front.Space] = new OrbitRoom(actions, skin);
             rooms[(int)Front.Cyber] = new NetworkRoom(actions, skin);
             rooms[(int)Front.Sof] = new ShadowRoom(actions, skin);
             for (int i = 0; i < rooms.Length; i++)
             {
+                if (rooms[i] == null) continue;
                 roomRoots[i] = AvLay.Child(hero, "Room " + (Front)i);
                 AvLay.Place(roomRoots[i], 0f, 0f, HeroW, mh);
                 columnRoots[i] = AvLay.Child(r, "Column " + (Front)i);
@@ -111,7 +111,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 IReadOnlyList<ColumnTab> panels = rooms[i].Column;
                 infos[i] = new FrontInfoPanel(columnRoots[i], skin, (Front)i, cw, ch, panels.Count > 0 ? panels[0].Label : "THE FIRST TAB");
 
-                string ground = i == (int)Front.Space ? "ops_bg_orbit" : i == (int)Front.Cyber ? "ops_bg_network" : "ops_bg_shadow";
+                string ground = i == (int)Front.Cyber ? "ops_bg_network" : "ops_bg_shadow";
                 for (int k = 0; k < panels.Count; k++) FrontArt.Ground(panels[k].ArtTarget, ground, GroundTint);
                 FrontArt.Ground(infos[i].Rect, ground, GroundTint);
                 var items = new (AvIcon, string)[panels.Count + 1];
@@ -121,16 +121,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 bars[i] = new AvTabBar(r, items, k =>
                 {
                     actions.Touch();
-                    int previous = tabOf[room];
                     ShowTab(room, k);
-                    if (room == (int)Front.Space && previous != k)
-                    {
-                        Orbit?.CloseOperateDownlink();
-                        LeaveFirstTab(room);
-                    }
-                    else if (room != (int)Front.Space && k != 0) LeaveFirstTab(room);
+                    if (k != 0) LeaveFirstTab(room);
                 });
-                bars[i].SetAccent(i == (int)Front.Space ? RoomInk.Ice : i == (int)Front.Cyber ? RoomInk.Phosphor : RoomInk.Gold);
+                bars[i].SetAccent(i == (int)Front.Cyber ? RoomInk.Phosphor : RoomInk.Gold);
                 bars[i].Place(new AvSlot(cx, my, cw, AvGridTokens.Tab));
                 skin.Add(bars[i].Restyle);
             }
@@ -158,7 +152,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private void Restyle()
         {
             headRight.color = AvInk.Dim;
-            Mark(lastView != null ? lastView.Front : Front.Space);
+            Mark(lastView != null ? lastView.Front : Front.Cyber);
         }
 
         private void Mark(Front f)
@@ -173,7 +167,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public void Paint(FrontRoomView v)
         {
-            if (v == null) return;
+            if (v == null || rooms[(int)v.Front] == null) return;
             lastView = v;
             string name = FrontRules.Name(v.Front);
             AvText.Set(titleText, "OPS · " + name + " FRONT");
@@ -183,15 +177,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             AvText.Set(stripLeft, C2Kit.FitTo(stripLeft, "OPERATOR " + (v.Callsign ?? "") + " · COMPARTMENT " + Room(v.Front), stripLeft.rectTransform.rect.width));
             AvText.Set(stripRight, C2Kit.FitTo(stripRight, "DTG " + (v.Dtg ?? "") + " · " + Feed(v.FeedAge), stripRight.rectTransform.rect.width));
             AvText.Set(headRight, C2Kit.FitTo(headRight, "NET " + FrontWords.Callsign(v.Front) + " · " + Headline(v), headRight.rectTransform.rect.width));
-            for (int i = 0; i < tabs.Length; i++) tabs[i].Latched = i == (int)v.Front;
+            for (int i = 0; i < tabs.Length; i++) if (tabs[i] != null) tabs[i].Latched = i == (int)v.Front;
             int front = (int)v.Front;
             for (int i = 0; i < roomRoots.Length; i++)
             {
+                if (roomRoots[i] == null) continue;
                 roomRoots[i].gameObject.SetActive(i == front);
                 columnRoots[i].gameObject.SetActive(i == front);
                 bars[i].Rect.gameObject.SetActive(i == front);
             }
-            if (shownFront != front) { Orbit?.CloseOperateDownlink(); shownFront = front; EndPicks(); ShowTab(front, tabOf[front]); }
+            if (shownFront != front) { shownFront = front; EndPicks(); ShowTab(front, tabOf[front]); }
             infos[front].Paint(v);
             rooms[front]?.Paint(v);
             int want = rooms[front] != null ? rooms[front].TakeTab() : -1;
@@ -255,12 +250,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             window.Hide();
         }
 
-        private OrbitRoom Orbit => rooms[(int)Front.Space] as OrbitRoom;
-
-        internal bool OrbitWatchShown => IsOpen && shownFront == (int)Front.Space && tabOf[shownFront] == OrbitRoom.OperateTab;
-
-        internal bool DownlinkShown => OrbitWatchShown && Orbit != null && Orbit.OperateDownlinkShown;
-
         private void LeaveFirstTab(int room)
         {
             rooms[room].EndPicks();
@@ -272,7 +261,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private void OnWindowClosed()
         {
             EndPicks();
-            Orbit?.CloseWatch();
             (rooms[(int)Front.Cyber] as NetworkRoom)?.ForgetPick();
             if (backdrop != null) backdrop.SetActive(false);
             ReleaseCursor();

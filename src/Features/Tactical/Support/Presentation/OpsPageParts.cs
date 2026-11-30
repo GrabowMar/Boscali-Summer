@@ -112,10 +112,13 @@ namespace BoscaliSummer.Features.Support.Presentation
         private FrontCardView shown;
         private bool painted;
         private FrontStatus lastStatus = (FrontStatus)255;
+        private readonly bool space;
+        private string spaceStage = "—", spaceNext = "";
 
         public FrontCardPart(RectTransform parent, Front front, Action<Front> onOpen)
         {
             Rect = AvLay.Child(parent, "Front " + front);
+            space = front == Front.Space;
             back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height, 0f, 0f);
             rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
 
@@ -124,12 +127,13 @@ namespace BoscaliSummer.Features.Support.Presentation
             name.characterSpacing = 2f;
             name.text = FrontRules.Name(front) + " · " + Rooms[(int)front];
             codename = FrontKit.Mono(Rect, "Codename", 160f, 5f, 66f, 26f, 10f, TextAlignmentOptions.MidlineLeft, false, 1.5f);
-            codename.text = FrontWords.Callsign(front);
+            codename.text = space ? "" : FrontWords.Callsign(front); // SPACE: the stage line replaces the codename (design §4)
             stamp = new OpsTag(Rect, "Stamp", 10f);
             stampIcon = AvIcons.Make(Rect, AvIcon.Clock, 14f, AvInk.Dim);
             open = AvControl.Make(Rect, new AvControl.Spec("OPEN", () => onOpen?.Invoke(front), AvButtonStyle.Primary));
             open.SingleLine();
-            open.Help = "Open the " + FrontRules.Name(front) + " front window: map, rail, programmes and perks.";
+            open.Help = front == Front.Space ? "Show the SPACE tab: satellites, launches, pads and hostile tracks, drawn on the map."
+                : "Open the " + FrontRules.Name(front) + " front window: map, rail, programmes and perks.";
 
             pips = OpsParts.Pips(Rect, "Pip", CallSheet.MaxGrade - 1);
             readiness = FrontKit.Mono(Rect, "Readiness", 86f, 36f, 26f, 18f, 12f, TextAlignmentOptions.MidlineLeft, true);
@@ -142,7 +146,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             supValue = FrontKit.Mono(Rect, "SupValue", 0f, 36f, 42f, 18f, 11f, TextAlignmentOptions.MidlineRight, true);
 
             dirLabel = FrontKit.Mono(Rect, "DirLabel", PadX, 58f, 72f, 16f, 10f, TextAlignmentOptions.MidlineLeft, false, 0.5f);
-            dirLabel.text = "DIRECTIVE";
+            dirLabel.text = space ? "STAGE" : "DIRECTIVE";
             dirValue = FrontKit.Mono(Rect, "DirValue", 86f, 58f, 200f, 16f, 11f, TextAlignmentOptions.MidlineLeft, true);
             queueLabel = FrontKit.Mono(Rect, "QueueLabel", 0f, 58f, 44f, 16f, 10f, TextAlignmentOptions.MidlineLeft, false, 0.5f);
             queueLabel.text = "QUEUE";
@@ -164,6 +168,14 @@ namespace BoscaliSummer.Features.Support.Presentation
         {
             base.Place(s);
             if (Mathf.Abs(s.W - width) > 0.5f) LayoutFor(s.W);
+        }
+
+        /// <summary>SPACE card only: "S2 LAUNCH · PAD-1 1/3" on the stage line and "NEXT: …" when nothing blocks or builds.</summary>
+        public void SpaceLine(string stage, string next)
+        {
+            if (!space || (stage == spaceStage && next == spaceNext)) return;
+            spaceStage = stage ?? "—"; spaceNext = next ?? "";
+            if (painted) Paint(shown);
         }
 
         private void LayoutFor(float w)
@@ -238,13 +250,14 @@ namespace BoscaliSummer.Features.Support.Presentation
             FrontKit.Set(supWord, c.Word, tone);
             FrontKit.Set(supValue, c.Known ? FrontKit.Signed(c.Superiority) : "—", tone);
 
-            FrontKit.Set(dirValue, c.Known ? c.Directive : "—", AvInk.Ink);
+            FrontKit.Set(dirValue, space ? spaceStage : c.Known ? c.Directive : "—", AvInk.Ink);
             FrontKit.Set(queueCount, c.Known ? QueueWords[Mathf.Clamp(c.QueueCount, 0, FrontRules.MaxQueue)] : "—", AvInk.Ink);
             OpsParts.Fill(queuePips, c.Known ? c.QueueCount : 0, AvInk.Select, AvInk.Frame.WithAlpha(0.45f));
 
             bool blocked = !string.IsNullOrEmpty(c.Alert);
             bool building = !blocked && c.Phase != ProgrammePhase.None;
-            FrontKit.Set(blocker, blocked ? c.Alert : "", c.AlertTone == AvState.Inert ? AvInk.Dim : FrontKit.Tone(c.AlertTone));
+            if (blocked || !space || building) FrontKit.Set(blocker, blocked ? c.Alert : "", c.AlertTone == AvState.Inert ? AvInk.Dim : FrontKit.Tone(c.AlertTone));
+            else FrontKit.Set(blocker, spaceNext, AvInk.Dim);
             phase.Show(building);
             buildBar.Show(building);
             if (building)

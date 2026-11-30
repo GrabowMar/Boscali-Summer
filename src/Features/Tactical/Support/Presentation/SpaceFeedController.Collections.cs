@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
@@ -26,9 +27,9 @@ namespace BoscaliSummer.Features.Support.Presentation
                 var ops = manager.OpsMirror;
                 if (ops.Known && ops.State.Active && ops.State.Faction == lastFaction)
                 {
-                    foreach (OrbitCollection collection in ops.State.Collections)
+                    foreach (OpsSlotRow slot in ops.State.Slots)
                     {
-                        if (collection.Status != OrbitCollection.Queued) continue;
+                        if (slot.Pass.Status != OrbitCollection.Queued) continue;
                         result.Title = "COLLECTION SCHEDULED";
                         result.Summary = "RETURN EXPECTED AFTER ACQUISITION";
                         break;

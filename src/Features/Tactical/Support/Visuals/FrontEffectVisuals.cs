@@ -1,6 +1,6 @@
 using UnityEngine;
-using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Visuals
@@ -8,24 +8,29 @@ namespace BoscaliSummer.Features.Support.Visuals
     internal static class FrontEffectVisuals
     {
         private const float LaunchSeconds = 16f;
-        private static readonly SatelliteLaunchTracker launches = new SatelliteLaunchTracker();
+        private static readonly PadPhase[] last = new PadPhase[SpaceProgression.MaxPads];
+        private static uint faction;
+        private static ushort epoch;
+        private static bool known;
 
-        public static void Reset() => launches.Reset();
+        public static void Reset() => known = false;
 
-        public static void Tick(FrontMirror mirror, OpsMirror ops, float now)
+        // The rocket rises when a pad enters ascent, from that pad; a held countdown flies nothing.
+        public static void Tick(OpsMirror ops, float now)
         {
             if (GameManager.IsHeadless) return;
-
-            OpsSiteRow? pad = null;
-            if (mirror != null && mirror.Known && ops != null && ops.Known && ops.State.Active &&
-                ops.State.Faction == mirror.State.Faction && ops.State.Epoch == mirror.State.Epoch)
-                foreach (OpsSiteRow candidate in ops.State.Sites)
-                    if (candidate.State == SiteState.Up && (!pad.HasValue || candidate.Slot < pad.Value.Slot)) pad = candidate;
-            byte fresh = launches.Observe(mirror, now, pad.HasValue);
-            if (fresh == 0 || !pad.HasValue ||
-                !SupportTargeting.TryMapPoint(new GlobalPosition(pad.Value.X, 0f, pad.Value.Z), out Vector3 site)) return;
-            for (int kind = 0; kind < 3; kind++)
-                if ((fresh & (1 << kind)) != 0) SatelliteLaunchVisuals.Play(site, LaunchSeconds);
+            if (ops == null || !ops.Known || !ops.State.Active) { known = false; return; }
+            bool history = !known || faction != ops.State.Faction || epoch != ops.State.Epoch;
+            if (history) for (int i = 0; i < last.Length; i++) last[i] = PadPhase.Idle;
+            known = true; faction = ops.State.Faction; epoch = ops.State.Epoch;
+            foreach (OpsSiteRow site in ops.State.Sites)
+            {
+                if (site.Slot >= last.Length) continue;
+                bool fresh = !history && site.Phase == PadPhase.Ascent && last[site.Slot] != PadPhase.Ascent;
+                last[site.Slot] = site.Phase;
+                if (fresh && SupportTargeting.TryMapPoint(new GlobalPosition(site.X, 0f, site.Z), out Vector3 at))
+                    SatelliteLaunchVisuals.Play(at, Mathf.Clamp(site.PhaseEnd - now, 1f, LaunchSeconds));
+            }
         }
     }
 }

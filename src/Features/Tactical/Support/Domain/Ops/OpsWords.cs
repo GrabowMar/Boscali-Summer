@@ -1,3 +1,5 @@
+using BoscaliSummer.Features.Support.Domain.Space;
+
 namespace BoscaliSummer.Features.Support.Domain.Ops
 {
     internal static class OpsWords
@@ -6,7 +8,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
 
         public static string Short(OpKind kind) => kind == OpKind.Asat ? "ASAT" : kind == OpKind.ZeroDay ? "ZERO-DAY" : kind == OpKind.Fob ? "FOB" : "NONE";
 
-        public static string Bird(int id) => id == 0 ? "OPTICAL" : id == 1 ? "RADAR" : id == 2 ? "KINETIC" : "UNKNOWN";
+        public static string Bird(int id) => id >= 0 && id < GeoSpace.Names.Length ? GeoSpace.Names[id] : "UNKNOWN";
 
         public static string Of(OpOutcome outcome, int detail = 0)
         {

@@ -13,12 +13,14 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         Relocated = 32, NoFuel = 33, Burning = 34, NoMove = 35, BirdLost = 36, NoSite = 37,
         NoPad = 38, PadFull = 39, KindUp = 40, NoDataCenter = 41, DataCenterFull = 42, NoCamp = 43, CampFull = 44, NotHeld = 45,
         NotOwnGround = 46, TooFar = 47, FobMax = 48, NoSpot = 49, Packing = 50, TruckBusy = 51, NoEnemyTrack = 52,
-        Rephased = 53, PassBooked = 54, PassCancelled = 55, NoPass = 56, NoDeltaV = 57
+        Rephased = 53, PassBooked = 54, PassCancelled = 55, NoPass = 56, NoDeltaV = 57,
+        DriverTooLight = 58, NeedsSensor = 59, PadBusy = 60, OpsDisabled = 61, DeorbitBlocked = 62, Scrubbed = 63, SatDark = 64,
+        NoFreePad = 65, PadTooClose = 66, PadCooling = 67, ShipBase = 68
     }
 
     internal static class FrontWords
     {
-        public const byte MaxOutcome = (byte)FrontOutcome.NoDeltaV;
+        public const byte MaxOutcome = (byte)FrontOutcome.ShipBase;
 
         public static bool Good(FrontOutcome o) => (o >= FrontOutcome.Ok && o <= FrontOutcome.FocusCleared) || o == FrontOutcome.Relocated ||
             o == FrontOutcome.Rephased || o == FrontOutcome.PassBooked || o == FrontOutcome.PassCancelled;
@@ -30,7 +32,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public static string Programme(ProgrammeId id, byte kind)
         {
             if (id != ProgrammeId.LaunchSatellite || !GeoSpace.TryUnpackLaunch(kind, out BirdKind bird, out SatelliteBus bus)) return Programme(id);
-            return Programme(id) + " · " + Bird((int)bird) + (bus == SatelliteBus.Balanced ? "" : " · " + bus.ToString().ToUpperInvariant());
+            return Programme(id) + " · " + Bird((int)bird) + (bus == SatelliteBus.Balanced ? "" : " · " + SpaceProgression.Drive(bus).Name);
         }
 
         public static string TruckMove(FrontOutcome code) =>
@@ -69,6 +71,16 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontOutcome.TruckBusy: return "TRUCK IS BUSY";
                 case FrontOutcome.NoEnemyTrack: return "NO CONFIRMED HOSTILE SATELLITE TRACK";
                 case FrontOutcome.NoPass: return "NO USABLE PASS FOR THIS ORDER";
+                case FrontOutcome.DriverTooLight: return "NEEDS STANDARD OR HEAVY DRIVE";
+                case FrontOutcome.NeedsSensor: return "NEEDS A SENSOR UP";
+                case FrontOutcome.PadBusy: return "PAD BUSY · WAIT FOR TURNAROUND";
+                case FrontOutcome.OpsDisabled: return "OPERATIONS ARE OFF";
+                case FrontOutcome.DeorbitBlocked: return "DEORBIT LOCKED · ASAT INBOUND";
+                case FrontOutcome.SatDark: return "SATELLITE IS DARK";
+                case FrontOutcome.NoFreePad: return "NO LIVE PAD WITH ROOM";
+                case FrontOutcome.PadTooClose: return "TOO CLOSE TO ANOTHER PAD";
+                case FrontOutcome.PadCooling: return "PAD COOLING · REBUILD SOON";
+                case FrontOutcome.ShipBase: return "SHIP BASE · PICK A LAND AIRBASE";
                 default: return "";
             }
         }
@@ -101,6 +113,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontOutcome.PassBooked: return "COLLECTION BOOKED · T-" + FrontRules.Clock(detail);
                 case FrontOutcome.PassCancelled: return "COLLECTION CANCELLED";
                 case FrontOutcome.NoDeltaV: return "INSUFFICIENT MANEUVER RESERVE";
+                case FrontOutcome.Scrubbed: return "LAUNCH SCRUBBED · HALF REFUNDED";
                 case FrontOutcome.NoFuel: return "NOT ENOUGH FUEL · NEEDS " + Math.Max(1, detail) + " %";
                 case FrontOutcome.Burning: return "BIRD IS MID-BURN · WAIT FOR IT TO PARK";
                 case FrontOutcome.NoMove: return "ALREADY OVER THAT POINT";
@@ -113,7 +126,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             id == ProgrammeId.LaunchSatellite ? "SATELLITE" : id == ProgrammeId.UplinkSite ? "UPLINK" : id == ProgrammeId.DataCenter ? "DATA CENTER" :
             id == ProgrammeId.EwTruck ? "EW TRUCK" : id == ProgrammeId.Camp ? "CAMP" : FrontRules.Info(id).Name;
 
-        public static string Bird(int kind) => kind == 0 ? "OPTICAL" : kind == 1 ? "RADAR" : "KINETIC";
+        public static string Bird(int kind) => GeoSpace.Names[Math.Clamp(kind, 0, GeoSpace.Names.Length - 1)];
 
         public static string CounterEffect(Front f) =>
             f == Front.Space ? "ENEMY SOF EXPOSURE +50 %" : f == Front.Cyber ? "ENEMY SPACE COOLDOWNS x1.5" : "ENEMY CYBER TRACE +30 %";
@@ -127,8 +140,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontLogCode.Queued: return call + Programme(id) + " QUEUED";
                 case FrontLogCode.Started: return call + Programme(id) + " FUNDED, BUILD " + FrontRules.Clock(row.B);
                 case FrontLogCode.Done:
-                    return call + (id == ProgrammeId.LaunchSatellite ? "SATELLITE LAUNCHED" : Programme(id) + " COMPLETE");
-                case FrontLogCode.Effect: return call + "SATELLITE IN ORBIT · " + Bird(row.B);
+                    return call + (id == ProgrammeId.LaunchSatellite ? "SATELLITE BUILT" : Programme(id) + " COMPLETE");
+                case FrontLogCode.Effect: return call + "SATELLITE ON THE PAD · " + Bird(row.B);
                 case FrontLogCode.Failed:
                     string cause = Refusal((FrontOutcome)(byte)row.B, f);
                     return call + Programme(id) + " FAILED · " + (cause.Length > 0 ? cause : "NOTHING TO DO") + " · FUNDS RETURNED";

@@ -50,6 +50,10 @@ namespace BoscaliSummer.Features.Support.Configuration
 
         public ConfigEntry<float> ProgrammeCostScale { get; }
 
+        public ConfigEntry<int> SpacePadCap { get; }
+        public ConfigEntry<int> SpaceSatsPerPad { get; }
+        public ConfigEntry<int> SpaceKineticCap { get; }
+
         public ConfigEntry<string> ArtilleryDefinitionKey { get; }
         public ConfigEntry<string> PrsmDefinitionKey { get; }
         public ConfigEntry<string> CruiseDefinitionKey { get; }
@@ -184,11 +188,17 @@ namespace BoscaliSummer.Features.Support.Configuration
             FrontShare = config.Bind("Support", "FrontShare", 0.03f,
                 new ConfigDescription("Host: the share of a faction's funds that flows into its SPACE, CYBER and SOF fronts every 60 s (0 = fronts live on donations only).", new AcceptableValueRange<float>(0f, 0.10f)));
             FrontShareCap = config.Bind("Support", "FrontShareCap", FrontRules.DefaultShareCap,
-                new ConfigDescription("Host: the most funds one faction's fronts take per 60 s tick, however rich the treasury (default 250: a satellite relaunch in about 8 minutes).", new AcceptableValueRange<float>(0f, FrontRules.MaxShareCap)));
+                new ConfigDescription("Host: the most funds one faction's fronts take per 60 s tick, however rich the treasury (default 250).", new AcceptableValueRange<float>(0f, FrontRules.MaxShareCap)));
             FrontSeed = config.Bind("Support", "FrontSeed", FrontRules.SeedFunds,
                 new ConfigDescription("Host: the funds each SPACE, CYBER and SOF front starts a mission with (default 500: a first pad and satellite). Read when a faction's fronts open.", new AcceptableValueRange<float>(0f, FrontRules.MaxSeed)));
             ProgrammeCostScale = config.Bind("Support", "ProgrammeCostScale", 1f,
                 new ConfigDescription("Host: scales every front programme's cost (1 = the table: LAUNCH SATELLITE 300, ASAT 900 ...).", new AcceptableValueRange<float>(0.25f, 4f)));
+            SpacePadCap = config.Bind("Support", "SpacePadCap", 3,
+                new ConfigDescription("Host: most SPACE launch pads per faction. Lowering it mid-mission deletes nothing; it only stops new pads.", new AcceptableValueRange<int>(1, 3)));
+            SpaceSatsPerPad = config.Bind("Support", "SpaceSatsPerPad", 3,
+                new ConfigDescription("Host: satellites each live pad carries (in orbit, launching and queued). Lowering it mid-mission deletes nothing.", new AcceptableValueRange<int>(1, 3)));
+            SpaceKineticCap = config.Bind("Support", "SpaceKineticCap", 2,
+                new ConfigDescription("Host: most KINETIC satellites per faction, also limited to one per live pad (0 = no orbital strike). KINETIC needs room for a sensor too, so a 1-slot game has no rod.", new AcceptableValueRange<int>(0, 2)));
         }
 
         private static ConfigEntry<KeyboardShortcut> BindCallKey(ConfigFile config, int slot) =>

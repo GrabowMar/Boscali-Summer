@@ -13,6 +13,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public static readonly Color Typewriter = Rgb(0x221C12), Grease = Rgb(0xE5483C), Khaki = Rgb(0x7B7251),
             Board = Rgb(0x16170F, 0.93f), Gold = Rgb(0xE9C46A), OliveGlass = Rgb(0x1E2014, 0.96f), FieldInk = Rgb(0xEFE6CF), BoardInk = Rgb(0xA89F78);
 
+        // SPACE map overlay: held-airbase pad ring, own-pad keep-out ring, dark (unlinked) satellites and pads.
+        public static readonly Color PadRing = Rgb(0x5BE37D), KeepOut = Rgb(0xFF5A4F), DarkSat = Rgb(0x6E7B8C);
+
         public static Color Rgba(float r, float g, float b, float a) => new Color(r, g, b, a);
 
         public static Color Rgb(uint rgb, float a = 1f) =>

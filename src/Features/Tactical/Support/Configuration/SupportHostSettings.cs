@@ -41,10 +41,19 @@ namespace BoscaliSummer.Features.Support.Configuration
                     "The share of each faction's funds that flows into its three fronts every minute. 0 % leaves fronts to donations only.",
                     0.005f, v => AvNum.Percent(v, 1))
                 .Number(24, settings.FrontShareCap, "FRONT SHARE CAP",
-                    "The most funds per minute a faction's fronts take, however large its treasury. 250 funds a satellite relaunch in about 8 minutes.",
+                    "The most funds per minute a faction's fronts take, however large its treasury.",
                     25f, v => v.ToString("0") + " / MIN")
                 .Number(23, settings.ProgrammeCostScale, "PROGRAMME COSTS",
                     "Scales every front programme's cost. 1.0 charges the table (LAUNCH SATELLITE 300, ASAT 900 ...).",
-                    0.05f, v => v.ToString("0.00") + "x");
+                    0.05f, v => v.ToString("0.00") + "x")
+                .Number(26, settings.SpacePadCap, "SPACE PADS",
+                    "Most launch pads per faction. Each live pad carries satellites; lowering it mid-mission deletes nothing.",
+                    1, v => v + " PADS")
+                .Number(27, settings.SpaceSatsPerPad, "SATS PER PAD",
+                    "Satellites each live pad carries. Pads x this is the orbit cap; a 1-slot game has no rod (KINETIC needs a sensor up).",
+                    1, v => v + " SATS")
+                .Number(28, settings.SpaceKineticCap, "KINETIC CAP",
+                    "Most KINETIC satellites per faction, never more than live pads. 0 turns the orbital strike off; a 1-slot game has no rod.",
+                    1, v => v == 0 ? "NO ROD" : v + " RODS");
     }
 }

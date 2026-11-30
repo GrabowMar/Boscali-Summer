@@ -4,10 +4,12 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 {
     internal struct FrontSides
     {
+        // Distinct linked payload kinds, 0..3.
         public int BirdsUp;
 
         public int UplinksLive, UplinksTotal;
 
+        // No longer scored (design §3); kept for the chip "ENEMY JAMMING".
         public bool JamsOpponent;
 
         public int HeldEnemyNodes;
@@ -27,9 +29,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             switch (front)
             {
                 case Front.Space:
-                    sum = Clamp(40f * (own.BirdsUp - enemy.BirdsUp) / 3f, 40f) +
-                          Clamp(30f * (Frac(own.UplinksLive, own.UplinksTotal) - Frac(enemy.UplinksLive, enemy.UplinksTotal)), 30f) +
-                          Clamp(30f * ((own.JamsOpponent ? 1f : 0f) - (enemy.JamsOpponent ? 1f : 0f)), 30f);
+                    sum = SpaceKinds(own, enemy) + SpacePads(own, enemy);
                     break;
                 case Front.Cyber:
                     sum = Clamp(50f * (own.HeldEnemyNodes - enemy.HeldEnemyNodes) / 4f, 50f) +
@@ -51,9 +51,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             switch (front)
             {
                 case Front.Space:
-                    a = Clamp(40f * (own.BirdsUp - enemy.BirdsUp) / 3f, 40f);
-                    b = Clamp(30f * (Frac(own.UplinksLive, own.UplinksTotal) - Frac(enemy.UplinksLive, enemy.UplinksTotal)), 30f);
-                    c = Clamp(30f * ((own.JamsOpponent ? 1f : 0f) - (enemy.JamsOpponent ? 1f : 0f)), 30f);
+                    a = SpaceKinds(own, enemy); b = SpacePads(own, enemy); c = 0f;
                     break;
                 case Front.Cyber:
                     a = Clamp(50f * (own.HeldEnemyNodes - enemy.HeldEnemyNodes) / 4f, 50f);
@@ -68,6 +66,12 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             }
             return (byte)(Term(a) | (Term(b) << 2) | (Term(c) << 4));
         }
+
+        // Space (design §3): distinct linked payload kinds (0..3) and live pads over the pad cap; CYBER jam no longer counts.
+        private static float SpaceKinds(in FrontSides own, in FrontSides enemy) => Clamp(60f * (own.BirdsUp - enemy.BirdsUp) / 3f, 60f);
+
+        private static float SpacePads(in FrontSides own, in FrontSides enemy) =>
+            Clamp(40f * (Frac(own.UplinksLive, own.UplinksTotal) - Frac(enemy.UplinksLive, enemy.UplinksTotal)), 40f);
 
         private static int Term(float v) => v > 0.5f ? 1 : v < -0.5f ? 2 : 0;
 

@@ -225,6 +225,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         VanillaSupportCatalog ISupportHost.Vanilla => vanilla;
         int ISupportHost.SceneGeneration => sceneGeneration;
 
+        internal SpaceService Space => space;
+
         internal void AttachSpace(SpaceService service)
         {
             space = service;
@@ -253,8 +255,23 @@ namespace BoscaliSummer.Features.Support.Runtime
             geo = default;
             if (bird < 0 || bird >= SpaceRules.BirdCount) return false;
             if (GameAccess.IsServer()) { if (!TryGetSpaceStateCoarse(owner, out SpaceState state)) return false; geo = state.Geo((BirdKind)bird); return true; }
-            if (!opsMirror.Known || !opsMirror.State.Active) return false;
-            geo = opsMirror.State.Geo[bird];
+            if (!opsMirror.Known || !opsMirror.State.Active || opsMirror.State.KindSlot((BirdKind)bird, MissionNow()) < 0) return false;
+            geo = opsMirror.State.KindGeo((BirdKind)bird, MissionNow());
+            return true;
+        }
+
+        internal bool TryOwnSlotGeo(FactionHQ owner, int slot, out GeoBird geo)
+        {
+            geo = default;
+            if ((uint)slot >= SpaceProgression.SlotCount) return false;
+            if (GameAccess.IsServer())
+            {
+                if (!TryGetSpaceStateCoarse(owner, out SpaceState state) || (state.AliveMask >> slot & 1) == 0) return false;
+                geo = state.SlotGeo(slot);
+                return true;
+            }
+            if (!opsMirror.Known || !opsMirror.State.Active || (opsMirror.State.AliveMask >> slot & 1) == 0) return false;
+            geo = opsMirror.State.Geo[slot];
             return true;
         }
 
@@ -450,10 +467,10 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private bool BirdsUpFor(SpaceBirdRequirement r) => r switch
         {
-            SpaceBirdRequirement.Optical => opsMirror.BirdUp(BirdKind.Optical),
-            SpaceBirdRequirement.Radar => opsMirror.BirdUp(BirdKind.Radar),
-            SpaceBirdRequirement.Kinetic => opsMirror.BirdUp(BirdKind.Kinetic),
-            SpaceBirdRequirement.OpticalOrRadar => opsMirror.BirdUp(BirdKind.Optical) || opsMirror.BirdUp(BirdKind.Radar),
+            SpaceBirdRequirement.Optical => opsMirror.BirdUp(BirdKind.Optical, MissionNow()),
+            SpaceBirdRequirement.Radar => opsMirror.BirdUp(BirdKind.Radar, MissionNow()),
+            SpaceBirdRequirement.Kinetic => opsMirror.BirdUp(BirdKind.Kinetic, MissionNow()),
+            SpaceBirdRequirement.OpticalOrRadar => opsMirror.BirdUp(BirdKind.Optical, MissionNow()) || opsMirror.BirdUp(BirdKind.Radar, MissionNow()),
             _ => true
         };
 
@@ -656,7 +673,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 case SupportResult.OutOfRange: return CallWords.Refusal(CallRefusal.OutOfRange);
                 case SupportResult.OutOfCoverage:
                     int bird = Presentation.Fronts.FrontViews.PerkBird((SupportActionId)r.Action);
-                    return "NEGATIVE: " + SupportWords.OutsideFootprint(bird >= 0 ? GeoSpace.Names[bird] : "SATELLITE");
+                    return bird >= 0 ? "NEGATIVE: " + SupportWords.OutsideFootprint(GeoSpace.Names[bird]) : "NEGATIVE: NO SAT COVER";
                 case SupportResult.InvalidTarget: return SupportWords.Refusal(SupportResult.InvalidTarget);
                 case SupportResult.RateLimited:
                 case SupportResult.Busy: return CallWords.Refusal(CallRefusal.Busy);
@@ -761,15 +778,17 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (action.RequiredBird != SpaceBirdRequirement.None)
             {
                 if (!TryGetSpaceState(player.HQ, out spaceState)) return SupportResult.CapabilityUnavailable;
-                if (spaceState.LiveUplinkCount == 0) return SupportResult.UplinkDown;
                 if (!HasRequiredBird(spaceState, action.RequiredBird)) return SupportResult.CapabilityUnavailable;
                 if (action.SpaceTask.HasValue && !spaceState.CanStart(action.SpaceTask.Value, now)) return SupportResult.BirdNotReady;
             }
 
-            if (!bypass && TryGeoBird(action.RequiredBird, out BirdKind geoBird))
+            bool covered = !bypass && action.RequiredBird != SpaceBirdRequirement.None;
+            float aimU = 0f, aimV = 0f;
+            if (covered)
             {
                 Vector2 span = TheaterFrame.Resolve();
-                if (!spaceState.Covers(geoBird, now, GeoSpace.U(request.X, span.x), GeoSpace.V(request.Z, span.y))) return SupportResult.OutOfCoverage;
+                aimU = GeoSpace.U(request.X, span.x); aimV = GeoSpace.V(request.Z, span.y);
+                if (!Covered(spaceState, action.RequiredBird, now, aimU, aimV)) return SupportResult.OutOfCoverage;
             }
 
             bool free = action.Id == SupportActionId.JtacUnlase;
@@ -784,7 +803,9 @@ namespace BoscaliSummer.Features.Support.Runtime
             SpaceActionTransaction transaction = null;
             if (action.SpaceTask.HasValue)
             {
-                if (spaceState == null || !spaceState.TryReserve(action.SpaceTask.Value, now, out SpaceTaskReservation receipt))
+                SpaceTaskReservation receipt = default;
+                if (spaceState == null || !(covered ? spaceState.TryReserve(action.SpaceTask.Value, now, aimU, aimV, out receipt)
+                                                    : spaceState.TryReserve(action.SpaceTask.Value, now, out receipt)))
                     return SupportResult.BirdNotReady;
                 transaction = new SpaceActionTransaction(space, player.HQ, spaceState, receipt, action.TaskSeconds);
             }
@@ -840,6 +861,12 @@ namespace BoscaliSummer.Features.Support.Runtime
             bird = requirement == SpaceBirdRequirement.Radar ? BirdKind.Radar : requirement == SpaceBirdRequirement.Kinetic ? BirdKind.Kinetic : BirdKind.Optical;
             return requirement == SpaceBirdRequirement.Radar || requirement == SpaceBirdRequirement.Kinetic || requirement == SpaceBirdRequirement.Optical;
         }
+
+        // PRSM and CRUISE need either sensor over the aim ("NO SAT COVER").
+        private static bool Covered(SpaceState state, SpaceBirdRequirement requirement, float now, float u, float v) =>
+            requirement == SpaceBirdRequirement.OpticalOrRadar
+                ? state.CoveringSlot(BirdKind.Optical, now, u, v) >= 0 || state.CoveringSlot(BirdKind.Radar, now, u, v) >= 0
+                : !TryGeoBird(requirement, out BirdKind kind) || state.CoveringSlot(kind, now, u, v) >= 0;
 
         private static bool HasRequiredBird(SpaceState state, SpaceBirdRequirement requirement) => requirement switch
         {
