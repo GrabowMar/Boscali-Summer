@@ -42,7 +42,7 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 
 New in **0.2.16** (*Territorial Expansion*, the full update): finished maps with sixty-four new scenery kinds, the rebuilt **KY-44 Groza** flying carrier, a sharper Skylark, drone feeds and drone guns, modern night vision and a lighter, faster mod.
 
-Since *Territorial Expansion 2/3*: a new campaign start, **The Tassara Job**, flown for Meridian Freight with Paragon or Renegade radio replies; oil rigs and sea fortresses that break apart point by point; and lived-in scenery on the mod's maps.
+Since *Territorial Expansion 2/3*: a new campaign start, **The Tassara Job**, flown for Meridian Freight with Peacemaker or Profiteer radio replies and three strokes of luck; oil rigs and sea fortresses that break apart point by point; and lived-in scenery on the mod's maps.
 
 Since *Territorial Expansion 1/2*: the mod's **own maps**. Marisol Islands, Ashkara, Hvitsund and Tassara come with towns, roads, airstrips and game modes of their own.
 

@@ -6,6 +6,13 @@
 > `BoscaliSummer.dll` with the four maps inside.
 > Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
 
+### 🎬 The Tassara Job, retold
+
+- **A longer, story-driven mission.** You start alone on a dawn counterinsurgency patrol for Meridian, a nearly broke contractor flying CI-22 Crickets, four months into an underpaid oil-field contract. Stop militia trucks at a pump station, investigate a contact the ground radar only half sees, shadow an unlogged cargo flight until your wing scrambles to join you, then fly the Ibis over the range to hold the wreck for the armoured column and bring the first crates home. Every line is new, written as radio calls, with the same cast.
+- **New intro and outro films** as inked panels: SENTRY opens, LEDGER closes.
+- **Peacemaker or Profiteer** replace Paragon and Renegade as the two kinds of radio reply.
+- **Luck.** In story missions three missiles that had you miss at the last moment. The fourth does not. Scripts opt in with `luck 3`.
+
 ### 🗺️ Four finished theatres
 
 **Marisol Islands · Ashkara · Hvitsund · Tassara**, rebaked from the ground up.
