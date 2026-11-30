@@ -47,6 +47,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int EnvelopeTexId = Shader.PropertyToID("_WeatherEnvelopeTex");
         private static readonly int EnvelopeOnId = Shader.PropertyToID("_WeatherEnvelopeOn");
         private static readonly int PhaseMaskId = Shader.PropertyToID("_CloudPhaseMask");
+        private static readonly int FuzzId = Shader.PropertyToID("_CloudFuzz");
         private static byte[] sharedNoise;
         private static int generatingNoise;
         private static Mesh cube;
@@ -55,6 +56,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private readonly CloudVolumeUniforms uniforms = new CloudVolumeUniforms();
         private readonly WeatherCloudPass pass = new WeatherCloudPass();
         private readonly CloudProbePass probePass = new CloudProbePass();
+        private readonly CloudCache cache = new CloudCache();
+        private WeatherKey bakedKey;
+        private int bakedMaps;
         private readonly Action<Camera, Matrix4x4, Matrix4x4> onRender;
         private Material material, compositeMaterial;
         private Texture3D noise;
@@ -91,6 +95,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private TapeSampler displayedTape;
         private TapeFrame displayedFrame;
         private float displayedHeading;
+        // DensityAt runs per sight tap and per IR lock check; the superstructure scan is per frame, not per tap.
+        private CloudBodies bodies;
+        private int bodiesFrame = -1;
 
         internal string HideReason { get; private set; } = "not started";
         internal int MapUpdates => mapUpdates;
@@ -131,7 +138,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal void Update(LevelInfo level, WeatherField field, Camera camera,
             float missionTime, bool wantHalfResolution, bool temporalUpdate, float nearSteps, float farSteps,
-            float flash = 0f, Vector4 flashA = default, Vector4 flashB = default, bool rainVisualsEnabled = true)
+            float flash = 0f, Vector4 flashA = default, Vector4 flashB = default, bool rainVisualsEnabled = true, float fuzz = 0f)
         {
             if (Application.isBatchMode || level == null || field == null || !field.IsBuilt || camera == null)
             {
@@ -152,12 +159,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             }
 
             float mapOffsetNow = field.Frame.Offset;
-            if (!field.Key.SameTape(mapKey) || mapOffsetNow != mapOffset)
+            if (!field.Key.SameTape(mapKey) || Math.Abs(mapOffsetNow - mapOffset) > CloudMaps.DriftRebuild)
             {
                 Invalidate();
                 mapKey = field.Key;
                 mapOffset = mapOffsetNow;
-                QueueMap(field, missionTime);
+                QueueMap(field, field.Time); // same instant as the live frame, so mapOffset matches the map
             }
 
             CloudMaps ready = Interlocked.Exchange(ref readyMap, null);
@@ -182,7 +189,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             CloudVolumeUniforms.ApplySpans(material, mapHalf, farHalf);
 
             bool passAvailable = wantHalfResolution && compositeMaterial != null;
-            pass.Bind(camera, renderer, material, compositeMaterial, passAvailable, temporalUpdate, onRender);
+            pass.Temporal = temporalUpdate;
+            pass.Bind(camera, renderer, material, compositeMaterial, passAvailable, onRender);
             bool excluded = WeatherCloudPass.IsWeatherExcluded(camera);
             bool passRunning = pass.ExecutedFrame >= 0 && pass.ExecutedFrame >= Time.frameCount - 2;
             halfResolution = passAvailable && passRunning;
@@ -224,9 +232,17 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 DeltaTime = Time.deltaTime,
             };
             uniforms.Apply(material, field, frame, noise);
+            material.SetFloat(FuzzId, fuzz);
+            // A new sky's maps bake the cache whole; anything slower (a moving tape, a building storm) rides the per-frame slices.
+            bool newSky = mapUpdates != bakedMaps && !field.Key.SameTape(bakedKey);
+            bakedMaps = mapUpdates; bakedKey = field.Key;
+            // Above the orbit deck's hand-over (FlightCloud.shader, ORBIT_FULL) the volume is not marched: nothing reads the cache, so nothing bakes it.
+            if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky);
+            else cache.Invalidate();
             displayedTape = field.Tape;
             displayedFrame = field.Frame;
             displayedHeading = field.PrevailingHeading;
+            bodiesFrame = -1;
             renderer.enabled = !excluded && (!wantHalfResolution || halfResolution);
             probePass.Bind(renderer.enabled || excluded ? material : null);
             if (excluded)
@@ -257,8 +273,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (!Active || activeField == null) return 0f;
             byte[] data = NoiseData;
             if (data == null || data.Length != NoiseTexels * 4) return 0f;
-            var bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
-                uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
+            if (bodiesFrame != Time.frameCount)
+            {
+                bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
+                    uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
+                bodiesFrame = Time.frameCount;
+            }
             return Mathf.Clamp01(bodies.Density(SampleDisplayedWeather(x, z), x, y, z));
         }
 
@@ -306,6 +326,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             Invalidate();
             probePass.Dispose();
             pass.Dispose();
+            cache.Dispose();
+            bakedKey = null;
             if (root != null) UnityEngine.Object.Destroy(root);
             if (material != null) UnityEngine.Object.Destroy(material);
             if (compositeMaterial != null) UnityEngine.Object.Destroy(compositeMaterial);
@@ -335,6 +357,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (renderer != null) renderer.enabled = false;
             pass.Dispose();
             probePass.Bind(null);
+            cache.Invalidate();
             halfResolution = false;
             shadows.Restore();
             RestoreSkyClouds();

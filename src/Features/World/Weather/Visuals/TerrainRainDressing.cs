@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private struct Surface
         {
             public MeshRenderer Renderer; public Mesh Mesh; public int Slot; public uint Indices;
-            public float Wet, LastRain, LastTime, NextSample; public bool Initialized;
+            public float Wet, LastRain, LastTime, NextSample, SnowLine; public bool Initialized;
         }
         private readonly WeatherField historyField = new WeatherField();
         private readonly List<Transform> pending = new List<Transform>(1024);
@@ -22,6 +22,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private readonly float[] distances = new float[8];
         private readonly Plane[] planes = new Plane[6];
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+        private readonly TerrainSnow snow = new TerrainSnow();
+        private readonly List<Material> terrainMaterials = new List<Material>(4);
         private Transform map;
         private Material material;
         private Material detailMaterial;
@@ -29,6 +31,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private bool wetActive;
         private int inspected;
         private float wetness;
+        private float snowCover, snowLine = float.MaxValue;
+        private int snowMaterialsFrom = -1;
+        private const float SnowLineWidth = 150f;
         private Vector3 sunDirection = Vector3.up;
         private Color sunColor = Color.black;
         private Color skyColor = Color.black;
@@ -62,10 +67,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             state["fx.terrain-rain.surfaces"] = surfaces.Count;
             state["fx.terrain-rain.wetness"] = wetness;
+            state["fx.terrain-rain.snow"] = snowCover;
             state["fx.terrain-detail.draws"] = DetailDrawCount;
             state["fx.terrain-detail.triangles"] = DetailTriangleCount;
         }
         internal float Wetness => wetness;
+        internal float SnowCover => snowCover;
 
         internal void SetLighting(Vector3 sunDirWorld, Color sun, Color sky, float fog, float time)
         {
@@ -78,7 +85,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal void Update(Transform mapRoot, Camera camera, float rain, float deltaTime,
             WeatherField field = null, float missionTime = 0f, float? forcedRain = null,
-            bool wetEnabled = true, bool detailEnabled = false, Shader detailShader = null, Texture detailTexture = null, float? seaLevelC = null)
+            bool wetEnabled = true, bool detailEnabled = false, Shader detailShader = null, Texture detailTexture = null, float? seaLevelC = null,
+            bool snowEnabled = false)
         {
             DetailDrawCount = 0;
             DetailTriangleCount = 0;
@@ -153,7 +161,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             properties.SetFloat(RippleTimeId, rippleTime);
             properties.SetVector(WetFadeId, new Vector4(drawRange * 0.65f, drawRange, 0f, 0f));
             if (detailRange > 0f) DrawDetail(camera, detailShader, detailTexture, detailRange, detailStrength, detailQuality);
-            if (!wetEnabled || material == null) return;
+            if (!wetEnabled || material == null) { snow.Release(); return; }
             uint indexBudget = 300000;
             int sampleBudget = 2;
             if (field != null) wetness = 0f;
@@ -168,30 +176,38 @@ namespace BoscaliSummer.Features.Weather.Visuals
                         GlobalPosition origin = s.Renderer.transform.GlobalPosition();
                         Vector3 offset = s.Renderer.bounds.center - s.Renderer.transform.position;
                         float gx = origin.x + offset.x, gz = origin.z + offset.z;
+                        WeatherPoint point = field.Sample(gx, gz);
                         if (!s.Initialized || missionTime < s.LastTime)
                         {
-                            s.Wet = 0f;
                             float start = Mathf.Max(field.Key.Epoch, missionTime - 180f);
-
                             float oldRain = 0f;
-                            for (float time = start; time < missionTime; time += 15f)
+                            if (start < missionTime)
                             {
-                                if (time == start)
-                                {
-                                    historyField.Build(field.Key, time, field.HalfX, field.HalfZ, field.HourOfDay);
-                                    oldRain = forcedRain ?? Mathf.Clamp01(historyField.Sample(gx, gz).RainRate / 20f);
-                                }
-                                s.Wet = AtmosphericSurfaceMath.AdvanceWetness(s.Wet, oldRain, Mathf.Min(15f, missionTime - time));
+                                historyField.Build(field.Key, start, field.HalfX, field.HalfZ, field.HourOfDay, moving: field.Key.Dynamic);
+                                oldRain = forcedRain ?? Mathf.Clamp01(historyField.Sample(gx, gz).RainRate / 20f);
                             }
+                            s.Wet = AtmosphericSurfaceMath.AdvanceWetness(0f, oldRain, missionTime - start);
                             s.Initialized = true;
                         }
-                        else s.Wet = AtmosphericSurfaceMath.AdvanceWetness(s.Wet, s.LastRain, Mathf.Max(0f, missionTime - s.LastTime));
-                        s.LastRain = forcedRain ?? Mathf.Clamp01(field.Sample(gx, gz).RainRate / 20f);
+                        else
+                        {
+                            float elapsed = Mathf.Max(0f, missionTime - s.LastTime);
+                            s.Wet = AtmosphericSurfaceMath.AdvanceWetness(s.Wet, s.LastRain, elapsed);
+                        }
+                        s.LastRain = forcedRain ?? Mathf.Clamp01(point.RainRate / 20f);
+                        s.SnowLine = AtmosphericSurfaceMath.SnowLine(point.Temperature);
                         s.LastTime = missionTime;
                         s.NextSample = missionTime + 1f + (nearest[i] % 4) * 0.25f;
                         surfaces[nearest[i]] = s;
                     }
                     wetness = Mathf.Max(wetness, s.Wet);
+                    if (i == 0 && s.Initialized && snowEnabled)
+                    {
+                        // One fresh-fall cover and one snow line for every tile, from the nearest: per-tile values step at tile edges.
+                        snowLine = s.SnowLine;
+                        float groundC = 0.5f + 0.0065f * (s.SnowLine - s.Renderer.bounds.center.GlobalY());
+                        snowCover = AtmosphericSurfaceMath.AdvanceSnow(snowCover, s.LastRain * WeatherClimate.Snow(groundC), groundC, deltaTime);
+                    }
                 }
 
                 float liquid = seaLevelC.HasValue
@@ -206,6 +222,27 @@ namespace BoscaliSummer.Features.Weather.Visuals
                     s.Renderer.gameObject.layer, camera, s.Slot, properties,
                     ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
             }
+            TickSnow(snowEnabled && field != null);
+        }
+
+        // Snow lives in the native terrain textures (TerrainSnow), so it covers every tile at any range.
+        private void TickSnow(bool enabled)
+        {
+            if (!enabled || snowLine == float.MaxValue) { snow.Release(); return; }
+            if (snowMaterialsFrom != surfaces.Count)
+            {
+                snowMaterialsFrom = surfaces.Count;
+                terrainMaterials.Clear();
+                foreach (Surface s in surfaces)
+                {
+                    if (s.Renderer == null) continue;
+                    s.Renderer.GetSharedMaterials(slots);
+                    Material m = s.Slot < slots.Count ? slots[s.Slot] : null;
+                    if (m != null && !terrainMaterials.Contains(m)) terrainMaterials.Add(m);
+                    slots.Clear();
+                }
+            }
+            snow.Tick(terrainMaterials, snowCover, snowLine, SnowLineWidth);
         }
 
         private void DrawDetail(Camera camera, Shader shader, Texture texture, float range, float strength, float quality)
@@ -290,7 +327,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             if (material != null) Object.Destroy(material);
             ReleaseDetail();
-            material = null; map = null; wetness = 0f; inspected = 0;
+            snow.Release();
+            terrainMaterials.Clear(); snowMaterialsFrom = -1;
+            material = null; map = null; wetness = 0f; snowCover = 0f; snowLine = float.MaxValue; inspected = 0;
             wetActive = false;
             DetailDrawCount = 0;
             DetailTriangleCount = 0;

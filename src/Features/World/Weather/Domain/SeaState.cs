@@ -78,7 +78,7 @@ namespace BoscaliSummer.Features.Weather.Domain
 
         internal static float Steepness(float wind) => Scalar.Lerp(0.35f, 0.85f, WeatherMath.Smoothstep(6f, 22f, wind));
 
-        internal static float Whitecaps(float wind) => (float)Math.Min(0.35, 1.5 * 3.84e-6 * Math.Pow(Math.Max(wind, 0f), 3.41));
+        internal static float Whitecaps(float wind) => (float)Math.Min(0.18, 3.84e-6 * Math.Pow(Math.Max(wind, 0f), 3.41));
 
         internal static float WhitecapSigma(float coverage)
         {

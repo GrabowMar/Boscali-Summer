@@ -8,6 +8,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
 {
     internal sealed partial class WeatherManager
     {
+        private static readonly int CloudHazeId = Shader.PropertyToID("_CloudHaze");
+
         private void LateUpdate()
         {
             bool hasMissionClock = MissionTimeSource.TryNow(out float weatherTime);
@@ -29,6 +31,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 }
             }
             float atmosHaze = !SkyYielded && settings != null ? settings.AtmosphericHaze.Value : 0f;
+            Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
 
             if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }
             else { environmentSnapshot = default; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }
@@ -43,7 +46,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                     weatherTime, settings.CloudHalfResolution.Value,
                     settings.CloudTemporalUpdate.Value, settings.CloudSteps.Value, settings.CloudFarSteps.Value,
                     lightning.FlashNow, lightning.FlashA, lightning.FlashB,
-                    RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f));
+                    RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f), settings.CloudFuzz.Value);
                 if (flightClouds.Active)
                 {
                     if (clouds.Applied) clouds.Restore();
@@ -83,7 +86,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
                     wetTerrain ? Field : null, weatherTime, wetTerrain ? forcedRainIntensity : null,
                     wetTerrain, detailTerrain, detailTerrain ? SurfaceShaderBundle.Terrain : null,
                     detailTerrain ? SurfaceShaderBundle.Detail : null,
-                    WeatherClimate.Local != null && Field != null ? localWeather.Temperature : (float?)null);
+                    WeatherClimate.Local != null && Field != null ? localWeather.Temperature : (float?)null,
+                    snowEnabled: settings.TerrainSnowEnabled.Value);
             }
             else terrainRain.Reset();
             if (!liveWeather) atmosphere.Restore();
@@ -110,7 +114,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 viewCondensation, rainExposure, viewTemperature, viewDewpoint,
                 currentWind,
                 Mathf.Max(0f, localWeather.Gust), Mathf.Clamp01(localWeather.Turbulence),
-                viewTransmission, cloudShade);
+                viewTransmission, cloudShade, viewSnow);
         }
 
         private void UpdateRainSystems(float missionTime)
@@ -225,7 +229,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 atmosphere.Apply(RainVisualsEnabled
                     ? rainIntensity : 0f, underwaterView, cloudShade, LevelInfo.i != null ? LevelInfo.i.sun : null,
                     LevelInfo.i != null && LevelInfo.i.moon != null ? LevelInfo.i.moon.intensity : 0f,
-                    DarkNightsEnabled, viewHeight, WeatherClimate.Local != null ? WeatherClimate.Local.hazeScale : 1f, atmosHaze);
+                    DarkNightsEnabled, viewHeight, WeatherClimate.Local != null ? WeatherClimate.Local.hazeScale : 1f, atmosHaze, snow);
             else atmosphere.Restore();
 
             HighAltitudeSky.Publish(viewHeight, LevelInfo.i != null ? LevelInfo.i.sun : null);
@@ -304,13 +308,15 @@ namespace BoscaliSummer.Features.Weather.Runtime
 
             if (rainSound != null) rainSound.UpdateAudio(incomingRain * (1f - 0.85f * snow), Mathf.Max(cloudMoisture, cloudPunch), glassMoisture, isCockpit,
                 settings.RainAudioEnabled.Value && !underwaterView, cameras.followingUnit is Aircraft ? ias : 0f,
-                heightAboveGround, rainExposure);
+                heightAboveGround, rainExposure, snow);
 
             Vector3 glassAirflow = currentWind - airVel;
             float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);
-            if (!shaderRequested || canopyWetness <= 0.001f) canopyShader.ClearWater();
+            // Snow alone leaves canopyWetness ~0; hold the sim 5 s after the glass dries so wet/dry flicker does not churn RTs.
+            bool canopyDry = canopyWetness <= 0.001f && canopyShader.SnowCover <= 0.001f;
+            canopyDryTime = canopyDry ? canopyDryTime + Time.deltaTime : 0f;
+            if (!shaderRequested || canopyDryTime > 5f) canopyShader.ClearWater();
             else
-
                 canopyShader.UpdateSim(canopySurfaces, liquidRain, speedNorm,
                     glassAirflow, Time.deltaTime, viewCondensation,
                     CanopyShaderParams.Evaporation(viewTemperature, viewDewpoint));
@@ -324,11 +330,13 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 canopyScene.Arm(glassCamera);
                 canopyShader.SetScene(canopyScene.Ready(glassCamera) ? canopyScene.Texture : null);
 
-                shaderDrawn = canopyShader.Draw(canopySurfaces, glassCamera, canopyWetness, lightLevel);
+                // Draw frees the sim at wetness <= 0.001; keep it just above that during the dry hold.
+                shaderDrawn = canopyShader.Draw(canopySurfaces, glassCamera,
+                    canopyDryTime <= 5f ? Mathf.Max(canopyWetness, 0.0011f) : canopyWetness, lightLevel);
 
                 if (shaderDrawn && !canopyShaderLogged) LogCanopyShaderOnce("Canopy rain active on " + canopySurfaces.Count + " glass submeshes; native materials preserved.");
             }
-            if (!shaderDrawn) canopyScene.Dispose();
+            if (!shaderDrawn) canopyScene.Park();
             if (shaderDrawn && canopyDrawnFrames < int.MaxValue) canopyDrawnFrames++;
             if (canopyDrops != null)
                 canopyDrops.UpdateDrops(hasGlass ? canopySurfaces[0] : default,

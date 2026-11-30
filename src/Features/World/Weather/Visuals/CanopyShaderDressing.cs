@@ -21,6 +21,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int FrostId = Shader.PropertyToID("_Frost");
         private static readonly int PaneBoundsId = Shader.PropertyToID("_PaneBounds");
         private static readonly int SceneTexId = Shader.PropertyToID("_SceneTex");
+        private static readonly int SnowId = Shader.PropertyToID("_Snow");
 
         private const float PatternDensity = 3f;
         private const float GravityTiles = 0.08f;
@@ -35,7 +36,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private Color fogColor = new Color(0.55f, 0.6f, 0.68f, 1f);
         private bool refract;
         private Texture scene;
-        private float recentLiquid, frost;
+        private float recentLiquid, frost, snowfall, snowCover, melt;
 
         public string EffectId => "canopy";
 
@@ -66,15 +67,23 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             float step = Mathf.Clamp(dt, 0f, 0.1f);
             recentLiquid = Mathf.Max(Mathf.Clamp01(deposition), Mathf.MoveTowards(recentLiquid, 0f, step / 90f));
-            float target = Mathf.Max(AtmosphericSurfaceMath.ColdTarget(temperatureC, recentLiquid), 0.35f * Mathf.Clamp01(snowfall * 2.5f));
+            // Sub-zero snowfall builds more edge crystals than a near-melting one.
+            float snowFrost = Mathf.Lerp(0.35f, 0.6f, Mathf.Clamp01(-temperatureC / 5f));
+            float target = Mathf.Max(AtmosphericSurfaceMath.ColdTarget(temperatureC, recentLiquid), snowFrost * Mathf.Clamp01(snowfall * 2.5f));
             frost = Mathf.MoveTowards(frost, target, step / (target > frost ? 45f : 90f));
+            this.snowfall = Mathf.Clamp01(snowfall);
+            // Lingers after the shower so the last flakes can melt into visible water.
+            snowCover = Mathf.MoveTowards(snowCover, this.snowfall, step / (this.snowfall > snowCover ? 2f : 20f));
+            melt = CanopyShaderParams.SnowMelt(temperatureC);
         }
+
+        internal float SnowCover => snowCover;
 
         internal void UpdateSim(IReadOnlyList<CanopySurface> surfaces, float rain,
             float speedNorm, Vector3 slipWorld, float dt, float condensation = 0f, float evaporation = 1f)
         {
             if (surfaces == null || surfaces.Count == 0 ||
-                (rain <= 0.001f && condensation <= 0.001f && sim.PaneCount == 0)) return;
+                (rain <= 0.001f && condensation <= 0.001f && snowfall <= 0.001f && sim.PaneCount == 0)) return;
             if (updateMaterial == null)
             {
                 Shader updateShader = CanopyShaderBundle.GetUpdateShader();
@@ -95,7 +104,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             using (FxBus.Time("canopy"))
             {
                 sim.Update(updateMaterial, surfaces, flowsTiles,
-                    rain, speedNorm, dt, condensation, evaporation);
+                    rain, speedNorm, dt, condensation, evaporation, snowfall, melt);
             }
         }
 
@@ -103,7 +112,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             float lightLevel)
         {
             if (camera == null || surfaces == null || surfaces.Count == 0) return false;
-            if (wetness <= 0.001f && frost <= 0.001f) { sim.Release(); return false; }
+            if (wetness <= 0.001f && frost <= 0.001f && snowCover <= 0.001f) { sim.Release(); return false; }
             if (material == null)
             {
                 Shader shader = CanopyShaderBundle.GetShader();
@@ -119,6 +128,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             properties.SetFloat(RefractId, refracting ? 1f : 0f);
             if (refracting) properties.SetTexture(SceneTexId, scene);
             properties.SetFloat(FrostId, frost);
+            properties.SetFloat(SnowId, snowCover);
             bool drawn = false;
             for (int i = 0; i < surfaces.Count; i++)
             {
@@ -168,7 +178,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             material = null;
             if (updateMaterial != null) Object.Destroy(updateMaterial);
             updateMaterial = null;
-            recentLiquid = frost = 0f;
+            recentLiquid = frost = snowfall = snowCover = melt = 0f;
         }
 
         internal void ClearWater() => sim.Release();

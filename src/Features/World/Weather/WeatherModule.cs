@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Weather
 
         public ModuleMetadata Metadata => Module;
 
-        public Type[] PatchTypes => new[] { typeof(Patches.CloudSeekerPatch) };
+        public Type[] PatchTypes => new[] { typeof(Patches.CloudSeekerPatch), typeof(Patches.RainRadarPatch) };
 
         public void Install(ModuleContext context)
         {
@@ -42,9 +42,12 @@ namespace BoscaliSummer.Features.Weather
             context.AddClientSetting("RAIN", "CANOPY DROPLETS",
                 "Droplets beading and running on the canopy glass. Applies now.",
                 context.Settings.Weather.CanopyRainEnabled, ClientPreset.Light, rain);
-            context.AddClientSetting("RAIN", "TERRAIN WET PASS",
+            ClientSettingToggle wetPass = context.AddClientSetting("RAIN", "TERRAIN WET PASS",
                 "Wet, darker ground near you in rain: extra nearby-terrain draw passes. Applies now.",
                 context.Settings.Weather.TerrainRainEnabled, ClientPreset.Heavy);
+            context.AddClientSetting("RAIN", "TERRAIN SNOW",
+                "Snow settling on cold nearby ground and melting above freezing. Drawn in the wet pass at no extra draw cost. Applies now.",
+                context.Settings.Weather.TerrainSnowEnabled, null, wetPass);
             context.AddClientSetting("GROUND", "TERRAIN DETAIL",
                 "Fine soil and rock relief nearby, fading into the native terrain at distance. Applies now.",
                 context.Settings.Weather.TerrainDetailEnabled, ClientPreset.Light);

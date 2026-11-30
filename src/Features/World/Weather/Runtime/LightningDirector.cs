@@ -62,9 +62,9 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 {
                     if (cachedSlot != slot)
                     {
-                        if (!ReferenceEquals(builtKey, field.Key) || builtHalfX != field.HalfX || builtHalfZ != field.HalfZ)
+                        if (field.Key.Dynamic || !ReferenceEquals(builtKey, field.Key) || builtHalfX != field.HalfX || builtHalfZ != field.HalfZ)
                         {
-                            slotField.Build(field.Key, slot * StormLightning.SlotSeconds, field.HalfX, field.HalfZ, field.HourOfDay);
+                            slotField.Build(field.Key, slot * StormLightning.SlotSeconds, field.HalfX, field.HalfZ, field.HourOfDay, moving: field.Key.Dynamic);
                             builtKey = field.Key; builtHalfX = field.HalfX; builtHalfZ = field.HalfZ;
                         }
 

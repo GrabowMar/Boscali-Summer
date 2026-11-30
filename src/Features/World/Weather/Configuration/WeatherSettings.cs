@@ -42,6 +42,8 @@ namespace BoscaliSummer.Features.Weather.Configuration
         public ConfigEntry<KeyCode> ConsoleKey { get; }
         public ConfigEntry<bool> ConsoleKeyRequiresCtrl { get; }
         public ConfigEntry<float> AtmosphericHaze { get; }
+        public ConfigEntry<bool> TerrainSnowEnabled { get; }
+        public ConfigEntry<float> CloudFuzz { get; }
 
         public WeatherSettings(ConfigFile config)
         {
@@ -50,8 +52,8 @@ namespace BoscaliSummer.Features.Weather.Configuration
             Enabled = config.Bind(section, "Enabled", true,
                 "Enable the Weather module: the ENV bezel screen, native weather transitions and local rain.");
 
-            TapeMoves = config.Bind(section, "TapeMoves", true,
-                "Let weather systems cross the map over mission time. Off holds the sky where it is " +
+            TapeMoves = config.Bind(section, "TapeMoves", false,
+                "Let weather systems cross the map over mission time. Off (the default) holds the sky where it is " +
                 "(the weather console can still change it).");
 
             Pace = config.Bind(section, "Pace", TapePace.DefaultPace,
@@ -129,15 +131,15 @@ namespace BoscaliSummer.Features.Weather.Configuration
                 "(about four times cheaper on the GPU). Off draws every pixel at full resolution. Applies now.");
 
             CloudTemporalUpdate = config.Bind(section, "CloudTemporalUpdate", true,
-                "With half-resolution clouds: march a quarter of the cloud pixels each frame and reproject " +
-                "the rest from the last frame (about four times cheaper again). Applies now.");
+                "With half-resolution clouds: blend every frame into the reprojected sky of the frames before it, " +
+                "which smooths the march's grain away. Off shows each frame as marched. Applies now.");
 
             CloudSteps = config.Bind(section, "CloudSteps", 96f,
-                new ConfigDescription("Ray-march steps through near clouds. More = sharper, more detailed cloud; " +
-                    "fewer = softer and cheaper. Applies now.", new AcceptableValueRange<float>(24f, 96f)));
+                new ConfigDescription("Ray-march detail. CloudSteps and CloudFarSteps together set how short the steps " +
+                    "through cloud are: more = sharper cloud, fewer = softer and cheaper. Applies now.", new AcceptableValueRange<float>(24f, 96f)));
 
             CloudFarSteps = config.Bind(section, "CloudFarSteps", 32f,
-                new ConfigDescription("Ray-march steps through distant clouds. More = crisper far cloud. Applies now.",
+                new ConfigDescription("Ray-march detail, added to CloudSteps. Applies now.",
                     new AcceptableValueRange<float>(8f, 64f)));
 
             Quality = config.Bind(section, "Quality", WeatherQuality.High,
@@ -192,6 +194,15 @@ namespace BoscaliSummer.Features.Weather.Configuration
                     "Low-altitude aerial mist, depth haze and warm golden-hour horizon scatter (0 = native haze). " +
                     "Thins smoothly with altitude and boosts dawn/dusk sun shafts. Client-local; applies now.",
                     new AcceptableValueRange<float>(0.0f, 1.0f)));
+
+            TerrainSnowEnabled = config.Bind(section, "TerrainSnowEnabled", true,
+                "Snow cover on cold terrain across the whole map: builds up in snowfall, melts above freezing, and maps cold enough " +
+                "start snow-covered. Driven by the terrain wet pass, so it requires TerrainRainEnabled. Client-local; applies now.");
+
+            CloudFuzz = config.Bind(section, "CloudFuzz", 0.5f,
+                new ConfigDescription("How soft the edges of the volumetric clouds are: 0 = firm cauliflower outlines, 1 = cotton candy, " +
+                    "with feathered edges and thin sunlit strands around every cloud. Costs next to nothing. Client-local; applies now.",
+                    new AcceptableValueRange<float>(0f, 1f)));
         }
 
         private static readonly (float Near, float Far, bool Half, bool Temporal)[] QualityTiers =
