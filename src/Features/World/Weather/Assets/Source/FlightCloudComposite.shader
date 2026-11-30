@@ -28,6 +28,7 @@ Shader "Boscali/FlightCloudComposite"
             sampler2D _CameraDepthTexture;
             sampler2D _CloudLowResColour;
             sampler2D _CloudLowResDepth;
+            sampler2D _CloudFreshColour;
             float4 _CloudLowResSize;
 
             // The curved Earth seen from high up (HighAltitudeSky): x camera height above the sea (m), y fade 0..1 (0 below 12 km),
@@ -169,7 +170,9 @@ Shader "Boscali/FlightCloudComposite"
                         // accepted there, it thinned the cloud over the sky along every ridge and the clear sky glowed through as a blue outline.
                         // Empty foreground samples retain their scene depth and must still
                         // be rejected completely, or they dilute the sky into a pale outline.
-                        float pixelDepth = sample.a > 0.97 ? min(depth, texelDepth) : depth;
+                        // 2026-11-30: decided on the fresh march's alpha, the one that chose R. The resolved alpha lags it, and where the two
+                        // straddled 0.97 every tap was rejected and the sky cut through the cloud as a line along that contour.
+                        float pixelDepth = tex2Dlod(_CloudFreshColour, float4(tuv, 0, 0)).a > 0.97 ? min(depth, texelDepth) : depth;
                         float difference = abs(texelDepth - pixelDepth) / max(1.0, min(texelDepth, pixelDepth));
                         // The depth match exists to keep cloud off foreground edges (an aircraft, a near ridge). Tens of kilometres out there are
                         // none: there it only split cloud from the hazed sea or far plane beside it and turned every distant outline, and the

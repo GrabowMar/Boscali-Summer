@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
@@ -41,6 +42,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         private CyberService cyber;
         private SofService sof;
         private PhasedGate tickGate;
+        private int tickRun;
+        private bool ticking;
         private float nextWarning;
         private int pingSeq;
 
@@ -61,6 +64,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             ResetEffects();
             factions.Clear();
             tickGate.Reset();
+            tickRun++;
         }
 
         private void OnDestroy()
@@ -84,25 +88,34 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
             if (!GameAccess.IsServer() || (GameManager.gameState != GameState.SinglePlayer && GameManager.gameState != GameState.Multiplayer)) return;
             float now = SupportManager.MissionNow();
-            if (!tickGate.Due(now, 1f, 0.75f)) return;
-            try { Tick(now); }
+            if (ticking || !tickGate.Due(now, 1f, 0.75f)) return;
+            TickAsync(now).Forget();
+        }
+
+        // Unity objects are main-thread only, so the 1 s tick is sliced over frames rather than moved to a worker thread.
+        private async UniTaskVoid TickAsync(float now)
+        {
+            int run = tickRun;
+            ticking = true;
+            try
+            {
+                var hqs = FactionRegistry.GetAllHQs();
+                if (hqs == null) return;
+                foreach (FactionHQ hq in hqs)
+                {
+                    if (hq == null || factions.ContainsKey(hq) || factions.Count >= MaximumFactions) continue;
+                    if ((space != null && space.TryGetStateCoarse(hq, out _)) || (cyber != null && cyber.HasCyber(hq)) || (sof != null && sof.HasSof(hq))) Establish(hq);
+                }
+                foreach (var pair in factions) pair.Value.Desk.Tick();
+                await UniTask.Yield();
+                if (run != tickRun) return;
+                TickEffects(now);
+            }
             catch (Exception e)
             {
                 if (Time.unscaledTime >= nextWarning) { nextWarning = Time.unscaledTime + 10f; Plugin.Logger?.LogWarning("[Support.Ops] Tick failed: " + e.Message); }
             }
-        }
-
-        private void Tick(float now)
-        {
-            var hqs = FactionRegistry.GetAllHQs();
-            if (hqs == null) return;
-            foreach (FactionHQ hq in hqs)
-            {
-                if (hq == null || factions.ContainsKey(hq) || factions.Count >= MaximumFactions) continue;
-                if ((space != null && space.TryGetStateCoarse(hq, out _)) || (cyber != null && cyber.HasCyber(hq)) || (sof != null && sof.HasSof(hq))) Establish(hq);
-            }
-            foreach (var pair in factions) pair.Value.Desk.Tick();
-            TickEffects(now);
+            finally { ticking = false; }
         }
 
         private void Establish(FactionHQ hq)

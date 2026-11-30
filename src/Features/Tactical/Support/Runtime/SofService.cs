@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
@@ -73,6 +74,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         private SpaceService space;
         private CyberService cyber;
         private PhasedGate tickGate;
+        private int tickRun;
+        private bool ticking;
         private float nextCleanup, nextWarning;
 
         partial void TickEffects(FactionSof f, float now);
@@ -98,6 +101,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             ResetEffects();
             factions.Clear();
             tickGate.Reset();
+            tickRun++;
             spawner.ResetForScene();
         }
 
@@ -149,31 +153,40 @@ namespace BoscaliSummer.Features.Support.Runtime
                 (GameManager.gameState != GameState.SinglePlayer && GameManager.gameState != GameState.Multiplayer)) return;
             float now = SupportManager.MissionNow();
             foreach (var pair in factions) pair.Value.Obs.Step();
-            if (!tickGate.Due(now, 1f, 0.5f)) return;
-            try { Tick(now); }
+            if (ticking || !tickGate.Due(now, 1f, 0.5f)) return;
+            TickAsync(now).Forget();
+        }
+
+        // Unity objects are main-thread only, so the 1 s tick is sliced over frames rather than moved to a worker thread.
+        private async UniTaskVoid TickAsync(float now)
+        {
+            int run = tickRun;
+            ticking = true;
+            try
+            {
+                spawner.RetryCleanup();
+                var hqs = FactionRegistry.GetAllHQs();
+                if (hqs == null) return;
+                foreach (FactionHQ hq in new List<FactionHQ>(hqs))
+                {
+                    if (hq == null) continue;
+                    if (!factions.TryGetValue(hq, out FactionSof f))
+                    {
+                        if (factions.Count >= MaximumFactions) continue;
+                        factions.Add(hq, f = Open(hq));
+                        Plugin.Logger?.LogInfo("[Support.Sof] " + hq.name + ": desk open, no camp until the front builds one (" + CyberAnchorSpawner.DescribeCamp() + ").");
+                    }
+                    TickFaction(f, now);
+                    await UniTask.Yield();
+                    if (run != tickRun) return;
+                }
+                TickDefence(now);
+            }
             catch (Exception e)
             {
                 if (Time.unscaledTime >= nextWarning) { nextWarning = Time.unscaledTime + 10f; Plugin.Logger?.LogWarning("[Support.Sof] Tick failed: " + e.Message); }
             }
-        }
-
-        private void Tick(float now)
-        {
-            spawner.RetryCleanup();
-            var hqs = FactionRegistry.GetAllHQs();
-            if (hqs == null) return;
-            foreach (FactionHQ hq in hqs)
-            {
-                if (hq == null) continue;
-                if (!factions.TryGetValue(hq, out FactionSof f))
-                {
-                    if (factions.Count >= MaximumFactions) continue;
-                    factions.Add(hq, f = Open(hq));
-                    Plugin.Logger?.LogInfo("[Support.Sof] " + hq.name + ": desk open, no camp until the front builds one (" + CyberAnchorSpawner.DescribeCamp() + ").");
-                }
-                TickFaction(f, now);
-            }
-            TickDefence(now);
+            finally { ticking = false; }
         }
 
         private void TickFaction(FactionSof f, float now)

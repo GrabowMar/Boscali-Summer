@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
@@ -58,6 +59,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         private readonly Dictionary<FactionHQ, IntentEntry> intents = new Dictionary<FactionHQ, IntentEntry>();
         private SupportManager manager;
         private PhasedGate tickGate;
+        private int tickRun;
+        private bool ticking;
         private float nextCleanup;
         private float nextTaskedWarning;
         private bool coarse, costWarned;
@@ -87,6 +90,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             intents.Clear();
             factions.Clear();
             tickGate.Reset();
+            tickRun++;
             spawner.ResetForScene();
         }
         private void OnDestroy()
@@ -820,23 +824,41 @@ namespace BoscaliSummer.Features.Support.Runtime
                     Plugin.Logger?.LogWarning("[Support.Space] Mirror poll failed: " + e.Message);
                 }
             }
-            if (!tickGate.Due(now, 1f, 0f)) return;
-            spawner.RetryCleanup();
-            foreach (var pair in factions)
-                pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager != null && manager.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
-            var hqs = FactionRegistry.GetAllHQs();
-            if (hqs == null) return;
-            foreach (FactionHQ hq in hqs)
+            if (ticking || !tickGate.Due(now, 1f, 0f)) return;
+            TickAsync(now).Forget();
+        }
+
+        // Unity objects are main-thread only, so the 1 s tick is sliced over frames rather than moved to a worker thread.
+        private async UniTaskVoid TickAsync(float now)
+        {
+            int run = tickRun;
+            ticking = true;
+            try
             {
-                if (hq == null) continue;
-                if (!factions.TryGetValue(hq, out FactionSpace faction))
+                spawner.RetryCleanup();
+                foreach (var pair in factions)
+                    pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager != null && manager.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
+                var hqs = FactionRegistry.GetAllHQs();
+                if (hqs == null) return;
+                foreach (FactionHQ hq in new List<FactionHQ>(hqs))
                 {
-                    if (factions.Count >= MaximumFactions) continue;
-                    faction = Open(hq);
+                    if (hq == null) continue;
+                    if (!factions.TryGetValue(hq, out FactionSpace faction))
+                    {
+                        if (factions.Count >= MaximumFactions) continue;
+                        faction = Open(hq);
+                    }
+                    Refresh(faction, now);
+                    Step(hq, faction, now);
+                    await UniTask.Yield();
+                    if (run != tickRun) return;
                 }
-                Refresh(faction, now);
-                Step(hq, faction, now);
             }
+            catch (Exception e)
+            {
+                if (Time.unscaledTime >= nextTaskedWarning) { nextTaskedWarning = Time.unscaledTime + 10f; Plugin.Logger?.LogWarning("[Support.Space] Tick failed: " + e.Message); }
+            }
+            finally { ticking = false; }
         }
 
         private FactionSpace Open(FactionHQ owner)
