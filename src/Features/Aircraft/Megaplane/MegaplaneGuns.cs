@@ -157,6 +157,7 @@ namespace BoscaliSummer.Features.Megaplane
             clone.transform.SetPositionAndRotation(position, down ? parent.rotation : aircraft.transform.rotation);
             Arm(aircraft, down ? parent.gameObject : clone, "datalink");
             clone.layer = host.gameObject.layer;
+            CapSilo(clone);
             if (donor.Info.gun && Coil != null)
                 foreach (Gun gun in clone.GetComponentsInChildren<Gun>(true)) LoadRails(gun, Coil);
             foreach (Turret turret in clone.GetComponentsInChildren<Turret>(true))
@@ -178,6 +179,22 @@ namespace BoscaliSummer.Features.Megaplane
                     turret.firingCones = Array.Empty<FiringCone>();
                     turret.firesWithoutAiming = true;
                 }
+            }
+        }
+
+        // A cloned ship silo keeps the ship's whole magazine (NL-98 160, R9 128 per battery); an aircraft carries a few.
+        private const int SiloRounds = 12;
+        private static readonly System.Reflection.FieldInfo LauncherMaxAmmo = AccessTools.Field(typeof(MissileLauncher), "maxAmmo");
+
+        private static void CapSilo(GameObject clone)
+        {
+            int left = SiloRounds;
+            foreach (MissileLauncher l in clone.GetComponentsInChildren<MissileLauncher>(true))
+            {
+                l.ammo = Mathf.Min(l.ammo, left);
+                left -= l.ammo;
+                // OnEnable copies ammo into maxAmmo; set it too in case the clone was already enabled.
+                LauncherMaxAmmo?.SetValue(l, l.ammo);
             }
         }
 

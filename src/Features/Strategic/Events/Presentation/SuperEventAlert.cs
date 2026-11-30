@@ -18,7 +18,8 @@ namespace BoscaliSummer.Features.Events.Presentation
         private const float ReferenceWidth = 1920f;
         private const float ReferenceHeight = 1080f;
         private const float Top = 38f;
-        private const float Height = 214f;
+        private const float Body = 110f;
+        private const float Height = Body + 40f;
         private const float FadeInSeconds = 0.18f;
         private const float FadeOutSeconds = 0.28f;
 
@@ -328,55 +329,55 @@ namespace BoscaliSummer.Features.Events.Presentation
             expandedFx = AvFx.On(frame);
 
             plate = new EventsMfdPanel.EventPlateArt(expandedPanel, 34f);
-            AvLay.Place(plate.Root, 0f, 0f, artWidth, 174f);
-            plate.Layout(artWidth, 174f);
+            AvLay.Place(plate.Root, 0f, 0f, artWidth, Body);
+            plate.Layout(artWidth, Body);
 
             Image stampBack = AvLay.Solid(expandedPanel, "StampBack", raised.WithAlpha(0.9f));
-            AvLay.Place(stampBack.rectTransform, 0f, 130f, artWidth, 44f);
+            AvLay.Place(stampBack.rectTransform, 0f, Body - 44f, artWidth, 44f);
             stamp = AvText.Make(expandedPanel, "Stamp", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft);
             stamp.color = danger;
-            AvLay.Place(stamp.rectTransform, 14f, 134f, artWidth - 28f, 17f);
+            AvLay.Place(stamp.rectTransform, 14f, Body - 40f, artWidth - 28f, 17f);
             target = AvText.Make(expandedPanel, "Target", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft);
             target.color = ink;
-            AvLay.Place(target.rectTransform, 14f, 153f, artWidth - 28f, 17f);
+            AvLay.Place(target.rectTransform, 14f, Body - 21f, artWidth - 28f, 17f);
 
             Image slab = AvLay.Solid(expandedPanel, "EyebrowSlab", EventsMfdPanel.SlabBack(AvState.Danger));
-            AvLay.Place(slab.rectTransform, textX, 13f, Mathf.Min(centreWidth, 190f), 22f);
+            AvLay.Place(slab.rectTransform, textX, 10f, Mathf.Min(centreWidth, 190f), 22f);
             eyebrow = AvText.Make(expandedPanel, "Eyebrow", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
             eyebrow.color = EventsMfdPanel.SlabInk();
-            AvLay.Place(eyebrow.rectTransform, textX + 8f, 13f, Mathf.Min(centreWidth, 190f) - 12f, 22f);
+            AvLay.Place(eyebrow.rectTransform, textX + 8f, 10f, Mathf.Min(centreWidth, 190f) - 12f, 22f);
             title = AvText.Make(expandedPanel, "Title", AvTextRole.Title, "", TextAlignmentOptions.TopLeft, true);
             AvText.Fit(title, true);
             title.color = ink;
-            AvLay.Place(title.rectTransform, textX, 39f, centreWidth, 55f);
+            AvLay.Place(title.rectTransform, textX, 36f, centreWidth, 40f);
             Image rule = AvLay.Solid(expandedPanel, "Rule", dim.WithAlpha(.25f));
-            AvLay.Place(rule.rectTransform, textX, 116f, centreWidth - 22f, 1f);
+            AvLay.Place(rule.rectTransform, textX, 80f, centreWidth - 22f, 1f);
             scope = AvText.Make(expandedPanel, "Scope", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft);
             scope.color = dim;
-            AvLay.Place(scope.rectTransform, textX, 128f, centreWidth - 22f, 21f);
+            AvLay.Place(scope.rectTransform, textX, 86f, centreWidth - 22f, 18f);
 
             Image divider = AvLay.Solid(expandedPanel, "Divider", dim.WithAlpha(.25f));
-            AvLay.Place(divider.rectTransform, effectX - 10f, 13f, 1f, 148f);
+            AvLay.Place(divider.rectTransform, effectX - 10f, 10f, 1f, Body - 20f);
             effectLabel = AvText.Make(expandedPanel, "EffectLabel", AvTextRole.Micro, "BATTLEFIELD EFFECT", TextAlignmentOptions.TopLeft);
             effectLabel.color = dim;
-            AvLay.Place(effectLabel.rectTransform, effectX, 13f, effectWidth, 17f);
+            AvLay.Place(effectLabel.rectTransform, effectX, 10f, effectWidth, 17f);
             impact = AvText.Make(expandedPanel, "Impact", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);
-            AvLay.Place(impact.rectTransform, effectX, 39f, effectWidth, 33f);
+            AvLay.Place(impact.rectTransform, effectX, 28f, effectWidth, 28f);
             flavor = AvText.Make(expandedPanel, "Flavor", AvTextRole.Prose, "", TextAlignmentOptions.TopLeft, true);
             flavor.color = dim;
-            AvLay.Place(flavor.rectTransform, effectX, 82f, effectWidth, 84f);
+            AvLay.Place(flavor.rectTransform, effectX, 60f, effectWidth, Body - 64f);
 
             Image footer = AvLay.Solid(expandedPanel, "Footer", raised.WithAlpha(0.96f));
-            AvLay.Place(footer.rectTransform, 0f, 174f, width, 40f);
+            AvLay.Place(footer.rectTransform, 0f, Body, width, 40f);
             nextLabel = AvText.Make(expandedPanel, "NextLabel", AvTextRole.Micro, "NEXT ORDER", TextAlignmentOptions.TopLeft);
             nextLabel.color = danger;
-            AvLay.Place(nextLabel.rectTransform, 14f, 180f, 150f, 14f);
+            AvLay.Place(nextLabel.rectTransform, 14f, Body + 6f, 150f, 14f);
             nextOrder = AvText.Make(expandedPanel, "NextOrder", AvTextRole.Data, "", TextAlignmentOptions.TopLeft);
             nextOrder.color = ink;
-            AvLay.Place(nextOrder.rectTransform, 170f, 180f, width - 475f, 24f);
+            AvLay.Place(nextOrder.rectTransform, 170f, Body + 6f, width - 475f, 24f);
             clock = AvText.Make(expandedPanel, "Clock", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft);
             clock.color = dim;
-            AvLay.Place(clock.rectTransform, width - 291f, 181f, 130f, 24f);
+            AvLay.Place(clock.rectTransform, width - 291f, Body + 7f, 130f, 24f);
 
             var barGo = new GameObject("OnAir", typeof(RectTransform), typeof(CanvasRenderer));
             barGo.transform.SetParent(expandedPanel, false);
@@ -384,14 +385,14 @@ namespace BoscaliSummer.Features.Events.Presentation
             onAir.raycastTarget = false;
             onAir.FillColor = danger;
             onAir.FrameColor = dim.WithAlpha(.4f);
-            AvLay.Place(onAir.rectTransform, 14f, 206f, width - 175f, 8f);
+            AvLay.Place(onAir.rectTransform, 14f, Body + 32f, width - 175f, 8f);
             expandedAction = AvControl.Make(expandedPanel, new AvControl.Spec("DISMISS", () =>
             {
                 if (activeCabinet != null) AvConsole.Open("EVN", "DISPATCH");
                 Dismiss();
             }, AvButtonStyle.Default, AvIcon.X));
             expandedAction.Help = "Open a cabinet request on EVN, or dismiss an event notice. Hiding a notice never answers a cabinet request or ends an event.";
-            AvLay.Place(expandedAction.Rect, width - 145f, 178f, 131f, 31f);
+            AvLay.Place(expandedAction.Rect, width - 145f, Body + 4f, 131f, 31f);
         }
 
         private static RectTransform Panel(string name, RectTransform screen, float top,

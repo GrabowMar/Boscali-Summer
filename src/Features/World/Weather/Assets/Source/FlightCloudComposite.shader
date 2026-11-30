@@ -8,10 +8,6 @@ Shader "Boscali/FlightCloudComposite"
     {
         [HideInInspector] _CloudLowResColour ("Cloud colour", 2D) = "black" { }
         [HideInInspector] _CloudLowResDepth ("Cloud depth", 2D) = "black" { }
-        [HideInInspector] _CloudQuarterColour ("Fresh colour", 2D) = "black" { }
-        [HideInInspector] _CloudQuarterData ("Fresh depth", 2D) = "black" { }
-        [HideInInspector] _CloudHistoryTex ("History colour", 2D) = "black" { }
-        [HideInInspector] _CloudHistoryDepth ("History depth", 2D) = "black" { }
     }
     SubShader
     {
@@ -215,19 +211,12 @@ Shader "Boscali/FlightCloudComposite"
             }
             ENDHLSL
         }
-
-        // Temporal resolve (drawn by the render pass only): the half-size sky from this frame's
-        // quarter-size march. The three texels of each 2x2 block not marched this frame are
-        // last frame's sky, reprojected along the cloud's distance and clamped to the range
-        // of the fresh texels around them, so a cloud that moved or appeared never leaves a
-        // ghost. The marched texel blends toward that carried value instead of replacing it,
-        // so the per-frame march dither averages out instead of drawing a checkerboard grid
-        // on thin cloud. Where last frame did not see the point, the fresh texels are
-        // upsampled instead.
+        // Temporal resolve (drawn by the render pass only). The march moves its samples along every ray each frame; this blends each
+        // new frame into what the same cloud point showed before (reprojected along the cloud's own distance), clamped to the range of
+        // the new texels around it, so a cloud that moved or appeared leaves no ghost and a still view settles in about ten frames.
         Pass
         {
             Name "CloudResolve"
-            Tags { "LightMode"="BoscaliCloudResolve" }
             Blend Off
             ZWrite Off
             ZTest Always
@@ -238,42 +227,15 @@ Shader "Boscali/FlightCloudComposite"
             #pragma target 3.5
             #include "UnityCG.cginc"
 
-            sampler2D _CameraDepthTexture;
-            sampler2D _CloudQuarterColour;
-            sampler2D _CloudQuarterData;
-            sampler2D _CloudHistoryTex;
-            sampler2D _CloudHistoryDepth;
-            float4 _CloudLowResSize, _CloudQuarterSize;
+            sampler2D _CloudFreshColour, _CloudLowResDepth, _CloudHistoryTex;
+            float4 _CloudLowResSize;
             float4x4 _CloudFrustum, _CloudPrevMatrix;
             float4 _CloudCamDelta;
-            float4 _CloudChecker;
+            float4 _CloudChecker; // w: last frame's camera can be reused
             float _CloudHistoryValid;
             float _CloudFlashChange;
-            float _CloudBlastChange;
-            float _CloudBlastCount;
-            float3 _CloudCameraGlobal;
-            float4 _CloudBlastA[4], _CloudBlastB[4];
-
-            float BlastRayChange(float3 ray, float sceneDistance)
-            {
-                if (_CloudBlastChange < 0.5) return 0.0;
-                [loop] for (int index = 0; index < min(4, (int)_CloudBlastCount); index++)
-                {
-                    float3 delta = _CloudBlastA[index].xyz - _CloudCameraGlobal;
-                    float along = clamp(dot(delta, ray), 0.0, sceneDistance);
-                    float3 closest = delta - ray * along;
-                    float reach = _CloudBlastA[index].w + _CloudBlastB[index].y;
-                    if (dot(closest, closest) < reach * reach) return 1.0;
-                }
-                return 0.0;
-            }
 
             struct rv2f { float4 pos : SV_POSITION; };
-            struct ResolveOut
-            {
-                float4 colour : SV_Target0;
-                float4 depth : SV_Target1;
-            };
 
             rv2f resolveVert(uint id : SV_VertexID)
             {
@@ -283,209 +245,32 @@ Shader "Boscali/FlightCloudComposite"
                 return o;
             }
 
-            float3 ViewRay(float2 uv)
+            float4 resolveFrag(rv2f i) : SV_Target
             {
-                return lerp(lerp(_CloudFrustum[0].xyz, _CloudFrustum[1].xyz, uv.x),
-                    lerp(_CloudFrustum[2].xyz, _CloudFrustum[3].xyz, uv.x), uv.y);
-            }
-
-            // Depth-tested bilinear history at a target position. Bilinear history must
-            // reject foreground neighbours; testing only one depth texel would still let
-            // their empty colour bleed through interpolation.
-            float4 HistoryAt(float2 position, float pointDepth, out float weight, out float cloudEye)
-            {
-                float2 historyPixel = position * _CloudLowResSize.xy - 0.5;
-                float2 historyBase = floor(historyPixel), fraction = frac(historyPixel);
-                float4 history = 0.0;
-                float cloudSum = 0.0, cloudWeight = 0.0;
-                weight = 0.0;
-                [unroll]
-                for (int y = 0; y <= 1; y++)
-                {
-                    [unroll]
-                    for (int x = 0; x <= 1; x++)
-                    {
-                        float2 huv = (historyBase + float2(x, y) + 0.5) * _CloudLowResSize.zw;
-                        float2 depths = tex2Dlod(_CloudHistoryDepth, float4(huv, 0, 0)).rg;
-                        float depth = min(depths.r, pointDepth);
-                        float difference = abs(depth - pointDepth) / max(1.0, min(depth, pointDepth));
-                        if (difference >= 0.1) continue;
-                        float w = (x == 0 ? 1.0 - fraction.x : fraction.x) *
-                            (y == 0 ? 1.0 - fraction.y : fraction.y);
-                        float4 colour = tex2Dlod(_CloudHistoryTex, float4(huv, 0, 0));
-                        history += colour * w;
-                        float visible = colour.a > 0.002 ? colour.a * w : 0.0;
-                        cloudSum += depths.g * visible;
-                        cloudWeight += visible;
-                        weight += w;
-                    }
-                }
-                cloudEye = cloudWeight > 1e-5 ? cloudSum / cloudWeight : pointDepth;
-                return weight > 1e-5 ? history / weight : 0.0;
-            }
-
-            ResolveOut Resolved(float4 colour, float sceneDepth, float cloudEye)
-            {
-                ResolveOut o;
-                o.colour = colour;
-                // R keeps the established upsample/reprojection rejection. G is independent:
-                // the actual cloud eye distance even for translucent layers.
-                o.depth = float4(colour.a > 0.97 ? min(sceneDepth, cloudEye) : sceneDepth, cloudEye, 0, 0);
-                return o;
-            }
-
-            ResolveOut resolveFrag(rv2f i)
-            {
-                float2 texel = floor(i.pos.xy);
-                float2 uv = (texel + 0.5) * _CloudLowResSize.zw;
-                float2 block = floor(texel * 0.5);
-                float2 quv = (block + 0.5) * _CloudQuarterSize.zw;
-                float sceneDepth = LinearEyeDepth(tex2Dlod(_CameraDepthTexture, float4(uv, 0, 0)).r);
-                float3 view = ViewRay(uv);
-                float viewLength = length(view);
-                float blastMotion = BlastRayChange(view / viewLength, sceneDepth * viewLength);
-
-                bool fresh = all(texel - block * 2.0 == _CloudChecker.xy);
-                float4 freshVal = tex2Dlod(_CloudQuarterColour, float4(quv, 0, 0));
-                float2 freshData = tex2Dlod(_CloudQuarterData, float4(quv, 0, 0)).rg;
-                // A checker sample may hit the aircraft while this half-resolution pixel
-                // sees sky. Reconstruct only from fresh samples on the same side of depth.
-                float4 upsampled = 0.0, low = 1e5, high = -1e5, soft = 0.0;
-                float total = 0.0, softTotal = 0.0, distanceSum = 0.0, distanceWeight = 0.0;
+                float2 uv = i.pos.xy * _CloudLowResSize.zw;
+                float4 fresh = tex2Dlod(_CloudFreshColour, float4(uv, 0, 0));
+                if (_CloudHistoryValid < 0.5 || _CloudChecker.w < 0.5) return fresh;
+                float4 low = fresh, high = fresh;
                 [unroll]
                 for (int y = -1; y <= 1; y++)
                 {
                     [unroll]
                     for (int x = -1; x <= 1; x++)
                     {
-                        float2 sampleBlock = block + float2(x, y);
-                        float2 sampleUv = (sampleBlock + 0.5) * _CloudQuarterSize.zw;
-                        float2 data = tex2Dlod(_CloudQuarterData, float4(sampleUv, 0, 0)).rg;
-                        float4 n = tex2Dlod(_CloudQuarterColour, float4(sampleUv, 0, 0));
-                        float2 marchUv = (sampleBlock * 2.0 + _CloudChecker.xy + 0.5) * _CloudLowResSize.zw;
-                        float cloudEye = n.a > 0.97 ? data.g / length(ViewRay(marchUv)) : 1e20;
-                        float sampleDepth = min(data.r, cloudEye), pixelDepth = min(sceneDepth, cloudEye);
-                        float difference = abs(sampleDepth - pixelDepth) / max(1.0, min(sampleDepth, pixelDepth));
-                        if (difference >= 0.1) continue;
-                        float2 offset = sampleBlock * 2.0 + _CloudChecker.xy - texel;
-                        float w = exp(-dot(offset, offset) * 0.275) / (0.02 + difference);
-                        upsampled += n * w;
-                        // Wider kernel for texels with no usable history (disocclusion behind a
-                        // moving aircraft): a soft fill instead of quarter-resolution blocks.
-                        float ws = exp(-dot(offset, offset) * 0.09) / (0.02 + difference);
-                        soft += n * ws;
-                        softTotal += ws;
-                        // Empty rays carry a far fallback, not a cloud point. Weight
-                        // depth by visible opacity so sky cannot drag edge parallax away.
-                        float cloudWeight = n.a > 0.002 ? n.a * w : 0.0;
-                        distanceSum += data.g * cloudWeight;
-                        distanceWeight += cloudWeight;
-                        total += w;
+                        if (x == 0 && y == 0) continue;
+                        float4 n = tex2Dlod(_CloudFreshColour, float4(uv + float2(x, y) * _CloudLowResSize.zw, 0, 0));
                         low = min(low, n);
                         high = max(high, n);
                     }
                 }
-                upsampled /= max(1e-5, total);
-                soft /= max(1e-5, softTotal);
-                // A distant fresh sample must use the same spatial filtering at rest and
-                // in motion; raw refreshes every fourth frame exposed the march dither.
-                float4 stableFresh = lerp(freshVal, upsampled,
-                    0.7 * smoothstep(15000.0, 45000.0, freshData.g));
-                bool historyUsable = _CloudHistoryValid > 0.5 && _CloudChecker.w > 0.5;
-                // Frozen sky: the march is deterministic per texel, so with the camera at rest every texel is final once marched.
-                if (historyUsable && blastMotion < 0.5 && _CloudCamDelta.w < 0.001 && dot(_CloudCamDelta.xyz, _CloudCamDelta.xyz) < 1e-4)
-                {
-                    if (fresh) return Resolved(stableFresh, sceneDepth, freshData.g / viewLength);
-                    ResolveOut parked;
-                    parked.colour = tex2Dlod(_CloudHistoryTex, float4(uv, 0, 0));
-                    parked.depth = tex2Dlod(_CloudHistoryDepth, float4(uv, 0, 0));
-                    return parked;
-                }
-                // No fresh neighbour on this texel's side of a depth edge (sky beside the terrain horizon) this phase: keep its own
-                // history instead of drawing it empty, which blinked the horizon line every checker cycle.
-                if (total <= 1e-5)
-                {
-                    float keptWeight = 0.0, keptEye = sceneDepth;
-                    float4 kept = 0.0;
-                    if (historyUsable) kept = HistoryAt(uv, sceneDepth, keptWeight, keptEye);
-                    ResolveOut retained = Resolved(keptWeight > 1e-5 ? kept : 0.0, sceneDepth, sceneDepth);
-                    // Preserve the established R edge fallback; G must follow the retained visible colour.
-                    retained.depth.g = keptEye;
-                    return retained;
-                }
-                float distance = distanceWeight > 1e-5 ? distanceSum / distanceWeight : freshData.g;
-                // One marched texel is one dithered sample: on its own it is grain. The nine-sample blend around it is the same sky with the dither averaged out.
-                float4 smooth = upsampled;
-                if (fresh) { upsampled = stableFresh; distance = freshData.g; }
-                float cloudDepth = distance / viewLength;
-                // No history (first frame, a cut, a zoom): fresh texels are sharp, the rest
-                // fall back to the upsampled march. Sharpness returns over the next frames.
-                if (_CloudHistoryValid < 0.5 || _CloudChecker.w < 0.5) return Resolved(lerp(upsampled, smooth, 0.5), sceneDepth, cloudDepth);
-
-                // This texel's ray, out to the cloud distance its fresh neighbour measured,
-                // seen from last frame's camera.
-                float3 ray = view / viewLength;
-                float4 clip = mul(_CloudPrevMatrix, float4(ray * distance + _CloudCamDelta.xyz, 1.0));
+                float3 view = lerp(lerp(_CloudFrustum[0].xyz, _CloudFrustum[1].xyz, uv.x), lerp(_CloudFrustum[2].xyz, _CloudFrustum[3].xyz, uv.x), uv.y);
+                // G of the depth target is the cloud's eye depth (the far limit on an empty ray), and view has unit length along the camera axis.
+                float4 clip = mul(_CloudPrevMatrix, float4(view * tex2Dlod(_CloudLowResDepth, float4(uv, 0, 0)).g + _CloudCamDelta.xyz, 1.0));
                 float2 previous = clip.xy / clip.w * 0.5 + 0.5;
-                float4 fallback = fresh ? lerp(upsampled, smooth, 0.5) : soft;
-                if (clip.w <= 0.0 || any(previous < 0.0) || any(previous > 1.0)) return Resolved(fallback, sceneDepth, cloudDepth);
-                // clip.w is this cloud point's previous eye depth. A changed terrain distance
-                // behind it cannot invalidate the visible cloud.
-                float pointDepth = upsampled.a > 0.002 ? clip.w : sceneDepth;
-                float historyWeight, historyEye;
-                float4 history = HistoryAt(previous, pointDepth, historyWeight, historyEye);
-                // Sky streaming out from the point the camera flies toward was hidden behind
-                // the followed aircraft last frame: every frame those texels lost history and
-                // drew single-frame fallback, a fan of radial streaks from the aircraft. Use
-                // the accumulated history at this texel's own position instead (a few pixels
-                // of lag) and refresh it harder below.
-                bool occludedHistory = false;
-                if (historyWeight <= 1e-5)
-                {
-                    history = HistoryAt(uv, pointDepth, historyWeight, historyEye);
-                    occludedHistory = true;
-                }
-                if (historyWeight <= 1e-5) return Resolved(fallback, sceneDepth, cloudDepth);
-                float4 boxed = clamp(history, low, high);
-                // A single representative depth cannot reproject all the material in a
-                // nearby volume. Reduce history when translation is large relative to it.
-                // Distant skies keep the same temporal savings and accumulation.
-                float motion = max(saturate(length(_CloudCamDelta.xyz) / max(4.0, distance * 0.08)), _CloudCamDelta.w);
-                // Repeated bilinear history resampling softens moving features. Refresh in
-                // proportion to their movement on this target, retaining accumulation at rest.
-                // 0.5 here threw half the accumulated sky away on every frame of ordinary flight, which showed the raw dither as boiling grain.
-                motion = max(motion, 0.2 * saturate(length((previous - uv) * _CloudLowResSize.xy)));
-                // Fresh neighbours expose a local flash promptly without clearing sky history.
-                motion = max(motion, saturate(_CloudFlashChange * 12.0));
-                motion = max(motion, blastMotion);
-                if (occludedHistory) motion = max(motion, 0.5);
-                // The clamp box comes from the nine quarter-size texels marched this frame, one of every four half-size texels. A cloud thinner than that (a far layer seen edge-on) is
-                // inside the box only on the frames whose marched row happens to cross it: clamped hard, it blinked on and off along the horizon. A sky that barely moves on screen
-                // keeps most of its history (a 15 % pull toward the box per frame still clears a cloud that has really gone); a moving one is clamped as before.
-                // Distant cloud is cached harder: past the near limit (45 km, fully by 120 km)
-                // a texel covers kilometres of sky, so each fresh sample disagrees with the
-                // last far more than the cloud changed. History then yields only 4 % toward
-                // the clamp box and a fresh texel enters at 3 % per visit, while motion and
-                // lightning (in `motion`) still force a prompt refresh.
-                float farCache = smoothstep(45000.0, 120000.0, distance);
-                // Frozen sky: the march dither is fixed per texel, so a texel marched again from the same view returns the same value.
-                // `rest` holds history for a sky that barely moves on screen; `carried` blends only when motion demands it.
-                // Blending toward neighbours marched in a different checker phase made a 4-frame wobble, so a moving view keeps
-                // the distance-weighted cache below instead of snapping a fresh quarter.
-                float rest = occludedHistory ? 0.0 : 1.0 - saturate(motion * 40.0);
-                float4 carried = lerp(history, boxed, saturate(lerp(0.15, 0.04, farCache) + motion * 3.0) * (1.0 - rest));
-                if (!fresh) return Resolved(lerp(carried, upsampled, motion), sceneDepth, cloudDepth);
-                // Moving sky: the clamp already pulled the carried value into the fresh range, so new and vanished cloud still
-                // converge within a few frames. A fresh texel enters half as its own sample and half as the blend around it,
-                // at most a quarter per visit (distant cloud 3 %).
-                float entry = max(lerp(0.08 + 0.17 * freshVal.a, 0.03, farCache), motion);
-                // A still camera is handled by the frozen branch above. Under a slow drift the old
-                // 1.0 snap replaced one checker quarter outright, so the four phases alternated the
-                // sky's brightness (4-frame shimmer measured 2026-11-18). Every moving view keeps
-                // the distance-weighted cache instead.
-                float restEntry = lerp(0.25, 0.08, farCache);
-                // 2026-10-18: a moving fresh texel enters as 0.3 its own sample and 0.7 the stratified nine-sample blend (was half and half): its single sample is the grain.
-                return Resolved(lerp(carried, lerp(lerp(freshVal, smooth, 0.7), stableFresh, rest), lerp(entry, restEntry, rest)), sceneDepth, cloudDepth);
+                if (clip.w <= 0.0 || any(previous < 0.0) || any(previous > 1.0)) return fresh;
+                float4 history = clamp(tex2Dlod(_CloudHistoryTex, float4(previous, 0, 0)), low, high);
+                // A lightning flash is light arriving now: it must not fade in over ten frames.
+                return lerp(history, fresh, lerp(0.12, 1.0, saturate(_CloudFlashChange * 4.0)));
             }
             ENDHLSL
         }

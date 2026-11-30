@@ -14,6 +14,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static AssetBundle bundle;
         private static Shader shader;
         private static Shader terrainShader;
+        private static Shader terrainSnowShader;
         private static Shader updateShader;
         private static Shader flightCloudShader;
         private static Shader flightCloudCompositeShader;
@@ -76,6 +77,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             GetShader();
             return terrainShader;
+        }
+
+        internal static Shader GetTerrainSnowShader()
+        {
+            GetShader();
+            return terrainSnowShader;
         }
 
         internal static Shader GetUpdateShader()
@@ -149,6 +156,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
                         {
                             shader = shaders[i];
                         }
+                        if (shaders[i] != null && shaders[i].name == "Boscali/TerrainSnowBake" && shaders[i].isSupported)
+                            terrainSnowShader = shaders[i];
                         if (shaders[i] != null && shaders[i].name == "Boscali/TerrainRain" && shaders[i].isSupported)
                             terrainShader = shaders[i];
                         if (shaders[i] != null && shaders[i].name == UpdateShaderName && shaders[i].isSupported)

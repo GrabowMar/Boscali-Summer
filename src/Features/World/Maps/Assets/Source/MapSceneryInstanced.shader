@@ -100,7 +100,14 @@ Shader "Boscali/MapSceneryInstanced"
                 float phase = _Time.y * 1.1 + (origin.x + relative.x) * .05 + (origin.z + relative.z) * .07;
                 relative.xz += float2(sin(phase), cos(phase * .8)) * (_Sway * v.color.a);
             }
-            normalWS = RotateYaw(v.normal, pose.yz);
+            float3 normal = v.normal;
+            if (_FoliageCutout > .5 && v.uv.x >= 0)
+            {
+                // Flat card normals shade each plane on its own (back planes go black); light the canopy as one rounded volume.
+                float3 outward = float3(v.position.x, 0, v.position.z);
+                normal = normalize(outward + float3(0, length(outward) * .6 + .5, 0));
+            }
+            normalWS = RotateYaw(normal, pose.yz);
             return _SceneryWorldOffset + origin + relative;
         }
 
@@ -254,7 +261,7 @@ Shader "Boscali/MapSceneryInstanced"
 
             half4 Fragment(Varyings i, FRONT_FACE_TYPE side : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                half3 normal = normalize(i.normalWS) * IS_FRONT_VFACE(side, 1, -1);
+                half3 normal = normalize(i.normalWS) * (IsFoliage(i.uv) ? 1 : IS_FRONT_VFACE(side, 1, -1));
                 half3 albedo = i.color.rgb;
                 half alpha = 1;
                 if (_SceneryIce > .5) albedo = Ice(i, normal);
@@ -329,7 +336,7 @@ Shader "Boscali/MapSceneryInstanced"
             half4 DepthNormalsFragment(Geometry i, FRONT_FACE_TYPE side : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 AppearanceClip(i.uv, i.color.a);
-                half3 normal = normalize(i.normalWS) * IS_FRONT_VFACE(side, 1, -1);
+                half3 normal = normalize(i.normalWS) * (IsFoliage(i.uv) ? 1 : IS_FRONT_VFACE(side, 1, -1));
                 #ifdef _GBUFFER_NORMALS_OCT
                 float2 oct = PackNormalOctQuadEncode(normal);
                 return half4(PackFloat2To888(saturate(oct * .5 + .5)), 0);

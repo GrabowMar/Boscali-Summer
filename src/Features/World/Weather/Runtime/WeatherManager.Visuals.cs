@@ -8,6 +8,8 @@ namespace BoscaliSummer.Features.Weather.Runtime
 {
     internal sealed partial class WeatherManager
     {
+        private static readonly int CloudHazeId = Shader.PropertyToID("_CloudHaze");
+
         private void LateUpdate()
         {
             bool hasMissionClock = MissionTimeSource.TryNow(out float weatherTime);
@@ -29,6 +31,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                 }
             }
             float atmosHaze = !SkyYielded && settings != null ? settings.AtmosphericHaze.Value : 0f;
+            Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
 
             if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }
             else { environmentSnapshot = default; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }

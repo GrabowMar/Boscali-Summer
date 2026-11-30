@@ -488,9 +488,10 @@ Shader "Boscali/Ocean"
                 float laceA = tex2D(_FoamTex, foamUV).r;
                 float laceB = tex2D(_FoamTex, foamUV * 2.7 + 0.37).r;
                 float lace = saturate(laceA * 0.7 + laceB * 0.6);
-                float sigmas = compression / max(sqrt(spread), 1e-4) + (gust - 1.0) * 1.5 + pixCell * 0.75;
-                float core = smoothstep(_OceanSea.y, _OceanSea.y + 0.3, sigmas);
-                float trail = smoothstep(_OceanSea.z, _OceanSea.y + 1e-3, sigmas) * saturate(lace * 3.0 - 0.2) * 0.6;
+                float sigmas = compression / max(sqrt(spread), 1e-4) + (gust - 1.0) * 1.0 + pixCell * 0.4;
+                float core = smoothstep(_OceanSea.y, _OceanSea.y + 0.5, sigmas) * smoothstep(0.2, 0.6, lace);
+                // Trail = thin lace behind the crest only; a hard lace threshold here painted big milky blobs.
+                float trail = smoothstep(_OceanSea.z, _OceanSea.y + 1e-3, sigmas) * smoothstep(0.55, 0.95, lace) * 0.35;
                 float crestFoam = max(core, trail) * saturate(_OceanSea.w * 400.0 + pixCell * 0.8) * calm;
                 float2 windwise = float2(dot(rel, wind), dot(rel, crosswind));
                 float streak = tex2D(_StreakTex, float2(windwise.x * 0.2, windwise.y) * _StreakUV.z + _StreakUV.xy).r;
@@ -517,7 +518,7 @@ Shader "Boscali/Ocean"
                 }
 
                 float foamSharp = 1.0 - smoothstep(2.0, 8.0, footprint);
-                foam = lerp(saturate(_OceanSea.w * 0.3 + _OceanSea2.x * 0.05) * waveScale, foam, foamSharp);
+                foam = lerp(saturate(_OceanSea.w * 0.12 + _OceanSea2.x * 0.03) * waveScale, foam, foamSharp);
 
                 float alpha = lerp(1.0, _OceanShore.w, smoothstep(_OceanShore.z, 0.99, shallow));
                 float3 rgb = body * (1.0 - fresnel) * alpha + sky * fresnel + spec;
