@@ -20,14 +20,6 @@ namespace BoscaliSummer.Features.Effects.Configuration
         public ConfigEntry<bool> ImpactScorchEnabled { get; }
         public ConfigEntry<NvgLook> NightVisionLook { get; }
 
-        public int MaximumPersistentRuins => 256;
-        public int MaximumRuinSmokeVisuals => 24;
-        public int MaximumCollapseBursts => 4;
-        public float HotRuinSeconds => 120f;
-        public int MaximumImpactScorches => 64;
-        public int ImpactScorchQueue => 32;
-        public int ImpactScorchesPerFrame => 2;
-
         public EffectsSettings(ConfigFile config)
         {
             Cinematic = new CinematicSettings(config);
@@ -47,7 +39,7 @@ namespace BoscaliSummer.Features.Effects.Configuration
                 "AMD FidelityFX RCAS sharpening in the final blit. Needs Enabled.");
             SharpenStrength = config.Bind("Effects", "SharpenStrength", 0.4f, "Sharpening strength, 0 to 1.");
             ImpactScorchEnabled = config.Bind("Buildings", "ImpactScorchEnabled", true,
-                "Stamp a scorch mark on a building wall where an explosive hit lands. " +
+                "Breach marks, debris, smoke and fire where hits land on building walls. " +
                 "Client-local cosmetic: nothing is tracked or sent to other players.");
             NightVisionLook = config.Bind("QoL", "NightVisionLook", NvgLook.Fused,
                 "How night vision looks. Vanilla: the game's own green picture. WhitePhosphor: modern blue-white phosphor tube with digital local-contrast processing, small halos, fine grain and protected highlights; gain adapts to the view. Fused: the same with amber thermal outlines on hot units, like current fused goggles.");

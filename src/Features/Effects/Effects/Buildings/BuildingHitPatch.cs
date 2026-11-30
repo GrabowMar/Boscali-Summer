@@ -12,11 +12,11 @@ namespace BoscaliSummer.Features.Effects.Buildings
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "TakeShockwave");
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Postfix(MapBuilding __instance, Vector3 origin, float blastPower)
+        private static void Postfix(MapBuilding __instance, Vector3 origin, float blastEffectScale, float blastPower)
         {
             try
             {
-                if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.SubmitShockwave(__instance, origin, blastPower);
+                if (BuildingDamage.Active != null) BuildingDamage.Active.Shockwave(__instance, origin, blastEffectScale, blastPower);
             }
             catch (Exception e)
             {

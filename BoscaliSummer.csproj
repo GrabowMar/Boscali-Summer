@@ -197,14 +197,8 @@
 
   <ItemGroup Label="Weather shader bundle">
 
-    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\buildings.mesh.gz">
-      <LogicalName>BoscaliSummer.Destruction.buildings.mesh.gz</LogicalName>
-    </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Effects\Effects\Assets\forestfire.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\forestfire.bundle')">
       <LogicalName>BoscaliSummer.Fire.forestfire.bundle</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\structure.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\structure.bundle')">
-      <LogicalName>BoscaliSummer.Destruction.structure.bundle</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="src\Core\Fx\Assets\particles.bundle" Condition="Exists('src\Core\Fx\Assets\particles.bundle')">
       <LogicalName>BoscaliSummer.Fx.particles.bundle</LogicalName>

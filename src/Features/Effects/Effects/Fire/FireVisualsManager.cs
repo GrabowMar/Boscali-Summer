@@ -153,8 +153,7 @@ namespace BoscaliSummer.Features.Effects.Fire
 
         public void ShowRuin(GlobalPosition at, Vector2 halfExtents, float ageSeconds)
         {
-            if (RuinAftermathManager.Instance != null)
-                RuinAftermathManager.Instance.RegisterRuin(at, halfExtents, ageSeconds, ageSeconds < 2f);
+            if (BuildingDamage.Active != null) BuildingDamage.Active.AddRuin(at, halfExtents, ageSeconds, true);
         }
 
         private void Update()
