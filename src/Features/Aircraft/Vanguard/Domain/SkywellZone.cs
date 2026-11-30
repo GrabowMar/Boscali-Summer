@@ -23,6 +23,7 @@ namespace BoscaliSummer.Features.Vanguard.Domain
 
         public const float MaxTankerSpeed = 140f;
         public const float AutoReelSpeed = 160f;
+        public const float ExteriorSpeedMargin = 30f;
         public const float DeployAltitude = 300f;
         public const float StowAltitude = 150f;
 

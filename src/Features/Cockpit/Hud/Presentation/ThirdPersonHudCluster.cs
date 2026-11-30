@@ -42,10 +42,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public float CardAspectDeg = float.NaN;
 
-        public bool CardIr;
-
-        public bool CardNativeText = true;
-
         private bool builtActive, flightShown;
         private AvVector symbols;
         private int lastSymbols;
@@ -79,7 +75,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             public TextMeshProUGUI Note;
             public TextMeshProUGUI[] Cells;
             public RawImage Feed;
-            public CamFeedEffect Effect;
             public bool Active;
             public string LastState, LastNote, LastCode, StateText;
             public float StripPt, LastPicW, LastPicH, LastTexAspect;
@@ -147,8 +142,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
             spd = BuildBox("SPD", "SPD");
             alt = BuildBox("ALT", "ALT");
             hdg = BuildBox("HDG", null, withBar: false);
-            card = BuildTargetCard("TargetCard", "TARGET CAM", CamFeedMode.Target);
-            missile = BuildTargetCard("MissileCard", "MISSILE CAM", CamFeedMode.Missile);
+            card = BuildTargetCard("TargetCard", "TARGET CAM");
+            missile = BuildTargetCard("MissileCard", "MISSILE CAM");
 
             symbols = AvVector.Create(root, "Symbols", 900, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
             lastSymbols = 0;
@@ -229,7 +224,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             };
         }
 
-        private TargetCardWidgets BuildTargetCard(string name, string shelfName, CamFeedMode mode)
+        private TargetCardWidgets BuildTargetCard(string name, string shelfName)
         {
             const float header = ThirdPersonHudLayout.TargetCardHeaderHeight, strip = FeedCorner.Strip;
             var cardObject = new GameObject(name, typeof(RectTransform));
@@ -246,8 +241,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             feedRect.offsetMax = new Vector2(0f, -header);
             RawImage feed = feedObject.GetComponent<RawImage>();
             feed.raycastTarget = false;
-            var effect = new CamFeedEffect(mode);
-            effect.Bind(feed);
 
             TextMeshProUGUI count = Label(feedRect, "Count", TextAlignmentOptions.BottomLeft, HudType.Emphasis,
                 new Vector2(0f, 0f), new Vector2(0.6f, 0f), new Vector2(8f, 5f), new Vector2(0f, 32f));
@@ -281,7 +274,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             return new TargetCardWidgets
             {
                 Root = rect, Name = title, State = state, Count = count, Note = note, Cells = cells, CellKey = keys,
-                Feed = feed, Effect = effect, Active = false, StripPt = HudType.Label, LastCount = -2, LastPicW = -1f, LastPicH = -1f
+                Feed = feed, Active = false, StripPt = HudType.Label, LastCount = -2, LastPicW = -1f, LastPicH = -1f
             };
         }
 
@@ -627,8 +620,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 card.Locked = locked;
             }
             if (!PresentCard(ref card, rect, cameraTexture, card.StateText, ink, locked ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim)) return;
-            card.Effect?.Bind(card.Feed);
-            card.Effect?.SetThermal(CardIr ? 1f : 0f);
 
             if (Changed(ref card, 0, locked ? Mathf.RoundToInt(rangeM / 100f) : int.MinValue))
                 Cell(ref card, 0, locked ? AvUnitTable.DistanceReading(buf, CellStart("RNG"), rangeM, units) : 0);
@@ -663,8 +654,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
         {
             Color alert = VanillaHudStyle.WarningRed;
             if (!PresentCard(ref missile, rect, missileFeed, missileName, ink, ink)) return;
-            missile.Effect?.Bind(missile.Feed);
-            missile.Effect?.SetSignal(missileLost ? 0f : 1f);
             string note = missileLost ? "SIGNAL LOST" : "";
             if (missile.LastNote != note)
             {
@@ -767,7 +756,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             c.LastTexAspect = ta;
             float pa = h > 1f ? w / h : ta;
             c.Feed.uvRect = pa > ta ? new Rect(0f, (1f - ta / pa) * 0.5f, 1f, ta / pa) : new Rect((1f - pa / ta) * 0.5f, 0f, pa / ta, 1f);
-            c.Effect?.SetUvRect(c.Feed.uvRect);
         }
 
         public void Hide()
@@ -786,8 +774,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public void Destroy()
         {
-            card.Effect?.Dispose();
-            missile.Effect?.Dispose();
             if (root != null) Object.Destroy(root.gameObject);
             root = null;
             canvasRoot = null;

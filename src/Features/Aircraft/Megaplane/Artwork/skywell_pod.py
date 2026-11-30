@@ -1,13 +1,15 @@
 """KY-44 Skywell pod: the faired ventral keel the Skywell tender drone stows in and launches from.
 
-Replaces the open box cradle (three cubes) under the aft belly. The drone and its tether are the kit's own; everything
-else of the kit is hidden in game (MegaplaneSkywellPod). Run on the editable master, from this directory:
-    blender -b "../../../../../assets/KY44Groza/KY-44 Groza.blend" --factory-startup --python-exit-code 1 --python skywell_pod.py -- --review
+A ventral keel under the tail cone, aft of the petal doors, so the cargo ramp and the hold exit stay clear (the first
+pod sat under the ramp hinge). The drone and its tether are the kit's own; everything else of the kit is hidden in
+game (MegaplaneSkywellPod). Run on the editable master (nomodkit mods/boscalisummer/art/KY44Groza/KY-44 Groza.blend)
+with GROZA_TOOLS set to nomodkit mods/boscalisummer/tools/Megaplane, where the shared helpers live:
+    blender -b "<master>" --factory-startup --python-exit-code 1 --python skywell_pod.py -- --review
 It writes ../Assets/megaplane.skywell.gz (BSMP v2, read at runtime), with --review renders into ./renders, and does
 not save the master.
 
 Metres, Blender frame of the master (+Y forward, +Z up). The pod root sits on the Skywell anchor (MegaplaneStores
-.FitSkywellAnchor: aircraft 0, -12.8, -48), so the runtime only parents it there.
+.SkywellAnchor: aircraft 0, 3.41, -81.95), so the runtime only parents it there.
 
 Measured in game (anchor frame): the stowed tender spans x +-1.12, 1.24..2.52 m above the anchor, 4.06 m aft to
 1.26 m fore of it. On deploy the kit slides it straight aft at stow height for ~2.9 s (about 5 m), then drops it away
@@ -15,8 +17,9 @@ on the tether. So the pod opens aft: a ramp door hinged on the keel folds down l
 drone rolls out over it; the way back is the same in reverse.
 
 Parts, one mesh each, in build order:
-  SkywellPod_Shell    keel fairing: long nose behind the bomb-bay doors, closed flat keel, a brow over the aft
-                      opening that sweeps up into the ramp skin. Its top runs 0.3 m up into the hull so no seam shows.
+  SkywellPod_Shell    keel fairing: long nose behind the petal doors, closed flat keel, a brow over the aft
+                      opening that sweeps up into the tail cone. Its top runs 0.3 m up into the hull so no seam shows.
+                      The tail cone rises aft, so the keel deepens into a ventral fin and replaces the tail bumper.
   SkywellPod_Strakes  chine strake and rub strip along each lower edge, three vortex fins per side on the nose
   SkywellPod_Trim     hazard band round the aft opening, tail light housing, door hinge knuckles
   SkywellPod_Liner    the launch tunnel: walls, floor, roof and fore bulkhead, so the hold never shows through
@@ -27,8 +30,8 @@ Parts, one mesh each, in build order:
 
 Left out of the sheet-first method: no generated reference sheet (the pod is shaped to the hull and the measured
 drone, which are the reference); no texture bake (the hull's own panel materials are reused by name).
-The cargo ramp swings ~1 m into the brow's top when it opens; the pod cannot follow it without a seam.
 """
+import os
 import sys
 from math import sqrt
 from pathlib import Path
@@ -37,7 +40,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, os.environ.get("GROZA_TOOLS", str(HERE)))
 from hold_interior import Fittings
 from forebody import child_mesh
 from export_bsmp import write_model
@@ -45,8 +48,9 @@ from export_bsmp import write_model
 OUT = HERE.parent / "Assets" / "megaplane.skywell.gz"
 RENDERS = HERE / "renders"
 
-ANCHOR = Vector((0, -48.0, -12.8))
-NOSE, BAY_FORE, AFT_END, TAIL = -44.25, -46.3, -52.45, -54.3   # y stations; bay doors end at -44.07
+ANCHOR = Vector((0, -81.95, 3.41))
+# y stations, the same offsets from the anchor as the measured drone needs; the petal doors end at -76.25
+NOSE, BAY_FORE, AFT_END, TAIL = (ANCHOR.y + d for d in (3.75, 1.7, -4.45, -6.3))
 HALF_W = 1.62                          # outer half width
 KEEL = ANCHOR.z + 1.04                 # flat keel 0.2 m under the stowed drone
 BROW = KEEL + 1.85                     # tunnel roof; the drone tops out 1.66 m over the keel
@@ -58,9 +62,9 @@ BUDGET = 9000
 
 
 def hull_z(x, y):
-    """Belly height over the pod: Fuselage_Aft forward of the cargo ramp, the ramp aft of it."""
+    """Tail cone underside over the pod."""
     best = None
-    for name in ("Fuselage_Aft", "Ramp"):
+    for name in ("Fuselage_TailCone",):
         obj = bpy.data.objects[name]
         inv = obj.matrix_world.inverted()
         ok, loc, _, _ = obj.ray_cast(inv @ Vector((x, y, -30)), (inv.to_3x3() @ Vector((0, 0, 1))).normalized())
@@ -289,8 +293,8 @@ def review(root, opened):
         scene.collection.objects.link(cam)
     cam.data.lens = 35
     scene.camera = cam
-    target = Vector((0, -49, KEEL + 1.5))
-    shots = {"quarter": Vector((-9, -36, -19)), "side": Vector((-16, -49, -11)), "aft": Vector((-4, -64, -13.5))}
+    target = Vector((0, ANCHOR.y - 1, KEEL + 1.5))
+    shots = {"quarter": target + Vector((-9, 13, -8.7)), "side": target + Vector((-16, 0, -.7)), "aft": target + Vector((-4, -15, -3.2))}
     scene.render.resolution_x, scene.render.resolution_y = 960, 600
     paths = []
     for label, eye in shots.items():

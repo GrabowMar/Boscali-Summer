@@ -19,6 +19,7 @@ Shader "Boscali/SA74Mushroom"
         float _Sa74CharMode;
         float4x4 _Sa74Frustum;
         float3 _Sa74Camera, _Sa74Sun, _Sa74SunColor, _Sa74Fog;
+        float2 _Sa74FogDensity;
         float4 _Sa74Sites[2], _Sa74Size, _Sa74Clearance, _Sa74Wet;
         float4 _Sa74Winds[2];
         float _Sa74ShockRadius, _BoscaliCloudCoverFrame;
@@ -34,6 +35,9 @@ Shader "Boscali/SA74Mushroom"
         // The cap holds for 25 minutes, then sinks and spreads into fallout until it is gone at 40 minutes.
         #define SA74_HOLD 1500.0
         #define SA74_GONE 2400.0
+        // Wilson cloud lifetime and the tallest the dust wall's crest can reach; the low march box is sized from both.
+        #define SA74_WILSON 48.0
+        #define SA74_DUST_TOP 4200.0
         // Paired with Domain/Sa74MushroomShape.Growth: the majestic rise takes minutes, not the old 72 s sprint.
         float Growth(float age) { return saturate(1.0-exp(-max(age,0.0)/110.0)); }
         float CloudHeight(float age, float grow)
@@ -66,7 +70,7 @@ Shader "Boscali/SA74Mushroom"
         static float gFireLift=0.0;
         // Live wind of the site being marched, and whether this view is too distant to resolve shadows.
         static float2 gWind=float2(0.0,0.0);
-        static bool gFarView=false;
+        static float gFarView=0.0;
         // Written by the last Density call: share of ice veil and fallout ash at the point, and the crack noise.
         static float gIce=0.0;
         static float gAsh=0.0;
@@ -106,14 +110,17 @@ Shader "Boscali/SA74Mushroom"
             float radial = length(p.xz);
             float3 flow = p;
             // Roll the noise through the head's cross-section; entrained material rises centrally and curls around the rim.
-            float rollAngle=age*.007;
+            // The toroidal circulation dies as the cloud stabilizes; an angle that grew forever sheared the noise into streaks.
+            float rollAngle=2.2*(1.0-exp(-age/314.0));
             float rc=cos(rollAngle), rs=sin(rollAngle);
             float2 crossSection=float2(radial-radius*.60,(p.y-capY)*1.45);
             float rolledRadius=crossSection.x*rc-crossSection.y*rs+radius*.60;
             float rolledHeight=(crossSection.x*rs+crossSection.y*rc)/1.45+capY;
             float head=smoothstep(height*.45,height*.68,p.y);
-            flow.xz=lerp(p.xz,p.xz/max(radial,1.0)*rolledRadius,head*.68);
-            flow.y=lerp(p.y-age*100.0,rolledHeight,head);
+            // Rigid roll in the head, and one uniform updraft for the whole cloud: blending a scrolling stem into a
+            // still head compressed the noise at the neck more every second (the raked underside of the old cap).
+            flow.xz=lerp(p.xz,p.xz/max(radial,1.0)*rolledRadius,head);
+            flow.y=lerp(p.y,rolledHeight,head)-age*100.0;
             float twist = .23 * sin(p.y / 7000.0) + age * .0017;
             float c = cos(twist), s = sin(twist);
             flow.xz = float2(flow.x*c-flow.z*s, flow.x*s+flow.z*c);
@@ -161,8 +168,9 @@ Shader "Boscali/SA74Mushroom"
             if(pileus>.001)
             {
                 float3 pq=float3(p.x/(radius*1.18),(p.y-capY)/(capDepth*1.30),p.z/(radius*1.18));
-                float lens=saturate(1.0-abs(dot(pq,pq)-.90)/.18)*smoothstep(capDepth*.25,capDepth*.70,p.y-capY);
-                veil=lens*pileus*.45;
+                float lens=saturate(1.0-abs(dot(pq,pq)-.90)/.30)*smoothstep(capDepth*.25,capDepth*.70,p.y-capY);
+                // Patchy and thin: an even shell read as a hard white saucer on top of the head.
+                veil=lens*lens*pileus*.26*smoothstep(.20,.65,broad.g*.5+small.g*.5);
             }
             float bell=smoothstep(22.0,40.0,age)*(1.0-smoothstep(70.0,125.0,age));
             if(bell>.001)
@@ -170,9 +178,9 @@ Shader "Boscali/SA74Mushroom"
                 float y0=height*.24, y1=height*.47;
                 float t=saturate((p.y-y0)/(y1-y0));
                 float bellRadius=radius*lerp(.80,.42,pow(t,.6));
-                float sheet=saturate(1.0-abs(radial-bellRadius)/(600.0+800.0*(1.0-t)));
-                sheet*=smoothstep(0.0,.40,t)*(1.0-smoothstep(.80,1.0,t))*smoothstep(.22,.62,broad.g*.5+small.g*.5);
-                veil=max(veil,sheet*bell*.38);
+                float sheet=saturate(1.0-abs(radial-bellRadius)/(1400.0+1600.0*(1.0-t)));
+                sheet*=sheet*smoothstep(0.0,.40,t)*(1.0-smoothstep(.80,1.0,t))*smoothstep(.22,.62,broad.g*.5+small.g*.5);
+                veil=max(veil,sheet*bell*.22);
             }
             // Fallout: debris sheets sifting out beneath the cap, reaching the surface over several minutes.
             float ash=0.0;
@@ -254,21 +262,23 @@ Shader "Boscali/SA74Mushroom"
         {
             // Wilson cloud: the rarefaction behind the shock chills humid air below its dew point for a few seconds.
             // It forms in the moist surface layer and in thin humid layers aloft, then evaporates as pressure recovers.
-            if(age<=2.5 || age>=26.0) return 0.0;
+            if(age<=2.5 || age>=SA74_WILSON) return 0.0;
             float y=p.y+gGroundClearance;
             if(y< -100.0 || y>9500.0) return 0.0;
             float s=length(p)/DustFront(age);
             if(s<.60 || s>1.0) return 0.0;
             float humid=exp(-max(y,0.0)/1900.0)+.85*exp(-pow((y-4600.0)/420.0,2.0))+.60*exp(-pow((y-7800.0)/380.0,2.0));
-            float shell=smoothstep(.62,.80,s)*(1.0-smoothstep(.93,.995,s));
-            float window=smoothstep(2.5,6.0,age)*(1.0-smoothstep(13.0,26.0,age));
+            // The cloud rides just behind the front; its inner edge evaporates outward so it stays a ring, not a disc.
+            float inner=lerp(.62,.86,smoothstep(13.0,SA74_WILSON,age));
+            float shell=smoothstep(inner,inner+.10,s)*(1.0-smoothstep(.95,.998,s));
+            float window=smoothstep(2.5,6.0,age)*(1.0-smoothstep(22.0,SA74_WILSON,age));
             float patch=tex3Dlod(_Sa74Noise,float4(p/float3(15000.0,5000.0,15000.0)+age*.004,gBroadLod)).b;
-            return shell*humid*window*smoothstep(.22,.62,patch)*lerp(.22,.42,gWet)*smoothstep(-100.0,60.0,y);
+            return shell*humid*window*smoothstep(.15,.55,patch)*lerp(.38,.60,gWet)*smoothstep(-100.0,60.0,y);
         }
         float2 GroundDust(float3 p, float age)
         {
             p.y+=gGroundClearance;
-            if(age<=6.0 || age>=360.0 || p.y>2600.0 || p.y< -1500.0) return 0.0;
+            if(age<=6.0 || age>=360.0 || p.y>SA74_DUST_TOP || p.y< -1500.0) return 0.0;
             float radial=length(p.xz), sphere=DustFront(age);
             if(sphere<=gGroundClearance) return 0.0;
             float front=sqrt(max(0.0,sphere*sphere-gGroundClearance*gGroundClearance));
@@ -290,16 +300,21 @@ Shader "Boscali/SA74Mushroom"
             height*=lerp(1.0,.25+.75*sqrt(recruitment),airborne);
             float ground=smoothstep(-1500.0,-650.0,p.y);
             float maximumAge=FrontArrival(max(75000.0,_Sa74ShockRadius));
-            float wall=exp(-pow((radial-front)/1850.0,2.0))*1.65*(1.0-smoothstep(maximumAge+8.0,maximumAge+40.0,age));
+            // The front is a rolling wall about twice the height of the wake behind it: steep ahead, trailing off behind.
+            float behind=front-radial;
+            float crest=behind<0.0?exp(-pow(behind/700.0,2.0)):exp(-pow(behind/2600.0,2.0));
+            float wall=crest*2.4*(1.0-smoothstep(maximumAge+8.0,maximumAge+40.0,age));
             float wake=smoothstep(-2.0,8.0,arrival)*exp(-max(arrival-30.0,0.0)/12.0)*1.05;
             float inner=smoothstep(15.0,55.0,arrival)*.035;
-            float wallHeight=1.0-smoothstep(height*.42,height+300.0,p.y);
+            float wallTop=height*(1.0+.9*crest);
+            float wallHeight=1.0-smoothstep(wallTop*.42,wallTop+300.0,p.y);
             float recent=1.0-smoothstep(30.0,75.0,arrival);
             float wakeHeight=1.0-smoothstep(lerp(80.0,height*.20,recent),lerp(350.0,height*.80,recent),p.y);
             float innerHeight=1.0-smoothstep(80.0,450.0,p.y);
             float turbulent=.65+billow*.65+fine.r*.20;
             float density=(wall*wallHeight+wake*wakeHeight+inner*innerHeight)*turbulent*ground*fade*dustRecruitment;
-            return float2(density*lerp(1.0,.38,gWet),billow);
+            // The second channel brightens the dust colour: the freshly lofted crest is paler than the settled wake.
+            return float2(density*lerp(1.0,.38,gWet),billow+crest*wallHeight*.7);
         }
         float2 BoxHit(float3 origin, float3 direction, float3 lo, float3 hi)
         {
@@ -345,16 +360,17 @@ Shader "Boscali/SA74Mushroom"
                 radius+=length(gWind)*age;
                 float3 origin=_Sa74Camera-_Sa74Sites[site].xyz;
                 float siteDistance=length(origin);
-                // Distant spectators keep the march cheap: fewer, longer steps and no unresolvable shadow taps.
+                // A distant cloud fills few pixels but every ray crosses all of it: more steps there, or the cap
+                // turns to fuzz. The shadow tap fades into round-body shading and is skipped past 140 km.
                 bool farSite=siteDistance>80000.0;
-                gFarView=siteDistance>60000.0;
+                gFarView=smoothstep(90000.0,140000.0,siteDistance);
                 float2 column=BoxHit(origin,direction,float3(-radius,-gGroundClearance-1500.0,-radius),float3(radius,top,radius));
                 float columnBegin=max(column.x,0.0), columnEnd=min(column.y,sceneDistance);
                 bool hasColumn=columnEnd>columnBegin;
                 float lowBegin=0.0, lowEnd=-1.0;
                 if(age>2.5 && age<360.0)
                 {
-                    float lowRadius=DustFront(age)+4000.0, lowTop=(age<26.0?9500.0:2600.0)-gGroundClearance;
+                    float lowRadius=DustFront(age)+4000.0, lowTop=(age<SA74_WILSON?9500.0:SA74_DUST_TOP)-gGroundClearance;
                     float2 low=BoxHit(origin,direction,float3(-lowRadius,-gGroundClearance-1500.0,-lowRadius),float3(lowRadius,lowTop,lowRadius));
                     lowBegin=max(low.x,0.0); lowEnd=min(low.y,sceneDistance);
                 }
@@ -372,7 +388,7 @@ Shader "Boscali/SA74Mushroom"
                     else { begin=max(lowBegin,columnEnd); end=hasColumn?lowEnd:-1.0; }
                     if(end<=begin || transmittance<.012) continue;
                     // The moving dust wall is about 3 km thick: long grazing rays need a finer stride while it exists.
-                    float steps=fine?clamp(ceil((end-begin)/(farSite?450.0:200.0)),farSite?16.0:24.0,64.0)
+                    float steps=fine?clamp(ceil((end-begin)/(farSite?300.0:200.0)),24.0,farSite?96.0:64.0)
                         :clamp(ceil((end-begin)/1000.0),8.0,age<120.0?48.0:20.0);
                     float stepLength=(end-begin)/steps;
                     float detail=fine?stepLength*.5:min(stepLength,1500.0);
@@ -380,7 +396,7 @@ Shader "Boscali/SA74Mushroom"
                     gSmallLod=max(0.0,log2(max(1.0,detail*64.0/13000.0)));
                     gFineLod=max(0.0,log2(max(1.0,detail*64.0/4300.0)));
                     float distance=begin+stepLength*(.15+jitter*.70);
-                    [loop] for(int i=0;i<128;i++)
+                    [loop] for(int i=0;i<192;i++)
                     {
                         if(distance>=end || transmittance<.012) break;
                         float3 p=origin+direction*distance;
@@ -424,8 +440,11 @@ Shader "Boscali/SA74Mushroom"
                             if(cloudDensity>.002)
                             {
                                 // One mid-depth tap carries the old two-sample optical depth (1.7 @ 2.4 km + 3.8 @ 8.2 km);
-                                // beyond 60 km a half-res shadow is unresolvable, so the far view lights the cloud flat.
-                                float light=gFarView?.62:exp(-Density(p+_Sa74Sun*3800.0,age)*5.5);
+                                // beyond 60 km a half-res shadow is unresolvable, so the far view shades the cloud as a
+                                // round body instead (a flat .62 made the stem a dark cut-out).
+                                float3 body=normalize(float3(p.x,max(p.y-height*.70,0.0)*.8,p.z)+.0001);
+                                float light=.28+.62*saturate(.5+.5*dot(body,_Sa74Sun));
+                                if(gFarView<.999) light=lerp(exp(-Density(p+_Sa74Sun*3800.0,age)*5.5),light,gFarView);
                                 float forward=pow(saturate(dot(direction,-_Sa74Sun)),8.0);
                                 float condensation=smoothstep(height*.45,height*.94,p.y)*smoothstep(18.0,100.0,age);
                                 // Nitrogen oxides formed in the shocked air tint the young debris cloud rust-brown.
@@ -451,7 +470,9 @@ Shader "Boscali/SA74Mushroom"
                             }
                             float3 smoke=radiance/max(density,.00001);
                             // Aerial perspective: distant low parts sink into the haze, the stratospheric cap stays clear above it.
-                            float haze=saturate(1.0-exp(-distance/85000.0))*.70*lerp(1.0,.35,saturate((p.y+gGroundClearance)/30000.0));
+                            // The scene's own fog (exp2, exp) sets the floor, so the foot sits in the same murk as the horizon.
+                            float sceneFog=1.0-exp(-pow(distance*_Sa74FogDensity.x,2.0)-distance*_Sa74FogDensity.y);
+                            float haze=max(saturate(1.0-exp(-distance/60000.0))*.85,sceneFog)*lerp(1.0,.35,saturate((p.y+gGroundClearance)/30000.0));
                             smoke=lerp(smoke,_Sa74Fog,haze);
                             accumulated.rgb+=transmittance*alpha*smoke;
                             transmittance*=1.0-alpha;
@@ -520,7 +541,10 @@ Shader "Boscali/SA74Mushroom"
             if(_Sa74CharMode>.5) return colour*(1.0-burn);
             float luminance=dot(colour.rgb,float3(.30,.59,.11));
             float3 ash=float3(.050,.046,.043)+luminance*float3(.11,.10,.09)+noise*.012;
-            colour.rgb=lerp(colour.rgb,ash,burn*(.82+.18*noise));
+            // Blast scour: radial streaks out from the burst, and pale pulverised ash where the fireball touched down.
+            ash*=.6+.8*CharNoise(offset/max(length(offset),.000001)*14.0*(1.0+radius*.15));
+            ash=lerp(ash,float3(.24,.23,.22)*(.7+.6*noise),(1.0-smoothstep(.03,.13,radius))*.8);
+            colour.rgb=lerp(colour.rgb,ash,burn*(.90+.10*noise));
             return colour;
         }
         ENDHLSL

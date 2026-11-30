@@ -188,7 +188,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
     internal sealed class WmcLabeledButtons : AvPart
     {
-        private const float KeyW = 76f;
+        private const float KeyW = WmcCommandCard.Gutter;
         private readonly TMP_Text key;
         private readonly Image rail;
         private readonly AvControl[] controls;

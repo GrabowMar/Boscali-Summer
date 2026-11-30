@@ -237,7 +237,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     {
                         position = Vector3.zero;
                         size = front;
-                        color = new Color(.93f, .96f, 1f, .20f * pressureFade * appear);
+                        color = new Color(.93f, .96f, 1f, .32f * pressureFade * appear);
                         break;
                     }
                     case Kind.Condensation:

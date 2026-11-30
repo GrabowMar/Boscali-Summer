@@ -127,7 +127,8 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (donor == null || donor.prefab == null || donor.info == null) return null;
             WeaponMount mount = Object.Instantiate(donor);
-            WeaponInfo info = Object.Instantiate(donor.info);
+            // The wing-bay Remora keeps the rack Remora's info, so both load into one weapon station (MegaplaneCargoStationPatch).
+            WeaponInfo info = key == GrozaTenderMount ? Object.Instantiate(donor.info) : donor.info;
             mount.name = mount.jsonKey = key;
             mount.info = info;
             mount.prefab = Object.Instantiate(donor.prefab, holder);
@@ -140,25 +141,21 @@ namespace BoscaliSummer.Features.Megaplane
                 info.useWeaponDoors = false;
                 mount.Cargo = false;
             }
-            else
-            {
-                info.name = donor.info.name + "_GrozaWingBay";
-                info.weaponName = "Remora (Wing Bay)";
-                info.shortName = "BAY REMORA";
-                info.fireInterval = Mathf.Max(info.fireInterval, 1.5f);
-                mount.mountName = info.weaponName;
-            }
+            else mount.mountName = "Remora (Wing Bay)";
             return mount;
         }
 
         private static void FitSkywellAnchor(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            if (!nodes.TryGetValue("Fuselage_Aft", out Transform aft)) return;
-            UnitPart part = aft.GetComponentInParent<UnitPart>(true);
+            // Under the tail cone, aft of the petal doors: the hold exit and the cargo ramp stay clear (Artwork/skywell_pod.py ANCHOR).
+            if (!nodes.TryGetValue("Fuselage_TailCone", out Transform tail)) return;
+            UnitPart part = tail.GetComponentInParent<UnitPart>(true);
             if (part == null) return;
             var anchor = new GameObject("Hardpoint_Skywell").transform;
             anchor.SetParent(part.transform, false);
-            anchor.SetPositionAndRotation(aircraft.transform.TransformPoint(new Vector3(0f, -12.8f, -48f)), aircraft.transform.rotation);
+            anchor.SetPositionAndRotation(aircraft.transform.TransformPoint(new Vector3(0f, 3.41f, -81.95f)), aircraft.transform.rotation);
+            // The keel sits where the tail bumper was and takes its job.
+            if (nodes.TryGetValue("TailBumper", out Transform bumper)) bumper.gameObject.SetActive(false);
             anchor.gameObject.AddComponent<SkywellDeckAnchor>();
             nodes[anchor.name] = anchor;
             MegaplaneSkywellPod.Build(anchor, part.gameObject.layer, aircraft.GetComponentsInChildren<MeshRenderer>(true));

@@ -203,7 +203,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void TryDeploy(Kit kit, float now, bool announce)
         {
             Aircraft t = kit.Tanker;
-            if (t.radarAlt < SkywellZone.DeployAltitude || SkywellBoard.TankerVelocity(t).magnitude > SkywellZone.AutoReelSpeed)
+            if (t.radarAlt < SkywellZone.DeployAltitude || SkywellBoard.TankerVelocity(t).magnitude > SkywellZone.AutoReelSpeed + SkywellBoard.SpeedMargin(t))
             {
                 if (announce)
                 {
@@ -235,7 +235,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 }
                 return;
             }
-            float speed = SkywellBoard.TankerVelocity(kit.Tanker).magnitude;
+            float speed = SkywellBoard.TankerVelocity(kit.Tanker).magnitude - SkywellBoard.SpeedMargin(kit.Tanker);
             bool over = speed > SkywellZone.MaxTankerSpeed;
             if (over != kit.OverSpeed)
             {
@@ -257,7 +257,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Aircraft a = all[i];
                 if (a == null || a.disabled || a.Player != null || SkywellBoard.KitStation(a) == null) continue;
                 Kit kit = KitOf(a);
-                if (kit.State == TenderState.Stowed && a.radarAlt >= SkywellZone.DeployAltitude && SkywellBoard.TankerVelocity(a).magnitude <= SkywellZone.MaxTankerSpeed)
+                if (kit.State == TenderState.Stowed && a.radarAlt >= SkywellZone.DeployAltitude && SkywellBoard.TankerVelocity(a).magnitude <= SkywellZone.MaxTankerSpeed + SkywellBoard.SpeedMargin(a))
                     TryDeploy(kit, now, false);
             }
         }

@@ -286,6 +286,17 @@ namespace BoscaliSummer.Features.Wing.Runtime
             return true;
         }
 
+        // True when this aircraft is an enemy wing on a hunt; fills into with the rest of the wing hunting the same target.
+        internal static bool Hunters(Aircraft self, Unit target, List<Aircraft> into)
+        {
+            if (owned.Count == 0 || !owned.TryGetValue(self, out Aircraft marked) || marked == null) return false;
+            if (into != null)
+                foreach (KeyValuePair<Aircraft, Aircraft> pair in owned)
+                    if (!ReferenceEquals(pair.Key, self) && pair.Key != null && !pair.Key.disabled && ReferenceEquals(pair.Value, target))
+                        into.Add(pair.Key);
+            return true;
+        }
+
         internal static void Reset()
         {
             stale.Clear();

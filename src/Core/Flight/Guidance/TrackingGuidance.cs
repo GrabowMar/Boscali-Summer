@@ -6,7 +6,9 @@ namespace BoscaliSummer.Core.Flight.Guidance
     internal static class TrackingGuidance
     {
         public static float CatchUpMargin = 5f;
-        public static float CatchUpCap = 80f;
+        // Far above any airframe's speed margin: a wingman behind closes at everything it has; SafeClosure and
+        // NearOvertakeCap still slow it down in time.
+        public static float CatchUpCap = 1000f;
         public static float NearOvertakeCap = 25f;
         public static float NearSpacings = 3f;
         public static float CrossTrackMaxDeg = 45f;

@@ -52,9 +52,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             stationSection = flow.Section(AvIcon.LayersSubtract, "STATION", "");
             planCard = flow.Add(new WmcPlanCard(flow.Content));
 
-            memberSection = flow.Section(AvIcon.Stack2, "MEMBERS", "ERROR · STATE");
-            memberRows = flow.Add(new WmcStationRows(flow.Content));
-
             shapeSection = flow.Section(AvIcon.LayersSubtract, "SHAPE", "FAVOURITES");
             favourites = flow.Add(new WmcShapeCells(flow.Content, Favourites, Favourites, 58f, i => () => PickFavourite(i)));
             for (int i = 0; i < Favourites; i++)
@@ -80,6 +77,9 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             {
                 stackRow.Controls[i].Help = "The wing flies " + (StackMetres[i] > 0f ? AvNum.Fixed(StackMetres[i], 0) + " m above you." : StackMetres[i] < 0f ? AvNum.Fixed(-StackMetres[i], 0) + " m below you." : "level with you.");
             }
+
+            memberSection = flow.Section(AvIcon.Stack2, "MEMBERS", "ERROR · STATE");
+            memberRows = flow.Add(new WmcStationRows(flow.Content));
         }
 
         public void Shown(WmcContext c)

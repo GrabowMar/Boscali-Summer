@@ -94,6 +94,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static Vector3 Anchor(Aircraft tanker) => ServiceAnchor(tanker, out _).position;
 
+        // A carrier with its own exterior dock cruises faster than a kit-carrying transport (the Groza tops out at 170 m/s).
+        public static float SpeedMargin(Aircraft tanker)
+        {
+            ServiceAnchor(tanker, out bool external);
+            return external ? SkywellZone.ExteriorSpeedMargin : 0f;
+        }
+
         private static Transform ServiceAnchor(Aircraft tanker, out bool external)
         {
             Transform mount = Mount(tanker);

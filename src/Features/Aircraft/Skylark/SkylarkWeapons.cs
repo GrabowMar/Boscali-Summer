@@ -346,7 +346,7 @@ namespace BoscaliSummer.Features.Skylark
                 kick = Mathf.MoveTowards(kick, 0f, dt * Recoil / RecoilReturn);
                 barrel.localPosition = barrelPosition - barrelAxis * kick;
             }
-            if (ripple < 1f || coilOn.Any(o => o))
+            if (ripple < 1f || Array.IndexOf(coilOn, true) >= 0) // per frame: LINQ Any boxes an enumerator
             {
                 ripple = Mathf.Min(1f, ripple + dt / RippleSeconds);
                 for (int i = 0; i < coils.Length; i++)

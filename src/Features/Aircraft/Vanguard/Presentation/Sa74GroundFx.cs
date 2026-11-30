@@ -15,12 +15,13 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
     [DefaultExecutionOrder(1900)]
     internal sealed class Sa74GroundFx : MonoBehaviour, ISceneService
     {
-        private const int Side = 30, Near = Side * Side, Far = 300, Embers = Near + Far;
-        private const int Wisps = 120, NearWisps = 72, CastsPerFrame = 48, Unset = int.MinValue;
+        private const int Side = 30, Near = Side * Side, Far = 900, Embers = Near + Far;
+        private const int Wisps = 200, NearWisps = 72, Licks = 3, Flames = 2400, CastsPerFrame = 48, Unset = int.MinValue;
         private const float Cell = 40f, NearRange = 2500f;
 
         private readonly ParticleSystem.Particle[] embers = new ParticleSystem.Particle[Embers];
         private readonly ParticleSystem.Particle[] wisps = new ParticleSystem.Particle[Wisps];
+        private readonly ParticleSystem.Particle[] flames = new ParticleSystem.Particle[Flames];
         // Near ring: a camera-centred lattice; a cell is raycast once when the camera brings it into the ring.
         private readonly int[] cellX = new int[Near], cellZ = new int[Near];
         private readonly Vector3[] nearAt = new Vector3[Near], nearTilt = new Vector3[Near];
@@ -35,9 +36,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         private Sa74Fallout.Site site;
         private GameObject root;
-        private ParticleSystem emberSystem, smokeSystem;
-        private ParticleSystemRenderer emberRenderer, smokeRenderer;
-        private Material emberMaterial, smokeMaterial;
+        private ParticleSystem emberSystem, smokeSystem, flameSystem;
+        private ParticleSystemRenderer emberRenderer, smokeRenderer, flameRenderer;
+        private Material emberMaterial, smokeMaterial, flameMaterial;
         private Texture2D emberTexture, smokeTexture;
         private Vector3 centre;
         private float maxReach, zone;
@@ -71,7 +72,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             float reach = Sa74Burn.EffectiveRadius(maxReach, Sa74Fallout.FrontRadius(age), site.GroundClearance);
             Vector3 eye = Datum.origin.InverseTransformPoint(camera.transform.position);
 
-            int embersShown = 0, wispsShown = 0;
+            int embersShown = 0, wispsShown = 0, flamesShown = 0;
             if (reach > 1f)
             {
                 CastFar();
@@ -79,12 +80,16 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 embersShown = NearEmbers(eye, reach, glow, gain, Time.time);
                 embersShown = FarEmbers(eye, reach, glow, gain, Time.time, embersShown);
                 wispsShown = Smoke(age, glow, day, light, wind);
+                // Open flame through the firestorm, then scattered stragglers for as long as the ground glows.
+                flamesShown = Fire(eye, glow * Mathf.Max(Sa74Firestorm.FlameFade(age), .15f) * Mathf.Lerp(1f, .6f, day), wind, Time.time);
             }
             emberSystem.SetParticles(embers, embersShown);
             smokeSystem.SetParticles(wisps, wispsShown);
+            flameSystem.SetParticles(flames, flamesShown);
             var bounds = new Bounds(Datum.origin.TransformPoint(centre), new Vector3(zone * 2f + 3000f, 8000f, zone * 2f + 3000f));
             emberRenderer.bounds = bounds;
             smokeRenderer.bounds = bounds;
+            flameRenderer.bounds = bounds;
         }
 
         // Patches shrink toward the zone edge and as the ground cools; noise in about [-1, 1].
@@ -93,8 +98,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             float dx = at.x - centre.x, dz = at.z - centre.z;
             float distance = Mathf.Sqrt(dx * dx + dz * dz);
             if (distance > reach) return 0f;
-            // Sparse hot patches (~25% of cells near ground zero, fewer outward): "very light" embering, not a carpet.
-            float threshold = Mathf.Lerp(.15f, .45f, distance / Mathf.Max(1f, zone)) + .25f * (1f - glow);
+            // Hot patches over roughly half the cells near ground zero, thinning outward: a burning zone, not a carpet.
+            float threshold = Mathf.Lerp(.02f, .40f, distance / Mathf.Max(1f, zone)) + .25f * (1f - glow);
             return Mathf.Clamp01((noise - threshold) / .4f);
         }
 
@@ -150,7 +155,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (fade <= 0f) continue;
                 float flick = .7f + .3f * (flicker.GetNoise(at.x * .002f, at.z * .002f, time * .25f) * .5f + .5f);
                 float size = (300f + 400f * heat) * (.8f + .4f * Sa74Firestorm.Hash((uint)i * 2654435761u));
-                embers[n++] = Particle(at, farTilt[i], size, EmberColor(heat * glow * .7f, heat * glow * flick * gain * fade * .3f), (uint)(Near + i));
+                embers[n++] = Particle(at, farTilt[i], size, EmberColor(heat * glow * .7f, heat * glow * flick * gain * fade * .45f), (uint)(Near + i));
             }
             return n;
         }
@@ -171,20 +176,57 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 float heat = wispHeat[i];
                 if (heat <= 0f) continue;
                 float tau = life / period, envelope = Mathf.Sin(Mathf.PI * tau);
-                float alpha = envelope * envelope * (near ? .11f : .07f) * heat * strength;
+                float alpha = envelope * envelope * (near ? .13f : .16f) * heat * strength;
                 if (alpha < .004f) continue;
                 float seed = i * 13.37f + cycle * 3.1f;
                 var drift = new Vector3(flicker.GetNoise(seed, life * .03f, 0f), 0f, flicker.GetNoise(0f, seed, life * .03f)) * (near ? 18f : 60f);
                 Vector3 at = wispFrom[i] + wind * (life * .85f) + drift + Vector3.up * (life * (near ? 1.6f + 1.4f * heat : 3.5f));
                 float warm = (1f - tau) * (1f - tau) * glow * (1f - day) * .5f; // ember underglow at night
+                float soot = light * (near ? 1f : .5f); // the far columns are whole blocks burning: black smoke
                 wisps[n++] = new ParticleSystem.Particle
                 {
                     position = at,
                     rotation = Sa74Firestorm.Hash((uint)i + 97u) * 360f + life * 4f,
-                    startSize = near ? 14f + 55f * tau : 70f + 260f * tau,
-                    startColor = new Color(.42f * light + .3f * warm, .40f * light + .12f * warm, .38f * light + .04f * warm, alpha),
+                    startSize = near ? 14f + 55f * tau : 110f + 420f * tau,
+                    startColor = new Color(.42f * soot + .3f * warm, .40f * soot + .12f * warm, .38f * soot + .04f * warm, alpha),
                     startLifetime = 10000f, remainingLifetime = 10000f, randomSeed = (uint)i * 7919u + 3u
                 };
+            }
+            return n;
+        }
+
+        // Fire as additive licks rising on a fixed clock: no emission, the whole life of a lick is a function of time.
+        // Near cells burn at wreckage scale; the far points are whole blocks alight, readable from altitude.
+        private int Fire(Vector3 eye, float burn, Vector3 wind, float time)
+        {
+            int n = 0;
+            if (burn <= .01f) return 0;
+            for (int i = 0; i < Near + farReady && n <= Flames - Licks; i++)
+            {
+                bool near = i < Near;
+                float heat = near ? nearHeat[i] : farHeat[i - Near];
+                if (heat < .25f) continue;
+                Vector3 at = near ? nearAt[i] : farAt[i - Near];
+                float range = (at - eye).magnitude;
+                float fade = near ? Mathf.Clamp01((Side * Cell * .5f - range) / (Cell * 3f)) : Mathf.Clamp01((range - 600f) / 1500f);
+                if (fade <= 0f) continue;
+                float tall = near ? 5f + 11f * heat : 35f + 70f * heat;
+                for (int k = 0; k < Licks; k++)
+                {
+                    uint key = unchecked((uint)i * 2654435761u + (uint)k * 40503u + 5u);
+                    float clock = time / ((near ? .9f : 2.2f) * (.75f + .5f * Sa74Firestorm.Hash(key))) + Sa74Firestorm.Hash(key + 1u);
+                    float tau = clock - Mathf.Floor(clock);
+                    float envelope = tau < .15f ? tau / .15f : 1f - (tau - .15f) / .85f;
+                    var spread = new Vector3(Sa74Firestorm.Hash(key + 2u) - .5f, 0f, Sa74Firestorm.Hash(key + 3u) - .5f);
+                    flames[n++] = new ParticleSystem.Particle
+                    {
+                        position = at + spread * (tall * 1.2f) + Vector3.up * (tall * (.2f + tau)) + wind * (tau * tall * .04f),
+                        rotation = Sa74Firestorm.Hash(key + 4u) * 360f + tau * 40f,
+                        startSize = tall * (1.2f - .7f * tau),
+                        startColor = new Color(1f, Mathf.Lerp(.72f, .16f, tau), Mathf.Lerp(.30f, .02f, tau), envelope * heat * burn * fade * .55f),
+                        startLifetime = 10000f, remainingLifetime = 10000f, randomSeed = key
+                    };
+                }
             }
             return n;
         }
@@ -277,6 +319,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             smokeTexture = NoiseTexture("SA-74N smoke wisp", seed + 3, .05f, 2.5f);
             emberSystem = CreateSystem("embers", glowSource, emberTexture, Embers, true, out emberMaterial, out emberRenderer);
             smokeSystem = CreateSystem("smoke", smokeSource, smokeTexture, Wisps, false, out smokeMaterial, out smokeRenderer);
+            flameSystem = CreateSystem("flames", glowSource, emberTexture, Flames, false, out flameMaterial, out flameRenderer);
             return true;
         }
 
@@ -339,10 +382,11 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (root != null) Destroy(root);
             if (emberMaterial != null) Destroy(emberMaterial);
             if (smokeMaterial != null) Destroy(smokeMaterial);
+            if (flameMaterial != null) Destroy(flameMaterial);
             if (emberTexture != null) Destroy(emberTexture);
             if (smokeTexture != null) Destroy(smokeTexture);
-            root = null; emberSystem = smokeSystem = null; emberRenderer = smokeRenderer = null;
-            emberMaterial = smokeMaterial = null; emberTexture = smokeTexture = null;
+            root = null; emberSystem = smokeSystem = flameSystem = null; emberRenderer = smokeRenderer = flameRenderer = null;
+            emberMaterial = smokeMaterial = flameMaterial = null; emberTexture = smokeTexture = null;
             farReady = 0;
             Array.Fill(cellX, Unset); Array.Fill(cellZ, Unset); Array.Fill(wispCycle, Unset);
             Array.Clear(nearHeat, 0, Near); Array.Clear(farHeat, 0, Far); Array.Clear(wispHeat, 0, Wisps);

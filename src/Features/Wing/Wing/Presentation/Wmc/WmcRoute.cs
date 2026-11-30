@@ -49,10 +49,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             legs = flow.Add(new WmcLegTable(flow.Content, PickPoint));
 
             flow.Section(AvIcon.Pencil, "POINT", "THE SELECTED ONE, OR NEW POINTS");
-            altStepper = flow.Add(new AvStepper(flow.Content, "ALTITUDE", () => altText, () => EditDraft(d => d.StepAltitude(-1)),
-                () => EditDraft(d => d.StepAltitude(+1))));
-            spdStepper = flow.Add(new AvStepper(flow.Content, "SPEED", () => spdText, () => EditDraft(d => d.StepSpeed(-1)),
-                () => EditDraft(d => d.StepSpeed(+1))));
+            altStepper = new AvStepper(flow.Content, "ALTITUDE", () => altText, () => EditDraft(d => d.StepAltitude(-1)),
+                () => EditDraft(d => d.StepAltitude(+1)));
+            spdStepper = new AvStepper(flow.Content, "SPEED", () => spdText, () => EditDraft(d => d.StepSpeed(-1)),
+                () => EditDraft(d => d.StepSpeed(+1)));
+            flow.Row(altStepper, spdStepper);
             altStepper.Minus.Help = altStepper.Plus.Help = "Altitude of the selected point, or of new route points (AUTO: the task's own).";
             spdStepper.Minus.Help = spdStepper.Plus.Help = "Speed of the selected point, or of new route points (AUTO: cruise).";
             AvControl[] edit = flow.Buttons(

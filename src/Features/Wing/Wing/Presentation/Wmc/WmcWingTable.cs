@@ -16,18 +16,54 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
+    // The flight strip: the console's header band, shown above every tab. Wing vitals, who orders go to, then the roster.
     internal sealed class WmcWingTable : AvPart
     {
         public const int MaxMembers = WcSnapshot.MaxMembers, MaxElements = ElementRoster.MaxElements;
-        private const float RowH = 27f, HeadH = 21f, SumH = 30f, Pad = 6f, Gap = 4f, RowGap = 1f;
-        private const float NumW = 24f, NameW = 98f, TypeW = 44f, FuelW = 40f, AmmoW = 34f, DmgW = 36f;
+        private const float StripH = 36f, ScopeH = 30f, HeadH = 18f, GroupH = 22f, RowH = 30f, Pad = 8f, Gap = 4f, RowGap = 1f;
+        private const float NumW = 22f, NameW = 104f, TypeW = 46f, BarW = 56f, DmgW = 30f, GaugeW = 124f, ActionW = 52f;
         private const int KindHead = 0, KindRow = 1;
+
+        private sealed class Bar
+        {
+            public readonly Image Track, Fill;
+            private float width, value;
+
+            public Bar(RectTransform parent, string name)
+            {
+                Track = AvLay.Solid(parent, name + "Track", Color.clear);
+                Fill = AvLay.Solid(parent, name + "Fill", Color.clear);
+            }
+
+            public void Place(float x, float y, float w, float h)
+            {
+                width = w;
+                AvLay.Place(Track.rectTransform, x, y, w, h);
+                AvLay.Place(Fill.rectTransform, x, y, Mathf.Round(w * value), h);
+            }
+
+            public void Set(float v, Color ink)
+            {
+                v = float.IsNaN(v) ? 0f : Mathf.Clamp01(v);
+                Fill.color = ink;
+                if (Mathf.Abs(v - value) < 0.004f) return;
+                value = v;
+                Fill.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Round(width * v));
+            }
+
+            public void SetShown(bool on)
+            {
+                Track.gameObject.SetActive(on);
+                Fill.gameObject.SetActive(on);
+            }
+        }
 
         private sealed class Cell
         {
             public AvFrame Frame;
             public Image Rail;
             public TMP_Text Num, Name, Type, Task, Fuel, Ammo, Dmg;
+            public Bar FuelBar, AmmoBar;
             public uint Id;
             public int Key = int.MinValue;
             public bool Selected, Styled, Hover;
@@ -38,60 +74,58 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private readonly Cell[] heads = new Cell[MaxElements];
         private readonly Cell[] rows = new Cell[MaxMembers];
         private readonly AvFrame sumFrame, headBack;
-        private readonly TMP_Text sumWing, sumElements, sumAlert, sumAction;
-        private readonly TMP_Text hAll, hName, hType, hTask, hFuel, hAmmo, hDmg;
+        private readonly TMP_Text fuelKey, fuelValue, ammoKey, ammoValue, sumAlert, sumAction;
+        private readonly Bar fuelBar, ammoBar;
         private readonly TMP_Text[] headings;
-        private readonly AvFrame allHit;
+        private readonly WmcScopeBar scopeBar;
         private readonly WmcRequisitionCard seats;
         private readonly int[] order = new int[MaxMembers];
         private readonly int[] kind = new int[MaxMembers + MaxElements], which = new int[MaxMembers + MaxElements];
         private readonly int[] perElement = new int[MaxElements];
-        private int count, shown = -1;
-        private bool collapsed, collapsible, seatsOn, allLatched, summaryHover;
+        private int count, shown = -1, vitalsKey = int.MinValue;
+        private bool collapsed, collapsible, seatsOn, scopeOn, summaryHover;
         private float measuredWidth = AvTokens.PanelWidth - 16f;
-        private string alertWord;
-        private AvState alertState = AvState.Ready;
+        private string alertWord, threatWord = "", statusShown;
+        private AvState alertState = AvState.Ready, threatState = AvState.Inert, fuelState = AvState.Inert, ammoState = AvState.Inert;
         private WmcContext last;
 
-        public Action AllPicked, SummaryPicked, SupplyPicked, CallPicked;
+        public Action SummaryPicked, SupplyPicked, CallPicked, Resized;
         public Action<int> ElementPicked;
         public Action<int, bool> RowPicked;
 
         public float FlashUntil;
 
+        public bool SeatsAllowed = true, ScopeAllowed = true;
+
         public WmcWingTable(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "WingTable");
-            sumFrame = AvFrame.Add(Rect, "Summary", default(AvChamfer));
+            sumFrame = AvFrame.Add(Rect, "Strip", default(AvChamfer));
             AvHit sh = AvHit.On(sumFrame);
             sh.Hover = h => { summaryHover = h; Restyle(); };
-            sh.Click = e => SummaryPicked?.Invoke();
-            AvHelpTip.Attach(sumFrame.gameObject, "Show or hide the flight list. Orders go to the scope it outlines.");
-            sumWing = Label("SumWing", AvTextRole.Label);
-            sumElements = Label("SumElements", AvTextRole.Label);
-            sumAlert = Label("SumAlert", AvTextRole.Label, TextAlignmentOptions.MidlineRight);
-            sumAction = Label("SumAction", AvTextRole.Micro, TextAlignmentOptions.MidlineRight);
+            sh.Click = e => { if (collapsible) SummaryPicked?.Invoke(); };
+            AvHelpTip.Attach(sumFrame.gameObject, "The wing's lowest fuel and ammunition and its worst problem. Click to show or hide the flight list.");
+            fuelKey = Label("FuelKey", AvTextRole.Micro);
+            fuelValue = Label("FuelValue", AvTextRole.DataStrong, TextAlignmentOptions.MidlineRight);
+            fuelBar = new Bar(Rect, "Fuel");
+            ammoKey = Label("AmmoKey", AvTextRole.Micro);
+            ammoValue = Label("AmmoValue", AvTextRole.DataStrong, TextAlignmentOptions.MidlineRight);
+            ammoBar = new Bar(Rect, "Ammo");
+            fuelKey.text = "FUEL MIN";
+            ammoKey.text = "AMMO MIN";
+            sumAlert = Label("Status", AvTextRole.Head);
+            sumAction = Label("StripAction", AvTextRole.Micro, TextAlignmentOptions.MidlineRight);
+            scopeBar = new WmcScopeBar(Rect, "SCOPE") { Parent = this };
+            scopeBar.Rect.gameObject.SetActive(false);
             headBack = AvFrame.Add(Rect, "HeadBack", default(AvChamfer));
             headBack.raycastTarget = false;
-            allHit = AvFrame.Add(Rect, "AllHit", default(AvChamfer));
-            AvHit ah = AvHit.On(allHit);
-            ah.Click = e => AllPicked?.Invoke();
-            AvHelpTip.Attach(allHit.gameObject, "Orders go to the whole wing.");
-            hAll = Label("HAll", AvTextRole.Micro);
-            hName = Label("HName", AvTextRole.Micro);
-            hType = Label("HType", AvTextRole.Micro);
-            hTask = Label("HTask", AvTextRole.Micro);
-            hFuel = Label("HFuel", AvTextRole.Micro);
-            hAmmo = Label("HAmmo", AvTextRole.Micro, TextAlignmentOptions.MidlineRight);
-            hDmg = Label("HDmg", AvTextRole.Micro);
-            hAll.text = "ALL";
-            hName.text = "CALLSIGN";
-            hType.text = "TYPE";
-            hTask.text = "TASK";
-            hFuel.text = "FUEL";
-            hAmmo.text = "AMMO";
-            hDmg.text = "DMG";
-            headings = new[] { hAll, hName, hType, hTask, hFuel, hAmmo, hDmg };
+            string[] words = { "#", "CALLSIGN", "TYPE", "TASK", "FUEL", "AMMO" };
+            headings = new TMP_Text[words.Length];
+            for (int i = 0; i < words.Length; i++)
+            {
+                headings[i] = Label("H" + words[i], AvTextRole.Micro, i >= 4 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
+                headings[i].text = words[i];
+            }
             for (int e = 0; e < heads.Length; e++) heads[e] = MakeCell("Head" + e, true, e);
             for (int i = 0; i < rows.Length; i++) rows[i] = MakeCell("Row" + i, false, i);
             seats = new WmcRequisitionCard(Rect, () => CallPicked?.Invoke(), () => SupplyPicked?.Invoke()) { Parent = this };
@@ -102,10 +136,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         }
 
         public AvControl SupplyButton => seats.Supply;
-        private AvControl CallButton => seats.Call;
         public uint IdAt(int r) => r >= 0 && r < rows.Length ? rows[r].Id : 0u;
         public bool Collapsed => collapsed;
-        private int shownRows, shownHeads;
 
         public void SetMode(bool collapsibleTable, bool isCollapsed)
         {
@@ -114,6 +146,51 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             collapsible = collapsibleTable;
             collapsed = c;
             Apply();
+        }
+
+        // The wing's lowest fuel and ammunition and the air threat: the strip's two gauges and its status word.
+        public void SetVitals(in WingVitals v, int hostiles)
+        {
+            int key = v.Count * 1000003 + Percent(v.MinFuel) * 10007 + Percent(v.MinAmmo) * 101 + (v.BingoSlot + 1) * 7919 + (v.JokerSlot + 1) * 613
+                + (v.WinchesterSlot + 1) * 53 + (v.DefendingSlot + 1) * 17 + hostiles;
+            if (key == vitalsKey) return;
+            vitalsKey = key;
+            AvText.Set(fuelValue, Value(WmcHeader.Fuel(v, out string fuel), "FUEL"));
+            AvText.Set(ammoValue, Value(WmcHeader.Ammo(v, out string ammo), "AMMO"));
+            string threat = "inert";
+            threatWord = v.Count > 0 || hostiles > 0 ? WmcHeader.Threat(v, hostiles, out threat) : "";
+            threatState = WmcState.Of(threat);
+            fuelState = WmcState.Of(fuel);
+            ammoState = WmcState.Of(ammo);
+            fuelBar.Set(v.MinFuel, GaugeInk(fuelState));
+            ammoBar.Set(v.MinAmmo, GaugeInk(ammoState));
+            fuelValue.color = ValueInk(fuelState);
+            ammoValue.color = ValueInk(ammoState);
+            statusShown = null;
+            ShowStatus();
+        }
+
+        private static int Percent(float f) => float.IsNaN(f) ? -1 : Mathf.RoundToInt(f * 100f);
+
+        private static string Value(string chip, string word) =>
+            chip.StartsWith(word + " MIN ", StringComparison.Ordinal) ? chip.Substring(word.Length + 5)
+            : chip.StartsWith(word + " ", StringComparison.Ordinal) ? chip.Substring(word.Length + 1) : chip;
+
+        private static Color GaugeInk(AvState s) => s == AvState.Inert ? Color.clear : WmcState.Color(Rail(s));
+
+        private static Color ValueInk(AvState s) =>
+            s == AvState.Ready || s == AvState.Inert ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary) : WmcState.Color(Rail(s));
+
+        // The worst wing problem wins the status word; with none, the air threat does.
+        private void ShowStatus()
+        {
+            bool alert = alertState != AvState.Ready && !string.IsNullOrEmpty(alertWord);
+            string word = alert ? alertWord : threatWord.Length > 0 ? threatWord : alertWord ?? "";
+            AvState state = alert ? alertState : threatWord.Length > 0 ? threatState : alertState;
+            sumAlert.color = WmcState.Color(Rail(state));
+            if (ReferenceEquals(word, statusShown)) return;
+            statusShown = word;
+            AvText.Set(sumAlert, word);
         }
 
         private TMP_Text Label(string name, AvTextRole role, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft) => WmcSheet.Text(Rect, name, role, align);
@@ -128,23 +205,26 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             else hit.Click = e => RowPicked?.Invoke(index, Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
             AvHelpTip.Attach(c.Frame.gameObject, head ? "Orders go to this whole element." : "Click: orders go to this wingman. Shift-click: add or remove it.");
             c.Rail = AvLay.Solid(Rect, name + "Rail", Color.clear);
-            c.Num = Label(name + "Num", head ? AvTextRole.Label : AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft);
-            c.Name = Label(name + "Name", head ? AvTextRole.Micro : AvTextRole.Label);
-            c.Task = Label(name + "Task", head ? AvTextRole.Micro : AvTextRole.Micro);
+            c.Num = Label(name + "Num", head ? AvTextRole.Head : AvTextRole.DataStrong);
+            c.Name = Label(name + "Name", head ? AvTextRole.Micro : AvTextRole.Head);
+            c.Task = Label(name + "Task", head ? AvTextRole.Micro : AvTextRole.Label, head ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
             if (!head)
             {
+                AvText.Size(c.Name, 14f);
                 c.Type = Label(name + "Type", AvTextRole.Micro);
                 c.Fuel = Label(name + "Fuel", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
                 c.Ammo = Label(name + "Ammo", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
-                c.Dmg = Label(name + "Dmg", AvTextRole.Micro);
+                c.Dmg = Label(name + "Dmg", AvTextRole.Micro, TextAlignmentOptions.MidlineRight);
+                c.FuelBar = new Bar(Rect, name + "Fuel");
+                c.AmmoBar = new Bar(Rect, name + "Ammo");
             }
-            SetCellShown(c, false);
+            SetCellShown(c, false, true);
             return c;
         }
 
-        private static void SetCellShown(Cell c, bool on)
+        private static void SetCellShown(Cell c, bool on, bool force = false)
         {
-            if (c.Frame.gameObject.activeSelf == on) return;
+            if (!force && c.Frame.gameObject.activeSelf == on) return;
             c.Frame.gameObject.SetActive(on);
             c.Rail.gameObject.SetActive(on);
             c.Num.gameObject.SetActive(on);
@@ -155,14 +235,12 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             c.Fuel.gameObject.SetActive(on);
             c.Ammo.gameObject.SetActive(on);
             c.Dmg.gameObject.SetActive(on);
+            c.FuelBar.SetShown(on);
+            c.AmmoBar.SetShown(on);
         }
 
         private void Apply()
         {
-            sumFrame.gameObject.SetActive(collapsible);
-            sumWing.gameObject.SetActive(collapsible);
-            sumElements.gameObject.SetActive(collapsible);
-            sumAlert.gameObject.SetActive(collapsible);
             sumAction.gameObject.SetActive(collapsible);
             bool full = !collapsed;
             SetHeadings(full && last != null && last.Count > 0);
@@ -172,26 +250,33 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 foreach (Cell c in rows) SetCellShown(c, false);
                 if (seats.Rect.gameObject.activeSelf) seats.Rect.gameObject.SetActive(false);
             }
+            shown = -1;
             if (last != null) Refresh(last, alertWord, alertState);
+            Resize();
+        }
+
+        private void Resize()
+        {
             Changed();
+            Resized?.Invoke();
         }
 
         private void SetHeadings(bool on)
         {
             if (headBack.gameObject.activeSelf == on) return;
             headBack.gameObject.SetActive(on);
-            allHit.gameObject.SetActive(on);
             foreach (TMP_Text t in headings) t.gameObject.SetActive(on);
         }
 
         private float ContentHeight()
         {
-            float h = collapsible ? SumH + RowGap : 0f;
-            if (collapsed) return Mathf.Max(0f, h - RowGap);
-            if (count > 0) h += HeadH + RowGap;
-            for (int i = 0; i < count; i++) h += RowH + RowGap;
-            if (seatsOn) h += seats.Measure(measuredWidth) + RowGap;
-            return Mathf.Max(0f, h - RowGap);
+            float h = StripH;
+            if (scopeOn) h += RowGap + ScopeH;
+            if (collapsed) return h;
+            if (count > 0) h += RowGap + HeadH;
+            for (int i = 0; i < count; i++) h += RowGap + (kind[i] == KindHead ? GroupH : RowH);
+            if (seatsOn) h += Gap + seats.Measure(measuredWidth);
+            return h;
         }
 
         public override float Measure(float width)
@@ -210,101 +295,123 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             measuredWidth = width;
             float w = width, y = 0f;
-            if (collapsible)
+            AvLay.Place(sumFrame.rectTransform, 0f, 0f, w, StripH);
+            PlaceGauge(fuelKey, fuelValue, fuelBar, Pad);
+            PlaceGauge(ammoKey, ammoValue, ammoBar, Pad + GaugeW + 14f);
+            float statusX = Pad + 2f * GaugeW + 30f, actionW = collapsible ? ActionW : 0f;
+            AvLay.Place(sumAlert.rectTransform, statusX, 0f, Mathf.Max(0f, w - statusX - Pad - actionW), StripH);
+            AvLay.Place(sumAction.rectTransform, w - Pad - ActionW, 0f, ActionW, StripH);
+            y += StripH;
+            if (scopeOn)
             {
-                AvLay.Place(sumFrame.rectTransform, 0f, y, w, SumH);
-                AvLay.Place(sumWing.rectTransform, Pad + 4f, y, 112f, SumH);
-                AvLay.Place(sumElements.rectTransform, Pad + 120f, y, 100f, SumH);
-                AvLay.Place(sumAction.rectTransform, w - Pad - 96f, y, 96f, SumH);
-                AvLay.Place(sumAlert.rectTransform, Pad + 224f, y, w - Pad - 96f - Pad - 224f - Gap, SumH);
-                y += SumH + RowGap;
+                y += RowGap;
+                scopeBar.Place(new AvSlot(0f, y, w, ScopeH));
+                y += ScopeH;
             }
             if (collapsed) return;
-            AvLay.Place(headBack.rectTransform, 0f, y, w, HeadH);
-            float x = Pad + 4f;
-            AvLay.Place(allHit.rectTransform, 0f, y, NumW + Pad + 4f, HeadH);
-            AvLay.Place(hAll.rectTransform, x, y, NumW, HeadH);
-            x += NumW + Gap;
-            AvLay.Place(hName.rectTransform, x, y, NameW, HeadH);
-            x += NameW + Gap;
-            AvLay.Place(hType.rectTransform, x, y, TypeW, HeadH);
-            x += TypeW + Gap;
-            float taskW = w - x - Pad - FuelW - AmmoW - DmgW - 3f * Gap;
-            AvLay.Place(hTask.rectTransform, x, y, taskW, HeadH);
-            x += taskW + Gap;
-            AvLay.Place(hFuel.rectTransform, x, y, FuelW, HeadH);
-            x += FuelW + Gap;
-            AvLay.Place(hAmmo.rectTransform, x, y, AmmoW, HeadH);
-            x += AmmoW + Gap;
-            AvLay.Place(hDmg.rectTransform, x, y, DmgW, HeadH);
-            if (count > 0) y += HeadH + RowGap;
+            Columns(w, out float xNum, out float xName, out float xType, out float xTask, out float taskW, out float xFuel, out float xAmmo, out float _);
+            if (count > 0)
+            {
+                y += RowGap;
+                AvLay.Place(headBack.rectTransform, 0f, y, w, HeadH);
+                AvLay.Place(headings[0].rectTransform, xNum, y, NumW, HeadH);
+                AvLay.Place(headings[1].rectTransform, xName, y, NameW, HeadH);
+                AvLay.Place(headings[2].rectTransform, xType, y, TypeW, HeadH);
+                AvLay.Place(headings[3].rectTransform, xTask, y, taskW, HeadH);
+                AvLay.Place(headings[4].rectTransform, xFuel, y, BarW, HeadH);
+                AvLay.Place(headings[5].rectTransform, xAmmo, y, BarW, HeadH);
+                y += HeadH;
+            }
             for (int i = 0; i < count; i++)
             {
-                if (kind[i] == KindHead) PlaceHead(heads[which[i]], y, w);
-                else PlaceRow(rows[which[i]], y, w);
-                y += RowH + RowGap;
+                y += RowGap;
+                if (kind[i] == KindHead)
+                {
+                    PlaceHead(heads[which[i]], y, w);
+                    y += GroupH;
+                }
+                else
+                {
+                    PlaceRow(rows[which[i]], y, w);
+                    y += RowH;
+                }
             }
-            if (seatsOn)
-            {
-                float h = seats.Measure(w);
-                seats.Place(new AvSlot(0f, y, w, h));
-            }
+            if (seatsOn) seats.Place(new AvSlot(0f, y + Gap, w, seats.Measure(w)));
         }
 
-        private static void PlaceFrame(Cell c, float y, float w)
+        private static void PlaceGauge(TMP_Text key, TMP_Text value, Bar bar, float x)
         {
+            AvLay.Place(key.rectTransform, x, 5f, 64f, 16f);
+            AvLay.Place(value.rectTransform, x + 40f, 5f, GaugeW - 40f, 16f);
+            bar.Place(x, 26f, GaugeW, 4f);
+        }
+
+        private static void Columns(float w, out float xNum, out float xName, out float xType, out float xTask, out float taskW,
+            out float xFuel, out float xAmmo, out float xDmg)
+        {
+            xNum = Pad + 4f;
+            xName = xNum + NumW + Gap;
+            xType = xName + NameW + Gap;
+            xTask = xType + TypeW + Gap;
+            xDmg = w - Pad - DmgW;
+            xAmmo = xDmg - Gap - BarW;
+            xFuel = xAmmo - 10f - BarW;
+            taskW = Mathf.Max(0f, xFuel - 8f - xTask);
+        }
+
+        private static void PlaceHead(Cell c, float y, float w)
+        {
+            AvLay.Place(c.Frame.rectTransform, 0f, y, w, GroupH);
+            AvLay.Place(c.Rail.rectTransform, 0f, y, 3f, GroupH);
+            float x = Pad + 4f;
+            AvLay.Place(c.Num.rectTransform, x, y, NumW, GroupH);
+            x += NumW + Gap;
+            AvLay.Place(c.Name.rectTransform, x, y, 190f, GroupH);
+            AvLay.Place(c.Task.rectTransform, x + 190f, y, Mathf.Max(0f, w - x - 190f - Pad), GroupH);
+        }
+
+        private static void PlaceRow(Cell c, float y, float w)
+        {
+            Columns(w, out float xNum, out float xName, out float xType, out float xTask, out float taskW, out float xFuel, out float xAmmo, out float xDmg);
             AvLay.Place(c.Frame.rectTransform, 0f, y, w, RowH);
-            AvLay.Place(c.Rail.rectTransform, 0f, y, 2f, RowH);
-        }
-
-        private void PlaceHead(Cell c, float y, float w)
-        {
-            PlaceFrame(c, y, w);
-            float x = Pad + 4f;
-            AvLay.Place(c.Num.rectTransform, x, y, NumW, RowH);
-            x += NumW + Gap;
-            AvLay.Place(c.Name.rectTransform, x, y, NameW + Gap + TypeW, RowH);
-            x += NameW + Gap + TypeW + Gap;
-            AvLay.Place(c.Task.rectTransform, x, y, w - x - Pad, RowH);
-        }
-
-        private void PlaceRow(Cell c, float y, float w)
-        {
-            PlaceFrame(c, y, w);
-            float x = Pad + 4f;
-            AvLay.Place(c.Num.rectTransform, x, y, NumW, RowH);
-            x += NumW + Gap;
-            AvLay.Place(c.Name.rectTransform, x, y, NameW, RowH);
-            x += NameW + Gap;
-            AvLay.Place(c.Type.rectTransform, x, y, TypeW, RowH);
-            x += TypeW + Gap;
-            float taskW = w - x - Pad - FuelW - AmmoW - DmgW - 3f * Gap;
-            AvLay.Place(c.Task.rectTransform, x, y, taskW, RowH);
-            x += taskW + Gap;
-            AvLay.Place(c.Fuel.rectTransform, x, y, FuelW, RowH);
-            x += FuelW + Gap;
-            AvLay.Place(c.Ammo.rectTransform, x, y, AmmoW, RowH);
-            x += AmmoW + Gap;
-            AvLay.Place(c.Dmg.rectTransform, x, y, DmgW, RowH);
+            AvLay.Place(c.Rail.rectTransform, 0f, y, 3f, RowH);
+            AvLay.Place(c.Num.rectTransform, xNum, y, NumW, RowH);
+            AvLay.Place(c.Name.rectTransform, xName, y, NameW, RowH);
+            AvLay.Place(c.Type.rectTransform, xType, y, TypeW, RowH);
+            AvLay.Place(c.Task.rectTransform, xTask, y, taskW, RowH);
+            AvLay.Place(c.Fuel.rectTransform, xFuel, y + 3f, BarW, 16f);
+            c.FuelBar.Place(xFuel, y + 22f, BarW, 3f);
+            AvLay.Place(c.Ammo.rectTransform, xAmmo, y + 3f, BarW, 16f);
+            c.AmmoBar.Place(xAmmo, y + 22f, BarW, 3f);
+            AvLay.Place(c.Dmg.rectTransform, xDmg, y, DmgW, RowH);
         }
 
         public override void Restyle()
         {
             AvStyle row = AvStyleHost.FuiStyle("row");
-            Color inert = AvStyleHost.Resolve(row.Background, AvTheme.SurfaceInert);
-            sumFrame.Paint(summaryHover ? AvTheme.SurfaceRaised : AvStyleHost.FuiColor("surface", AvTheme.Surface),
-                row.Border.HasValue ? AvStyleHost.Resolve(row.Border, Color.clear) : Color.clear);
-            headBack.Paint(inert, Color.clear);
-            allHit.Paint(Color.clear, Color.clear);
-            Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo);
+            sumFrame.Paint(summaryHover && collapsible ? AvTheme.SurfaceRaised : AvStyleHost.FuiColor("surface", AvTheme.Surface),
+                AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
+            headBack.Paint(AvStyleHost.Resolve(row.Background, AvTheme.SurfaceInert), Color.clear);
+            Color key = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
             foreach (TMP_Text t in headings) t.color = key;
-            Color name = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
-            sumWing.color = name;
-            sumElements.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-            sumAction.color = key;
-            sumAlert.color = WmcState.Color(Rail(alertState));
+            fuelKey.color = ammoKey.color = key;
+            sumAction.color = AvStyleHost.FuiColor("info", AvTheme.RailInfo);
+            Color track = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
+            fuelBar.Track.color = ammoBar.Track.color = track;
+            fuelBar.Fill.color = GaugeInk(fuelState);
+            ammoBar.Fill.color = GaugeInk(ammoState);
+            fuelValue.color = ValueInk(fuelState);
+            ammoValue.color = ValueInk(ammoState);
+            statusShown = null;
+            ShowStatus();
+            scopeBar.Restyle();
             foreach (Cell c in heads) Style(c);
-            foreach (Cell c in rows) Style(c);
+            foreach (Cell c in rows)
+            {
+                c.FuelBar.Track.color = c.AmmoBar.Track.color = track;
+                c.Key = int.MinValue;
+                Style(c);
+            }
             seats.Restyle();
         }
 
@@ -324,23 +431,18 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         private void Style(Cell c)
         {
-            Color rail = ElementColor(c.Element);
-            if (!c.IsHead) rail = rail.WithAlpha(0.55f);
+            Color element = ElementColor(c.Element);
             bool flash = c.Selected && Time.unscaledTime < FlashUntil;
             Color surface = AvStyleHost.FuiColor(c.IsHead ? "surface" : "surface-inert", c.IsHead ? AvTheme.Surface : AvTheme.SurfaceInert);
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-            Color back = c.Selected ? Color.Lerp(surface, select, flash ? 0.34f : c.IsHead ? 0.2f : 0.16f) : c.Hover ? Color.Lerp(surface, Color.white, 0.07f) : surface;
-            Color border = c.Selected && c.IsHead ? select : c.Hover ? AvStyleHost.FuiColor("frame", AvTheme.Frame) : Color.clear;
+            Color back = c.Selected ? Color.Lerp(surface, select, flash ? 0.4f : 0.22f) : c.Hover ? Color.Lerp(surface, Color.white, 0.07f) : surface;
+            Color border = c.Selected ? select.WithAlpha(c.IsHead ? 1f : 0.55f) : c.Hover ? AvStyleHost.FuiColor("frame", AvTheme.Frame) : Color.clear;
             c.Frame.Paint(back, border);
-            c.Rail.color = rail;
-            Color name = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+            c.Rail.color = c.Selected ? select : c.IsHead ? element : element.WithAlpha(0.55f);
             Color sub = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-            c.Num.color = c.IsHead ? rail : sub;
-            c.Name.color = name;
-            if (!c.IsHead)
-            {
-                c.Type.color = sub;
-            }
+            c.Num.color = c.IsHead ? element : c.Selected ? select : sub;
+            c.Name.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+            if (!c.IsHead) c.Type.color = sub;
         }
 
         public void Refresh(WmcContext c, string alert, AvState alertAs)
@@ -351,24 +453,31 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             {
                 alertWord = alert;
                 alertState = alertAs;
-                AvText.Set(sumAlert, alert);
-                sumAlert.color = WmcState.Color(Rail(alertAs));
+                statusShown = null;
             }
+            ShowStatus();
             for (int e = 0; e < perElement.Length; e++) perElement[e] = 0;
             for (int i = 0; i < c.Count; i++)
                 if (c.Rows[i].Element < perElement.Length) perElement[c.Rows[i].Element]++;
-            string letters = "";
-            for (int e = 0; e < perElement.Length; e++)
-                if (perElement[e] > 0) letters += (letters.Length > 0 ? " · " : "") + ElementRoster.Letter(e) + " " + perElement[e];
-            AvText.Set(sumWing, "FLIGHT LIST · " + c.Count);
-            AvText.Set(sumElements, letters);
-            AvText.Set(sumAction, collapsed ? "SHOW +" : "HIDE −");
+            AvText.Set(sumAction, collapsed ? "LIST +" : "LIST −");
+            bool wantScope = c.Count > 0 && ScopeAllowed;
+            if (wantScope != scopeOn)
+            {
+                scopeOn = wantScope;
+                scopeBar.Rect.gameObject.SetActive(wantScope);
+                shown = -1;
+            }
+            if (wantScope) scopeBar.Refresh(c);
             SetHeadings(!collapsed && c.Count > 0);
-            allLatched = c.Scope.Kind == ScopeKind.Wing;
-            hAll.color = allLatched ? AvStyleHost.FuiColor("select", AvTheme.Accent) : AvStyleHost.FuiColor("info", AvTheme.RailInfo);
             if (collapsed)
             {
-                if (count != 0) { count = 0; Changed(); }
+                if (count != 0 || shown == -1)
+                {
+                    count = 0;
+                    shown = 0;
+                    Arrange(measuredWidth);
+                    Resize();
+                }
                 return;
             }
 
@@ -398,17 +507,16 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 if (kind[i] == KindHead) FillHead(heads[which[i]], which[i], c);
             for (int i = 0; i < n; i++) shapeKey = shapeKey * 31 + kind[i] * 8 + which[i];
 
-            bool wantSeats = c.Count == 0;
+            bool wantSeats = c.Count == 0 && SeatsAllowed;
             if (seats.Rect.gameObject.activeSelf != wantSeats) seats.Rect.gameObject.SetActive(wantSeats);
             seatsOn = wantSeats;
 
-            int hn = 0, rn = 0;
             Span<bool> headOn = stackalloc bool[MaxElements];
             Span<bool> rowOn = stackalloc bool[MaxMembers];
             for (int i = 0; i < n; i++)
             {
-                if (kind[i] == KindHead) { headOn[which[i]] = true; hn++; }
-                else { rowOn[which[i]] = true; rn++; }
+                if (kind[i] == KindHead) headOn[which[i]] = true;
+                else rowOn[which[i]] = true;
             }
             for (int e = 0; e < heads.Length; e++) SetCellShown(heads[e], headOn[e]);
             for (int i = 0; i < rows.Length; i++)
@@ -416,15 +524,13 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 SetCellShown(rows[i], rowOn[i]);
                 if (!rowOn[i]) rows[i].Id = 0u;
             }
-            shownHeads = hn;
-            shownRows = rn;
-            int sig = shapeKey * 7 + n + (wantSeats ? 1000003 : 0);
+            int sig = (shapeKey * 7 + n + (wantSeats ? 1000003 : 0)) * 2 + (scopeOn ? 1 : 0) + 1;
             if (n != count || sig != shown)
             {
                 count = n;
                 shown = sig;
                 Arrange(measuredWidth);
-                Changed();
+                Resize();
             }
         }
 
@@ -486,11 +592,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 + (target != null ? (int)(target.persistentID.Id % 1000003u) * 257 : 0) + (selected ? 1 << 28 : 0) + (flash ? 1 << 29 : 0);
             if (key == v.Key) return;
             v.Key = key;
-            if (!v.Styled || v.Selected != selected || flash)
-            {
-                v.Styled = true;
-                v.Selected = selected;
-            }
+            v.Styled = true;
+            v.Selected = selected;
             v.Element = m.Element;
             AvText.Set(v.Num, AvNum.Fixed(m.Slot + 2, 0));
             Identity(c, m, out string callsign, out string type);
@@ -499,20 +602,24 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             string code = target == null ? null : target.definition != null && !string.IsNullOrEmpty(target.definition.code)
                 ? target.definition.code : target.unitName;
             AvText.Set(v.Task, MemberLine.Task(m, code));
-            string state = WingRows.State(m);
-            v.Task.color = WmcState.Color(selected ? "live" : WmcStyle.Rail(state) == "inert" ? "info" : WmcStyle.Rail(state));
+            string rail = WmcStyle.Rail(WingRows.State(m));
+            v.Task.color = WmcState.Color(rail == "inert" || rail == "locked" ? "info" : rail);
 
+            Color quiet = AvStyleHost.FuiInk("row-sub", AvTheme.Dim), ready = WmcState.Color("ready");
             var flags = (SnapshotFlags)m.Flags;
             string fuelRail = MemberLine.FuelRail(m.Flags);
+            float fuel = WingRows.Fraction(m.Fuel), ammo = WingRows.Fraction(m.Ammo);
             AvText.Set(v.Fuel, (flags & SnapshotFlags.Bingo) != 0 ? "BINGO" : (flags & SnapshotFlags.Joker) != 0 ? "JOKER"
-                : AvNum.Fixed(Mathf.RoundToInt(WingRows.Fraction(m.Fuel) * 100f), 0) + "%");
-            v.Fuel.color = fuelRail == "ready" ? AvStyleHost.FuiInk("row-sub", AvTheme.Dim) : WmcState.Color(fuelRail);
+                : AvNum.Fixed(Mathf.RoundToInt(fuel * 100f), 0) + "%");
+            v.Fuel.color = fuelRail == "ready" ? quiet : WmcState.Color(fuelRail);
+            v.FuelBar.Set(fuel, fuelRail == "ready" ? ready : WmcState.Color(fuelRail));
             bool win = (m.Flags & (byte)SnapshotFlags.Winchester) != 0;
-            AvText.Set(v.Ammo, win ? "WIN" : AvNum.Fixed(Mathf.RoundToInt(WingRows.Fraction(m.Ammo) * 100f), 0) + "%");
-            v.Ammo.color = win ? WmcState.Color("danger") : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+            AvText.Set(v.Ammo, win ? "WIN" : AvNum.Fixed(Mathf.RoundToInt(ammo * 100f), 0) + "%");
+            v.Ammo.color = win ? WmcState.Color("danger") : quiet;
+            v.AmmoBar.Set(ammo, win ? WmcState.Color("danger") : ready);
             bool dmg = (m.Flags & (byte)SnapshotFlags.Damaged) != 0;
-            AvText.Set(v.Dmg, dmg ? "DMG" : "—");
-            v.Dmg.color = dmg ? WmcState.Color("caution") : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+            AvText.Set(v.Dmg, dmg ? "DMG" : "");
+            v.Dmg.color = WmcState.Color("caution");
             Style(v);
         }
 

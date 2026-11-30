@@ -113,6 +113,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (arrival.Voice >= 0)
                 {
                     if (!sources[arrival.Voice].isPlaying) { arrival.Voice = -1; continue; }
+                    // Seconds of wind follow the front: one kick decayed before the roar did.
+                    float rumble = gain * Mathf.Exp(-sources[arrival.Voice].time / 3f) * Time.deltaTime;
+                    if (cameras != null) cameras.ShakeCamera(4f * rumble, 1.5f * rumble);
                 }
                 else
                 {

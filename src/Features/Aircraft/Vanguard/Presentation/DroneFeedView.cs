@@ -18,7 +18,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         private readonly Image back;
         private readonly RawImage picture;
-        private readonly CamFeedEffect effect = new CamFeedEffect(CamFeedMode.DroneEo);
         private readonly AvVector ink;
         private readonly TMP_Text topLeft, topRight, heading, alt, speed, bottomLeft, bottomRight, centre, gimbal, markName, markRange, ownLabel;
         private readonly TMP_Text[] numerals = new TMP_Text[3];
@@ -41,7 +40,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             AvLay.Fill(back.rectTransform);
             back.raycastTarget = false;
             picture = Raw("Picture");
-            effect.Bind(picture);
             ink = AvVector.Create(Rect, "Symbology", 700);
             recLamp = AvLay.Solid(Rect, "Rec", Color.red);
             recLamp.raycastTarget = false;
@@ -85,8 +83,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         private float TapeRow => big ? pad + line * 2f + 2f : pad;
 
-        public void Dispose() => effect.Dispose();
-
         public override void Place(AvSlot s)
         {
             base.Place(s);
@@ -117,19 +113,12 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             link.Want();
             DroneView v = link.Linked;
             Texture tex = link.Feed;
-            effect.Bind(picture);
-            effect.SetMode(link.LookWord == "IR WHOT" ? CamFeedMode.DroneIr : CamFeedMode.DroneEo);
-            bool hasShader = effect.Ready;
-            Texture shownTex = tex != null ? tex : hasShader ? Texture2D.blackTexture : null;
-            if (!ReferenceEquals(picture.texture, shownTex)) picture.texture = shownTex;
-            picture.enabled = shownTex != null;
+            if (!ReferenceEquals(picture.texture, tex)) picture.texture = tex;
+            picture.enabled = tex != null;
 
             float now = Time.unscaledTime;
             float quality = v != null ? v.Quality : 0f;
-            float signal = v == null ? (link.Lost ? 0.15f : 0f) : quality;
-            if (v != null && link.SinceSwitch < BurstSeconds) signal = Mathf.Min(signal, (link.SinceSwitch / BurstSeconds) * 0.4f);
-            effect.SetSignal(signal);
-            picture.color = !hasShader && v != null && quality <= 0f ? new Color(0.45f, 0.45f, 0.45f, 1f) : Color.white;
+            picture.color = v != null && quality <= 0f ? new Color(0.45f, 0.45f, 0.45f, 1f) : Color.white;
 
             bool tracking = v != null && link.Tracking;
             if (tracking && !wasTracking) lockAt = now;

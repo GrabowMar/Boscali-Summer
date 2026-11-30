@@ -233,6 +233,8 @@ namespace BoscaliSummer.Ui.Fui
             Layout();
         }
 
+        public void Relayout() => Layout();
+
         public void SetHeight(float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value)) return;

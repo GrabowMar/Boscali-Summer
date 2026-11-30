@@ -143,6 +143,9 @@ namespace BoscaliSummer.Features.Megaplane
                 bridge.mass -= skin.mass;
                 skin.gameObject.AddComponent<MegaplaneForebodyPanel>().SetFace(section.face);
             }
+            // Seats, crew and eye sit further from the panel and higher than the bundle's layout: more knee room, a view over the glareshield.
+            foreach (string seat in new[] { "pilot", "FlightDeck_SeatMount_Pilot", "FlightDeck_SeatMount_Copilot", "FlightDeck_Seat_Pilot", "FlightDeck_Seat_Copilot" })
+                if (nodes.TryGetValue(seat, out Transform station)) station.position += go.transform.TransformVector(SeatShift);
             RefitAirframe(aircraft, model, nodes);
             MegaplaneCountermeasures.Install(aircraft, nodes);
             foreach (string side in new[] { "L", "R" })
@@ -220,6 +223,7 @@ namespace BoscaliSummer.Features.Megaplane
         private static readonly HashSet<string> NoArt = new HashSet<string> { "nose", "vstab2_L", "vstab2_R" };
 
         private const float ScreenTilt = 20f;
+        private static readonly Vector3 SeatShift = new Vector3(0f, .10f, -.18f);
 
         private static void FitCockpit(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
@@ -243,6 +247,22 @@ namespace BoscaliSummer.Features.Megaplane
             aircraft.cockpitRenderers = displays.ToArray();
             MegaplaneCrewDisplays.Install(aircraft, nodes);
             FitHandControls(aircraft, nodes);
+            DimGallerySills(nodes);
+        }
+
+        // The side galleries' light grey panelling runs up to the main panel under the side glass, where the sun blows
+        // it out into a blank white slab. They get their own copy of it at glareshield grey.
+        private static void DimGallerySills(Dictionary<string, Transform> nodes)
+        {
+            if (!nodes.TryGetValue("FlightDeck_SideGalleries", out Transform galleries) || !galleries.TryGetComponent(out MeshRenderer walls)) return;
+            Material[] materials = walls.sharedMaterials;
+            int slot = Array.FindIndex(materials, m => m != null && m.name == "BS_Megaplane_CrewPanel");
+            if (slot < 0) return;
+            var finish = new Material(materials[slot]) { name = "BS_Megaplane_GalleryPanel" };
+            foreach (string colour in new[] { "_BaseColor", "_Color" })
+                if (finish.HasProperty(colour)) finish.SetColor(colour, finish.GetColor(colour) * new Color(.3f, .3f, .3f, 1f));
+            materials[slot] = finish;
+            walls.sharedMaterials = materials;
         }
 
         // Where the donor's seated pilot palm sits relative to each hidden lever pivot (measured in game on the
@@ -369,6 +389,22 @@ namespace BoscaliSummer.Features.Megaplane
                 if (part.Joints != null)
                     foreach (PartJoint joint in part.Joints)
                         if (joint.anchor != null) joint.anchor.position = part.transform.position;
+            }
+            // The donor's pod camera mounts land inside the Groza hull and film its interior: move them just outside the airframe's bottom corners.
+            TargetCam pod = aircraft.GetComponentInChildren<TargetCam>(true);
+            if (pod != null)
+            {
+                var hull = new Bounds(Vector3.zero, Vector3.zero);
+                foreach (MeshFilter mesh in art)
+                {
+                    if (mesh.sharedMesh == null) continue;
+                    Bounds b = mesh.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                        hull.Encapsulate(root.InverseTransformPoint(mesh.transform.TransformPoint(b.center +
+                            Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2) * 2 - 1)))));
+                }
+                if (pod.camMountForward != null) pod.camMountForward.position = root.TransformPoint(0f, hull.min.y - .3f, hull.max.z + .3f);
+                if (pod.camMountRear != null) pod.camMountRear.position = root.TransformPoint(0f, hull.min.y - .3f, hull.min.z - .3f);
             }
             float scale = Mass / parts.Sum(part => part.mass);
             foreach (AeroPart part in parts)
