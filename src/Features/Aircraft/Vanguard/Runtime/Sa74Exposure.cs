@@ -15,7 +15,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             foreach (Collider collider in Physics.OverlapSphere(eye, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore))
             {
                 var part = collider.GetComponentInParent<IDamageable>();
-                if (part == null || exposed.ContainsKey(part)) continue;
+                // Map buildings collapse with the advancing front (Sa74Destruction), not all at once in the flash.
+                if (part == null || part is MapBuilding || exposed.ContainsKey(part)) continue;
                 Unit unit = part.GetUnit();
                 if (unit != null && (unit.disabled || !unit.IsServer)) continue;
                 if (part is UnitPart candidate && (unit == null || candidate.hitPoints <= 0f)) continue;
@@ -26,7 +27,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     && cover.collider != collider && cover.collider.GetComponentInParent<IDamageable>() != part) continue;
 
                 float health = part is UnitPart nativePart ? Mathf.Max(1f, nativePart.hitPoints) : 100f;
-                exposed.Add(part, Mathf.Max(1f, health * Mathf.Lerp(.78f, .14f, fraction)));
+                // Lethal near ground zero, except aircraft: the delivering bomber is always inside that range at impact.
+                float peak = unit is Aircraft ? .78f : 1.35f;
+                exposed.Add(part, Mathf.Max(1f, health * Mathf.Lerp(peak, .2f, fraction)));
             }
             int affected = 0;
             System.Exception failure = null;

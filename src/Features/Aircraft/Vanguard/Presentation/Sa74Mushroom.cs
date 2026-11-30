@@ -148,6 +148,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             material.SetVector("_Sa74Sun", sun);
             material.SetColor("_Sa74SunColor", RenderSettings.sun != null ? RenderSettings.sun.color.linear * Mathf.Clamp(RenderSettings.sun.intensity, .2f, 1.5f) : Color.white);
             material.SetColor("_Sa74Fog", RenderSettings.fogColor.linear);
+            float fog = RenderSettings.fog ? RenderSettings.fogDensity : 0f;
+            material.SetVector("_Sa74FogDensity", RenderSettings.fogMode == FogMode.ExponentialSquared ? new Vector2(fog, 0f)
+                : RenderSettings.fogMode == FogMode.Exponential ? new Vector2(0f, fog) : Vector2.zero);
             pass.Bind(camera, material);
             cameraData.scriptableRenderer.EnqueuePass(pass);
             cameraData.scriptableRenderer.EnqueuePass(pass.DeferredComposite);
@@ -206,6 +209,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private sealed class MushroomPass : ScriptableRenderPass
         {
             private readonly RenderTargetIdentifier[] targets = new RenderTargetIdentifier[2];
+            // Private in URP; resolved by name so a pipeline update only loses the refresh.
+            private static readonly System.Reflection.FieldInfo OpaqueCopy = typeof(UniversalRenderer).GetField("m_OpaqueColor",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             private Camera camera;
             private Material material;
             private RenderTexture color, depth;
@@ -265,7 +271,20 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     cmd.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
                     deferComposite = ModuleServices.TryGet(out ICloudVolumeView clouds) && clouds.HasResolved(camera);
                     RestoreTarget(cmd, ref renderingData);
-                    if (!deferComposite) cmd.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3);
+                    if (!deferComposite)
+                    {
+                        cmd.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3);
+                        // The game's jet heat-haze quads repaint the screen from URP's opaque copy, taken before this
+                        // composite: without the cloud in it every quad is a clear rectangle cut out of the dust.
+                        ScriptableRenderer renderer = renderingData.cameraData.renderer;
+                        RTHandle opaque = renderingData.cameraData.requiresOpaqueTexture && OpaqueCopy != null
+                            ? OpaqueCopy.GetValue(renderer) as RTHandle : null;
+                        if (opaque != null && opaque.rt != null)
+                        {
+                            cmd.Blit(renderer.cameraColorTargetHandle.nameID, opaque.nameID);
+                            RestoreTarget(cmd, ref renderingData);
+                        }
+                    }
                     context.ExecuteCommandBuffer(cmd);
                     marchedFrame = Time.frameCount;
                     if (!deferComposite) MarkRendered();

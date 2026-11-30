@@ -12,7 +12,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly int CountId = Shader.PropertyToID("_CloudBlastCount");
         private static readonly int CentersId = Shader.PropertyToID("_CloudBlastA");
         private static readonly int ShapesId = Shader.PropertyToID("_CloudBlastB");
-        private static readonly int ChangeId = Shader.PropertyToID("_CloudBlastChange");
         private readonly Vector4[] centers = new Vector4[Maximum], shapes = new Vector4[Maximum];
         private int previousCount;
         private int previousStamp = int.MinValue, observedEvents = -1;
@@ -24,15 +23,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             float started = Sa74Fallout.Sites.Count > 0 ? Sa74Fallout.Sites[Sa74Fallout.Sites.Count - 1].Started : 0f;
             bool scrubbed = started != newestStarted || observedEvents != Sa74Fallout.Events || observedEpoch != Sa74Fallout.Epoch;
-            if (!scrubbed && Time.time < nextPublish)
-            {
-                if (!Application.isBatchMode) Shader.SetGlobalFloat(ChangeId, 0f);
-                return;
-            }
+            if (!scrubbed && Time.time < nextPublish) return;
             newestStarted = started; observedEvents = Sa74Fallout.Events; observedEpoch = Sa74Fallout.Epoch;
             nextPublish = Time.time + .1f;
             int count = 0, stamp = 17, shadowStamp = 17;
-            bool moving = false;
             float maximumRadius = Sa74Fallout.ShockRadius;
             float refill = Sa74BlastShape.ArrivalSeconds(maximumRadius) + 25f;
             for (int i = Sa74Fallout.Sites.Count - 1; i >= 0 && count < Maximum; i--)
@@ -49,15 +43,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 unchecked { stamp = stamp * 31 + (int)site.Id; stamp = stamp * 31 + (int)(radius / 10f); stamp = stamp * 31 + (int)(strength * 100f); }
 
                 unchecked { shadowStamp = shadowStamp * 31 + (int)site.Id; shadowStamp = shadowStamp * 31 + (int)(radius / 1000f); shadowStamp = shadowStamp * 31 + (int)(strength * 20f); }
-                moving |= radius < maximumRadius || strength < .999f;
+                // No history dump for the moving front: the cloud resolve clamps its history to the fresh march around each texel.
                 count++;
             }
             if (count == 0) stamp = 0;
-            if (count == previousCount && stamp == previousStamp)
-            {
-                if (!Application.isBatchMode) Shader.SetGlobalFloat(ChangeId, 0f);
-                return;
-            }
+            if (count == previousCount && stamp == previousStamp) return;
             var snapshot = count == 0 ? Array.Empty<CloudClearanceSphere>() : new CloudClearanceSphere[count];
             for (int i = 0; i < count; i++) snapshot[i] = new CloudClearanceSphere(centers[i].x, centers[i].y, centers[i].z, centers[i].w, shapes[i].x, shapes[i].y);
             CloudClearance.Publish(snapshot, count == 0 ? 0 : shadowStamp);
@@ -66,7 +56,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Shader.SetGlobalFloat(CountId, count);
                 Shader.SetGlobalVectorArray(CentersId, centers);
                 Shader.SetGlobalVectorArray(ShapesId, shapes);
-                Shader.SetGlobalFloat(ChangeId, scrubbed || moving && Time.deltaTime > 0f || count != previousCount ? 1f : 0f);
             }
             previousCount = count;
             previousStamp = stamp;
@@ -76,7 +65,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             previousCount = 0;
             previousStamp = int.MinValue; observedEvents = -1; newestStarted = float.NaN; nextPublish = 0f;
             CloudClearance.Publish(Array.Empty<CloudClearanceSphere>(), 0);
-            if (!Application.isBatchMode) { Shader.SetGlobalFloat(CountId, 0f); Shader.SetGlobalFloat(ChangeId, 0f); }
+            if (!Application.isBatchMode) Shader.SetGlobalFloat(CountId, 0f);
         }
         private void OnDestroy() => Clear();
     }

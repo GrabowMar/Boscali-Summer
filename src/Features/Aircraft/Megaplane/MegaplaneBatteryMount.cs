@@ -116,7 +116,11 @@ namespace BoscaliSummer.Features.Megaplane
 
         private static void Prefix(Gun __instance)
         {
-            if (__instance.bulletSim != null || !MegaplaneModule.Is(__instance.attachedUnit)) return;
+            if (!MegaplaneModule.Is(__instance.attachedUnit)) return;
+            // Template-time AttachToUnit saw rb == null, so rounds left without the aircraft's speed while the aim solver
+            // assumed they had it: every shot landed ~130 m/s x flight time behind the target.
+            if (__instance.velocityInherit == null) __instance.velocityInherit = __instance.attachedUnit.rb;
+            if (__instance.bulletSim != null) return;
             try
             {
                 Turret own = __instance.GetComponentInParent<Turret>();
@@ -188,8 +192,11 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal static bool CanLaunch(Aircraft aircraft, Unit target, WeaponStation station, bool replay)
         {
-            if (aircraft.disabled || target == null || target.disabled || target.NetworkHQ == aircraft.NetworkHQ || station.SafetyIsOn(aircraft)) return false;
+            // The pilot's own trigger on the selected silo station fires without a lock and at any range; the turrets' automatic fire keeps both checks.
+            bool manual = aircraft.Player != null && aircraft.weaponManager != null && aircraft.weaponManager.currentWeaponStation == station;
+            if (aircraft.disabled || station.SafetyIsOn(aircraft) || (target == null ? !manual : target.disabled || target.NetworkHQ == aircraft.NetworkHQ)) return false;
             if (replay) return true;
+            if (manual) return station.Ready();
             float distance = Vector3.Distance(target.transform.position, aircraft.transform.position);
             TargetRequirements range = station.WeaponInfo.targetRequirements;
             return distance >= range.minRange && distance <= range.maxRange && station.Ready();

@@ -79,7 +79,7 @@ namespace BoscaliSummer.Features.Megaplane
                 }
             }
             foreach (WeaponStation station in aircraft.weaponStations)
-                if (station.Weapons.Count > 0 && station.Weapons.All(byRail.Contains)) station.SortWeapons(aircraft);
+                if (station.Weapons.Any(byRail.Contains)) station.SortWeapons(aircraft);
         }
 
         private static Transform BuildCell(Transform aircraft, Transform owner, string label, Vector3 position,

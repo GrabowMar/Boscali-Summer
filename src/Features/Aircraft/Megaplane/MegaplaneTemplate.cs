@@ -77,6 +77,8 @@ namespace BoscaliSummer.Features.Megaplane
             Debug.Log("[Megaplane] donor role antiAir " + donor.roleIdentity.antiAir + " antiMissile " + donor.roleIdentity.antiMissile);
             definition.roleIdentity.antiMissile = 1f;
             definition.roleIdentity.antiAir = Mathf.Max(definition.roleIdentity.antiAir, .5f);
+            // Every Groza station's target score is multiplied by this; without it the guns ignore ground units.
+            definition.roleIdentity.antiSurface = 1f;
             definition.unitPrefab = go;
             definition.aircraftInfo = new AircraftInfo { emptyWeight = Mass * .8f, maxWeight = Mass, maxSpeed = MegaplaneFlight.MaxSpeed * 3.6f, stallSpeed = MegaplaneFlight.MinSpeed * 3.6f, maneuverability = 1f };
             definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
@@ -141,6 +143,9 @@ namespace BoscaliSummer.Features.Megaplane
                 bridge.mass -= skin.mass;
                 skin.gameObject.AddComponent<MegaplaneForebodyPanel>().SetFace(section.face);
             }
+            // Seats, crew and eye sit further from the panel and higher than the bundle's layout: more knee room, a view over the glareshield.
+            foreach (string seat in new[] { "pilot", "FlightDeck_SeatMount_Pilot", "FlightDeck_SeatMount_Copilot", "FlightDeck_Seat_Pilot", "FlightDeck_Seat_Copilot" })
+                if (nodes.TryGetValue(seat, out Transform station)) station.position += go.transform.TransformVector(SeatShift);
             RefitAirframe(aircraft, model, nodes);
             MegaplaneCountermeasures.Install(aircraft, nodes);
             foreach (string side in new[] { "L", "R" })
@@ -159,11 +164,13 @@ namespace BoscaliSummer.Features.Megaplane
             }
             MegaplaneCabinLights.Install(aircraft, bridge, nodes);
             FitCockpit(aircraft, nodes);
+            MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes);
             MegaplaneLod.Install(nodes);
             bool railgun = MegaplaneSettings.Railgun && nodes.ContainsKey("Railgun_Pitch");
             definition.description = $"A fission-powered flying carrier with a {definition.width:0} m span, eight engine pods and an internal cargo hold. " +
                 (railgun ? "Its ventral bay carries a retractable RG-240 Trident. " :
                     "Its ventral bay can launch and recover two fighters. Hold course and speed during recovery. ") +
+                "Coil batteries, flank rail howitzers and the strike racks make it a heavy ground-attack gunship; the six wing bays drop drones, missiles or bombs. " +
                 "Inboard racks carry strike stores and outboard racks carry escort weapons. The airframe carries 480 flares. " +
                 "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
             MegaplaneGuns.Graft(encyclopedia, aircraft, nodes, railgun);
@@ -216,6 +223,7 @@ namespace BoscaliSummer.Features.Megaplane
         private static readonly HashSet<string> NoArt = new HashSet<string> { "nose", "vstab2_L", "vstab2_R" };
 
         private const float ScreenTilt = 20f;
+        private static readonly Vector3 SeatShift = new Vector3(0f, .10f, -.18f);
 
         private static void FitCockpit(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
@@ -228,7 +236,7 @@ namespace BoscaliSummer.Features.Megaplane
             aircraft.cockpitViewPoint.localScale = Vector3.one;
 
             aircraft.exteriorRenderers = Array.Empty<Renderer>();
-            // The main panel leans back to face the eye (Artwork/flightdeck.py TILT); sockets carry no rotation.
+            // The main panel leans back to face the eye (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py TILT); sockets carry no rotation.
             foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
                 if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
             var displays = new List<Renderer>(2);
@@ -239,6 +247,22 @@ namespace BoscaliSummer.Features.Megaplane
             aircraft.cockpitRenderers = displays.ToArray();
             MegaplaneCrewDisplays.Install(aircraft, nodes);
             FitHandControls(aircraft, nodes);
+            DimGallerySills(nodes);
+        }
+
+        // The side galleries' light grey panelling runs up to the main panel under the side glass, where the sun blows
+        // it out into a blank white slab. They get their own copy of it at glareshield grey.
+        private static void DimGallerySills(Dictionary<string, Transform> nodes)
+        {
+            if (!nodes.TryGetValue("FlightDeck_SideGalleries", out Transform galleries) || !galleries.TryGetComponent(out MeshRenderer walls)) return;
+            Material[] materials = walls.sharedMaterials;
+            int slot = Array.FindIndex(materials, m => m != null && m.name == "BS_Megaplane_CrewPanel");
+            if (slot < 0) return;
+            var finish = new Material(materials[slot]) { name = "BS_Megaplane_GalleryPanel" };
+            foreach (string colour in new[] { "_BaseColor", "_Color" })
+                if (finish.HasProperty(colour)) finish.SetColor(colour, finish.GetColor(colour) * new Color(.3f, .3f, .3f, 1f));
+            materials[slot] = finish;
+            walls.sharedMaterials = materials;
         }
 
         // Where the donor's seated pilot palm sits relative to each hidden lever pivot (measured in game on the
@@ -249,7 +273,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         // The seated pilot's hands follow the donor cockpit's stick and throttle levers (Cockpit.joysticks/throttles), which
         // RefitAirframe leaves where the Darkreach had them. Carry each lever so the palm lands on the Groza's modelled
-        // grips: the yoke horn and the pedestal throttles (Artwork/flightdeck.py STICK_GRIP, THROTTLE_GRIP).
+        // grips: the yoke horn and the pedestal throttles (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py STICK_GRIP, THROTTLE_GRIP).
         private static void FitHandControls(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
             Cockpit controls = aircraft.cockpit.GetComponentInChildren<Cockpit>(true);
@@ -365,6 +389,22 @@ namespace BoscaliSummer.Features.Megaplane
                 if (part.Joints != null)
                     foreach (PartJoint joint in part.Joints)
                         if (joint.anchor != null) joint.anchor.position = part.transform.position;
+            }
+            // The donor's pod camera mounts land inside the Groza hull and film its interior: move them just outside the airframe's bottom corners.
+            TargetCam pod = aircraft.GetComponentInChildren<TargetCam>(true);
+            if (pod != null)
+            {
+                var hull = new Bounds(Vector3.zero, Vector3.zero);
+                foreach (MeshFilter mesh in art)
+                {
+                    if (mesh.sharedMesh == null) continue;
+                    Bounds b = mesh.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                        hull.Encapsulate(root.InverseTransformPoint(mesh.transform.TransformPoint(b.center +
+                            Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2) * 2 - 1)))));
+                }
+                if (pod.camMountForward != null) pod.camMountForward.position = root.TransformPoint(0f, hull.min.y - .3f, hull.max.z + .3f);
+                if (pod.camMountRear != null) pod.camMountRear.position = root.TransformPoint(0f, hull.min.y - .3f, hull.min.z - .3f);
             }
             float scale = Mass / parts.Sum(part => part.mass);
             foreach (AeroPart part in parts)

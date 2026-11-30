@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     {
         internal const float YieldKilotons = 74000f;
-        internal const float CraterRadius = 1800f;
+        internal const float CraterRadius = 3200f;
         internal const int MaxSites = 16;
         internal sealed class Site
         {
@@ -46,10 +46,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private Vignette radiationVignette;
         private float radiationGrainBase;
         private Light flashLight;
-        private float flashExposure, thermalPulse, winterBlend, falloutBlend, darkBlend;
+        private float flashExposure, thermalPulse, winterBlend, falloutBlend, darkBlend, fireBlend, nightBlend;
         private Color beforeFogColor, writtenFogColor;
-        private float radiationStrength, beforeFog, writtenFog;
+        private float radiationStrength, beforeFog, writtenFog, beforeAmbient, writtenAmbient, beforeSun, writtenSun;
+        private Light hazeSun;
         private bool hazeApplied;
+        private readonly Vector3[] flakes = new Vector3[1500];
         private Material beforeSkybox, falloutSkybox;
         private static readonly string[] SkyColours = { "_SkyColor", "_SkyColorAzimuth", "_SkyColorBright", "_SkyColorHorizon" };
         private readonly Color[] beforeSkyColours = new Color[SkyColours.Length];
@@ -67,9 +69,19 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private float beforeConditions, beforeCloudHeight;
         private bool winterCaptured;
 
-        internal float AtmosphereExposure => -darkBlend * 1.5f;
+        // At night the scene is already dark: most of the ash darkening is eased off so it stays playable without NVG.
+        internal float AtmosphereExposure => -(darkBlend * 1.5f + fireBlend * .6f * (1f - darkBlend)) * (1f - .75f * nightBlend);
 
-        private void Awake() => Instance = this;
+        private void Awake()
+        {
+            Instance = this;
+            // Per-flake random constants, hashed once instead of 4500 hashes per frame.
+            for (int i = 0; i < flakes.Length; i++)
+            {
+                uint seed = unchecked((uint)i * 104729u + 74074u);
+                flakes[i] = new Vector3(Sa74Firestorm.Hash(seed), Sa74Firestorm.Hash(seed + 17u), Sa74Firestorm.Hash(seed + 97u));
+            }
+        }
         internal static bool Active => Sites.Count != 0;
         internal static float ShockRadius
         {
@@ -278,8 +290,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
             if (strength <= 0f) { Instance.beforeConditions = level.conditions; Instance.beforeCloudHeight = level.cloudHeight; return; }
 
-            level.conditions = Mathf.Lerp(Instance.beforeConditions, .995f, strength);
-            level.cloudHeight = Mathf.Lerp(Instance.beforeCloudHeight, 6000f, strength);
+            // Native conditions above .6 (Weather's cap) switch the sun off and shade the skybox under Weather's own clouds,
+            // which seams at the horizon; the ash darkness comes from our own grade, fog, ambient and sun writes instead.
+            level.conditions = Mathf.Lerp(Instance.beforeConditions, Mathf.Max(Instance.beforeConditions, .6f), strength);
         }
 
         internal static void ReceiveReset(uint epoch)
@@ -372,7 +385,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (ashMaterial.HasProperty("_MainTex")) ashMaterial.SetTexture("_MainTex", ashTexture);
                 var renderer = ash.GetComponent<ParticleSystemRenderer>();
                 renderer.sharedMaterial = ashMaterial; renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
-                renderer.maxParticleSize = .012f;
+                renderer.maxParticleSize = .022f;
                 renderer.sortMode = ParticleSystemSortMode.Distance;
             }
             ash.Play();
@@ -384,7 +397,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
             GlobalPosition eye = camera.transform.position.ToGlobalPosition();
             if (eye.y < -1f || falloutBlend < .012f) { ash.SetParticles(snow, 0); return; }
-            Vector3 wind = level != null ? Vector3.ClampMagnitude(level.windVelocity, 12f) : new Vector3(2.5f, 0f, .8f);
+            // Never fall straight down: a minimum drift keeps the ash visibly wind-blown.
+            Vector3 wind = level != null ? Vector3.ClampMagnitude(level.windVelocity, 14f) : Vector3.zero;
+            if (wind.sqrMagnitude < 9f) wind = new Vector3(3f, 0f, 1.2f);
             float light = level != null ? Mathf.Clamp(level.GetAmbientLight() * 2.5f, .18f, 1f) : 1f;
             float age = 0f;
             foreach (Site site in Sites) age = Mathf.Max(age, Time.time - site.Started);
@@ -394,28 +409,30 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Vector3 cameraAt = camera.transform.position;
             for (int i = 0; i < snow.Length; i++)
             {
-                uint seed = unchecked((uint)i * 104729u + 74074u);
-                float a = Sa74Firestorm.Hash(seed), b = Sa74Firestorm.Hash(seed + 17u), c = Sa74Firestorm.Hash(seed + 97u);
+                Vector3 flake = flakes[i];
+                float a = flake.x, b = flake.y, c = flake.z;
                 bool near = i < 900;
-                float width = near ? 70f : 190f, height = near ? 55f : 110f;
+                float width = near ? 60f : 170f, height = near ? 50f : 100f;
                 float fall = 1.1f + c * 1.8f;
                 Vector3 relative = new Vector3(
                     Mathf.Repeat(a * width + wind.x * age - eye.x, width) - width * .5f,
                     Mathf.Repeat(b * height - fall * age - eye.y, height) - height * .5f + 12f,
                     Mathf.Repeat(c * width + wind.z * age - eye.z, width) - width * .5f);
-                relative.x += Mathf.Sin(age * .7f + c * 30f) * .8f;
+                float sway = age * .7f + c * 30f;
+                relative.x += Mathf.Sin(sway) * 1.8f;
+                relative.z += Mathf.Sin(sway * .8f + a * 20f) * 1.2f;
 
-                if (relative.sqrMagnitude < 49f) continue;
+                if (relative.sqrMagnitude < 36f) continue;
                 float edge = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(relative.x), Mathf.Abs(relative.z)) / (width * .5f)) * 5f);
-                float alpha = falloutBlend * edge * (.45f + .4f * b);
+                float alpha = falloutBlend * edge * (.6f + .4f * b);
                 if (alpha < .01f) continue;
                 snow[count++] = new ParticleSystem.Particle
                 {
                     position = toDatum.MultiplyPoint3x4(cameraAt + relative),
-                    startSize = near ? .07f + a * .18f : .24f + a * .32f,
-                    startColor = new Color((.36f + c * .1f) * light, (.34f + c * .09f) * light, (.32f + c * .08f) * light, alpha),
+                    startSize = near ? .10f + a * .26f : .34f + a * .5f,
+                    startColor = new Color((.40f + c * .1f) * light, (.36f + c * .09f) * light, (.31f + c * .08f) * light, alpha),
                     rotation = a * 360f + age * (b - .5f) * 15f,
-                    startLifetime = 10000f, remainingLifetime = 10000f, randomSeed = seed + 1u
+                    startLifetime = 10000f, remainingLifetime = 10000f, randomSeed = unchecked((uint)i * 104729u + 74075u)
                 };
             }
             ash.SetParticles(snow, count);
@@ -428,30 +445,49 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void RestoreHaze()
         {
             if (!hazeApplied) return;
+            // Undo only our own writes: a value someone else wrote since LateUpdate becomes the next base.
             if (Mathf.Approximately(RenderSettings.fogDensity, writtenFog)) RenderSettings.fogDensity = beforeFog;
-            if (RenderSettings.fogColor.Equals(writtenFogColor)) RenderSettings.fogColor = beforeFogColor;
+            if (SameColor(RenderSettings.fogColor, writtenFogColor)) RenderSettings.fogColor = beforeFogColor;
+            if (Mathf.Approximately(RenderSettings.ambientIntensity, writtenAmbient)) RenderSettings.ambientIntensity = beforeAmbient;
+            if (hazeSun != null && Mathf.Approximately(hazeSun.intensity, writtenSun)) hazeSun.intensity = beforeSun;
+            hazeSun = null;
             hazeApplied = false;
         }
 
-        private void AftermathHaze()
+        private static bool SameColor(Color a, Color b) => ((Vector4)a - (Vector4)b).sqrMagnitude < 1e-10f;
+        private static float Luminance(Color c) => c.r * .2126f + c.g * .7152f + c.b * .0722f;
+
+        private void AftermathHaze(LevelInfo level)
         {
             beforeFog = RenderSettings.fogDensity;
             if (beforeFog > .02f) return;
             beforeFogColor = RenderSettings.fogColor;
-            writtenFog = Mathf.Lerp(beforeFog, Mathf.Min(beforeFog, .00007f), winterBlend);
+            beforeAmbient = RenderSettings.ambientIntensity;
+            hazeSun = level != null ? level.sun : null;
+            if (hazeSun != null) beforeSun = hazeSun.intensity;
+            // Thick dirty haze (about 5 km to 1/e at full winter), capped at .0005 so you can still fly.
+            writtenFog = Mathf.Min(Mathf.Max(.0005f, beforeFog * (1f - winterBlend)), Mathf.Lerp(beforeFog, .0002f, winterBlend) + .00008f * fireBlend);
             RenderSettings.fogDensity = writtenFog;
-            float fogLuminance = beforeFogColor.r * .2126f + beforeFogColor.g * .7152f + beforeFogColor.b * .0722f;
-            writtenFogColor = Color.Lerp(beforeFogColor, new Color(fogLuminance * .10f, fogLuminance * .14f, fogLuminance * .16f, beforeFogColor.a), darkBlend * .92f);
+            // Weather's clouds read fogColor before this runs (order 100 < 2000): keep the fog near theirs so far clouds don't
+            // seam against the terrain at the horizon; the red dusk lives in the grade and the sky tint.
+            float fogLuminance = Luminance(beforeFogColor);
+            Color ashFog = new Color(fogLuminance * .58f, fogLuminance * .50f, fogLuminance * .41f, beforeFogColor.a);
+            writtenFogColor = Color.Lerp(beforeFogColor, ashFog, darkBlend * .5f);
             RenderSettings.fogColor = writtenFogColor;
+            float ease = 1f - .7f * nightBlend;
+            writtenAmbient = beforeAmbient * (1f - (.3f * darkBlend + .15f * fireBlend) * ease);
+            RenderSettings.ambientIntensity = writtenAmbient;
+            if (hazeSun != null) { writtenSun = beforeSun * (1f - .55f * darkBlend - .25f * fireBlend); hazeSun.intensity = writtenSun; }
             hazeApplied = true;
             if (falloutSkybox != null && RenderSettings.skybox == falloutSkybox)
                 for (int i = 0; i < SkyColours.Length; i++)
                 {
                     if (!falloutSkybox.HasProperty(SkyColours[i])) continue;
                     Color native = beforeSkyColours[i];
-                    float luminance = native.r * .2126f + native.g * .7152f + native.b * .0722f;
-                    Color dirty = new Color(luminance * .09f, luminance * .14f, luminance * .17f, native.a);
-                    falloutSkybox.SetColor(SkyColours[i], Color.Lerp(native, dirty, darkBlend * .95f));
+                    float luminance = Luminance(native), skyGlow = Mathf.Max(luminance, .3f);
+                    Color dirty = new Color(luminance * .30f, luminance * .26f, luminance * .21f, native.a);
+                    Color ember = new Color(.70f * skyGlow, .28f * skyGlow, .09f * skyGlow, native.a);
+                    falloutSkybox.SetColor(SkyColours[i], Color.Lerp(Color.Lerp(native, dirty, darkBlend * .95f), ember, fireBlend * .6f));
                 }
         }
 
@@ -482,14 +518,16 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (camera == null) camera = Camera.main;
             bool nv = GameAccess.TryGetNightVisionState(out _, out bool night) && night;
             if (volume != null) volume.enabled = !nv;
-            float nearest = float.MaxValue, illumination = 0f;
-            Vector3 source = Vector3.zero;
-            flashExposure = thermalPulse = 0f;
+            float nearest = float.MaxValue, illumination = 0f, ember = 0f;
+            Vector3 source = Vector3.zero, emberSource = Vector3.zero;
+            flashExposure = thermalPulse = fireBlend = 0f;
             foreach (Site site in Sites)
             {
                 float age = Mathf.Max(0f, Time.time - site.Started);
                 float pulse = Sa74Flash.Pulse(age);
                 thermalPulse = Mathf.Max(thermalPulse, pulse);
+                float fire = Sa74Flash.Firestorm(age);
+                fireBlend = Mathf.Max(fireBlend, fire);
                 if (camera == null) continue;
                 Vector3 from = site.Position.ToLocalPosition() + Vector3.up * 500f;
                 Vector3 toward = from - camera.transform.position;
@@ -498,6 +536,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 float range = Sa74Flash.Range(distance);
                 float light = pulse * range;
                 if (light > illumination) { illumination = light; source = from; }
+                // The burning ground lights the underside of the ash from the site's direction.
+                float glow = fire * Sa74Flash.Range(distance * .4f) * .35f;
+                if (glow > ember) { ember = glow; emberSource = from; }
                 float glare = light * Sa74Flash.Facing(Vector3.Dot(camera.transform.forward, toward.normalized));
                 flashExposure = Mathf.Max(flashExposure, glare * Sa74Flash.GlareGain(age));
             }
@@ -505,33 +546,41 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             float oldest = 0f;
             foreach (Site site in Sites) oldest = Mathf.Max(oldest, Time.time - site.Started);
             falloutBlend = Sa74Flash.Fallout(oldest);
-            darkBlend = Mathf.Max(.45f * falloutBlend, winterBlend);
+            darkBlend = Mathf.Max(.55f * falloutBlend, winterBlend);
             wastelandLevel = Mathf.Max(Mathf.SmoothStep(0f, 1f, (oldest - 12f) / 40f), darkBlend);
 
             radiationStrength = Mathf.Pow(Mathf.Clamp01(1f - nearest / ShockRadius), 2f);
-            AftermathHaze();
-            Snowfall(camera, NetworkSceneSingleton<LevelInfo>.i);
+            LevelInfo levelNow = NetworkSceneSingleton<LevelInfo>.i;
+            Light sunNow = levelNow != null ? levelNow.sun : null;
+            nightBlend = sunNow != null ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.08f, .15f, -sunNow.transform.forward.y)) : 0f;
+            AftermathHaze(levelNow);
+            Snowfall(camera, levelNow);
             if (grade != null)
             {
                 grade.postExposure.Override(flashExposure + AtmosphereExposure);
 
-                grade.colorFilter.Override(Color.Lerp(Color.white, new Color(.62f, .80f, .86f), darkBlend));
-                grade.contrast.Override(14f * darkBlend);
-                grade.saturation.Override(-35f * darkBlend);
-                balance.temperature.Override(-18f * darkBlend); balance.tint.Override(-4f * darkBlend);
+                // Grey-brown ash winter, overlaid early by a red-orange firestorm dusk.
+                Color filter = Color.Lerp(Color.white, new Color(.80f, .76f, .66f), darkBlend);
+                grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .60f, .36f), fireBlend * .8f));
+                grade.contrast.Override((18f * darkBlend + 10f * fireBlend) * (1f - .6f * nightBlend));
+                grade.saturation.Override(-55f * darkBlend + 12f * fireBlend * (1f - darkBlend));
+                balance.temperature.Override(-12f * darkBlend + 40f * fireBlend); balance.tint.Override(-10f * darkBlend + 8f * fireBlend);
 
                 radiationGrainBase = .05f * radiationStrength;
-                radiationGrain.intensity.Override(radiationGrainBase);
-                radiationVignette.intensity.Override(.20f * darkBlend + .10f * radiationStrength);
+                radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
+                radiationVignette.intensity.Override((.32f * darkBlend + .14f * fireBlend) * (1f - .5f * nightBlend) + .10f * radiationStrength);
                 bloom.active = illumination > .008f;
                 bloom.intensity.Override(illumination * (thermalPulse > .5f ? 4f : 1.5f));
             }
             if (flashLight != null)
             {
-                flashLight.enabled = illumination > .008f;
-                flashLight.intensity = illumination * 9f;
-                if (camera != null && illumination > .008f && (camera.transform.position - source).sqrMagnitude > .001f)
-                    flashLight.transform.rotation = Quaternion.LookRotation(camera.transform.position - source);
+                bool flash = illumination > .008f, glowing = !flash && ember > .008f;
+                Vector3 lightSource = flash ? source : emberSource;
+                flashLight.enabled = flash || glowing;
+                flashLight.intensity = flash ? illumination * 9f : ember * 2.5f;
+                flashLight.color = flash ? new Color(1f, .91f, .73f) : new Color(1f, .42f, .16f);
+                if (camera != null && (flash || glowing) && (camera.transform.position - lightSource).sqrMagnitude > .001f)
+                    flashLight.transform.rotation = Quaternion.LookRotation(camera.transform.position - lightSource);
             }
             if (geiger != null)
             {
@@ -584,7 +633,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             FxVoiceBus.EndLoop("sa74-geiger"); FxVoiceBus.EndLoop("sa74-aftermath");
             dressing = ashRoot = null; profile = null; volume = null; grade = null; balance = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
             ash = null; ashRenderer = null; ashMaterial = null; ashTexture = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
-            flashExposure = thermalPulse = winterBlend = falloutBlend = darkBlend = radiationStrength = 0f;
+            flashExposure = thermalPulse = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
             Sites.Clear(); Events = 0;
             lastReceivedId = 0;
         }

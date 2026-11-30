@@ -16,6 +16,42 @@ namespace BoscaliSummer.Features.Megaplane
         internal static string PickedSilo { get; private set; }
         internal static WeaponInfo Bastion { get; private set; }
         internal static WeaponInfo Trident { get; private set; }
+        internal static WeaponInfo Coil { get; private set; }
+        private static readonly Color RailTracer = new Color(.4f, 1.4f, 3f);
+
+        // Every Groza gun is a coil/rail weapon: a private copy of the donor info (ship assets stay untouched), flat
+        // fast rounds, and targeting that accepts ground units (minAltitude 0, antiSurface) at the given range.
+        private static WeaponInfo Railify(WeaponInfo donor, string key, string name, string shortName, string description,
+            float velocity, float pierce, float blast, float interval, float range, float antiSurface)
+        {
+            WeaponInfo info = Object.Instantiate(donor);
+            info.name = key;
+            info.weaponName = name;
+            info.shortName = shortName;
+            info.description = description;
+            info.muzzleVelocity = velocity;
+            info.maxSpeed = velocity; // -1 on a gun prefab breaks the aim solver's lead
+            info.gravMult = .5f;
+            info.dragCoef = Mathf.Min(info.dragCoef, .05f); // CIWS donor drag (.5) bled rail rounds to half speed by 2 km
+            info.pierceDamage = donor.pierceDamage * pierce;
+            info.blastDamage = donor.blastDamage * blast;
+            info.fireInterval = interval;
+            info.effectiveness.antiSurface = Mathf.Max(info.effectiveness.antiSurface, antiSurface);
+            info.targetRequirements.minAltitude = 0f;
+            info.targetRequirements.minRange = 0f;
+            info.targetRequirements.maxRange = range; // Turret.SetTarget copies this over turret.maxRange
+            return info;
+        }
+
+        private static void LoadRails(Gun gun, WeaponInfo info)
+        {
+            gun.info = info;
+            gun.muzzleVelocity = info.muzzleVelocity;
+            gun.tracerColor = RailTracer;
+            gun.guidedProjectile = null;
+            // The 5 s default would kill rounds short of the advertised range.
+            gun.bulletSelfDestruct = Mathf.Max(gun.bulletSelfDestruct, 1.5f * info.targetRequirements.maxRange / info.muzzleVelocity);
+        }
 
         private struct Donor { public Transform Root; public WeaponInfo Info; public float Rate; public string Ship; }
 
@@ -52,6 +88,11 @@ namespace BoscaliSummer.Features.Megaplane
             if (aftSilo.Root == null) aftSilo = forwardSilo;
             Picked = (side != null ? side.jsonKey + " x" + SideScale : "no side mount") + " + " + ciws.Ship + "/" + ciws.Root.name + (railgun ? " + rail " + heavy.Ship + "/" + heavy.Root.name : "");
             PickedSilo = string.Join(", ", new[] { forwardSilo, aftSilo }.Where(d => d.Root != null).Select(d => d.Ship + "/" + d.Info.weaponName + " x" + d.Rate));
+            Debug.Log("[Megaplane] gun donors: " + Picked + "; silo donors: " + PickedSilo);
+            if (Coil == null)
+                Coil = Railify(ciws.Info, "WI_BS_Megaplane_Coil", "CR-30 Coil Battery",
+                    "COIL", "Turreted coilgun batteries. They guard against missiles first and rake soft ground targets below the wings.",
+                    CoilVelocity, 1.5f, 1f, ciws.Info.fireInterval, CoilRange, .5f);
 
             foreach (KeyValuePair<string, Transform> node in nodes.Where(n => n.Key.StartsWith("GunMount_") || n.Key.StartsWith("SiloMount_")).ToList())
             {
@@ -116,6 +157,9 @@ namespace BoscaliSummer.Features.Megaplane
             clone.transform.SetPositionAndRotation(position, down ? parent.rotation : aircraft.transform.rotation);
             Arm(aircraft, down ? parent.gameObject : clone, "datalink");
             clone.layer = host.gameObject.layer;
+            CapSilo(clone);
+            if (donor.Info.gun && Coil != null)
+                foreach (Gun gun in clone.GetComponentsInChildren<Gun>(true)) LoadRails(gun, Coil);
             foreach (Turret turret in clone.GetComponentsInChildren<Turret>(true))
             {
                 if (donor.Info.gun)
@@ -138,10 +182,30 @@ namespace BoscaliSummer.Features.Megaplane
             }
         }
 
+        // A cloned ship silo keeps the ship's whole magazine (NL-98 160, R9 128 per battery); an aircraft carries a few.
+        private const int SiloRounds = 12;
+        private static readonly System.Reflection.FieldInfo LauncherMaxAmmo = AccessTools.Field(typeof(MissileLauncher), "maxAmmo");
+
+        private static void CapSilo(GameObject clone)
+        {
+            int left = SiloRounds;
+            foreach (MissileLauncher l in clone.GetComponentsInChildren<MissileLauncher>(true))
+            {
+                l.ammo = Mathf.Min(l.ammo, left);
+                left -= l.ammo;
+                // OnEnable copies ammo into maxAmmo; set it too in case the clone was already enabled.
+                LauncherMaxAmmo?.SetValue(l, l.ammo);
+            }
+        }
+
         private static GameObject Clone(GameObject donor, Transform parent, string name)
         {
             GameObject clone = Object.Instantiate(donor, parent);
             clone.name = name;
+            // NL-98 / R9 donors keep half their cells outside the turret; cloned, those still point at the donor prefab
+            // (near the floating origin, i.e. beside the player), so missiles fired from them spawned there.
+            foreach (MissileLauncher l in clone.GetComponentsInChildren<MissileLauncher>(true))
+                if (l.launchTransforms != null) l.launchTransforms = l.launchTransforms.Where(t => t != null && t.IsChildOf(clone.transform)).ToArray();
             foreach (Joint j in clone.GetComponentsInChildren<Joint>(true)) Object.DestroyImmediate(j);
             foreach (Rigidbody rb in clone.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(rb);
             foreach (UnitPart part in clone.GetComponentsInChildren<UnitPart>(true)) Object.DestroyImmediate(part);
@@ -177,7 +241,9 @@ namespace BoscaliSummer.Features.Megaplane
             turret.weaponStations = new[] { station };
         }
 
-        private const float BastionInterval = 2f, BastionPierce = 2.5f, BastionBlast = 5f, BastionMass = 7f;
+        private const float CoilVelocity = 1800f, CoilRange = 3000f; // 3 km: the game rejects client hit claims beyond that
+        // Flat-shooting rail howitzer: more pierce, less blast than the old shell so the faster cadence stays fair.
+        private const float BastionVelocity = 2200f, BastionRange = 9000f, BastionInterval = 2.5f, BastionPierce = 4f, BastionBlast = 3f, BastionMass = 7f;
         private const int BastionRounds = 60;
 
         private static void SideGun(Aircraft aircraft, WeaponMount side, string key, Transform mount, AeroPart host)
@@ -194,22 +260,15 @@ namespace BoscaliSummer.Features.Megaplane
             if (Bastion == null)
             {
                 WeaponInfo d = side.info;
-                Bastion = Object.Instantiate(d);
-                Bastion.name = "WI_BS_Megaplane_Bastion";
-                Bastion.weaponName = "BL-155 Bastion";
-                Bastion.shortName = "155";
-                Bastion.description = "Side-firing 155 mm gunship howitzer in the flank ball mounts, two per side. Select it to lay the battery where you look, or let it fire on its own at ground targets.";
-                Bastion.pierceDamage = d.pierceDamage * BastionPierce;
-                Bastion.blastDamage = d.blastDamage * BastionBlast;
+                Bastion = Railify(d, "WI_BS_Megaplane_Bastion", "BL-155 Bastion Rail", "155R",
+                    "Side-firing 155 mm rail howitzers in the flank ball mounts, two per side. Flat, fast rounds reach 9 km. Select it to lay the battery where you look, or let it fire on its own at ground targets.",
+                    BastionVelocity, BastionPierce, BastionBlast, BastionInterval, BastionRange, 1f);
                 Bastion.massPerRound = d.massPerRound * BastionMass;
-                Bastion.fireInterval = BastionInterval;
                 Bastion.visibilityWhenFired = d.visibilityWhenFired * 2f;
             }
             foreach (Gun gun in clone.GetComponentsInChildren<Gun>(true))
             {
-                gun.info = Bastion;
-
-                gun.guidedProjectile = null;
+                LoadRails(gun, Bastion);
                 gun.fireRate = 60f / BastionInterval;
                 gun.fireInterval = BastionInterval;
                 gun.magazineCapacity = BastionRounds;
@@ -225,8 +284,8 @@ namespace BoscaliSummer.Features.Megaplane
             clone.layer = host.gameObject.layer;
         }
 
-        private const float RailVelocity = 3000f;
-        internal const float RailInterval = 12f;
+        private const float RailVelocity = 3000f, RailRange = 20000f;
+        internal const float RailInterval = 8f;
         private const int RailRounds = 40;
 
         private static void Rail(Aircraft aircraft, Donor heavy, Dictionary<string, Transform> nodes, Transform pitch)
@@ -258,21 +317,13 @@ namespace BoscaliSummer.Features.Megaplane
             if (Trident == null)
             {
                 WeaponInfo d = gun.info;
-                Trident = Object.Instantiate(d);
-                Trident.name = "WI_BS_Megaplane_Trident";
-                Trident.weaponName = "RG-240 Trident";
-                Trident.shortName = "RAIL";
-                Trident.description = "Ventral railgun. The doors and elevator must clear before the battery can fire. The coils recharge for twelve seconds after each shot.";
-                Trident.muzzleVelocity = RailVelocity;
-                Trident.maxSpeed = RailVelocity;
-                Trident.pierceDamage = d.pierceDamage * 6f;
-                Trident.blastDamage = d.blastDamage * .6f;
-                Trident.fireInterval = RailInterval;
+                Trident = Railify(d, "WI_BS_Megaplane_Trident", "RG-240 Trident", "RAIL",
+                    "Ventral railgun. The doors and elevator must clear before the battery can fire. Reaches 20 km and punches through the heaviest armour. The coils recharge for eight seconds after each shot.",
+                    RailVelocity, 6f, .8f, RailInterval, RailRange, 1f);
+                Trident.armorTierEffectiveness = Mathf.Max(d.armorTierEffectiveness, 10f);
                 Trident.visibilityWhenFired = d.visibilityWhenFired * 3f;
-                Trident.gravMult = .5f;
             }
-            gun.info = Trident;
-            gun.muzzleVelocity = RailVelocity;
+            LoadRails(gun, Trident);
             gun.fireRate = 60f / RailInterval;
             gun.fireInterval = RailInterval;
             gun.magazineCapacity = RailRounds;
@@ -280,10 +331,8 @@ namespace BoscaliSummer.Features.Megaplane
             gun.magazines = 0;
             gun.bulletSpread = .01f;
             gun.tracerRatio = 1;
-            gun.tracerColor = new Color(.4f, 1.4f, 3f);
             gun.heatEnabled = false;
             gun.proximityTimer = false;
-            gun.guidedProjectile = null;
             gun.ejectionTransform = null;
 
             var recoil = new GameObject("RailRecoil").transform;
@@ -292,11 +341,12 @@ namespace BoscaliSummer.Features.Megaplane
             gun.recoilImpulse = 210000f;
             gun.recoilTravel = 0f;
             turret.traverseRange = 150f;
-            turret.traverseRate = 32f;
-            turret.elevationRate = 19f;
+            turret.traverseRate = 45f;
+            turret.elevationRate = 30f;
             turret.minElevation = 1.5f;
-            turret.maxElevation = 65f;
-            turret.maxRange = 30000f;
+            // Matches the ground cone below; 65 left a blind disc (0.47 x altitude wide) the cone still picked targets in.
+            turret.maxElevation = 88.5f;
+            turret.maxRange = RailRange;
             turret.stowed = true;
 
             var sector = new GameObject("RailgunGroundSector").transform;

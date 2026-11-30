@@ -82,7 +82,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (epoch != Sa74Fallout.Epoch || (!Sa74Fallout.Active && (arrivals.Count != 0 || seen.Count != 0))) ResetForScene();
             if (arrivals.Count == 0) return;
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
-            Camera camera = cameras != null ? cameras.mainCamera : Camera.main;
+            Camera camera = cameras != null ? cameras.mainCamera : null;
+            if (camera == null) camera = Camera.main;
             if (camera == null) return;
             bool cockpit = cameras != null && cameras.currentState == cameras.cockpitState;
             SoundManager sound = SoundManager.i;
@@ -107,11 +108,14 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 }
                 Vector3 direction = arrival.Site.Position.ToLocalPosition() - camera.transform.position;
                 float distance = direction.magnitude;
-                float gain = .95f / Mathf.Sqrt(1f + distance * distance / (70000f * 70000f));
-                if (cockpit) gain *= .72f;
+                float gain = 1f / Mathf.Sqrt(1f + distance * distance / (100000f * 100000f));
+                if (cockpit) gain *= .8f;
                 if (arrival.Voice >= 0)
                 {
                     if (!sources[arrival.Voice].isPlaying) { arrival.Voice = -1; continue; }
+                    // Seconds of wind follow the front: one kick decayed before the roar did.
+                    float rumble = gain * Mathf.Exp(-sources[arrival.Voice].time / 3f) * Time.deltaTime;
+                    if (cameras != null) cameras.ShakeCamera(4f * rumble, 1.5f * rumble);
                 }
                 else
                 {
@@ -123,7 +127,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
                     if (free < 0) { continue; }
                     arrival.Voice = free;
-                    if (cameras != null) cameras.ShakeCamera(.65f * gain, .15f * gain);
+                    if (cameras != null) cameras.ShakeCamera(1.2f * gain, .15f * gain);
                 }
                 AudioSource source = sources[arrival.Voice];
                 source.outputAudioMixerGroup = mixer;

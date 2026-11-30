@@ -79,13 +79,13 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             groundQueries = 256;
             if (Sa74Fallout.Sites.Count == 0) { Clear(); return; }
             if (!Prepare()) return;
-            float retireAge = Mathf.Max(180f, Domain.Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius) + 20f);
+            float retireAge = Mathf.Max(900f, Domain.Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius) + 20f);
             int first = Mathf.Max(0, Sa74Fallout.Sites.Count - MaximumSites);
             for (int i = rigs.Count - 1; i >= 0; i--)
             {
                 Rig rig = rigs[i];
                 int index = Sa74Fallout.Sites.IndexOf(rig.Site);
-                if (index >= first && Time.time - rig.Site.Started < retireAge) continue;
+                if (rig.Root != null && index >= first && Time.time - rig.Site.Started < retireAge) continue;
                 if (rig.Root != null) Destroy(rig.Root);
                 rigs.RemoveAt(i);
             }
@@ -133,7 +133,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 Make(root.transform, Kind.PressureShell, 1, pressure),
                 Make(root.transform, Kind.Condensation, 256, condensation),
                 Make(root.transform, Kind.GroundDust, 1152, dust),
-                Make(root.transform, Kind.Ejecta, 96, heat),
+                Make(root.transform, Kind.Ejecta, 160, heat),
                 Make(root.transform, Kind.StemDust, 320, dust),
                 Make(root.transform, Kind.SettlingDust, 8, dust)
             } };
@@ -197,10 +197,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 appear = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(groundAge / 2f));
                 front = Mathf.Sqrt(Mathf.Max(0f, front * front - groundClearance * groundClearance));
             }
-            float disperse = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(75f, 180f, age));
+            float disperse = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(240f, 900f, age));
 
-            float condensationFade = Mathf.Exp(-age / 11f) *
-                (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 55f, age)));
+            float condensationFade = Mathf.Exp(-age / 18f) *
+                (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(45f, 75f, age)));
             float arrival = Domain.Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius);
             float pressureFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(arrival, arrival + 20f, age));
 
@@ -237,7 +237,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     {
                         position = Vector3.zero;
                         size = front;
-                        color = new Color(.93f, .96f, 1f, .20f * pressureFade * appear);
+                        color = new Color(.93f, .96f, 1f, .32f * pressureFade * appear);
                         break;
                     }
                     case Kind.Condensation:
@@ -247,9 +247,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                         angle = (i / 2f) * (Mathf.PI * 2f / 128f) + a * .018f;
                         float radial = Mathf.Sqrt(front * front - altitude * altitude) - b * 380f;
                         position = Ring(angle, radial, altitude + Mathf.Sin(angle * 11f + age * .08f) * 150f);
-                        size = Mathf.Max(700f, radial * .075f) * (.85f + b * .4f);
+                        size = Mathf.Max(900f, radial * .10f) * (.85f + b * .4f);
                         float formation = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((front - altitude) / 900f));
-                        color = new Color(.88f, .91f, .92f, .30f * condensationFade * formation * appear);
+                        color = new Color(.92f, .94f, .95f, .45f * condensationFade * formation * appear);
                         break;
                     }
                     case Kind.GroundDust:
@@ -274,10 +274,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                         {
                             radial = Mathf.Sqrt(a) * front * .78f;
                             position = Ring(angle + age * .001f, radial, 100f + roll * 350f + b * 200f);
-                            size = Mathf.Clamp(front * .08f, 1800f, 4500f) * (.9f + .25f * b);
+                            size = Mathf.Clamp(front * .08f, 2400f, 6000f) * (.9f + .25f * b);
                         }
-                        color = Color.Lerp(new Color(.56f, .43f, .29f), new Color(.39f, .38f, .35f), Mathf.Clamp01(age / 180f));
-                        color.a = (band == 0 ? .62f : band == 1 ? .42f : .20f) * appear * disperse;
+                        color = Color.Lerp(new Color(.52f, .40f, .27f), new Color(.30f, .29f, .27f), Mathf.Clamp01(age / 240f));
+                        color.a = (band == 0 ? .78f : band == 1 ? .56f : .32f) * appear * disperse;
                         if (wet) color = new Color(.84f, .87f, .90f, color.a * .40f);
                         else color.a *= Mathf.Lerp(.45f, 1f, Mathf.InverseLerp(1500f, 5500f, radial));
                         break;
@@ -306,18 +306,18 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
                         float radial = (1500f + growth * 9000f) * (1f + rise * .25f) + Mathf.Sin(angle * 4f + age * .08f) * 450f;
                         position = Ring(angle, radial, 250f + rise * height * .46f);
-                        size = (1000f + a * 1800f) * (1f + rise * .35f);
+                        size = (1400f + a * 2400f) * (1f + rise * .35f);
                         color = Color.Lerp(new Color(.34f, .29f, .24f), new Color(.36f, .37f, .38f), rise);
-                        color.a = .23f * lifeFade * appear * disperse;
+                        color.a = .32f * lifeFade * appear * disperse;
                         if (wet) color = Color.Lerp(color, new Color(.80f, .82f, .84f, color.a), .7f);
                         else color.a *= .55f;
                         break;
                     }
                     default:
                     {
-                        position = Ring(angle, Mathf.Sqrt(a) * (1500f + growth * 8000f), 200f + b * 550f);
-                        size = 3800f + a * 4500f;
-                        color = wet ? new Color(.74f, .76f, .78f, .07f * appear * disperse) : new Color(.26f, .26f, .27f, .16f * appear * disperse);
+                        position = Ring(angle, Mathf.Sqrt(a) * (2000f + growth * 14000f), 300f + b * 900f);
+                        size = 6000f + a * 7000f;
+                        color = wet ? new Color(.74f, .76f, .78f, .10f * appear * disperse) : new Color(.24f, .22f, .21f, .24f * appear * disperse);
                         break;
                     }
                 }

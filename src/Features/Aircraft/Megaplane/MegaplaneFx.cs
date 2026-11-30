@@ -7,17 +7,24 @@ namespace BoscaliSummer.Features.Megaplane
     internal sealed class MegaplaneFx : MonoBehaviour
     {
         private const float BurnPerSecond = .7f, BurnSecondFire = 1.4f;
+        // An engine that keeps burning cooks off; the blast wounds whatever hangs near it, so fires spread along the wing.
+        private const float CookOffChance = .06f, CookOffChanceHeavy = .2f, BlastRadius = 28f, BlastMin = 14f, BlastMax = 34f;
         private static readonly float[] Stages = { 75f, 50f, 25f };
 
         private Aircraft aircraft;
         private MegaplaneDamage damage;
         private GameObject fire, smoke, fireball, debris;
+        private AudioClip snap;
         private readonly Dictionary<AeroPart, int> stage = new Dictionary<AeroPart, int>();
         private readonly List<KeyValuePair<AeroPart, int>> burnScan = new List<KeyValuePair<AeroPart, int>>();
         private readonly Dictionary<AeroPart, GameObject[]> trails = new Dictionary<AeroPart, GameObject[]>();
         private readonly Dictionary<AeroPart, Vector3> wound = new Dictionary<AeroPart, Vector3>();
         private readonly Dictionary<AeroPart, Vector3[]> skin = new Dictionary<AeroPart, Vector3[]>();
+        private readonly Dictionary<AeroPart, Vector3> centre = new Dictionary<AeroPart, Vector3>();
+        private readonly HashSet<AeroPart> engines = new HashSet<AeroPart>();
+        private readonly List<Vector3> blasts = new List<Vector3>();
         private float nextBurn;
+        private bool secondaries;
 
         internal int Burning => stage.Count(s => s.Value >= 2);
 
@@ -34,11 +41,20 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (AeroPart p in GetComponentsInChildren<AeroPart>(true))
             {
                 if (debris == null && p.disintegrationEffects is GameObject[] f && f.Length > 0) debris = f[0];
+                if (snap == null && p.Joints != null)
+                    foreach (PartJoint j in p.Joints) if (j != null && j.breakSound != null) { snap = j.breakSound; break; }
                 if (p.gameObject == gameObject) continue;
                 AeroPart part = p;
                 skin[part] = Sample(part);
+                centre[part] = skin[part].Aggregate(Vector3.zero, (a, b) => a + b) / skin[part].Length;
                 part.onApplyDamage += e => Hurt(part);
                 part.onPartDetached += u => Broke(part);
+            }
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))
+            {
+                if (!t.name.StartsWith("Pod_") || t.name.EndsWith("_Nozzle")) continue;
+                AeroPart pod = t.GetComponentInParent<AeroPart>(true);
+                if (pod != null && pod.gameObject != gameObject) engines.Add(pod);
             }
         }
 
@@ -84,12 +100,111 @@ namespace BoscaliSummer.Features.Megaplane
         private void Broke(AeroPart part)
         {
             if (damage.Restoring) return;
-            Vector3 root = part.transform.position;
-            if (stage.TryGetValue(part, out int s) && s >= 2) Spawn(fireball, part, .90f, root);
+            Vector3 root = Centre(part);
+            // Critical sections only ever detach on the dying path; the replicated disabled flag can arrive after this RPC.
+            bool deathBlow = MegaplaneDamage.Critical.Contains(part.name);
+            bool engine = engines.Contains(part), burning = stage.TryGetValue(part, out int s) && s >= 2;
+            if (burning || deathBlow || engine) Spawn(fireball, part, engine ? 1.7f : deathBlow ? 1.4f : .90f, root);
             Spawn(debris, part, .85f, root);
+            // The torn-off piece trails smoke, or flames if it carried fuel; a burning piece already has its stage fire.
+            if (!burning) Expire(Spawn(engine ? fire : smoke, part, .75f, root), 30f);
+            if (trails.TryGetValue(part, out GameObject[] trail)) Expire(trail[0], 15f);
+            Snap(part);
+            if (engine || deathBlow) aircraft.ShakeAircraft(deathBlow ? .8f : .5f, .2f);
+            if (engine) StartCoroutine(Impact(part));
+            if (deathBlow && !secondaries && NearGround(root)) { secondaries = true; StartCoroutine(Secondaries()); }
             stage.Remove(part);
             trails.Remove(part);
             wound.Remove(part);
+        }
+
+        // Same recipe as AeroPart.Part_OnTensorBreak; DetachPart skips the joint break, so the Groza never played it.
+        private void Snap(AeroPart part)
+        {
+            if (snap == null || Application.isBatchMode || aircraft.displayDetail < 1f) return;
+            AudioSource audio = part.gameObject.AddComponent<AudioSource>();
+            audio.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+            audio.bypassListenerEffects = true;
+            audio.clip = snap;
+            audio.pitch = Random.Range(.6f, 1.1f);
+            audio.spatialBlend = 1f;
+            audio.spread = 5f;
+            audio.minDistance = 5f;
+            audio.maxDistance = 1500f;
+            audio.volume = .8f;
+            audio.Play();
+            Destroy(audio, 3f);
+        }
+
+        // A falling pod still carries fuel: it goes up again where it lands.
+        private System.Collections.IEnumerator Impact(AeroPart pod)
+        {
+            float start = Centre(pod).y;
+            for (float t = 0f; t < 60f; t += .2f)
+            {
+                yield return new WaitForSeconds(.2f);
+                if (pod == null) yield break;
+                Vector3 at = Centre(pod);
+                if (at.y > start - 20f) continue; // armed only once it has actually fallen, not at the detach fireball
+                if (at.y < Datum.LocalSeaY + 2f) yield break;
+                if (Physics.Raycast(at, Vector3.down, 14f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+                {
+                    Spawn(fireball, pod, Random.Range(1.4f, 1.9f), at);
+                    yield break;
+                }
+            }
+        }
+
+        // Server: queued where the break is decided, because a dedicated server never runs the detach callback.
+        // Aircraft-local, so a floating-origin shift before the next Update cannot move it.
+        internal void Breaking(AeroPart part)
+        {
+            if (engines.Contains(part)) blasts.Add(transform.InverseTransformPoint(Centre(part)));
+        }
+
+        private Vector3 Centre(AeroPart part) => part.transform.TransformPoint(centre.TryGetValue(part, out Vector3 c) ? c : Vector3.zero);
+
+        // The keel sits ~12 m below a hull section's centre: 30 m means the hull is on the ground, not just low.
+        private static bool NearGround(Vector3 at) =>
+            at.y - Datum.LocalSeaY < 30f || Physics.Raycast(at, Vector3.down, 30f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+
+        // Damage smoke has no DamageParticles, so nothing else ends it once its piece is gone; stop emitting first so the
+        // column already in the air drifts away instead of vanishing.
+        private void Expire(GameObject fx, float after)
+        {
+            if (fx != null && fx.GetComponent<DamageParticles>() == null) StartCoroutine(Fade(fx, after));
+        }
+
+        private static System.Collections.IEnumerator Fade(GameObject fx, float after)
+        {
+            yield return new WaitForSeconds(after);
+            if (fx == null) yield break;
+            foreach (ParticleSystem ps in fx.GetComponentsInChildren<ParticleSystem>(true)) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            Destroy(fx, 10f);
+        }
+
+        // The hull hitting the ground sets off the engines still on it, one after another.
+        private System.Collections.IEnumerator Secondaries()
+        {
+            foreach (AeroPart pod in engines.OrderBy(_ => Random.value).ToArray())
+            {
+                yield return new WaitForSeconds(Random.Range(.12f, .45f));
+                if (pod != null && !pod.IsDetached()) Spawn(fireball, pod, Random.Range(1.3f, 1.9f), Centre(pod));
+            }
+        }
+
+        // Server only, outside the detach callback so the damage it deals cannot re-enter DetachPart.
+        private void Blast(Vector3 at)
+        {
+            foreach (AeroPart part in centre.Keys.ToArray())
+            {
+                // The blast wounds and sets fires but never destroys a section by itself (a wing root would drop the
+                // whole wing); the fire it starts finishes the job, which gives the crew time to see it coming.
+                if (damage.Gone(part) || MegaplaneDamage.Critical.Contains(part.name) || part.hitPoints <= 5f ||
+                    (Centre(part) - at).sqrMagnitude > BlastRadius * BlastRadius) continue;
+                part.TakeDamage(0f, 0f, 0f, 0f, Mathf.Min(Random.Range(BlastMin, BlastMax), part.hitPoints - 5f), PersistentID.None);
+                damage.AfterHit(part);
+            }
         }
 
         internal void PlantBreach(AeroPart support, Vector3 position)
@@ -142,12 +257,19 @@ namespace BoscaliSummer.Features.Megaplane
                 dp.fireDamage = 0f;
                 part.AddHostedParticles(dp);
             }
-            else Destroy(fx, 20f);
+            // Damage smoke lives as long as its part; a timed Destroy would wipe the column it already left behind.
+            else if (prefab != smoke) Destroy(fx, 20f);
             return fx;
         }
 
         private void Update()
         {
+            if (blasts.Count > 0)
+            {
+                Vector3[] due = blasts.ToArray();
+                blasts.Clear();
+                foreach (Vector3 at in due) Blast(transform.TransformPoint(at));
+            }
             if (Time.time < nextBurn || stage.Count == 0) return;
             nextBurn = Time.time + 1f;
             burnScan.Clear();
@@ -155,10 +277,15 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (KeyValuePair<AeroPart, int> s in burnScan)
             {
                 AeroPart part = s.Key;
-                if (part == null || part.IsDetached()) continue;
+                if (damage.Gone(part)) continue;
                 if (part.hitPoints >= Stages[s.Value - 1]) { Hurt(part); continue; }
 
                 if (!aircraft.IsServer || s.Value < 2 || !MegaplaneDamage.Detachable(part) || MegaplaneDamage.Critical.Contains(part.name)) continue;
+                if (engines.Contains(part) && Random.value < (s.Value >= 3 ? CookOffChanceHeavy : CookOffChance))
+                {
+                    damage.Break(part);
+                    continue;
+                }
                 part.TakeDamage(0f, 0f, 0f, 0f, s.Value >= 3 ? BurnSecondFire : BurnPerSecond, PersistentID.None);
                 damage.AfterHit(part);
             }
