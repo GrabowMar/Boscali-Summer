@@ -14,6 +14,7 @@ namespace BoscaliSummer.Features.Weather.Presentation
             .79f,.55f, .83f,.42f, .79f,.32f, .13f,.32f
         };
         private WeatherRegimeType kind = WeatherRegimeType.Clear;
+        private bool snow;
 
         protected override void Awake()
         {
@@ -30,10 +31,11 @@ namespace BoscaliSummer.Features.Weather.Presentation
             return glyph;
         }
 
-        public void SetKind(WeatherRegimeType value)
+        public void SetKind(WeatherRegimeType value, bool snowing = false)
         {
-            if (kind == value) return;
+            if (kind == value && snow == snowing) return;
             kind = value;
+            snow = snowing;
             SetVerticesDirty();
         }
 
@@ -57,7 +59,13 @@ namespace BoscaliSummer.Features.Weather.Presentation
                 Line(mesh, .18f, .14f, .82f, .14f);
                 Line(mesh, .29f, .06f, .71f, .06f);
             }
-            if (kind == WeatherRegimeType.RainSquall)
+            if (kind == WeatherRegimeType.RainSquall && snow)
+            {
+                Flake(mesh, .3f, .14f);
+                Flake(mesh, .5f, .14f);
+                Flake(mesh, .7f, .14f);
+            }
+            else if (kind == WeatherRegimeType.RainSquall)
             {
                 Line(mesh, .32f, .24f, .25f, .04f);
                 Line(mesh, .53f, .24f, .46f, .04f);
@@ -69,6 +77,14 @@ namespace BoscaliSummer.Features.Weather.Presentation
                 Line(mesh, .43f, .12f, .55f, .12f);
                 Line(mesh, .55f, .12f, .46f, .01f);
             }
+        }
+
+        private void Flake(VertexHelper mesh, float cx, float cy)
+        {
+            const float R = .08f, X = R * .866f, Y = R * .5f;
+            Line(mesh, cx, cy - R, cx, cy + R);
+            Line(mesh, cx - X, cy - Y, cx + X, cy + Y);
+            Line(mesh, cx - X, cy + Y, cx + X, cy - Y);
         }
 
         private void Sun(VertexHelper mesh, float cx, float cy, float radius)

@@ -244,7 +244,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (ModuleServices.TryGet<IWeatherView>(out var weather))
             {
                 var at = me.GlobalPosition();
-                if (weather.TrySample(at.x, at.z, out var sample)) { night = sample.Night; rain = sample.Rain01 > 0.35f; }
+                if (weather.TrySample(at.x, at.z, out var sample)) { night = sample.Night; rain = sample.Rain01 * (1f - Snow()) > 0.35f; }
             }
             Set("night", night);
             Set("rain", rain);
@@ -252,6 +252,11 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             foreach (string word in (settings.PackConditions ?? "").Split(','))
                 if (word.Trim().Length > 0) director.Conditions.Add(word.Trim().ToLowerInvariant());
         }
+
+        // The "rain" lines talk about wet runways and rain; snowfall must not trigger them.
+        private static float Snow() =>
+            ModuleServices.TryGet(out IFlightEnvironmentView env) && env.TryGet(out FlightEnvironmentSnapshot snap) && snap.ValidWeather
+                ? Mathf.Clamp01(snap.Snow01) : 0f;
 
         private void Emergency()
         {

@@ -88,7 +88,7 @@ namespace BoscaliSummer.Features.Weather.Domain
 
         public static float Snow(float temperatureC) => Scalar.Clamp01((1.5f - temperatureC) / 2f);
 
-        public static float SnowNow(float temperatureC) => Local != null ? Snow(temperatureC) : 0f;
+        public static float SnowNow(float temperatureC) => Snow(temperatureC);
 
         public static string MetarDegrees(float celsius)
         {

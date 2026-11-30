@@ -25,6 +25,27 @@ namespace BoscaliSummer.Features.Weather.Domain
 
         public static float AmbientMultiplier(float rain) => 1f - (1f - MinAmbientMultiplier) * Scalar.Clamp01(rain);
 
+        public const float RainFogCap = 0.00055f, SnowFogCap = 0.0025f;
+
+        // snowfall is rain intensity times the snow fraction; it whitens the fog and cuts visibility instead of darkening it.
+        public static float FogCap(float snowfall) => RainFogCap + (SnowFogCap - RainFogCap) * Scalar.Clamp01(snowfall);
+
+        public static float SnowFogMultiplier(float snowfall) => 1f + 4f * Scalar.Clamp01(snowfall);
+
+        public static float SnowFogFloor(float snowfall) => 0.0015f * Scalar.Clamp01(snowfall);
+
+        public static float SnowAmbient(float snowfall) => 1f - 0.1f * Scalar.Clamp01(snowfall);
+
+        public static void SnowFogTint(float snowfall, ref float r, ref float g, ref float b)
+        {
+            float k = Scalar.Clamp01(snowfall);
+            if (k <= 0f) return;
+            float white = 1.08f * (0.2126f * r + 0.7152f * g + 0.0722f * b);
+            r = Scalar.Clamp01(r + (white * 0.94f - r) * k);
+            g = Scalar.Clamp01(g + (white * 0.97f - g) * k);
+            b = Scalar.Clamp01(b + (white * 1.03f - b) * k);
+        }
+
         public static float ShadeAmbient(float shade) => 1f - 0.55f * Scalar.Clamp01(shade);
 
         public static float ShadeFog(float shade) => 1f + 1.6f * Scalar.Clamp01(shade);

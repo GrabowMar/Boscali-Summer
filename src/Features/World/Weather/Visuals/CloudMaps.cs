@@ -48,7 +48,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 float worldX = ((x + 0.5f) / size * 2f - 1f) * half;
                 float worldZ = ((z + 0.5f) / size * 2f - 1f) * half;
                 WeatherPoint p = snapshot.Sample(worldX, worldZ);
-                if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p);
+                float snow = SnowAt(p);
+                if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p, ref snow);
 
                 float visualTop = Math.Max(p.LowTop, p.DeckTop) + p.BaseVariation;
                 int i = (z * size + x) * 4;
@@ -56,14 +57,14 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 Word(visualTop / VolumeTop, out pixels[i + 3], out pixels[i + 1]);
                 pixels[i] = Byte(p.BackgroundCover);
                 pixels[i + 2] = Byte(p.CellShape);
-                profiles[i] = 0;
+                profiles[i] = Byte(snow);
                 Word(p.CloudBase / BaseRange, out profiles[i + 2], out profiles[i + 1]);
                 profiles[i + 3] = Byte(p.RainRate / 100f);
                 rainMaximum = Math.Max(rainMaximum, profiles[i + 3] / 255f);
             }
         }
 
-        private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre)
+        private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre, ref float snow)
         {
             WeatherPoint mean = centre;
             float background = centre.BackgroundCover, shape = centre.CellShape;
@@ -76,6 +77,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 mean.DeckTop = Math.Max(mean.DeckTop, s.DeckTop);
                 mean.RainRate = Math.Max(mean.RainRate, s.RainRate);
                 mean.LowCover = Math.Max(mean.LowCover, s.LowCover);
+                snow = Math.Max(snow, SnowAt(s));
             }
             mean.BackgroundCover = background / 9f;
             mean.CellShape = shape / 9f;
@@ -110,6 +112,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 envelope[o + 3] = 255;
             }
         }
+
+        // Surface precipitation phase: curtains whiten only when snow reaches the ground, matching the particles and METAR.
+        private static float SnowAt(in WeatherPoint p) => WeatherClimate.Snow(p.Temperature);
 
         private static byte BaseToMapUnits(byte b) => (byte)(b * BaseRange / VolumeTop);
 

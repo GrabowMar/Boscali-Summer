@@ -27,12 +27,14 @@ namespace BoscaliSummer.Core.Contracts
         public float Turbulence01 { get; }
         public float DirectLightTransmission01 { get; }
         public float CloudShade01 { get; }
+        // 0..1 share of Precipitation01 falling as snow; liquid rain is Precipitation01 * (1 - Snow01).
+        public float Snow01 { get; }
 
         public FlightEnvironmentSnapshot(int frameIndex, int sceneGeneration, int aircraftInstanceId,
             int cameraInstanceId, double missionTimeSeconds, bool isCockpit, bool validWeather,
             float precipitation01, float cloudDensity01, float condensation01, float exposure01,
             float temperatureC, float dewpointC, Vector3 windWorldMps, float gustMps,
-            float turbulence01, float directLightTransmission01, float cloudShade01)
+            float turbulence01, float directLightTransmission01, float cloudShade01, float snow01 = 0f)
         {
             FrameIndex = frameIndex;
             SceneGeneration = sceneGeneration;
@@ -52,6 +54,7 @@ namespace BoscaliSummer.Core.Contracts
             Turbulence01 = turbulence01;
             DirectLightTransmission01 = directLightTransmission01;
             CloudShade01 = cloudShade01;
+            Snow01 = snow01;
         }
 
         public bool MatchesView(int frameIndex, int aircraftInstanceId, int cameraInstanceId) =>

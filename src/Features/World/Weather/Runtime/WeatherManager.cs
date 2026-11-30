@@ -65,6 +65,10 @@ namespace BoscaliSummer.Features.Weather.Runtime
         private int missionSeed = 1337;
         private readonly WeatherField field = new WeatherField();
         private readonly WeatherField forecastField = new WeatherField();
+        // Native targets sample up to 14 km from the camera; on the live field that would evict its storm/cumulus neighbourhoods each second.
+        private readonly WeatherField nativeField = new WeatherField();
+        // Only queries at the camera itself: the host answers gameplay queries elsewhere (SpaceSky), which must not depend on its camera.
+        private const float NearSampleMetres = 5f;
         private WeatherKey fieldKey;
         private float nextFieldUpdate;
         private bool fieldReady;
@@ -82,7 +86,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
         private RainSoundscape rainSound;
         private CanopyDropletEmitter canopyDrops;
         private IReadOnlyList<CanopySurface> canopySurfaces;
-        private float canopyWetness;
+        private float canopyWetness, canopyDryTime;
         private float cloudMoisture;
         private float cloudShade;
         private int canopyAircraftId;
@@ -165,7 +169,10 @@ namespace BoscaliSummer.Features.Weather.Runtime
             LevelInfo level = LevelInfo.i;
             if (!IsEnabled || built == null || level == null ||
                 float.IsNaN(globalX) || float.IsInfinity(globalX) || float.IsNaN(globalZ) || float.IsInfinity(globalZ)) return false;
-            WeatherPoint point = built.Sample(globalX, globalZ);
+            // Callers sample at or near the camera every frame; the fresh 15 Hz camera sample is the same answer for free.
+            float dx = globalX - fieldPosition.x, dz = globalZ - fieldPosition.y;
+            bool near = dx * dx + dz * dz < NearSampleMetres * NearSampleMetres && Time.unscaledTime < nextLocalSample + 0.2f;
+            WeatherPoint point = near ? localWeather : built.Sample(globalX, globalZ);
             sample = SkySummary.View(point, WeatherViewSample.IsNightHour(level.timeOfDay));
             return true;
         }
@@ -679,18 +686,19 @@ namespace BoscaliSummer.Features.Weather.Runtime
             if (!fieldUpdated || !field.IsBuilt) return;
             var baseline = new NativeBaseline(baselineWindVelocity.x, baselineWindVelocity.y, baselineWindVelocity.z, baselineWindTurbulence,
                 settings.MinConditions.Value, settings.MaxConditions.Value, settings.WindVariability.Value, settings.TurbulenceMultiplier.Value);
+            nativeField.Build(field.Key, field.Time, field.HalfX, field.HalfZ, field.HourOfDay, field.HazeScale, field.Moving);
             NativeValues values;
-            if (GameAccess.IsServer()) values = NativeWeather.Server(field, baseline);
+            if (GameAccess.IsServer()) values = NativeWeather.Server(nativeField, baseline);
             else
             {
                 if (!ownNatives && targetsReady)
                 {
-                    baseline = NativeWeather.MissionFromTargets(field.Regional(), baseline, targetWind.x, targetWind.z, targetTurbulence);
+                    baseline = NativeWeather.MissionFromTargets(nativeField.Regional(), baseline, targetWind.x, targetWind.z, targetTurbulence);
                     baselineWindVelocity = new Vector3(baseline.WindX, baseline.WindY, baseline.WindZ);
                     baselineWindTurbulence = baseline.Turbulence;
                 }
                 Vector2 aircraft = AircraftPosition();
-                values = NativeWeather.Client(field, fieldPosition.x, fieldPosition.y, aircraft.x, aircraft.y, baseline);
+                values = NativeWeather.Client(nativeField, fieldPosition.x, fieldPosition.y, aircraft.x, aircraft.y, baseline);
             }
             targetConditions = values.Conditions;
             targetCloudHeight = values.CloudHeight;

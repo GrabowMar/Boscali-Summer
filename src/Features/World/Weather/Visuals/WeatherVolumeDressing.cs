@@ -91,6 +91,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private TapeSampler displayedTape;
         private TapeFrame displayedFrame;
         private float displayedHeading;
+        // DensityAt runs per sight tap and per IR lock check; the superstructure scan is per frame, not per tap.
+        private CloudBodies bodies;
+        private int bodiesFrame = -1;
 
         internal string HideReason { get; private set; } = "not started";
         internal int MapUpdates => mapUpdates;
@@ -227,6 +230,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             displayedTape = field.Tape;
             displayedFrame = field.Frame;
             displayedHeading = field.PrevailingHeading;
+            bodiesFrame = -1;
             renderer.enabled = !excluded && (!wantHalfResolution || halfResolution);
             probePass.Bind(renderer.enabled || excluded ? material : null);
             if (excluded)
@@ -257,8 +261,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (!Active || activeField == null) return 0f;
             byte[] data = NoiseData;
             if (data == null || data.Length != NoiseTexels * 4) return 0f;
-            var bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
-                uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
+            if (bodiesFrame != Time.frameCount)
+            {
+                bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
+                    uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
+                bodiesFrame = Time.frameCount;
+            }
             return Mathf.Clamp01(bodies.Density(SampleDisplayedWeather(x, z), x, y, z));
         }
 

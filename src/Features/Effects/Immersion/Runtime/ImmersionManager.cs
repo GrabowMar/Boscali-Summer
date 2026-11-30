@@ -277,7 +277,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             if (windAudio != null)
             {
                 windAudio.TryRoute();
-                float wetMask = environmentValid ? Mathf.Clamp01(environment.Precipitation01 + environment.Condensation01) : 0f;
+                float wetMask = environmentValid ? Mathf.Clamp01(environment.Precipitation01 * (1f - environment.Snow01) + environment.Condensation01) : 0f;
                 Vector3 localAir = aircraft.rb.transform.InverseTransformDirection(relativeAir);
                 float slip = Mathf.Clamp(localAir.x / Mathf.Max(40f, airspeed) * 3f, -1f, 1f);
                 windAudio.Tick(airspeed, environmentValid ? environment.GustMps : 0f,

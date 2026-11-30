@@ -56,9 +56,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal static float CurrentSunScale { get; private set; } = 1f;
 
-        internal void Apply(float rain, bool underwater, float shade = 0f, Light sun = null, float moon = 0f, bool darkNight = false, float height = 0f, float visibility = 1f, float atmosphericHaze = 0f)
+        internal void Apply(float rain, bool underwater, float shade = 0f, Light sun = null, float moon = 0f, bool darkNight = false, float height = 0f, float visibility = 1f, float atmosphericHaze = 0f, float snow = 0f)
         {
             rain = Mathf.Clamp01(rain);
+            float snowfall = rain * Mathf.Clamp01(snow);
+            float wetRain = rain - snowfall;
             shade = Mathf.Clamp01(shade);
             atmosphericHaze = Mathf.Clamp01(atmosphericHaze);
             float sunHeight = sun != null ? -sun.transform.forward.y : 1f;
@@ -83,17 +85,18 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
             if (fog.Base > 0.02f) { Restore(); return; }
 
-            LastFogMultiplier = RainSkyMath.FogMultiplier(rain) * RainSkyMath.ShadeFog(shade);
-            float dim = RainSkyMath.AmbientMultiplier(rain) * RainSkyMath.ShadeAmbient(shade);
+            LastFogMultiplier = RainSkyMath.FogMultiplier(rain) * RainSkyMath.SnowFogMultiplier(snowfall) * RainSkyMath.ShadeFog(shade);
+            float dim = RainSkyMath.AmbientMultiplier(wetRain) * RainSkyMath.SnowAmbient(snowfall) * RainSkyMath.ShadeAmbient(shade);
             float atmosFloor = OvercastLook.AtmosphericHazeFloor(atmosphericHaze, height, sunHeight);
+            float floor = Mathf.Max(Mathf.Max(RainSkyMath.HazeFloor(rain, shade), atmosFloor), RainSkyMath.SnowFogFloor(snowfall));
 
-            fog.Written = Mathf.Min(Mathf.Max(fog.Base * LastFogMultiplier + atmosFloor * 0.55f, Mathf.Max(RainSkyMath.HazeFloor(rain, shade), atmosFloor)), 0.00055f) * thin / Mathf.Max(0.25f, visibility);
+            fog.Written = Mathf.Min(Mathf.Max(fog.Base * LastFogMultiplier + atmosFloor * 0.55f, floor), RainSkyMath.FogCap(snowfall)) * thin / Mathf.Max(0.25f, visibility);
 
             float night = darkNight ? OvercastLook.NightLight(sunHeight, moon) : 1f;
             LastNightLight = night;
             ambient.Written = ambient.Base * dim * night;
 
-            fogColor.Written = Dim(NightGrey(GoldenTint(ShadeTint(Tint(fogColor.Base, rain), shade), atmosphericHaze, sunHeight, shade, height), sunHeight, shade), night);
+            fogColor.Written = Dim(NightGrey(GoldenTint(ShadeTint(Tint(fogColor.Base, wetRain, snowfall), shade), atmosphericHaze, sunHeight, shade, height), sunHeight, shade), night);
 
             float grey = RainSkyMath.ShadeAmbientGrey * Mathf.Max(shade, rain);
             skyColor.Written = Moonlit(Grey(Dim(skyColor.Base, dim), grey), sunHeight, moon, darkNight);
@@ -108,7 +111,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             RenderSettings.ambientGroundColor = groundColor.Written;
             if (skyMaterial != null)
             {
-                skyFog.Written = Dim(NightGrey(GoldenTint(ShadeTint(Tint(skyFog.Base, rain), shade), atmosphericHaze, sunHeight, shade, height), sunHeight, shade), night);
+                skyFog.Written = Dim(NightGrey(GoldenTint(ShadeTint(Tint(skyFog.Base, wetRain, snowfall), shade), atmosphericHaze, sunHeight, shade, height), sunHeight, shade), night);
                 skyMaterial.SetColor(SkyFogId, skyFog.Written);
                 if (skyMaterial.HasProperty(SkyAmbientId))
                 {
@@ -142,10 +145,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
             skyMaterial = null;
         }
 
-        private static Color Tint(Color c, float rain)
+        private static Color Tint(Color c, float rain, float snowfall)
         {
             float r = c.r, g = c.g, b = c.b;
             RainSkyMath.FogTint(rain, ref r, ref g, ref b);
+            RainSkyMath.SnowFogTint(snowfall, ref r, ref g, ref b);
             return new Color(r, g, b, c.a);
         }
 

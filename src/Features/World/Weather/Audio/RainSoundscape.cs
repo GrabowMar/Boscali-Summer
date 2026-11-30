@@ -39,7 +39,7 @@ namespace BoscaliSummer.Features.Weather.Audio
         }
 
         internal void UpdateAudio(float rain, float cloud, float glassMoisture, bool cockpit, bool enabled,
-            float airspeedMps = 0f, float heightAboveGroundM = 0f, float exposure01 = 1f)
+            float airspeedMps = 0f, float heightAboveGroundM = 0f, float exposure01 = 1f, float snow = 0f)
         {
             if (rush == null || patter == null) return;
             if (!ClipsReady && !LoadClips()) return;
@@ -55,6 +55,10 @@ namespace BoscaliSummer.Features.Weather.Audio
             _ = glassMoisture;
             var target = EnvironmentAudioMath.Rain(rain, cockpit, airspeedMps,
                 heightAboveGroundM, exposure01, Time.unscaledTime, cloud);
+            // Snow muffles the rush and barely ticks on the canopy.
+            snow = Mathf.Clamp01(snow);
+            target.cutoff *= 1f - 0.55f * snow;
+            if (cockpit) target.gain *= 1f - 0.6f * snow;
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
             AudioSource selected = cockpit ? patter : rush;
             AudioLowPassFilter selectedFilter = cockpit ? patterFilter : rushFilter;
