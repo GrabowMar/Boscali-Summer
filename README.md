@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.16-alpha"><img src="https://img.shields.io/badge/release-0.2.16_Territorial_Expansion-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.16, Territorial Expansion"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.1-alpha"><img src="https://img.shields.io/badge/release-0.2.17.1_Consolidation_1%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.1, Consolidation and Reorganization Update 1/4"></a>
   <img src="https://img.shields.io/badge/status-alpha-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: alpha">
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.6-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.6">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -40,9 +40,11 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
 
-New in **0.2.16** (*Territorial Expansion*, the full update): finished maps with sixty-four new scenery kinds, the rebuilt **KY-44 Groza** flying carrier, a sharper Skylark, drone feeds and drone guns, modern night vision and a lighter, faster mod.
+New in **0.2.17.1** (*Consolidation and Reorganization Update 1/4*): The Tassara Job retold, remade radio chatter, moving weather with real snow, the SPACE front in OPS, the Groza's Skywell keel pod and rebuilt building damage.
 
-Since *Territorial Expansion 2/3*: a new campaign start, **The Tassara Job**, flown for Meridian Freight with Paragon or Renegade radio replies; oil rigs and sea fortresses that break apart point by point; and lived-in scenery on the mod's maps.
+In **0.2.16** (*Territorial Expansion*, the full update): finished maps with sixty-four new scenery kinds, the rebuilt **KY-44 Groza** flying carrier, a sharper Skylark, drone feeds and drone guns, modern night vision and a lighter, faster mod.
+
+Since *Territorial Expansion 2/3*: a new campaign start, **The Tassara Job**, flown for Meridian Freight with Peacemaker or Profiteer radio replies and three strokes of luck; oil rigs and sea fortresses that break apart point by point; and lived-in scenery on the mod's maps.
 
 Since *Territorial Expansion 1/2*: the mod's **own maps**. Marisol Islands, Ashkara, Hvitsund and Tassara come with towns, roads, airstrips and game modes of their own.
 
@@ -194,7 +196,7 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 **Then:**
 
 1. Install BepInEx into the game folder, start the game once so it creates its folders, and close it.
-2. Download **`BoscaliSummer.dll`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.16-alpha) and put it here (create the `BoscaliSummer` folder). The maps are inside the DLL:
+2. Download **`BoscaliSummer.dll`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.1-alpha) and put it here (create the `BoscaliSummer` folder). The maps are inside the DLL:
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll

@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>BoscaliSummer</AssemblyName>
     <RootNamespace>BoscaliSummer</RootNamespace>
-    <Version>0.2.16</Version>
+    <Version>0.2.17.1</Version>
     <DebugType>portable</DebugType>
     <NoWarn>$(NoWarn);CS0436;MSB3277</NoWarn>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -119,12 +119,19 @@
   </ItemGroup>
   <ItemGroup Label="Skylark cockpit">
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingBase.png" LogicalName="BoscaliSummer.Skylark.WingBase.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingNormal.png" LogicalName="BoscaliSummer.Skylark.WingNormal.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingMs.png" LogicalName="BoscaliSummer.Skylark.WingMs.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingAo.png" LogicalName="BoscaliSummer.Skylark.WingAo.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingMask.png" LogicalName="BoscaliSummer.Skylark.WingMask.png" />
   </ItemGroup>
   <ItemGroup Label="Custom maps">
     <EmbeddedResource Include="src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
     <!-- The baked maps ship inside the DLL, so a bare-DLL install is complete; a loose Maps\<id>.bsmap of the right size still overrides it. -->
     <EmbeddedResource Include="src\Features\World\Maps\Assets\*.bsmap" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\World\Maps\Assets\scenery-instancing.bundle" Condition="Exists('src\Features\World\Maps\Assets\scenery-instancing.bundle')" LogicalName="BoscaliSummer.Maps.scenery-instancing.bundle" />
+    <!-- The GPU terrain's shader and cull kernels (nomodkit tools/MapAssets/Terrain/Build-TerrainShaders.ps1). -->
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\terrain-gpu.bundle" Condition="Exists('src\Features\World\Maps\Assets\terrain-gpu.bundle')" LogicalName="BoscaliSummer.Maps.terrain-gpu.bundle" />
   </ItemGroup>
   <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">
     <ItemGroup><MapSidecar Include="src\Features\World\Maps\Assets\*.map.json" /></ItemGroup>
@@ -143,6 +150,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz')" LogicalName="BoscaliSummer.Megaplane.megaplane.skywell.gz" />
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">
     <EmbeddedResource Include="src\Ui\Assets\avionics-ui.bundle" Condition="Exists('src\Ui\Assets\avionics-ui.bundle')">
@@ -195,14 +203,8 @@
 
   <ItemGroup Label="Weather shader bundle">
 
-    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\buildings.mesh.gz">
-      <LogicalName>BoscaliSummer.Destruction.buildings.mesh.gz</LogicalName>
-    </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Effects\Effects\Assets\forestfire.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\forestfire.bundle')">
       <LogicalName>BoscaliSummer.Fire.forestfire.bundle</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\structure.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\structure.bundle')">
-      <LogicalName>BoscaliSummer.Destruction.structure.bundle</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="src\Core\Fx\Assets\particles.bundle" Condition="Exists('src\Core\Fx\Assets\particles.bundle')">
       <LogicalName>BoscaliSummer.Fx.particles.bundle</LogicalName>
@@ -276,7 +278,7 @@
     <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Packs\*.chatter">
       <LogicalName>BoscaliSummer.Chatter.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Voices\**\*.mp3;src\Features\Radio\Chatter\Assets\Voices\**\pack.txt">
+    <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Voices\**\*.ogg;src\Features\Radio\Chatter\Assets\Voices\**\pack.txt">
       <LogicalName>BoscaliSummer.ChatterVoices.%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Mission\Scenario\Assets\*.scenario;src\Features\Mission\Scenario\Assets\*.mp3;src\Features\Mission\Scenario\Assets\*.ogg;src\Features\Mission\Scenario\Assets\*.mp4">
