@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Effects
         {
             typeof(BuildingHitPatch),
             typeof(BuildingDestructPatch),
-            typeof(BuildingDestructPatch.NativeRubbleCapture),
+            typeof(BuildingDestructPatch.ReplayScope),
             typeof(BulletHitMarkPatch),
             typeof(MissileScorchPatch),
             typeof(NightVisionChoicePatch),
@@ -34,16 +34,19 @@ namespace BoscaliSummer.Features.Effects
 
             var fx = context.Settings.Effects;
             ScorchDecalMaterialResolver.Diagnostics = context.Settings.Diagnostics;
-            context.OnTeardown(() => ScorchDecalMaterialResolver.Diagnostics = null);
+            context.OnTeardown(() =>
+            {
+                ScorchDecalMaterialResolver.Diagnostics = null;
+                BuildingDestructPatch.ReplayScope.Depth = 0;
+            });
             FireVisualsManager fires = context.AddSceneService<FireVisualsManager>(11);
             context.AddService<IFireVisuals>(fires);
             context.AddClientEffect(fires);
-            context.AddSceneService<ImpactScorchManager>(15).Configure(fx, context.Settings.Diagnostics);
-            context.AddSceneService<BuildingCarver>(16).Configure(fx);
-            context.AddSceneService<BuildingHitLedger>(17).Configure(fx);
-            context.AddSceneService<RuinAftermathManager>(20).Configure(fx);
+            BuildingDamage damage = context.AddSceneService<BuildingDamage>(16);
+            damage.Configure(fx, fires);
+            context.AddClientEffect(damage);
             context.AddClientSetting("WORLD FX", "IMPACT SCORCH",
-                "Scorch marks and dust where explosive hits land on building walls. Client-local cosmetic; applies to new hits.",
+                "Breaches, debris, smoke and fire where hits land on buildings. Client-local cosmetic; applies to new hits.",
                 fx.ImpactScorchEnabled, ClientPreset.Light);
             context.AddSceneService<NightVisionLook>(55).Configure(fx);
             context.AddClientChoice("FLIGHT AIDS", "NIGHT VISION", "GAME: native green. WHITE: clean mint-white phosphor with adaptive gain. FUSED: adds amber thermal contours.",
