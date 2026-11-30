@@ -23,8 +23,10 @@ namespace BoscaliSummer.Features.Skylark
         // Hold: once braked below the latch speed, pull back to the latched point; gains sit well under the velocity loop.
         private const float HoldLatchSpeed = .6f, HoldLatchClimb = .6f, HoldPosGain = .7f, HoldPosMaxSpeed = 3f, HoldAltGain = 1.2f, HoldAltMaxSpeed = 2f;
         private const float AxisLockFrom = .2f, AxisLockTo = .4f, PlaneLiftMargin = 1f;
-        // DRONE asked for above this waits (armed) until the aircraft slows: braking from cruise in hover mode balloons.
-        private const float DroneConvertSpeed = 50f;
+        // DRONE asked for above this is armed first: the fans swing past vertical toward reverse at full power (fan brake), keep
+        // carrying only the weight the wing no longer lifts, and the mode changes once the aircraft is down to this speed.
+        // The brake stops at 170 deg: the game reads the thrust swivel as a signed angle, and exactly 180 can flip to forward thrust.
+        private const float DroneConvertSpeed = 50f, BrakeSwivelLimit = 170f, CruiseSwivelLimit = 90f;
 
         private static readonly string[] Names = { "DRONE", "PLANE" };
         private static bool hinted;
@@ -88,7 +90,7 @@ namespace BoscaliSummer.Features.Skylark
             if (mode == VectorMode.Drone && Mode != VectorMode.Drone && aircraft.speed > DroneConvertSpeed)
             {
                 DroneArmed = true;
-                SkylarkControl.Say("DRONE ARMED: SLOW TO " + Mathf.RoundToInt(DroneConvertSpeed * 3.6f) + " KM/H");
+                SkylarkControl.Say("DRONE ARMED: FAN BRAKE TO " + Mathf.RoundToInt(DroneConvertSpeed * 3.6f) + " KM/H");
                 return;
             }
             bool cancelled = DroneArmed && mode == Mode;
@@ -123,6 +125,7 @@ namespace BoscaliSummer.Features.Skylark
             if (aircraft.disabled || !GameManager.IsLocalAircraft(aircraft))
             {
                 DroneArmed = false;
+                propulsion.swivelLimit = CruiseSwivelLimit;
                 return;
             }
             if (!seeded) Seed();
@@ -130,6 +133,7 @@ namespace BoscaliSummer.Features.Skylark
             {
                 if (propulsion.mode == DuctedThrustSystem.DuctedThrustMode.Manual) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Forward;
                 DroneArmed = false;
+                propulsion.swivelLimit = CruiseSwivelLimit;
                 return;
             }
 
@@ -143,6 +147,13 @@ namespace BoscaliSummer.Features.Skylark
             float altitude = aircraft.radarAlt;
             if (Mode == VectorMode.Plane)
             {
+                if (DroneArmed)
+                {
+                    CommandAngle(BrakeAngle());
+                    planeFloor = 1f;
+                    if (aircraft.IsAutoHoverEnabled()) filter.SetAutoHover(false);
+                    return;
+                }
                 CommandAngle(PlaneAngle());
                 if (aircraft.IsAutoHoverEnabled()) filter.SetAutoHover(false);
                 return;
@@ -309,11 +320,25 @@ namespace BoscaliSummer.Features.Skylark
 
         private void CommandAngle(float degrees)
         {
+            bool braking = Mode == VectorMode.Plane && DroneArmed;
+            // Past vertical only for the fan brake; afterwards the limit follows the fans back down so the game never snaps them to 90.
+            // shortcut: remote players read customAxis1 against their own 90 deg limit, so they see a braking fan at half its angle.
+            propulsion.swivelLimit = braking ? BrakeSwivelLimit : Mathf.Clamp(propulsion.angle, CruiseSwivelLimit, BrakeSwivelLimit);
             CommandedAngle = degrees;
-            inputs.customAxis1 = 1f - degrees / 90f;
+            inputs.customAxis1 = 1f - degrees / propulsion.swivelLimit;
             // The game slews nozzles at 40 deg/s; step them ourselves first, keeping its 45 deg floor for slow, airborne flight.
             float floor = aircraft.radarAlt > 1f && aircraft.speed < propulsion.minSpeedForForward ? 45f : 0f;
-            propulsion.angle = Mathf.MoveTowards(propulsion.angle, Mathf.Clamp(Mathf.Max(degrees, floor), 0f, propulsion.swivelLimit), (Mode == VectorMode.Plane ? PlaneNozzleSlew : NozzleSlew) * Time.fixedDeltaTime);
+            float slew = Mode == VectorMode.Plane && !braking ? PlaneNozzleSlew : NozzleSlew;
+            propulsion.angle = Mathf.MoveTowards(propulsion.angle, Mathf.Clamp(Mathf.Max(degrees, floor), 0f, propulsion.swivelLimit), slew * Time.fixedDeltaTime);
+        }
+
+        // Fan brake: the fans hold up the weight the wing no longer carries and turn every other newton of thrust backward.
+        private float BrakeAngle()
+        {
+            float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 85f, aircraft.speed));
+            float unsupported = (1f - wingLift) * Mathf.Max(1f, aircraft.GetMass()) * Physics.gravity.magnitude * PlaneLiftMargin;
+            float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale;
+            return Mathf.Min(BrakeSwivelLimit, 180f - Mathf.Asin(Mathf.Clamp01(unsupported / Mathf.Max(1f, thrust))) * Mathf.Rad2Deg);
         }
 
         private float PlaneAngle()

@@ -20,6 +20,7 @@ namespace BoscaliSummer.Features.Skylark
             if (cockpit == null || cockpitPart == null || aircraft.pilots.Length == 0)
                 throw new InvalidOperationException("Skylark requires the native cockpit, damage part and pilot.");
             aircraft.cockpit = cockpitPart;
+            RefitDash(aircraft, nodes);
 
             Vector3 aft = -aircraft.transform.forward * (SeatAft * SkylarkTemplate.Scale / 1.15f);
             var seatParts = new[] { "EjectionSeat", "Seat_Pedestal", "pilot", "pilot_R" }
@@ -63,6 +64,7 @@ namespace BoscaliSummer.Features.Skylark
 
             // The stick node sits 5.35 cm above the boot (Stick_Base top, y -.021); pivoting there keeps the shaft foot in the boot.
             Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion", -aircraft.transform.up * (.0535f * SkylarkTemplate.Scale / 1.15f));
+            Upright(nodes["Stick"], aircraft.transform);
             cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stick, range = 12f } };
             Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion", Vector3.zero);
 
@@ -93,6 +95,91 @@ namespace BoscaliSummer.Features.Skylark
             aircraft.groundEquipment = Array.Empty<GameObject>();
             foreach (Renderer renderer in inside) renderer.enabled = false;
             foreach (Renderer renderer in exterior) renderer.enabled = true;
+        }
+
+        // The pack's dash is one mesh. Its display housing (every piece inside PanelBox) rises PanelLift with the screen and warning
+        // lamp, the glareshield hood above it is capped just over the raised screen tops instead of standing as a thick band over
+        // them, and the HUD combiner frame on the hood (pieces wholly above HudFloor on the centreline) is dropped. Cockpit frame.
+        private const float PanelLift = .035f, HoodCap = .462f, HoodFrom = 1.88f, HudFloor = .46f, HudHalfWidth = .13f;
+        private static readonly Bounds PanelBox = new Bounds(new Vector3(0f, .295f, 1.905f), new Vector3(1.1f, .29f, .41f));
+
+        private static void RefitDash(Aircraft aircraft, Dictionary<string, Transform> nodes)
+        {
+            if (!nodes.TryGetValue("Cockpit_Interior", out Transform dash) || !dash.TryGetComponent(out MeshFilter filter)) return;
+            Mesh source = filter.sharedMesh;
+            if (source == null || !source.isReadable) return;
+            float size = SkylarkTemplate.Scale / 1.15f;
+            Matrix4x4 toCockpit = aircraft.transform.worldToLocalMatrix * dash.localToWorldMatrix, fromCockpit = toCockpit.inverse;
+            Vector3[] vertices = source.vertices;
+            Vector3[] local = vertices.Select(v => toCockpit.MultiplyPoint3x4(v) / size).ToArray();
+
+            // Pieces: vertices joined by triangles, with UV-seam duplicates welded by position.
+            int[] piece = Enumerable.Range(0, vertices.Length).ToArray();
+            int Find(int i) { while (piece[i] != i) i = piece[i] = piece[piece[i]]; return i; }
+            void Join(int a, int b) { a = Find(a); b = Find(b); if (a != b) piece[a] = b; }
+            var welded = new Dictionary<Vector3Int, int>();
+            for (int i = 0; i < local.Length; i++)
+            {
+                Vector3Int key = Vector3Int.RoundToInt(local[i] * 10000f);
+                if (welded.TryGetValue(key, out int other)) Join(i, other); else welded[key] = i;
+            }
+            int[][] triangles = Enumerable.Range(0, source.subMeshCount).Select(source.GetTriangles).ToArray();
+            foreach (int[] list in triangles)
+                for (int t = 0; t < list.Length; t += 3) { Join(list[t], list[t + 1]); Join(list[t + 1], list[t + 2]); }
+            var extent = new Dictionary<int, Bounds>();
+            for (int i = 0; i < local.Length; i++)
+            {
+                int root = Find(i);
+                if (extent.TryGetValue(root, out Bounds b)) { b.Encapsulate(local[i]); extent[root] = b; }
+                else extent[root] = new Bounds(local[i], Vector3.zero);
+            }
+            bool Panel(Bounds b) => PanelBox.Contains(b.min) && PanelBox.Contains(b.max);
+            bool Hud(Bounds b) => b.min.y > HudFloor && b.min.x > -HudHalfWidth && b.max.x < HudHalfWidth;
+
+            for (int i = 0; i < local.Length; i++)
+            {
+                Bounds b = extent[Find(i)];
+                Vector3 p = local[i];
+                if (Panel(b)) p.y += PanelLift;
+                else if (!Hud(b) && p.y > HoodCap && p.z > HoodFrom && Mathf.Abs(p.x) < .5f) p.y = HoodCap;
+                else continue;
+                vertices[i] = fromCockpit.MultiplyPoint3x4(p * size);
+            }
+            Mesh mesh = Object.Instantiate(source);
+            mesh.name = source.name + "_Refit";
+            mesh.vertices = vertices;
+            for (int s = 0; s < triangles.Length; s++)
+            {
+                var kept = new List<int>(triangles[s].Length);
+                for (int t = 0; t < triangles[s].Length; t += 3)
+                    if (!Hud(extent[Find(triangles[s][t])])) kept.AddRange(new[] { triangles[s][t], triangles[s][t + 1], triangles[s][t + 2] });
+                mesh.SetTriangles(kept, s);
+            }
+            mesh.RecalculateBounds();
+            filter.sharedMesh = mesh;
+            Transform[] riders = new[] { "Tacscreen", "MissileWarning", "MissileWarning_Lamp" }.Where(nodes.ContainsKey).Select(n => nodes[n]).ToArray();
+            foreach (Transform rider in riders)
+                if (!riders.Any(other => other != rider && rider.IsChildOf(other))) rider.position += aircraft.transform.up * (PanelLift * size);
+        }
+
+        // The pack's stick is authored Z-up under a turned transform, while the pilot body's grip finder (like the game's own sticks)
+        // reads a Y-up handle from the mesh transform; bake the turn and scale into an upright copy on an aircraft-aligned transform.
+        private static void Upright(Transform visual, Transform aircraft)
+        {
+            if (visual.childCount > 0 || !visual.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null || !filter.sharedMesh.isReadable) return;
+            Matrix4x4 bake = Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(aircraft.rotation) * visual.rotation, visual.lossyScale);
+            Matrix4x4 normals = bake.inverse.transpose;
+            Mesh mesh = Object.Instantiate(filter.sharedMesh);
+            mesh.name = "BS_Skylark_StickUpright";
+            mesh.vertices = mesh.vertices.Select(v => bake.MultiplyPoint3x4(v)).ToArray();
+            mesh.normals = mesh.normals.Select(n => normals.MultiplyVector(n).normalized).ToArray();
+            mesh.tangents = mesh.tangents.Select(t => { Vector3 d = bake.MultiplyVector(t).normalized; return new Vector4(d.x, d.y, d.z, t.w); }).ToArray();
+            if (bake.determinant < 0f)
+                for (int s = 0; s < mesh.subMeshCount; s++) mesh.SetTriangles(mesh.GetTriangles(s).Reverse().ToArray(), s);
+            mesh.RecalculateBounds();
+            filter.sharedMesh = mesh;
+            visual.rotation = aircraft.rotation;
+            visual.localScale = Vector3.one;
         }
 
         private static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)

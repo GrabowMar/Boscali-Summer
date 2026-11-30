@@ -33,10 +33,10 @@ namespace BoscaliSummer.Features.Skylark
             if (nativeSkin == null)
             {
                 Material source = skin[0].sharedMaterial;
-                Texture color = OwnTexture(source, "_BaseMap", "_Basecolor");
-                Texture normal = OwnTexture(source, "_BumpMap", "_Normal");
-                Texture metallic = OwnTexture(source, "_MetallicGlossMap", "_Metallic");
-                Texture ao = OwnTexture(source, "_OcclusionMap", "_AO");
+                Texture color = SkylarkWingSkin.Patch(OwnTexture(source, "_BaseMap", "_Basecolor"), "Base", false);
+                Texture normal = SkylarkWingSkin.Patch(OwnTexture(source, "_BumpMap", "_Normal"), "Normal", true);
+                Texture metallic = SkylarkWingSkin.Patch(OwnTexture(source, "_MetallicGlossMap", "_Metallic"), "Ms", true);
+                Texture ao = SkylarkWingSkin.Patch(OwnTexture(source, "_OcclusionMap", "_AO"), "Ao", true);
                 Material donor = aircraft.GetComponentsInChildren<Renderer>(true).Where(r => !skin.Contains(r))
                     .SelectMany(r => r.sharedMaterials).FirstOrDefault(m => m != null && m.shader.name == NativeShader);
                 if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
