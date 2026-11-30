@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
     internal sealed class WmcScopeBar : AvPart
     {
-        private const float KeyW = 64f, TextW = 132f, AllW = 40f, ChipGap = 3f, Inset = 10f, ButtonH = 26f;
+        private const float KeyW = 56f, TextW = 132f, AllW = 48f, ChipMax = 104f, ChipGap = 3f, Inset = 12f, ButtonH = 24f;
 
         private readonly AvFrame frame;
         private readonly TMP_Text key, scopeText;
@@ -42,7 +42,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             Restyle();
         }
 
-        public override float Measure(float w) => AvGridTokens.Row;
+        public override float Measure(float w) => 30f;
 
         public override void Place(AvSlot slot)
         {
@@ -122,7 +122,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             if (width <= 0f) return;
             float start = AllX + AllW + ChipGap, end = width - 4f;
-            float w = used > 0 ? (end - start - ChipGap * (used - 1)) / used : 0f;
+            float w = used > 0 ? Mathf.Min(ChipMax, (end - start - ChipGap * (used - 1)) / used) : 0f;
             int k = 0;
             for (int e = 0; e < elementChips.Length; e++)
             {

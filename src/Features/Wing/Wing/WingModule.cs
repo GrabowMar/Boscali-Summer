@@ -40,6 +40,9 @@ namespace BoscaliSummer.Features.Wing
             typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorStatePatch),
             typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingTakeoverPatches),
             typeof(BoscaliSummer.Features.Wing.Runtime.WingTargetPatch),
+            typeof(BoscaliSummer.Features.Wing.Runtime.WingShotDisciplinePatch),
+            typeof(BoscaliSummer.Features.Wing.Runtime.WingFlyOffNosePatch),
+            typeof(BoscaliSummer.Features.Wing.Runtime.WingLastDitchPatch),
         };
 
         public ModuleMetadata Metadata => Module;

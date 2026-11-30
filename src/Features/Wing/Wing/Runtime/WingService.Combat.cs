@@ -384,15 +384,21 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if (ReferenceEquals(m.Aircraft, a)) self = m;
             if (self == null || !self.Engaged || self.AssignedTarget != null || a.NetworkHQ == null || a.NetworkHQ.trackingDatabase == null) return;
             WingDoctrine doctrine = DoctrineFor(self);
-            int others = 0;
+            int others = 0, myPair = self.Seat / 2;
+            // Seats pair up two by two (#2 with #3, #4 with #5); the pair-mate's bandit is hunted together, not counted as taken.
+            Unit mateTarget = null;
             foreach (WingMember m in Members)
             {
                 if (ReferenceEquals(m, self) || !m.Engaged || others >= othersTargets.Length) continue;
                 Unit t = NativeTarget(m);
-                if (t != null) othersTargets[others++] = t;
+                if (t == null) continue;
+                if (mateTarget == null && t is Aircraft && m.Seat / 2 == myPair) mateTarget = t;
+                else othersTargets[others++] = t;
             }
             List<Unit> playerTargets = Player != null && Player.weaponManager != null ? Player.weaponManager.GetTargetList() : null;
             GlobalPosition at = a.GlobalPosition();
+            int friends = Friends(self);
+            Unit mine = NativeTarget(self);
             Unit best = null;
             WeaponStation bestStation = null;
             float bestScore = 0f;
@@ -407,6 +413,10 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 for (int i = 0; i < others; i++)
                     if (ReferenceEquals(othersTargets[i], u)) committed++;
                 bool players = playerTargets != null && playerTargets.Contains(u);
+                // Stay on the bandit already being fought unless another is clearly better; go first for one on a friend's tail.
+                float bonus = ReferenceEquals(u, mine) ? AirTactics.KeepBonus : 1f;
+                if (ReferenceEquals(u, mateTarget)) bonus *= AirTactics.PairBonus;
+                if (u is Aircraft bandit && MenacesFriend(bandit, tracking.GetPosition().ToVec3(), friends)) bonus *= AirTactics.CoverBonus;
                 for (int s = 0; s < stations.Count; s++)
                 {
                     WeaponStation w = stations[s];
@@ -414,7 +424,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     OpportunityThreat ot = CombatAI.AnalyzeTarget(w, a, tracking, 0f, range, 100f);
                     if (ot.opportunity <= 0f) continue;
                     int capacity = u is Missile ? 1 : TargetSpread.Capacity(w.WeaponInfo.CalcAttacksNeeded(u));
-                    float score = TargetSpread.Score(ot.opportunity, ot.threat, range, w.WeaponInfo.targetRequirements.maxRange, committed, players, capacity);
+                    float score = bonus * TargetSpread.Score(ot.opportunity, ot.threat, range, w.WeaponInfo.targetRequirements.maxRange, committed, players, capacity);
                     if (score <= bestScore) continue;
                     bestScore = score;
                     best = u;

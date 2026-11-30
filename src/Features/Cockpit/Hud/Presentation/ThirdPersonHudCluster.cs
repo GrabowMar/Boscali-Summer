@@ -42,10 +42,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public float CardAspectDeg = float.NaN;
 
-        public bool CardIr;
-
-        public bool CardNativeText = true;
-
         private bool builtActive, flightShown;
         private AvVector symbols;
         private int lastSymbols;
@@ -79,7 +75,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             public TextMeshProUGUI Note;
             public TextMeshProUGUI[] Cells;
             public RawImage Feed;
-            public CamFeedEffect Effect;
             public bool Active;
             public string LastState, LastNote, LastCode, StateText;
             public float StripPt, LastPicW, LastPicH, LastTexAspect;
@@ -107,7 +102,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public RectF Board;
 
-        public RectF Airframe;
+        /// <summary>Top of the bottom cam-feed row plus one gap, in canvas units (centre origin, y up); NaN when no feed shows. The corner airframe stands on it.</summary>
+        public float FeedTop { get; private set; } = float.NaN;
 
         private RectF avoid;
 
@@ -146,8 +142,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
             spd = BuildBox("SPD", "SPD");
             alt = BuildBox("ALT", "ALT");
             hdg = BuildBox("HDG", null, withBar: false);
-            card = BuildTargetCard("TargetCard", "TARGET CAM", CamFeedMode.Target);
-            missile = BuildTargetCard("MissileCard", "MISSILE CAM", CamFeedMode.Missile);
+            card = BuildTargetCard("TargetCard", "TARGET CAM");
+            missile = BuildTargetCard("MissileCard", "MISSILE CAM");
 
             symbols = AvVector.Create(root, "Symbols", 900, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
             lastSymbols = 0;
@@ -228,7 +224,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
             };
         }
 
-        private TargetCardWidgets BuildTargetCard(string name, string shelfName, CamFeedMode mode)
+        private TargetCardWidgets BuildTargetCard(string name, string shelfName)
         {
             const float header = ThirdPersonHudLayout.TargetCardHeaderHeight, strip = FeedCorner.Strip;
             var cardObject = new GameObject(name, typeof(RectTransform));
@@ -245,8 +241,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             feedRect.offsetMax = new Vector2(0f, -header);
             RawImage feed = feedObject.GetComponent<RawImage>();
             feed.raycastTarget = false;
-            var effect = new CamFeedEffect(mode);
-            effect.Bind(feed);
 
             TextMeshProUGUI count = Label(feedRect, "Count", TextAlignmentOptions.BottomLeft, HudType.Emphasis,
                 new Vector2(0f, 0f), new Vector2(0.6f, 0f), new Vector2(8f, 5f), new Vector2(0f, 32f));
@@ -280,13 +274,14 @@ namespace BoscaliSummer.Features.Hud.Presentation
             return new TargetCardWidgets
             {
                 Root = rect, Name = title, State = state, Count = count, Note = note, Cells = cells, CellKey = keys,
-                Feed = feed, Effect = effect, Active = false, StripPt = HudType.Label, LastCount = -2, LastPicW = -1f, LastPicH = -1f
+                Feed = feed, Active = false, StripPt = HudType.Label, LastCount = -2, LastPicW = -1f, LastPicH = -1f
             };
         }
 
         public void Present(bool active, AvUnits units, in Flight f,
             Texture cameraTexture, string cameraCode, float rangeM, float closureMps, float scale)
         {
+            FeedTop = float.NaN;
             if (root == null) return;
 
             bool shown = active || missileFeed != null || cameraTexture != null;
@@ -356,11 +351,14 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 WriteClimb(f.ClimbMps, units);
             }
 
-            // Feeds stand on the corner airframe: target on it, missile on the target (or on the airframe when there is no target feed).
-            RectF air = new RectF(Airframe.CenterX / scale, Airframe.CenterY / scale, Airframe.Width / scale, Airframe.Height / scale);
+            // Feeds form the bottom row: target in the corner, missile beside it (passing the target as both column cards makes it step left onto the floor); the airframe stands on the row (FeedTop).
             RectF keepOff = active ? ThirdPersonHudLayout.AltitudeBlock(screenW, screenH, avoid) : default;
-            RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, air, avoid, keepOff);
-            RectF missileRect = ThirdPersonHudLayout.MissileCard(screenW, screenH, cameraTexture != null ? targetRect : air, avoid, keepOff);
+            RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, default, avoid, keepOff);
+            RectF missileRect = cameraTexture != null
+                ? ThirdPersonHudLayout.MissileCard(screenW, screenH, targetRect, avoid, keepOff, targetRect)
+                : ThirdPersonHudLayout.MissileCard(screenW, screenH, default, avoid, keepOff);
+            float rowTop = cameraTexture != null ? targetRect.Top : missileFeed != null ? missileRect.Top : float.NaN;
+            FeedTop = (rowTop + ThirdPersonHudLayout.CardGap) * scale;
 
             PresentTargetCard(cameraTexture, cameraCode, rangeM, closureMps, targetRect, ink, units);
             PresentMissileCard(missileRect, ink, units);
@@ -622,8 +620,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 card.Locked = locked;
             }
             if (!PresentCard(ref card, rect, cameraTexture, card.StateText, ink, locked ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim)) return;
-            card.Effect?.Bind(card.Feed);
-            card.Effect?.SetThermal(CardIr ? 1f : 0f);
 
             if (Changed(ref card, 0, locked ? Mathf.RoundToInt(rangeM / 100f) : int.MinValue))
                 Cell(ref card, 0, locked ? AvUnitTable.DistanceReading(buf, CellStart("RNG"), rangeM, units) : 0);
@@ -658,8 +654,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
         {
             Color alert = VanillaHudStyle.WarningRed;
             if (!PresentCard(ref missile, rect, missileFeed, missileName, ink, ink)) return;
-            missile.Effect?.Bind(missile.Feed);
-            missile.Effect?.SetSignal(missileLost ? 0f : 1f);
             string note = missileLost ? "SIGNAL LOST" : "";
             if (missile.LastNote != note)
             {
@@ -762,11 +756,11 @@ namespace BoscaliSummer.Features.Hud.Presentation
             c.LastTexAspect = ta;
             float pa = h > 1f ? w / h : ta;
             c.Feed.uvRect = pa > ta ? new Rect(0f, (1f - ta / pa) * 0.5f, 1f, ta / pa) : new Rect((1f - pa / ta) * 0.5f, 0f, pa / ta, 1f);
-            c.Effect?.SetUvRect(c.Feed.uvRect);
         }
 
         public void Hide()
         {
+            FeedTop = float.NaN;
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
             if (card.Root != null && card.Root.gameObject.activeSelf) card.Root.gameObject.SetActive(false);
             if (missile.Root != null && missile.Root.gameObject.activeSelf) missile.Root.gameObject.SetActive(false);
@@ -780,8 +774,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public void Destroy()
         {
-            card.Effect?.Dispose();
-            missile.Effect?.Dispose();
             if (root != null) Object.Destroy(root.gameObject);
             root = null;
             canvasRoot = null;

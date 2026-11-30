@@ -18,10 +18,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
     {
         private AvRow cueRow;
         private AvControl here, cancel;
-        private WmcScopeBar scopeBar;
         private WmcCommandCard card;
         private WmcQueueLane queue;
-        private AvSection orderSection;
         private AvButtons referenceToggle;
         private WmcLabeledButtons reactRow;
         private bool referenceOpen;
@@ -43,8 +41,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         private void BuildOrders(AvFlow f)
         {
-            scopeBar = f.Add(new WmcScopeBar(f.Content, "ORDERS TO"));
-
             cueRow = f.Add(new AvRow(f.Content));
             here = cueRow.AddTrailing(new AvControl.Spec("HERE", Here));
             here.Help = "Orbit or hold where the scope is now.";
@@ -54,7 +50,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
             referenceToggle = f.Buttons(new AvControl.Spec("SHOW COMMAND REFERENCE", ToggleReference, AvButtonStyle.Quiet, AvIcon.ChevronDown));
             referenceToggle.Controls[0].Cue = AvUiCue.Navigate;
-            orderSection = f.Section(AvIcon.Flag, "ORDERS", "WING KEY + LETTER");
             BuildGrid(f);
         }
 
@@ -99,6 +94,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                     if (cell.Order == GridOrder.Call) callCell = k;
                     shownTips[k] = null;
                     card.SetFace(k, cell.Label, cell.Input);
+                    grid[k].SetStyle(cell.Order == GridOrder.Dismiss ? AvButtonStyle.Danger : AvButtonStyle.Default);
                 }
         }
 
@@ -201,8 +197,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             if (c.Count > 0) referenceOpen = false;
             UpdateReference(c.Count == 0);
-            scopeBar.SetShown(c.Count > 0);
-            scopeBar.Refresh(c);
             RefreshCue(c);
             HelosInScope(c, out bool anyHelo, out bool allHelo, out bool heloInWing);
             SetGrid(allHelo);
@@ -253,7 +247,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 toggle.SetIcon(referenceOpen ? AvIcon.ChevronUp : AvIcon.ChevronDown);
             }
             bool show = !empty || referenceOpen;
-            orderSection.SetShown(show);
             card.SetShown(show);
             reactRow.SetShown(show);
         }

@@ -34,7 +34,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private readonly List<Row> rows = new List<Row>(12);
         private readonly ConfirmGate gate = new ConfirmGate();
         private AvFlow flow, tuning;
-        private WmcScopeBar scope;
         private AvSection nowSection, tuneSection, overrideSection;
         private WmcLines says;
         private WmcStanceSlots plates;
@@ -66,15 +65,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
         {
             flow = pageFlow;
-            scope = flow.Add(new WmcScopeBar(flow.Content, "APPLY TO"));
-
             nowSection = flow.Section(AvIcon.Activity, "WING PROFILE", "");
             says = flow.Add(new WmcLines(flow.Content, 1));
 
-            var sections = WmcSubPages.AddTabbed(flow, new[] { "PROFILES", "TUNING & RULES" },
-                new[] { AvIcon.ListDetails, AvIcon.AdjustmentsHorizontal });
-            AvFlow profiles = sections.Flow(0);
-            tuning = sections.Flow(1);
+            AvFlow profiles = flow;
+            tuning = flow;
             profiles.Section(AvIcon.Bookmark, "SAVED PROFILES", "WING KEY + 1–6");
             plates = profiles.Add(new WmcStanceSlots(profiles.Content, PickPreset, null, StanceBook.MaxStances, true));
             AvControl[] bar = profiles.Buttons(
@@ -160,8 +155,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         public void Refresh(WmcContext c)
         {
             last = c;
-            scope.Refresh(c);
-            scope.SetShown(c.Count > 0);
             bool host = c.CanOrder, changed = false;
             live = host && c.ScopeDoctrine(out WingDoctrine d) ? StanceDoctrine.Axes(d) : null;
             lit = live != null ? WmcStanceActions.Matching(live) : null;

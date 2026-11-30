@@ -22,12 +22,14 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private readonly int[] headerKeys = { -1, -1, -1, -1 };
         private IWmcPage[] pages;
         private WmcTactical tactical;
+        private WmcForm form;
+        private WmcRoute route;
+        private WmcWingTable band;
+        private float bandHeight = -1f;
         private WmcBehaviour behaviour;
         private WmcSupply supply;
         private int shownPage = -1;
         private readonly HashSet<int> pageFaults = new HashSet<int>();
-        private AvChip[] chips;
-        private RectTransform[] hosts;
         private bool wasVisible;
         private bool warned;
 
@@ -49,11 +51,10 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         public override bool Enabled => WingManager.InPlayableState && WingSettings.Instance.ShowWmc.Value;
         protected override float RefreshInterval => WingFidelity.Interval(0.2f);
 
-        public bool CommandShowing => Visible && Console != null
-            && ((Console.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub != WmcTactical.SubRoute)
-                || (Console.CurrentPage == WmcTabs.Behaviour && behaviour != null));
+        public bool CommandShowing => Visible && Console != null && pages != null
+            && Console.CurrentPage != WmcTabs.Route && Console.CurrentPage != WmcTabs.Supply;
 
-        public bool OrdersShowing => Visible && Console != null && Console.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub == WmcTactical.SubOrders;
+        public bool OrdersShowing => Visible && Console != null && pages != null && Console.CurrentPage == WmcTabs.Orders;
         public WmcContext Context => context;
         public WmcMapOverlay Overlay => overlay;
         public WmcTactical Tactical => tactical;
@@ -84,7 +85,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             if (wasVisible && !visible)
             {
                 WmcNameField.BlurAny();
-                tactical?.CloseWindows();
+                form?.CloseShapes();
                 shownPage = -1;
             }
             wasVisible = visible;
@@ -122,11 +123,13 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         protected override void Clear()
         {
             WmcNameField.BlurAny();
-            tactical?.CloseWindows(true);
-            chips = null;
-            hosts = null;
+            form?.CloseShapes(true);
             pages = null;
             tactical = null;
+            form = null;
+            route = null;
+            band = null;
+            bandHeight = -1f;
             behaviour = null;
             supply = null;
             shownPage = -1;
@@ -147,7 +150,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         }
 
         private static readonly AvIcon[] TabIcons =
-            { AvIcon.Target, AvIcon.AdjustmentsHorizontal, AvIcon.Coins };
+            { AvIcon.Flag, AvIcon.LayersSubtract, AvIcon.MapPin, AvIcon.AdjustmentsHorizontal, AvIcon.Coins };
 
         private static (AvIcon icon, string label)[] TabItems()
         {
@@ -165,23 +168,30 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         protected override void Compose(AvConsole console)
         {
-            chips = console.Chips(3);
             WmcMotion.Attach(Root);
             BuildFitButton();
 
             tactical = new WmcTactical();
+            form = new WmcForm();
+            route = new WmcRoute();
             behaviour = new WmcBehaviour();
             supply = new WmcSupply();
-            pages = new IWmcPage[] { tactical, behaviour, supply };
-            hosts = new RectTransform[pages.Length];
-            for (int i = 0; i < pages.Length; i++)
-            {
-                if (pages[i] == null) continue;
-                AvFlow page = console.Page(i);
-                hosts[i] = page.Content;
-                pages[i].Build(page, console.Ticker, i);
-            }
+            band = tactical.BuildBand(console.Root);
+            console.HeaderBand(band);
+            band.Resized = SeatBand;
+            pages = new IWmcPage[] { tactical, form, route, behaviour, supply };
+            for (int i = 0; i < pages.Length; i++) pages[i].Build(console.Page(i), console.Ticker, i);
             console.PageChanged += OnPage;
+        }
+
+        // The strip grows and shrinks with the flight list; the console seats the tabs and the page under it.
+        private void SeatBand()
+        {
+            if (Console == null || band == null) return;
+            float h = band.Measure(AvTokens.PanelWidth - 2f * AvGridTokens.Pad);
+            if (Mathf.Abs(h - bandHeight) < 0.5f) return;
+            bandHeight = h;
+            Console.Relayout();
         }
 
         private static readonly string[] FitLabels = { "FIT", "ALL", "FOLLOW" };
@@ -239,7 +249,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             WmcNameField.BlurAny();
             AvPopup.CloseAny();
-            tactical?.CloseWindows();
+            form?.CloseShapes();
             RefreshSoon();
         }
 
@@ -274,8 +284,17 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             if (Console == null || pages == null) return;
             Fill();
-            RefreshHeader();
             int page = Console.CurrentPage;
+            RefreshHeader();
+            try
+            {
+                tactical.RefreshBand(context, page);
+            }
+            catch (Exception e)
+            {
+                if (pageFaults.Add(-1)) WingLog.Logger.LogError("[WMC] the flight strip failed to refresh: " + e);
+            }
+            SeatBand();
             IWmcPage p = page >= 0 && page < pages.Length ? pages[page] : null;
             if (p != null)
             {
@@ -289,12 +308,12 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                     if (pageFaults.Add(page)) WingLog.Logger.LogError("[WMC] the " + WmcTabs.Labels[page] + " page failed to refresh: " + e);
                 }
             }
-            bool emptyOrders = p is WmcTactical roster && roster.Sub == WmcTactical.SubOrders && context.Count == 0;
+            bool emptyOrders = page == WmcTabs.Orders && context.Count == 0;
             string[] guide = context.Client || emptyOrders ? null : GuideFor(p);
             if (page != shownPage || !ReferenceEquals(guide, shownGuide)) { Console.Orders(page, guide); shownGuide = guide; }
             shownPage = page;
             bool fresh = WingToast.Last != null && Time.unscaledTime - WingToast.LastAt < 6f;
-            WriteStatus(p?.Alert, context.Map.Prompt(context.ScopeLabel), fresh ? WingToast.Last : p?.Hint ?? "");
+            WriteStatus(tactical.Alert, context.Map.Prompt(context.ScopeLabel), fresh ? WingToast.Last : p?.Hint ?? "");
         }
 
         private string[] shownGuide;
@@ -303,7 +322,9 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             switch (p)
             {
-                case WmcTactical t: return t.Sub == WmcTactical.SubFormation ? GuideWords.Formation : t.Sub == WmcTactical.SubRoute ? GuideWords.Route : GuideWords.Orders;
+                case WmcTactical _: return GuideWords.Orders;
+                case WmcForm _: return GuideWords.Formation;
+                case WmcRoute _: return GuideWords.Route;
                 case WmcBehaviour _: return GuideWords.Behaviour;
                 case WmcSupply _: return GuideWords.Supply;
                 default: return null;
@@ -326,40 +347,15 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             {
                 Console.SetTitle(WmcHeader.Title(context.Count, max, airborne, pending, context.Client, context.Stale, out _));
             }
-            WingVitals v = WingVitals.Of(context.Rows, context.Count);
-            int fuelKey = v.Count * 100000 + Percent(v.MinFuel) * 100 + (v.BingoSlot + 1) * 10 + v.JokerSlot + 1;
-            if (Changed(1, fuelKey)) Chip(0, WmcHeader.Fuel(v, out string s0), s0);
-            int ammoKey = v.Count * 100000 + Percent(v.MinAmmo) * 100 + v.WinchesterSlot + 1;
-            if (Changed(2, ammoKey)) Chip(1, WmcHeader.Ammo(v, out string s1), s1);
             int hostiles = context.Wing != null && !context.Client ? context.Wing.HostilesNear() : -1;
-            Console.SetChipsShown(v.Count > 0 || hostiles > 0);
-            if (Changed(3, (hostiles + 1) * 100 + v.DefendingSlot + 1)) Chip(2, WmcHeader.Threat(v, hostiles, out string s2), s2);
+            band.SetVitals(WingVitals.Of(context.Rows, context.Count), hostiles);
         }
-
-        private static int Percent(float f) => float.IsNaN(f) ? -1 : Mathf.RoundToInt(f * 100f);
 
         private bool Changed(int slot, int key)
         {
             if (headerKeys[slot] == key) return false;
             headerKeys[slot] = key;
             return true;
-        }
-
-        private void Chip(int i, string text, string state)
-        {
-            if (chips != null && i < chips.Length) chips[i].Set(text, StateOf(state));
-        }
-
-        private static AvState StateOf(string state)
-        {
-            switch (state)
-            {
-                case "live": return AvState.Ready;
-                case "warn": return AvState.Caution;
-                case "danger": return AvState.Danger;
-                case "info": return AvState.Info;
-                default: return AvState.Inert;
-            }
         }
 
         private string statusAlert, statusPrompt, statusAmbient;
@@ -378,7 +374,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
     {
         public static readonly string[] Orders =
         {
-            "Select a flight-list row to address that aircraft. Shift-click adds another aircraft to the selection.",
+            "Wing key + the letter on a button gives that order. Click a flight-list row to address one aircraft; shift-click adds another.",
         };
 
         public static readonly string[] Formation =

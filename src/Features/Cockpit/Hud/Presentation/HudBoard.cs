@@ -494,10 +494,10 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 catch (Exception e) { PatchGuard.Report(ReadSites[step], e); }
             }
 
+            panel.FeedTop = cluster.FeedTop;
             try { panel.Present(frame); }
             catch (Exception e) { PatchGuard.Report("Hud.Present", e); }
             cluster.Board = panel.KeepClearBox;
-            cluster.Airframe = panel.AirframeBox;
 
             try
             {
@@ -553,7 +553,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             }
             catch (Exception e) { PatchGuard.Report("Hud.Arcs", e); }
 
-            if (hudAircraft != null) TargetCamLook.Apply(hudAircraft.targetCam);
             Texture cameraTexture = null;
             string cameraCode = null;
             float range = float.NaN, closure = float.NaN, aspect = float.NaN;
@@ -577,9 +576,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
             missileFeed.Guidance(out float feedRange, out float feedClosure, out float feedTti);
             cluster.SetMissileFeed(missileFeed.Texture, missileFeed.Name, feedRange, missileFeed.Lost, feedClosure, feedTti);
-            cluster.CardNativeText = !viewingOwnExternally;
             cluster.CardAspectDeg = aspect;
-            cluster.CardIr = camOwner != null && TargetCamLook.IsIr(camOwner.targetCam);
             if (thirdPerson && ownAircraft != null)
             {
                 Rigidbody rb = ownAircraft.rb;

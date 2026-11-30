@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
                 if (!tiles.NeedsBind(s, key)) continue;
                 bool blocked = q.Tile != TileBlock.None;
 
-                string reason = blocked ? AirReason(q, a) : q.Wing != WingBlock.None ? "—" : q.OverLimit ? "OVER LIMIT" : "READY";
+                string reason = blocked ? AirReason(q, a) : q.Wing != WingBlock.None ? "" : q.OverLimit ? "OVER LIMIT" : "READY";
                 string level = q.Allowed ? q.OverLimit ? "warn" : "ok" : q.Tile == TileBlock.Funds ? "bad" : blocked ? "warn" : "";
                 tiles.Bind(s, IconFactory.Aircraft(d), SupplyWords.Code(d.code, d.unitName), SupplyWords.Name(d.unitName, d.code),
                     Credits.Price(q.Price), reason, level, sel ? "live" : blocked ? "warn" : "inert", sel, true, TileTip(d, q, a));

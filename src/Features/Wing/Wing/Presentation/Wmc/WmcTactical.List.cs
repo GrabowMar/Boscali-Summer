@@ -13,30 +13,21 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         private readonly List<uint> pickMembers = new List<uint>(WcSnapshot.MaxMembers);
         private float flashUntil;
 
-        private void BuildTable(AvFlow f)
+        public WmcWingTable BuildBand(RectTransform root)
         {
-            table = f.Add(new WmcWingTable(f.Content));
-            table.AllPicked = PickAll;
+            table = new WmcWingTable(root);
             table.ElementPicked = PickElement;
             table.RowPicked = PickRow;
             table.SummaryPicked = ToggleTable;
             table.SupplyPicked = OpenSupply;
             table.CallPicked = CallFromRoster;
+            return table;
         }
 
         private void ToggleTable()
         {
-            tableOpen[sub] = !tableOpen[sub];
-            table.SetMode(true, !tableOpen[sub]);
-            if (last != null) Refresh(last);
-            flow.RequestRelayout();
-        }
-
-        private void PickAll()
-        {
-            if (last == null) return;
-            last.Selection.Clear();
-            last.Rescope();
+            tableOpen[page] = !tableOpen[page];
+            table.SetMode(true, !tableOpen[page]);
         }
 
         private void PickElement(int e)
