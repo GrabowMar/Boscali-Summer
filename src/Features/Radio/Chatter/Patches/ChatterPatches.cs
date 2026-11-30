@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Chatter.Patches
     internal static class ChatterKillPatch
     {
         private static MethodBase TargetMethod() => NativeRpc.KillMessage();
+        private static bool Prepare() => TargetMethod() != null;
 
         [HarmonyPrefix]
         private static void Prefix(PersistentID killerID, PersistentID killedID)
@@ -22,9 +23,12 @@ namespace BoscaliSummer.Features.Chatter.Patches
         }
     }
 
-    [HarmonyPatch(typeof(Ship), nameof(Ship.UnitDisabled))]
+    [HarmonyPatch]
     internal static class ChatterShipPatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Ship), "UnitDisabled");
+        private static bool Prepare() => TargetMethod() != null;
+
         [HarmonyPrefix]
         private static void Prefix(Ship __instance, bool oldState, bool newState)
         {
@@ -34,9 +38,12 @@ namespace BoscaliSummer.Features.Chatter.Patches
         }
     }
 
-    [HarmonyPatch(typeof(AircraftActionsReport), nameof(AircraftActionsReport.ReportText))]
+    [HarmonyPatch]
     internal static class ChatterNoticePatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(AircraftActionsReport), "ReportText");
+        private static bool Prepare() => TargetMethod() != null;
+
         [HarmonyPrefix]
         private static bool Prefix(string report)
         {

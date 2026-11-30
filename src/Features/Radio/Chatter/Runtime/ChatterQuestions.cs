@@ -33,6 +33,9 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         public bool CanAsk(float now, string key) =>
             current == null && !string.IsNullOrEmpty(key) && !(cooldown.TryGetValue(key, out float until) && now < until);
 
+        // The question with this key is waiting to air or open.
+        public bool Holds(string key) => current != null && current.Key == key;
+
         public bool Ask(float now, string key, string evt, string speakerId, Action yes, Action no)
         {
             if (!CanAsk(now, key) || string.IsNullOrEmpty(evt)) return false;

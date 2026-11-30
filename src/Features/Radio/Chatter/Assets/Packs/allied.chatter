@@ -1,27 +1,12 @@
-# Allied net (2026-11-15): other friendly flights near the player. Their kills, their losses, their thanks. Voiced by the built-in allied packs.
+# Allied net: other friendly flights near the player (VIPER, HAMMER, ...). Two voices record every line.
 
-@allied.splash ambient
-[*] Splash one! Got him!
-[*] Scratch one bandit!
-[*] Target down! That is a kill!
-[*] Splash! He is going in!
-[*] Bandit destroyed. Resuming patrol.
-[*] Got one! Somebody confirm that!
-[*] Kill! He is burning!
-[*] Splash one <type>.
+@allied.splash ambient cd=18 group=aircraft
+[*] Splash one{, <type>}.
+[*] Splash, bandit destroyed.
 
-@allied.lastwords tactical
-[*] I am hit! I am hit! Going down!
-[*] Mayday, mayday! I cannot hold it!
-[*] Losing control! Ejecting!
-[*] They got me! Punching out!
-[*] Engine is gone! I am going in!
-[*] Eject, eject, eject!
+@allied.lastwords tactical cd=18 group=aircraft
+[*] Mayday, mayday, I'm hit. Ejecting.
+[*] I'm hit, going down.
 
-@allied.thanks status
-[*] Thanks for the save! I owe you one.
-[*] That was close. Good shooting!
-[*] He was right on me. Thanks!
-[*] Nice kill! You saved my neck.
-[*] Bandit off my tail. Appreciate it!
-[*] Whoever that was, thank you!
+@allied.thanks status cd=18 group=aircraft
+[*] Good shot, he was on me. Thanks.

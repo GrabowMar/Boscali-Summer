@@ -14,20 +14,24 @@ namespace BoscaliSummer.Features.Chatter.Runtime
     internal sealed class FlightNets
     {
         public const string Awacs = ChatterStations.Awacs;
-        private const float BanditRange = 60000f, EnemyGap = 9f, MissileGap = 6f;
-        private const float PictureRange = 80000f, GroupRadius = 8000f, PictureSeconds = 180f, FriendlyRange = 40000f, AlliedRange = 25000f,
-            ThanksRange = 3000f, AlliedGap = 8f, WingmanRange = 2500f;
+        // WingChatter sets this director condition while a wingman flies: the wing then owns the missile calls,
+        // through its "clear your six?" question, as long as that question can actually be asked.
+        private const string WingAirborne = "wingairborne", WingSix = "wingask.six";
+        private const float BanditRange = 60000f, BanditGap = 22f, EnemyGap = 9f, MissileGap = 6f, ThreatSeconds = 4f, ClearGap = 30f;
+        private const float PictureRange = 80000f, GroupRadius = 8000f, PictureSeconds = 240f, PictureIdle = 30f, FriendlyRange = 15000f, AlliedRange = 10000f,
+            AlliedChance = 0.25f, EnemyRange = 15000f, ShipRange = 40000f, EnemyBaseRange = 60000f, ThanksRange = 3000f, AlliedGap = 8f;
 
         private static readonly string[] EnemyFlights = { "VOLK", "TALON", "GRIM", "IRON", "PIKE", "WRAITH", "HOLLOW", "SABRE" };
         private static readonly string[] AlliedFlights = { "VIPER", "HAMMER", "LANCER", "COBRA", "BRONCO", "DAGGER", "HUNTER", "RAPIER" };
         private static readonly string[] EnemyPersonas = { "zealot", "merc", "conscript" };
-        private static readonly string[] Clock = { "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven" };
         private static readonly Regex Tags = new Regex("<[^>]*>", RegexOptions.Compiled);
 
         private readonly IChatter chatter;
+        private readonly ChatterQuestions questions;
         private readonly Dictionary<uint, ChatterSpeaker> enemies = new Dictionary<uint, ChatterSpeaker>(), allies = new Dictionary<uint, ChatterSpeaker>();
         private readonly List<Vec3> groups = new List<Vec3>();
-        private float nextPicture, lastAllied = float.NegativeInfinity;
+        private float nextPicture, lastAllied = float.NegativeInfinity, lastBandit = float.NegativeInfinity;
+        private int pictureGroups;
         private readonly HashSet<uint> called = new HashSet<uint>();
         private readonly List<FactionHQ> headquarters = new List<FactionHQ>();
         private readonly Dictionary<Airbase, FactionHQ> baseOwners = new Dictionary<Airbase, FactionHQ>();
@@ -37,16 +41,17 @@ namespace BoscaliSummer.Features.Chatter.Runtime
 
         private Aircraft me;
         private MissileWarning warning;
-        private ChatterSpeaker tower;
-        private bool checkedIn, wasAirborne, grounded = true, alarm, missiles;
-        private float lastEnemy = float.NegativeInfinity, lastMissile = float.NegativeInfinity;
+        private ChatterSpeaker tower, skywatch;
+        private bool checkedIn, wasAirborne, grounded = true, alarm;
+        private float lastEnemy = float.NegativeInfinity, lastMissile = float.NegativeInfinity, threatSince = float.NaN, lastClear = float.NegativeInfinity;
         private int captureSerial;
         private float gearSince = float.NaN, lastGear = float.NegativeInfinity;
         private int fuelCalled;
 
-        public FlightNets(IChatter radio)
+        public FlightNets(IChatter radio, ChatterQuestions asked)
         {
             chatter = radio;
+            questions = asked;
         }
 
         public void Reset()
@@ -61,12 +66,13 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             allies.Clear();
             called.Clear();
             nextPicture = Time.time + PictureSeconds / 2f;
-            lastAllied = float.NegativeInfinity;
-            tower = null;
-            checkedIn = wasAirborne = alarm = missiles = false;
+            pictureGroups = 0;
+            lastAllied = lastBandit = lastClear = float.NegativeInfinity;
+            tower = skywatch = null;
+            checkedIn = wasAirborne = alarm = false;
             grounded = true;
             lastEnemy = lastMissile = lastGear = float.NegativeInfinity;
-            gearSince = float.NaN;
+            gearSince = threatSince = float.NaN;
             fuelCalled = 0;
             captureSerial = 0;
         }
@@ -93,10 +99,11 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             TickGround();
             TickBandits();
             TickPicture();
-            if (missiles && (warning == null || warning.knownMissiles == null || warning.knownMissiles.Count == 0))
+            if (!float.IsNaN(threatSince) && (warning == null || warning.knownMissiles == null || warning.knownMissiles.Count == 0))
             {
-                missiles = false;
-                chatter.Raise("awacs.missileclear", chatter.Station(ChatterNet.Awacs, Awacs));
+                if (Time.time - threatSince > ThreatSeconds && Time.time - lastClear >= ClearGap && !WingCalls() && chatter.Raise("awacs.missileclear", Skywatch))
+                    lastClear = Time.time;
+                threatSince = float.NaN;
             }
             bool underAttack = ModuleServices.TryGet<IBaseDefenseAlarmService>(out var defence) && defence.IsBaseUnderAttack;
             if (underAttack && !alarm && NearTower(me.transform.position) != null) chatter.Raise("tower.alarm", tower);
@@ -109,7 +116,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (warning != null) warning.onMissileWarning -= OnInbound;
             me = player;
             warning = player != null ? player.GetComponent<MissileWarning>() : null;
-            missiles = false;
+            threatSince = float.NaN;
             if (player == null) return;
             player.onRegisterMissile += OnOwnMissile;
             if (warning != null) warning.onMissileWarning += OnInbound;
@@ -138,7 +145,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 if (!checkedIn)
                 {
                     checkedIn = true;
-                    chatter.Raise("awacs.checkin", chatter.Station(ChatterNet.Awacs, Awacs));
+                    chatter.Raise("awacs.checkin", Skywatch);
                 }
             }
             else if (!grounded && alt < 1f && me.speed < 25f)
@@ -148,30 +155,47 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 wasAirborne = false;
                 fuelCalled = 0;
             }
-            if (!grounded) Remind(alt);
+            // The local aircraft stays set on the wreck after death; no fuel or gear calls to a dead pilot.
+            if (!grounded && !me.disabled) Remind(alt);
         }
 
         private void Remind(float alt)
         {
-            ChatterSpeaker awacs = chatter.Station(ChatterNet.Awacs, Awacs);
             if (me.gearDeployed && alt > 150f && me.speed > 120f)
             {
                 if (float.IsNaN(gearSince)) gearSince = Time.time;
-                else if (Time.time - gearSince > 20f && Time.time - lastGear > 120f && chatter.Raise("awacs.gear", awacs)) lastGear = Time.time;
+                else if (Time.time - gearSince > 20f && Time.time - lastGear > 120f && chatter.Raise("awacs.gear", Skywatch)) lastGear = Time.time;
             }
             else gearSince = float.NaN;
+            if (fuelCalled >= 2) return;
             float fuel = me.GetFuelLevel();
-            string percent = Mathf.Max(1, Mathf.RoundToInt(fuel * 100f)).ToString(CultureInfo.InvariantCulture);
-            if (fuel < 0.10f && fuelCalled < 2) { fuelCalled = 2; chatter.Raise("awacs.fuelcritical", awacs, null, ("n", percent)); }
-            else if (fuel < 0.25f && fuelCalled < 1) { fuelCalled = 1; chatter.Raise("awacs.fuel", awacs, null, ("n", percent)); }
+            if (fuel < 0.10f) { fuelCalled = 2; chatter.Raise("awacs.fuelcritical", Skywatch, null, ("n", Percent(fuel))); }
+            else if (fuel < 0.25f && fuelCalled < 1) { fuelCalled = 1; chatter.Raise("awacs.fuel", Skywatch, null, ("n", Percent(fuel))); }
         }
+
+        private ChatterSpeaker Skywatch => skywatch ?? (skywatch = chatter.Station(ChatterNet.Awacs, Awacs));
+
+        private bool Allows(ChatterChannel channel)
+        {
+            Func<ChatterChannel, bool> enabled = chatter.Director.ChannelEnabled;
+            return enabled == null || enabled(channel);
+        }
+
+        // One voice per threat: an airborne wingman on an open wing channel makes the missile calls instead.
+        private bool WingCalls() => chatter.Director.Conditions.Contains(WingAirborne) && Allows(ChatterChannel.Wing) &&
+            (questions.Holds(WingSix) || questions.CanAsk(chatter.Now, WingSix));
+
+        private static string Percent(float fuel) => Mathf.Max(1, Mathf.RoundToInt(fuel * 100f)).ToString(CultureInfo.InvariantCulture);
+
+        private static string RunwayDigits(string name) =>
+            name.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase) ? name.Substring(7).Trim() : name.Trim();
 
         public bool TakeNotice(string report)
         {
             if (string.IsNullOrEmpty(report) || me == null) return false;
             string evt = null, runway = null;
-            if (report.StartsWith("Cleared to taxi to ", StringComparison.Ordinal)) { evt = "tower.taxi"; runway = report.Substring(19); }
-            else if (report.StartsWith("Cleared for landing on ", StringComparison.Ordinal)) { evt = "tower.landing"; runway = report.Substring(23); }
+            if (report.StartsWith("Cleared to taxi to ", StringComparison.Ordinal)) { evt = "tower.taxi"; runway = RunwayDigits(report.Substring(19)); }
+            else if (report.StartsWith("Cleared for landing on ", StringComparison.Ordinal)) { evt = "tower.landing"; runway = RunwayDigits(report.Substring(23)); }
             else if (report == "Aborted Landing") evt = "tower.goaround";
             if (evt != null)
             {
@@ -194,16 +218,19 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         private void TickBandits()
         {
             FactionHQ hq = me.NetworkHQ;
-            if (hq.trackingDatabase == null || me.radarAlt < 30f) return;
+            if (Time.time - lastBandit < BanditGap || hq.trackingDatabase == null || me.radarAlt < 30f || !Allows(ChatterChannel.Awacs)) return;
             Vec3 from = Pure(me.GlobalPosition());
             Aircraft nearest = null;
             Vec3 nearestAt = default;
             float best = BanditRange * BanditRange;
+            float now = chatter.Now;
             foreach (KeyValuePair<PersistentID, TrackingInfo> pair in hq.trackingDatabase)
             {
                 TrackingInfo t = pair.Value;
                 if (called.Contains(pair.Key.Id) || t == null || !t.TryGetUnit(out Unit u) || !(u is Aircraft enemy) || u.disabled || u.NetworkHQ == null || u.NetworkHQ == hq) continue;
                 if (enemy.radarAlt < 20f) continue;
+                // The wing already called (or is calling) this contact: it counts as called, AWACS does not repeat it.
+                if (chatter.Director.Recent(BanditKey(pair.Key.Id), now, ChatterDirector.RepeatMemorySeconds)) { called.Add(pair.Key.Id); continue; }
                 Vec3 at = Pure(t.GetPosition());
                 float d = (at - from).SqrLength;
                 if (d >= best) continue;
@@ -213,17 +240,35 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             }
             if (nearest == null) return;
 
-            if (called.Count > 512) called.Clear();
-            called.Add(nearest.persistentID.Id);
             Vec3 vel = nearest.rb != null ? Pure(nearest.rb.velocity) : Vec3.Zero;
             string bra = Bra.Format(from, nearestAt, vel, PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial);
-            chatter.Raise("awacs.bandit", chatter.Station(ChatterNet.Awacs, Awacs), "wing.bandit:" + nearest.persistentID.Id.ToString(CultureInfo.InvariantCulture),
-                ("bra", bra), ("type", TypeOf(nearest)));
+            // Same key as WingChatter's wing.bandit call, so the director never queues both for one contact.
+            if (!chatter.Raise("awacs.bandit", Skywatch, BanditKey(nearest.persistentID.Id),
+                ("bra", bra), ("type", TypeOf(nearest)))) return;
+            lastBandit = Time.time;
+            if (called.Count > 512) called.Clear();
+            // One call per group: everything flying with this bandit counts as called.
+            foreach (KeyValuePair<PersistentID, TrackingInfo> pair in hq.trackingDatabase)
+            {
+                TrackingInfo t = pair.Value;
+                if (t != null && t.TryGetUnit(out Unit u) && u is Aircraft && u.NetworkHQ != hq && (Pure(t.GetPosition()) - nearestAt).SqrLength < GroupRadius * GroupRadius)
+                    called.Add(pair.Key.Id);
+            }
+            called.Add(nearest.persistentID.Id);
+        }
+
+        private static string BanditKey(uint id) => "wing.bandit:" + id.ToString(CultureInfo.InvariantCulture);
+
+        private bool Idle(float seconds)
+        {
+            ChatterDirector director = chatter.Director;
+            float now = chatter.Now;
+            return !director.Busy(now) && director.Pending == 0 && (director.Log.Count == 0 || now - director.Log.TimeAt(director.Log.Count - 1) >= seconds);
         }
 
         private void TickPicture()
         {
-            if (Time.time < nextPicture || me.radarAlt < 30f) return;
+            if (Time.time < nextPicture || me.radarAlt < 30f || !Allows(ChatterChannel.Awacs) || !Idle(PictureIdle)) return;
             nextPicture = Time.time + PictureSeconds;
             FactionHQ hq = me.NetworkHQ;
             if (hq.trackingDatabase == null) return;
@@ -245,12 +290,13 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 if (!joined) groups.Add(at);
                 if (d < best) { best = d; nearest = enemy; nearestAt = at; }
             }
-            if (nearest == null) return;
+            bool changed = groups.Count != pictureGroups;
+            pictureGroups = groups.Count;
+            if (nearest == null || !changed) return;
             Vec3 vel = nearest.rb != null ? Pure(nearest.rb.velocity) : Vec3.Zero;
             string bra = Bra.Format(from, nearestAt, vel, PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial);
-            ChatterSpeaker awacs = chatter.Station(ChatterNet.Awacs, Awacs);
-            if (groups.Count == 1) chatter.Raise("awacs.picture1", awacs, null, ("bra", bra), ("type", TypeOf(nearest)));
-            else chatter.Raise("awacs.picturemany", awacs, null, ("n", groups.Count.ToString(CultureInfo.InvariantCulture)), ("bra", bra));
+            if (groups.Count == 1) chatter.Raise("awacs.picture1", Skywatch, null, ("bra", bra), ("type", TypeOf(nearest)));
+            else chatter.Raise("awacs.picturemany", Skywatch, null, ("n", groups.Count.ToString(CultureInfo.InvariantCulture)), ("bra", bra));
         }
 
         private void OnInbound(MissileWarning.OnMissileWarning e)
@@ -259,18 +305,21 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             {
                 Missile missile = e.missile;
                 if (missile == null || me == null) return;
-                missiles = true;
-                if (Time.time - lastMissile >= MissileGap)
+                if (float.IsNaN(threatSince)) threatSince = Time.time;
+                if (!WingCalls() && Time.time - lastMissile >= MissileGap)
                 {
                     lastMissile = Time.time;
                     Vector3 local = me.transform.InverseTransformPoint(missile.transform.position);
                     int hour = Mathf.RoundToInt(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg / 30f);
                     hour = (hour % 12 + 12) % 12;
 
-                    chatter.Raise(missile.owner is Aircraft ? "awacs.missile" : "awacs.sam", chatter.Station(ChatterNet.Awacs, Awacs),
-                        "awacs.missile:" + missile.GetInstanceID().ToString(CultureInfo.InvariantCulture), ("clock", Clock[hour] + " o'clock"));
+                    // Keyed by launcher: a salvo from one site is one call.
+                    Unit owner = missile.owner;
+                    chatter.Raise(owner is Aircraft ? "awacs.missile" : "awacs.sam", Skywatch,
+                        "awacs.missile:" + (owner != null ? owner.persistentID.Id.ToString(CultureInfo.InvariantCulture) : missile.GetInstanceID().ToString(CultureInfo.InvariantCulture)),
+                        ("clock", (hour == 0 ? 12 : hour).ToString(CultureInfo.InvariantCulture) + " o'clock"));
                 }
-                if (missile.owner is Aircraft shooter && shooter.NetworkHQ != me.NetworkHQ) Enemy("enemy.fox", shooter, 0.6f);
+                if (missile.owner is Aircraft shooter && shooter != null && shooter.NetworkHQ != me.NetworkHQ) Enemy("enemy.fox", shooter, 0.3f);
             }
             catch (Exception error) { BoscaliSummer.Core.Diagnostics.PatchGuard.Report("Chatter.Inbound", error); }
         }
@@ -313,7 +362,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 Aircraft saved = NearestFriendly(down.transform.position, ThanksRange);
                 if (saved != null && Allied("allied.thanks", saved, 1f)) return;
             }
-            chatter.Raise("awacs.splash", chatter.Station(ChatterNet.Awacs, Awacs), "awacs.splash:" + killedID.Id.ToString(CultureInfo.InvariantCulture),
+            chatter.Raise("awacs.splash", Skywatch, "awacs.splash:" + killedID.Id.ToString(CultureInfo.InvariantCulture),
                 ("target", type));
         }
 
@@ -323,6 +372,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             uint id = ship.persistentID.Id;
             if (!reportedShips.Add(id)) return;
             bool friendly = ship.NetworkHQ == playerHq;
+            if (!friendly && (me == null || (ship.transform.position - me.transform.position).sqrMagnitude > ShipRange * ShipRange)) return;
             bool carrier = ship.GetAirbase() != null;
             string evt = friendly ? carrier ? "command.carrierevac" : "command.shiplost" : "command.shipsunk";
             ChatterSpeaker speaker = chatter.Station(ChatterNet.Command, friendly ? carrier ? "CARRIER CAPTAIN" : "SHIP CAPTAIN" : "COMMAND");
@@ -334,24 +384,28 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         {
             Vector3 here = me.transform.position;
             string type = victim.definition != null ? victim.definition.unitName : victim.unitName;
-            if (victim.GetHQ() == me.NetworkHQ && victim.unit is Aircraft lost && !ReferenceEquals(lost, me) && (lost.transform.position - here).sqrMagnitude < FriendlyRange * FriendlyRange)
+            if (victim.GetHQ() == me.NetworkHQ && victim.unit is Aircraft lost && !ReferenceEquals(lost, me))
             {
-                if (!IsLikelyWingman(lost) && rng.NextDouble() < 0.5)
+                float d = (lost.transform.position - here).sqrMagnitude;
+                if (d >= FriendlyRange * FriendlyRange) return;
+                // Our own wingman's loss belongs to the wing net.
+                if (IsWingman(lost)) return;
+                if (d < AlliedRange * AlliedRange && rng.NextDouble() < AlliedChance)
                 {
                     ChatterSpeaker pilot = AlliedSpeaker(lost);
                     pilot.CanTalk = null;
                     Allied("allied.lastwords", lost, 1f);
                 }
-                chatter.Raise("awacs.friendlydown", chatter.Station(ChatterNet.Awacs, Awacs), "friendlydown:" + killedID.Id.ToString(CultureInfo.InvariantCulture),
+                chatter.Raise("awacs.friendlydown", Skywatch, "friendlydown:" + killedID.Id.ToString(CultureInfo.InvariantCulture),
                     ("type", string.IsNullOrEmpty(type) ? "aircraft" : type));
                 return;
             }
             if (killer != null && killer.unit is Aircraft friend && friend.NetworkHQ == me.NetworkHQ && !ReferenceEquals(friend, me) && !friend.disabled &&
-                victim.GetHQ() != me.NetworkHQ && victim.unit is Aircraft && (friend.transform.position - here).sqrMagnitude < AlliedRange * AlliedRange && !IsLikelyWingman(friend))
-                Allied("allied.splash", friend, 0.7f, ("type", string.IsNullOrEmpty(type) ? "bandit" : type));
+                victim.GetHQ() != me.NetworkHQ && victim.unit is Aircraft && (friend.transform.position - here).sqrMagnitude < AlliedRange * AlliedRange && !IsWingman(friend))
+                Allied("allied.splash", friend, AlliedChance, ("type", string.IsNullOrEmpty(type) ? "bandit" : type));
         }
 
-        private bool IsLikelyWingman(Aircraft aircraft) => (aircraft.transform.position - me.transform.position).sqrMagnitude < WingmanRange * WingmanRange;
+        private static bool IsWingman(Aircraft aircraft) => ModuleServices.TryGet<IWingOrders>(out var wing) && wing.IsMember(aircraft);
 
         private Aircraft NearestFriendly(Vector3 at, float range)
         {
@@ -359,7 +413,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             float best = range * range;
             foreach (Aircraft a in UnitRegistry.allAircraft)
             {
-                if (a == null || ReferenceEquals(a, me) || a.disabled || a.NetworkHQ != me.NetworkHQ || IsLikelyWingman(a)) continue;
+                if (a == null || ReferenceEquals(a, me) || a.disabled || a.NetworkHQ != me.NetworkHQ || IsWingman(a)) continue;
                 float d = (a.transform.position - at).sqrMagnitude;
                 if (d >= best) continue;
                 best = d;
@@ -389,7 +443,9 @@ namespace BoscaliSummer.Features.Chatter.Runtime
 
         private bool Enemy(string evt, Aircraft speaker, float chance, params (string, string)[] facts)
         {
-            if (Time.time - lastEnemy < EnemyGap || rng.NextDouble() > chance) return false;
+            if (speaker == null || me == null) return false;
+            if (Time.time - lastEnemy < EnemyGap || (speaker.transform.position - me.transform.position).sqrMagnitude > EnemyRange * EnemyRange ||
+                rng.NextDouble() > chance) return false;
             if (!chatter.Raise(evt, EnemySpeaker(speaker), null, facts)) return false;
             lastEnemy = Time.time;
             return true;
@@ -419,6 +475,9 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 bool ours = owner == playerHq, wasOurs = previous == playerHq;
                 string name = airbase.SavedAirbase.DisplayName;
                 if (string.IsNullOrEmpty(name)) return;
+                // Third-party captures are only news near the player; our gains and losses are map-wide.
+                if (!ours && !wasOurs && (me == null || airbase.center == null ||
+                    (airbase.center.position - me.transform.position).sqrMagnitude > EnemyBaseRange * EnemyBaseRange)) return;
                 ChatterSpeaker speaker = chatter.Station(ChatterNet.Command, ours || wasOurs ? "GROUND CONTROL" : "COMMAND");
                 if (ours || wasOurs) speaker.Character = "ground";
                 string evt = ours ? "command.basetaken" : wasOurs ? "command.baselost" : "command.enemybase";

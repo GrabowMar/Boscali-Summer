@@ -36,7 +36,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
         private bool interruptedVanillaLoop, deferredVanillaRepeat, deferredVanillaCrossfade;
         private int soundtrackMisses;
         private float restoreTime = -1f;
-        private float nextProgramRefresh, duckUntil, duckGain = 1f;
+        private float nextProgramRefresh;
         private AudioSource aftermathStatic;
         private int aftermathRevision;
         private int aftermathPhase;
@@ -78,13 +78,8 @@ namespace BoscaliSummer.Features.Radio.Runtime
         public bool ReceiveMilitary => settings == null || settings.ReceiveMilitary.Value;
         public bool NuclearBlackout => RadioAftermath.Active;
         public float MilitaryVolume => settings?.MilitaryVolume.Value ?? 0.9f;
-        public void ToggleMilitary() { settings.ReceiveMilitary.Value = !ReceiveMilitary; if (!ReceiveMilitary) duckUntil = 0f; }
+        public void ToggleMilitary() => settings.ReceiveMilitary.Value = !ReceiveMilitary;
         public void NudgeMilitaryVolume(float delta) => settings.MilitaryVolume.Value = Mathf.Clamp01(MilitaryVolume + delta);
-        public void DuckMilitary(float seconds)
-        {
-            if (ReceiveMilitary && seconds > 0f && !float.IsNaN(seconds))
-                duckUntil = Mathf.Max(duckUntil, Time.unscaledTime + Mathf.Min(seconds, 60f));
-        }
         public string GetChannelName(int index) => index >= 0 && index < ChannelCount ? stations[index].Name : string.Empty;
         public string GetChannelIconPath(int index) => index >= 0 && index < ChannelCount ? stations[index].IconPath : string.Empty;
         public RadioDial GetChannelDial(int index) => index >= 0 && index < ChannelCount ? stations[index].Dial : RadioDial.Fm(88500);
@@ -164,7 +159,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
             receiver?.Stop(); deck?.Stop(); hold.Reset();
             receiver?.SetMuted(false); deck?.SetMuted(false);
             ClearBreak(); cursors.Clear(); songIndex = breakIndex = 0;
-            duckUntil = 0f; duckGain = 1f; restoreTime = -1f;
+            restoreTime = -1f;
             programText = string.Empty; nextProgramRefresh = 0f;
 
             interruptedVanillaClip = deferredVanillaClip = null; vanillaHeld = false;
@@ -191,10 +186,8 @@ namespace BoscaliSummer.Features.Radio.Runtime
                 AdvanceIfDue(deck, DeckCrossfadeSeconds, AdvanceDeck);
             }
             else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged)) StopAll();
-            float target = ReceiveMilitary && MilitaryVolume > 0f && Time.unscaledTime < duckUntil ? 0.22f : 1f;
-            duckGain = Mathf.MoveTowards(duckGain, target, Time.unscaledDeltaTime / (target < duckGain ? 0.1f : 0.45f));
-            receiver.SetVolume(Volume * duckGain);
-            deck.SetVolume(Volume * duckGain);
+            receiver.SetVolume(Volume);
+            deck.SetVolume(Volume);
             UpdateAftermathStatic();
             SyncVanillaHold();
         }
@@ -236,7 +229,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
                 aftermathStatic.priority = 32; aftermathStatic.volume = 0f;
             }
             aftermathStatic.outputAudioMixerGroup = SoundManager.i.InterfaceMixer;
-            aftermathStatic.volume = Mathf.MoveTowards(aftermathStatic.volume, wanted * duckGain, Time.unscaledDeltaTime * 4f);
+            aftermathStatic.volume = Mathf.MoveTowards(aftermathStatic.volume, wanted,Time.unscaledDeltaTime * 4f);
             if (!aftermathStatic.isPlaying) aftermathStatic.Play();
 
             int phase = silent ? 2 : Time.time < RadioAftermath.SilenceUntil ? 1 : 3;

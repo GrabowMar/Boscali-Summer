@@ -24,8 +24,8 @@ namespace BoscaliSummer.Features.Chatter.Presentation
         {
             public TextMeshProUGUI Text;
             public float Shown, Until, Height;
-            public int Head;
-            public ChatterNet Net;
+            public int Head, Length;
+            public ChatterChannel Channel;
             public ChatterPriority Priority;
             public bool Scripted;
         }
@@ -35,14 +35,15 @@ namespace BoscaliSummer.Features.Chatter.Presentation
         private RectTransform holder, dataRoot, staticRoot;
         private Canvas holderCanvas;
         private CanvasGroup holderGroup;
-        private bool inLayer, shown, subscribed;
+        private bool inLayer, shown, subscribed, dirty = true;
+        private float paintedHeight = -1f;
         private float ownScale = 1f;
         private readonly Row[] rows = new Row[Rows];
         private TextMeshProUGUI shelf, channel, prompt;
-        private RectTransform shelfLine, promptTrack, promptBar;
-        private readonly RectTransform[] ticks = new RectTransform[Rows];
+        private Image shelfLine, promptTrack, promptBar;
+        private readonly Image[] ticks = new Image[Rows];
 
-        private int paintedNet = -1;
+        private int paintedChannel = -1;
         private const float PromptHeight = 34f;
         private bool promptOn;
         private float promptFill;
@@ -63,7 +64,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
 
         private void Build()
         {
-            used = 0; paintedNet = -1; face = null; faceMaterial = null;
+            used = 0; paintedChannel = -1; face = null; faceMaterial = null; dirty = true;
             shelf = Label("Shelf", LeftHudStack.HeaderSize);
             shelf.fontStyle = FontStyles.Bold;
             shelf.text = "COMMS";
@@ -172,6 +173,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
 
             oldHost?.Destroy();
             if (oldHolder != null) Object.Destroy(oldHolder);
+            dirty = true;
             SetVisible(false);
         }
 
@@ -187,7 +189,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
         }
 
         private void Move(TextMeshProUGUI text) => text.rectTransform.SetParent(DataRoot, false);
-        private void Move(RectTransform rect) => rect.SetParent(StaticRoot, false);
+        private void Move(Image image) => image.rectTransform.SetParent(StaticRoot, false);
 
         private TextMeshProUGUI Label(string name, float size)
         {
@@ -207,13 +209,13 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             return text;
         }
 
-        private RectTransform Bar(string name)
+        private Image Bar(string name)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(StaticRoot, false);
             var image = go.AddComponent<Image>();
             image.raycastTarget = false;
-            return (RectTransform)go.transform;
+            return image;
         }
 
         public void Show(in ChatterAired line)
@@ -227,8 +229,9 @@ namespace BoscaliSummer.Features.Chatter.Presentation
                 if (ChatterShed.Rank(line.Scripted, line.Priority) < Rank(rows[victim])) return;
                 Drop(victim);
             }
-            bool enemy = line.Net == ChatterNet.Enemy, emergency = line.Priority == ChatterPriority.Emergency;
-            string tag = Tag(line.Net), who = Plain(line.Speaker).ToUpperInvariant();
+            ChatterChannel lineChannel = ChatterChannels.Of(line.Net, line.Character, line.Event);
+            bool enemy = lineChannel == ChatterChannel.Enemy, emergency = line.Priority == ChatterPriority.Emergency;
+            string tag = Tag(lineChannel), who = Plain(line.Speaker).ToUpperInvariant();
             string heading = tag + "  " + who + (string.IsNullOrEmpty(line.Role) ? "" : " / " + Plain(line.Role).ToUpperInvariant());
 
             sb.Clear();
@@ -243,20 +246,24 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             string text = sb.ToString();
             row.Text.text = text;
             row.Head = heading.Length + 1;
+            row.Length = text.Length;
             row.Text.maxVisibleCharacters = row.Head;
             row.Height = Mathf.Max(36f, row.Text.GetPreferredValues(text, Width - Indent - 8f, 0f).y + 2f);
             row.Scripted = line.Scripted;
             row.Priority = line.Priority;
             row.Shown = Clock(row);
             row.Until = row.Shown + line.Seconds + (line.Scripted ? 0f : LingerSeconds);
-            row.Net = line.Net;
+            row.Channel = lineChannel;
+            dirty = true;
 
             while (used > 1 && Height() > MaxHeight) DropOldest();
         }
 
         public void Question(bool open, float left, float window, string yesKey, string noKey, string echo)
         {
-            promptOn = open || !string.IsNullOrEmpty(echo);
+            bool on = open || !string.IsNullOrEmpty(echo);
+            if (on != promptOn) dirty = true;
+            promptOn = on;
             if (!promptOn) { if (prompt != null) prompt.text = ""; return; }
             Mount();
             if (!HasWidgets()) return;
@@ -299,7 +306,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             bool visible = !BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded && used > 0 && !DynamicMap.mapMaximized && (flying || HasScripted());
             Mount();
             shown = visible;
-            if (!visible) { SetVisible(false); LeftHudStack.CommsBottom = 0f; return; }
+            if (!visible) { SetVisible(false); LeftHudStack.CommsBottom = 0f; dirty = true; return; }
 
             if (!inLayer) Layout(default);
         }
@@ -329,20 +336,34 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             float column = HudZones.ColumnWidth(Screen.width / (float)Mathf.Max(1, Screen.height) * 1080f);
             if (column != width) { width = column; Rewrap(); }
             float canvasHeight = Screen.height / Mathf.Max(0.1f, ScaleFactor);
-            Paint(canvasHeight);
+            // Nothing moved: no re-placing. Rows animate only while revealing or fading, the prompt while it is up.
+            if (dirty || promptOn || canvasHeight != paintedHeight || Top() != paintedTop || Animating()) Paint(canvasHeight);
         }
+
+        private bool Animating()
+        {
+            for (int i = 0; i < used; i++)
+            {
+                float now = Clock(rows[i]);
+                if (now > rows[i].Until || rows[i].Head + (now - rows[i].Shown) * CharsPerSecond < rows[i].Length) return true;
+            }
+            return false;
+        }
+
+        private float Top() =>
+            Mathf.Max(LeftHudStack.CommsTop, LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx / Mathf.Max(0.1f, ScaleFactor) + 16f : 0f);
 
         private void Paint(float canvasHeight)
         {
-            float top = Mathf.Max(LeftHudStack.CommsTop, LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx / Mathf.Max(0.1f, ScaleFactor) + 16f : 0f);
+            float top = Top();
             float y = canvasHeight - top;
             Color frame = VanillaHudStyle.Ink;
             frame.a = HudInk.LineMid;
 
-            ChatterNet live = rows[used - 1].Net;
-            if ((int)live != paintedNet)
+            ChatterChannel live = rows[used - 1].Channel;
+            if ((int)live != paintedChannel)
             {
-                paintedNet = (int)live;
+                paintedChannel = (int)live;
                 channel.text = Tag(live) + " " + Frequency(live);
             }
 
@@ -362,7 +383,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
                 float alpha = now <= row.Until ? 1f : Mathf.Clamp01(1f - (now - row.Until) / FadeSeconds);
                 row.Text.alpha = alpha;
 
-                Color tick = row.Net == ChatterNet.Enemy || row.Priority == ChatterPriority.Emergency ? VanillaHudStyle.Caution : i == used - 1 ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim;
+                Color tick = row.Channel == ChatterChannel.Enemy || row.Priority == ChatterPriority.Emergency ? VanillaHudStyle.Caution : i == used - 1 ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim;
                 tick.a *= alpha;
                 SetBar(ticks[i], Left + 3f, cursor + RowGap + row.Height - 13f, 3f, 12f, tick);
             }
@@ -388,10 +409,13 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             }
             LeftHudStack.CommsBottom = top + Height();
             paintedTop = top;
+            paintedHeight = canvasHeight;
+            dirty = false;
         }
 
         private void Rewrap()
         {
+            dirty = true;
             for (int i = 0; i < used; i++) rows[i].Height = Mathf.Max(36f, rows[i].Text.GetPreferredValues(rows[i].Text.text, Width - Indent - 8f, 0f).y + 2f);
         }
 
@@ -406,14 +430,15 @@ namespace BoscaliSummer.Features.Chatter.Presentation
         {
             TextMeshProUGUI recycled = rows[index].Text;
             recycled.text = "";
+            dirty = true;
             for (int i = index + 1; i < used; i++) rows[i - 1] = rows[i];
             rows[--used] = new Row { Text = recycled };
         }
 
-        private static void SetBar(RectTransform rect, float x, float y, float width, float height, Color colour)
+        private static void SetBar(Image image, float x, float y, float width, float height, Color colour)
         {
-            AvHudHost.Place(rect, x, y, width, height);
-            rect.GetComponent<Image>().color = colour;
+            AvHudHost.Place(image.rectTransform, x, y, width, height);
+            image.color = colour;
         }
 
         private void RefreshFace()
@@ -423,6 +448,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             Material material = LeftHudStack.FontMaterial;
             if (face == next && faceMaterial == material) return;
             face = next; faceMaterial = material;
+            dirty = true;
             shelf.font = channel.font = prompt.font = face;
             shelf.fontSharedMaterial = channel.fontSharedMaterial = prompt.fontSharedMaterial = material != null ? material : face.material;
             shelf.fontSize = 100f;
@@ -448,6 +474,7 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             if (prompt != null) prompt.text = "";
             LeftHudStack.CommsBottom = 0f;
             shown = false;
+            dirty = true;
             SetVisible(false);
         }
 
@@ -469,28 +496,32 @@ namespace BoscaliSummer.Features.Chatter.Presentation
             holderCanvas = null; holderGroup = null;
         }
 
-        public static string Tag(ChatterNet net)
+        public static string Tag(ChatterChannel channel)
         {
-            switch (net)
+            switch (channel)
             {
-                case ChatterNet.Awacs: return "AWACS";
-                case ChatterNet.Tower: return "TWR";
-                case ChatterNet.Command: return "CMD";
-                case ChatterNet.Enemy: return "SIGINT";
-                case ChatterNet.Allied: return "ALLY";
+                case ChatterChannel.Awacs: return "AWACS";
+                case ChatterChannel.Tower: return "TWR";
+                case ChatterChannel.Command: return "CMD";
+                case ChatterChannel.Ground: return "GND";
+                case ChatterChannel.Naval: return "NAVY";
+                case ChatterChannel.Enemy: return "SIGINT";
+                case ChatterChannel.Allied: return "ALLY";
                 default: return "FLT";
             }
         }
 
-        private static string Frequency(ChatterNet net)
+        private static string Frequency(ChatterChannel channel)
         {
-            switch (net)
+            switch (channel)
             {
-                case ChatterNet.Awacs: return "364.200";
-                case ChatterNet.Tower: return "118.700";
-                case ChatterNet.Command: return "30.550 FM";
-                case ChatterNet.Enemy: return "9.4 GHZ";
-                case ChatterNet.Allied: return "255.400";
+                case ChatterChannel.Awacs: return "364.200";
+                case ChatterChannel.Tower: return "118.700";
+                case ChatterChannel.Command: return "SATCOM 1";
+                case ChatterChannel.Ground: return "30.550 FM";
+                case ChatterChannel.Naval: return "8.992 HF";
+                case ChatterChannel.Enemy: return "9.4 GHZ";
+                case ChatterChannel.Allied: return "255.400";
                 default: return "251.000";
             }
         }

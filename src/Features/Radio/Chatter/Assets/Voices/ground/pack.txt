@@ -1,0 +1,3 @@
+# chatter-2026-11-29 | Jerry B. Military Commander
+net: command
+character: ground
