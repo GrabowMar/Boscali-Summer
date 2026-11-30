@@ -1,17 +1,93 @@
 # Changelog
 
-## 0.2.16 — Territorial Expansion
+## 0.2.17.1 — Consolidation and Reorganization Update 1/4
 
-> **The complete Territorial Expansion.** Everything from parts 1/2 and 2/3, finished and polished, now a single
-> `BoscaliSummer.dll` with the four maps inside.
+> **Part one of four.** Everything finished since *Territorial Expansion*, gathered into one build, with the mod's
+> source reorganized underneath. Saves and settings carry over.
 > Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
 
 ### 🎬 The Tassara Job, retold
 
 - **A longer, story-driven mission.** You start alone on a dawn counterinsurgency patrol for Meridian, a nearly broke contractor flying CI-22 Crickets, four months into an underpaid oil-field contract. Stop militia trucks at a pump station, investigate a contact the ground radar only half sees, shadow an unlogged cargo flight until your wing scrambles to join you, then fly the Ibis over the range to hold the wreck for the armoured column and bring the first crates home. Every line is new, written as radio calls, with the same cast.
+- **Voice work in progress:** 66 of the 137 new lines are recorded so far; the rest are still being recorded.
 - **New intro and outro films** as inked panels: SENTRY opens, LEDGER closes.
 - **Peacemaker or Profiteer** replace Paragon and Renegade as the two kinds of radio reply.
 - **Luck.** In story missions three missiles that had you miss at the last moment. The fourth does not. Scripts opt in with `luck 3`.
+
+### 📻 Radio chatter, remade
+
+- New voice packs, and every radio channel gets its own filtered voice with key-up clicks, squelch and hiss
+- A radio channels page on the radio panel
+- Chatter plays over the music instead of ducking it
+
+### 🌦️ Weather
+
+- The weather field moves: fronts drift across the map while you fly
+- Faster frames in cloud, smoother rain curtains, and real snow
+
+### 🛰️ SPACE
+
+- The SPACE front moves to its own tab in OPS and to an overlay on the map, with a clearer orbital picture
+- Each satellite card has an **[AIM]** button that arms one right-click on the map, then hands the map back to the Command menu and wing orders
+
+### ✈️ KY-44 Groza
+
+- **Skywell keel pod** with an aft launch ramp, and crew seats for the Tarantula
+- Engines cook off, debris burns down, and the wreck goes out loudly
+- A shot-down Groza explodes on impact
+
+### 🛩️ Skylark
+
+- Hold **Flight Assist** (or pick *Auto Hover* on the game's wheel) to switch DRONE/PLANE, no custom menu needed
+- Calmer, steadier DRONE flying: gentler yaw, clean stops, soft touchdowns and slow taxiing on the fans
+- No sink when switching to PLANE; asking for DRONE at speed arms it until you slow below 180 km/h
+- The HUD glass is gone for a helmet-mounted display, and the panel frames are rebuilt with rounded, bevelled edges
+- Clearer battery calls (real percentage, empty battery) and a HOLD/ARM readout on the flight strip
+
+### 💥 Building damage, rebuilt
+
+- Hits blow a dark breach into the wall with a soot streak, flying debris, a dust jet and a hot glow
+- Buildings that keep taking hits start smoking, then burn, then shed debris from the roof before they go
+- A destroyed building shudders, leans and pancakes into a rolling dust cloud, with a delayed boom you hear at the speed of sound
+- Ruins smoke black, then grey, then fade over twenty minutes, and stay readable from several kilometres away
+- Strafing leaves lines of pock marks and concrete dust
+- Buildings destroyed before you joined now show their rubble, without replaying the collapse
+- Much cheaper: no more mesh carving on hits, and every effect comes from pooled particles and decals
+- The host no longer knocks down a building's supports when the one above collapses
+
+### 🗺️ Maps
+
+- Every airstrip on the mod's maps gets a whole airbase from the base game, with lights, markings and service areas facing the right way
+- Story vignettes on all four maps, with five new story pieces: a frigate, an aircraft wreck, a trench line, a relief camp and a stilt house
+- Command charts and intel match the regenerated maps
+- Distant scenery stays visible longer, and only foliage casts the cheap shadows
+
+### ⚡ Faster and lighter
+
+- Mod bundles load straight from disk, using less memory
+- The texture streaming budget is tuned to fit the larger maps
+
+### 🔧 Fixes
+
+- The NL-98 spawns at its silo again
+- Forest card trees lose the white rim around their edges
+
+### 🧰 Under the hood
+
+- The mod's source is reorganized by feature, and the source art and authoring tools moved out of the player repository, so the download stays small
+
+### 📦 Install
+
+1. Download `BoscaliSummer.dll` and put it in `Nuclear Option/BepInEx/plugins/BoscaliSummer/`, replacing the old one. The maps are inside it.
+2. Updating from a zip install? The old `Maps` folder can be deleted.
+
+Requires **BepInEx 5.4.23+**. **Blueprinter** unlocks the bundled custom content. Back up saves and settings before updating.
+
+## 0.2.16 — Territorial Expansion
+
+> **The complete Territorial Expansion.** Everything from parts 1/2 and 2/3, finished and polished, now a single
+> `BoscaliSummer.dll` with the four maps inside.
+> Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
 
 ### 🗺️ Four finished theatres
 
@@ -39,11 +115,6 @@ A long-body flying carrier, inside and out.
 
 - Sharper 4096 skins with clean seams and flush rivets
 - A reworked cockpit and its own flight mode
-- Hold **Flight Assist** (or pick *Auto Hover* on the game's wheel) to switch DRONE/PLANE, no custom menu needed
-- Calmer, steadier DRONE flying: gentler yaw, clean stops, soft touchdowns and slow taxiing on the fans
-- No sink when switching to PLANE; asking for DRONE at speed arms it until you slow below 180 km/h
-- The HUD glass is gone for a helmet-mounted display, and the panel frames are rebuilt with rounded, bevelled edges
-- Clearer battery calls (real percentage, empty battery) and a HOLD/ARM readout on the flight strip
 
 ### 🎯 In the cockpit
 
@@ -51,17 +122,6 @@ A long-body flying carrier, inside and out.
 - **Night vision:** a modern phosphor look
 - **Aces:** an ace-hunt HUD and an improved squad manager
 - **OPS:** rebuilt around orbital passes and mission intel
-
-### 💥 Building damage, rebuilt
-
-- Hits blow a dark breach into the wall with a soot streak, flying debris, a dust jet and a hot glow
-- Buildings that keep taking hits start smoking, then burn, then shed debris from the roof before they go
-- A destroyed building shudders, leans and pancakes into a rolling dust cloud, with a delayed boom you hear at the speed of sound
-- Ruins smoke black, then grey, then fade over twenty minutes, and stay readable from several kilometres away
-- Strafing leaves lines of pock marks and concrete dust
-- Buildings destroyed before you joined now show their rubble, without replaying the collapse
-- Much cheaper: no more mesh carving on hits, and every effect comes from pooled particles and decals
-- The host no longer knocks down a building's supports when the one above collapses
 
 ### ⚡ Faster and lighter
 
