@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Weather
 
         public ModuleMetadata Metadata => Module;
 
-        public Type[] PatchTypes => new[] { typeof(Patches.CloudSeekerPatch) };
+        public Type[] PatchTypes => new[] { typeof(Patches.CloudSeekerPatch), typeof(Patches.RainRadarPatch) };
 
         public void Install(ModuleContext context)
         {

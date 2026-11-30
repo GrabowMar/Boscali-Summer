@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Weather.Patches
             if (!__result || ___missile == null || !___missile.IsServer || !___missile.LocalSim ||
                 !(___targetUnit is Aircraft aircraft) || aircraft.disabled) return;
             WeatherManager weather = WeatherManager.Live;
-            if (weather == null || !weather.InCloudAt(aircraft.GlobalPosition()) ||
+            if (weather == null || !weather.CloudBetween(___missile.GlobalPosition(), aircraft.GlobalPosition()) ||
                 Random.value >= BreakChancePerCheck) return;
             __instance.LoseLock();
             __result = false;

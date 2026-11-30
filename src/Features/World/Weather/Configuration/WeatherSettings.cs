@@ -52,8 +52,8 @@ namespace BoscaliSummer.Features.Weather.Configuration
             Enabled = config.Bind(section, "Enabled", true,
                 "Enable the Weather module: the ENV bezel screen, native weather transitions and local rain.");
 
-            TapeMoves = config.Bind(section, "TapeMoves", true,
-                "Let weather systems cross the map over mission time. Off holds the sky where it is " +
+            TapeMoves = config.Bind(section, "TapeMoves", false,
+                "Let weather systems cross the map over mission time. Off (the default) holds the sky where it is " +
                 "(the weather console can still change it).");
 
             Pace = config.Bind(section, "Pace", TapePace.DefaultPace,
