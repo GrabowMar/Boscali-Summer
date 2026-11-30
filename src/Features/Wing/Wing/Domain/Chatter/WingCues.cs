@@ -60,6 +60,8 @@ namespace BoscaliSummer.Features.Wing.Domain.Chatter
             return false;
         }
 
+        public static bool Launch(string evt) => evt == Taxiing || evt == HoldingShort || evt == LiningUp;
+
         public static string Shot(bool air, bool infrared, bool antiRadar) => air ? (infrared ? Fox2 : Fox3) : antiRadar ? Magnum : Rifle;
     }
 }

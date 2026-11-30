@@ -24,11 +24,20 @@ namespace BoscaliSummer.Features.Megaplane
         {
             Remora, "VG_Hamilcar_AGM_heavy_single", "AGM_heavy_single", "AGM1_double", "ARM1_double", "ARM2_single",
             "bomb_250_glide_double", "bomb_500_glide_single", "bomb_penetrator1_mount", "AAM4_single",
+            // No new laser-guided stores: the Groza carries no designator.
+            "AGM_heavy_triple", "AGM2_6Pod", "bomb_cluster1_single", "bomb_500_double", "bomb_250_triple",
         };
         private static readonly string[] EscortMounts =
         {
             Manta, Remora, "VG_Kestrel_Sled", Scythe, "AAM1_double", "AAM3_double", "AAM4_double",
             "RocketPod1_single", "AGM1_single",
+        };
+        // Wing cells drop single rounds on a rail (MegaplaneWingBay.SetDropRails), so only MountedMissile stores fit:
+        // no rocket pods or launchers, which would fire inside the closed cell.
+        private static readonly string[] WingBayMounts =
+        {
+            WingRemoraMount, "AGM_heavy_single", "ARM1_single", "bomb_500_single", "bomb_250_glide_double",
+            "bomb_cluster1_single", "bomb_penetrator1_mount",
         };
 
         private static WeaponMount Mount(Encyclopedia e, string key) => e.weaponMounts.FirstOrDefault(m => m != null && (m.jsonKey == key || m.name == key));
@@ -80,7 +89,7 @@ namespace BoscaliSummer.Features.Megaplane
                 Set(nodes, "CARGO HOLD", "Hardpoint_Hold_", cargo, door, "_0"),
                 Set(nodes, "SKYWELL TENDER", "Hardpoint_Skywell", Mounted(grozaTender), null),
                 Set(nodes, "PARATROOP STICK", "Hardpoint_Hold_C_1", Options(HaloMount), door),
-                Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, Mounted(wingRemora), null),
+                Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, WingBay(e), null),
             };
 
             Loadout invasion = Fit(manager, new[] { Remora, "AGM_heavy_single" }, new[] { Manta, Scythe },
@@ -90,8 +99,11 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 new StandardLoadout { Name = "INVASION", loadout = new Loadout { weapons = new List<WeaponMount>(invasion.weapons) }, FuelRatio = 1f },
                 new StandardLoadout { Name = "AIR DEFENCE", loadout = Fit(manager, new[] { "AAM4_single" }, new[] { Scythe }), FuelRatio = 1f },
-                new StandardLoadout { Name = "STANDOFF STRIKE", loadout = Fit(manager, new[] { "AGM_heavy_single", "bomb_500_glide_single" }, new[] { "AAM3_double" }), FuelRatio = 1f },
+                new StandardLoadout { Name = "STANDOFF STRIKE", loadout = Fit(manager, new[] { "AGM_heavy_single", "bomb_500_glide_single" }, new[] { "AAM3_double" }, wingBay: "bomb_250_glide_double"), FuelRatio = 1f },
                 new StandardLoadout { Name = "RADAR SUPPRESSION", loadout = Fit(manager, new[] { "ARM1_double", "ARM2_single" }, new[] { Scythe }, wingBay: WingRemoraMount), FuelRatio = 1f },
+                // Appended so CompletePreset's index-0 Manta override and old saved presets keep their meaning.
+                new StandardLoadout { Name = "GROUND ATTACK", loadout = Fit(manager, new[] { "AGM_heavy_triple", "AGM_heavy_single" }, new[] { Manta, Scythe }, wingBay: "bomb_cluster1_single"), FuelRatio = 1f },
+                new StandardLoadout { Name = "ARMOUR HUNTER", loadout = Fit(manager, new[] { "AGM2_6Pod", "AGM_heavy_triple" }, new[] { Manta, Scythe }, wingBay: "AGM_heavy_single"), FuelRatio = 1f },
             };
             aircraft.gameObject.AddComponent<MegaplaneRamp>();
             Summary = string.Join(", ", manager.hardpointSets.Select(s => $"{s.name} x{s.hardpoints.Count} ({s.weaponOptions.Count(m => m != null)} options)"));
@@ -99,6 +111,15 @@ namespace BoscaliSummer.Features.Megaplane
         }
 
         private static List<WeaponMount> Mounted(WeaponMount mount) => mount != null ? new List<WeaponMount> { mount } : new List<WeaponMount>();
+
+        // The Groza's own Remora copy first (saved fits and presets name it), then vanilla drop-rail stores.
+        private static List<WeaponMount> WingBay(Encyclopedia e)
+        {
+            List<WeaponMount> options = Mounted(wingRemora);
+            options.AddRange(WingBayMounts.Skip(1).Select(k => Mount(e, k)).Where(m => m != null && m.prefab != null && !options.Contains(m) &&
+                m.prefab.GetComponentInChildren<MountedMissile>(true) != null && m.prefab.GetComponentInChildren<MissileLauncher>(true) == null));
+            return options;
+        }
 
         private static bool IsTender(string key) => key is TenderMount or GrozaTenderMount;
 

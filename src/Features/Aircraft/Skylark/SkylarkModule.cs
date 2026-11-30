@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Skylark
     internal sealed class SkylarkModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("skylark", "VS-4 Skylark");
-        public Type[] PatchTypes => new[] { typeof(SkylarkEncyclopediaPatch), typeof(SkylarkBlueprinterPatch), typeof(SkylarkLiveryPatch), typeof(SkylarkAeroInitializePatch), typeof(SkylarkNozzleGaugePatch), typeof(SkylarkNozzleCaptionPatch), typeof(SkylarkHangarAvailabilityPatch), typeof(SkylarkSupplyPatch), typeof(SkylarkSilentRunningPatch), typeof(SkylarkBatteryFuelPatch), typeof(SkylarkGearSelfContactPatch), typeof(SkylarkCoilsDryPatch), typeof(SkylarkDroneCommandPatch) };
+        public Type[] PatchTypes => new[] { typeof(SkylarkEncyclopediaPatch), typeof(SkylarkBlueprinterPatch), typeof(SkylarkLiveryPatch), typeof(SkylarkAeroInitializePatch), typeof(SkylarkNozzleGaugePatch), typeof(SkylarkNozzleCaptionPatch), typeof(SkylarkHangarAvailabilityPatch), typeof(SkylarkSupplyPatch), typeof(SkylarkSilentRunningPatch), typeof(SkylarkBatteryFuelPatch), typeof(SkylarkGearSelfContactPatch), typeof(SkylarkCoilsDryPatch), typeof(SkylarkDroneCommandPatch), typeof(SkylarkModeButtonPatch) };
         public void Install(ModuleContext context)
         {
             context.AddService<ISkylarkControl>(context.AddSceneService<SkylarkControl>(80));

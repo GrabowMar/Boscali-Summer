@@ -60,6 +60,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             context.AddSceneService<Presentation.Sa74Mushroom>(63);
             context.AddSceneService<Presentation.Sa74Particles>(63);
             context.AddSceneService<Presentation.Sa74Smolder>(63);
+            context.AddSceneService<Presentation.Sa74GroundFx>(63);
             context.AddSceneService<Presentation.Sa74BlastAudio>(64);
             context.AddSceneService<Sa74Destruction>(64);
         }

@@ -1,0 +1,3 @@
+# chatter-2026-11-29 | Maxim
+net: enemy
+persona: zealot,conscript

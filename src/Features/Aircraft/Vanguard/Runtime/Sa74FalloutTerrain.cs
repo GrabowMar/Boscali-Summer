@@ -89,7 +89,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 int width = maxX - x + 1, height = maxZ - z + 1;
                 if (width <= 1 || height <= 1) continue;
 
-                if (width > 1024 || height > 1024) continue;
+                // 2049 samples a side is ~32 MB of before/after per strike; a higher-res tile stays untouched, loudly.
+                if (width > 2049 || height > 2049)
+                {
+                    Plugin.Logger?.LogWarning("[Vanguard] SA-74N crater skipped on terrain " + terrain.name + ": " + width + "x" + height + " samples");
+                    continue;
+                }
                 float[,] before = data.GetHeights(x, z, width, height);
                 var after = (float[,])before.Clone();
                 for (int row = 0; row < height; row++)
@@ -108,15 +113,22 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             ExcavateMeshes(center, radius);
             Physics.SyncTransforms();
-            MakeScorch(center, radius * 2.5f);
+            MakeScorch(center, radius * 2.2f, radius * 1.15f);
         }
 
+        // Broad flat-floored basin: 80 m floor out to .45R, smoothstep walls to .82R, 20 m rim at .84R, ejecta skirt to R.
         private static float CraterSurface(float original, float ground, float distance)
         {
-            float bowl = -260f * Mathf.Pow(Mathf.Clamp01(1f - distance / .82f), 1.35f);
-            float rim = 55f * Mathf.Exp(-Mathf.Pow((distance - .80f) / .10f, 2f));
-            float blend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.86f, 1f, distance));
-            return Mathf.Lerp(original, ground + bowl + rim, blend);
+            float sea = Datum.LocalSeaY;
+            if (original <= sea) return original; // never raise seabed or lake beds into land
+            float wall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.45f, .82f, distance));
+            float bowl = -80f * (1f - wall);
+            float rim = 20f * Mathf.Exp(-Mathf.Pow((distance - .84f) / .08f, 2f));
+            float blend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, 1f, distance));
+            // Floor stays above the sea plane, or the ocean surface shows through and the basin reads as flooded.
+            // Min(original, ...): shoreline already below sea+6 is left alone instead of being raised into a step.
+            float target = Mathf.Max(ground + bowl + rim, Mathf.Min(original, sea + 6f));
+            return Mathf.Lerp(original, target, blend);
         }
 
         private void ExcavateMeshes(Vector3 center, float radius)
@@ -129,7 +141,18 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var originals = new Dictionary<(Mesh, Matrix4x4), Mesh>();
             var terrainObjects = new HashSet<GameObject>();
             int vertexBudget = 1000000;
-            foreach (MeshRenderer renderer in Object.FindObjectsOfType<MeshRenderer>())
+            // Spatial query instead of scanning every renderer/collider in the scene; tall box so hillsides are caught.
+            Collider[] nearby = Physics.OverlapBox(center, new Vector3(radius, 20000f, radius), Quaternion.identity,
+                Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            var renderers = new HashSet<MeshRenderer>();
+            foreach (Collider found in nearby)
+                if (found is MeshCollider && found.TryGetComponent(out MeshRenderer attached)) renderers.Add(attached);
+            // shortcut: collider-less visual terrain is found through the height-map registry only; an unregistered one is missed.
+            if (heightMap != null)
+                foreach (TerrainHeightMap.Entry entry in heightMap.allEntries)
+                    if (entry.type == TerrainHeightMap.EntryType.HeightProvider && entry.renderer is MeshRenderer registered && registered != null)
+                        renderers.Add(registered);
+            foreach (MeshRenderer renderer in renderers)
             {
                 if (renderer == null || renderer.bounds.SqrDistance(center) > radius * radius) continue;
                 MeshCollider collider = renderer.GetComponent<MeshCollider>();
@@ -146,9 +169,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 RefreshHeightMap(renderer);
                 meshPatches.Add(new MeshPatch { Filter = filter, Before = before, Written = written });
             }
-            foreach (MeshCollider collider in Object.FindObjectsOfType<MeshCollider>())
+            foreach (Collider found in nearby)
             {
-                if (collider.sharedMesh == null || collider.bounds.SqrDistance(center) > radius * radius ||
+                if (!(found is MeshCollider collider) || collider == null || collider.sharedMesh == null || collider.bounds.SqrDistance(center) > radius * radius ||
                     (!physicMaterials.Contains(collider.sharedMaterial) && !terrainObjects.Contains(collider.gameObject))) continue;
                 Mesh before = collider.sharedMesh;
                 Mesh written = Deform(before, collider.transform);
@@ -166,13 +189,16 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Mesh copy = ReadableCopy(source);
                 if (copy == null) return null;
                 Vector3[] points = copy.vertices;
+                Vector3[] normals = copy.normals;
+                var untouched = new bool[points.Length];
                 int changed = 0;
+                // No height cut: CraterSurface is continuous in x/z, so the old |dy| > 600 cut only tore seams on hillsides.
                 for (int i = 0; i < points.Length; i++)
                 {
                     Vector3 world = transform.TransformPoint(points[i]);
                     float dx = world.x - center.x, dz = world.z - center.z;
                     float distance = Mathf.Sqrt(dx * dx + dz * dz) / radius;
-                    if (distance >= 1f || Mathf.Abs(world.y - center.y) > 600f) continue;
+                    if (distance >= 1f) { untouched[i] = true; continue; }
                     world.y = CraterSurface(world.y, center.y, distance);
                     points[i] = transform.InverseTransformPoint(world);
                     changed++;
@@ -180,6 +206,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (changed == 0) { Object.Destroy(copy); return null; }
                 copy.vertices = points;
                 copy.RecalculateNormals(); copy.RecalculateBounds();
+                // Whole-tile RecalculateNormals re-lit every untouched vertex too, showing tile seams far outside the crater.
+                if (normals.Length == points.Length)
+                {
+                    Vector3[] written = copy.normals;
+                    for (int i = 0; i < written.Length; i++) if (untouched[i]) written[i] = normals[i];
+                    copy.normals = written;
+                }
                 originals.Add(identity, copy);
                 vertexBudget -= source.vertexCount;
                 return copy;
@@ -244,7 +277,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
         }
 
-        private void MakeScorch(Vector3 center, float radius)
+        private void MakeScorch(Vector3 center, float radius, float coreRadius)
         {
             GameObject prefab = GameAssets.i != null ? GameAssets.i.scorchMarkDecal : null;
             if (prefab == null || Sa74NativeGround.SootMaterial == null) return;
@@ -252,12 +285,22 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             root.name = "SA-74N persistent native soot";
             root.transform.SetPositionAndRotation(center, Quaternion.LookRotation(Vector3.up));
             if (!root.TryGetComponent<DecalProjector>(out var projector)) { Object.Destroy(root); return; }
-            projector.material = Sa74NativeGround.SootMaterial;
-            projector.size = new Vector3(radius * 2f, radius * 2f, 1600f);
-            projector.drawDistance = 45000f;
-            projector.fadeScale = .25f;
-            projector.fadeFactor = 1f;
+            Soot(projector, radius);
+            // Second projector stacked over the basin (child, so it is destroyed with the root): reads near-black from altitude.
+            GameObject core = Object.Instantiate(prefab, root.transform, false);
+            core.name = "SA-74N soot core";
+            core.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            if (core.TryGetComponent<DecalProjector>(out var coreProjector)) Soot(coreProjector, coreRadius);
             scars.Add(root);
+
+            static void Soot(DecalProjector decal, float size)
+            {
+                decal.material = Sa74NativeGround.SootMaterial;
+                decal.size = new Vector3(size * 2f, size * 2f, 3000f);
+                decal.drawDistance = 90000f;
+                decal.fadeScale = .1f;
+                decal.fadeFactor = 1f;
+            }
         }
 
         internal void Clear()

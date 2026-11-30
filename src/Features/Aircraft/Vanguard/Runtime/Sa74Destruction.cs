@@ -11,7 +11,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     {
-        internal const int DeathBudget = 8, IndexBudget = 512, VerificationBudget = 8192;
+        // Index work is plain distance math; collapses spawn native ruin prefabs and sync state, so they get the tighter budget.
+        internal const int DeathBudget = 16, IndexBudget = 4096, VerificationBudget = 8192;
         private const float ForestStep = 2000f;
         internal static Sa74Destruction Instance;
 
@@ -60,7 +61,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private RenderTexture beforeBlastMap;
         private RenderTexture capturedBlastMap;
         private uint epoch;
-        private bool searched, verifyRequested;
+        private bool searched, verifyRequested, reportedFailure;
         private int forestCursor, frontCursor, verificationRound;
         internal bool Ready => searched && (GameManager.IsHeadless || forests.Count != 0);
 
@@ -197,16 +198,25 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (candidate.Distance > radius) break;
                 front.Next++;
                 Target target = candidate.Target;
-                if (target.Building != null && !target.Building.disabled)
+                try
                 {
-                    target.Building.DisableUnit();
-                    budget--;
+                    if (target.Building != null && !target.Building.disabled)
+                    {
+                        budget--;
+                        target.Building.DisableUnit();
+                    }
+                    else if (target.MapBuilding != null && target.Set != null && target.Set.IsServer &&
+                        target.Index >= 0 && target.Index < target.Set.buildingStates.Count && target.Set.buildingStates[target.Index])
+                    {
+                        budget--;
+                        target.Set.DestroyBuilding(target.Index);
+                    }
                 }
-                else if (target.MapBuilding != null && target.Set != null && target.Set.IsServer &&
-                    target.Index >= 0 && target.Index < target.Set.buildingStates.Count && target.Set.buildingStates[target.Index])
+                catch (Exception error)
                 {
-                    target.Set.DestroyBuilding(target.Index);
-                    budget--;
+                    // One broken building must not stall the front for the rest of the map.
+                    if (!reportedFailure) Debug.LogWarning("[Vanguard] SA-74N skipped a building collapse: " + error.Message);
+                    reportedFailure = true;
                 }
             }
         }
@@ -345,7 +355,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             targets.Clear();
             known.Clear();
             forests.Clear();
-            searched = false;
+            searched = reportedFailure = false;
             clearCommands?.Clear();
             if (beforeBlastMap != null) { beforeBlastMap.Release(); UnityEngine.Object.Destroy(beforeBlastMap); }
             beforeBlastMap = capturedBlastMap = null;

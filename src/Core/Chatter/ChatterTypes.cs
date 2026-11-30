@@ -4,8 +4,16 @@ namespace BoscaliSummer.Core.Chatter
 
     internal enum ChatterChannel : byte { Awacs, Ground, Naval, Command, Tower, Wing, Allied, Enemy }
 
+    internal enum ChatterDensity : byte { Minimal, Standard, Full }
+
     internal static class ChatterChannels
     {
+        public const int Count = 8;
+
+        private static readonly string[] Tags = { "AWACS", "GND", "NAVY", "CMD", "TWR", "FLT", "ALLY", "SIGINT" };
+
+        public static string Tag(ChatterChannel channel) => Tags[(int)channel];
+
         public static ChatterChannel Of(ChatterNet net, string character, string evt)
         {
             switch (net)
@@ -17,7 +25,7 @@ namespace BoscaliSummer.Core.Chatter
                 case ChatterNet.Enemy: return ChatterChannel.Enemy;
                 default:
                     if (character == "ground" || character == "paratrooper" ||
-                        evt == "command.basetaken" || evt == "command.baselost" || evt == "command.basewithdraw" ||
+                        evt == "command.basetaken" || evt == "command.baselost" ||
                         evt == "command.insertion")
                         return ChatterChannel.Ground;
                     if (character == "captain" ||
@@ -64,8 +72,12 @@ namespace BoscaliSummer.Core.Chatter
     {
         public float Time;
         public ChatterNet Net;
+        public ChatterChannel Channel;
         public ChatterPriority Priority;
         public string Speaker, SpeakerId, Event, LineId, Text;
+
+        // Recorded fragment keys and ChatterSpeech.WordPrefix + "<words>" for spoken tokens, played back to back; empty: subtitle only.
+        public string[] Segments;
 
         public string Role;
 

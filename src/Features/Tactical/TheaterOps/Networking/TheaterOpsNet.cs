@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
     }
 
     [NetworkMessage]
-    internal struct TheaterPriorityState
+    internal struct TheaterPrioritySnapshot
     {
         public byte Protocol;
         public byte Active;
@@ -33,7 +33,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
 
     internal sealed class TheaterOpsNet : MonoBehaviour
     {
-        internal const byte ProtocolVersion = 3;
+        internal const byte ProtocolVersion = 4;
 
         private const int MaximumEntries = 8;
         private const int MaximumFactionLength = TheaterPriorityService.MaximumFactionLength;
@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
         private TheaterPriorityService service;
         private HandlerSlot serverSlot, clientSlot;
         private HandlerSlot ServerHandlers => serverSlot ??= HandlerSlot.Of<TheaterPriorityQuery>(ReceiveQuery);
-        private HandlerSlot ClientHandlers => clientSlot ??= HandlerSlot.Of<TheaterPriorityState>(ReceiveState);
+        private HandlerSlot ClientHandlers => clientSlot ??= HandlerSlot.Of<TheaterPrioritySnapshot>(ReceiveState);
         private readonly SenderThrottle nextQuery = new SenderThrottle(MaximumQueries);
         private readonly List<KeyValuePair<string, PriorityDirective>> buffer =
             new List<KeyValuePair<string, PriorityDirective>>(MaximumEntries);
@@ -155,7 +155,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             }
         }
 
-        private void ReceiveState(INetworkPlayer _, TheaterPriorityState state)
+        private void ReceiveState(INetworkPlayer _, TheaterPrioritySnapshot state)
         {
             if (GameAccess.IsServer() || state.Protocol != ProtocolVersion) return;
 
@@ -173,13 +173,13 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 state.X, state.Y, state.Z);
         }
 
-        private static TheaterPriorityState StateOf(string faction, PriorityDirective? directive)
+        private static TheaterPrioritySnapshot StateOf(string faction, PriorityDirective? directive)
         {
             if (!directive.HasValue)
-                return new TheaterPriorityState { Protocol = ProtocolVersion, Faction = NetText.Clip(faction, MaximumFactionLength) };
+                return new TheaterPrioritySnapshot { Protocol = ProtocolVersion, Faction = NetText.Clip(faction, MaximumFactionLength) };
 
             PriorityDirective value = directive.Value;
-            return new TheaterPriorityState
+            return new TheaterPrioritySnapshot
             {
                 Protocol = ProtocolVersion,
                 Active = 1,
@@ -210,7 +210,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 return new TheaterPriorityQuery { Protocol = protocol };
             }));
 
-            MirageSerializers.Install<TheaterPriorityState>((Action<NetworkWriter, TheaterPriorityState>)((w, v) =>
+            MirageSerializers.Install<TheaterPrioritySnapshot>((Action<NetworkWriter, TheaterPrioritySnapshot>)((w, v) =>
             {
                 w.WriteByte(v.Protocol);
                 w.WriteByte(v.Active);
@@ -222,10 +222,10 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 w.WriteSingle(v.Y);
                 w.WriteSingle(v.Z);
             }),
-            (Func<NetworkReader, TheaterPriorityState>)(r =>
+            (Func<NetworkReader, TheaterPrioritySnapshot>)(r =>
             {
                 byte protocol = r.ReadByte();
-                var state = new TheaterPriorityState { Protocol = protocol };
+                var state = new TheaterPrioritySnapshot { Protocol = protocol };
                 if (protocol != ProtocolVersion) return state;
 
                 state.Active = r.ReadByte();

@@ -4,6 +4,9 @@ namespace BoscaliSummer.Core.Contracts
     {
         int Members { get; }
 
+        // True when the aircraft flies in the player's wing.
+        bool IsMember(Aircraft aircraft);
+
         string Shape { get; }
         void FormUp();
         void Engage();

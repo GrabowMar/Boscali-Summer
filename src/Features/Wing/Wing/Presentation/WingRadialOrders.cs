@@ -12,6 +12,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         public int Members => WingService.Instance != null ? WingService.Instance.Members.Count : 0;
 
+        public bool IsMember(Aircraft aircraft) => aircraft != null && WingService.Instance?.MemberOf(aircraft) != null;
+
         public string Shape
         {
             get

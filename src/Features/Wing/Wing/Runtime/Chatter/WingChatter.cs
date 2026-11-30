@@ -19,7 +19,11 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
 {
     internal sealed class WingChatter : IWingService
     {
-        private const float QuietAfterUrgent = 25f, AfterCombatSeconds = 180f, LossSeconds = 300f;
+        private const float QuietAfterUrgent = 25f, AfterCombatSeconds = 180f, LossSeconds = 300f, AwacsCoverSeconds = 30f, EngageAskSeconds = 180f,
+            OpsMinSeconds = 360f, OpsMaxSeconds = 540f, OpsRetrySeconds = 30f;
+
+        // Read by FlightNets: while a wingman flies, the wing (not AWACS) makes the missile calls.
+        private const string WingAirborne = "wingairborne";
 
         public static WingChatter Instance { get; private set; }
 
@@ -40,10 +44,12 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
         private EventCursor cursor;
         private bool active;
         private float contactClock, nextExchange, lossAt = float.NegativeInfinity, combatAt = float.NegativeInfinity;
+        private float lastEngageAsk = float.NegativeInfinity;
         private int asks;
 
         private string pendingKey, pendingEvent;
-        private uint pendingId;
+        private Aircraft sixFor;
+        private MissileWarning sixWarning;
 
         public WingChatter()
         {
@@ -63,8 +69,10 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
             ring = WingService.Instance?.Events;
             cursor.Seen = ring?.Total ?? 0;
             contactClock = 0f;
-            lossAt = combatAt = float.NegativeInfinity;
-            nextExchange = Time.time + UnityEngine.Random.Range(55f, 85f);
+            lossAt = combatAt = lastEngageAsk = float.NegativeInfinity;
+            sixFor = null;
+            sixWarning = null;
+            nextExchange = Time.time + UnityEngine.Random.Range(OpsMinSeconds, OpsMaxSeconds);
         }
 
         public void Deactivate()
@@ -73,6 +81,9 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
             WingPilotRoster.Killed -= OnKill;
             Listen(null);
             chatter?.Director.CancelExchange();
+            chatter?.Director.Conditions.Remove(WingAirborne);
+            sixFor = null;
+            sixWarning = null;
             speakers.Clear();
             ring = null;
         }
@@ -90,18 +101,18 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
             }
             float now = chatter.Now;
             while (cursor.Next(ring, out WingEvent e)) Publish(wing, e, now);
-            if ((contactClock += dt) >= 1f)
-            {
-                contactClock = 0f;
-                CallContacts(wing);
-                AskSix(wing);
-            }
+            if ((contactClock += dt) < 1f) return;
+            contactClock = 0f;
+            CallContacts(wing, now);
+            AskSix(wing);
             TickTalk(wing, now);
         }
 
         private bool Radio()
         {
-            if (chatter == null && !ModuleServices.TryGet(out chatter)) return false;
+            // Looked up every time: the Chatter module may be rolled back and reinstalled mid-session.
+            if (!ModuleServices.TryGet(out IChatter live)) { chatter = null; Listen(null); return false; }
+            chatter = live;
             Listen(chatter.Director);
             return true;
         }
@@ -117,6 +128,12 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
         private void OnAired(ChatterAired line)
         {
             if (pendingKey != null && line.Event == pendingEvent) pendingKey = null;
+        }
+
+        private bool Allows(ChatterChannel channel)
+        {
+            Func<ChatterChannel, bool> enabled = chatter.Director.ChannelEnabled;
+            return enabled == null || enabled(channel);
         }
 
         private ChatterSpeaker SpeakerFor(WingMember m)
@@ -164,15 +181,20 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
             if (evt == null) return;
             WingMember speaker = MemberOf(wing, e.Member);
             if (speaker == null) return;
+            // Launch chatter comes from the first wingman only; the rest roll out silently.
+            if ((WingCues.Launch(evt) || evt == WingCues.Rolling || evt == WingCues.Airborne) && !ReferenceEquals(speaker, MemberOf(wing, int.MinValue))) return;
+            bool said;
             if (evt == WingCues.Joker)
-                Raise(speaker, evt, null, ("n", Math.Max(1, (int)Math.Ceiling(speaker.Bingo.SecondsToBingo / 60f)).ToString(CultureInfo.InvariantCulture)));
+                said = Raise(speaker, evt, null, ("n", Math.Max(1, (int)Math.Ceiling(speaker.Bingo.SecondsToBingo / 60f)).ToString(CultureInfo.InvariantCulture)));
 
             else if (evt == WingCues.AirframeLost || evt == WingCues.Ejected)
-                Raise(speaker, evt, evt + ":" + e.Member, ("n", (e.Member + 2).ToString(CultureInfo.InvariantCulture)));
-            else if (evt == WingCues.Maneuvering) Raise(speaker, evt, null, ("detail", ManeuverWords(speaker.Brain.Reaction.Kind)));
-            else Raise(speaker, evt);
+                said = Raise(speaker, evt, evt + ":" + e.Member, ("n", (e.Member + 2).ToString(CultureInfo.InvariantCulture)));
+            else if (evt == WingCues.Maneuvering) said = Raise(speaker, evt, null, ("detail", ManeuverWords(speaker.Brain.Reaction.Kind)));
+            else said = Raise(speaker, evt);
 
-            if (evt == WingCues.Rolling || evt == WingCues.Down) TowerCall(speaker, evt == WingCues.Rolling ? "tower.wingrolling" : "tower.wingdown");
+            // The tower repeats a takeoff roll only when the wingman's own call did not go out.
+            if (evt == WingCues.Rolling && !said) TowerCall(speaker, "tower.wingrolling");
+            else if (evt == WingCues.Down) TowerCall(speaker, "tower.wingdown");
         }
 
         private void TowerCall(WingMember m, string evt)
@@ -281,24 +303,25 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
             return awacs != null ? chatter.Raise("awacs.clean", awacs, key) : Raise(speaker, WingCues.Clean, key);
         }
 
-        private void CallContacts(WingService wing)
+        private void CallContacts(WingService wing, float now)
         {
             WingConfig cfg = WingSettings.Instance;
             Contacts.Ground = wing.Planner.Active && wing.Planner.Current.Scout;
-            if (!cfg.ContactCalls.Value && !Contacts.Ground) return;
+            if ((!cfg.ContactCalls.Value && !Contacts.Ground) || !Allows(ChatterChannel.Wing)) return;
 
-            if (pendingKey != null && chatter.Director.Pending == 0 && !chatter.Director.Busy(chatter.Now))
-            {
-                Contacts.Forget(pendingId);
-                pendingKey = null;
-            }
+            if (pendingKey != null && chatter.Director.Pending == 0 && !chatter.Director.Busy(now)) pendingKey = null;
             int n = wing.KnownContacts(Contacts, cfg.ContactCalls.Value, samples, units, tracked);
 
-            int k = Contacts.Update(samples, n, chatter.Now, pendingKey != null ? NoReport : report);
+            int k = Contacts.Update(samples, n, now, pendingKey != null ? NoReport : report);
+            bool awacs = Allows(ChatterChannel.Awacs);
             for (int i = 0; i < k; i++)
             {
                 int at = report[i];
                 ContactSample c = samples[at];
+                string evt = c.Air ? WingCues.Bandit : WingCues.Contact;
+                string key = evt + ":" + c.Id.ToString(CultureInfo.InvariantCulture);
+                // AWACS just called this contact (same key): the wing does not repeat it (it still counts as called).
+                if (c.Air && awacs && chatter.Director.AiredWithin(key, now, AwacsCoverSeconds)) continue;
                 Unit u = units[at];
                 WingMember speaker = NearestFlying(wing, tracked[at]);
                 if (speaker == null) continue;
@@ -306,38 +329,40 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
                 Vec3 vel = u.rb != null ? u.rb.velocity.ToVec3() : Vec3.Zero;
                 string bra = Bra.Format(from, tracked[at], vel, PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial);
                 string type = u.definition != null ? u.definition.unitName : u.unitName;
-                string evt = c.Air ? WingCues.Bandit : WingCues.Contact;
-                string key = evt + ":" + c.Id.ToString(CultureInfo.InvariantCulture);
-                if (Raise(speaker, evt, key, ("bra", bra), ("type", string.IsNullOrEmpty(type) ? "unknown" : type)))
-                {
-                    pendingKey = key;
-                    pendingEvent = evt;
-                    pendingId = c.Id;
-                    if (c.Air) AskEngage(wing, speaker);
-                }
-                else Contacts.Forget(c.Id);
+                // A refused call stays called: no retry loop.
+                if (!Raise(speaker, evt, key, ("bra", bra), ("type", string.IsNullOrEmpty(type) ? "unknown" : type))) continue;
+                pendingKey = key;
+                pendingEvent = evt;
+                if (c.Air) AskEngage(wing, speaker, now);
             }
         }
 
-        private void AskEngage(WingService wing, WingMember m)
+        private void AskEngage(WingService wing, WingMember m, float now)
         {
+            if (now - lastEngageAsk < EngageAskSeconds) return;
             foreach (WingMember w in wing.Members) if (w.Engaged && !w.Released && w.Alive) return;
             ChatterSpeaker s = SpeakerFor(m);
-            chatter.Ask(s, "wingask.engage", "wingask.engage",
+            if (chatter.Ask(s, "wingask.engage", "wingask.engage",
                 () =>
                 {
                     if (!ModuleServices.TryGet<IWingOrders>(out var orders) || orders.Members == 0) return;
+                    // The wing's own wing.engaging call is the acknowledgement.
                     orders.Engage();
-                    chatter.Raise("wingask.engageyes", s);
                 },
-                () => chatter.Raise("wingask.engageno", s));
+                () => chatter.Raise("wingask.engageno", s)))
+                lastEngageAsk = now;
         }
 
         private void AskSix(WingService wing)
         {
             Aircraft player = wing.Player;
             if (player == null || player.disabled) return;
-            MissileWarning warning = player.GetComponent<MissileWarning>();
+            if (!ReferenceEquals(sixFor, player))
+            {
+                sixFor = player;
+                sixWarning = player.GetComponent<MissileWarning>();
+            }
+            MissileWarning warning = sixWarning;
             if (warning == null || warning.knownMissiles == null || warning.knownMissiles.Count == 0) return;
             WingMember m = NearestFlying(wing, player.GlobalPosition().ToVec3());
             if (m == null) return;
@@ -376,11 +401,12 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
         private void TickTalk(WingService wing, float now)
         {
             ChatterDirector director = chatter.Director;
-            bool combat = false, recovery = false;
+            bool combat = false, recovery = false, airborne = false;
             free.Clear();
             foreach (WingMember m in wing.Members)
             {
                 if (m.Released || !m.Alive) continue;
+                if (!m.OnGround) airborne = true;
                 if (m.Engaged || m.ThreatMissile != null || m.Brain.Mind.Current == BehaviourId.Defend || m.Brain.Mind.Current == BehaviourId.React) combat = true;
                 if (!FreeToTalk(m)) continue;
                 if (m.Recovery != null) recovery = true;
@@ -390,16 +416,18 @@ namespace BoscaliSummer.Features.Wing.Runtime.Chatter
             Set(director, "aftercombat", !combat && now - combatAt < AfterCombatSeconds);
             Set(director, "loss", now - lossAt < LossSeconds);
             Set(director, "recovery", recovery);
+            Set(director, WingAirborne, airborne);
             if (combat)
             {
                 director.CancelExchange();
                 nextExchange = Math.Max(nextExchange, now + QuietAfterUrgent);
                 return;
             }
-            if (director.ExchangeRunning || now < nextExchange) return;
+            if (director.ExchangeRunning || now < nextExchange || director.Density == ChatterDensity.Minimal) return;
             bool flying = wing.Player != null && !wing.Player.disabled && wing.Player.rb != null && wing.Player.rb.velocity.sqrMagnitude > 1225f;
             if (!flying || director.Busy(now) || director.Pending > 0 || now - director.LastUrgent < QuietAfterUrgent) return;
-            nextExchange = now + (director.StartExchange(now, free) ? UnityEngine.Random.Range(85f, 135f) : 20f);
+            // wing.ops exchanges (ops and fuel checks); StartExchange itself requires Level Full.
+            nextExchange = now + (director.StartExchange(now, free) ? UnityEngine.Random.Range(OpsMinSeconds, OpsMaxSeconds) : OpsRetrySeconds);
         }
 
         private static void Set(ChatterDirector director, string condition, bool on)

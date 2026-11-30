@@ -1,0 +1,68 @@
+# YES/NO questions. A station asks, the pilot answers with the radio's YES or NO key (no answer is NO), the asker replies.
+# Command (contracts), OPS (perks), VANGUARD (drones) on the command net; wingmen on the wing net.
+
+@command.askcontract tactical
+[*] Command. New tasking available.{ <title>.} Can you accept?
+[*] Command. Contract on the board.{ <title>.} Will you take it?
+
+@command.contractyes tactical
+[*] Command copies. Tasking assigned, data on your display.
+[*] Copy, contract is yours.
+
+@command.contractno tactical
+[*] Command copies. Passing it to another flight.
+
+@command.contractdone status
+[*] Command. Contract complete.{ <title>.} Payment released.
+[*] Command. Tasking complete, good work.
+
+@command.askperk tactical
+[*] Ops. Asset ready{: <perk>}. Arm it?
+[*] Ops. Support standing by{: <perk>}. Do you want it?
+
+@command.perkyes tactical
+[*] Ops copies. Armed, designate your target.
+
+@command.perkno tactical
+[*] Ops copies. Holding in reserve.
+
+@command.askfire tactical
+[*] Ops. Armed on your aim{: <perk>}. Release?
+[*] Ops. Ready to fire{: <perk>}. Confirm release?
+
+@command.fireyes tactical
+[*] Ops. Release confirmed, stand by for effect.
+
+@command.fireno tactical
+[*] Ops copies. Holding fire.
+
+@command.askdrones tactical
+[*] Vanguard. Drones on station with your target. Commit?
+[*] Vanguard. Strike drones available. Send them?
+
+@command.dronesyes tactical
+[*] Vanguard copies. Drones committed.
+
+@command.dronesno tactical
+[*] Vanguard copies. Drones holding.
+
+@wingask.engage tactical cd=180
+[*] Lead, bandit in range. Request permission to engage.
+[*] Lead, request engage.
+
+@wingask.engageyes tactical
+[*] Copy, engaging.
+[*] Cleared hot, committing.
+
+@wingask.engageno tactical
+[*] Copy, holding formation.
+
+@wingask.six emergency
+[*] Lead, missile on you. Want me on your six?
+[*] Lead, you're spiked. Clear your six?
+
+@wingask.sixyes tactical
+[*] Moving to your six.
+
+@wingask.sixno tactical
+[*] Copy, staying on task.

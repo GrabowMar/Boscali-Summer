@@ -4,7 +4,7 @@ namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal static class Sa74Burn
     {
-        public const float StartSeconds = 2f, FullSeconds = 60f, MaxRadius = 22000f;
+        public const float StartSeconds = 2f, FullSeconds = 60f, MaxRadius = 28000f;
         public const int Steps = 10;
         private const float MapShare = .35f;
 

@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
 {
     internal sealed class RadioPanel : MfdPage
     {
-        private const int TabReceiver = 0, TabDeck = 1, PresetRows = 6, TrackRows = 15, MinTrackRows = 1;
+        private const int TabReceiver = 0, TabDeck = 1, TabChannels = 2, PresetRows = 6, TrackRows = 15, MinTrackRows = 1;
         private const float ListRowHeight = 33f;
         private const string PlayTip = "Play or pause the selected track.";
         private const string PlayNoLibraryTip = "Add MP3, OGG or WAV music, then press RESCAN.";
@@ -23,6 +23,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
         private const string RescanTip = "Stop music and rescan the local library.";
         private readonly RadioManager manager;
         private RadioOnAirPart onAirPart;
+        private RadioChannelsPage channelsPage;
         private RadioStripPart dialStrip, deckStrip, militaryStrip;
         private AvKeyHeader volumeHeader, presetHeader, folderHeader, trackHeader;
         private readonly AvRow[] stationRows = new AvRow[PresetRows], trackRows = new AvRow[TrackRows];
@@ -34,7 +35,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
         private readonly long[] trackKey = new long[TrackRows], stationKey = new long[PresetRows];
         private readonly string[] trackTipName = new string[TrackRows];
         public RadioPanel(RadioManager radio)
-            : base(MfdSlots.Rad, "RADIO", "BoscaliRadio.Screen", false, MfdMount.Wrap, (AvIcon.Radio, "BROADCAST"), (AvIcon.Music, "MUSIC"))
+            : base(MfdSlots.Rad, "RADIO", "BoscaliRadio.Screen", false, MfdMount.Wrap, (AvIcon.Radio, "BROADCAST"), (AvIcon.Music, "MUSIC"), (AvIcon.Antenna, "CHANNELS"))
         {
             Rail = new MfdRailInfo("RADIO", AvIcon.Radio, MfdRailGroup.System, 2);
             manager = radio;
@@ -43,7 +44,7 @@ namespace BoscaliSummer.Features.Radio.Presentation
         protected override void Clear()
         {
             RadioStationIconCache.Clear();
-            onAirPart = null; dialStrip = deckStrip = militaryStrip = null;
+            onAirPart = null; channelsPage = null; dialStrip = deckStrip = militaryStrip = null;
             volumeHeader = presetHeader = folderHeader = trackHeader = null;
             nowRow = null; deckBar = null; emptyAlert = null;
             Array.Clear(stationRows, 0, stationRows.Length); Array.Clear(trackRows, 0, trackRows.Length);
@@ -59,13 +60,16 @@ namespace BoscaliSummer.Features.Radio.Presentation
         protected override void Compose(AvConsole console)
         {
             BuildReceiver(Console.Page(TabReceiver)); BuildDeck(Console.Page(TabDeck));
+            channelsPage = new RadioChannelsPage(Console, TabChannels);
+            Console.Orders(TabChannels, "Switch each military channel on or off and set its volume. RX lights while it transmits.");
             Console.PageChanged += RefreshPage;
         }
 
         private void RefreshPage(int page)
         {
             if (page == TabReceiver) RefreshReceiver();
-            else RefreshDeck();
+            else if (page == TabDeck) RefreshDeck();
+            else if (channelsPage != null) channelsPage.Refresh();
         }
         private void BuildReceiver(AvFlow p)
         {

@@ -1,0 +1,36 @@
+# Tower net (<AIRBASE> TOWER). ATC phraseology. <runway> is spoken from the word bank ("Runway 27" -> runway two seven).
+
+@tower.startup ambient
+[*] Tower, field is open. Report ready for taxi.
+
+@tower.taxi status
+[*] Cleared to taxi, hold short of <runway>
+[*] Taxi approved, hold short of <runway>
+[* rain] Taxiways wet, cleared to taxi, hold short of <runway>
+
+@tower.landing status
+[*] Cleared to land, <runway>
+[*] Wind calm, cleared to land, <runway>
+[* rain] Runway wet, braking action medium, cleared to land, <runway>
+
+@tower.goaround status
+[*] Go around, I say again, go around.
+[*] Go around, climb runway heading.
+
+@tower.airborne status
+[*] Airborne, contact Skywatch.
+[*] Airborne, cleared on course.
+
+@tower.welcome status
+[*] Welcome back, taxi to parking.
+[*] Exit when able, taxi to parking.
+
+@tower.wingrolling status cd=20 group=towerwing
+[*] Wingman on the roll.{ <who>}
+
+@tower.wingdown ambient cd=20 group=towerwing
+[*] Wingman down, clear of the runway.{ <who>}
+
+@tower.alarm emergency
+[*] Tower, field under attack. All aircraft, scramble.
+[*] Air raid, air raid. Clear the runway, take cover.
