@@ -161,6 +161,7 @@ namespace BoscaliSummer.Features.Megaplane
             }
             MegaplaneCabinLights.Install(aircraft, bridge, nodes);
             FitCockpit(aircraft, nodes);
+            MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes);
             MegaplaneLod.Install(nodes);
             bool railgun = MegaplaneSettings.Railgun && nodes.ContainsKey("Railgun_Pitch");
             definition.description = $"A fission-powered flying carrier with a {definition.width:0} m span, eight engine pods and an internal cargo hold. " +

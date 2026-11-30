@@ -161,26 +161,7 @@ namespace BoscaliSummer.Features.Megaplane
             anchor.SetPositionAndRotation(aircraft.transform.TransformPoint(new Vector3(0f, -12.8f, -48f)), aircraft.transform.rotation);
             anchor.gameObject.AddComponent<SkywellDeckAnchor>();
             nodes[anchor.name] = anchor;
-
-            MeshRenderer skin = aft.GetComponent<MeshRenderer>();
-            Material material = skin != null ? skin.sharedMaterials.FirstOrDefault(m => m != null && m.name.Contains("Mech")) : null;
-            if (material == null && skin != null) material = skin.sharedMaterial;
-            if (material == null) return;
-            AddSkywellCradle(anchor, part.gameObject.layer, material, "SkywellCrossmember", new Vector3(0f, .16f, 0f), new Vector3(3.6f, .4f, 5.4f));
-            AddSkywellCradle(anchor, part.gameObject.layer, material, "SkywellBrace_L", new Vector3(-1.1f, 1.8f, 0f), new Vector3(.48f, 3.7f, 3.4f));
-            AddSkywellCradle(anchor, part.gameObject.layer, material, "SkywellBrace_R", new Vector3(1.1f, 1.8f, 0f), new Vector3(.48f, 3.7f, 3.4f));
-        }
-
-        private static void AddSkywellCradle(Transform anchor, int layer, Material material, string name, Vector3 at, Vector3 scale)
-        {
-            GameObject member = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            member.name = name;
-            member.layer = layer;
-            member.transform.SetParent(anchor, false);
-            member.transform.localPosition = at;
-            member.transform.localScale = scale;
-            Object.DestroyImmediate(member.GetComponent<Collider>());
-            member.GetComponent<MeshRenderer>().sharedMaterial = material;
+            MegaplaneSkywellPod.Build(anchor, part.gameObject.layer, aircraft.GetComponentsInChildren<MeshRenderer>(true));
         }
 
         private static HardpointSet Set(Dictionary<string, Transform> nodes, string name, string prefix, List<WeaponMount> options, BayDoor door, params string[] suffixes)
