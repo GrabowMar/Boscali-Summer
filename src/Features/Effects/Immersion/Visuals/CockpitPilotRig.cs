@@ -298,6 +298,9 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 return new Vector3(-.01666565f, .6087711f, -.1366215f);
             if (mesh.name == "fastBomber1_joystick" && mesh.vertexCount == 1485 && Mathf.Abs(bounds.max.y - .5689913f) < .001f)
                 return new Vector3(-.01666571f, .4689913f, -.1312654f);
+            // VS-4 Skylark: the upright stick copy its refit bakes; the palm rides the shaft under the forward-canted button head.
+            if (mesh.name == "BS_Skylark_StickUpright" && mesh.vertexCount == 1348 && Mathf.Abs(bounds.max.y - .2311184f) < .001f)
+                return new Vector3(0f, .125f, .012f);
             if (mesh.name == "sfb_throttle" && mesh.vertexCount == 300 && Mathf.Abs(bounds.max.y - .2599013f) < .001f)
                 return new Vector3(.00003283f, .2099013f, -.2090676f);
             if (mesh.name == "EW1_throttle" && mesh.vertexCount == 321 && Mathf.Abs(bounds.max.y - .1328866f) < .001f)

@@ -110,18 +110,36 @@ namespace BoscaliSummer.Features.Skylark
             }
         }
 
+        // Ducts sit out from the fuselage (the front pair a touch higher) so the canard pods and rear arms end clear of the blade
+        // tips; a pivot shaft on the swivel axis (duct local x) bridges cowl and support tip, so it stays put as the duct turns.
+        private const float DuctSpread = .30f, FrontDuctLift = .06f, CowlRadius = 1.15f; // CowlRadius: SkylarkDucts' cowl, duct units
+
         private static void BuildFanTrunnions(Transform aircraft, Dictionary<string, Transform> nodes, float size)
         {
             foreach (string suffix in new[] { "FL", "FR", "RL", "RR" })
             {
                 if (!nodes.TryGetValue("Duct_" + suffix, out Transform duct)) continue;
-                int layer = duct.gameObject.layer;
                 float sign = suffix.EndsWith("L") ? -1f : 1f;
+                duct.position += aircraft.TransformVector(new Vector3(sign * DuctSpread, suffix[0] == 'F' ? FrontDuctLift : 0f, 0f) * size);
 
+                MeshFilter filter = duct.parent != null ? duct.parent.GetComponent<MeshFilter>() : null;
+                Mesh support = filter != null ? filter.sharedMesh : null;
+                if (support == null || !support.isReadable) continue;
+                // The support's tip is its vertex nearest the duct along the pivot axis.
+                Matrix4x4 toDuct = duct.worldToLocalMatrix * duct.parent.localToWorldMatrix;
+                float tip = float.MaxValue;
+                foreach (Vector3 vertex in support.vertices)
+                {
+                    Vector3 p = toDuct.MultiplyPoint3x4(vertex);
+                    if (Mathf.Abs(p.y) < .3f && Mathf.Abs(p.z) < .3f && Mathf.Abs(p.x) < Mathf.Abs(tip)) tip = p.x;
+                }
+                if (tip == float.MaxValue || Mathf.Abs(tip) < CowlRadius) continue;
+
+                float side = Mathf.Sign(tip);
                 var trunnion = new SkylarkMeshKit.Builder();
-                trunnion.HollowRing(new Vector3(0f, 0f, -.04f * size), Vector3.forward, .18f * size, .25f * size, .09f * size, 12);
-                trunnion.Cylinder(new Vector3(-sign * 1.05f * size, 0f, 0f), new Vector3(-sign * .90f * size, 0f, 0f), .095f * size, .085f * size, 10);
-                trunnion.Attach("Fittings_DuctTrunnion_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, castShadows: false);
+                trunnion.Cylinder(new Vector3(side * (CowlRadius - .03f), 0f, 0f), new Vector3(tip + side * .04f, 0f, 0f), .07f, .07f, 14);
+                trunnion.Cylinder(new Vector3(side * (CowlRadius - .02f), 0f, 0f), new Vector3(side * (CowlRadius + .035f), 0f, 0f), .115f, .115f, 16);
+                trunnion.Attach("Fittings_DuctTrunnion_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, duct.gameObject.layer, castShadows: false);
             }
         }
 

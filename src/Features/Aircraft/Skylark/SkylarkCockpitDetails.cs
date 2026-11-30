@@ -232,9 +232,12 @@ namespace BoscaliSummer.Features.Skylark
             Vector3 centre = (to + ti + bo + bi) * .25f;
             Vector3 normal = Vector3.Cross(ti - to, bo - to).normalized;
             if (Vector3.Dot(normal, Eye - centre) < 0f) normal = -normal;
-            Quaternion facing = Quaternion.LookRotation(-normal, -FasciaSlope.normalized);
-            // The bezel's corner post overhangs the facet's top outboard corner, so the plate sits 2 cm inboard and 1.2 cm down.
-            Vector3 inset = facing * new Vector3(-side * .020f, -.012f, 0f);
+            // The plate squares up to the facet's top edge (the facet is a parallelogram skewed ~15 deg off the slope), so its outboard
+            // top corner no longer tucks under the display shelf, and sits 1.2 cm down from the facet centre, clear of the shelf lip.
+            Vector3 across = (ti - to).normalized, up = Vector3.Cross(normal, across).normalized;
+            if (up.y < 0f) up = -up;
+            Quaternion facing = Quaternion.LookRotation(-normal, up);
+            Vector3 inset = facing * new Vector3(-side * .006f, -.012f, 0f);
             Transform frame = Frame(name, root, centre + inset, facing, layer);
             var panel = new Panel(name, frame, CheekFace, layer);
             const float w = .152f, h = .112f, rim = .006f;

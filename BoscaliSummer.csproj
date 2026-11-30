@@ -119,6 +119,11 @@
   </ItemGroup>
   <ItemGroup Label="Skylark cockpit">
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingBase.png" LogicalName="BoscaliSummer.Skylark.WingBase.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingNormal.png" LogicalName="BoscaliSummer.Skylark.WingNormal.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingMs.png" LogicalName="BoscaliSummer.Skylark.WingMs.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingAo.png" LogicalName="BoscaliSummer.Skylark.WingAo.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingMask.png" LogicalName="BoscaliSummer.Skylark.WingMask.png" />
   </ItemGroup>
   <ItemGroup Label="Custom maps">
     <EmbeddedResource Include="src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />

@@ -346,8 +346,10 @@ namespace BoscaliSummer.Features.Skylark
                 {
                     transform = thrust,
                     part = part,
-                    swivelRate = 3f,
-                    swivelDegrees = -90f,
+                    // The game clamps the thrust swivel to [0, swivelDegrees]: 180 lets SkylarkFlightMode's fan brake point it past
+                    // vertical toward reverse; the rate is a fraction of that span per second (270 deg/s as before).
+                    swivelRate = 1.5f,
+                    swivelDegrees = -180f,
                     swivelGain = 1f,
                     yawSwivel = i % 2 == 0 ? .22f : -.22f,
                 };
