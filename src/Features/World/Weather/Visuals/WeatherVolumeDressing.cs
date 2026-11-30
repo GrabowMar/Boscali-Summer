@@ -47,6 +47,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int EnvelopeTexId = Shader.PropertyToID("_WeatherEnvelopeTex");
         private static readonly int EnvelopeOnId = Shader.PropertyToID("_WeatherEnvelopeOn");
         private static readonly int PhaseMaskId = Shader.PropertyToID("_CloudPhaseMask");
+        private static readonly int FuzzId = Shader.PropertyToID("_CloudFuzz");
         private static byte[] sharedNoise;
         private static int generatingNoise;
         private static Mesh cube;
@@ -137,7 +138,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal void Update(LevelInfo level, WeatherField field, Camera camera,
             float missionTime, bool wantHalfResolution, bool temporalUpdate, float nearSteps, float farSteps,
-            float flash = 0f, Vector4 flashA = default, Vector4 flashB = default, bool rainVisualsEnabled = true)
+            float flash = 0f, Vector4 flashA = default, Vector4 flashB = default, bool rainVisualsEnabled = true, float fuzz = 0f)
         {
             if (Application.isBatchMode || level == null || field == null || !field.IsBuilt || camera == null)
             {
@@ -231,10 +232,13 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 DeltaTime = Time.deltaTime,
             };
             uniforms.Apply(material, field, frame, noise);
+            material.SetFloat(FuzzId, fuzz);
             // A new sky's maps bake the cache whole; anything slower (a moving tape, a building storm) rides the per-frame slices.
             bool newSky = mapUpdates != bakedMaps && !field.Key.SameTape(bakedKey);
             bakedMaps = mapUpdates; bakedKey = field.Key;
-            cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky);
+            // Above the orbit deck's hand-over (FlightCloud.shader, ORBIT_FULL) the volume is not marched: nothing reads the cache, so nothing bakes it.
+            if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky);
+            else cache.Invalidate();
             displayedTape = field.Tape;
             displayedFrame = field.Frame;
             displayedHeading = field.PrevailingHeading;

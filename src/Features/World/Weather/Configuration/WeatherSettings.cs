@@ -43,6 +43,7 @@ namespace BoscaliSummer.Features.Weather.Configuration
         public ConfigEntry<bool> ConsoleKeyRequiresCtrl { get; }
         public ConfigEntry<float> AtmosphericHaze { get; }
         public ConfigEntry<bool> TerrainSnowEnabled { get; }
+        public ConfigEntry<float> CloudFuzz { get; }
 
         public WeatherSettings(ConfigFile config)
         {
@@ -197,6 +198,11 @@ namespace BoscaliSummer.Features.Weather.Configuration
             TerrainSnowEnabled = config.Bind(section, "TerrainSnowEnabled", true,
                 "Snow cover on cold terrain across the whole map: builds up in snowfall, melts above freezing, and maps cold enough " +
                 "start snow-covered. Driven by the terrain wet pass, so it requires TerrainRainEnabled. Client-local; applies now.");
+
+            CloudFuzz = config.Bind(section, "CloudFuzz", 0.5f,
+                new ConfigDescription("How soft the edges of the volumetric clouds are: 0 = firm cauliflower outlines, 1 = cotton candy, " +
+                    "with feathered edges and thin sunlit strands around every cloud. Costs next to nothing. Client-local; applies now.",
+                    new AcceptableValueRange<float>(0f, 1f)));
         }
 
         private static readonly (float Near, float Far, bool Half, bool Temporal)[] QualityTiers =

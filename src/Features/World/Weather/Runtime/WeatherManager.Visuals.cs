@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.Weather.Runtime
                     weatherTime, settings.CloudHalfResolution.Value,
                     settings.CloudTemporalUpdate.Value, settings.CloudSteps.Value, settings.CloudFarSteps.Value,
                     lightning.FlashNow, lightning.FlashA, lightning.FlashB,
-                    RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f));
+                    RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f), settings.CloudFuzz.Value);
                 if (flightClouds.Active)
                 {
                     if (clouds.Applied) clouds.Restore();
