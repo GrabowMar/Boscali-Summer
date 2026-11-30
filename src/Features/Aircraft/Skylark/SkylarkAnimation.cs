@@ -67,7 +67,8 @@ namespace BoscaliSummer.Features.Skylark
             if (blur != null && blur.HasProperty(BaseColor))
             {
                 blurProperties = new MaterialPropertyBlock();
-                blurTint = blur.GetColor(BaseColor);
+                // Dark satin grey haze: seven slim blades blur into a solid-reading disc (alpha .55..76 with blurStrength) that hides the stators.
+                blurTint = new Color(.20f, .21f, .23f, .46f);
             }
             ductRest = new Quaternion[4]; rotorRest = new Quaternion[4]; vaneRest = new Quaternion[8];
             for (int i = 0; i < 4; i++) { ductRest[i] = ducts[i].localRotation; rotorRest[i] = rotors[i].localRotation; }

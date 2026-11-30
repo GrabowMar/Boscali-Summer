@@ -24,8 +24,8 @@ namespace BoscaliSummer.Features.Skylark
         private SkylarkDrive drive;
         private SkylarkMast mast;
         private float nextSample;
-        private int modeShown = -1, angleShown = -1, chargeShown = -1, mastShown = -1;
-        private string driveShown;
+        private int angleShown = -1, chargeShown = -1, mastShown = -1;
+        private string modeShown, driveShown;
         private bool dark, cautionShown;
 
         internal static void Install(Aircraft aircraft, UnitPart cockpit, Transform screen)
@@ -43,14 +43,14 @@ namespace BoscaliSummer.Features.Skylark
             mount.SetParent(screen, false);
             mount.SetLocalPositionAndRotation(bounds.center + new Vector3(0f, -.103f, -.196f) * size, Quaternion.LookRotation(new Vector3(0f, .848f, -.53f), new Vector3(0f, .53f, .848f)));
             mount.localScale = Vector3.one * (.92f * size);
-            panel.GetComponent<MeshFilter>().sharedMesh = MakeHousing();
+            panel.GetComponent<MeshFilter>().sharedMesh = MakeGlass();
             var surface = panel.GetComponent<MeshRenderer>();
-            surface.sharedMaterials = new[]
-            {
-                Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f),
-                Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .18f)
-            };
+            surface.sharedMaterial = Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .55f);
             surface.shadowCastingMode = ShadowCastingMode.Off;
+            var bezel = new SkylarkMeshKit.Builder();
+            bezel.Bezel(new Vector3(0f, 0f, -.0015f), new Vector2(.620f, .072f), new Vector2(.596f, .054f), .027f, .010f, .002f, 5);
+            bezel.Attach("FlightStripBezel", mount, Vector3.zero, Quaternion.identity, Vector3.one,
+                Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f), mount.gameObject.layer, castShadows: false);
 
             var strip = panel.GetComponent<SkylarkFlightStrip>();
             strip.aircraft = aircraft;
@@ -81,7 +81,7 @@ namespace BoscaliSummer.Features.Skylark
                 trim.Box(new Vector3((d - 1f) * .151f, 0f, -.0126f), new Vector3(.0022f, .048f, .002f));
             foreach (float cx in new[] { -.298f, .298f })
                 foreach (float cy in new[] { -.024f, .024f })
-                    trim.Cylinder(new Vector3(cx, cy, -.016f), new Vector3(cx, cy, -.013f), .004f, .004f, 8);
+                    trim.Cylinder(new Vector3(cx, cy, -.016f), new Vector3(cx, cy, -.013f), .004f, .004f, 12);
             trim.Attach("FlightStripTrim", mount, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, mount.gameObject.layer, castShadows: false);
 
             var barMesh = new SkylarkMeshKit.Builder();
@@ -99,36 +99,20 @@ namespace BoscaliSummer.Features.Skylark
             return material;
         }
 
-        private static Mesh MakeHousing()
+        // Glass face only, set back 3 mm behind the bezel lip and a little larger than its opening; this renderer is the
+        // strip's visibility probe, so it stays on the SkylarkFlightStrip object.
+        private static Mesh MakeGlass()
         {
-            Vector2[] outline =
+            const float x = .301f, y = .029f, z = -.012f;
+            var mesh = new Mesh
             {
-                new Vector2(-.310f, -.026f), new Vector2(-.301f, -.036f), new Vector2(.301f, -.036f), new Vector2(.310f, -.026f),
-                new Vector2(.310f, .026f), new Vector2(.301f, .036f), new Vector2(-.301f, .036f), new Vector2(-.310f, .026f)
+                name = "Skylark flight strip glass",
+                vertices = new[] { new Vector3(-x, -y, z), new Vector3(x, -y, z), new Vector3(x, y, z), new Vector3(-x, y, z) },
+                normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back },
+                uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up },
+                triangles = new[] { 0, 3, 2, 0, 2, 1 }
             };
-            var vertices = new Vector3[25];
-            var bezel = new int[96];
-            var face = new int[24];
-            for (int i = 0; i < outline.Length; i++)
-            {
-                Vector2 p = outline[i];
-                int next = (i + 1) % outline.Length;
-                vertices[i] = new Vector3(p.x, p.y, .012f);
-                vertices[i + 8] = new Vector3(p.x, p.y, -.015f);
-                vertices[i + 16] = new Vector3(p.x * .976f, p.y * .82f, -.012f);
-                for (int ring = 0; ring < 2; ring++)
-                {
-                    int a = i + ring * 8, b = next + ring * 8, n = (ring * 8 + i) * 6;
-                    bezel[n] = b; bezel[n + 1] = a; bezel[n + 2] = a + 8;
-                    bezel[n + 3] = b; bezel[n + 4] = a + 8; bezel[n + 5] = b + 8;
-                }
-                face[i * 3] = 24; face[i * 3 + 1] = next + 16; face[i * 3 + 2] = i + 16;
-            }
-            vertices[24] = new Vector3(0f, 0f, -.012f);
-            var mesh = new Mesh { name = "Skylark flight strip housing", vertices = vertices, subMeshCount = 2 };
-            mesh.SetTriangles(bezel, 0);
-            mesh.SetTriangles(face, 1);
-            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
             return mesh;
         }
 
@@ -158,13 +142,13 @@ namespace BoscaliSummer.Features.Skylark
                 return;
             }
 
-            VectorMode mode = flight.Mode;
+            string modeText = flight.Holding ? "HOLD" : flight.DroneArmed ? "ARM" : SkylarkFlightMode.Name(flight.Mode);
             int angle = Mathf.RoundToInt(flight.Angle);
             int charge = Mathf.RoundToInt(drive.Charge * 100f);
-            string power = drive.Electric ? "EV" : drive.Dry ? "OFF" : drive.Boost ? "BST" : "HYB";
+            string power = drive.Electric ? "EV" : drive.Dry ? "DRY" : drive.Boost ? "BST" : "HYB";
             bool caution = drive.Boost || drive.Charge <= SkylarkDrive.Floor;
             int mastState = mast.Deployed ? 1 : 0;
-            if (dark || modeShown != (int)mode) Write(0, SkylarkFlightMode.Name(mode), Normal);
+            if (dark || modeShown != modeText) Write(0, modeText, Normal);
             if (dark || angleShown != angle) Write(1, angle.ToString("00"), Standby);
             if (dark || chargeShown != charge || driveShown != power || cautionShown != caution)
             {
@@ -177,7 +161,7 @@ namespace BoscaliSummer.Features.Skylark
                 }
             }
             if (dark || mastShown != mastState) Write(3, mast.Deployed ? "DEPLOYED" : "STOWED", mast.Deployed ? Caution : Standby);
-            modeShown = (int)mode;
+            modeShown = modeText;
             angleShown = angle;
             chargeShown = charge;
             driveShown = power;
