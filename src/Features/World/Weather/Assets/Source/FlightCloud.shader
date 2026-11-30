@@ -30,6 +30,8 @@ Shader "Boscali/FlightCloud"
         float _CloudSteps, _CloudFarSteps, _WeatherMapSpan, _WeatherFarSpan;
         float _CloudBase;
         float _CloudAirExtinction;
+        // The AtmosphericHaze setting, 0..1 (global, WeatherManager.Visuals); 0 keeps the native look.
+        float _CloudHaze;
         // Lightning flash envelope, 0..1 (LightningDirector.FlashNow).
         float _CloudFlash;
         float4 _CloudFlashA, _CloudFlashB;
@@ -83,10 +85,6 @@ Shader "Boscali/FlightCloud"
         // bottom-left, bottom-right, top-left, top-right) and the target size (w, h, 1/w, 1/h).
         float4x4 _CloudFrustum;
         float4 _CloudLowResSize;
-        // Temporal update: xy the texel of each 2x2 block marched this frame, z unused (the dither
-        // is frozen per texel); _CloudCheckerOn turns the quarter-resolution march on.
-        float4 _CloudChecker;
-        float _CloudCheckerOn;
 
         // Pixel footprint of the current march sample in metres: noise is filtered to it,
         // and to the step length, so sparse samples never pick out single speckles.
@@ -1021,10 +1019,13 @@ Shader "Boscali/FlightCloud"
             // 2026-10-26 (user's airliner photos: tops seen from above are white, only the ground under them is blue): the relief follows the
             // view path's mean height, not the sample's alone; looking down from 6 km on a 2 km deck no longer takes sea-level fog.
             float pathHeight = 0.5 * (max(cameraHeight, 0.0) + sampleHeight);
-            air = min(air, lerp(ground, 1.0, smoothstep(1500.0, 6000.0, max(pathHeight, sampleHeight - 2000.0))));
+            // 2026-11-30 (user: "clouds should be affected by haze too"): the AtmosphericHaze mist thickens the terrain's fog, but this relief and the
+            // 40 km floor left mid cloud and the horizon cumulus crisp in it. Full haze keeps half the ground haze on mid cloud and pulls the floor to 25 km.
+            float relief = smoothstep(1500.0, 6000.0, max(pathHeight, sampleHeight - 2000.0)) * (1.0 - 0.5 * _CloudHaze);
+            air = min(air, lerp(ground, 1.0, relief));
             // The floor's 40 km is a low-altitude visibility; from above 12 km the path to a cloud below is mostly thin air (2026-10-28: from 50 km
             // every cloud is 50+ km away and the whole deck sank into the fog colour), so the floor's reach grows with the camera's height.
-            return min(air, exp(-max(0.0, distanceToSample - 8000.0) / (40000.0 * max(1.0, cameraHeight / 12000.0))));
+            return min(air, exp(-max(0.0, distanceToSample - 8000.0) / (lerp(40000.0, 25000.0, _CloudHaze) * max(1.0, cameraHeight / 12000.0))));
         }
 
         // 1 where a cloud layer at layerHeight can show along this ray on the curved Earth, 0 on rays that pass over that layer's horizon. The flat
@@ -1694,48 +1695,6 @@ Shader "Boscali/FlightCloud"
             return finish > start;
         }
 
-        // Which set-pieces this ray passes near, from its ground track against each one's
-        // bounding circle (widened by the sun samples' reach).
-        uint HeroMaskFor(float3 ro, float3 rd, float tMax)
-        {
-            uint mask = 0u;
-            float2 track = rd.xz;
-            float trackSq = max(1e-8, dot(track, track));
-            [loop]
-            for (int k = 0; k < 5; k++)
-            {
-                if (k >= _HeroCount || _HeroB[k].z <= 0.001) continue;
-                float3 reach = HeroReach(_HeroA[k], _HeroB[k]);
-                float t = clamp(dot(reach.xy - ro.xz, track) / trackSq, 0.0, tMax);
-                float2 closest = ro.xz + track * t - reach.xy;
-                float r = reach.z + 3000.0;
-                if (dot(closest, closest) < r * r) mask |= 1u << k;
-            }
-            return mask;
-        }
-
-        // The stretch of the ray (t from, t to) inside the bounding circles of its set-pieces.
-        float2 HeroInterval(float3 ro, float3 rd)
-        {
-            float2 track = rd.xz;
-            float aa = max(1e-8, dot(track, track));
-            float enter = 1e9, leave = -1e9;
-            [loop]
-            for (int k = 0; k < 5; k++)
-            {
-                if ((gHeroMask & (1u << k)) == 0u) continue;
-                float3 reach = HeroReach(_HeroA[k], _HeroB[k]);
-                float2 o = ro.xz - reach.xy;
-                float bb = dot(track, o), cc = dot(o, o) - reach.z * reach.z;
-                float disc = bb * bb - aa * cc;
-                if (disc <= 0.0) continue;
-                float root = sqrt(disc);
-                enter = min(enter, (-bb - root) / aa);
-                leave = max(leave, (-bb + root) / aa);
-            }
-            return float2(enter, leave);
-        }
-
         // The whole sky along one view ray: premultiplied colour and opacity.
         // origin: local camera position; ray: unit view direction; sceneDistance: metres to the
         // first opaque surface (or CLOUD_HORIZON_LIMIT for sky); pixel: screen pixel (dither).
@@ -1804,6 +1763,119 @@ Shader "Boscali/FlightCloud"
             return float4(colour, opacity);
         }
 
+        // ---- the cloud cache -------------------------------------------------------------------------
+        // The renderer (2026-11-30). Three camera-centred volumes hold the weather model's coarse shape (R; G = the share of it that is a
+        // smooth sheet), and three its light: what is left of the sun (R) and of the sky overhead (G). CloudCache.cs bakes a few slices of
+        // each a frame with Density itself, so every genus, set-piece and blast hole is in them; the march below reads one texel a step
+        // and erodes it into billows at the sample's own scale, instead of evaluating Density and four sun taps at every step.
+        // World-anchored and wrapped in xz: flying re-bakes only what came into range. Altitude is stored as sqrt(y / CACHE_TOP),
+        // which gives 60 m slices at 500 m and 240 m at 8 km in the near and middle volumes.
+        #define CACHE_TOP 16000.0
+        // Extinction per metre of full cloud: sight ends about 45 m into it, as in a real cumulus.
+        #define CLOUD_SIGMA 0.022
+        sampler3D _CloudCache0, _CloudCache1, _CloudCache2, _CloudLight0, _CloudLight1, _CloudLight2;
+        float4 _CloudCacheSpan;   // xyz: metres across each volume
+        float4 _CloudCacheCentre; // xz: the global position the volumes follow
+        float4 _CacheBake;        // the slice being baked: x span, y slice count, z slice, w 1 / texels across
+
+        float4 CacheUvw(float3 g, float span) { return float4(g.xz / span, sqrt(saturate(g.y / CACHE_TOP)), 0.0); }
+
+        // 1 well inside a volume, 0 from 94 % of the way to its edge (where the wrap seam and stale slices are).
+        float CacheReach(float3 g, float span)
+        {
+            float2 d = abs(g.xz - _CloudCacheCentre.xz) * 2.0 / span;
+            return 1.0 - smoothstep(0.80, 0.94, max(d.x, d.y));
+        }
+
+        float2 CacheShape(float3 g)
+        {
+            if (g.y <= -30.0 || g.y >= CACHE_TOP) return 0.0;
+            float w0 = CacheReach(g, _CloudCacheSpan.x);
+            float2 near = w0 > 0.0 ? tex3Dlod(_CloudCache0, CacheUvw(g, _CloudCacheSpan.x)).rg : 0.0;
+            if (w0 >= 1.0) return near;
+            float w1 = CacheReach(g, _CloudCacheSpan.y);
+            float2 mid = w1 > 0.0 ? tex3Dlod(_CloudCache1, CacheUvw(g, _CloudCacheSpan.y)).rg : 0.0;
+            float2 far = w1 < 1.0 ? tex3Dlod(_CloudCache2, CacheUvw(g, _CloudCacheSpan.z)).rg * CacheReach(g, _CloudCacheSpan.z) : 0.0;
+            return lerp(lerp(far, mid, w1), near, w0);
+        }
+
+        // The same shape from the middle and far volumes only. Their texels are four times wider, so it is the near shape blurred over
+        // about 500 m: zero only where no cloud is near (the march's empty test), and a slope hundreds of metres wide to erode along.
+        float2 CacheCoarse(float3 g)
+        {
+            if (g.y <= -30.0 || g.y >= CACHE_TOP) return 0.0;
+            float w1 = CacheReach(g, _CloudCacheSpan.y);
+            float2 mid = w1 > 0.0 ? tex3Dlod(_CloudCache1, CacheUvw(g, _CloudCacheSpan.y)).rg : 0.0;
+            float2 far = w1 < 1.0 ? tex3Dlod(_CloudCache2, CacheUvw(g, _CloudCacheSpan.z)).rg * CacheReach(g, _CloudCacheSpan.z) : 0.0;
+            return lerp(far, mid, w1);
+        }
+
+        // x: transmittance toward the sun from 300 m on (the march adds the nearest stretch itself), y: toward the zenith.
+        float2 CacheLight(float3 g)
+        {
+            float w0 = CacheReach(g, _CloudCacheSpan.x);
+            float2 near = w0 > 0.0 ? tex3Dlod(_CloudLight0, CacheUvw(g, _CloudCacheSpan.x)).rg : 1.0;
+            if (w0 >= 1.0) return near;
+            float w1 = CacheReach(g, _CloudCacheSpan.y);
+            float2 mid = w1 > 0.0 ? tex3Dlod(_CloudLight1, CacheUvw(g, _CloudCacheSpan.y)).rg : 1.0;
+            float2 far = w1 < 1.0 ? lerp(1.0, tex3Dlod(_CloudLight2, CacheUvw(g, _CloudCacheSpan.z)).rg, CacheReach(g, _CloudCacheSpan.z)) : 1.0;
+            return lerp(lerp(far, mid, w1), near, w0);
+        }
+
+        // The model's shape is smooth at the cache's scale. Billows come from two things. The lookup is displaced by the lobe noise
+        // (hundreds of metres), which heaps the outline into turrets; then the shape is eroded (Schneider's remap: gaps cut deep into
+        // thin cloud, cores keep their mass) by finer noise, which frays each turret into cauliflower. Erosion needs a slope to work
+        // along, and the near volume's edge is too steep for one (it gave smooth balloons): inside it the slope is the blurred copy
+        // from the middle volume, held inside the sharp outline so flat bases stay flat. foot: metres one sample can resolve; every
+        // noise tap is filtered to it and the edge softens with it, so distance cannot alias.
+        float CloudBody(float3 g, float foot, out float lobes)
+        {
+            lobes = 0.5;
+            float2 coarse = CacheCoarse(g);
+            if (coarse.x < 0.002) return 0.0;
+            float3 n = NoiseG(g, NOISE_LOW);
+            n.x += n.y * 0.35; // lobes lean with height
+            float4 a = tex3Dlod(_CloudNoiseTex, float4(n.xz / 2100.0, n.y / 2100.0, LodFor(foot, 2100.0)));
+            // A sheet keeps its place (a third of the sideways push) but its top and base roll: a deck seen from above is a landscape, not a table.
+            float sheet = saturate(coarse.y / coarse.x);
+            float3 at = g + (float3(a.b, a.g, a.a) - 0.5) * float3(340.0, 160.0, 340.0) * lerp(1.0, float3(0.35, 0.70, 0.35), sheet);
+            float near = CacheReach(at, _CloudCacheSpan.x);
+            float2 shape = CacheShape(at);
+            if (shape.x < 0.004) return 0.0;
+            sheet = saturate(shape.y / shape.x);
+            float u = saturate(shape.x / 0.55);
+            if (near > 0.0)
+            {
+                // The blurred copy is about half its interior value on the outline and full 200 m inside it.
+                float slope = saturate((saturate(CacheCoarse(at).x / 0.55) - 0.30) / 0.60) * saturate(u * 6.0);
+                u = lerp(u, lerp(slope, u, sheet), near);
+            }
+            // Two lobe scales at a ratio that never repeats and turned against each other: one alone tiled a deck like bubble wrap.
+            float2 turned = float2(0.8 * n.x - 0.6 * n.z, 0.6 * n.x + 0.8 * n.z);
+            float4 b = tex3Dlod(_CloudNoiseTex, float4(n.xz / 620.0 + 0.37, n.y / 620.0 + 0.11, LodFor(foot, 620.0)));
+            float c = tex3Dlod(_CloudNoiseTex, float4(turned / 1370.0 + 0.59, n.y / 1370.0 + 0.71, LodFor(foot, 1370.0))).b;
+            float billow = b.b * 0.34 + c * 0.30 + b.a * 0.20 + a.g * 0.16;
+            float close = saturate(1.0 - foot / 60.0) * (1.0 - sheet); // a sheet is thin enough to see through: fine pockets in it read as blurred discs
+            if (close > 0.0)
+                billow = lerp(billow, billow * 0.72 + tex3Dlod(_CloudNoiseTex, float4(turned / 170.0 + 0.21, n.y / 170.0 + 0.43, LodFor(foot, 170.0))).b * 0.28, close);
+            lobes = billow;
+            float erode = saturate((0.82 - billow) * 1.9) * lerp(0.92, 0.55, sheet);
+            float x = saturate((u - erode) / max(0.05, 1.0 - erode));
+            float firm = saturate((x - 0.03) / (0.16 + foot / 500.0));
+            // Up close the inside is not one grey: denser and thinner pockets rush past an aircraft flying through.
+            return lerp(firm, x, 0.6 * sheet) * lerp(1.0, 0.45, sheet) * lerp(1.0, 0.55 + 0.65 * billow, close);
+        }
+
+        // The global position of the cache texel being baked and half the altitude its slice spans.
+        float3 CacheTexel(float2 pixel, out float halfThick)
+        {
+            float2 uv = pixel * _CacheBake.w;
+            float2 xz = _CloudCacheCentre.xz + (frac(uv - _CloudCacheCentre.xz / _CacheBake.x + 0.5) - 0.5) * _CacheBake.x;
+            float v = (_CacheBake.z + 0.5) / _CacheBake.y;
+            halfThick = CACHE_TOP * v / _CacheBake.y;
+            return float3(xz.x, CACHE_TOP * v * v, xz.y);
+        }
+
         float CloudSamplePhase(float2 pixel)
         {
             uint2 texel = (uint2)pixel;
@@ -1820,336 +1892,110 @@ Shader "Boscali/FlightCloud"
             return stratum < 2u ? low : 1.0 - low;
         }
 
-        float CheckerSamplePhase(float2 pixel)
+        // A blue-noise value per texel (the mask tiles; the 2x2 hash stands in without it), stepped by the golden ratio every frame so
+        // the resolve's history averages the march offsets out.
+        float _CloudFrame;
+        float BluePhase(float2 pixel)
         {
-            // CloudMotionProbe mode -1 measures the hash sampler in the same build.
-            if (_CloudCheckerOn < 0.5 || _CloudPhaseMask_TexelSize.z < 128.0 || _CloudDebugMode == -1.0)
-                return CloudSamplePhase(pixel);
-
-            uint2 texel = (uint2)pixel;
-            uint cell = (texel.x & 1u) | ((texel.y & 1u) << 1u);
-            float2 uv = (float2(texel >> 1u) + 0.5) * _CloudPhaseMask_TexelSize.xy;
-            // Each 2x2 has one sample in each quarter. Each checker phase reads one
-            // channel, with a tiled blue-noise distribution and no frame offset.
-            float4 phases = tex2Dlod(_CloudPhaseMask, float4(uv, 0, 0));
-            return (phases[cell] * 255.0 + 0.5) / 256.0;
+            if (_CloudPhaseMask_TexelSize.z < 128.0) return frac(CloudSamplePhase(pixel) + _CloudFrame * 0.61803399);
+            return frac((tex2Dlod(_CloudPhaseMask, float4((floor(pixel) + 0.5) * _CloudPhaseMask_TexelSize.xy, 0, 0)).r * 255.0 + 0.5) / 256.0 + _CloudFrame * 0.61803399);
         }
 
         float4 MarchSky(float3 origin, float3 ray, float sceneDistance, float samplePhase, out float cloudDistance)
         {
             float3 ro = origin + _CloudWorldOffset;
             float sceneLimit = min(sceneDistance, CLOUD_HORIZON_LIMIT);
-            // Ordinary weather keeps its own box, budget and sample positions whether or not a set-piece is near. Widening the box
-            // and cutting the far march around a set-piece for the rays that pass one drew hard vertical wedges in the deck, on
-            // the set-piece's bounding circles (2026-10-19).
+            // Set-pieces are in the cache with everything else, so one box holds them all.
+            float2 heights = _HeroCount > 0.0 ? float2(min(_CloudAltitudeBounds.x, _CloudHeroBounds.x), max(_CloudAltitudeBounds.y, _CloudHeroBounds.y)) : _CloudAltitudeBounds;
             float start, finish;
-            RayBox(ro, ray, _CloudAltitudeBounds, start, finish);
+            RayBox(ro, ray, heights, start, finish);
             finish = min(finish, min(sceneLimit, CLOUD_FAR_LIMIT));
             // High up the orbit deck takes over; once it is all there the volume is not marched at all.
             float orbit = OrbitFade();
             float orbitDistance = CLOUD_FAR_LIMIT;
             float4 orbitDeck = orbit > 0.0 ? OrbitDeck(ro, ray, sceneDistance, orbitDistance) : 0.0;
             if (orbit >= 0.999) finish = start;
-            // A visible set-piece gets its own bounded interval, even from the opposite map corner.
-            gHeroMask = 0u;
-            float2 heroSpan = float2(1e9, -1e9);
-            if (_HeroCount > 0.0 && orbit < 0.999)
-            {
-                float2 wide = float2(min(_CloudAltitudeBounds.x, _CloudHeroBounds.x), max(_CloudAltitudeBounds.y, _CloudHeroBounds.y));
-                float wideStart, wideFinish;
-                if (RayBox(ro, ray, wide, wideStart, wideFinish))
-                {
-                    wideFinish = min(wideFinish, sceneLimit);
-                    gHeroMask = HeroMaskFor(ro, ray, wideFinish);
-                    if (gHeroMask != 0u)
-                    {
-                        heroSpan = HeroInterval(ro, ray);
-                        heroSpan = float2(max(heroSpan.x, wideStart), min(heroSpan.y, wideFinish));
-                    }
-                }
-            }
 
             float transmittance = 1.0;
             float3 colour = 0.0;
             float weightedDistance = 0.0;
-            // Once a sample's sun is extinguished, later samples in the same cloud take one
-            // coarse tap instead of three. Clear air re-opens it. One per stream, so set-piece samples never change the deck's taps.
-            float sunOpen = 1.0, sunOpenHero = 1.0;
             float cosine = dot(ray, _CloudSunDirection);
-            // Forward scattering, a sharp silver-lining lobe at the rims toward the
-            // sun, and some back scatter.
-            // The narrow lobe keeps a silver lining rather than the old 16-degree plateau.
-            // Its low weight bounds the combined peak below eight (isotropic = one).
+            // Forward scattering, a narrow silver-lining lobe and some back scatter (isotropic = 1). The thin layers, rain and deck below use it too.
             float phase = 0.58 * Phase(cosine, 0.58) + 0.08 * Phase(cosine, 0.82) + 0.34 * Phase(cosine, -0.25);
-            // One broad secondary lobe per ray; reuse the measured sun optical depth below.
-            float secondaryPhase = 0.70 * Phase(cosine, 0.18) + 0.30;
-            // Look pass round 4: dense cloud scatters many times, which washes the anisotropy out, so a body samples a mild version of the
-            // phase and only thin cloud (rims, sheets: low density) gets the silver-lining lobe, at 0.85 of its excess. Sunlit faces then sit at about
-            // the same brightness from every direction instead of 2-3 x brighter toward the sun (the blown whites).
-            float phaseBody = lerp(1.0, phase, 0.35);
-            float phaseRim = max(0.0, phase - phaseBody) * 0.85;
-            // The hotspot: sun light that gets through a sheet or a deck is forward-scattered, so a thick layer glows around the sun (the
-            // references' "light hotspot where the sun is") and is otherwise a flat grey. 0 beyond about 60 degrees from the sun.
-            // 2026-10-18: it was 0.55 * pow(saturate((phase - 0.5) / 1.5), 2): a plateau, flat out to ~30 degrees and gone by ~75, which drew a big
-            // flat disc with a rim around the sun inside cloud and on every deck. Two exponential lobes in (1 - cos) instead: a ~7 degree core and a
-            // ~22 degree skirt, the same peak, no plateau and no edge.
             float sunGlow = SunGlowLobes(cosine);
-            float awayFromSun = saturate(0.5 - 0.5 * cosine);
-            // Freeze the phase per texel so a still view can converge without boiling.
             float jitter = lerp(0.1, 0.9, samplePhase);
+            // The level's sun is warm even at noon, which made every cloud cream. Cloud is white under a high sun:
+            // most of the tint goes then, and all of it stays for a low one.
+            float sunHigh = smoothstep(0.10, 0.40, _CloudSunDirection.y);
+            float3 sunWhite = lerp(_CloudSunColor, dot(_CloudSunColor, float3(0.2126, 0.7152, 0.0722)), 0.85 * sunHigh);
+            // Shade is sky light: blue-grey by day whatever the fog's hue (a khaki haze made every storm wall brown), the level's own colour at dusk.
+            float3 skyShade = lerp(_CloudAmbientColor * float3(0.70, 0.92, 1.35), dot(_CloudAmbientColor, float3(0.2126, 0.7152, 0.0722)) * float3(0.72, 0.92, 1.30), 0.75 * sunHigh);
+            float3 groundShade = lerp(_CloudGroundColor, dot(_CloudGroundColor, float3(0.2126, 0.7152, 0.0722)) * float3(0.85, 0.95, 1.12), 0.75 * sunHigh);
+            // The air in front of a cloud takes the fog colour, less tinted under a high sun: white cloud seen through khaki haze turned cream.
+            float3 haze = lerp(_CloudFogColor, dot(_CloudFogColor, float3(0.2126, 0.7152, 0.0722)) * float3(0.90, 0.97, 1.08), 0.7 * sunHigh);
 
-            // Two sample streams merged by distance. The ordinary one is full detail to the near limit, then a coarse march
-            // through the far level of detail out to the horizon, placed exactly as on a ray that passes no set-piece. The
-            // set-piece one takes adaptive steps of about 0.6 % of the distance (a fraction of a tower's width at any range)
-            // across the set-pieces' interval, four at a time through empty air, backing up to fine steps where cloud begins:
-            // distant set-pieces are the size of a far step, and far steps slice them into flat plates. Within 2 km the
-            // ordinary samples carry the set-pieces (the near march is finer there) and the set-piece stream skips that stretch;
-            // beyond it each stream samples only its own cloud, so nothing is counted twice. Carried out to 20 km (2026-10-19),
-            // a set-piece 15-20 km away got the ordinary ~880 m spacing and showed the frozen dither as a diagonal hatch.
-            float cutNear = clamp(CLOUD_NEAR_LIMIT, start, max(start, finish));
-            float nearSpan = cutNear - start, farSpan = finish - cutNear;
-            // Resolve the first few hundred metres during entry/exit, including short
-            // upward chords. Fade back to the ordinary budget before distant clouds.
-            float nearProximity = 1.0 - smoothstep(500.0, 2500.0, start);
-            float nearSteps = clamp(_CloudSteps * saturate(nearSpan / 12000.0 + 0.35) * lerp(1.0, 0.68, smoothstep(15000.0, 35000.0, start)), 4.0, 96.0);
-            nearSteps = max(nearSteps, 24.0 * nearProximity);
-            float farSteps = clamp(floor(_CloudFarSteps), 4.0, 96.0);
-            // The far stream's first step (quadratic spacing, n = 0), for the near stream's
-            // last 40 % to filter toward before the switch: a step-length jump at the near
-            // limit changed the noise LOD and thin-layer averaging on one ring
-            // (2026-11-18 distant-cloud LOD flicker).
-            float farStepLength = max(0.0, farSpan) / (farSteps * farSteps);
-            float carryEnd = min(finish, 2000.0);
-            // Distant segments march from fixed sample positions: the cycling dither moves
-            // a far sample by kilometres, and the sky boiled however much history it
-            // kept. Near segments keep the dither (the resolve averages it out); far
-            // ones lean on the resolve's distance-weighted history instead.
-            float heroJitter = lerp(jitter, 0.5, smoothstep(15000.0, CLOUD_NEAR_LIMIT, heroSpan.x));
-            float tHero = heroSpan.x + heroJitter * clamp(heroSpan.x * 0.006, 150.0, 900.0);
+            // Steps grow with distance (a constant angle, like the pixels), three times as long through air the cache calls empty, and
+            // back up to fine ones where it stops being empty. The quality tier sets the angle.
+            float stepK = 1.7 / clamp(_CloudSteps + _CloudFarSteps, 48.0, 192.0);
+            float t = start + jitter * max(14.0, start * stepK);
             float fineUntil = -1.0;
             bool stride = false;
-            // A set-piece within 20 km also gets the stretch the near march used to cover (it had 64 steps there).
-            int heroLeft = heroSpan.x < 20000.0 ? 128 : 96;
-            int segment = 0;
-            float n = 0.0;
             [loop]
-            for (int i = 0; i < 320; i++)
+            for (int i = 0; i < 176; i++)
             {
-                if (transmittance < 0.05) break;
-                if (segment == 0 && (n >= nearSteps || nearSpan <= 1.0)) { segment = 1; n = 0.0; }
-                if (segment == 1 && (n >= farSteps || farSpan <= 1.0)) segment = 2;
-                if (tHero >= start && tHero < carryEnd) tHero = carryEnd + heroJitter * clamp(carryEnd * 0.006, 150.0, 900.0);
-                bool heroLive = heroLeft > 0 && tHero < heroSpan.y;
-                if (segment == 2 && !heroLive) break;
-                bool farSeg = segment == 1;
-                float s0 = farSeg ? cutNear : start;
-                float span = farSeg ? farSpan : nearSpan;
-                float steps = farSeg ? farSteps : nearSteps;
-                float proximity = farSeg ? 0.0 : nearProximity;
-                // Keep the near grid continuous across rays. As its budget crosses an
-                // integer, the new interval grows from zero at the end of the chord.
-                float a = n / steps, b = min(n + 1.0, steps) / steps;
-                // Cubic spacing spends the same bounded budget on nearby filaments;
-                // distant segments keep quadratic spacing and their existing detail.
-                float sampleStart = lerp(a * a, a * a * a, proximity);
-                float sampleEnd = lerp(b * b, b * b * b, proximity);
-                // Coarse steps can cross several billows. Bound the offset in metres so
-                // adjacent rays still sample nearby density, then fade to far midpoints.
-                float ordinaryStep = span * (sampleEnd - sampleStart);
-                float sampleMid = s0 + span * (sampleStart + sampleEnd) * 0.5;
-                float tOrdinary = sampleMid;
-                if (segment == 0)
-                    tOrdinary += (jitter - 0.5) * min(ordinaryStep, 300.0) * (1.0 - smoothstep(15000.0, CLOUD_NEAR_LIMIT, sampleMid));
-                // ponytail: a set-piece backing up out of a stride can land behind an ordinary sample already taken (at most three
-                // fine steps); that sliver composites out of order.
-                bool hero = heroLive && (segment == 2 || tHero < tOrdinary);
-                farSeg = farSeg && !hero;
-                float fine = clamp(tHero * 0.006, 150.0, 900.0);
-                float stepLength = hero ? fine : ordinaryStep;
-                float t = hero ? tHero : tOrdinary;
-                if (hero) heroLeft--; else n += 1.0;
-                float3 world = origin + ray * t;
-                // A third of the step: far steps run up to ~17 km, and sharper noise there (an eighth, tried 2026-10-14)
-                // showed the steps as hard horizontal slices. Distant cloud is meant to be soft and hazed.
-                // 2026-10-26 (user: the LOD rings are immersion-breaking): the near march eases into the far one over its last 40 %
-                // instead of switching shape, filtering and lighting on one ring at the near limit.
-                float farBlend = farSeg ? 1.0 : hero ? 0.0 : smoothstep(CLOUD_NEAR_LIMIT * 0.6, CLOUD_NEAR_LIMIT, t);
-                // Filtering must cross the near limit without a step: gFoot drives the 3D-noise
-                // LOD, micro-erosion and hard edges, and gVert the thin-layer average. Both used
-                // the near stream's step until the switch and the far stream's after it.
-                float filterStep = farSeg ? stepLength : lerp(stepLength, farStepLength, farBlend);
-                // Wider intervals cannot resolve the smallest erosion features. Filter
-                // their 3D noise before the density remap turns it into dark/light speckles.
-                // Short intervals keep their fine edge and fly-through detail.
-                float nearFilter = lerp(0.15, 0.25, smoothstep(70.0, 220.0, filterStep));
-                gFoot = max(t * _CloudPixelAngle, filterStep * lerp(nearFilter, 0.35, hero ? 1.0 : farBlend));
-                gVert = farBlend * 0.5 * abs(ray.y) * filterStep;
-                gHeroOnly = hero;
-                gNoHero = !hero && t >= 2000.0;
-                float d = DensityOrEmpty(world, hero ? 1.0 : 1.2 * farBlend);
-                // The sun taps see all cloud (a set-piece shades the deck under it, a deck shades a set-piece), except past the
-                // far limit, where only set-pieces remain.
-                gHeroOnly = t > CLOUD_FAR_LIMIT;
-                gNoHero = false;
-                // Shadow probes also evaluate Density and overwrite its local profile.
-                // Keep the primary sample's height within its own cloud body.
-                float localLightingHeight = gLocalLightingHeight;
-                float deckSheet = gDeckSheet;
-                float erodeAO = gErodeAO;
-                if (hero)
+                if (t >= finish || transmittance < 0.02) break;
+                float stepLength = max(14.0, t * stepK);
+                float3 g = ro + ray * t;
+                float foot = max(t * _CloudPixelAngle, stepLength * 0.3);
+                float lobes, unused;
+                float d = CloudBody(g, foot, lobes) * BlastCloudKeep(g);
+                if (d <= 0.002)
                 {
-                    if (d <= 0.003 && tHero > fineUntil) { tHero += fine * 4.0; stride = true; continue; }
-                    if (d > 0.003 && stride) { fineUntil = tHero; tHero -= fine * 3.0; stride = false; continue; }
-                    stride = false;
-                    tHero += fine;
+                    if (t > fineUntil) { t += stepLength * 3.0; stride = true; } else t += stepLength;
+                    continue;
                 }
-                float open = hero ? sunOpenHero : sunOpen;
-                if (d <= 0.003) { if (hero) sunOpenHero = 1.0; else sunOpen = 1.0; }
-                if (d > 0.003)
+                if (stride) { stride = false; fineUntil = t; t -= stepLength * 2.5; continue; }
                 {
-                    // Light taps in one loop, so the (large) density function is compiled
-                    // once for all of them: three increasingly coarse intervals toward the
-                    // sun resolve nearby lobes and the thicker cloud behind them, and one
-                    // tap straight up measures the cloud shading this point from the sky.
-                    // Far away one coarse sun interval is indistinguishable and height
-                    // stands in for the cloud above.
-                    // 2026-10-26 (Skybolt's light cone): two short taps at 80 m and 300 m, a little off the sun axis on fixed vectors (never per
-                    // pixel or per frame), so neighbouring billows shade each other and lobes get a lit side and a crease. They replace the 170 m
-                    // tap; the weighted path stays ~2.6 km (160 + 300 + 2200 against 340 + 2300).
-                    float optical = 0.0, above = 0.0;
-                    // Blend the lighting estimator itself. Choosing it with screen-space
-                    // dither made the 27-45 km transition sparkle and crawl during pans.
-                    bool coarseSun = farBlend >= 1.0 || open < 0.06;
-                    int taps = coarseSun ? 1 : 4;
-                    gLowReuse = true; // the sun taps reuse this sample's genus row
-                    [loop]
-                    for (int k = 0; k < taps; k++)
-                    {
-                        float3 offset = coarseSun ? _CloudSunDirection * 1500.0
-                            : k == 0 ? (_CloudSunDirection + float3(0.11, 0.08, -0.09)) * 80.0
-                            : k == 1 ? (_CloudSunDirection + float3(-0.10, 0.12, 0.07)) * 300.0
-                            : k == 2 ? _CloudSunDirection * lerp(1250.0, 1500.0, farBlend)
-                            : float3(0.0, 380.0, 0.0);
-                        float tapCoarse = coarseSun ? 1.8 : k == 0 ? 0.8 : k == 1 ? 1.0 : k == 2 ? 1.6 : 1.2;
-                        tapCoarse = lerp(tapCoarse, 1.8, farBlend);
-                        float tap = DensityOrEmpty(world + offset, tapCoarse);
-                        if (!coarseSun && k == 3) above = tap;
-                        else optical += tap * (coarseSun ? 3000.0 : k == 0 ? 160.0 * (1.0 - farBlend)
-                            : k == 1 ? 300.0 * (1.0 - farBlend) : lerp(2200.0, 3000.0, farBlend));
-                    }
-                    gLowReuse = false;
-                    optical *= 0.0040; // round 4: 0.0021 left fair-weather bodies lit through (flat 1.7-1.8 lit/dark)
-                    float h = saturate(localLightingHeight);
-                    float direct = exp(-optical);
-                    // The upward tap was only skipped when the sun was already out.
-                    bool sunOut = open < 0.06;
-                    if (hero) sunOpenHero = direct; else sunOpen = direct;
-                    // Subtle edge darkening away from the sun. This only attenuates:
-                    // direct-light occlusion comes from the sun march, without a gain
-                    // on dense samples that could flatten the sunlit structure.
-                    float powder = 1.0 - exp(-d * 6.0);
-                    float powderMul = lerp(1.0, lerp(0.72, 1.0, powder), awayFromSun * 0.5);
-                    // Sky light reaches a point only through the cloud above it, so
-                    // bases go dark and tops stay bright. Far away the height says enough.
-                    if (sunOut) above = d;
-                    above = lerp(above, d * (1.0 - h), farBlend);
-                    float skyAccess = lerp(0.27, 1.0, h) * exp(-d * 0.70) * exp(-above * 1.7);
-                    // A cheaper multiple-scattering approximation, not a path tracer:
-                    // broaden one lobe and reduce its extinction, while local sky access
-                    // keeps bases and buried cores darker than exposed crowns. No
-                    // density-independent sun floor remains inside an opaque storm.
-                    float secondaryAccess = lerp(0.35, 1.0, h) * exp(-above * 0.5);
-                    // Round 4: 0.22 -> 0.12 (its decay follows the steeper optical depth). The fill was sun-coloured and as bright as the shade itself, which greyed the shaded sides and
-                    // capped lit/dark near 1.8; the shade is now the sky's blue (below) and this is only the in-cloud glow.
-                    // 2026-10-26 (user's airliner photos: shaded lobes sit at ~0.6-0.7 of the sunlit tops, white not slate): 0.12 -> 0.32, decay 0.13 -> 0.10.
-                    float scattered = 0.32 * exp(-optical * 0.10) * secondaryPhase * secondaryAccess;
-                    float phaseHere = phaseBody + phaseRim * exp(-d * 2.2);
-                    // Scattering octaves (Wrenninge's "Oz", as in skygl and Frostbite; 2026-10-26): each octave halves the extinction and
-                    // flattens the phase toward isotropic, at half the weight. Normalised by 1.75 so a fully lit point keeps the photo-tuned
-                    // brightness; only shadowed creases and interiors gain light.
-                    float sunOctaves = (exp(-optical) * phaseHere + 0.5 * exp(-optical * 0.5) * lerp(phaseHere, 1.0, 0.5) +
-                        0.25 * exp(-optical * 0.25) * lerp(phaseHere, 1.0, 0.75)) / 1.75 * powderMul;
-                    // Shade is lit by blue sky, not grey: a cool tint keeps sunlit lobes and
-                    // shadowed lobes apart, like the reference flight footage.
-                    // Round 4: the shade is sky-blue light with a floor (0.19 of the ambient, tinted blue 0.80/0.96/1.25 so the shade reads (39,61,97)-like rather than slate; the open-sky part is 0.40, was 0.72, whose exposed shaded sides sat near 0.4 luminance against 0.95 lit): a base is never black (the references' darkest
-                    // 3 % is (39,61,97) in blue-sky scenes, (48,66,94) under a Cb), and lit/dark of towers stays under 4.4.
-                    float3 light = _CloudAmbientColor * float3(0.80, 0.96, 1.25) * (skyAccess * 0.65 + 0.34 - 0.20 * deckSheet * (1.0 - h)) * erodeAO + // 2026-10-26 photos: 0.40/0.19 -> 0.65/0.34; 2026-11-06: a sheet's underside sits darker (moodier overcast)
-
-                        _CloudGroundColor * (1.0 - h) * exp(-d) +
-                        _CloudSunColor * (sunOctaves * 0.72 + scattered * erodeAO + sunGlow * exp(-optical * 0.10));
-                    // Lightning: the bolt's light scattering off the droplets around it. It
-                    // reaches the shadowed cores the sun cannot, so the whole storm flickers.
-                    // Not scaled by density (2026-10-19): it is light arriving, and the opacity already counts the droplets; times density
-                    // it left the thin cloud base, the part seen from under the storm, almost dark even at full flash.
+                    float2 lit = CacheLight(g);
+                    // The nearest 400 m toward the sun from the billows themselves: they shade each other, lobes get a lit side and a crease.
+                    float tauNear = 0.0;
+                    float nearFade = (1.0 - smoothstep(120.0, 260.0, foot)) * step(0.1, transmittance);
+                    if (nearFade > 0.0)
+                        tauNear = (CloudBody(g + _CloudSunDirection * 45.0, max(foot, 30.0), unused) * 80.0 +
+                            CloudBody(g + (_CloudSunDirection + float3(0.10, 0.10, -0.08)) * 220.0, max(foot, 80.0), unused) * 220.0) * CLOUD_SIGMA * nearFade;
+                    float tau = -log(max(lit.x, 0.003)) + tauNear;
+                    // Scattering octaves (Wrenninge): each takes less extinction and a flatter phase, so creases and interiors keep a glow
+                    // while the first, direct one carries the contrast between a lit face and its shade.
+                    float sun = (exp(-tau) * lerp(1.0, phase, 0.5) + 0.34 * exp(-tau * 0.30) * lerp(1.0, phase, 0.2) + 0.12 * exp(-tau * 0.08)) / 1.46;
+                    // Shade is lit by the blue sky through the cloud above; under a thick body only the ground's bounce is left.
+                    // The creases between billows see less sky and less scattered sun than the crowns (the lobe noise is low there).
+                    float crease = lerp(0.62, 1.0, smoothstep(0.30, 0.70, lobes));
+                    float3 light = sunWhite * (sun * 1.30 * lerp(crease, 1.0, exp(-tau)) + sunGlow * exp(-tau * 0.4)) +
+                        skyShade * ((0.18 + 0.72 * lit.y) * crease) +
+                        groundShade * ((1.0 - lit.y) * 0.5);
+                    // Lightning: the bolt's light scattering off the droplets around it reaches the cores the sun cannot.
                     float3 flash = 0.0;
                     if (_CloudFlash > 0.001)
                     {
-                        float3 globalSample = world + _CloudWorldOffset;
-                        float a = saturate(1.0 - length(globalSample - _CloudFlashA.xyz) / 12000.0);
-                        float b = saturate(1.0 - length(globalSample - _CloudFlashB.xyz) / 12000.0);
-                        flash = float3(0.65, 0.75, 1.0) * (a * a * _CloudFlashA.w + b * b * _CloudFlashB.w) * 1.4;
+                        float fa = saturate(1.0 - length(g - _CloudFlashA.xyz) / 12000.0);
+                        float fb = saturate(1.0 - length(g - _CloudFlashB.xyz) / 12000.0);
+                        flash = float3(0.65, 0.75, 1.0) * (fa * fa * _CloudFlashA.w + fb * fb * _CloudFlashB.w) * 1.4;
                         light += flash;
                     }
-                    // Near-field wisps: inside cloud the march saturates within metres and every
-                    // pixel would be the same flat grey. Modulate the scattered light itself by
-                    // world-anchored noise (filtered to the sample footprint), so filaments rush
-                    // past the camera. Light only: density, the CPU mirror and shadows agree.
-                    float wispFade = saturate(1.0 - gFoot / 150.0);
-                    if (wispFade > 0.01)
-                    {
-                        float3 wg = world + _CloudWorldOffset;
-                        float3 nwg = NoiseG(wg, NOISE_LOW);
-                        float3 wispN = tex3Dlod(_CloudNoiseTex, float4(nwg.xz / 1200.0 + 0.47, nwg.y / 1000.0 + 0.13, LodFor(gFoot, 1200.0))).rgb;
-                        float wisp = wispN.x * 0.45 + wispN.y * 0.20 + wispN.z * 0.35;
-                        // Smaller ragged filaments supply parallax as the aircraft crosses
-                        // the volume. Filter them out before a march interval can alias them.
-                        float filamentFade = (1.0 - smoothstep(600.0, 1800.0, t)) *
-                            (1.0 - smoothstep(20.0, 70.0, gFoot));
-                        if (filamentFade > 0.01)
-                        {
-                            float filament = tex3Dlod(_CloudNoiseTex, float4(nwg.xz / 360.0 + 0.19,
-                                nwg.y / 300.0 + 0.67, LodFor(gFoot, 360.0))).g;
-                            wisp += (filament - 0.5) * 0.55 * filamentFade;
-                        }
-                        light *= 1.0 + (wisp - 0.5) * 1.1 * (0.5 + saturate(d)) * wispFade;
-                    }
-                    float deckMul = 1.0;
-                    if (deckSheet > 0.01)
-                    {
-                        // Round 6: a smooth deck has no density structure to light, so its base was one grey (luma deviation 0.03-0.05 of skies 29, 34, 35, 36, 40). The transmitted
-                        // light varies with the deck's thickness at two mesoscales (5.2 km and 1.9 km, hash noise anchored to the world). Light only: density, the CPU twin and shadows agree.
-                        float3 dg = world + _CloudWorldOffset;
-                        float deckN = SmoothNoise2(dg.xz / 5200.0 + float2(0.37, 0.58), SALT_DECK_A).x * 0.65 + SmoothNoise2(dg.xz / 1900.0 + float2(0.81, 0.12), SALT_DECK_B).x * 0.35;
-                        deckMul = 1.0 + 1.4 * (deckN - 0.5) * deckSheet; // applied after the haze blend below: a deck is mostly airlight at 5-30 km and the modulation of its own light vanished in it
-                    }
-                    light = CloudShoulder(light, 0.75, 0.55); // 2026-10-26 photos: ceiling 1.02 -> 1.30 so sunlit tops reach white
-                    // Integrate actual density along this ray. A camera-wide multiplier
-                    // made the same edge eight times more opaque after entering it.
-                    // Dense cloud within a few hundred metres closes in: the far-tuned
-                    // extinction left ~2 km of view inside a cumulus core. It depends on
-                    // distance and density only, so nothing pops on entry and slots stay open.
-                    // 2026-10-18 (user: inside cloud is "too much see through"): x10 instead of x6, out to 1.6 km instead of 0.9, and from thin
-                    // cloud (density 0.04) instead of 0.15: a sheet's interior (0.2-0.4) left 2-4 km of view; now a few hundred metres.
-                    float nearClose = 1.0 + 9.0 * (1.0 - smoothstep(200.0, 1600.0, t)) * smoothstep(0.04, 0.30, d);
-                    float absorb = exp(-d * stepLength * 0.003 * nearClose);
+                    light = CloudShoulder(light, 0.80, 0.60);
+                    float absorb = exp(-d * stepLength * CLOUD_SIGMA);
                     float contribution = transmittance * (1.0 - absorb);
-                    // Haze each sample at its own distance: one haze per ray at the
-                    // opacity-weighted distance jumped where that distance jumps (grazing
-                    // rays crossing from the near map to the far map drew a step above
-                    // the horizon under overcast).
-                    float sampleAir = CloudAir(t, ro.y, ro.y + ray.y * t);
-                    float3 lit = lerp(ShadedFog(light, t), light, sampleAir);
-                    // The flash lights the rain and haze around it as well, so the haze hides it as if it were a third as thick. Through
-                    // the full haze a storm night's flash 17-28 km away kept 0.3-2 % of its light and the base never lit (2026-10-19).
-                    lit += flash * max(0.0, exp(-_CloudAirExtinction * 0.3 * t) - sampleAir);
-                    colour += contribution * deckMul * lit;
+                    // Haze each sample at its own distance.
+                    float sampleAir = CloudAir(t, ro.y, g.y);
+                    // Air in a cloud's shade is dimmer than the open horizon (ShadedFog's rule, with the paler haze).
+                    float3 hazed = lerp(haze * lerp(0.45, 1.0, saturate(dot(light, float3(0.2126, 0.7152, 0.0722)) / 0.85)), light, sampleAir);
+                    hazed += flash * max(0.0, exp(-_CloudAirExtinction * 0.3 * t) - sampleAir);
+                    colour += contribution * hazed;
                     weightedDistance += contribution * t;
-                        
                     transmittance *= absorb;
                 }
+                t += stepLength;
             }
-            gVert = 0.0;
-            gHeroOnly = false;
             // The march stops at 5 % transmittance; that last 5 % let terrain and sky glow through every dense cloud (2026-10-18).
             // A ray that closed is opaque: its light is scaled up to full instead.
             if (transmittance < 0.05)
@@ -2380,9 +2226,7 @@ Shader "Boscali/FlightCloud"
             {
                 // Texture-space uv of this texel: Unity's convention (v up), which is also how
                 // the depth texture and the composite's screen uv address the screen.
-                // With temporal update on, this quarter-size target marches one texel of each
-                // 2x2 block of the half-size sky; the resolve fills in the other three.
-                float2 texel = _CloudCheckerOn > 0.5 ? floor(i.pos.xy) * 2.0 + _CloudChecker.xy + 0.5 : i.pos.xy;
+                float2 texel = i.pos.xy;
                 float2 uv = texel * _CloudLowResSize.zw;
                 float3 bottom = lerp(_CloudFrustum[0].xyz, _CloudFrustum[1].xyz, uv.x);
                 float3 top = lerp(_CloudFrustum[2].xyz, _CloudFrustum[3].xyz, uv.x);
@@ -2400,12 +2244,9 @@ Shader "Boscali/FlightCloud"
                 #endif
                 LowOut o;
                 float cloudDistance;
-                o.colour = MarchSky(_CloudCameraPos, ray, sceneDistance, CheckerSamplePhase(texel), cloudDistance);
-                // Quarter data retains scene depth for resolve. The direct half-size
-                // output needs only the nearest relevant depth for the final upsample.
-                float upsampleDepth = _CloudCheckerOn < 0.5 && o.colour.a > 0.97 ?
-                    min(eyeDepth, cloudDistance / viewLength) : eyeDepth;
-                o.depth = float4(upsampleDepth, _CloudCheckerOn > 0.5 ? cloudDistance : cloudDistance / viewLength, 0.0, 0.0);
+                o.colour = MarchSky(_CloudCameraPos, ray, sceneDistance, BluePhase(texel), cloudDistance);
+                // R: the nearest depth that matters to the upsample (an opaque cloud hides the scene behind it). G: the cloud's own eye depth.
+                o.depth = float4(o.colour.a > 0.97 ? min(eyeDepth, cloudDistance / viewLength) : eyeDepth, cloudDistance / viewLength, 0.0, 0.0);
                 return o;
             }
             ENDHLSL
@@ -2452,6 +2293,101 @@ Shader "Boscali/FlightCloud"
                 #endif
                 float cloudDistance;
                 return MarchSky(_CloudCameraPos, view / viewLength, sceneDistance, CloudSamplePhase(i.pos.xy), cloudDistance);
+            }
+            ENDHLSL
+        }
+        // The cache bakes, one slice of a volume per draw (CloudCache.cs).
+        Pass
+        {
+            Name "CloudCacheShape"
+            Blend Off
+            ZWrite Off
+            ZTest Always
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex cacheVert
+            #pragma fragment shapeFrag
+            #pragma target 3.5
+
+            struct cacheV2f { float4 pos : SV_POSITION; };
+
+            cacheV2f cacheVert(uint id : SV_VertexID)
+            {
+                cacheV2f o;
+                float2 p = float2((id << 1) & 2, id & 2);
+                o.pos = float4(p * 2.0 - 1.0, 0.5, 1.0);
+                return o;
+            }
+
+            float4 shapeFrag(cacheV2f i) : SV_Target
+            {
+                float halfThick;
+                float3 g = CacheTexel(i.pos.xy, halfThick);
+                // The model at the texel's own scale: its noise filtered to the texel, thin layers averaged over the slice, no edge detail
+                // (coarse 1). The near volume asks for a little more (a close footprint, coarse just under 1): that keeps the model's scud
+                // under rain, pileus caps, mammatus and near-field slots, which it only draws up close, while its edge erosion stays out
+                // (the march does its own).
+                bool close = _CacheBake.x < 40000.0;
+                gFoot = close ? min(29.0, _CacheBake.x * _CacheBake.w) : _CacheBake.x * _CacheBake.w;
+                gVert = 0.5 * halfThick;
+                gHeroMask = _HeroCount > 0.0 ? 31u : 0u;
+                // Two altitudes per texel: one point sample put a flat base on its nearest slice, and bases seen from below stepped like terraces.
+                float2 sum = 0.0;
+                [loop]
+                for (int k = 0; k < 2; k++)
+                {
+                    float d = DensityOrEmpty(g - _CloudWorldOffset + float3(0.0, (k - 0.5) * halfThick, 0.0), close ? 0.94 : 1.0);
+                    sum += float2(d, d * gDeckSheet);
+                }
+                return float4(sum * 0.5, 0.0, 0.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "CloudCacheLight"
+            Blend Off
+            ZWrite Off
+            ZTest Always
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex cacheVert
+            #pragma fragment lightFrag
+            #pragma target 3.5
+
+            struct cacheV2f { float4 pos : SV_POSITION; };
+
+            cacheV2f cacheVert(uint id : SV_VertexID)
+            {
+                cacheV2f o;
+                float2 p = float2((id << 1) & 2, id & 2);
+                o.pos = float4(p * 2.0 - 1.0, 0.5, 1.0);
+                return o;
+            }
+
+            float4 lightFrag(cacheV2f i) : SV_Target
+            {
+                float halfThick;
+                float3 g = CacheTexel(i.pos.xy, halfThick);
+                // Eight growing steps toward the sun from 300 m (or a texel) out to forty times that; eroded cloud holds about half its shape.
+                float t = max(300.0, _CacheBake.x * _CacheBake.w), stepLength = t * 0.6, tau = 0.0;
+                [loop]
+                for (int k = 0; k < 8; k++)
+                {
+                    tau += saturate(CacheShape(g + _CloudSunDirection * (t + 0.5 * stepLength)).x / 0.55) * stepLength;
+                    t += stepLength;
+                    stepLength *= 1.6;
+                }
+                float up = 0.0, rise = 0.0, upStep = 150.0;
+                [loop]
+                for (int m = 0; m < 5; m++)
+                {
+                    up += saturate(CacheShape(g + float3(0.0, rise + 0.5 * upStep, 0.0)).x / 0.55) * upStep;
+                    rise += upStep;
+                    upStep *= 1.8;
+                }
+                return float4(exp(-tau * CLOUD_SIGMA * 0.30), exp(-up * CLOUD_SIGMA * 0.30), 0.0, 0.0);
             }
             ENDHLSL
         }

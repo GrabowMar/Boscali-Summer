@@ -5,10 +5,11 @@ using BoscaliSummer.Core.Fx;
 
 namespace BoscaliSummer.Features.Weather.Visuals
 {
+    // The half-resolution sky: every texel marched every frame (the cloud cache makes that cheap) with the depth the composite
+    // upsamples against, then blended into the reprojected sky of the frames before so the march's sample offsets average out.
     internal sealed class CloudLowRes : IDisposable
     {
-        private const int MarchPass = 1;
-        private const int ResolvePass = 1;
+        private const int MarchPass = 1, ResolvePass = 1;
         private static readonly int ColourId = Shader.PropertyToID("_CloudLowResColour");
 
         internal static readonly int CoverId = Shader.PropertyToID("_BoscaliCloudCover");
@@ -16,35 +17,29 @@ namespace BoscaliSummer.Features.Weather.Visuals
         internal static readonly int LayerDepthId = Shader.PropertyToID("_BoscaliCloudLayerDepth");
         private static readonly int DepthId = Shader.PropertyToID("_CloudLowResDepth");
         private static readonly int SizeId = Shader.PropertyToID("_CloudLowResSize");
-        private static readonly int QuarterSizeId = Shader.PropertyToID("_CloudQuarterSize");
-        private static readonly int QuarterColourId = Shader.PropertyToID("_CloudQuarterColour");
-        private static readonly int QuarterDataId = Shader.PropertyToID("_CloudQuarterData");
+        private static readonly int FreshId = Shader.PropertyToID("_CloudFreshColour");
         private static readonly int HistoryId = Shader.PropertyToID("_CloudHistoryTex");
-        private static readonly int HistoryDepthId = Shader.PropertyToID("_CloudHistoryDepth");
         private static readonly int HistoryValidId = Shader.PropertyToID("_CloudHistoryValid");
-        private static readonly int CheckerOnId = Shader.PropertyToID("_CloudCheckerOn");
+        private static readonly int FrameId = Shader.PropertyToID("_CloudFrame");
 
         private readonly RenderTargetIdentifier[] targets = new RenderTargetIdentifier[2];
-        private RenderTexture quarterColour, quarterData, colour, depth, history, historyDepth;
+        private RenderTexture fresh, colour, history, depth;
+        private int recordedFrame = -2;
         private int requestedWidth, requestedHeight;
         private float requestedScale;
         private bool allocationRefused;
         private long refusedPoolBytes;
         private float retryAt;
-        internal long TargetBytes => (long)Width * Height * 32L +
-            (long)((Width + 1) / 2) * ((Height + 1) / 2) * 16L;
+        internal long TargetBytes => (long)Width * Height * 32L;
 
         internal int Width { get; private set; }
         internal int Height { get; private set; }
-
-        internal bool HistoryValid { get; private set; }
 
         internal bool Ensure(int fullWidth, int fullHeight)
         {
             float quality = Mathf.Clamp(FxBus.Scales.RenderTargets, 0.25f, 1f);
             bool sameRequest = requestedWidth == fullWidth && requestedHeight == fullHeight && requestedScale == quality;
-            if (colour != null && sameRequest && colour.IsCreated() && history.IsCreated() &&
-                depth.IsCreated() && historyDepth.IsCreated() && quarterColour.IsCreated() && quarterData.IsCreated()) return true;
+            if (colour != null && sameRequest && fresh.IsCreated() && colour.IsCreated() && history.IsCreated() && depth.IsCreated()) return true;
 
             if (allocationRefused && sameRequest && refusedPoolBytes == FxRtPool.UsedBytes && Time.unscaledTime < retryAt)
                 return false;
@@ -56,17 +51,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 int w = Math.Max(2, (int)Math.Ceiling(fullWidth * scale / 2f));
                 int h = Math.Max(2, (int)Math.Ceiling(fullHeight * scale / 2f));
                 Width = w; Height = h;
+                fresh = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds Fresh");
                 colour = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds");
                 history = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds History");
-
                 depth = Target(w, h, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds Depth");
-                historyDepth = Target(w, h, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds History Depth");
-                quarterColour = Target((w + 1) / 2, (h + 1) / 2, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds Quarter");
-                quarterData = Target((w + 1) / 2, (h + 1) / 2, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds Quarter Depth");
-                HistoryValid = false;
-                if (TargetBytes <= 20L * 1024 * 1024 && Acquire(colour) && Acquire(history) && Acquire(depth) && Acquire(historyDepth) &&
-                    Acquire(quarterColour) && Acquire(quarterData))
-                { allocationRefused = false; return true; }
+                if (Acquire(fresh) && Acquire(colour) && Acquire(history) && Acquire(depth)) { allocationRefused = false; return true; }
                 Release();
             }
             allocationRefused = true; refusedPoolBytes = FxRtPool.UsedBytes;
@@ -78,51 +67,30 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             cmd.SetGlobalFloat(CoverFrameId, 1f);
             var half = new Vector4(Width, Height, 1f / Width, 1f / Height);
-            var quarter = new Vector4(quarterColour.width, quarterColour.height, 1f / quarterColour.width, 1f / quarterColour.height);
             march.SetVector(SizeId, half);
             composite.SetVector(SizeId, half);
-            composite.SetVector(QuarterSizeId, quarter);
-            march.SetFloat(CheckerOnId, temporal ? 1f : 0f);
+            composite.SetTexture(FreshId, fresh);
+            composite.SetTexture(HistoryId, history);
             composite.SetTexture(ColourId, colour);
             composite.SetTexture(DepthId, depth);
-
+            // History is last frame's sky: a frame without the pass (a cut to another camera and back) breaks it.
+            composite.SetFloat(HistoryValidId, temporal && recordedFrame == Time.frameCount - 1 ? 1f : 0f);
+            recordedFrame = Time.frameCount;
+            // Without the history the sample offsets stay put: a still grain instead of a boiling one.
+            cmd.SetGlobalFloat(FrameId, temporal ? Time.frameCount & 63 : 0);
             cmd.SetGlobalTexture(CoverId, colour);
             cmd.SetGlobalTexture(LayerDepthId, depth);
-            targets[0] = colour;
+            targets[0] = fresh;
             targets[1] = depth;
-            if (temporal)
-            {
-                composite.SetFloat(HistoryValidId, HistoryValid ? 1f : 0f);
-                targets[0] = quarterColour;
-                targets[1] = quarterData;
-                cmd.SetRenderTarget(targets, targets[0]);
-                cmd.SetViewport(new Rect(0f, 0f, quarterColour.width, quarterColour.height));
-                cmd.DrawProcedural(Matrix4x4.identity, march, MarchPass, MeshTopology.Triangles, 3);
-                composite.SetTexture(QuarterColourId, quarterColour);
-                composite.SetTexture(QuarterDataId, quarterData);
-                composite.SetTexture(HistoryId, history);
-                composite.SetTexture(HistoryDepthId, historyDepth);
-                targets[0] = colour;
-                targets[1] = depth;
-                cmd.SetRenderTarget(targets, targets[0]);
-                cmd.SetViewport(new Rect(0f, 0f, Width, Height));
-                cmd.DrawProcedural(Matrix4x4.identity, composite, ResolvePass, MeshTopology.Triangles, 3);
-                // Ping-pong: every bind above already points at the textures just written, so swapping the fields
-                // makes them next frame's history and the old history next frame's target, with no copy.
-                (colour, history) = (history, colour);
-                (depth, historyDepth) = (historyDepth, depth);
-                HistoryValid = true;
-            }
-            else
-            {
-                cmd.SetRenderTarget(targets, targets[0]);
-                cmd.SetViewport(new Rect(0f, 0f, Width, Height));
-                cmd.DrawProcedural(Matrix4x4.identity, march, MarchPass, MeshTopology.Triangles, 3);
-                HistoryValid = false;
-            }
+            cmd.SetRenderTarget(targets, targets[0]);
+            cmd.SetViewport(new Rect(0f, 0f, Width, Height));
+            cmd.DrawProcedural(Matrix4x4.identity, march, MarchPass, MeshTopology.Triangles, 3);
+            cmd.SetRenderTarget(colour);
+            cmd.DrawProcedural(Matrix4x4.identity, composite, ResolvePass, MeshTopology.Triangles, 3);
+            // Ping-pong: every bind above already points at the texture just written, so swapping the fields makes it next
+            // frame's history with no copy.
+            (colour, history) = (history, colour);
         }
-
-        internal void InvalidateHistory() => HistoryValid = false;
 
         private static bool Acquire(RenderTexture target) => target.Create() && FxRtPool.Own(target);
 
@@ -132,9 +100,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         private void Release()
         {
-            Free(ref quarterColour); Free(ref quarterData); Free(ref colour); Free(ref history); Free(ref depth); Free(ref historyDepth);
+            Free(ref fresh); Free(ref colour); Free(ref history); Free(ref depth);
             Width = Height = 0;
-            HistoryValid = false;
+            recordedFrame = -2;
         }
 
         private static void Free(ref RenderTexture texture)

@@ -155,7 +155,8 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 wasAirborne = false;
                 fuelCalled = 0;
             }
-            if (!grounded) Remind(alt);
+            // The local aircraft stays set on the wreck after death; no fuel or gear calls to a dead pilot.
+            if (!grounded && !me.disabled) Remind(alt);
         }
 
         private void Remind(float alt)

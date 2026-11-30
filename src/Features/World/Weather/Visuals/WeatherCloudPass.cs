@@ -14,7 +14,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private Camera camera;
         private Renderer volume;
         private Action<Camera, Matrix4x4, Matrix4x4> beforeRender;
-        private bool reduced, temporal;
+        private bool reduced;
+        internal bool Temporal = true;
         private bool hooked;
         private static Camera resolvedCamera;
         private static int resolvedFrame = -1;
@@ -34,9 +35,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
         }
 
         internal void Bind(Camera target, Renderer volumeRenderer, Material marchMaterial, Material compositeMaterial,
-            bool halfResolution, bool temporalUpdate, Action<Camera, Matrix4x4, Matrix4x4> onRender)
+            bool halfResolution, Action<Camera, Matrix4x4, Matrix4x4> onRender)
         {
-            if (camera != target || temporal != temporalUpdate || reduced != halfResolution)
+            if (camera != target || reduced != halfResolution)
             {
                 targets.Dispose();
                 ExecutedFrame = -1;
@@ -46,7 +47,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
             march = marchMaterial;
             composite = compositeMaterial;
             reduced = halfResolution;
-            temporal = temporalUpdate;
             beforeRender = onRender;
             if (!hooked && target != null)
             {
@@ -63,7 +63,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             bool excluded = IsWeatherExcluded(rendering);
             if (volume != null) volume.forceRenderingOff = rendering != camera || excluded;
             if (rendering != camera) return;
-            if (excluded) { ExecutedFrame = -1; targets.InvalidateHistory(); return; }
+            if (excluded) { ExecutedFrame = -1; return; }
             if (!reduced) { beforeRender?.Invoke(rendering, rendering.worldToCameraMatrix, rendering.projectionMatrix); return; }
 
             if (volume != null) volume.transform.position = rendering.worldToCameraMatrix.inverse.GetColumn(3);
@@ -80,13 +80,10 @@ namespace BoscaliSummer.Features.Weather.Visuals
             {
                 if (volume != null) volume.forceRenderingOff = true;
                 ExecutedFrame = -1;
-                targets.InvalidateHistory();
                 return;
             }
             RenderTextureDescriptor screen = renderingData.cameraData.cameraTargetDescriptor;
             if (!targets.Ensure(screen.width, screen.height)) { ExecutedFrame = -1; return; }
-
-            if (ExecutedFrame != Time.frameCount - 1) targets.InvalidateHistory();
 
             beforeRender?.Invoke(camera, camera.worldToCameraMatrix, renderingData.cameraData.GetProjectionMatrix());
 
@@ -94,7 +91,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             try
             {
                 cmd.DisableScissorRect();
-                targets.Record(cmd, march, composite, temporal);
+                targets.Record(cmd, march, composite, Temporal);
 
                 ScriptableRenderer renderer = renderingData.cameraData.renderer;
                 cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
