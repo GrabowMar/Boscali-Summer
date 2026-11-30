@@ -1598,18 +1598,24 @@ Shader "Boscali/FlightCloud"
                 float a = k / 8.0, b = (k + 1.0) / 8.0;
                 float s0 = start + (finish - start) * a * a;
                 float s1 = start + (finish - start) * b * b;
-                float t = lerp(s0, s1, clamp(jitter, 0.1, 0.9));
+                // Per-pixel phase breaks the fixed interval rings; distant intervals span kilometres, so they settle to the
+                // midpoint (as the hero stream does) instead of boiling.
+                float j = clamp(lerp(jitter, 0.5, smoothstep(15000.0, 40000.0, s0)), 0.1, 0.9);
+                float t = lerp(s0, s1, j);
                 float3 p = ro + ray * t;
 
                 float4 weather, profile;
                 float farShare;
                 if (!SampleWeather(p.xz, weather, profile, farShare) || profile.a <= 0.02) continue;
                 float baseY = MapWord(profile.b, profile.g) * CLOUD_BASE_RANGE;
-                if (!ClipRainCurtainHeight(ro.y, ray.y, baseY + 40.0, s0, s1)) continue;
-                t = lerp(s0, s1, clamp(jitter, 0.1, 0.9));
+                // profile.r: snow fraction (CloudMaps). Snow hangs from the base as a soft veil, not a sharp-topped shaft.
+                float snow = profile.r;
+                float top = baseY + lerp(40.0, 250.0, snow);
+                if (!ClipRainCurtainHeight(ro.y, ray.y, top, s0, s1)) continue;
+                t = lerp(s0, s1, j);
                 p = ro + ray * t;
-                float heightGate = (1.0 - smoothstep(baseY - 180.0, baseY + 40.0, p.y)) *
-                    smoothstep(-30.0, 0.0, p.y);
+                float heightGate = (1.0 - smoothstep(baseY - lerp(180.0, 900.0, snow), top, p.y)) *
+                    smoothstep(-30.0, lerp(0.0, 300.0, snow), p.y);
                 float rangeGate = smoothstep(nearLimit, 3500.0, t) *
                     (1.0 - smoothstep(32000.0, 40000.0, t));
                 // Cloud coverage fades at the map edge; profile rain needs its own
@@ -1617,12 +1623,15 @@ Shader "Boscali/FlightCloud"
                 float mapEdge = 0.5 - max(abs(p.x), abs(p.z)) / _WeatherFarSpan;
                 float mapGate = smoothstep(0.0, 0.08, mapEdge);
                 float rain = saturate((profile.a - 0.02) / 0.98);
-                float extinction = 0.00022 * pow(rain, 0.85) * heightGate * rangeGate * mapGate;
+                // Snowfall cuts visibility harder per mm/h than rain.
+                float extinction = 0.00022 * pow(rain, 0.85) * heightGate * rangeGate * mapGate * lerp(1.0, 1.8, snow);
                 if (extinction <= 0.0) continue;
 
                 float coverShade = 1.0 - 0.75 * saturate(max(weather.r, weather.b));
                 float3 light = _CloudAmbientColor * 0.55 + _CloudGroundColor * 0.10 +
                     _CloudSunColor * (0.02 * coverShade * min(max(phase, 0.0), 2.0));
+                // Flakes scatter broadly and bright: a white-grey veil with almost no sun lobe.
+                light = lerp(light, _CloudAmbientColor * 0.85 + _CloudGroundColor * 0.12 + _CloudSunColor * (0.08 * coverShade), snow);
                 if (_CloudFlash > 0.001)
                 {
                     float flashA = saturate(1.0 - length(p - _CloudFlashA.xyz) / 12000.0);
@@ -1635,8 +1644,8 @@ Shader "Boscali/FlightCloud"
                 // approximates their volume rather than interleaving every sample.
                 float frontLength = clamp(cloudDistance - s0, 0.0, s1 - s0);
                 float backLength = (s1 - s0) - frontLength;
-                float frontT = s0 + frontLength * clamp(jitter, 0.1, 0.9);
-                float backT = s0 + frontLength + backLength * clamp(jitter, 0.1, 0.9);
+                float frontT = s0 + frontLength * j;
+                float backT = s0 + frontLength + backLength * j;
                 // Each half keeps its own atmosphere/depth: do not haze near rain
                 // using a far cloud's representative distance.
                 if (frontLength > 0.0)
@@ -2172,7 +2181,7 @@ Shader "Boscali/FlightCloud"
             }
 
             RainCurtainLayers rain = MarchRainCurtain(origin, ray, sceneDistance,
-                0.5, phase, cloudDistance);
+                jitter, phase, cloudDistance);
             float4 rainyCloud = CompositeRainCurtain(float4(colour, opacity), cloudDistance, rain);
             colour = rainyCloud.rgb;
             opacity = rainyCloud.a;

@@ -276,7 +276,7 @@
     <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Packs\*.chatter">
       <LogicalName>BoscaliSummer.Chatter.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Voices\**\*.mp3;src\Features\Radio\Chatter\Assets\Voices\**\pack.txt">
+    <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Voices\**\*.ogg;src\Features\Radio\Chatter\Assets\Voices\**\pack.txt">
       <LogicalName>BoscaliSummer.ChatterVoices.%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Mission\Scenario\Assets\*.scenario;src\Features\Mission\Scenario\Assets\*.mp3;src\Features\Mission\Scenario\Assets\*.ogg;src\Features\Mission\Scenario\Assets\*.mp4">

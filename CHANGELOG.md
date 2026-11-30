@@ -32,6 +32,11 @@ A long-body flying carrier, inside and out.
 
 - Sharper 4096 skins with clean seams and flush rivets
 - A reworked cockpit and its own flight mode
+- Hold **Flight Assist** (or pick *Auto Hover* on the game's wheel) to switch DRONE/PLANE, no custom menu needed
+- Calmer, steadier DRONE flying: gentler yaw, clean stops, soft touchdowns and slow taxiing on the fans
+- No sink when switching to PLANE; asking for DRONE at speed arms it until you slow below 180 km/h
+- The HUD glass is gone for a helmet-mounted display, and the panel frames are rebuilt with rounded, bevelled edges
+- Clearer battery calls (real percentage, empty battery) and a HOLD/ARM readout on the flight strip
 
 ### 🎯 In the cockpit
 

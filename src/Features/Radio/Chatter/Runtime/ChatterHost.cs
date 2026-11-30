@@ -13,10 +13,12 @@ using BoscaliSummer.Features.Chatter.Presentation;
 
 namespace BoscaliSummer.Features.Chatter.Runtime
 {
-    internal sealed class ChatterHost : MonoBehaviour, ISceneService, IChatter
+    internal sealed class ChatterHost : MonoBehaviour, ISceneService, IChatter, IRadioChannels
     {
         private const string ResourcePrefix = "BoscaliSummer.Chatter.", PackExtension = ".chatter";
         private const long MaxPackBytes = 1024 * 1024;
+        internal const float ClipWaitSeconds = 1.5f;
+        private static readonly string[] Labels = { "AWACS", "GROUND", "NAVAL", "COMMAND", "TOWER", "WINGMEN", "ALLIED", "SIGINT" };
 
         private readonly ChatterDirector director = new ChatterDirector();
         private readonly ChatterQuestions questions = new ChatterQuestions();
@@ -30,6 +32,19 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         private ChatterStrip strip;
         private IChatterSettings settings;
         private ManualLogSource log;
+        private Func<ChatterChannel, bool> allows;
+        private Func<ChatterChannel, float> volume;
+        private Func<ChatterDensity> density;
+        private Action<ChatterChannel, bool> setEnabled;
+        private Action<ChatterChannel, float> setVolume;
+        private Action<ChatterDensity> setDensity;
+        private readonly float[] lastAired = new float[Labels.Length];
+        private readonly List<AudioClip> clips = new List<AudioClip>();
+        private readonly List<string> packWords = new List<string>();
+        private string packConditions;
+        private ChatterAired waiting;
+        private bool hasWaiting, receiving = true;
+        private float waitingSince, nextResolve, master;
         private float nextWorld;
         private bool receiverWasOn = true;
         private int aftermathRevision;
@@ -43,13 +58,23 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         public FlightNets Flight => flight;
         public float Now => Time.time;
 
-        public void Configure(IChatterSettings chatterSettings, ManualLogSource logger, Func<ChatterChannel, bool> channelEnabled = null)
+        public void Configure(IChatterSettings chatterSettings, ManualLogSource logger, Func<ChatterChannel, bool> channelEnabled = null,
+            Func<ChatterChannel, float> channelVolume = null, Func<ChatterDensity> trafficDensity = null, Func<bool> radioEffects = null,
+            Action<ChatterChannel, bool> enable = null, Action<ChatterChannel, float> changeVolume = null, Action<ChatterDensity> changeDensity = null)
         {
             settings = chatterSettings;
             log = logger;
-            flight = new FlightNets(this);
+            allows = channelEnabled;
+            volume = channelVolume;
+            density = trafficDensity;
+            setEnabled = enable;
+            setVolume = changeVolume;
+            setDensity = changeDensity;
+            for (int i = 0; i < lastAired.Length; i++) lastAired[i] = float.NegativeInfinity;
+            flight = new FlightNets(this, questions);
             voices = new ChatterVoices(logger, chatterSettings.DataRoot);
-            director.Ready = () => !voices.Loading;
+            ChatterAudio.Configure(channelVolume, radioEffects);
+            director.Ready = () => voices.Warm;
             director.ChannelEnabled = channelEnabled;
             BoscaliSummer.Core.Fx.VisorSound.AddVoiceProbe(VoiceSounding);
             Instance = this;
@@ -67,7 +92,14 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         }
 
         public bool Raise(string evt, ChatterSpeaker speaker, string key = null, params (string Name, string Value)[] facts) =>
-            PrepareReceiver() && director.Raise(Time.time, evt, speaker, key, facts);
+            PrepareReceiver() && Wanted(director.Raise(Time.time, evt, speaker, key, facts), speaker, evt);
+
+        // An accepted line starts loading its clips now so they are usually in memory by air time.
+        private bool Wanted(bool accepted, ChatterSpeaker speaker, string evt)
+        {
+            if (accepted) voices.Want(speaker, evt);
+            return accepted;
+        }
 
         public bool Say(ChatterSpeaker speaker, string key, string text, ChatterPriority priority = ChatterPriority.Status) =>
             PrepareReceiver() && director.Say(Time.time, speaker, key, text, priority);
@@ -75,7 +107,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         public bool Ask(ChatterSpeaker speaker, string evt, string key, Action yes, Action no = null, params (string Name, string Value)[] facts)
         {
             if (!PrepareReceiver() || speaker == null || Application.isBatchMode || !questions.Ask(Time.time, key, evt, speaker.Id, Guard(yes), Guard(no))) return false;
-            if (director.Raise(Time.time, evt, speaker, key, facts)) return true;
+            if (Wanted(director.Raise(Time.time, evt, speaker, key, facts), speaker, evt)) return true;
             questions.Withdraw(key);
             return false;
         }
@@ -124,6 +156,19 @@ namespace BoscaliSummer.Features.Chatter.Runtime
 
         public void Chime() => ChatterAudio.Chime();
 
+        public int Count => Labels.Length;
+        public string Label(int i) => i >= 0 && i < Labels.Length ? Labels[i] : "";
+        public bool Enabled(int i) => allows == null || allows((ChatterChannel)i);
+        public void SetEnabled(int i, bool on) { if (i >= 0 && i < Labels.Length) setEnabled?.Invoke((ChatterChannel)i, on); }
+        public float Volume(int i) => volume == null ? 1f : volume((ChatterChannel)i);
+        public void SetVolume(int i, float v) { if (i >= 0 && i < Labels.Length) setVolume?.Invoke((ChatterChannel)i, Mathf.Clamp01(v)); }
+        public float SecondsSinceAired(int i) => i >= 0 && i < Labels.Length ? Time.time - lastAired[i] : float.PositiveInfinity;
+        public ChatterDensity Density
+        {
+            get => density == null ? ChatterDensity.Standard : density();
+            set => setDensity?.Invoke(value);
+        }
+
         public void ResetForScene()
         {
             director.Reset(UnityEngine.Random.Range(1, int.MaxValue));
@@ -133,7 +178,9 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             command.Reset();
             flight?.Reset();
             ChatterAudio.Reset();
-            if (voices != null && settings != null && !Application.isBatchMode) voices.Activate(settings.VoicePacks, director.Library);
+            hasWaiting = false;
+            for (int i = 0; i < lastAired.Length; i++) lastAired[i] = float.NegativeInfinity;
+            if (voices != null && settings != null && !Application.isBatchMode) voices.Select(settings.VoicePacks, director.Library);
             strip?.Clear();
             nextWorld = 0f;
             receiverWasOn = Receiving;
@@ -145,13 +192,19 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         private void OnDisable()
         {
             strip?.Clear();
-            voices?.Stop();
+            hasWaiting = false;
             ChatterAudio.Reset();
         }
 
         private bool VoiceSounding() => voices != null && voices.Sounding;
-        private float MilitaryVolume => settings.VoicePackVolume *
-            (ModuleServices.TryGet<IRadioComms>(out var receiver) ? receiver.MilitaryVolume : 1f);
+
+        private void Hush()
+        {
+            director.Silence();
+            hasWaiting = false;
+            ChatterAudio.Reset();
+            strip?.Clear();
+        }
 
         private void OnDestroy()
         {
@@ -160,6 +213,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             command.Reset();
             flight?.Reset();
             voices?.Deactivate();
+            ChatterAudio.Teardown();
             if (ReferenceEquals(Instance, this)) Instance = null;
             strip?.Destroy();
             strip = null;
@@ -170,42 +224,32 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (settings == null) return;
             RadioAftermath.Advance(Time.time);
             voices.Tick();
-            bool receive = Receiving;
+            bool receive = true;
+            master = settings.VoicePackVolume;
+            if (ModuleServices.TryGet(out IRadioComms receiver)) { receive = receiver.ReceiveMilitary; master *= receiver.MilitaryVolume; }
             if (aftermathRevision != RadioAftermath.Revision)
             {
                 aftermathRevision = RadioAftermath.Revision;
                 bool stop = RadioAftermath.Blocking || aftermathWasActive;
                 aftermathWasActive = RadioAftermath.Blocking;
-                if (stop)
-                {
-                    director.Silence(); voices.Stop(); ChatterAudio.Reset(); questions.Reset(); strip?.Clear();
-                }
+                if (stop) { Hush(); questions.Reset(); }
             }
-            if (!receive && receiverWasOn)
-            {
-                director.Silence();
-                voices.Stop();
-                ChatterAudio.Reset();
-                questions.Reset();
-                strip?.Clear();
-            }
-            receiverWasOn = receive;
-            voices.Volume(MilitaryVolume);
-            ChatterAudio.Volume(MilitaryVolume);
+            if (!receive && receiverWasOn) { Hush(); questions.Reset(); }
+            receiverWasOn = receiving = receive;
+            ChatterAudio.Tick(master);
 
             director.Level = receive && !RadioAftermath.Blocking ? settings.Radio : ChatterLevel.Off;
+            if (density != null) director.Density = density();
             bool silent = RadioAftermath.Silent(Time.time);
-            if (silent && !aftermathWasSilent)
-            {
-                director.Silence(); voices.Stop(); ChatterAudio.Reset(); strip?.Clear();
-            }
+            if (silent && !aftermathWasSilent) Hush();
             aftermathWasSilent = silent;
             if (RadioAftermath.Blocking)
             {
-                if (receive && settings.Radio != ChatterLevel.Off && MilitaryVolume > 0f &&
-                    RadioAftermath.TryEmergency(Time.time, !voices.Loading, director.Busy(Time.time), out _))
+                if (receive && settings.Radio != ChatterLevel.Off && master > 0f &&
+                    RadioAftermath.TryEmergency(Time.time, voices.Warm, director.Busy(Time.time), out _))
                     Emergency();
                 if (receive) director.Tick(Time.time, canTalk);
+                Deliver(receive);
                 strip?.Question(false, 0f, 0f, "", "", null);
                 strip?.Tick(GameManager.GetLocalAircraft(out Aircraft survivor) && survivor != null);
                 return;
@@ -226,6 +270,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 }
             }
             if (receive) director.Tick(Time.time, canTalk);
+            Deliver(receive);
 
             if (questions.Open && !BoscaliSummer.Core.Ui.MapTool.Typing())
             {
@@ -233,7 +278,8 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 else if (settings.AnswerDown(false)) Acked(questions.Answer(Time.time, false), false);
             }
             questions.Tick(Time.time);
-            strip?.Question(questions.Open, questions.Until - Time.time, questions.Window, settings.AnswerKey(true), settings.AnswerKey(false),
+            bool open = questions.Open;
+            strip?.Question(open, questions.Until - Time.time, questions.Window, open ? settings.AnswerKey(true) : null, open ? settings.AnswerKey(false) : null,
                 Time.time - questions.AnsweredAt < ChatterQuestions.EchoSeconds ? questions.LastAnswer : null);
             strip?.Tick(flying);
         }
@@ -244,14 +290,27 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (ModuleServices.TryGet<IWeatherView>(out var weather))
             {
                 var at = me.GlobalPosition();
-                if (weather.TrySample(at.x, at.z, out var sample)) { night = sample.Night; rain = sample.Rain01 > 0.35f; }
+                if (weather.TrySample(at.x, at.z, out var sample)) { night = sample.Night; rain = sample.Rain01 * (1f - Snow()) > 0.35f; }
             }
             Set("night", night);
             Set("rain", rain);
 
-            foreach (string word in (settings.PackConditions ?? "").Split(','))
-                if (word.Trim().Length > 0) director.Conditions.Add(word.Trim().ToLowerInvariant());
+            string conditions = settings.PackConditions ?? "";
+            if (conditions != packConditions)
+            {
+                foreach (string word in packWords) director.Conditions.Remove(word);
+                packWords.Clear();
+                foreach (string word in conditions.Split(','))
+                    if (word.Trim().Length > 0) packWords.Add(word.Trim().ToLowerInvariant());
+                packConditions = conditions;
+            }
+            foreach (string word in packWords) director.Conditions.Add(word);
         }
+
+        // The "rain" lines talk about wet runways and rain; snowfall must not trigger them.
+        private static float Snow() =>
+            ModuleServices.TryGet(out IFlightEnvironmentView env) && env.TryGet(out FlightEnvironmentSnapshot snap) && snap.ValidWeather
+                ? Mathf.Clamp01(snap.Snow01) : 0f;
 
         private void Emergency()
         {
@@ -270,22 +329,57 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (on) director.Conditions.Add(condition); else director.Conditions.Remove(condition);
         }
 
+        // A line whose clips are still loading waits up to ClipWaitSeconds (the director stays busy), then airs with what it has.
         private void OnAired(ChatterAired line)
         {
-            float spoken = Receiving && MilitaryVolume > 0f ? voices.Play(line, transform, MilitaryVolume) : 0f;
-            if (spoken > 0f)
+            // A line still waiting for clips was already counted as aired: present it without audio so its subtitle,
+            // log entry and question are not lost.
+            if (hasWaiting) { hasWaiting = false; Air(waiting, false, false); }
+            if (line.Cut) ChatterAudio.Stop();
+            if (!line.Scripted && master > 0f && receiving && !voices.Resolve(line, clips))
             {
-                director.Hold(Time.time, spoken);
-                line.Seconds = Mathf.Max(line.Seconds, spoken);
+                waiting = line;
+                hasWaiting = true;
+                waitingSince = Time.time;
+                nextResolve = Time.time + 0.1f;
+                director.Hold(Time.time, ClipWaitSeconds);
+                return;
             }
-            if (Receiving && spoken > 0f) ChatterAudio.Transmit(spoken);
+            Air(line, false);
+        }
+
+        private void Deliver(bool receive)
+        {
+            if (!hasWaiting) return;
+            if (!receive) { hasWaiting = false; return; }
+            // Re-resolving allocates key strings: retry every 0.1 s, not every frame.
+            if (Time.time < nextResolve && Time.time - waitingSince < ClipWaitSeconds) return;
+            nextResolve = Time.time + 0.1f;
+            bool ready = voices.Resolve(waiting, clips);
+            if (!ready && Time.time - waitingSince < ClipWaitSeconds) return;
+            hasWaiting = false;
+            Air(waiting, true);
+        }
+
+        // clips holds what OnAired or Deliver resolved for this line.
+        private void Air(ChatterAired line, bool late, bool sound = true)
+        {
+            ChatterChannel channel = ChatterChannels.Of(line.Net, line.Character, line.Event);
+            if (sound && !line.Scripted && master > 0f && receiving)
+            {
+                float spoken = ChatterAudio.Transmit(channel, clips, ChatterVoices.Pan(line.SpeakerId), line.Cut, line.Seconds);
+                if (spoken > 0f) line.Seconds = Mathf.Max(line.Seconds, spoken);
+                if (spoken > 0f || late) director.Hold(Time.time, spoken > 0f ? spoken : line.Seconds);
+            }
+            clips.Clear();
+            if ((int)channel < lastAired.Length) lastAired[(int)channel] = Time.time;
 
             if (questions.OnAired(line)) line.Seconds += ChatterQuestions.AnswerSeconds;
             if (strip == null && !Application.isBatchMode) strip = new ChatterStrip(transform);
             if (!StripSuppressed) strip?.Show(line);
 
             if (ModuleServices.TryGet<ITacticalLog>(out var tactical))
-                tactical.Radio(ChatterStrip.Tag(line.Net) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
+                tactical.Radio(ChatterStrip.Tag(channel) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
         }
 
         private void LoadPacks()

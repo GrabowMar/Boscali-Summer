@@ -77,6 +77,8 @@ namespace BoscaliSummer.Features.Megaplane
             Debug.Log("[Megaplane] donor role antiAir " + donor.roleIdentity.antiAir + " antiMissile " + donor.roleIdentity.antiMissile);
             definition.roleIdentity.antiMissile = 1f;
             definition.roleIdentity.antiAir = Mathf.Max(definition.roleIdentity.antiAir, .5f);
+            // Every Groza station's target score is multiplied by this; without it the guns ignore ground units.
+            definition.roleIdentity.antiSurface = 1f;
             definition.unitPrefab = go;
             definition.aircraftInfo = new AircraftInfo { emptyWeight = Mass * .8f, maxWeight = Mass, maxSpeed = MegaplaneFlight.MaxSpeed * 3.6f, stallSpeed = MegaplaneFlight.MinSpeed * 3.6f, maneuverability = 1f };
             definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
@@ -164,6 +166,7 @@ namespace BoscaliSummer.Features.Megaplane
             definition.description = $"A fission-powered flying carrier with a {definition.width:0} m span, eight engine pods and an internal cargo hold. " +
                 (railgun ? "Its ventral bay carries a retractable RG-240 Trident. " :
                     "Its ventral bay can launch and recover two fighters. Hold course and speed during recovery. ") +
+                "Coil batteries, flank rail howitzers and the strike racks make it a heavy ground-attack gunship; the six wing bays drop drones, missiles or bombs. " +
                 "Inboard racks carry strike stores and outboard racks carry escort weapons. The airframe carries 480 flares. " +
                 "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
             MegaplaneGuns.Graft(encyclopedia, aircraft, nodes, railgun);

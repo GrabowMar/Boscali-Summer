@@ -132,12 +132,12 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         private void PaintAirframe(in ScopePalette pal, in BoardGeometry geo, bool flashOn)
         {
-            // Pinned to the screen's bottom-right corner (where the native schematic lives), not docked on the board; cam feeds stack above it (AirframeBox).
+            // Pinned to the screen's bottom-right corner (where the native schematic lives), not docked on the board; it stands on the cam-feed row when one shows (FeedTop).
             float airW = Whole(ScopeLayout.AirframeW * unit), airH = Whole(ScopeLayout.AirframeH * unit), fromRight = BoscaliSummer.Core.Ui.HudZones.Margin * baseUnit, fromBottom = ThirdPersonHudLayout.SafeMargin * baseUnit;
+            if (float.IsFinite(FeedTop)) fromBottom = Mathf.Max(fromBottom, FeedTop + screenH * 0.5f);
             float rootLeft = dock.rect.xMin + root.anchoredPosition.x - root.sizeDelta.x, rootTop = dock.rect.yMin + root.anchoredPosition.y;
             float airLeft = screenRight - fromRight - airW, airTop = screenTop - screenH + fromBottom + airH;
             BoardRect slot = new BoardRect((airLeft - rootLeft) / unit, (rootTop - airTop) / unit, ScopeLayout.AirframeW, ScopeLayout.AirframeH);
-            airframeBox = ScopeLayout.Box(screenW, screenH, fromRight, screenH - fromBottom - airH, airW, airH);
             float hp = Whole((slot.H + PageGrow * 2f) * unit);
             Show(airframeRect, true);
             PlaceOnGrid(airframeRect, (slot.X - PageGrow) * unit, (slot.Y - PageGrow) * unit, Whole((slot.W + PageGrow * 2f) * unit), hp);

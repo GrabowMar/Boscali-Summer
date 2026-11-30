@@ -13,8 +13,10 @@ namespace BoscaliSummer.Features.Vanguard.Domain
             return Math.Max(prompt, thermal);
         }
 
-        public static float Fallout(float age) => SmoothStep(90f, 420f, age);
-        public static float Winter(float age) => SmoothStep(600f, 2100f, age);
+        // Staged aftermath: red firestorm dusk for minutes, ash fall from ~half a minute, winter full after fifteen minutes.
+        public static float Firestorm(float age) => SmoothStep(4f, 30f, age) * (1f - SmoothStep(240f, 720f, age));
+        public static float Fallout(float age) => SmoothStep(25f, 150f, age);
+        public static float Winter(float age) => SmoothStep(45f, 900f, age);
         public static float Range(float distance)
         {
             float radius = Math.Max(0f, distance) / 32000f;

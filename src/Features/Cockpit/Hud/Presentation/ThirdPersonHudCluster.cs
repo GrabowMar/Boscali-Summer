@@ -107,7 +107,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public RectF Board;
 
-        public RectF Airframe;
+        /// <summary>Top of the bottom cam-feed row plus one gap, in canvas units (centre origin, y up); NaN when no feed shows. The corner airframe stands on it.</summary>
+        public float FeedTop { get; private set; } = float.NaN;
 
         private RectF avoid;
 
@@ -287,6 +288,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
         public void Present(bool active, AvUnits units, in Flight f,
             Texture cameraTexture, string cameraCode, float rangeM, float closureMps, float scale)
         {
+            FeedTop = float.NaN;
             if (root == null) return;
 
             bool shown = active || missileFeed != null || cameraTexture != null;
@@ -356,11 +358,14 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 WriteClimb(f.ClimbMps, units);
             }
 
-            // Feeds stand on the corner airframe: target on it, missile on the target (or on the airframe when there is no target feed).
-            RectF air = new RectF(Airframe.CenterX / scale, Airframe.CenterY / scale, Airframe.Width / scale, Airframe.Height / scale);
+            // Feeds form the bottom row: target in the corner, missile beside it (passing the target as both column cards makes it step left onto the floor); the airframe stands on the row (FeedTop).
             RectF keepOff = active ? ThirdPersonHudLayout.AltitudeBlock(screenW, screenH, avoid) : default;
-            RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, air, avoid, keepOff);
-            RectF missileRect = ThirdPersonHudLayout.MissileCard(screenW, screenH, cameraTexture != null ? targetRect : air, avoid, keepOff);
+            RectF targetRect = ThirdPersonHudLayout.TargetCard(screenW, screenH, cameraTexture != null, default, avoid, keepOff);
+            RectF missileRect = cameraTexture != null
+                ? ThirdPersonHudLayout.MissileCard(screenW, screenH, targetRect, avoid, keepOff, targetRect)
+                : ThirdPersonHudLayout.MissileCard(screenW, screenH, default, avoid, keepOff);
+            float rowTop = cameraTexture != null ? targetRect.Top : missileFeed != null ? missileRect.Top : float.NaN;
+            FeedTop = (rowTop + ThirdPersonHudLayout.CardGap) * scale;
 
             PresentTargetCard(cameraTexture, cameraCode, rangeM, closureMps, targetRect, ink, units);
             PresentMissileCard(missileRect, ink, units);
@@ -767,6 +772,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public void Hide()
         {
+            FeedTop = float.NaN;
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
             if (card.Root != null && card.Root.gameObject.activeSelf) card.Root.gameObject.SetActive(false);
             if (missile.Root != null && missile.Root.gameObject.activeSelf) missile.Root.gameObject.SetActive(false);

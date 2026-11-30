@@ -24,9 +24,19 @@ namespace BoscaliSummer.Features.Chatter.Runtime
 
         public static string Line(string lineId) => "id:" + lineId;
 
+        public static string Word(string word) => "word:" + word;
+
         public static void Of(string fileName, string net, Func<string, bool> known, List<string> exact, List<string> fallback)
         {
             if (string.IsNullOrEmpty(fileName)) return;
+            // Word bank: word-<word>[-take-<n>] speaks one spoken token word ("word-o'clock", "word-four").
+            if (fileName.StartsWith("word-", StringComparison.OrdinalIgnoreCase) && fileName.Length > 5)
+            {
+                int take = fileName.IndexOf("-take-", StringComparison.OrdinalIgnoreCase);
+                string word = fileName.Substring(5, (take > 5 ? take : fileName.Length) - 5).ToLowerInvariant();
+                if (word.Length > 0) Add(exact, Word(word));
+                return;
+            }
             int start = -1;
             for (int i = 0; i <= fileName.Length; i++)
             {

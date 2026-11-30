@@ -3,6 +3,9 @@ using BepInEx.Logging;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Ui;
 
+// nomodkit's dev-only sim hooks assembly; it is deployed to sandboxes only, never shipped.
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("BoscaliSummer.SimHooks")]
+
 namespace BoscaliSummer.Core
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]

@@ -1,21 +1,48 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 
 namespace BoscaliSummer.Core.Chatter
 {
+    // A recorded fragment (Key, Text) or a spoken token (Token) of a line's spoken text.
+    internal readonly struct ChatterSegment
+    {
+        public readonly string Key, Text, Token;
+
+        public ChatterSegment(string key, string text, string token)
+        {
+            Key = key;
+            Text = text;
+            Token = token;
+        }
+    }
+
     internal sealed class ChatterLineDef
     {
         public string Id;
 
         public string Who;
-        public string Text;
+
+        // Text is the subtitle ({...} spans shown), Spoken what the voice says ({...} spans removed).
+        public string Text, Spoken;
         public string[] Need = Array.Empty<string>(), Forbid = Array.Empty<string>(), Tokens = Array.Empty<string>();
+        public ChatterSegment[] Segments = Array.Empty<ChatterSegment>();
     }
 
     internal sealed class ChatterEventDef
     {
         public string Id;
         public ChatterPriority Priority = ChatterPriority.Status;
+
+        // As written: cd=<seconds> group=<name>.
+        public float Cooldown;
+        public string Group;
+
+        // Resolved after each load: the shared cooldown key (null: none) and the longest cd of its group.
+        public string Throttle;
+        public float ThrottleSeconds;
+
         public readonly List<ChatterLineDef> Lines = new List<ChatterLineDef>();
     }
 
@@ -31,8 +58,9 @@ namespace BoscaliSummer.Core.Chatter
     internal struct ChatterStepDef
     {
         public int Role;
-        public string Id, Text;
+        public string Id, Text, Spoken;
         public string[] Tokens;
+        public ChatterSegment[] Segments;
     }
 
     internal sealed class ChatterLibrary
@@ -92,6 +120,19 @@ namespace BoscaliSummer.Core.Chatter
 
             for (int i = Exchanges.Count - 1; i >= 0; i--)
                 if (Exchanges[i].Steps.Count == 0) { Errors.Add(source + ": exchange '" + Exchanges[i].Id + "' has no lines"); Exchanges.RemoveAt(i); }
+            ResolveThrottles();
+        }
+
+        private void ResolveThrottles()
+        {
+            var groups = new Dictionary<string, float>(StringComparer.Ordinal);
+            foreach (ChatterEventDef e in Events.Values)
+                if (e.Group != null) groups[e.Group] = groups.TryGetValue(e.Group, out float s) ? System.Math.Max(s, e.Cooldown) : e.Cooldown;
+            foreach (ChatterEventDef e in Events.Values)
+            {
+                e.Throttle = e.Group != null ? "group:" + e.Group : e.Cooldown > 0f ? e.Id : null;
+                e.ThrottleSeconds = e.Group != null ? groups[e.Group] : e.Cooldown;
+            }
         }
 
         private ChatterEventDef ReadEvent(string row, out string error)
@@ -101,10 +142,21 @@ namespace BoscaliSummer.Core.Chatter
             if (parts.Length == 0 || !IsName(parts[0].ToLowerInvariant())) { error = "bad event id"; return null; }
             string id = parts[0].ToLowerInvariant();
             if (!Events.TryGetValue(id, out ChatterEventDef evt)) Events[id] = evt = new ChatterEventDef { Id = id };
-            if (parts.Length > 1)
+            for (int i = 1; i < parts.Length; i++)
             {
-                if (Enum.TryParse(parts[1], true, out ChatterPriority p) && Enum.IsDefined(typeof(ChatterPriority), p)) evt.Priority = p;
-                else error = "unknown priority '" + parts[1] + "'";
+                string part = parts[i];
+                int eq = part.IndexOf('=');
+                if (eq < 0)
+                {
+                    if (Enum.TryParse(part, true, out ChatterPriority p) && Enum.IsDefined(typeof(ChatterPriority), p)) evt.Priority = p;
+                    else error = "unknown priority '" + part + "'";
+                    continue;
+                }
+                string option = part.Substring(0, eq).ToLowerInvariant(), value = part.Substring(eq + 1).ToLowerInvariant();
+                if (option == "cd" && float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float seconds) && seconds >= 0f && seconds <= 3600f)
+                    evt.Cooldown = seconds;
+                else if (option == "group" && IsName(value)) evt.Group = value;
+                else error = "bad option '" + part + "'";
             }
             return evt;
         }
@@ -132,9 +184,10 @@ namespace BoscaliSummer.Core.Chatter
             int close = row.IndexOf(']');
             if (row[0] != '[' || close < 2) return "a line starts with [who]";
             string[] tags = row.Substring(1, close - 1).ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            string text = Clean(row.Substring(close + 1));
-            if (tags.Length == 0 || text.Length == 0) return "a line needs who and words";
-            if (!ReadTokens(text, out string[] tokens)) return "unclosed <token>";
+            if (tags.Length == 0) return "a line needs who and words";
+            string prefix = evt.Id + "|" + tags[0];
+            string error = Compose(prefix, row.Substring(close + 1), out string text, out string spoken, out string[] tokens, out ChatterSegment[] segments);
+            if (error != null) return error;
             var need = new List<string>();
             var forbid = new List<string>();
             for (int i = 1; i < tags.Length; i++)
@@ -143,8 +196,8 @@ namespace BoscaliSummer.Core.Chatter
             }
             evt.Lines.Add(new ChatterLineDef
             {
-                Who = tags[0], Text = text, Tokens = tokens, Need = need.ToArray(), Forbid = forbid.ToArray(),
-                Id = Hash(evt.Id + "|" + tags[0] + "|" + text),
+                Who = tags[0], Text = text, Spoken = spoken, Tokens = tokens, Segments = segments, Need = need.ToArray(), Forbid = forbid.ToArray(),
+                Id = Hash(prefix + "|" + spoken),
             });
             return null;
         }
@@ -155,9 +208,9 @@ namespace BoscaliSummer.Core.Chatter
             int colon = row.IndexOf(':');
             if (role < 0 || role >= ChatterExchangeDef.MaxRoles || colon < 1) return "an exchange line is ROLE[who]: words, roles A to D";
             string head = row.Substring(1, colon - 1).Trim().ToLowerInvariant();
-            string text = Clean(row.Substring(colon + 1));
-            if (text.Length == 0) return "an exchange line needs words";
-            if (!ReadTokens(text, out string[] tokens)) return "unclosed <token>";
+            string prefix = exchange.Id + "|" + exchange.Steps.Count;
+            string error = Compose(prefix, row.Substring(colon + 1), out string text, out string spoken, out string[] tokens, out ChatterSegment[] segments);
+            if (error != null) return error == NoWords ? "an exchange line needs words" : error;
             string who = null;
             if (head.Length > 0)
             {
@@ -167,8 +220,59 @@ namespace BoscaliSummer.Core.Chatter
             if (role > exchange.RoleWho.Count) return "roles are introduced in order";
             if (role == exchange.RoleWho.Count) exchange.RoleWho.Add(who ?? "*");
             else if (who != null && who != exchange.RoleWho[role]) return "a role keeps the who of its first line";
-            exchange.Steps.Add(new ChatterStepDef { Role = role, Text = text, Tokens = tokens, Id = Hash(exchange.Id + "|" + exchange.Steps.Count + "|" + text) });
+            exchange.Steps.Add(new ChatterStepDef { Role = role, Text = text, Spoken = spoken, Tokens = tokens, Segments = segments, Id = Hash(prefix + "|" + spoken) });
             return null;
+        }
+
+        private const string NoWords = "a line needs who and words";
+
+        // "words <bra>{ subtitle only <base>}": the subtitle shows everything, the voice says the text outside {...}.
+        // Spoken text splits at tokens into fragments recorded as Hash(prefix|fragment); a token-free line's one fragment key is its line Id.
+        private static string Compose(string prefix, string raw, out string text, out string spoken, out string[] tokens, out ChatterSegment[] segments)
+        {
+            text = spoken = null;
+            tokens = Array.Empty<string>();
+            segments = Array.Empty<ChatterSegment>();
+            var shown = new StringBuilder(raw.Length);
+            var said = new StringBuilder(raw.Length);
+            bool inside = false;
+            foreach (char c in raw)
+            {
+                if (c == '{') { if (inside) return "nested {"; inside = true; continue; }
+                if (c == '}') { if (!inside) return "} without {"; inside = false; continue; }
+                shown.Append(c);
+                if (!inside) said.Append(c);
+            }
+            if (inside) return "unclosed {";
+            text = Clean(shown.ToString());
+            spoken = Clean(said.ToString());
+            if (text.Length == 0) return NoWords;
+            if (!ReadTokens(text, out tokens) || !ReadTokens(spoken, out _)) return "unclosed <token>";
+
+            List<ChatterSegment> list = null;
+            int from = 0;
+            for (int at = spoken.IndexOf('<'); at >= 0; at = spoken.IndexOf('<', from))
+            {
+                int end = spoken.IndexOf('>', at);
+                Fragment(ref list, prefix, spoken.Substring(from, at - from));
+                string name = spoken.Substring(at + 1, end - at - 1).ToLowerInvariant();
+                if (ChatterSpeech.Speakable(name)) (list ?? (list = new List<ChatterSegment>())).Add(new ChatterSegment(null, null, name));
+                from = end + 1;
+            }
+            Fragment(ref list, prefix, spoken.Substring(from));
+            if (list != null) segments = list.ToArray();
+            return null;
+        }
+
+        private static void Fragment(ref List<ChatterSegment> list, string prefix, string fragment)
+        {
+            fragment = fragment.Trim();
+            foreach (char c in fragment)
+                if (char.IsLetterOrDigit(c))
+                {
+                    (list ?? (list = new List<ChatterSegment>())).Add(new ChatterSegment(Hash(prefix + "|" + fragment), fragment, null));
+                    return;
+                }
         }
 
         private static bool ReadTokens(string text, out string[] tokens)
@@ -199,7 +303,7 @@ namespace BoscaliSummer.Core.Chatter
         public static string Clean(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return "";
-            var sb = new System.Text.StringBuilder(text.Length);
+            var sb = new StringBuilder(text.Length);
             bool space = false;
             foreach (char raw in text.Trim())
             {

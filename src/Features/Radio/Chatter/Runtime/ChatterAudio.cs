@@ -1,89 +1,144 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Fx;
 
 namespace BoscaliSummer.Features.Chatter.Runtime
 {
+    // The radio buses, one per channel, created on first use under one persistent root that Teardown destroys.
     internal static class ChatterAudio
     {
-        private const float MinimumGap = 0.35f;
-        private static readonly string[] Keys = { "radio-keyup-0", "radio-keyup-1", "radio-keyup-2", "radio-keyup-3" };
-        private static readonly string[] Tails = { "radio-tail-0", "radio-tail-1", "radio-tail-2", "radio-tail-3" };
-        private static int keyTurn, tailTurn;
-        private static AudioSource keySource, tailSource;
-        private static float volume = 1f;
-        private static float lastClick = float.NegativeInfinity;
+        internal const string HissId = "radio-hiss";
+        private const int Channels = 8;
+        private static readonly ChatterBus[] buses = new ChatterBus[Channels];
+        private static readonly bool[] busy = new bool[Channels];
+        private static GameObject root;
+        private static AudioSource chime;
+        private static float master = 1f;
+        private static Func<ChatterChannel, float> channelVolume;
+        private static Func<bool> effects;
         private static bool unavailable;
-        internal static bool Sounding => keySource != null && keySource.isPlaying || tailSource != null && tailSource.isPlaying;
+
+        internal static bool Sounding
+        {
+            get
+            {
+                if (root == null) return false;
+                for (int i = 0; i < Channels; i++) if (buses[i] != null && buses[i].Speaking) return true;
+                return false;
+            }
+        }
+
+        public static void Configure(Func<ChatterChannel, float> volume, Func<bool> effectsOn)
+        {
+            channelVolume = volume;
+            effects = effectsOn;
+        }
 
         public static void Reset()
         {
             unavailable = false;
-            lastClick = float.NegativeInfinity;
-            keyTurn = tailTurn = 0;
-            if (tailSource != null) tailSource.Stop();
-            if (keySource != null) keySource.Stop();
+            Array.Clear(busy, 0, Channels);
+            Stop();
         }
 
-        public static void Volume(float value)
+        public static void Teardown()
         {
-            volume = Mathf.Clamp01(value);
-            if (keySource != null) keySource.volume = volume * 0.35f;
-            if (tailSource != null) tailSource.volume = volume * 0.3f;
+            Reset();
+            if (root != null) UnityEngine.Object.Destroy(root);
+            root = null;
+            chime = null;
+            Array.Clear(buses, 0, Channels);
+            channelVolume = null;
+            effects = null;
         }
 
-        private static void Prepare(SoundManager sound)
+        private static float VolumeOf(int channel) => master * Mathf.Clamp01(channelVolume?.Invoke((ChatterChannel)channel) ?? 1f);
+        private static bool Effects => effects == null || effects();
+
+        // Pushes volume and the effects switch to live buses (they write only on change) and runs fades of keyed buses.
+        public static void Tick(float masterVolume)
         {
-            if (tailSource == null)
+            master = Mathf.Clamp01(masterVolume);
+            if (root == null) return;
+            bool fx = Effects;
+            for (int i = 0; i < Channels; i++)
             {
-                var go = new GameObject("BoscaliMilitaryRadioFx") { hideFlags = HideFlags.HideAndDontSave };
-                UnityEngine.Object.DontDestroyOnLoad(go);
-                keySource = go.AddComponent<AudioSource>();
-                tailSource = go.AddComponent<AudioSource>();
-                keySource.spatialBlend = tailSource.spatialBlend = 0f;
-                keySource.playOnAwake = tailSource.playOnAwake = false;
-                Volume(volume);
+                ChatterBus bus = buses[i];
+                if (bus == null) continue;
+                try
+                {
+                    bus.Apply(VolumeOf(i), fx);
+                    if (busy[i]) busy[i] = bus.Tick(Time.unscaledDeltaTime);
+                }
+                catch (Exception) { unavailable = true; }
             }
-            keySource.outputAudioMixerGroup = tailSource.outputAudioMixerGroup = sound.InterfaceMixer;
         }
 
-        public static void Transmit(float seconds)
+        private static ChatterBus Bus(ChatterChannel channel)
         {
-            if (unavailable || Application.isBatchMode || !ChatterHost.Receiving || volume <= 0f) return;
+            int i = (int)channel;
+            if (i >= Channels || SoundManager.i == null) return null;
+            if (buses[i] == null)
+            {
+                buses[i] = new ChatterBus(channel, Root(), SoundManager.i.InterfaceMixer);
+                buses[i].Apply(VolumeOf(i), Effects);
+            }
+            return buses[i];
+        }
+
+        private static Transform Root()
+        {
+            if (root == null)
+            {
+                root = new GameObject("BoscaliMilitaryRadio") { hideFlags = HideFlags.HideAndDontSave };
+                UnityEngine.Object.DontDestroyOnLoad(root);
+            }
+            return root.transform;
+        }
+
+        // Keys the channel and plays the clips in order; with no clips the line airs subtitle-only but still clicks.
+        public static float Transmit(ChatterChannel channel, List<AudioClip> clips, float pan, bool cut, float lineSeconds)
+        {
+            if (unavailable || Application.isBatchMode || master <= 0f) return 0f;
             try
             {
-                SoundManager sound = SoundManager.i;
-                if (sound == null) return;
-                Prepare(sound);
-                AudioClip key = SfxClips.Get(Keys[keyTurn++ % Keys.Length]);
-                if (key == null && GameAssets.i != null) key = GameAssets.i.radioStatic;
-                if (key != null && Time.unscaledTime - lastClick >= MinimumGap)
-                {
-                    keySource.PlayOneShot(key);
-                    lastClick = Time.unscaledTime;
-                }
-                AudioClip tail = SfxClips.Get(Tails[tailTurn++ % Tails.Length]);
-                if (tail == null) return;
-                tailSource.Stop();
-                tailSource.clip = tail;
-                tailSource.PlayDelayed(Mathf.Clamp(seconds, 0.3f, 30f));
+                for (int i = 0; i < Channels; i++) if (i != (int)channel && buses[i] != null && buses[i].Speaking) buses[i].Stop();
+                ChatterBus bus = Bus(channel);
+                if (bus == null) return 0f;
+                busy[(int)channel] = true;
+                return bus.Transmit(clips, pan, cut, lineSeconds);
             }
             catch (Exception)
             {
                 unavailable = true;
+                return 0f;
             }
+        }
+
+        public static void Stop()
+        {
+            if (root == null) return;
+            for (int i = 0; i < Channels; i++) buses[i]?.Stop();
         }
 
         public static void Chime()
         {
-            if (unavailable || Application.isBatchMode || !ChatterHost.Receiving || volume <= 0f) return;
+            if (unavailable || Application.isBatchMode || !ChatterHost.Receiving || master <= 0f) return;
             try
             {
                 if (SoundManager.i == null) return;
-                AudioClip chime = SfxClips.Get("ui-confirm");
-                if (chime == null) return;
-                Prepare(SoundManager.i);
-                keySource.PlayOneShot(chime);
+                AudioClip clip = SfxClips.Get("ui-confirm");
+                if (clip == null) return;
+                if (chime == null)
+                {
+                    chime = Root().gameObject.AddComponent<AudioSource>();
+                    chime.spatialBlend = 0f;
+                    chime.playOnAwake = false;
+                    chime.outputAudioMixerGroup = SoundManager.i.InterfaceMixer;
+                }
+                chime.PlayOneShot(clip, master * 0.35f);
             }
             catch (Exception)
             {

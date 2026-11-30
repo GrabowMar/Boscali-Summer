@@ -1,0 +1,64 @@
+# Command net, theater command (COMMAND, THEATER COMMAND). Quiet authority; names and titles are subtitle only.
+
+@command.event status cd=60 group=events
+[*] Command, theater update.{ <title>.} Details on the event board.
+[*] All flights, Command. New theater bulletin.{ <title>.}
+
+@command.superevent emergency
+[*] All stations, Command. Priority traffic.{ <title>.} Stand by for orders.
+[*] Break, break. Command, theater emergency in effect.{ <title>.} Check the priority bulletin.
+
+@command.event.allied_intervention emergency cd=60 group=events
+[*] Command. Coalition forces are entering the theater. Keep the supply routes open.
+
+@command.event.emergency_appropriation emergency cd=60 group=events
+[*] Command. Reserves released. Emergency supplies moving to the front.
+
+@command.event.frontline_overstretch emergency cd=60 group=events
+[*] Command. Forward units have outrun supply. Do not push beyond support.
+
+@command.event.munitions_crisis emergency cd=60 group=events
+[*] Command. Munitions are short theater-wide. Make every shot count.
+
+@command.event.ceasefire_ultimatum emergency cd=60 group=events
+[*] Command. A ceasefire ultimatum has been issued. No ceasefire order. Maintain readiness.
+
+@command.event.partisan_supply_raid emergency cd=60 group=events
+[*] Command. Rear supply routes hit by raiders. Escorts, expect ambush.
+
+@command.event.industrial_surge emergency cd=60 group=events
+[*] Command. Factory output is up. Supply convoys moving forward.
+
+@command.event.emergency_withdrawal emergency cd=60 group=events
+[*] Command. Emergency withdrawal in progress. Cover the recovery convoys.
+
+@command.event.ceasefire_rumors status cd=60 group=events
+[*] Command. Ceasefire reports are unconfirmed. No change to orders.
+
+@command.event.monsoon_season status cd=60 group=events
+[*] Command. Monsoon weather in the theater. Expect slower support dispatch.
+
+@command.event.fuel_depot_fire status cd=60 group=events
+[*] Command. Fuel depot fire. Expect rationing, check your fuel before you commit.
+
+@command.event.dust_storm status cd=60 group=events
+[*] Command. Dust over the forward strips. Expect reduced visibility on approach.
+
+@command.event.black_market_surplus status cd=60 group=events
+[*] Command. Surplus stores available to the quartermaster.
+
+@command.operation status cd=25 group=operations
+[*] Command. Operation update.{ <name>: <phase>.}
+[*] Command. Operation phase change.{ <name>, <phase>.} Adjust your tasking.
+
+@command.enemybase tactical
+[*] Command. Enemy forces have taken an airfield{, <base>}.
+[*] Command. Hostile capture confirmed{ at <base>}. Expect air activity from that field.
+
+@command.shipsunk tactical cd=40 group=ships
+[*] Command. Enemy vessel sunk{, <target>}.
+[*] Command. Hostile ship destroyed{, <target>}. Good effect.
+
+# SA-74N release, THEATER COMMAND (character sa74-emergency; same voice as Command).
+@command.sa74.release emergency
+[*] All stations, break, break. Flashback is airborne. Turn away, take cover, do not look at the flash.

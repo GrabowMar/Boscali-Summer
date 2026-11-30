@@ -13,18 +13,21 @@ namespace BoscaliSummer.Features.Skylark
     {
         private const float HoverAlt = 1.5f, PlaneSeedSpeed = 60f;
         private const float DroneMaxTilt = 45f, DroneForwardSpeed = 34f, DroneReverseSpeed = 16f, DroneSideSpeed = 23f;
-        private const float DroneAttitudeP = 26f, DroneAttitudeD = 8f, DroneMaxTiltAccel = 28f;
-        private const float DroneYawRate = 2.2f, DroneYawGain = 8f, DroneMaxYawAccel = 14f;
+        private const float DroneAttitudeP = 26f, DroneAttitudeD = 10f, DroneMaxTiltAccel = 28f;
+        private const float DroneYawRate = 1.4f, DroneYawGain = 5f, DroneMaxYawAccel = 7f;
         // Share of the wanted sideways acceleration pushed straight onto the body, so moves start before the airframe has tilted.
-        private const float DroneDirectShare = .45f, NozzleSlew = 150f;
-        private const float DroneStickDeadzone = .055f, DroneThrottleDeadband = .045f;
-        private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 3f;
+        private const float DroneDirectShare = .45f, NozzleSlew = 150f, PlaneNozzleSlew = 60f;
+        private const float DroneStickDeadzone = .055f, DroneThrottleDeadband = .07f;
+        private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 2.2f;
         private const float DroneHoverReserve = .96f, DroneMinHorizontalAccel = 1.5f;
         // Hold: once braked below the latch speed, pull back to the latched point; gains sit well under the velocity loop.
-        private const float HoldLatchSpeed = 1.2f, HoldLatchClimb = .6f, HoldPosGain = .7f, HoldPosMaxSpeed = 4f, HoldAltGain = 1.2f, HoldAltMaxSpeed = 2f;
-        private const float AxisLockFrom = .2f, AxisLockTo = .4f, PlaneLiftMargin = 1.08f;
+        private const float HoldLatchSpeed = .6f, HoldLatchClimb = .6f, HoldPosGain = .7f, HoldPosMaxSpeed = 3f, HoldAltGain = 1.2f, HoldAltMaxSpeed = 2f;
+        private const float AxisLockFrom = .2f, AxisLockTo = .4f, PlaneLiftMargin = 1f;
+        // DRONE asked for above this waits (armed) until the aircraft slows: braking from cruise in hover mode balloons.
+        private const float DroneConvertSpeed = 50f;
 
         private static readonly string[] Names = { "DRONE", "PLANE" };
+        private static bool hinted;
         private Aircraft aircraft;
         private DuctedThrustSystem propulsion;
         private SkylarkDrive drive;
@@ -36,11 +39,13 @@ namespace BoscaliSummer.Features.Skylark
         private Vector2 attitudeTrim;
         private bool seeded, holdingPlanar, holdingAltitude;
         private Vector3 holdPoint;
-        private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, holdAltitude, lastDroneStep;
+        private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, holdAltitude, lastDroneStep, planeFloor, planeSince = -100f;
 
         internal VectorMode Mode { get; private set; }
         internal float Angle => propulsion.angle;
         internal float CommandedAngle { get; private set; }
+        internal bool DroneArmed { get; private set; }
+        internal bool Holding => Mode == VectorMode.Drone && holdingPlanar && holdingAltitude && Time.fixedTime - lastDroneStep < .1f;
         internal static string Name(VectorMode mode) => Names[(int)mode];
 
         private void Awake()
@@ -66,6 +71,7 @@ namespace BoscaliSummer.Features.Skylark
         internal void Set(VectorMode mode, bool announce = true)
         {
             if (mode == Mode && seeded) return;
+            if (seeded && mode == VectorMode.Plane) planeSince = Time.fixedTime;
             seeded = true;
             Mode = mode;
             collectiveTrim = 0f;
@@ -73,6 +79,22 @@ namespace BoscaliSummer.Features.Skylark
             mixAuthority = 0f;
             propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
             if (announce) SkylarkControl.Say("MODE: " + Names[(int)mode]);
+        }
+
+        internal void Toggle() => Request(Mode == VectorMode.Drone || DroneArmed ? VectorMode.Plane : VectorMode.Drone);
+
+        internal void Request(VectorMode mode)
+        {
+            if (mode == VectorMode.Drone && Mode != VectorMode.Drone && aircraft.speed > DroneConvertSpeed)
+            {
+                DroneArmed = true;
+                SkylarkControl.Say("DRONE ARMED: SLOW TO " + Mathf.RoundToInt(DroneConvertSpeed * 3.6f) + " KM/H");
+                return;
+            }
+            bool cancelled = DroneArmed && mode == Mode;
+            DroneArmed = false;
+            if (cancelled) SkylarkControl.Say("MODE: " + Names[(int)mode]);
+            Set(mode);
         }
 
         internal void CaptureCommand(Vector3 rawAxes)
@@ -84,6 +106,7 @@ namespace BoscaliSummer.Features.Skylark
 
             commandSource = source;
             stick = new Vector3(Shape(rawAxes.z, DroneStickDeadzone), Shape(rawAxes.y, DroneStickDeadzone), Shape(rawAxes.x, DroneStickDeadzone));
+            stick.y *= Mathf.Abs(stick.y) * .5f + .5f;
             float throttle = inputs.throttle;
             if (source is PilotPlayerState player)
             {
@@ -96,15 +119,25 @@ namespace BoscaliSummer.Features.Skylark
 
         private void FixedUpdate()
         {
-            mixAuthority = 0f;
-            if (aircraft.disabled || !GameManager.IsLocalAircraft(aircraft)) return;
+            mixAuthority = planeFloor = 0f;
+            if (aircraft.disabled || !GameManager.IsLocalAircraft(aircraft))
+            {
+                DroneArmed = false;
+                return;
+            }
             if (!seeded) Seed();
             if (SkylarkControl.FansHeld)
             {
                 if (propulsion.mode == DuctedThrustSystem.DuctedThrustMode.Manual) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Forward;
+                DroneArmed = false;
                 return;
             }
 
+            if (DroneArmed && aircraft.speed < DroneConvertSpeed)
+            {
+                DroneArmed = false;
+                Set(VectorMode.Drone);
+            }
             if (propulsion.mode != DuctedThrustSystem.DuctedThrustMode.Manual) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
             ControlsFilter filter = aircraft.GetControlsFilter();
             float altitude = aircraft.radarAlt;
@@ -172,7 +205,7 @@ namespace BoscaliSummer.Features.Skylark
                 desiredVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(holdPoint - body.position, Vector3.up) * HoldPosGain, HoldPosMaxSpeed);
             }
             Vector3 planarError = desiredVelocity - planarVelocity;
-            float maxTilt = Mathf.Lerp(12f, DroneMaxTilt, Mathf.InverseLerp(.35f, 5f, altitude));
+            float maxTilt = Mathf.Lerp(12f, DroneMaxTilt, Mathf.InverseLerp(.35f, 5f, altitude)) * Mathf.Lerp(1f, .5f, Mathf.InverseLerp(30f, 60f, aircraft.speed));
 
             float reservedAccel = nominalThrust * Mathf.Min(1f, driveScale) * DroneHoverReserve / mass;
             float horizontalBudget = Mathf.Sqrt(Mathf.Max(0f, reservedAccel * reservedAccel - g * g));
@@ -182,14 +215,16 @@ namespace BoscaliSummer.Features.Skylark
 
             float forwardAccel = airborne ? Vector3.Dot(heading, horizontalAccel) : 0f;
             float vector = Mathf.Clamp(forwardAccel * 1.7f + Mathf.Abs(stick.y) * 4f, 0f, 15f);
-            CommandAngle(90f - vector);
             Vector3 desiredUp = Quaternion.AngleAxis(-vector, right) * desiredThrust;
+            // Taxi: on the wheels forward stick tilts the nozzles back for push, fading out by 12 m/s; attitude is not compensated.
+            if (!airborne) vector = Mathf.Max(vector, Mathf.Clamp01(stick.z) * 25f * Mathf.InverseLerp(12f, 6f, aircraft.speed));
+            CommandAngle(90f - vector);
             float authority = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(45f, 74f, propulsion.angle));
             if (authority <= 0f) return;
 
             float currentYaw = Vector3.Dot(body.angularVelocity, up);
             fanMix = new Vector3(0f, stick.y, 0f);
-            if (airborne && engine != null)
+            if (altitude > .12f && engine != null)
             {
                 Vector3 tiltOmega = body.angularVelocity - up * currentYaw;
                 Vector3 tiltError = Vector3.Cross(up, desiredUp);
@@ -208,7 +243,14 @@ namespace BoscaliSummer.Features.Skylark
                 fanMix.y = Mathf.Clamp(yawAccel * .16f, -1f, 1f);
                 fanMix.z = Mathf.Clamp(-Vector3.Dot(tiltAccel, transform.forward) * differential + attitudeTrim.y * trimAuthority, -1f, 1f);
                 body.AddTorque((tiltAccel + up * yawAccel) * (.28f * authority * thrustAuthority), ForceMode.Acceleration);
-                body.AddForce(horizontalAccel * (DroneDirectShare * authority * thrustAuthority), ForceMode.Acceleration);
+                float push = horizontalAccel.magnitude;
+                if (push > .01f)
+                {
+                    // Only the part of the wanted push the airframe tilt does not give yet, never against the move.
+                    Vector3 along = horizontalAccel / push;
+                    float tiltPush = Vector3.Dot(Vector3.ProjectOnPlane(up, Vector3.up) * (g / Mathf.Max(.5f, up.y)), along);
+                    body.AddForce(along * (Mathf.Clamp(push - tiltPush, 0f, push) * DroneDirectShare * authority * thrustAuthority), ForceMode.Acceleration);
+                }
             }
             else attitudeTrim = Vector2.zero;
 
@@ -230,7 +272,7 @@ namespace BoscaliSummer.Features.Skylark
             if (airborne && demand + collectiveTrim > 0f && demand + collectiveTrim < 1f)
                 collectiveTrim = Mathf.Clamp(collectiveTrim + verticalError * .055f * Time.fixedDeltaTime, -.2f, .2f);
             float collective = Mathf.Clamp01(demand + collectiveTrim);
-            if (!airborne && climbStick <= 0f) collective = pilotThrottle * Mathf.Min(.65f, g * accelToCollective);
+            if (climbStick <= 0f) collective = Mathf.Lerp(collective, pilotThrottle * Mathf.Min(.65f, g * accelToCollective), Mathf.InverseLerp(.35f, .05f, altitude));
             mixAuthority = authority;
             collectiveCommand = Mathf.Lerp(pilotThrottle, collective, authority);
             ApplyDroneMix();
@@ -238,8 +280,13 @@ namespace BoscaliSummer.Features.Skylark
 
         internal void ApplyDroneMix()
         {
-            if (mixAuthority <= 0f || aircraft.disabled || SkylarkControl.FansHeld || aircraft.IsAutoHoverEnabled()
-                || aircraft.pilots[0].currentState != commandSource) return;
+            if (mixAuthority <= 0f && planeFloor <= 0f || aircraft.disabled || SkylarkControl.FansHeld || aircraft.IsAutoHoverEnabled()
+                || commandSource == null || aircraft.pilots.Length == 0 || aircraft.pilots[0].currentState != commandSource) return;
+            if (planeFloor > 0f)
+            {
+                inputs.throttle = Mathf.Max(inputs.throttle, planeFloor);
+                return;
+            }
             inputs.pitch = Mathf.Lerp(inputs.pitch, fanMix.x, mixAuthority);
             inputs.yaw = Mathf.Lerp(inputs.yaw, fanMix.y, mixAuthority);
             inputs.roll = Mathf.Lerp(inputs.roll, fanMix.z, mixAuthority);
@@ -266,18 +313,22 @@ namespace BoscaliSummer.Features.Skylark
             inputs.customAxis1 = 1f - degrees / 90f;
             // The game slews nozzles at 40 deg/s; step them ourselves first, keeping its 45 deg floor for slow, airborne flight.
             float floor = aircraft.radarAlt > 1f && aircraft.speed < propulsion.minSpeedForForward ? 45f : 0f;
-            propulsion.angle = Mathf.MoveTowards(propulsion.angle, Mathf.Clamp(Mathf.Max(degrees, floor), 0f, propulsion.swivelLimit), NozzleSlew * Time.fixedDeltaTime);
+            propulsion.angle = Mathf.MoveTowards(propulsion.angle, Mathf.Clamp(Mathf.Max(degrees, floor), 0f, propulsion.swivelLimit), (Mode == VectorMode.Plane ? PlaneNozzleSlew : NozzleSlew) * Time.fixedDeltaTime);
         }
 
         private float PlaneAngle()
         {
-            float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 103f, aircraft.speed));
+            float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 85f, aircraft.speed));
             float nosedown = -Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
             // Lowest nozzle angle that still carries the weight the wing does not, so the rest of the thrust pushes forward.
             float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale * Mathf.Max(.5f, engine != null ? engine.GetThrustRatio() : 1f);
             float unsupported = (1f - wingLift) * Mathf.Max(1f, aircraft.GetMass()) * Physics.gravity.magnitude * PlaneLiftMargin;
             float holdAngle = Mathf.Asin(Mathf.Clamp01(unsupported / Mathf.Max(1f, thrust))) * Mathf.Rad2Deg;
-            float lowSpeedAngle = Mathf.Clamp(holdAngle + nosedown * (1f - wingLift), 0f, 82f);
+            // DRONE->PLANE hand-over: throttle no longer means "hold", so for 3 s (fading by 6 s) floor it at what the unsupported weight needs.
+            float handOver = Mathf.InverseLerp(planeSince + 6f, planeSince + 3f, Time.fixedTime);
+            if (aircraft.radarAlt > .35f && handOver > 0f) planeFloor = handOver * Mathf.Clamp01(unsupported / Mathf.Max(1f, availableThrust.Evaluate(aircraft.speed)
+                * drive.FanThrustScale * Mathf.Sin(Mathf.Max(30f, propulsion.angle) * Mathf.Deg2Rad)));
+            float lowSpeedAngle = Mathf.Clamp(holdAngle + nosedown * .5f * (1f - wingLift), 0f, 82f);
             if (aircraft.radarAlt < .35f) lowSpeedAngle *= Mathf.InverseLerp(.45f, .9f, inputs.throttle);
             float pull = Mathf.Clamp01(-inputs.pitch);
 
@@ -291,6 +342,11 @@ namespace BoscaliSummer.Features.Skylark
             Set(fast ? VectorMode.Plane : VectorMode.Drone, false);
             propulsion.angle = fast ? 0f : 90f;
             CommandAngle(propulsion.angle);
+            if (!hinted)
+            {
+                hinted = true;
+                SkylarkControl.Say("VS-4 " + Names[(int)Mode] + ": HOLD FLIGHT ASSIST TO SWITCH DRONE/PLANE", 6f);
+            }
             if (SkylarkWeapons.LoadoutName(aircraft) == SkylarkWeapons.SilentLoadout) SkylarkNet.Request(aircraft, SkylarkNet.DriveAction, (byte)DriveMode.Ev);
         }
     }
@@ -322,6 +378,28 @@ namespace BoscaliSummer.Features.Skylark
 
 namespace BoscaliSummer.Features.Skylark
 {
+    [HarmonyPatch]
+    internal static class SkylarkModeButtonPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(ControlsFilter), "ToggleAutoHover");
+        private static bool Prepare() => TargetMethod() != null && AccessTools.Field(typeof(ControlsFilter), "aircraft")?.FieldType == typeof(Aircraft);
+
+        // The vanilla auto-hover button (Flight Assist hold, game wheel) switches DRONE/PLANE: DRONE already holds on its own.
+        private static bool Prefix(Aircraft ___aircraft)
+        {
+            try
+            {
+                if (___aircraft == null || ___aircraft.definition == null || ___aircraft.definition.jsonKey != SkylarkTemplate.Key
+                    || !GameManager.IsLocalAircraft(___aircraft) || !___aircraft.TryGetComponent(out SkylarkFlightMode flight)) return true;
+                if (___aircraft.IsAutoHoverEnabled()) return true; // let vanilla switch off a hover the autopilot left on
+                if (SkylarkControl.FansHeld) SkylarkControl.Say("MODE LOCKED: AUTOPILOT");
+                else flight.Toggle();
+                return false;
+            }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkModeButtonPatch), error); return true; }
+        }
+    }
+
     [HarmonyLib.HarmonyPatch(typeof(LandingGear), "BreakWheel")]
     internal static class SkylarkGearSelfContactPatch
     {

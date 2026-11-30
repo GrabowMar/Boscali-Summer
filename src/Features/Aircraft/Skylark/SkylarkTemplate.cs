@@ -229,6 +229,7 @@ namespace BoscaliSummer.Features.Skylark
 
             aircraft.GetComponent<AeroPart>().centerOfMass = nodes["CenterOfMass"];
             SkylarkExterior.Refit(root, nodes);
+            SkylarkDucts.Build(aircraft, nodes);
             SkylarkGeometry.Refit(aircraft, nodes);
         }
 
@@ -298,7 +299,7 @@ namespace BoscaliSummer.Features.Skylark
             }
             ControlsFilter filter = aircraft.GetComponentInChildren<ControlsFilter>(true);
             ControlsFilter.FlyByWire fbw = filter.flyByWire;
-            fbw.gLimitPositive = 9f;
+            fbw.gLimitPositive = 7.5f;
             fbw.cornerSpeed = 95f;
             fbw.maxRollSpeed = 210f;
             fbw.maxRollAngularVel = 7f;
@@ -363,9 +364,9 @@ namespace BoscaliSummer.Features.Skylark
                 engine.staticThrust = MaxThrust;
                 engine.fuelConsumptionMin = .10f;
                 engine.fuelConsumptionMax = .65f;
-                // Light to idle in ~1 s and idle to full in ~1.5 s instead of the donor jet's slow start and spool.
+                // Light to idle in ~1 s and idle to full in ~1 s (electric-assisted fans) instead of the donor jet's slow start and spool.
                 engine.startupRate = Mathf.Max(engine.startupRate, engine.minRPM);
-                engine.spoolRate = Mathf.Max(1100f, (engine.maxRPM - engine.minRPM) / 1.5f);
+                engine.spoolRate = Mathf.Max(1100f, engine.maxRPM - engine.minRPM);
             }
         }
 
@@ -417,7 +418,7 @@ namespace BoscaliSummer.Features.Skylark
                 gear.wheelRadius = radius;
                 gear.suspensionTravel = travel;
                 gear.springRate = front ? 150000f : 270000f;
-                gear.dampingRate = front ? 10000f : 16000f;
+                gear.dampingRate = front ? 14000f : 26000f;
                 gear.maxCompression = travel * .78f;
                 gear.gearCollider = collision;
                 gear.foldDegrees = -90f;

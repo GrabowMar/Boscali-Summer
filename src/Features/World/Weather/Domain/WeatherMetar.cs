@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Weather.Domain
             if (text.Length == 0) text.Append("SKC");
             bool climate = WeatherClimate.Local != null;
             string rain = Rain(p.RainRate);
-            if (rain.Length > 0) text.Append(' ').Append(climate && WeatherClimate.Snow(p.Temperature) >= 0.5f ? rain.Replace("RA", "SN") : rain);
+            if (rain.Length > 0) text.Append(' ').Append(WeatherClimate.Snow(p.Temperature) >= 0.5f ? rain.Replace("RA", "SN") : rain);
             if (p.LightningRate > 0.05f) text.Append(" TS");
             if (climate) text.Append(' ').Append(WeatherClimate.MetarDegrees(p.Temperature)).Append('/').Append(WeatherClimate.MetarDegrees(p.Dewpoint));
             return text.ToString();

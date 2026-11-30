@@ -321,8 +321,6 @@ namespace BoscaliSummer.Features.Weather.Domain
 
             float haze = Math.Max(local.Haze * HazeScale * climateHaze, 0.5f);
 
-            float extinction = 3.912f / haze + 0.25f * (rain == 0f ? 0f : (float)Math.Pow(rain, 0.66));
-            point.VisibilityKm = Scalar.Clamp(3.912f / extinction, 0.3f, 50f);
 
             point.WindX = windX + outX;
             point.WindZ = windZ + outZ;
@@ -339,6 +337,10 @@ namespace BoscaliSummer.Features.Weather.Domain
             point.Temperature = local.Temperature + diurnal - 4f * WeatherMath.Smoothstep(0f, 15f, rain) + climateShift;
             float humid = Scalar.Clamp01(point.LowCover * 0.6f + WeatherMath.Smoothstep(0f, 5f, rain) * 0.6f);
             point.Dewpoint = point.Temperature - Scalar.Lerp(9f, 0.5f, humid);
+            // Snowfall scatters about four times more light than rain of the same rate.
+            float precipExtinction = 0.25f * (1f + 3f * WeatherClimate.Snow(point.Temperature));
+            float extinction = 3.912f / haze + precipExtinction * (rain == 0f ? 0f : (float)Math.Pow(rain, 0.66));
+            point.VisibilityKm = Scalar.Clamp(3.912f / extinction, 0.3f, 50f);
             return point;
         }
 

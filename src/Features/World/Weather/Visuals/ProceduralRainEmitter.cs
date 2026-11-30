@@ -15,6 +15,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private ParticleSystemRenderer psRenderer;
         private Material rainMaterial;
         private Texture2D streakTexture;
+        private Texture2D flakeTexture;
+        private bool flakes;
         private Camera targetCamera;
         private Transform simulationFrame;
         private Vector3 previousCameraPosition;
@@ -149,6 +151,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 return;
             }
             if (!ps.isPlaying) ps.Play();
+            if (flakes ? snow < 0.45f : snow > 0.55f) SetFlakes(!flakes);
+            if (flakes)
+            {
+                var noise = ps.noise;
+                noise.strength = Mathf.Lerp(0.3f, 0.9f, snow);
+            }
 
             Vector3 streamDir = apparentSpeed > 0.5f ? apparentVelocity / apparentSpeed : Vector3.down;
 
@@ -169,7 +177,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
             var main = ps.main;
             main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 1.2f);
-            float lifetime = boxLength / Mathf.Max(6f, apparentSpeed);
+            // Slow flakes need the lower floor to reach the camera plane before they fade.
+            float lifetime = boxLength / Mathf.Max(Mathf.Lerp(6f, 1.2f, snow), apparentSpeed);
             main.startLifetime = lifetime;
 
             float alpha = RainVisualMath.StreakAlpha(rainIntensity) * (1f - 0.45f * mistShare);
@@ -189,12 +198,35 @@ namespace BoscaliSummer.Features.Weather.Visuals
             emission.rateOverTime = RainVisualMath.ClampRateToBudget(rate, lifetime, budget);
         }
 
+        private void SetFlakes(bool on)
+        {
+            flakes = on;
+            if (on && flakeTexture == null) flakeTexture = RainStreakMaterial.CreateFlakeTexture();
+            Texture2D tex = on ? flakeTexture : streakTexture;
+            if (rainMaterial.HasProperty("_BaseMap")) rainMaterial.SetTexture("_BaseMap", tex);
+            if (rainMaterial.HasProperty("_MainTex")) rainMaterial.SetTexture("_MainTex", tex);
+            psRenderer.renderMode = on ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch;
+            psRenderer.maxParticleSize = on ? 0.04f : 0.025f;
+
+            var main = ps.main;
+            main.startSize = on ? new ParticleSystem.MinMaxCurve(0.04f, 0.09f) : new ParticleSystem.MinMaxCurve(0.02f, 0.04f);
+            main.startRotation = on ? new ParticleSystem.MinMaxCurve(0f, 2f * Mathf.PI) : new ParticleSystem.MinMaxCurve(0f);
+
+            var noise = ps.noise;
+            noise.enabled = on;
+            noise.damping = false;
+            noise.frequency = 0.35f;
+            noise.scrollSpeed = 0.3f;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
+        }
+
         private void OnDestroy()
         {
             FxBus.Unregister(this);
             if (simulationFrame != null) Destroy(simulationFrame.gameObject);
             if (rainMaterial != null) Destroy(rainMaterial);
             if (streakTexture != null) Destroy(streakTexture);
+            if (flakeTexture != null) Destroy(flakeTexture);
         }
     }
 }

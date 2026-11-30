@@ -53,12 +53,14 @@ namespace BoscaliSummer.Features.Skylark
 
         public void SetDrive(int mode)
         {
-            if (Local() && mode >= 0 && mode <= (int)DriveMode.Hybrid) SkylarkNet.Request(cached, SkylarkNet.DriveAction, (byte)mode);
+            if (!Local() || mode < 0 || mode > (int)DriveMode.Hybrid) return;
+            if (mode == (int)DriveMode.Ev && (drive.Dry || drive.Charge <= SkylarkDrive.Floor)) { Say("EV: BATTERY LOW"); return; }
+            SkylarkNet.Request(cached, SkylarkNet.DriveAction, (byte)mode);
         }
 
         public void SetVector(int mode)
         {
-            if (Local() && mode >= 0 && mode <= (int)VectorMode.Plane) vector.Set((VectorMode)mode);
+            if (Local() && mode >= 0 && mode <= (int)VectorMode.Plane) vector.Request((VectorMode)mode);
         }
 
         public bool AutopilotOwnsFans { get => FansHeld; set => FansHeld = value; }
@@ -70,10 +72,10 @@ namespace BoscaliSummer.Features.Skylark
             if (Local() && mast != null) mast.Request(!mast.Deployed);
         }
 
-        internal static void Say(string text)
+        internal static void Say(string text, float seconds = 4f)
         {
             AircraftActionsReport report = SceneSingleton<AircraftActionsReport>.i;
-            if (report != null) report.ReportText(text, 3f);
+            if (report != null) report.ReportText(text, seconds);
         }
     }
 }

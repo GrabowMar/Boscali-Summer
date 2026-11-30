@@ -312,7 +312,6 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         }
 
         public static readonly string[] SkylarkDrives = { "AUTO", "EV", "HYBRID" }, SkylarkVectors = { "DRONE", "PLANE" };
-        private const int SkylarkPlane = 1;
 
         private static int Clamp(int index, string[] values) => Math.Max(0, Math.Min(values.Length - 1, index));
 
@@ -389,15 +388,11 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                     F("DEPLOY C2 MAST", "C2: OFFLINE", "REACH X1.5 AND CHEAPER CALLS, BIGGER RCS", "C2 MAST OUT"),
                     F("STOW C2 MAST", "C2: ONLINE" + D + "REACH X1.5", "FOLD THE MAST AWAY: STEALTHIER, NO C2 BONUS", "C2 MAST STOWED", MenuTone.Active), checkbox: false)));
             }
-            if (w.HasHover)
-            {
-                MenuRow hover = MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
+            // On the Skylark the vanilla auto-hover toggle switches DRONE/PLANE, which FLIGHT MODE already offers
+            if (w.HasHover && !w.SkylarkActive)
+                c.Rows.Add(b.Reg(MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
                     F("ENABLE AUTO-HOVER", "AUTO-HOVER: OFF", "HOLD POSITION AND ALTITUDE", "AUTO-HOVER ON"),
-                    F("DISABLE AUTO-HOVER", "AUTO-HOVER: ON", "RETURN VTOL CONTROL TO THE STICK", "AUTO-HOVER OFF"));
-
-                if (w.SkylarkActive && w.SkylarkVector == SkylarkPlane && !w.Hover) hover.Blocked = "VS-4 PLANE: SWITCH TO DRONE MODE";
-                c.Rows.Add(b.Reg(hover));
-            }
+                    F("DISABLE AUTO-HOVER", "AUTO-HOVER: ON", "RETURN VTOL CONTROL TO THE STICK", "AUTO-HOVER OFF"))));
             if (w.HasAssist)
                 c.Rows.Add(b.Reg(MenuRow.Toggle("flight/assist", "flight-assist", w.Assist,
                     F("ENABLE ASSIST", "FLIGHT ASSIST: OFF", "LIMIT PITCH TO PREVENT STALLS", "FLIGHT ASSIST ON"),
@@ -412,6 +407,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
             if (!w.Airborne) Badge(c, "GROUND", show: true);
             else if (w.AutolandEngaged) Badge(c, "AUTOLAND", show: true);
+            else if (w.SkylarkActive) Badge(c, SkylarkVectors[Clamp(w.SkylarkVector, SkylarkVectors)]);
             else if (w.HasHover && w.Hover) Badge(c, "HOVER ON", show: true);
             else if (w.HasAssist) Badge(c, w.Assist ? "ASSIST" : "FA OFF", show: !w.Assist, alert: !w.Assist);
             else Badge(c, w.HasHover ? "HOVER OFF" : "");

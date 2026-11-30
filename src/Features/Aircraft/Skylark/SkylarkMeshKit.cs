@@ -15,12 +15,18 @@ namespace BoscaliSummer.Features.Skylark
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
 
         private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
-        private static Material panelGrey, knobBlack, consoleWhite, hudGlass, dashTrim, handleWhite;
+        private static Material satinTitanium, ductLiner, ductExit, fanComposite, spinnerGrey;
+        private static Material panelGrey, knobBlack, consoleWhite, dashTrim, dashFrame, handleWhite;
 
         internal static Material Graphite => graphite != null ? graphite : (graphite = Coat("Graphite", new Color(.32f, .34f, .36f), .18f, .36f));
         internal static Material Ceramic => ceramic != null ? ceramic : (ceramic = Coat("Ceramic", new Color(.18f, .20f, .23f), .04f, .32f));
         internal static Material DarkAlloy => darkAlloy != null ? darkAlloy : (darkAlloy = Coat("DarkAlloy", new Color(.23f, .25f, .28f), .65f, .48f));
         internal static Material Chrome => chrome != null ? chrome : (chrome = Coat("Chrome", new Color(.78f, .82f, .86f), .92f, .88f));
+        internal static Material SatinTitanium => satinTitanium != null ? satinTitanium : (satinTitanium = Coat("SatinTitanium", new Color(.55f, .56f, .58f), .6f, .45f));
+        internal static Material DuctLiner => ductLiner != null ? ductLiner : (ductLiner = Coat("DuctLiner", new Color(.34f, .35f, .37f), .1f, .3f));
+        internal static Material DuctExit => ductExit != null ? ductExit : (ductExit = Coat("DuctExit", new Color(.12f, .12f, .13f), .2f, .3f));
+        internal static Material FanComposite => fanComposite != null ? fanComposite : (fanComposite = Coat("FanComposite", new Color(.40f, .41f, .43f), .35f, .4f));
+        internal static Material SpinnerGrey => spinnerGrey != null ? spinnerGrey : (spinnerGrey = Coat("SpinnerGrey", new Color(.42f, .43f, .45f), .15f, .35f));
         internal static Material CopperCoil
         {
             get
@@ -44,26 +50,10 @@ namespace BoscaliSummer.Features.Skylark
         internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.135f, .145f, .16f), .10f, .30f)));
         internal static Material KnobBlack => knobBlack != null ? knobBlack : (knobBlack = Coat("KnobBlack", new Color(.035f, .036f, .04f), .05f, .35f));
         internal static Material DashTrim => dashTrim != null ? dashTrim : (dashTrim = Trimmed(Coat("DashTrim", new Color(.19f, .20f, .215f), .10f, .30f)));
+        // Untrimmed: bezels and frames carry their edges in geometry, and the 0..1 trim border would stretch across thin members.
+        internal static Material DashFrame => dashFrame != null ? dashFrame : (dashFrame = Coat("DashFrame", new Color(.17f, .18f, .195f), .25f, .42f));
         internal static Material HandleWhite => handleWhite != null ? handleWhite : (handleWhite = Coat("HandleWhite", new Color(.55f, .55f, .53f), .02f, .30f));
         internal static Material ConsoleWhite =>consoleWhite != null ? consoleWhite : (consoleWhite = Coat("ConsoleWhite", new Color(.82f, .82f, .80f), .02f, .40f));
-        internal static Material HudGlass
-        {
-            get
-            {
-                if (hudGlass != null) return hudGlass;
-                hudGlass = Coat("HudGlass", new Color(.35f, .55f, .50f, .12f), 0f, .95f);
-                if (hudGlass == null) return null;
-                hudGlass.SetFloat("_Surface", 1f);
-                hudGlass.SetFloat("_Blend", 0f);
-                hudGlass.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                hudGlass.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                hudGlass.SetFloat("_ZWrite", 0f);
-                hudGlass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                hudGlass.SetOverrideTag("RenderType", "Transparent");
-                hudGlass.renderQueue = (int)RenderQueue.Transparent;
-                return hudGlass;
-            }
-        }
         internal static Material SwitchRed => switchRed != null ? switchRed : (switchRed = Coat("SwitchRed", new Color(.62f, .13f, .12f), .15f, .42f));
         internal static Material LampBase
         {
@@ -259,6 +249,100 @@ namespace BoscaliSummer.Features.Skylark
                 {
                     uvs[i] = new Vector2(0f, 0f); uvs[i + 1] = new Vector2(1f, 0f); uvs[i + 2] = new Vector2(1f, 1f);
                     uvs[i + 3] = new Vector2(0f, 0f); uvs[i + 4] = new Vector2(1f, 1f); uvs[i + 5] = new Vector2(0f, 1f);
+                }
+            }
+
+            // Every UV from `from` on points at the trim's flat interior, so a Trimmed material draws plain colour with no border.
+            internal void SolidUvs(int from = 0)
+            {
+                for (int i = from; i < uvs.Count; i++) uvs[i] = new Vector2(.5f, .5f);
+            }
+
+            internal void BevelBox(Vector3 center, Vector3 size, float bevel) => BevelBox(center, size, Quaternion.identity, bevel);
+
+            // Box with every edge cut at 45 deg by `bevel`: 6 faces mapped 0..1 like Box, 12 edge strips and 8 corner triangles,
+            // all flat-shaded. The cuts get the trim's plain interior so they catch light instead of the dark border.
+            internal void BevelBox(Vector3 center, Vector3 size, Quaternion rotation, float bevel)
+            {
+                Vector3 h = size * .5f;
+                float b = Mathf.Min(bevel, Mathf.Min(h.x, Mathf.Min(h.y, h.z)) * .9f);
+                Vector3 inner = h - Vector3.one * b;
+                // Corner of the facet on axis `full`: that axis at the outer extent, the other two at the inner one, signs from `s`.
+                Vector3 P(int full, Vector3 s)
+                {
+                    Vector3 p = Vector3.Scale(inner, s);
+                    p[full] = s[full] * h[full];
+                    return center + rotation * p;
+                }
+                for (int a = 0; a < 3; a++)
+                    for (float sa = -1f; sa <= 1f; sa += 2f)
+                    {
+                        int u = (a + 1) % 3, v = (a + 2) % 3;
+                        Vector3 S(float su, float sv)
+                        {
+                            Vector3 s = default;
+                            s[a] = sa;
+                            s[u] = su;
+                            s[v] = sv;
+                            return s;
+                        }
+                        Vector3 n = default;
+                        n[a] = sa;
+                        FaceQuad(P(a, S(-1f, -1f)), P(a, S(1f, -1f)), P(a, S(1f, 1f)), P(a, S(-1f, 1f)), rotation * n);
+                        for (float su = -1f; su <= 1f; su += 2f)
+                        {
+                            Vector3 e = n;
+                            e[u] = su;
+                            int first = uvs.Count;
+                            Quad(P(a, S(su, -1f)), P(a, S(su, 1f)), P(u, S(su, 1f)), P(u, S(su, -1f)), rotation * e);
+                            SolidUvs(first);
+                        }
+                    }
+                for (int k = 0; k < 8; k++)
+                {
+                    var s = new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f);
+                    int first = uvs.Count;
+                    Triangle(P(0, s), P(1, s), P(2, s), rotation * s);
+                    SolidUvs(first);
+                }
+            }
+
+            // Rectangular frame in the local XY plane, front toward -z: rounded outer corners (`arc` segments each, 1 = a straight cut),
+            // a 45 deg chamfer round the front edge, a flat lip down to the opening and an inner wall; open at the back. Flat normals per facet.
+            internal void Bezel(Vector3 center, Vector2 outer, Vector2 inner, float depth, float radius, float chamfer, int arc = 4)
+            {
+                arc = Mathf.Max(1, arc);
+                float zBack = center.z + depth * .5f, zFront = center.z - depth * .5f;
+                Vector3[] Ring(Vector2 half, float r, float z)
+                {
+                    r = Mathf.Clamp(r, .0005f, Mathf.Min(half.x, half.y));
+                    var ring = new Vector3[4 * (arc + 1)];
+                    for (int k = 0, n = 0; k < 4; k++)
+                    {
+                        var corner = new Vector2(k == 0 || k == 3 ? half.x - r : r - half.x, k < 2 ? half.y - r : r - half.y);
+                        for (int s = 0; s <= arc; s++, n++)
+                        {
+                            float ang = (k + s / (float)arc) * Mathf.PI * .5f;
+                            ring[n] = new Vector3(center.x + corner.x + Mathf.Cos(ang) * r, center.y + corner.y + Mathf.Sin(ang) * r, z);
+                        }
+                    }
+                    return ring;
+                }
+                Vector2 ho = outer * .5f, hi = inner * .5f;
+                float rIn = radius - (ho.x - hi.x);
+                Vector3[] back = Ring(ho, radius, zBack), edge = Ring(ho, radius, zFront + chamfer);
+                Vector3[] lip = Ring(ho - Vector2.one * chamfer, radius - chamfer, zFront);
+                Vector3[] hole = Ring(hi, rIn, zFront), holeBack = Ring(hi, rIn, zBack);
+                for (int p = 0; p < back.Length; p++)
+                {
+                    int q = (p + 1) % back.Length;
+                    Vector3 radial = (back[p] + back[q]) * .5f - center;
+                    radial.z = 0f;
+                    radial.Normalize();
+                    Quad(back[p], back[q], edge[q], edge[p], radial);
+                    Quad(edge[p], edge[q], lip[q], lip[p], radial + Vector3.back);
+                    Quad(lip[p], lip[q], hole[q], hole[p], Vector3.back);
+                    Quad(hole[p], hole[q], holeBack[q], holeBack[p], -radial);
                 }
             }
 

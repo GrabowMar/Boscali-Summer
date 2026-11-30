@@ -179,6 +179,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 faulted.Add(service);
                 WingLog.Logger.LogError($"[Runtime] service '{service.Name}' failed in {phase} and is disabled " +
                     $"until the next mission: {e}");
+                // Let a disabled service undo what it published (e.g. radio conditions) instead of leaving it stuck.
+                if (phase != Phase.Deactivate) try { service.Deactivate(); } catch (Exception) { }
             }
         }
     }

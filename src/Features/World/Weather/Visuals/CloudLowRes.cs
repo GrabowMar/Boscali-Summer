@@ -107,8 +107,10 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 cmd.SetRenderTarget(targets, targets[0]);
                 cmd.SetViewport(new Rect(0f, 0f, Width, Height));
                 cmd.DrawProcedural(Matrix4x4.identity, composite, ResolvePass, MeshTopology.Triangles, 3);
-                cmd.CopyTexture(colour, history);
-                cmd.CopyTexture(depth, historyDepth);
+                // Ping-pong: every bind above already points at the textures just written, so swapping the fields
+                // makes them next frame's history and the old history next frame's target, with no copy.
+                (colour, history) = (history, colour);
+                (depth, historyDepth) = (historyDepth, depth);
                 HistoryValid = true;
             }
             else

@@ -21,6 +21,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int EvaporationId = Shader.PropertyToID("_Evaporation");
         private static readonly int DtId = Shader.PropertyToID("_Dt");
         private static readonly int SimTimeId = Shader.PropertyToID("_SimTime");
+        private static readonly int SnowId = Shader.PropertyToID("_Snow");
+        private static readonly int MeltId = Shader.PropertyToID("_Melt");
 
         private sealed class Pane
         {
@@ -39,9 +41,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal bool Update(Material updateMaterial, IReadOnlyList<CanopySurface> surfaces,
             Vector2[] flowsTiles, float rain, float speedNorm, float dt,
-            float condensation = 0f, float evaporation = 1f)
+            float condensation = 0f, float evaporation = 1f, float snow = 0f, float melt = 0f)
         {
             if (updateMaterial == null || surfaces == null) return false;
+            updateMaterial.SetFloat(SnowId, Mathf.Clamp01(snow));
+            updateMaterial.SetFloat(MeltId, Mathf.Max(0f, melt));
 
             pendingTime = Mathf.Min(pendingTime + Mathf.Max(0f, dt), 0.1f);
             if (pendingTime + 0.000001f < StepSeconds) return false;
@@ -52,6 +56,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             for (int i = 0; i < surfaces.Count && i < flowsTiles.Length; i++)
                 fastest = Mathf.Max(fastest, Mathf.Min(flowsTiles[i].magnitude, MaxFlowTiles));
             int subs = Mathf.Clamp(Mathf.CeilToInt(fastest * step * StateSize / MaxTexelsPerBlit), 1, MaxSubsteps);
+            // At speed the pane is streaking runoff anyway; coarser hops are not visible and save blits.
+            if (speedNorm > 0.6f) subs = Mathf.Min(subs, 3);
             float sub = step / subs;
             bool stepped = false;
             for (int s = 0; s < subs; s++)
@@ -155,7 +161,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (!target.Create()) { Object.Destroy(target); return null; }
             if (!FxRtPool.Own(target)) { Object.Destroy(target); return null; }
             Graphics.SetRenderTarget(target);
-            GL.Clear(false, true, Color.black);
+            GL.Clear(false, true, Color.clear); // A holds snow, so it must start empty
             Graphics.SetRenderTarget(null);
             return target;
         }

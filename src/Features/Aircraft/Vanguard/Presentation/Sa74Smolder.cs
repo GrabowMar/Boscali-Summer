@@ -24,8 +24,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private sealed class BurnSystem
         {
             internal ParticleSystem System;
-            internal float BaseRate, VelXMin, VelXMax, VelZMin, VelZMax;
-            internal bool IsFlame, HasVelCurve;
+            internal float BaseRate;
         }
 
         private sealed class BurnRig
@@ -33,8 +32,11 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             internal GameObject Root;
             internal readonly List<BurnSystem> Systems = new List<BurnSystem>();
             internal int SiteIndex = -1;
-            internal bool NeedsPrewarm, WindDirty = true;
+            internal bool NeedsPrewarm;
         }
+
+        // Flame columns only: ground embers and thin smoke are Sa74GroundFx's job.
+        private const int Rigs = 12;
 
         private sealed class Ground
         {
@@ -48,24 +50,23 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static readonly string[] GroundMaps = { "_macro_basecolor", "_macro_ao", "_splat_fields", "_splat_grass", "_splat_lush" };
 
         private readonly Candidate[] candidates = new Candidate[Sa74Firestorm.CandidateSites];
-        private readonly List<BurnRig> pool = new List<BurnRig>(Sa74Firestorm.ActivePool);
-        private readonly List<int> selected = new List<int>(Sa74Firestorm.ActivePool);
+        private readonly List<BurnRig> pool = new List<BurnRig>(Rigs);
+        private readonly List<int> selected = new List<int>(Sa74Firestorm.CandidateSites);
         private readonly List<Ground> grounds = new List<Ground>();
 
         private Sa74Fallout.Site site;
         private GameObject root;
         private Material charMaterial;
-        private GameObject burnTemplate, smokeTemplate;
+        private GameObject burnTemplate;
         private readonly HashSet<string> burnFlamePaths = new HashSet<string>(StringComparer.Ordinal);
-        private readonly HashSet<string> burnSmokePaths = new HashSet<string>(StringComparer.Ordinal);
-        private readonly HashSet<string> smokePaths = new HashSet<string>(StringComparer.Ordinal);
-        private bool templatesSearched;
+        private bool templatesSearched, flamesOut;
         private int count;
         private int charStep = -1;
         private float lastCharReach = -1f;
         private float lastAge = float.NaN;
         private float nextSelect, nextTick;
-        private Vector3 appliedWind = new Vector3(float.NaN, 0f, 0f);
+        private Vector3 eye;
+        private Comparison<int> byDistance;
 
 
         public void ResetForScene() => Clear();
@@ -86,6 +87,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private bool Build()
         {
             ResolveTemplates();
+            foreach (BurnRig rig in pool) if (rig.Root != null) Destroy(rig.Root);
+            pool.Clear(); selected.Clear();
             root = new GameObject("SA-74N burned land / " + site.Id);
             root.transform.SetParent(Datum.origin, false);
             root.transform.position = site.Position.ToLocalPosition();
@@ -102,7 +105,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 candidates[count++] = new Candidate
                 {
                     Position = Datum.origin.InverseTransformPoint(gz.point),
-                    Scale = 2.8f,
+                    Scale = 4f,
                     Start = Sa74BlastShape.ArrivalSeconds(site.GroundClearance) + 1f,
                     Seed = unchecked(site.Id * 7919u + 5741u)
                 };
@@ -190,10 +193,15 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
         private void TickBurns(float age)
         {
-            if (count == 0 || (burnTemplate == null && smokeTemplate == null))
+            if (count == 0 || burnTemplate == null) return;
+            float fade = Sa74Firestorm.FlameFade(age);
+            if (fade <= 0f)
             {
+                if (!flamesOut) foreach (BurnRig rig in pool) ReleaseRig(rig);
+                flamesOut = true;
                 return;
             }
+            flamesOut = false;
             bool ageJumped = !float.IsNaN(lastAge) && Mathf.Abs(age - lastAge) > 5f;
             lastAge = age;
             float now = Time.unscaledTime;
@@ -202,50 +210,27 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 nextSelect = now + .5f;
                 SelectSites(age);
             }
-            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            Vector3 wind = level != null ? Vector3.ClampMagnitude(level.windVelocity, 18f) : Vector3.zero;
-            wind.y = 0f;
-            bool windChanged = float.IsNaN(appliedWind.x) || (wind - appliedWind).sqrMagnitude > .25f;
-            if (windChanged) appliedWind = wind;
             bool updateRates = ageJumped || now >= nextTick;
             if (updateRates) nextTick = now + .25f;
-            float settle = Sa74Firestorm.Settle(age);
             foreach (BurnRig rig in pool)
             {
                 if (rig.SiteIndex < 0) continue;
-                Candidate c = candidates[rig.SiteIndex];
-                float growth = Sa74Firestorm.Growth(age, c.Start);
                 bool prewarm = rig.NeedsPrewarm || ageJumped;
-                if (updateRates || prewarm || windChanged || rig.WindDirty)
+                if (!updateRates && !prewarm) continue;
+                float flameMul = Sa74Firestorm.Growth(age, candidates[rig.SiteIndex].Start) * fade * FxBus.Scales.Particles;
+                foreach (BurnSystem s in rig.Systems)
                 {
-                    float flameMul = growth * Mathf.Lerp(1f, .45f, settle) * FxBus.Scales.Particles;
-                    float smokeMul = growth * Mathf.Lerp(1f, .70f, settle) * FxBus.Scales.Particles;
-                    foreach (BurnSystem s in rig.Systems)
+                    if (s.System == null) continue;
+                    var emission = s.System.emission;
+                    emission.rateOverTimeMultiplier = s.BaseRate * flameMul;
+                    if (prewarm)
                     {
-                        if (s.System == null) continue;
-                        if (updateRates || prewarm)
-                        {
-                            var emission = s.System.emission;
-                            emission.rateOverTimeMultiplier = s.BaseRate * (s.IsFlame ? flameMul : smokeMul);
-                        }
-                        if (!s.IsFlame && (windChanged || rig.WindDirty) && s.HasVelCurve)
-                        {
-                            var velocity = s.System.velocityOverLifetime;
-                            velocity.enabled = true;
-                            velocity.space = ParticleSystemSimulationSpace.World;
-                            velocity.x = new ParticleSystem.MinMaxCurve(s.VelXMin + wind.x * .45f, s.VelXMax + wind.x * .45f);
-                            velocity.z = new ParticleSystem.MinMaxCurve(s.VelZMin + wind.z * .45f, s.VelZMax + wind.z * .45f);
-                        }
-                        if (prewarm)
-                        {
-                            s.System.Simulate(12f, true, true, false);
-                            s.System.Play(true);
-                        }
-                        else if (!s.System.isPlaying) s.System.Play(true);
+                        s.System.Simulate(6f, true, true, false);
+                        s.System.Play(true);
                     }
-                    rig.NeedsPrewarm = false;
-                    rig.WindDirty = false;
+                    else if (!s.System.isPlaying) s.System.Play(true);
                 }
+                rig.NeedsPrewarm = false;
             }
         }
 
@@ -254,7 +239,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
             Camera camera = cameras != null ? cameras.mainCamera : null;
             if (camera == null) camera = Camera.main;
-            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            eye = camera != null ? camera.transform.position : Vector3.zero;
             float rangeSq = Sa74Firestorm.ActiveRange * Sa74Firestorm.ActiveRange;
             selected.Clear();
             for (int i = 0; i < count; i++)
@@ -263,35 +248,42 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (camera != null && (Datum.origin.TransformPoint(candidates[i].Position) - eye).sqrMagnitude > rangeSq) continue;
                 selected.Add(i);
             }
-            if (camera != null && selected.Count > Sa74Firestorm.ActivePool)
-                selected.Sort((a, b) =>
-                    (Datum.origin.TransformPoint(candidates[a].Position) - eye).sqrMagnitude.CompareTo(
-                        (Datum.origin.TransformPoint(candidates[b].Position) - eye).sqrMagnitude));
-            if (selected.Count > Sa74Firestorm.ActivePool)
-                selected.RemoveRange(Sa74Firestorm.ActivePool, selected.Count - Sa74Firestorm.ActivePool);
+            if (camera != null && selected.Count > Rigs)
+                selected.Sort(byDistance ?? (byDistance = ByDistance));
+            if (selected.Count > Rigs)
+                selected.RemoveRange(Rigs, selected.Count - Rigs);
 
             foreach (BurnRig rig in pool)
                 if (rig.SiteIndex >= 0 && !selected.Contains(rig.SiteIndex)) ReleaseRig(rig);
             foreach (int idx in selected)
             {
-                if (pool.Exists(r => r.SiteIndex == idx)) continue;
+                if (Assigned(idx)) continue;
                 BurnRig rig = AcquireRig();
                 if (rig == null) break;
                 rig.SiteIndex = idx;
                 rig.NeedsPrewarm = true;
-                rig.WindDirty = true;
                 Candidate c = candidates[idx];
                 rig.Root.transform.SetPositionAndRotation(Datum.origin.TransformPoint(c.Position), Quaternion.Euler(0f, Sa74Firestorm.Hash(c.Seed + 19u) * 360f, 0f));
-                rig.Root.transform.localScale = Vector3.one * (1.5f + 1.0f * c.Scale);
+                rig.Root.transform.localScale = Vector3.one * (2.5f + 1.5f * c.Scale);
                 rig.Root.SetActive(true);
             }
+        }
+
+        private int ByDistance(int a, int b) =>
+            (Datum.origin.TransformPoint(candidates[a].Position) - eye).sqrMagnitude.CompareTo(
+                (Datum.origin.TransformPoint(candidates[b].Position) - eye).sqrMagnitude);
+
+        private bool Assigned(int index)
+        {
+            foreach (BurnRig rig in pool) if (rig.SiteIndex == index) return true;
+            return false;
         }
 
         private BurnRig AcquireRig()
         {
             foreach (BurnRig existing in pool)
                 if (existing.SiteIndex < 0) return existing;
-            if (pool.Count >= Sa74Firestorm.ActivePool) return null;
+            if (pool.Count >= Rigs) return null;
             BurnRig created = CreateRig();
             if (created != null) pool.Add(created);
             return created;
@@ -313,20 +305,12 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             rigRoot.transform.SetParent(root.transform, false);
             var rig = new BurnRig { Root = rigRoot };
             if (burnTemplate != null)
-            {
-                GameObject clone = Instantiate(burnTemplate, rigRoot.transform, false);
-                StripAndCollect(clone, burnFlamePaths, smokeTemplate == null ? burnSmokePaths : null, rig.Systems);
-            }
-            if (smokeTemplate != null)
-            {
-                GameObject clone = Instantiate(smokeTemplate, rigRoot.transform, false);
-                StripAndCollect(clone, null, smokePaths, rig.Systems);
-            }
+                StripAndCollect(Instantiate(burnTemplate, rigRoot.transform, false), burnFlamePaths, rig.Systems);
             if (rig.Systems.Count == 0) { Destroy(rigRoot); return null; }
             return rig;
         }
 
-        private static void StripAndCollect(GameObject clone, HashSet<string> flamePaths, HashSet<string> extraSmokePaths, List<BurnSystem> collected)
+        private static void StripAndCollect(GameObject clone, HashSet<string> flamePaths, List<BurnSystem> collected)
         {
             foreach (AudioSource audio in clone.GetComponentsInChildren<AudioSource>(true))
             {
@@ -353,10 +337,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
             foreach (ParticleSystem system in clone.GetComponentsInChildren<ParticleSystem>(true))
             {
-                string path = GetPath(clone.transform, system.transform);
-                bool keepFlame = flamePaths != null && flamePaths.Contains(path);
-                bool keepSmoke = extraSmokePaths != null && extraSmokePaths.Contains(path);
-                if (!keepFlame && !keepSmoke)
+                if (flamePaths == null || !flamePaths.Contains(GetPath(clone.transform, system.transform)))
                 {
                     var em = system.emission; em.enabled = false;
                     system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -368,31 +349,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 main.playOnAwake = false; main.loop = true; main.stopAction = ParticleSystemStopAction.None;
                 main.simulationSpace = ParticleSystemSimulationSpace.Custom; main.customSimulationSpace = Datum.origin;
                 main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-                main.maxParticles = Mathf.Min(main.maxParticles, keepFlame ? 40 : 96);
+                main.maxParticles = Mathf.Min(main.maxParticles, 32);
                 var emission = system.emission; emission.enabled = true;
-                var velocity = system.velocityOverLifetime;
-                var vy = velocity.y;
-                bool hasVel = vy.mode == ParticleSystemCurveMode.Constant || vy.mode == ParticleSystemCurveMode.TwoConstants;
-                if (hasVel && vy.mode == ParticleSystemCurveMode.Constant)
-                    velocity.y = new ParticleSystem.MinMaxCurve(vy.constant, vy.constant);
-                if (!keepFlame)
-                {
-                    var force = system.forceOverLifetime;
-                    force.enabled = true;
-                    force.space = ParticleSystemSimulationSpace.World;
-                    force.x = new ParticleSystem.MinMaxCurve(0f);
-                    force.y = new ParticleSystem.MinMaxCurve(1.2f);
-                    force.z = new ParticleSystem.MinMaxCurve(0f);
-                }
-                collected.Add(new BurnSystem
-                {
-                    System = system,
-                    BaseRate = emission.rateOverTimeMultiplier * (keepFlame ? 1f : .55f),
-                    IsFlame = keepFlame,
-                    HasVelCurve = hasVel,
-                    VelXMin = velocity.x.constantMin, VelXMax = velocity.x.constantMax,
-                    VelZMin = velocity.z.constantMin, VelZMax = velocity.z.constantMax
-                });
+                collected.Add(new BurnSystem { System = system, BaseRate = emission.rateOverTimeMultiplier });
                 system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
         }
@@ -401,61 +360,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         {
             if (templatesSearched) return;
             templatesSearched = true;
-            burnFlamePaths.Clear(); burnSmokePaths.Clear(); smokePaths.Clear();
-            ResolveSmokeTemplate();
+            burnFlamePaths.Clear();
             ResolveBurnTemplate();
         }
-
-        private void ResolveSmokeTemplate()
-        {
-            Encyclopedia e = GameAccess.EncyclopediaOrNull;
-            if (e == null || e.buildings == null) return;
-            BuildingDefinition fuelDepot = null;
-            foreach (BuildingDefinition d in e.buildings)
-            {
-                if (d == null) continue;
-                string key = d.jsonKey ?? string.Empty, name = d.unitName ?? string.Empty;
-                if (key.Equals("FuelContainer2x1", StringComparison.OrdinalIgnoreCase) || name.Equals("Fuel Depot", StringComparison.OrdinalIgnoreCase))
-                { fuelDepot = d; break; }
-                string combined = (key + " " + name).ToLowerInvariant();
-                if (combined.Contains("fuel") && (combined.Contains("depot") || combined.Contains("container") || combined.Contains("silo")))
-                    fuelDepot = d;
-            }
-            if (fuelDepot == null || fuelDepot.unitPrefab == null) return;
-            var candidatesList = new HashSet<GameObject>();
-            foreach (UnitPart part in fuelDepot.unitPrefab.GetComponentsInChildren<UnitPart>(true))
-            {
-                if (part.damageEffects != null)
-                    foreach (DamageEffect fx in part.damageEffects)
-                        if (fx != null && fx.prefab != null) candidatesList.Add(fx.prefab);
-                if (part.disintegrationEffects is GameObject[] dis)
-                    foreach (GameObject go in dis) if (go != null) candidatesList.Add(go);
-            }
-            Building building = fuelDepot.unitPrefab.GetComponentInChildren<Building>(true);
-            GameObject wreckage = building != null ? building.wreckage : null;
-            if (wreckage != null) candidatesList.Add(wreckage);
-
-            int bestScore = int.MinValue;
-            ParticleSystem bestSystem = null;
-            foreach (GameObject candidate in candidatesList)
-            {
-                if (candidate == null) continue;
-                foreach (ParticleSystem system in candidate.GetComponentsInChildren<ParticleSystem>(true))
-                {
-                    int score = ScoreSmokeSystem(candidate.transform, system);
-                    if (score > bestScore) { bestScore = score; smokeTemplate = candidate; bestSystem = system; }
-                }
-            }
-            if (smokeTemplate == null || bestSystem == null) { smokeTemplate = null; return; }
-            foreach (ParticleSystem system in smokeTemplate.GetComponentsInChildren<ParticleSystem>(true))
-            {
-                string desc = DescribeLayer(smokeTemplate.transform, system);
-                if (IsExplicitSmoke(desc) && !IsTransientExplosion(desc) && !desc.Contains("fire") && !desc.Contains("flame"))
-                    smokePaths.Add(GetPath(smokeTemplate.transform, system.transform));
-            }
-            if (smokePaths.Count == 0) smokePaths.Add(GetPath(smokeTemplate.transform, bestSystem.transform));
-        }
-
         private void ResolveBurnTemplate()
         {
             int bestScore = int.MinValue;
@@ -498,27 +405,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 string desc = (burnTemplate.name + "/" + DescribeLayer(burnTemplate.transform, system)).ToLowerInvariant();
                 if ((desc.Contains("fire") || desc.Contains("flame")) && !IsTransientExplosion(desc))
                     burnFlamePaths.Add(GetPath(burnTemplate.transform, system.transform));
-                else if (IsExplicitSmoke(desc) && !IsTransientExplosion(desc))
-                    burnSmokePaths.Add(GetPath(burnTemplate.transform, system.transform));
             }
             if (burnFlamePaths.Count == 0) burnFlamePaths.Add(GetPath(burnTemplate.transform, bestFlame.transform));
-        }
-
-        private static int ScoreSmokeSystem(Transform prefabRoot, ParticleSystem system)
-        {
-            string desc = (prefabRoot.name + "/" + DescribeLayer(prefabRoot, system)).ToLowerInvariant();
-            bool explicitSmoke = IsExplicitSmoke(desc);
-            int score = explicitSmoke ? 1200 : 0;
-            if (desc.Contains("fuel")) score += 120;
-            if (desc.Contains("dark") || desc.Contains("black") || desc.Contains("soot")) score += 180;
-            if (IsTransientExplosion(desc)) score -= 1400;
-            if (desc.Contains("explosion") && !explicitSmoke) score -= 1000;
-            if ((desc.Contains("fire") || desc.Contains("flame")) && !explicitSmoke) score -= 700;
-            var main = system.main;
-            score += Mathf.RoundToInt(Mathf.Min(main.startLifetime.constantMax, 40f) * 8f);
-            score += Mathf.RoundToInt(Mathf.Min(main.startSize.constantMax, 60f) * 3f);
-            if (main.loop) score += 140;
-            return score;
         }
 
         private static int ScoreFlameSystem(string desc)
@@ -537,8 +425,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             string material = renderer != null && renderer.sharedMaterial != null ? renderer.sharedMaterial.name : string.Empty;
             return (GetPath(root, system.transform) + "/" + material).ToLowerInvariant();
         }
-
-        private static bool IsExplicitSmoke(string desc) => desc.Contains("smoke") || desc.Contains("soot") || desc.Contains("plume");
 
         private static bool IsTransientExplosion(string desc) =>
             desc.Contains("fireball") || desc.Contains("flash") || desc.Contains("spark") ||
@@ -566,10 +452,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (ground.Burned != null) { ground.Burned.Release(); Destroy(ground.Burned); }
             }
             grounds.Clear(); charStep = -1; lastCharReach = -1f; lastAge = float.NaN;
-            nextSelect = nextTick = 0f; appliedWind = new Vector3(float.NaN, 0f, 0f);
+            nextSelect = nextTick = 0f; flamesOut = false;
             root = null; charMaterial = null; site = null;
-            burnTemplate = smokeTemplate = null; templatesSearched = false;
-            burnFlamePaths.Clear(); burnSmokePaths.Clear(); smokePaths.Clear();
+            burnTemplate = null; templatesSearched = false;
+            burnFlamePaths.Clear();
             count = 0;
         }
 

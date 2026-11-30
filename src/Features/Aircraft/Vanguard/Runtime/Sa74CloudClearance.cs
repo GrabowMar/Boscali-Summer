@@ -49,7 +49,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 unchecked { stamp = stamp * 31 + (int)site.Id; stamp = stamp * 31 + (int)(radius / 10f); stamp = stamp * 31 + (int)(strength * 100f); }
 
                 unchecked { shadowStamp = shadowStamp * 31 + (int)site.Id; shadowStamp = shadowStamp * 31 + (int)(radius / 1000f); shadowStamp = shadowStamp * 31 + (int)(strength * 20f); }
-                moving |= radius < maximumRadius || strength < .999f;
+                // The 60 s refill is slow enough for the cloud history to follow; only the expanding front needs a history dump.
+                moving |= radius < maximumRadius;
                 count++;
             }
             if (count == 0) stamp = 0;

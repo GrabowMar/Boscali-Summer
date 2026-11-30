@@ -14,6 +14,8 @@ Shader "Boscali/TerrainRain"
         _FogDensity ("Fog Density", Float) = 0
         _RippleTime ("Ripple Time", Float) = 0
         _WetFade ("Damp Tone Fade Metres", Vector) = (1170,1800,0,0)
+        _Snow ("Snow Cover, Line Y, Width, Pack", Vector) = (0,0,150,0)
+        _SnowOrigin ("Snow Noise Origin", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -33,6 +35,10 @@ Shader "Boscali/TerrainRain"
 
             float _Wetness, _Rain, _FogDensity, _RippleTime;
             float4 _SunDir, _SunColor, _SkyColor, _WetFade;
+            // x = fresh-fall cover 0..1, y = snow line in world Y, z = line transition metres, w = 1 to draw old pack above the line.
+            float4 _Snow;
+            // xy = global minus world xz, so snow noise is continuous across tiles and origin shifts.
+            float4 _SnowOrigin;
 
             struct Varyings
             {
@@ -116,7 +122,25 @@ Shader "Boscali/TerrainRain"
                 float fres = pow(1 - saturate(dot(Np, V)), 4);
                 float sheen = fres * (0.35 * puddle + 0.06 * slope) * closeSheen;
                 float3 add = (_SunColor.rgb * spec + _SkyColor.rgb * sheen) * wet;
-                return half4(add, keep);
+
+                // Snow on flat ground above a noisy snow line, in patches that close up as cover builds.
+                // Every input is shared by all tiles (one line, one fresh-fall cover, global noise) so tile edges never step.
+                float2 g = i.world.xz + _SnowOrigin.xy;
+                float height = i.world.y - _Snow.y + (vnoise(g * 0.004 + 3.1) - 0.5) * 2 * _Snow.z;
+                float above = smoothstep(-_Snow.z, _Snow.z, height);
+                // Old pack: thickens to full ~1 km above the line (about -6 C), so cold maps start white.
+                float cover = max(saturate(_Snow.x), _Snow.w * smoothstep(0, 1000, height));
+                float flatSnow = smoothstep(0.55, 0.8, N.y);
+                float patch = vnoise(g * 0.03 + 7.7) * 0.6 + vnoise(g * 0.11 + 2.9) * 0.4;
+                float patches = smoothstep(0, 0.25, patch + cover - 0.75) * saturate(cover * 2);
+                patches = lerp(patches, cover, smoothstep(2, 12, footprint));
+                // Gone by _WetFade.y: tiles past it are never drawn, so snow there would end in a hard edge.
+                float snowFade = 1 - smoothstep(_WetFade.x, _WetFade.y, dist);
+                float c = patches * above * flatSnow * snowFade;
+                float3 snowLit = 0.85 * (_SunColor.rgb * saturate(dot(N, L)) + _SkyColor.rgb * float3(0.9, 0.95, 1.08));
+                // _SkyColor is the fog colour: fog the snow rather than thinning it, or bare ground leaks through.
+                snowLit = lerp(_SkyColor.rgb, snowLit, fogAtt);
+                return half4(add * (1 - c) + snowLit * c, keep * (1 - c));
             }
             ENDHLSL
         }

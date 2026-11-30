@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Weather.Domain;
 
 namespace BoscaliSummer.Features.Weather.Visuals
 {
@@ -54,7 +55,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
             hazeScale = 1f + Mathf.Clamp01(haze) * (0.35f + 0.65f * golden);
             float altitude = view.transform.GlobalPosition().y;
             SunDiscMath.Transmission(elevation, altitude, out float r, out float g, out float b);
-            tint = new Color(r, g, b) * (SunDiscMath.AboveHorizon(elevation) * SunDiscMath.AirDensity(altitude));
+            // Fades to zero under a full deck (sun scale at its floor) so Execute's near-zero early-out skips the blits.
+            float overcast = Mathf.InverseLerp(OvercastLook.SunFloor, 1f, RainAtmosphere.CurrentSunScale);
+            tint = new Color(r, g, b) * (SunDiscMath.AboveHorizon(elevation) * SunDiscMath.AirDensity(altitude) * overcast);
             if (!hooked)
             {
                 RenderPipelineManager.beginCameraRendering += OnBeginCamera;

@@ -177,9 +177,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         public RectF KeepClearBox => root != null && root.gameObject.activeInHierarchy ? BoardBox : default;
 
-        private RectF airframeBox;
-
-        public RectF AirframeBox => airframeRect != null && airframeRect.gameObject.activeInHierarchy ? airframeBox : default;
+        /// <summary>Top of the cam-feed row (canvas units, centre origin, y up) from the last cluster frame; NaN when no feed shows.</summary>
+        public float FeedTop = float.NaN;
 
         public bool ShowsWing => wingPainted && root != null && root.gameObject.activeInHierarchy;
 

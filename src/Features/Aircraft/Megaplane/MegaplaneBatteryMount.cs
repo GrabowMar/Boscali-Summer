@@ -116,7 +116,11 @@ namespace BoscaliSummer.Features.Megaplane
 
         private static void Prefix(Gun __instance)
         {
-            if (__instance.bulletSim != null || !MegaplaneModule.Is(__instance.attachedUnit)) return;
+            if (!MegaplaneModule.Is(__instance.attachedUnit)) return;
+            // Template-time AttachToUnit saw rb == null, so rounds left without the aircraft's speed while the aim solver
+            // assumed they had it: every shot landed ~130 m/s x flight time behind the target.
+            if (__instance.velocityInherit == null) __instance.velocityInherit = __instance.attachedUnit.rb;
+            if (__instance.bulletSim != null) return;
             try
             {
                 Turret own = __instance.GetComponentInParent<Turret>();

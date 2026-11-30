@@ -11,6 +11,7 @@ Shader "Boscali/CanopyRain"
     {
         _Intensity ("Glass Wetness", Range(0, 1)) = 0
         _Frost ("Cold Moisture Edge", Range(0, 1)) = 0
+        _Snow ("Snow On Glass", Range(0, 1)) = 0
         _PaneBounds ("Pane Bounds", Vector) = (-1,-1,1,1)
         _DropTex ("Droplet State", 2D) = "black" {}
         _Salt ("Pane Salt", Vector) = (0, 0, 0, 0)
@@ -42,7 +43,7 @@ Shader "Boscali/CanopyRain"
 
             sampler2D _SceneTex; // finished world frame, half size, mipmapped (CanopySceneCopy)
             sampler2D _DropTex;
-            float _Intensity, _LightLevel, _Refract, _Distortion, _MapAxis, _Frost;
+            float _Intensity, _LightLevel, _Refract, _Distortion, _MapAxis, _Frost, _Snow;
             float4 _PaneBounds;
             float4 _Salt, _SunDir, _SunColor, _FogColor, _Tint;
 
@@ -88,7 +89,7 @@ Shader "Boscali/CanopyRain"
 
             float4 frag(Interpolated i) : SV_Target
             {
-                clip(max(_Intensity, _Frost) - 0.001);
+                clip(max(max(_Intensity, _Frost), _Snow) - 0.001);
 
                 // Fixed, gentle domain variation breaks the larger repeating state tile.
                 // It follows the glass, never time/camera motion, and adds no texture taps.
@@ -113,8 +114,10 @@ Shader "Boscali/CanopyRain"
                 float paneEdge = max(abs(i.paneUv.x * 2.0 - 1.0), abs(i.paneUv.y * 2.0 - 1.0));
                 float grain = frac(sin(dot(floor(i.simUv * 24.0), float2(12.9898,78.233))) * 43758.5453);
                 float cold = _Frost * smoothstep(0.68, 0.98, paneEdge) * (0.5 + grain * 0.5);
+                // A = settled snowflakes from the sim; gated so no snow is byte-identical.
+                float flake = smoothstep(0.08, 0.45, drop.a) * saturate(_Snow * 8.0);
                 // Dry glass needs no gradient taps, lighting or scene refraction.
-                clip(max(max(cover, film * _Refract), cold) - 0.004);
+                clip(max(max(cover, film * _Refract), max(cold, flake)) - 0.004);
                 float hx = tex2D(_DropTex, simUv + float2(TEXEL, 0.0)).r
                     - tex2D(_DropTex, simUv - float2(TEXEL, 0.0)).r;
                 float hy = tex2D(_DropTex, simUv + float2(0.0, TEXEL)).r
@@ -201,9 +204,16 @@ Shader "Boscali/CanopyRain"
                 }
                 // The simulation already controls how much water rain deposits. Multiplying
                 // opacity by rain again made individual light-shower beads disappear.
-                alpha *= smoothstep(0.0, 0.12, _Intensity);
+                // Snow keeps meltwater visible when no rain is wetting the glass.
+                alpha *= smoothstep(0.0, 0.12, max(_Intensity, _Snow));
                 finalColor = lerp(finalColor, float3(0.70,0.78,0.82) * max(0.08,_LightLevel), saturate(cold * 3.0));
                 alpha = max(alpha, cold * 0.65);
+                // Flakes are matte white, composited over the water ("over" operator).
+                float flakeA = flake * 0.85;
+                float3 snowColor = float3(0.9, 0.93, 0.97) * max(0.08, _LightLevel) + _SunColor.rgb * 0.15;
+                float outA = flakeA + alpha * (1.0 - flakeA);
+                finalColor = lerp(finalColor, snowColor, flakeA / max(outA, 0.001));
+                alpha = outA;
                 return float4(finalColor, alpha);
             }
             ENDHLSL

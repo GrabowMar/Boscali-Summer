@@ -36,6 +36,34 @@ namespace BoscaliSummer.Features.Weather.Visuals
             return tex;
         }
 
+        internal static Texture2D CreateFlakeTexture()
+        {
+            const int size = 32;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = "ProceduralSnowFlake",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+
+            Color32[] pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                    // A faint six-lobed edge so a close flake reads as a crystal, not a dot.
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) * (1f - 0.15f * Mathf.Cos(6f * Mathf.Atan2(dy, dx)));
+                    float t = Mathf.Clamp01((1f - r) / 0.8f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(t * t * (3f - 2f * t) * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(true, true);
+            return tex;
+        }
+
         internal static Material CreateMaterial(Texture2D tex, bool additive = false, bool cameraFade = true)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");

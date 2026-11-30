@@ -12,9 +12,12 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Chatter.Runtime
 {
+    // Voice packs: indexed off the main thread once per selection, clips loaded lazily (up to 8 requests in flight) and kept
+    // across scenes. Word banks and the clips of the most urgent events pre-warm; everything else loads on first Raise.
     internal sealed class ChatterVoices
     {
-        private const int MaxPacks = 8, MaxClipsPerPack = 256;
+        private const int MaxPacks = 8, MaxClipsPerPack = 1024, MaxInFlight = 8, PrewarmEvents = 64;
+        private const byte Idle = 0, Queued = 1, Loaded = 2, Failed = 3;
 
         private const string BuiltInPrefix = "BoscaliSummer.ChatterVoices.";
         private static readonly object BuiltInFoldersGate = new object();
@@ -30,25 +33,35 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             public readonly List<string> Personas = new List<string>();
             public readonly List<string> Files = new List<string>();
             public AudioClip[] Clips;
+            public byte[] State;
             public readonly Dictionary<string, List<int>> Exact = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             public readonly Dictionary<string, List<int>> Fallback = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             public readonly Dictionary<string, int> Turn = new Dictionary<string, int>(StringComparer.Ordinal);
         }
 
+        private readonly struct Load
+        {
+            public readonly Pack Pack;
+            public readonly int File;
+            public readonly UnityWebRequest Request;
+            public Load(Pack pack, int file, UnityWebRequest request) { Pack = pack; File = file; Request = request; }
+        }
+
         private readonly List<Pack> packs = new List<Pack>();
         private readonly Dictionary<string, Pack> assigned = new Dictionary<string, Pack>(StringComparer.Ordinal);
         private readonly List<Pack> scratch = new List<Pack>();
+        private readonly Queue<(Pack Pack, int File)> queue = new Queue<(Pack, int)>();
+        private readonly List<Load> loads = new List<Load>();
         private readonly ManualLogSource log;
         private readonly string dataRoot;
-        private AudioSource source;
-        private UnityWebRequest request;
         private Task<List<Pack>> preparation;
         private CancellationTokenSource preparationCancellation;
-        private int loadingPack, loadingFile;
+        private ChatterLibrary library;
+        private string selection;
+        private bool active, warmed;
+        private float warmBy;
+        private const float WarmSeconds = 3f;
         private long decodedBytes;
-
-        public int ClipsReady { get; private set; }
-        public int Voiced { get; private set; }
 
         public ChatterVoices(ManualLogSource logger, string dataRoot)
         {
@@ -64,25 +77,38 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             yield return Path.Combine(Paths.PluginPath, "WSO Yappinator", "audio");
         }
 
-        public void Activate(string selected, ChatterLibrary library)
+        internal bool Sounding => ChatterAudio.Sounding;
+        internal bool Loading => preparation != null || decodedBytes < MaxDecodedBytes && (loads.Count > 0 || queue.Count > 0);
+
+        // The director waits for voices only during the very first warm-up, and never longer than WarmSeconds.
+        internal bool Warm => warmed || !active || Time.realtimeSinceStartup > warmBy;
+
+        // Indexes the packs once per selection; clips already loaded survive scene changes.
+        public void Select(string selected, ChatterLibrary chatter)
         {
+            selected ??= "";
+            if (active && selected == selection) return;
             Deactivate();
+            active = true;
+            warmBy = Time.realtimeSinceStartup + WarmSeconds;
+            selection = selected;
+            library = chatter;
             preparationCancellation = new CancellationTokenSource();
             CancellationToken cancellation = preparationCancellation.Token;
-            preparation = Task.Run(() => Prepare(selected, library, cancellation), cancellation);
+            preparation = Task.Run(() => Prepare(selected, chatter, cancellation), cancellation);
         }
 
-        private List<Pack> Prepare(string selected, ChatterLibrary library, CancellationToken cancellation)
+        private List<Pack> Prepare(string selected, ChatterLibrary chatter, CancellationToken cancellation)
         {
             var prepared = new List<Pack>();
             foreach (string folder in BuiltInFolders())
             {
                 if (cancellation.IsCancellationRequested) return prepared;
-                try { Load(prepared, folder, Path.GetFileName(folder), library, true); }
+                try { Index(prepared, folder, Path.GetFileName(folder), chatter, true); }
                 catch (Exception e) { log?.LogWarning("[Chatter] built-in voices unavailable: " + e.Message); }
             }
             int builtIn = prepared.Count;
-            foreach (string raw in (selected ?? "").Split(','))
+            foreach (string raw in selected.Split(','))
             {
                 if (cancellation.IsCancellationRequested) return prepared;
                 string name = raw.Trim();
@@ -91,7 +117,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 {
                     string folder = Find(name);
                     if (folder == null) log?.LogWarning("[Chatter] voice pack not found: " + name);
-                    else Load(prepared, folder, name, library, false);
+                    else Index(prepared, folder, name, chatter, false);
                 }
                 catch (Exception e) { log?.LogWarning("[Chatter] voice pack unavailable: " + name + ": " + e.Message); }
             }
@@ -103,6 +129,8 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             lock (BuiltInFoldersGate) return builtInFolders ??= UnpackBuiltIn();
         }
 
+        // Writes the embedded clips to the BepInEx cache. A build change re-checks each file by length and a 64-bit hash
+        // kept in index.txt, so unchanged files are never read back from disk.
         private List<string> UnpackBuiltIn()
         {
             var foldersToLoad = new List<string>();
@@ -115,17 +143,20 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                     foreach (string old in Directory.GetDirectories(voices))
                         if (!string.Equals(old, root, StringComparison.OrdinalIgnoreCase))
                             try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                string stamp = Path.Combine(root, "build.txt"), build = assembly.ManifestModule.ModuleVersionId.ToString("N");
+                string stamp = Path.Combine(root, "build.txt"), indexFile = Path.Combine(root, "index.txt");
+                string build = assembly.ManifestModule.ModuleVersionId.ToString("N");
                 bool sameBuild = File.Exists(stamp) && File.ReadAllText(stamp) == build;
+                Dictionary<string, string> index = sameBuild ? null : ReadIndex(indexFile);
+                var written = new List<string>();
                 var folders = new SortedSet<string>(StringComparer.Ordinal);
-                var shipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { stamp };
+                var shipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { stamp, indexFile };
                 foreach (string name in assembly.GetManifestResourceNames())
                 {
                     if (!name.StartsWith(BuiltInPrefix, StringComparison.Ordinal)) continue;
 
                     string[] parts = name.Substring(BuiltInPrefix.Length).Split('\\', '/');
                     if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0) continue;
-                    string folder = Path.Combine(root, parts[0]), file = Path.Combine(folder, parts[1]);
+                    string folder = Path.Combine(root, parts[0]), file = Path.Combine(folder, parts[1]), key = parts[0] + "/" + parts[1];
                     using (Stream stream = assembly.GetManifestResourceStream(name))
                     {
                         if (stream == null || stream.Length <= 0 || stream.Length > MaxFileBytes) continue;
@@ -134,20 +165,24 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                         {
                             byte[] bytes = BoscaliSummer.Core.Util.EmbeddedResources.ReadAll(stream, (int)MaxFileBytes);
                             if (bytes == null) continue;
-                            if (!sized || !System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(file), bytes))
+                            string print = bytes.Length + ":" + Fnv64(bytes).ToString("x16");
+                            if (!sized || index == null || !index.TryGetValue(key, out string had) || had != print)
                             {
                                 Directory.CreateDirectory(folder);
                                 File.WriteAllBytes(file, bytes);
                             }
+                            written.Add(key + "\t" + print);
                         }
                     }
                     shipped.Add(file);
                     folders.Add(folder);
                 }
+                Directory.CreateDirectory(root);
                 if (!sameBuild)
                 {
                     foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
                         if (!shipped.Contains(file)) File.Delete(file);
+                    File.WriteAllLines(indexFile, written);
                     File.WriteAllText(stamp, build);
                 }
                 foldersToLoad.AddRange(folders);
@@ -156,11 +191,24 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             return foldersToLoad;
         }
 
-        internal bool Sounding => source != null && source.isPlaying && source.volume > 0f;
-        internal bool Loading => preparation != null || decodedBytes < MaxDecodedBytes && (request != null || loadingPack < packs.Count);
+        private static Dictionary<string, string> ReadIndex(string file)
+        {
+            var index = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!File.Exists(file)) return index;
+            foreach (string row in File.ReadAllLines(file))
+            {
+                int tab = row.IndexOf('\t');
+                if (tab > 0) index[row.Substring(0, tab)] = row.Substring(tab + 1);
+            }
+            return index;
+        }
 
-        public void Stop() { if (source != null) source.Stop(); }
-        public void Volume(float value) { if (source != null) source.volume = Mathf.Clamp01(value); }
+        private static ulong Fnv64(byte[] bytes)
+        {
+            ulong h = 14695981039346656037UL;
+            foreach (byte b in bytes) { h ^= b; h *= 1099511628211UL; }
+            return h;
+        }
 
         public void Deactivate()
         {
@@ -168,15 +216,17 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             preparationCancellation?.Dispose();
             preparationCancellation = null;
             preparation = null;
-            if (request != null) { request.Abort(); request.Dispose(); request = null; }
-            if (source != null) source.Stop();
+            foreach (Load load in loads) { load.Request.Abort(); load.Request.Dispose(); }
+            loads.Clear();
+            queue.Clear();
             foreach (Pack pack in packs)
-                foreach (AudioClip clip in pack.Clips) if (clip != null) UnityEngine.Object.Destroy(clip);
+                if (pack.Clips != null)
+                    foreach (AudioClip clip in pack.Clips) if (clip != null) UnityEngine.Object.Destroy(clip);
             packs.Clear();
             assigned.Clear();
-            loadingPack = loadingFile = 0;
             decodedBytes = 0;
-            ClipsReady = 0;
+            active = false;
+            selection = null;
         }
 
         private string Find(string name)
@@ -192,7 +242,7 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             return null;
         }
 
-        private void Load(List<Pack> prepared, string folder, string name, ChatterLibrary library, bool builtIn)
+        private void Index(List<Pack> prepared, string folder, string name, ChatterLibrary chatter, bool builtIn)
         {
             var pack = new Pack { Name = name, BuiltIn = builtIn };
             string manifest = Path.Combine(folder, "pack.txt");
@@ -209,11 +259,11 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 }
             var exact = new List<string>();
             var fallback = new List<string>();
-            Func<string, bool> known = library.Events.ContainsKey;
-            int inspected = 0;
+            Func<string, bool> known = chatter.Events.ContainsKey;
+            int inspected = 0, cap = builtIn ? MaxClipsPerPack : 256;
             foreach (string file in Directory.EnumerateFiles(folder))
             {
-                if (++inspected > 4096 || pack.Files.Count >= MaxClipsPerPack) break;
+                if (++inspected > 4096 || pack.Files.Count >= cap) break;
                 var info = new FileInfo(file);
                 if (TypeOf(file) == AudioType.UNKNOWN || (info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length <= 0 || info.Length > MaxFileBytes) continue;
                 exact.Clear();
@@ -256,138 +306,202 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                     foreach (Pack pack in preparation.Result)
                     {
                         pack.Clips = new AudioClip[pack.Files.Count];
+                        pack.State = new byte[pack.Files.Count];
                         packs.Add(pack);
                     }
                 else log?.LogWarning("[Chatter] could not prepare the voice packs: " + preparation.Exception?.GetBaseException().Message);
                 preparation = null;
                 preparationCancellation.Dispose();
                 preparationCancellation = null;
+                Prewarm();
             }
-            if (packs.Count == 0) return;
-            if (request != null)
-            {
-                if (!request.isDone) return;
-                AudioClip clip = null;
-                try
-                {
-                    if (request.result == UnityWebRequest.Result.Success) clip = DownloadHandlerAudioClip.GetContent(request);
-
-                    long bytes = clip == null ? 0 : packs[loadingPack].BuiltIn ? new FileInfo(packs[loadingPack].Files[loadingFile]).Length
-                        : (long)clip.samples * clip.channels * sizeof(float);
-                    if (clip != null && clip.loadState == AudioDataLoadState.Loaded && clip.length > 0f && clip.length <= MaxClipSeconds &&
-                        bytes > 0 && decodedBytes + bytes <= MaxDecodedBytes)
-                    {
-                        packs[loadingPack].Clips[loadingFile] = clip;
-                        decodedBytes += bytes;
-                        ClipsReady++;
-                        clip = null;
-                    }
-                }
-                catch (Exception e) { log?.LogWarning("[Chatter] clip decode failed: " + e.Message); }
-                finally
-                {
-                    if (clip != null) UnityEngine.Object.Destroy(clip);
-                    request.Dispose();
-                    request = null;
-                    loadingFile++;
-                }
-            }
-            if (decodedBytes >= MaxDecodedBytes) return;
-            while (loadingPack < packs.Count)
-            {
-                Pack pack = packs[loadingPack];
-                if (loadingFile >= pack.Files.Count) { loadingPack++; loadingFile = 0; continue; }
-                try
-                {
-                    string file = pack.Files[loadingFile];
-                    request = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, TypeOf(file));
-                    if (pack.BuiltIn && request.downloadHandler is DownloadHandlerAudioClip handler) handler.compressed = true;
-                    request.timeout = 10;
-                    request.SendWebRequest();
-                    return;
-                }
-                catch (Exception e)
-                {
-                    request?.Dispose();
-                    request = null;
-                    loadingFile++;
-                    log?.LogWarning("[Chatter] clip load failed: " + e.Message);
-                }
-            }
+            for (int i = loads.Count - 1; i >= 0; i--)
+                if (loads[i].Request.isDone) { Finish(loads[i]); loads.RemoveAt(i); }
+            while (loads.Count < MaxInFlight && queue.Count > 0 && decodedBytes < MaxDecodedBytes) Start(queue.Dequeue());
+            if (!warmed && active && !Loading) warmed = true;
         }
 
-        public float Play(in ChatterAired line, Transform host, float volume)
+        // shortcut: "frequent" is approximated by priority (Emergency/Tactical first); upgrade with real air counts if the warm set misses.
+        private void Prewarm()
         {
-            if (source != null && line.Cut) source.Stop();
+            foreach (Pack pack in packs)
+                foreach (KeyValuePair<string, List<int>> entry in pack.Exact)
+                    if (entry.Key.StartsWith("word:", StringComparison.Ordinal))
+                        foreach (int file in entry.Value) Request(pack, file);
+            if (library == null) return;
+            var events = new List<ChatterEventDef>(library.Events.Values);
+            events.Sort((a, b) => b.Priority != a.Priority ? b.Priority.CompareTo(a.Priority) : string.CompareOrdinal(a.Id, b.Id));
+            for (int i = 0; i < events.Count && i < PrewarmEvents; i++)
+                foreach (Pack pack in packs) Want(pack, events[i]);
+        }
 
-            if (line.Scripted) return 0f;
-            if (packs.Count == 0 || string.IsNullOrEmpty(line.SpeakerId)) return 0f;
-            Pack pack = PackFor(line);
-            if (pack == null) return 0f;
-            AudioClip clip = Clip(pack, pack.Exact, ChatterVoiceKeys.Line(line.LineId ?? ""));
-            if (clip == null) clip = Clip(pack, pack.Exact, line.Event);
-            if (clip == null) clip = Clip(pack, pack.Fallback, line.Event);
-            if (clip == null) return 0f;
+        // Starts loading the clips a speaker may need for this event; called on Raise.
+        public void Want(ChatterSpeaker speaker, string evt)
+        {
+            if (packs.Count == 0 || speaker == null || library == null || !library.Events.TryGetValue(evt, out ChatterEventDef def)) return;
+            Pack pack = PackFor(speaker.Id, speaker.Net, speaker.Character, speaker.Persona);
+            if (pack != null) Want(pack, def);
+        }
+
+        private void Want(Pack pack, ChatterEventDef def)
+        {
+            foreach (ChatterLineDef line in def.Lines)
+            {
+                Request(pack, pack.Exact, ChatterVoiceKeys.Line(line.Id));
+                if (line.Segments != null)
+                    foreach (ChatterSegment segment in line.Segments)
+                        if (segment.Key != null) Request(pack, pack.Exact, ChatterVoiceKeys.Line(segment.Key));
+            }
+            Request(pack, pack.Exact, def.Id);
+            Request(pack, pack.Fallback, def.Id);
+        }
+
+        private void Request(Pack pack, Dictionary<string, List<int>> map, string key)
+        {
+            if (map.TryGetValue(key, out List<int> files)) foreach (int file in files) Request(pack, file);
+        }
+
+        private void Request(Pack pack, int file)
+        {
+            if (pack.State[file] != Idle) return;
+            pack.State[file] = Queued;
+            queue.Enqueue((pack, file));
+        }
+
+        private void Start((Pack Pack, int File) next)
+        {
+            UnityWebRequest request = null;
             try
             {
-                SoundManager sound = SoundManager.i;
-                if (sound == null) return 0f;
-                if (source == null)
-                {
-                    var go = new GameObject("BoscaliChatterVoice") { hideFlags = HideFlags.HideAndDontSave };
-                    go.transform.SetParent(host, false);
-                    source = go.AddComponent<AudioSource>();
-                    source.spatialBlend = 0f;
-                    source.playOnAwake = false;
-                    source.priority = 16;
-                }
-                uint h = Deterministic.HashString(line.SpeakerId);
-                source.outputAudioMixerGroup = sound.InterfaceMixer;
-                source.volume = Mathf.Clamp01(volume);
-                source.panStereo = ((h & 0xFF) / 255f - 0.5f) * 0.2f;
-                source.pitch = 1f;
-                source.clip = clip;
-                source.Play();
-                Voiced++;
-                return clip.length / source.pitch;
+                string file = next.Pack.Files[next.File];
+                request = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, TypeOf(file));
+                if (next.Pack.BuiltIn && request.downloadHandler is DownloadHandlerAudioClip handler) handler.compressed = true;
+                request.timeout = 10;
+                request.SendWebRequest();
+                loads.Add(new Load(next.Pack, next.File, request));
             }
             catch (Exception e)
             {
-                log?.LogWarning("[Chatter] voice playback failed: " + e.Message);
-                return 0f;
+                request?.Dispose();
+                next.Pack.State[next.File] = Failed;
+                log?.LogWarning("[Chatter] clip load failed: " + e.Message);
             }
         }
 
-        private Pack PackFor(in ChatterAired line)
+        private void Finish(Load load)
         {
-            if (assigned.TryGetValue(line.SpeakerId, out Pack pack)) return pack;
-            string net = line.Net.ToString().ToLowerInvariant();
+            AudioClip clip = null;
+            load.Pack.State[load.File] = Failed;
+            try
+            {
+                if (load.Request.result == UnityWebRequest.Result.Success) clip = DownloadHandlerAudioClip.GetContent(load.Request);
+
+                long bytes = clip == null ? 0 : load.Pack.BuiltIn ? new FileInfo(load.Pack.Files[load.File]).Length
+                    : (long)clip.samples * clip.channels * sizeof(float);
+                if (clip != null && clip.loadState == AudioDataLoadState.Loaded && clip.length > 0f && clip.length <= MaxClipSeconds &&
+                    bytes > 0 && decodedBytes + bytes <= MaxDecodedBytes)
+                {
+                    load.Pack.Clips[load.File] = clip;
+                    load.Pack.State[load.File] = Loaded;
+                    decodedBytes += bytes;
+                    clip = null;
+                }
+            }
+            catch (Exception e) { log?.LogWarning("[Chatter] clip decode failed: " + e.Message); }
+            finally
+            {
+                if (clip != null) UnityEngine.Object.Destroy(clip);
+                load.Request.Dispose();
+            }
+        }
+
+        // Fills clips with what the line speaks, in order. False while a clip it needs is still loading (the caller waits
+        // up to ChatterHost.ClipWaitSeconds, then airs what it has). Segments are fragment keys "<hash>" (required) and
+        // ChatterSpeech.WordPrefix + "<w1> <w2>" tokens, skipped whole when the voice lacks any of the words.
+        public bool Resolve(in ChatterAired line, List<AudioClip> clips)
+        {
+            clips.Clear();
+            if (line.Scripted || packs.Count == 0 || string.IsNullOrEmpty(line.SpeakerId)) return true;
+            Pack pack = PackFor(line.SpeakerId, line.Net, line.Character, line.Persona);
+            if (pack == null) return true;
+            bool waiting = false, spoken = false, whole = true;
+            if (line.Segments != null)
+                foreach (string key in line.Segments)
+                {
+                    spoken = true;
+                    if (key.StartsWith(ChatterSpeech.WordPrefix, StringComparison.Ordinal))
+                    {
+                        Words(pack, key.Substring(ChatterSpeech.WordPrefix.Length), clips, ref waiting);
+                        continue;
+                    }
+                    AudioClip fragment = Take(pack, pack.Exact, ChatterVoiceKeys.Line(key), ref waiting);
+                    if (fragment == null) { whole = false; break; }
+                    clips.Add(fragment);
+                }
+            if (!spoken || !whole)
+            {
+                clips.Clear();
+                AudioClip clip = Take(pack, pack.Exact, ChatterVoiceKeys.Line(line.LineId ?? ""), ref waiting);
+                if (clip == null) clip = Take(pack, pack.Exact, line.Event, ref waiting);
+                if (clip == null) clip = Take(pack, pack.Fallback, line.Event, ref waiting);
+                if (clip != null) clips.Add(clip);
+            }
+            return !waiting;
+        }
+
+        private void Words(Pack pack, string words, List<AudioClip> clips, ref bool waiting)
+        {
+            int start = clips.Count;
+            foreach (string w in words.Split(' '))
+            {
+                if (w.Length == 0) continue;
+                AudioClip word = Take(pack, pack.Exact, ChatterVoiceKeys.Word(w), ref waiting);
+                if (word == null) { clips.RemoveRange(start, clips.Count - start); return; }
+                clips.Add(word);
+            }
+        }
+
+        public static float Pan(string speakerId) => ((Deterministic.HashString(speakerId ?? "") & 0xFF) / 255f - 0.5f) * 0.2f;
+
+        private Pack PackFor(string speakerId, ChatterNet speakerNet, string character, string persona)
+        {
+            if (string.IsNullOrEmpty(speakerId)) return null;
+            if (assigned.TryGetValue(speakerId, out Pack pack)) return pack;
+            string net = speakerNet.ToString().ToLowerInvariant();
             scratch.Clear();
-            if (!string.IsNullOrEmpty(line.Character))
-                foreach (Pack p in packs) if (p.Character == line.Character) scratch.Add(p);
-            if (scratch.Count == 0 && !string.IsNullOrEmpty(line.Persona))
-                foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Contains(line.Persona)) scratch.Add(p);
+            if (!string.IsNullOrEmpty(character))
+                foreach (Pack p in packs) if (p.Character == character) scratch.Add(p);
+            // User packs (with this persona, then generic ones such as WSO Yappinator folders) beat the built-in persona packs.
+            if (scratch.Count == 0 && !string.IsNullOrEmpty(persona))
+                foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Contains(persona) && !p.BuiltIn) scratch.Add(p);
             if (scratch.Count == 0)
                 foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Count == 0 && !p.BuiltIn) scratch.Add(p);
+            if (scratch.Count == 0 && !string.IsNullOrEmpty(persona))
+                foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Contains(persona)) scratch.Add(p);
             if (scratch.Count == 0)
                 foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Count == 0) scratch.Add(p);
-            pack = scratch.Count == 0 ? null : scratch[(int)(Deterministic.HashString(line.SpeakerId) % (uint)scratch.Count)];
+            pack = scratch.Count == 0 ? null : scratch[(int)(Deterministic.HashString(speakerId) % (uint)scratch.Count)];
             scratch.Clear();
             if (assigned.Count > 256) assigned.Clear();
-            assigned[line.SpeakerId] = pack;
+            assigned[speakerId] = pack;
             return pack;
         }
 
-        private static AudioClip Clip(Pack pack, Dictionary<string, List<int>> map, string key)
+        // Rotates takes per key; queues unloaded takes and reports waiting when none of them is ready yet.
+        private AudioClip Take(Pack pack, Dictionary<string, List<int>> map, string key, ref bool waiting)
         {
             if (string.IsNullOrEmpty(key) || !map.TryGetValue(key, out List<int> files)) return null;
             pack.Turn.TryGetValue(key, out int turn);
             for (int i = 0; i < files.Count; i++)
             {
-                AudioClip clip = pack.Clips[files[(turn + i) % files.Count]];
-                if (clip == null) continue;
-                pack.Turn[key] = (turn + i + 1) % files.Count;
-                return clip;
+                int file = files[(turn + i) % files.Count];
+                if (pack.State[file] == Loaded && pack.Clips[file] != null)
+                {
+                    pack.Turn[key] = (turn + i + 1) % files.Count;
+                    return pack.Clips[file];
+                }
+                Request(pack, file);
+                if (pack.State[file] == Queued && decodedBytes < MaxDecodedBytes) waiting = true;
             }
             return null;
         }
