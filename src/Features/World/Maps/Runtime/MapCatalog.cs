@@ -33,7 +33,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
         public Sprite Card;
         public AssetBundle Bundle;
 
-        public Stream BundleStream;
         public MapSettings Template;
 
         public MapSettings Live;
@@ -43,6 +42,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
         public readonly List<MapScenery.PlacementBatch> SceneryInstances = new List<MapScenery.PlacementBatch>();
 
         public readonly Dictionary<int, Material> TreeMaterials = new Dictionary<int, Material>();
+        /// <summary>A GPU-terrain bundle's base field on the CPU, its height texture and quadtree nodes; null on a mesh bundle.</summary>
+        public TerrainField Field;
+        public Texture2D HeightTexture;
+        public float[] Nodes;
+        public double ColliderMs;
+        public long ColliderWorkingSetMiB;
     }
 
     internal static class MapCatalog
@@ -55,10 +60,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         public static IReadOnlyList<MapEntry> All => entries ?? (entries = Scan(typeof(MapCatalog).Assembly));
 
-        internal static long WorkingSetMiB()
-        {
-            using (var process = System.Diagnostics.Process.GetCurrentProcess()) return process.WorkingSet64 / (1024 * 1024);
-        }
+        internal static long WorkingSetMiB() => Terrain.MapTerrainAutomation.Memory().now;
 
         public static string HashFor(string prefabName) => Find(prefabName)?.Hash ?? "";
 
@@ -167,20 +169,47 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 source = "the mod";
                 problem = Check(manifest, stream);
             }
-            if (problem == null && (entry.Bundle = AssetBundle.LoadFromStream(stream)) == null) problem = "Unity could not open the bundle";
+            long size = stream?.Length ?? 0;
+            string path = problem == null ? BundleFile(manifest, stream, out problem) : null;
+            stream?.Dispose();
+            if (problem == null && (entry.Bundle = AssetBundle.LoadFromFile(path)) == null) problem = "Unity could not open the bundle";
             if (problem != null)
             {
-                stream?.Dispose();
                 Plugin.Logger?.LogError("[Maps] " + manifest.displayName + " cannot be loaded from " + source + ": " + problem + ".");
                 return false;
             }
-            entry.BundleStream = stream;
-            long size = stream.Length;
             var chart = ChartSprite(entry);
             if (chart == null) chart = entry.Bundle.LoadAsset<Sprite>("bs_" + manifest.id + "_map");
             if (chart != null) entry.Details.MapImage = chart;
             Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " build " + entry.Hash + " opened from " + source + " (" + size / (1024 * 1024) + " MiB).");
             return true;
+        }
+
+        // Unity opens map bundles by path, never via LoadFromStream: it reads a stream lazily from its native threads with one
+        // shared position, which corrupted D3D12 texture uploads (2026-11-28/29 crash dumps). An embedded map is copied once
+        // to the temp cache, named by its verified bundle hash.
+        private static string BundleFile(MapManifest manifest, Stream stream, out string problem)
+        {
+            problem = null;
+            if (stream is FileStream file) return file.Name;
+            try
+            {
+                string dir = Path.Combine(Application.temporaryCachePath, "BoscaliSummer", "Maps");
+                string path = Path.Combine(dir, manifest.id + "-" + manifest.bundleHash + ".bsmap");
+                if (File.Exists(path) && new FileInfo(path).Length == stream.Length) return path;
+                Directory.CreateDirectory(dir);
+                string part = path + ".part";
+                stream.Position = 0;
+                using (FileStream copy = File.Create(part)) stream.CopyTo(copy);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(part, path);
+                return path;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException || error is NotSupportedException)
+            {
+                problem = "its cache copy could not be written (" + error.Message + ")";
+                return null;
+            }
         }
 
         private static string Check(MapManifest manifest, Stream stream) =>
@@ -223,10 +252,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
             entry.Owned.Clear();
             entry.SceneryInstances.Clear();
             entry.TreeMaterials.Clear();
+            entry.Field = null;
+            entry.HeightTexture = null;
+            entry.Nodes = null;
             if (entry.Bundle != null) entry.Bundle.Unload(true);
             entry.Bundle = null;
-            entry.BundleStream?.Dispose();
-            entry.BundleStream = null;
             Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " closed.");
         }
 

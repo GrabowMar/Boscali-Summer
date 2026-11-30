@@ -96,8 +96,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
                         if (mode.bote != null && Chainloader.PluginInfos.ContainsKey("com.minec.bote"))
                             root.Merge(mode.bote, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Concat });
                     }
-                    Own(root, entry.Manifest, mode?.sides);
+                    Own(root, entry.Manifest, mode);
                     Stand(root, entry.Manifest, mode?.sides);
+                    if (mode != null && root["airbases"] is JArray bases)   // what the mode sims match: "<UniqueName>=<faction>", "off" when disabled
+                        Plugin.Logger?.LogInfo("[Maps] " + key.Key + " airbases: " + string.Join(", ", bases.OfType<JObject>().Select(a =>
+                            (string)a["UniqueName"] + "=" + ((bool?)a["Disabled"] == true ? "off" : (string)a["faction"]))));
                     json = root.ToString(Formatting.None);
                     return true;
                 }
@@ -108,7 +111,9 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 }
             }
 
-            private static void Own(JObject root, MapManifest manifest, Dictionary<string, string> sides)
+            /// <summary>Every strip of the map becomes an airbase. Free flight gives a strip the mission leaves out to its side;
+            /// a mode lists the strips it plays on, so one it leaves out is closed (Disabled, no faction), never a live base.</summary>
+            private static void Own(JObject root, MapManifest manifest, MapMode mode)
             {
                 if (!(root["airbases"] is JArray airbases)) root["airbases"] = airbases = new JArray();
                 for (int n = 0; n < manifest.strips.Length; n++)
@@ -117,9 +122,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     string name = manifest.displayName + " Strip " + (n + 1);
                     if (!(airbases.FirstOrDefault(a => a is JObject && (string)a["UniqueName"] == name) is JObject airbase))
                     {
-                        string side = sides != null && sides.TryGetValue(strip?.side ?? "", out string named) && !string.IsNullOrEmpty(named) ? named :
-                            strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
-                        airbases.Add(airbase = new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
+                        string side = strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
+                        airbases.Add(airbase = mode != null
+                            ? new JObject { ["UniqueName"] = name, ["faction"] = "None", ["Disabled"] = true, ["Capturable"] = false }
+                            : new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
                     }
                     if (strip == null) continue;
                     // Always from the manifest so the name and map icon follow the current bake.
@@ -137,11 +143,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 for (int n = 0; n < manifest.structures.Length; n++)
                 {
                     MapManifest.Structure s = manifest.structures[n];
-                    if (s == null || string.IsNullOrEmpty(s.type)) continue;
+                    // An airfield's own buildings come with the vanilla airbase MapBuilder copies onto the strip.
+                    if (s == null || string.IsNullOrEmpty(s.type) || s.airbase >= 0) continue;
                     Quaternion turn = Quaternion.Euler(0f, s.yaw, 0f);
-                    Vector3 position = StructurePosition(manifest, s);
+                    var position = new Vector3(s.x, s.y, s.z);
 
-                    string owner = sides != null && s.airbase < 0 && sides.TryGetValue("loose", out string free) ? free :
+                    string owner = sides != null && sides.TryGetValue("loose", out string free) ? free :
                         sides != null && sides.TryGetValue(s.side ?? "", out string named) ? named : s.side == "red" ? "Primeva" : s.side == "blue" ? "Boscali" : "";
                     var unit = new JObject
                     {
@@ -160,29 +167,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
                         continue;
                     }
                     unit["capturable"] = false;
-                    string field = s.airbase >= 0 && s.airbase < manifest.strips.Length ? manifest.displayName + " Strip " + (s.airbase + 1) : "";
-                    unit["Airbase"] = field;
-
-                    JToken strip = field == "" ? null : (root["airbases"] as JArray)?.FirstOrDefault(a => (string)a["UniqueName"] == field);
-                    if (strip != null) unit["faction"] = (string)strip["faction"] == "None" || string.IsNullOrEmpty((string)strip["faction"]) ? "Neutral" : (string)strip["faction"];
+                    unit["Airbase"] = "";
                     unit["factoryOptions"] = new JObject { ["productionType"] = "", ["productionTime"] = 900f };
                     buildings.Add(unit);
                 }
-            }
-
-            private static Vector3 StructurePosition(MapManifest manifest, MapManifest.Structure structure)
-            {
-                var position = new Vector3(structure.x, structure.y, structure.z);
-                if (structure.type != "VehicleDepot1" || structure.airbase < 0 || structure.airbase >= manifest.strips.Length)
-                    return position;
-
-                MapManifest.Strip strip = manifest.strips[structure.airbase];
-                if (strip == null || strip.padWidth < 400f) return position;
-                var center = new Vector3(strip.x, strip.y, strip.z);
-                Vector3 right = Quaternion.Euler(0f, strip.heading, 0f) * Vector3.right;
-                float across = Vector3.Dot(position - center, right);
-                if (across <= 0f || across >= 180f) return position;
-                return position + right * (180f - across);
             }
 
             public override UniTask<Sprite> GetPreview(string key, CancellationToken token = default) =>

@@ -50,7 +50,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         protected override void Clear()
         {
-            feed?.Dispose();
             feed = null;
             lastSelection = -1;
             rosterTracks.Clear();
@@ -59,7 +58,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         protected override void Tick()
         {
             if (Console != null && Console.Root.gameObject.activeInHierarchy && feed.Shown && ModuleServices.TryGet(out IDroneCommand drones))
-                feed.Show(drones.WantFeed(), drones.LookWord == "IR WHOT");
+                feed.Show(drones.WantFeed());
         }
 
         protected override void OnInstalled() => Refresh();
@@ -183,7 +182,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private sealed class FeedPicture : AvPart
         {
             private readonly RawImage picture;
-            private readonly CamFeedEffect effect = new CamFeedEffect(CamFeedMode.DroneEo);
             private readonly TMP_Text idle;
 
             internal FeedPicture(RectTransform parent)
@@ -194,23 +192,17 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 picture.rectTransform.SetParent(Rect, false);
                 picture.raycastTarget = false;
                 AvLay.Fill(picture.rectTransform);
-                effect.Bind(picture);
                 idle = AvText.Make(Rect, "Idle", AvTextRole.DataSmall, "NO SIGNAL", TextAlignmentOptions.Center);
                 AvLay.Fill(idle.rectTransform);
                 Restyle();
             }
 
-            internal void Show(Texture texture, bool ir)
+            internal void Show(Texture texture)
             {
-                effect.Bind(picture);
-                effect.SetMode(ir ? CamFeedMode.DroneIr : CamFeedMode.DroneEo);
-                effect.SetSignal(texture != null ? 1f : 0f);
                 if (picture.texture != texture) picture.texture = texture;
                 picture.enabled = texture != null;
                 idle.gameObject.SetActive(texture == null);
             }
-
-            internal void Dispose() => effect.Dispose();
 
             public override float Measure(float width) => Mathf.Round(width * 9f / 16f);
 

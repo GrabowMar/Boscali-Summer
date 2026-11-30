@@ -272,15 +272,29 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 Object.Destroy(read);
 
                 solid = new bool[w * h];
-                for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+                Color32 corner = pixels[0];
+                int Fill(bool byAlpha)
                 {
-                    int hits = 0;
-                    for (int j = 0; j < IconSamples; j++)
-                    for (int i = 0; i < IconSamples; i++)
-                        if (pixels[(y * IconSamples + j) * sw + x * IconSamples + i].a > 110) hits++;
-                    solid[y * w + x] = hits * 3 >= IconSamples * IconSamples;
+                    int filled = 0;
+                    for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int hits = 0;
+                        for (int j = 0; j < IconSamples; j++)
+                        for (int i = 0; i < IconSamples; i++)
+                        {
+                            Color32 p = pixels[(y * IconSamples + j) * sw + x * IconSamples + i];
+                            if (byAlpha ? p.a > 110 : Mathf.Abs(p.r - corner.r) + Mathf.Abs(p.g - corner.g) +
+                                Mathf.Abs(p.b - corner.b) > 96) hits++;
+                        }
+                        if (solid[y * w + x] = hits * 3 >= IconSamples * IconSamples) filled++;
+                    }
+                    return filled;
                 }
+
+                // Other mods' aircraft icons can lack an alpha channel, which extrudes as a square slab:
+                // key on the background colour instead, and failing that use the generic aircraft model.
+                if (Fill(true) * 10 >= w * h * 9 && Fill(false) * 10 >= w * h * 9) return null;
             }
             catch (System.Exception)
             {

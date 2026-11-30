@@ -19,6 +19,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
         {
             public GameObject Template;
             public readonly List<Part> Parts = new List<Part>();
+            public readonly List<Part> FarParts = new List<Part>();
             public KitManifest.Kind Kind;
             public List<SceneryRecord> Instances;
             public bool Solid;
@@ -32,6 +33,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
             public Vector4[] Poses;
             public float Radius, Distance;
             public Bounds Bounds;
+            public bool CastShadows;
+            public float MinRange, MaxRange; // the band of camera distance to Bounds this batch draws in
         }
 
         private static ManualLogSource logger;
@@ -65,10 +68,16 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var materials = new List<Material>();
             bool headless = GameManager.IsHeadless;
             Shader instanceShader = MapSceneryInstances.IsSupported ? MapKitCatalog.InstanceShader : null;
-            int placed = 0, solids = 0;
+            int placed = 0, solids = 0, seated = 0;
             for (int i = 0; i < count; i++)
             {
                 SceneryRecord record = SceneryRecord.Read(bytes, i);
+                if (entry.Field != null)   // GPU terrain: onto the bilinear surface it draws and collides with (R8.1.7)
+                {
+                    float was = record.y;
+                    record.y = entry.Field.Seat(record.x, record.y, record.z);
+                    if (record.y != was) seated++;
+                }
                 if (record.kind < names.Length && MapTowns.Place(names[record.kind], new Vector3(record.x, record.y, record.z), record.YawDegrees, i))
                 {
                     placed++;
@@ -113,7 +122,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 go.AddComponent<MeshRenderer>().sharedMaterial = batch.Value.Material;
             }
             scenery.gameObject.AddComponent<MapSceneryCuller>();
-            logger?.LogInfo("[Maps] scenery: " + solids + " solids");
+            logger?.LogInfo("[Maps] scenery: " + solids + " solids" + (entry.Field != null ? ", " + seated + " of " + count + " seated on the GPU terrain's surface" : ""));
             return placed;
         }
 
@@ -123,7 +132,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             int x = Mathf.FloorToInt(position.x / Square), z = Mathf.FloorToInt(position.z / Square);
             var origin = new Vector3((x + .5f) * Square, 0f, (z + .5f) * Square);
             Matrix4x4 pose = Matrix4x4.TRS(position - origin, Quaternion.Euler(0f, record.YawDegrees, 0f), Vector3.one * Scale(record));
-            foreach (Part part in shape.Parts)
+            foreach (Part part in Range(shape.Kind) == 'm' && shape.FarParts.Count > 0 ? shape.FarParts : shape.Parts)
             {
                 int material = materials.IndexOf(part.Material);
                 if (material < 0)
@@ -145,7 +154,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
             var renderer = scenery.gameObject.AddComponent<MapSceneryInstances>();
             foreach (PlacementBatch batch in entry.SceneryInstances)
-                renderer.Configure(batch.Mesh, batch.Material, batch.Positions, batch.Poses, batch.Radius, batch.Distance, batch.Bounds, batch.Fallback);
+                renderer.Configure(batch);
         }
 
         private static void PrepareInstances(MapEntry entry, IEnumerable<Shape> shapes, Shader shader,
@@ -165,14 +174,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 }
 
                 Part part = shape.Parts[0];
-                Mesh mesh = part.Mesh;
-                Texture2D foliage = MapKitCatalog.FoliageTexture(shape.Kind.name, mesh);
-                if (part.Pose != Matrix4x4.identity)
-                {
-                    mesh = new Mesh { name = part.Mesh.name + " scenery", indexFormat = part.Mesh.indexFormat };
-                    mesh.CombineMeshes(new[] { new CombineInstance { mesh = part.Mesh, subMeshIndex = 0, transform = part.Pose } });
-                    entry.Owned.Add(mesh);
-                }
+                Texture2D foliage = MapKitCatalog.FoliageTexture(shape.Kind.name, part.Mesh);
+                Mesh mesh = Posed(part, entry);
                 var materialKey = (part.Material, foliage);
                 if (!instanceMaterials.TryGetValue(materialKey, out Material material))
                 {
@@ -195,23 +198,53 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     instanceMaterials.Add(materialKey, material);
                     entry.Owned.Add(material);
                 }
-                entry.SceneryInstances.Add(BuildBatch(shape, mesh, material, part.Material));
+                Part far = shape.FarParts.Count == 1 ? shape.FarParts[0] : null;
+                if (count < SceneryCells.MinInstances || far == null || far.Mesh.subMeshCount != 1 || far.Material != part.Material
+                    || MapKitCatalog.FoliageTexture(shape.Kind.name, far.Mesh) != foliage)
+                    entry.SceneryInstances.Add(BuildBatch(shape, shape.Instances, mesh, material, part.Material));
+                else
+                {
+                    Mesh farMesh = Posed(far, entry);
+                    foreach (List<int> cell in SceneryCells.Split(count, i => shape.Instances[i].x, i => shape.Instances[i].z))
+                    {
+                        List<SceneryRecord> records = cell.ConvertAll(i => shape.Instances[i]);
+                        PlacementBatch near = BuildBatch(shape, records, mesh, material, part.Material);
+                        near.MaxRange = SceneryCells.NearBand;
+                        PlacementBatch distant = BuildBatch(shape, records, farMesh, material, part.Material);
+                        distant.MinRange = SceneryCells.NearBand;
+                        // lod1 and lod2 radii differ; one shared box keeps the near/far band test exclusive.
+                        Bounds box = near.Bounds;
+                        box.Encapsulate(distant.Bounds);
+                        near.Bounds = distant.Bounds = box;
+                        entry.SceneryInstances.Add(near);
+                        entry.SceneryInstances.Add(distant);
+                    }
+                }
                 placements += count;
             }
             if (placements > 0)
                 logger?.LogInfo($"[Maps] {entry.Manifest.displayName}: {placements} scenery placements use native GPU culling in {entry.SceneryInstances.Count} indirect batches.");
         }
 
-        private static PlacementBatch BuildBatch(Shape shape, Mesh mesh, Material material, Material fallback)
+        private static Mesh Posed(Part part, MapEntry entry)
         {
-            int count = shape.Instances.Count;
+            if (part.Pose == Matrix4x4.identity) return part.Mesh;
+            var mesh = new Mesh { name = part.Mesh.name + " scenery", indexFormat = part.Mesh.indexFormat };
+            mesh.CombineMeshes(new[] { new CombineInstance { mesh = part.Mesh, subMeshIndex = 0, transform = part.Pose } });
+            entry.Owned.Add(mesh);
+            return mesh;
+        }
+
+        private static PlacementBatch BuildBatch(Shape shape, List<SceneryRecord> instances, Mesh mesh, Material material, Material fallback)
+        {
+            int count = instances.Count;
             var positions = new Vector3[count];
             var poses = new Vector4[count];
             float maxScale = 0f;
-            var bounds = new Bounds(Position(shape.Instances[0]), Vector3.zero);
+            var bounds = new Bounds(Position(instances[0]), Vector3.zero);
             for (int i = 0; i < count; i++)
             {
-                SceneryRecord record = shape.Instances[i];
+                SceneryRecord record = instances[i];
                 Vector3 position = Position(record);
                 float scale = Scale(record), yaw = record.YawDegrees * Mathf.Deg2Rad;
                 positions[i] = position;
@@ -226,7 +259,9 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return new PlacementBatch
             {
                 Mesh = mesh, Material = material, Fallback = fallback, Positions = positions, Poses = poses,
-                Radius = radius, Distance = distance, Bounds = bounds,
+                Radius = radius, Distance = distance, Bounds = bounds, MaxRange = distance,
+                // Only small foliage casts: rocks and scatter barely shade, and 'm'/'l' kinds reach far past the shadow distance.
+                CastShadows = Range(shape.Kind) == 's' && IsFoliage(shape.Kind.name),
             };
         }
 
@@ -250,11 +285,13 @@ namespace BoscaliSummer.Features.Maps.Runtime
             bool levels = template.GetComponent<LODGroup>() != null;
             foreach (MeshFilter filter in template.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (levels && filter.name != "lod1") continue;
+                List<Part> level = !levels || filter.name == "lod1" ? shape.Parts : filter.name == "lod2" ? shape.FarParts : null;
+                if (level == null) continue;
                 Mesh mesh = filter.sharedMesh;
                 var renderer = filter.GetComponent<MeshRenderer>();
                 Material[] materials = renderer != null ? renderer.sharedMaterials : null;
                 if (mesh == null || materials == null || materials.Length == 0) continue;
+                if (!mesh.isReadable && level == shape.FarParts) continue; // the far band is optional
                 if (!mesh.isReadable)
                 {
                     Plugin.Logger?.LogWarning("[Maps] kit_" + kind.name + "_" + variant + " has a mesh that cannot be read (bake it with Read/Write on); those items are left out.");
@@ -264,7 +301,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 for (int sub = 0; sub < mesh.subMeshCount; sub++)
                 {
                     Material material = materials[Mathf.Min(sub, materials.Length - 1)];
-                    if (material != null) shape.Parts.Add(new Part { Mesh = mesh, SubMesh = sub, Pose = pose, Material = material });
+                    if (material != null) level.Add(new Part { Mesh = mesh, SubMesh = sub, Pose = pose, Material = material });
                 }
             }
             if (shape.Parts.Count == 0) return null;

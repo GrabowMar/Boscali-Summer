@@ -4,6 +4,7 @@ using NuclearOption.Effects;
 using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Features.Maps.Domain;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Maps.Runtime
@@ -15,18 +16,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
         private static readonly int PosesId = Shader.PropertyToID("_SceneryPoses");
         private static readonly int VisibleId = Shader.PropertyToID("_SceneryVisible");
         private static readonly int WorldOffsetId = Shader.PropertyToID("_SceneryWorldOffset");
-
-        private sealed class Batch
-        {
-            public Mesh Mesh;
-            public Material Material;
-            public Material FallbackMaterial;
-            public Vector3[] Positions;
-            public Vector4[] Poses;
-            public float Radius;
-            public float Range;
-            public Bounds Bounds;
-        }
 
         private sealed class Buffers : IDisposable
         {
@@ -44,7 +33,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             }
         }
 
-        private readonly List<Batch> batches = new List<Batch>();
+        private readonly List<MapScenery.PlacementBatch> batches = new List<MapScenery.PlacementBatch>();
         private readonly Plane[] planes = new Plane[6];
         private readonly Vector4[] planeVectors = new Vector4[6];
         private GraphicsBuffer arguments;
@@ -62,17 +51,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
         internal int InstanceCount { get; private set; }
         internal bool Ready { get; private set; }
 
-        internal void Configure(Mesh mesh, Material material, Vector3[] positions, Vector4[] poses,
-            float radius, float range, Bounds bounds, Material fallbackMaterial = null)
+        internal void Configure(MapScenery.PlacementBatch batch)
         {
-            if (mesh == null || material == null || positions.Length == 0 || positions.Length != poses.Length)
+            if (batch.Mesh == null || batch.Material == null || batch.Positions.Length == 0 || batch.Positions.Length != batch.Poses.Length)
                 throw new ArgumentException("An instanced scenery batch needs a mesh, material and matching positions and poses.");
-            batches.Add(new Batch
-            {
-                Mesh = mesh, Material = material, FallbackMaterial = fallbackMaterial,
-                Positions = positions, Poses = poses, Radius = radius, Range = range, Bounds = bounds,
-            });
-            InstanceCount += positions.Length;
+            batches.Add(batch);
+            InstanceCount += batch.Positions.Length;
         }
 
         private void LateUpdate()
@@ -126,7 +110,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             uploaded = new Buffers[batches.Count];
             for (int i = 0; i < batches.Count; i++)
             {
-                Batch batch = batches[i];
+                MapScenery.PlacementBatch batch = batches[i];
                 if (batch.Material == null || !batch.Material.shader.isSupported)
                     throw new InvalidOperationException("An instanced scenery shader is unavailable.");
                 int count = batch.Positions.Length;
@@ -148,7 +132,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     matProps = props,
                     layer = gameObject.layer,
                     receiveShadows = true,
-                    shadowCastingMode = ShadowCastingMode.On,
+                    shadowCastingMode = batch.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
                 };
 
                 DetailRenderer.RendererOffsets offsets = Offsets(i);
@@ -182,18 +166,19 @@ namespace BoscaliSummer.Features.Maps.Runtime
             commands.SetGlobalVector(ShaderGlobalManager.ID_Global_CameraPosition, cameraPosition);
             for (int i = 0; i < batches.Count; i++)
             {
-                Batch batch = batches[i];
+                MapScenery.PlacementBatch batch = batches[i];
                 Buffers gpu = uploaded[i];
                 Bounds bounds = batch.Bounds;
                 bounds.center += origin;
-                gpu.InView = bounds.SqrDistance(cameraPosition) <= batch.Range * batch.Range
+                // The nearest point of the box decides the band, so a cell's near and far batches never both draw.
+                gpu.InView = SceneryCells.InBand(bounds.SqrDistance(cameraPosition), batch.MinRange, batch.MaxRange)
                     && GeometryUtility.TestPlanesAABB(planes, bounds);
                 if (!gpu.InView) continue;
 
                 DetailRenderer.RendererOffsets offsets = Offsets(i);
                 ComputeFrustumCulling.RunCull(commands,
                     ComputeFrustumCulling.RunFlags.UseGlobal | ComputeFrustumCulling.RunFlags.UseIndex,
-                    offsets.GroupCount_1(), gpu.Positions, gpu.Visible, batch.Radius, batch.Range + batch.Radius);
+                    offsets.GroupCount_1(), gpu.Positions, gpu.Visible, batch.Radius, batch.Distance + batch.Radius);
                 commands.CopyCounterValue(gpu.Visible, arguments, offsets.DrawArgs().InstanceCount().Byte);
                 gpu.Render.worldBounds = bounds;
                 gpu.Render.matProps.SetVector(WorldOffsetId, origin);
@@ -211,10 +196,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
         {
             const float cellSize = 2560f;
             var cells = new Dictionary<(int x, int z, char range, Material material), List<CombineInstance>>();
-            foreach (Batch batch in batches)
+            foreach (MapScenery.PlacementBatch batch in batches)
             {
-                if (batch.Mesh == null || batch.FallbackMaterial == null) continue;
-                char range = batch.Range <= 3500f ? 's' : batch.Range <= 12000f ? 'm' : 'l';
+                if (batch.Mesh == null || batch.Fallback == null) continue;
+                char range = batch.Distance <= 3500f ? 's' : batch.Distance <= 12000f ? 'm' : 'l';
+                // A split cell has a near and a far batch: merge only one of them, lod2 for 'm' kinds, lod1 otherwise.
+                if (batch.MinRange > 0f ? range != 'm' : batch.MaxRange < batch.Distance && range == 'm') continue;
                 for (int i = 0; i < batch.Positions.Length; i++)
                 {
                     Vector3 position = batch.Positions[i];
@@ -222,7 +209,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     Vector3 origin = new Vector3((x + .5f) * cellSize, 0f, (z + .5f) * cellSize);
                     Vector4 pose = batch.Poses[i];
                     Quaternion rotation = Quaternion.Euler(0f, Mathf.Atan2(pose.z, pose.y) * Mathf.Rad2Deg, 0f);
-                    var key = (x, z, range, batch.FallbackMaterial);
+                    var key = (x, z, range, batch.Fallback);
                     if (!cells.TryGetValue(key, out List<CombineInstance> pieces)) cells.Add(key, pieces = new List<CombineInstance>());
                     pieces.Add(new CombineInstance
                     {

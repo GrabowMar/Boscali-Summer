@@ -41,6 +41,20 @@ namespace BoscaliSummer.Features.Maps.Domain
         public Way[] roads = Array.Empty<Way>();
         public View[] views = Array.Empty<View>();
         public Stats stats = new Stats();
+        /// <summary>Null on a mesh bundle: the bake's GPU terrain (R8.1.9), whose height and nodes the runtime draws and collides with.</summary>
+        public TerrainInfo terrain;
+
+        /// <summary>map.json <c>terrain</c>: the base field (res x res R16 at <c>cell</c> m over floor .. floor + span), the quadtree
+        /// depth and node count, the collider's hole boxes (5 floats each) and the fallback chunks' stride.</summary>
+        [Serializable]
+        internal sealed class TerrainInfo
+        {
+            public int res, depth, nodes, fallbackStride;
+            public float cell, floor, span, residualH;
+            public float[] holes = new float[0];
+            public bool detail;
+            public string[] layers = new string[0];
+        }
 
         [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
 
@@ -162,6 +176,8 @@ namespace BoscaliSummer.Features.Maps.Domain
             if (string.IsNullOrEmpty(bundleHash)) return "the sidecar has no bundleHash (it was not written by the bake)";
             if (stream == null || !stream.CanSeek || stream.Length == 0) return "the bundle is missing or empty";
             if (bundleBytes > 0 && stream.Length != bundleBytes) return "the bundle is " + stream.Length + " bytes, the sidecar says " + bundleBytes;
+            // Only a loose file can be stale; the resource inside the running DLL is the sidecar's own bake, so skip its hash.
+            if (!(stream is System.IO.FileStream)) return null;
             string actual;
             using (SHA256 sha = SHA256.Create())
                 actual = BitConverter.ToString(sha.ComputeHash(stream), 0, 4).Replace("-", "").ToLowerInvariant();
