@@ -139,7 +139,9 @@ Shader "Boscali/FlightCloudComposite"
                 // 2026-10-18: near 0.45 -> 0.35, so the kernel spans the 2x2 block whose texels march the four quarters of a step (FlightCloud's stratified dither).
                 // High up the clouds are FlightCloud's orbit deck (2026-11-06), a baked texture with no march grain: keep its detail sharp.
                 float orbit = _EarthView.y > 0.0 ? smoothstep(16000.0, 32000.0, _EarthView.x) : 0.0;
-                float spread = lerp(0.35, 0.15, far * (1.0 - orbit));
+                // 2026-11-30: the resolve's history averages the march grain out now, so the kernel no longer has to: 0.35 / 0.15 -> 1.3 / 0.6
+                // (about a third of the blur), which is most of what made the half-resolution sky look soft.
+                float spread = lerp(1.3, 0.6, far * (1.0 - orbit));
                 float4 c = 0.0;
                 float total = 0.0, depthSum = 0.0;
                 // The tap nearest in depth, for a pixel no tap matches within 10 %, and the taps' depth range.
@@ -157,7 +159,10 @@ Shader "Boscali/FlightCloudComposite"
                         float2 tuv = (texel + 0.5) * _CloudLowResSize.zw;
                         float2 offset = texel - p;
                         // 0.45: about one texel of blur. At 1.1 the kernel was so narrow that the dither of nearby cloud came through as speckle.
-                        float spatial = exp(-dot(offset, offset) * spread);
+                        // Bilinear weights (a tent over the four nearest texels) with a faint Gaussian under them, so a pixel whose four are
+                        // rejected by depth still finds a match among the nine. The Gaussian alone, tightened for sharpness, was close to
+                        // nearest-texel and drew every sloping edge (the planet's limb most of all) as stair steps.
+                        float spatial = saturate(1.0 - abs(offset.x)) * saturate(1.0 - abs(offset.y)) + 0.02 * exp(-dot(offset, offset) * spread);
                         float texelDepth = tex2Dlod(_CloudLowResDepth, float4(tuv, 0, 0)).r;
                         float4 sample = tex2Dlod(_CloudLowResColour, float4(tuv, 0, 0));
                         // Only a cloud that hides what is behind it may ignore that depth. A thin sample cut short by terrain is not the sky beside it:
@@ -166,7 +171,11 @@ Shader "Boscali/FlightCloudComposite"
                         // be rejected completely, or they dilute the sky into a pale outline.
                         float pixelDepth = sample.a > 0.97 ? min(depth, texelDepth) : depth;
                         float difference = abs(texelDepth - pixelDepth) / max(1.0, min(texelDepth, pixelDepth));
-                        float w = difference < 0.1 ? spatial / (0.02 + difference) : 0.0;
+                        // The depth match exists to keep cloud off foreground edges (an aircraft, a near ridge). Tens of kilometres out there are
+                        // none: there it only split cloud from the hazed sea or far plane beside it and turned every distant outline, and the
+                        // whole deck seen from the stratosphere, into half-resolution blocks. It lets go from 20 km and is gone by 50.
+                        float distant = smoothstep(20000.0, 50000.0, min(texelDepth, pixelDepth));
+                        float w = difference < 0.1 + 4.0 * distant ? spatial / (0.02 + difference * (1.0 - distant)) : 0.0;
                         c += sample * w;
                         total += w;
                         depthSum += min(texelDepth, pixelDepth) * w;
