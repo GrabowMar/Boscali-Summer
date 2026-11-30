@@ -152,12 +152,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             }
 
             float mapOffsetNow = field.Frame.Offset;
-            if (!field.Key.SameTape(mapKey) || mapOffsetNow != mapOffset)
+            if (!field.Key.SameTape(mapKey) || Math.Abs(mapOffsetNow - mapOffset) > CloudMaps.DriftRebuild)
             {
                 Invalidate();
                 mapKey = field.Key;
                 mapOffset = mapOffsetNow;
-                QueueMap(field, missionTime);
+                QueueMap(field, field.Time); // same instant as the live frame, so mapOffset matches the map
             }
 
             CloudMaps ready = Interlocked.Exchange(ref readyMap, null);

@@ -7,6 +7,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
     {
         internal const int NearSize = 256;
         internal const int FarSize = 128;
+        // Moving tape: rebuild maps and shadows after this much drift (m), not every tick; the shader reads the live offset itself.
+        internal const float DriftRebuild = 150f;
 
         internal const int EnvelopeSize = 128;
         internal const float VolumeTop = 16000f;
@@ -27,7 +29,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             float nearHalf, float farHalf, TapeFixture fixture = null)
         {
             var snapshot = new WeatherField();
-            snapshot.Build(key, time, halfX, halfZ, hour);
+            snapshot.Build(key, time, halfX, halfZ, hour, moving: key.Dynamic);
             if (fixture != null) snapshot.UseFixtureTape(fixture.Sampler, fixture.Frame);
             var result = new CloudMaps();
             Fill(snapshot, nearHalf, NearSize, result.Near, result.NearProfiles, ref result.RainMaximum);
