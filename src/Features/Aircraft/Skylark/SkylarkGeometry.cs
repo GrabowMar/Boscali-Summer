@@ -34,9 +34,9 @@ namespace BoscaliSummer.Features.Skylark
                     GameObject segment = new GameObject("ShroudHitbox_" + suffix + "_" + i);
                     segment.layer = owner.gameObject.layer;
                     segment.transform.SetParent(duct, false);
-                    segment.transform.SetLocalPositionAndRotation(new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), 0), Quaternion.AngleAxis(angle * Mathf.Rad2Deg, Vector3.forward));
+                    segment.transform.SetLocalPositionAndRotation(new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), -.06f), Quaternion.AngleAxis(angle * Mathf.Rad2Deg, Vector3.forward));
                     BoxCollider box = segment.AddComponent<BoxCollider>();
-                    box.size = new Vector3(outside - .86f * k, 2f * radius * Mathf.Tan(Mathf.PI / 16f), .32f * k);
+                    box.size = new Vector3(outside - .86f * k, 2f * radius * Mathf.Tan(Mathf.PI / 16f), .44f); // duct space: SkylarkDucts' shroud spans z +.15..-.27
                     segment.AddComponent<SkylarkHitbox>().Owner = owner;
                 }
             }

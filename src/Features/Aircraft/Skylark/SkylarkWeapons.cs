@@ -143,10 +143,12 @@ namespace BoscaliSummer.Features.Skylark
             turret.traverseRate = 70f;
             turret.elevationRate = 45f;
             turret.minElevation = -60f;
-            turret.maxElevation = 15f;
+            // Above +5 deg the swung-out coil stack climbs into the nose and canard-pod undersides.
+            turret.maxElevation = 5f;
             if (nodes.TryGetValue("GunMuzzle", out Transform tip) && nodes.TryGetValue("GunPosition", out Transform ring))
             {
-                Vector3 origin = mount.prefab.transform.position - ring.position;
+                // The gun fires from where the deployed (dropped) visual turret hangs, not from its stowed pose.
+                Vector3 origin = mount.prefab.transform.position - ring.position - Vector3.up * (SkylarkTurret.DeployDrop * SkylarkTemplate.Scale / 1.15f);
                 if (nodes.TryGetValue("GunTurret_Yaw", out Transform yaw) && nodes.TryGetValue("GunTurret_Pitch", out Transform pitch))
                 {
                     turret.transform.position = origin + yaw.position;
@@ -179,6 +181,8 @@ namespace BoscaliSummer.Features.Skylark
         internal const float EvRate = 300f, HybridRate = 550f;
         internal static readonly Color Tracer = new Color(.25f, 1.6f, 2.6f);
         private const float Recoil = .035f, RecoilReturn = .09f, RippleSeconds = .1f, GlowSeconds = .05f, DeploySeconds = .25f, EvVolume = .45f;
+        // Deployed, the turret drops below the chin fairing's lip so the coil stack clears it when the barrel swings abeam.
+        internal const float DeployDrop = .05f;
         private const float DoorOpenAngle = 72f;
         private static Material coilLit;
         [SerializeField] private Transform yaw, pitch, barrel;
@@ -194,7 +198,7 @@ namespace BoscaliSummer.Features.Skylark
         private Quaternion yawRest, pitchRest;
         private SkylarkHinge[] doorHinges;
         private MaterialPropertyBlock armedBlock;
-        private Vector3 yawAxis, pitchAxis, barrelPosition, barrelAxis;
+        private Vector3 yawAxis, pitchAxis, barrelPosition, barrelAxis, yawPosition, yawDrop;
         private Turret turret;
         private Transform elevation;
         private Gun gun;
@@ -244,6 +248,8 @@ namespace BoscaliSummer.Features.Skylark
             drive = GetComponent<SkylarkDrive>();
             yawRest = yaw.localRotation;
             pitchRest = pitch.localRotation;
+            yawPosition = yaw.localPosition;
+            yawDrop = yaw.parent.InverseTransformVector(-transform.up * (DeployDrop * SkylarkTemplate.Scale / 1.15f));
             yawAxis = yaw.parent.InverseTransformDirection(transform.up);
             pitchAxis = pitch.parent.InverseTransformDirection(transform.right);
             doorHinges = new SkylarkHinge[doors != null ? doors.Length : 0];
@@ -329,6 +335,7 @@ namespace BoscaliSummer.Features.Skylark
 
             float fold = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(hasDoors ? (deploy - .2f) / .8f : deploy));
             yaw.localRotation = Quaternion.AngleAxis(yawAngle * fold, yawAxis) * yawRest;
+            yaw.localPosition = yawPosition + yawDrop * fold;
             pitch.localRotation = Quaternion.AngleAxis(Mathf.Lerp(stowPitch, pitchAngle, fold), pitchAxis) * pitchRest;
             float doorPhase = Mathf.Clamp01(deploy / .25f);
             if (doorHinges != null)
@@ -339,7 +346,7 @@ namespace BoscaliSummer.Features.Skylark
                 kick = Mathf.MoveTowards(kick, 0f, dt * Recoil / RecoilReturn);
                 barrel.localPosition = barrelPosition - barrelAxis * kick;
             }
-            if (ripple < 1f || coilOn.Any(o => o))
+            if (ripple < 1f || Array.IndexOf(coilOn, true) >= 0) // per frame: LINQ Any boxes an enumerator
             {
                 ripple = Mathf.Min(1f, ripple + dt / RippleSeconds);
                 for (int i = 0; i < coils.Length; i++)

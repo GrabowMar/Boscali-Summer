@@ -91,7 +91,8 @@ namespace BoscaliSummer.Features.Skylark
                 if (nodes.ContainsKey(coilName)) continue;
                 float y = .22f + i * .13f;
                 var coil = new SkylarkMeshKit.Builder();
-                coil.HollowRing(Vector3.zero, Vector3.up, .078f, .114f, .042f, 14);
+                // Slim enough that the side rails (inner faces at .102) run outside the stack.
+                coil.HollowRing(Vector3.zero, Vector3.up, .056f, .084f, .042f, 14);
                 nodes[coilName] = coil.Attach(coilName, barrel, new Vector3(0f, y, 0f), Quaternion.identity, Vector3.one, SkylarkMeshKit.CopperCoil, gunLayer);
             }
 

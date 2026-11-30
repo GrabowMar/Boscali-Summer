@@ -182,10 +182,10 @@ namespace BoscaliSummer.Features.Skylark
         private void Warn()
         {
             if (Charge > .3f) { warned = 0; return; }
-            int level = Charge < .1f ? 2 : Charge < EnterCharge ? 1 : 0;
-            if (level <= warned) return;
+            int level = Dry && Charge <= 0f ? 3 : Charge < .1f ? 2 : Charge < EnterCharge ? 1 : 0;
+            if (level <= warned || !(Electric || Boost || Dry)) return;
             warned = level;
-            if (Electric || Boost) SkylarkControl.Say(level == 2 ? "BATTERY 10%" : "BATTERY 25%");
+            SkylarkControl.Say(level == 3 ? "BATTERY EMPTY: NO LIFT" : "BATTERY " + Mathf.RoundToInt(Charge * 100f) + "%", level == 1 ? 4f : 6f);
         }
 
         internal void SyncCharge(float charge) => Charge = Mathf.Clamp01(charge);

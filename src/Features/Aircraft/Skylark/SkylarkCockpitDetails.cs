@@ -86,7 +86,6 @@ namespace BoscaliSummer.Features.Skylark
         {
             TMP_FontAsset font = AvType.Face(AvFace.Mono);
 
-            BuildHud(root, layer);
             BuildFascia(root, layer);
             BuildLeftCheek(font, root, layer);
             BuildRightCheek(font, root, layer);
@@ -126,8 +125,8 @@ namespace BoscaliSummer.Features.Skylark
                 cMesh.Attach(name + "Base", carriage, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
                 Transform plate = Frame(name + "Plate", carriage, new Vector3(0f, .0305f, 0f), Quaternion.Euler(-16f, 0f, 0f), layer);
                 var pMesh = new SkylarkMeshKit.Builder();
-                pMesh.Box(new Vector3(0f, .055f, 0f), new Vector3(.10f, .11f, .014f));
-                pMesh.Box(new Vector3(0f, .005f, -.016f), new Vector3(.10f, .016f, .030f));
+                pMesh.BevelBox(new Vector3(0f, .055f, 0f), new Vector3(.10f, .11f, .014f), .003f);
+                pMesh.BevelBox(new Vector3(0f, .005f, -.016f), new Vector3(.10f, .016f, .030f), .003f);
                 pMesh.Attach(name + "Face", plate, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
                 return (carriage, plate);
             }
@@ -166,7 +165,7 @@ namespace BoscaliSummer.Features.Skylark
 
             // Dim warm floods: one per side console and one under the glareshield over the fascia and knee well, so the dash keeps
             // its shape at night instead of leaving the lit plates floating in black.
-            // The centre one sits under the glareshield lip, below the HUD lens, so the lens shows no hot spot from it.
+            // The centre one sits under the glareshield lip, out of the eye's direct view.
             Vector3[] floodAt = { new Vector3(-.30f, .16f, 1.46f), new Vector3(.30f, .16f, 1.46f), new Vector3(0f, .10f, 1.58f) };
             consoleFloods = new Light[floodAt.Length];
             for (int i = 0; i < floodAt.Length; i++)
@@ -189,76 +188,41 @@ namespace BoscaliSummer.Features.Skylark
             legendTexts = buildLegends.ToArray();
         }
 
-        private static void BuildHud(Transform root, int layer)
-        {
-            Transform hud = Frame("HudProjector", root, new Vector3(0f, .435f, 2.09f), Quaternion.Euler(12f, 0f, 0f), layer);
-            // Combiner like the base-game jets: a low projector body sunk into the glareshield and .18 of glass raked 25 deg aft, carried
-            // on two thin posts so the over-nose view stays open under it. From the eye (SkylarkCockpit.EyePoint) the glass spans about
-            // -8..+4 deg, so the boresight sits in its upper third.
-            const float glassH = .18f, glassLift = .11f, bodyTop = .030f, chamfer = .012f;
-            Quaternion rake = Quaternion.Euler(-25f, 0f, 0f);
-            Vector3 glassUp = rake * Vector3.up;
-            Vector3 glassBase = new Vector3(0f, .008f, .010f);
-            Vector3 glassCentre = glassBase + glassUp * (glassLift + glassH * .5f);
-
-            // Body -z (toward the pilot) gets a chamfered top edge; the posts start inside it.
-            var hudBox = new SkylarkMeshKit.Builder();
-            hudBox.Box(new Vector3(0f, (bodyTop - chamfer - .018f) * .5f, 0f), new Vector3(.236f, bodyTop - chamfer + .018f, .11f));
-            hudBox.Slab(new Vector3(-.118f, bodyTop - chamfer, -.055f), new Vector3(-.118f, bodyTop - chamfer, .055f),
-                new Vector3(-.118f, bodyTop, .055f), new Vector3(-.118f, bodyTop, -.055f + chamfer), new Vector3(.236f, 0f, 0f));
-            float postLen = glassLift + glassH;
-            foreach (float cx in new[] { -.103f, .103f })
-                hudBox.Box(glassBase + glassUp * (postLen * .5f) + new Vector3(cx, 0f, 0f), new Vector3(.008f, postLen + .006f, .012f), rake);
-            hudBox.Box(glassCentre + glassUp * (glassH * .5f + .002f), new Vector3(.214f, .005f, .009f), rake);
-            hudBox.Box(glassCentre - glassUp * (glassH * .5f + .002f), new Vector3(.214f, .005f, .009f), rake);
-            hudBox.FaceUvs();
-            hudBox.Attach("HudCollimatorBody", hud, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
-
-            var hudLens = new SkylarkMeshKit.Builder();
-            hudLens.Cylinder(new Vector3(0f, bodyTop - .002f, .018f), new Vector3(0f, bodyTop + .002f, .018f), .034f, .034f, 24);
-            hudLens.Attach("HudCombinerLens", hud, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Optical, layer, false);
-            var glass = new SkylarkMeshKit.Builder();
-            glass.Box(glassCentre, new Vector3(.196f, glassH, .004f), rake);
-            glass.Attach("HudCombinerGlass", hud, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.HudGlass, layer, false);
-            // Faint green edge light along the glass foot, so the combiner reads as glass and not an empty frame.
-            var edge = new SkylarkMeshKit.Builder();
-            edge.Box(glassCentre - glassUp * (glassH * .5f - .002f), new Vector3(.196f, .003f, .005f), rake);
-            Renderer edgeLit = edge.Attach("HudCombinerEdge", hud, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.LampBase, layer, false).GetComponent<Renderer>();
-            SkylarkMeshKit.SetLamp(edgeLit, new MaterialPropertyBlock(), new Color(.05f, .12f, .08f), new Color(.10f, .55f, .30f));
-
-            var hudKnobs = new SkylarkMeshKit.Builder();
-            hudKnobs.Cylinder(new Vector3(-.131f, .004f, -.03f), new Vector3(-.118f, .004f, -.03f), .009f, .009f, 16);
-            hudKnobs.Cylinder(new Vector3(.118f, .004f, -.03f), new Vector3(.131f, .004f, -.03f), .009f, .009f, 16);
-            // Cooling vents across the body top, either side of the projector lens.
-            for (int i = 0; i < 4; i++)
-                foreach (float vx in new[] { -1f, 1f })
-                    hudKnobs.Box(new Vector3(vx * (.056f + i * .012f), bodyTop + .0004f, .012f), new Vector3(.005f, .001f, .056f));
-            hudKnobs.Attach("HudKnobs", hud, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer, false);
-        }
-
         private static Vector3 CheekTopOut(float side) => new Vector3(side * .50f, .15f, 1.81f);
         private static Vector3 CheekTopIn(float side) => new Vector3(side * .30f, .15f, 1.869f);
 
         // The fascia closes the gap between the bezel lip and the knee blocks: a centre facet behind the flight strip and a cheek
         // facet each side that turns toward the pilot, with a skirt down into the knee block. Hidden faces run inside the pack dash.
         // A lower skirt under the centre facet is the knee well's back wall, joined to the cheek skirts in one plane.
-        // Every facet maps the DashTrim panel border, which draws the panel lines along the facet joins.
+        // The facets map the DashTrim panel border; the skirts take its plain interior (the 0..1 border squashed onto them read as
+        // smears), and dark shadow-gap strips mark every facet join.
         private static void BuildFascia(Transform root, int layer)
         {
             var body = new SkylarkMeshKit.Builder();
+            var skirt = new SkylarkMeshKit.Builder();
+            var seams = new SkylarkMeshKit.Builder();
             Vector3 back = new Vector3(0f, 0f, FasciaDepth);
+            void Seam(Vector3 a, Vector3 b) => seams.Prism(a, b, .0025f, .0025f);
             foreach (float side in new[] { -1f, 1f })
             {
                 Vector3 to = CheekTopOut(side), ti = CheekTopIn(side), bo = to + FasciaSlope, bi = ti + FasciaSlope;
+                Vector3 biLow = new Vector3(bi.x, FasciaSkirt, bi.z);
                 body.Slab(to, ti, bi, bo, back);
-                body.Slab(bo, bi, new Vector3(bi.x, FasciaSkirt, bi.z), new Vector3(bo.x, FasciaSkirt, bo.z), back);
+                skirt.Slab(bo, bi, biLow, new Vector3(bo.x, FasciaSkirt, bo.z), back);
+                Seam(ti, bi);
+                Seam(bo, bi);
+                Seam(bi, biLow);
             }
             Vector3 tl = CheekTopIn(-1f), tr = CheekTopIn(1f);
             Vector3 bl = tl + FasciaSlope, br = tr + FasciaSlope;
             body.Slab(tl, tr, br, bl, back);
-            body.Slab(bl, br, new Vector3(br.x, FasciaSkirt, br.z), new Vector3(bl.x, FasciaSkirt, bl.z), back);
+            skirt.Slab(bl, br, new Vector3(br.x, FasciaSkirt, br.z), new Vector3(bl.x, FasciaSkirt, bl.z), back);
+            Seam(bl, br);
             body.FaceUvs();
+            skirt.SolidUvs();
             body.Attach("DashFascia", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashTrim, layer);
+            skirt.Attach("DashFasciaSkirt", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashTrim, layer);
+            seams.Attach("DashFasciaSeams", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer, false);
         }
 
         // Cheek frame: origin on the facet centre, local -z toward the pilot, local y up the slope, local x to the pilot's right.
@@ -268,20 +232,20 @@ namespace BoscaliSummer.Features.Skylark
             Vector3 centre = (to + ti + bo + bi) * .25f;
             Vector3 normal = Vector3.Cross(ti - to, bo - to).normalized;
             if (Vector3.Dot(normal, Eye - centre) < 0f) normal = -normal;
-            Quaternion facing = Quaternion.LookRotation(-normal, -FasciaSlope.normalized);
-            // The bezel's corner post overhangs the facet's top outboard corner, so the plate sits 2 cm inboard and 1.2 cm down.
-            Vector3 inset = facing * new Vector3(-side * .020f, -.012f, 0f);
+            // The plate squares up to the facet's top edge (the facet is a parallelogram skewed ~15 deg off the slope), so its outboard
+            // top corner no longer tucks under the display shelf, and sits 1.2 cm down from the facet centre, clear of the shelf lip.
+            Vector3 across = (ti - to).normalized, up = Vector3.Cross(normal, across).normalized;
+            if (up.y < 0f) up = -up;
+            Quaternion facing = Quaternion.LookRotation(-normal, up);
+            Vector3 inset = facing * new Vector3(-side * .006f, -.012f, 0f);
             Transform frame = Frame(name, root, centre + inset, facing, layer);
             var panel = new Panel(name, frame, CheekFace, layer);
             const float w = .152f, h = .112f, rim = .006f;
             panel.Plate(w, h, .001f);
-            // Raised surround in the fascia finish, so the plate reads as a switch panel set into the dash.
+            // Raised rounded surround, so the plate reads as a switch panel set into the dash.
             var surround = new SkylarkMeshKit.Builder();
-            surround.Box(new Vector3(0f, (h + rim) * .5f, -.0035f), new Vector3(w + 2f * rim, rim, .007f));
-            surround.Box(new Vector3(0f, -(h + rim) * .5f, -.0035f), new Vector3(w + 2f * rim, rim, .007f));
-            surround.Box(new Vector3(-(w + rim) * .5f, 0f, -.0035f), new Vector3(rim, h, .007f));
-            surround.Box(new Vector3((w + rim) * .5f, 0f, -.0035f), new Vector3(rim, h, .007f));
-            surround.Attach(name + "Surround", frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashTrim, layer);
+            surround.Bezel(new Vector3(0f, 0f, -.0035f), new Vector2(w + 2f * rim, h + 2f * rim), new Vector2(w, h), .007f, .006f, .0015f);
+            surround.Attach(name + "Surround", frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashFrame, layer);
             return panel;
         }
 
@@ -379,7 +343,7 @@ namespace BoscaliSummer.Features.Skylark
             Transform quad = Frame("ThrottleQuadrant", root, new Vector3(-.4725f, -.012f, 1.33f), Quaternion.Euler(90f, 0f, 0f), layer);
             var panel = new Panel("ThrottleQuadrant", quad, 0f, layer);
             var housing = new SkylarkMeshKit.Builder();
-            housing.Box(new Vector3(0f, 0f, .024f), new Vector3(.134f, .28f, .048f));
+            housing.BevelBox(new Vector3(0f, 0f, .024f), new Vector3(.134f, .28f, .048f), .005f);
             housing.Attach("ThrottleQuadrantHousing", quad, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer);
             // Slot along the lever line (x -.448) with brush strips either side; tick marks at idle, mid and full travel.
             panel.Black.Box(new Vector3(.0245f, 0f, -.0004f), new Vector3(.012f, .25f, .001f));
@@ -397,7 +361,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             Transform ped = Frame("CenterPedestal", root, new Vector3(0f, -.175f, 1.63f), Quaternion.Euler(38f, 0f, 0f), layer);
             var pedBox = new SkylarkMeshKit.Builder();
-            pedBox.Box(Vector3.zero, new Vector3(.18f, .24f, .08f));
+            pedBox.BevelBox(Vector3.zero, new Vector3(.18f, .24f, .08f), .006f);
             pedBox.Attach("PedestalHousing", ped, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer);
             // Stem from the housing underside to the floor (-.611 at z 1.6), so the pedestal no longer floats between the knees.
             var stem = new SkylarkMeshKit.Builder();
@@ -483,8 +447,8 @@ namespace BoscaliSummer.Features.Skylark
             hinge.Attach("CanopyLockHinge", lockFrame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
             canopyLockHandle = Frame("CanopyLockHandle", lockFrame, Vector3.zero, Quaternion.identity, layer);
             var lockMesh = new SkylarkMeshKit.Builder();
-            lockMesh.Box(new Vector3(0f, .045f, -.007f), new Vector3(.012f, .09f, .014f));
-            lockMesh.Box(new Vector3(0f, .085f, -.009f), new Vector3(.018f, .016f, .018f));
+            lockMesh.BevelBox(new Vector3(0f, .045f, -.007f), new Vector3(.012f, .09f, .014f), .002f);
+            lockMesh.BevelBox(new Vector3(0f, .085f, -.009f), new Vector3(.018f, .016f, .018f), .003f);
             lockMesh.Attach("CanopyLockBar", canopyLockHandle, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.HazardYellow, layer, false);
 
             // Wall plates fill the frame bay between the pack's wall ribs at z 1.24-1.26 and 1.59-1.61.
@@ -588,11 +552,7 @@ namespace BoscaliSummer.Features.Skylark
         private Renderer MakeLed(string name, Panel panel, Vector2 at, Vector2 size, TMP_FontAsset font = null, string legend = null, float legendScale = 0f)
         {
             const float rim = .0015f;
-            float z = panel.Face - .001f;
-            panel.Hardware.Box(new Vector3(at.x, at.y + (size.y + rim) * .5f, z), new Vector3(size.x + 2f * rim, rim, .003f));
-            panel.Hardware.Box(new Vector3(at.x, at.y - (size.y + rim) * .5f, z), new Vector3(size.x + 2f * rim, rim, .003f));
-            panel.Hardware.Box(new Vector3(at.x - (size.x + rim) * .5f, at.y, z), new Vector3(rim, size.y, .003f));
-            panel.Hardware.Box(new Vector3(at.x + (size.x + rim) * .5f, at.y, z), new Vector3(rim, size.y, .003f));
+            panel.Hardware.Bezel(new Vector3(at.x, at.y, panel.Face - .001f), size + Vector2.one * (2f * rim), size, .003f, .0012f, .0006f, 1);
             var lens = new SkylarkMeshKit.Builder();
             lens.Box(Vector3.zero, new Vector3(size.x, size.y, .0015f));
             Renderer renderer = lens.Attach(name, panel.Frame, new Vector3(at.x, at.y, panel.Face - .0005f), Quaternion.identity, Vector3.one,
@@ -611,10 +571,13 @@ namespace BoscaliSummer.Features.Skylark
 
         private static Transform MakeToggle(string name, Panel panel, Vector2 at)
         {
-            panel.Hardware.Cylinder(new Vector3(at.x, at.y, panel.Face + .0005f), new Vector3(at.x, at.y, panel.Face - .0075f), .007f, .0065f, 12);
+            panel.Hardware.Cylinder(new Vector3(at.x, at.y, panel.Face + .0005f), new Vector3(at.x, at.y, panel.Face - .0075f), .007f, .0065f, 16);
             Transform pivot = Frame(name + "Pivot", panel.Frame, new Vector3(at.x, at.y, panel.Face - .0055f), Quaternion.identity, panel.Layer);
             var batMesh = new SkylarkMeshKit.Builder();
-            batMesh.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.022f), .0025f, .004f, 12);
+            batMesh.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.021f), .0025f, .004f, 16);
+            // Ball tip from two frustums; it ends at face -.0305, just short of the guard frames (face -.0315).
+            batMesh.Cylinder(new Vector3(0f, 0f, -.021f), new Vector3(0f, 0f, -.023f), .004f, .0045f, 12);
+            batMesh.Cylinder(new Vector3(0f, 0f, -.023f), new Vector3(0f, 0f, -.025f), .0045f, .0025f, 12);
             batMesh.Attach(name + "Bat", pivot, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, panel.Layer);
             return pivot;
         }
@@ -913,7 +876,7 @@ namespace BoscaliSummer.Features.Skylark
                     foreach (float sy in new[] { -1f, 1f })
                     {
                         var at = new Vector3(sx * (width * .5f - .006f), sy * (height * .5f - .006f), 0f);
-                        Hardware.Cylinder(at + new Vector3(0f, 0f, Face + .0005f), at + new Vector3(0f, 0f, Face - .0012f), .0022f, .0022f, 8);
+                        Hardware.Cylinder(at + new Vector3(0f, 0f, Face + .0005f), at + new Vector3(0f, 0f, Face - .0012f), .0022f, .0022f, 12);
                     }
             }
 
