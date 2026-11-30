@@ -9,6 +9,7 @@ using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Sof;
 using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Presentation.Space;
 using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Pure;
@@ -21,7 +22,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         private static readonly string[] Resting =
         {
-            "LAUNCH plots the first crossing. In OPERATE, pick a grid to book a pass or open DOWNLINK. Esc backs out.",
+            "",
             "BUILD DATA CENTER > click a held airbase. DEPLOY TRUCK > click near it. On NODES: a node in reach > HOP, then hold it or BURN it. Esc closes.",
             "BUILD CAMP > click ground you hold. TRAIN a team. Pick a target on TARGETS (or click open ground for RECON): the nearest ready team is picked, SEND sends it. SWEEP hunts intruders. Esc closes.",
         };
@@ -29,10 +30,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private SupportManager manager;
         private CallsController calls;
         private SpaceFeedController feed;
+        private SpaceDesk desk;
 
         private OpsFrontWindow window;
-        private readonly FrontRoomView view = new FrontRoomView();
-        private Front current = Front.Space;
+        private readonly FrontRoomView view = new FrontRoomView(), spaceView = new FrontRoomView();
+        private Front current = Front.Cyber;
+        private float spaceNext;
         private bool open, requireOwnship, mapWasUp;
         private float nextRefresh, nextPress, wordsAt = -100f;
         private int lastFaction, selectedNode, selectedTeam = -1, selectedTarget;
@@ -53,8 +56,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public float LastWordsAt => wordsAt;
         public AvState LastWordsTone => wordsTone;
 
-        public void Configure(SupportManager supportManager, CallsController callsController, SpaceFeedController feedController)
+        public void Configure(SupportManager supportManager, CallsController callsController, SpaceFeedController feedController, SpaceDesk spaceDesk)
         {
+            desk = spaceDesk;
             manager = supportManager;
             calls = callsController;
             feed = feedController;
@@ -74,6 +78,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             ClearSelections();
             pendingRequest = 0;
             failedUntil = 0f; refreshFaulted = false;
+            spaceNext = 0f;
             words = "";
             wordsAt = -100f;
             lastFaction = 0;
@@ -82,7 +87,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public bool Open(Front front)
         {
-            if (manager == null) return false;
+            if (manager == null || front == Front.Space) return false; // SPACE lives on the OPS panel tab and the map
             if (IsOpen) { SelectFront(front); return true; }
             if (!SpaceCockpitThreatProbe.TryRead(out CockpitThreatSnapshot snap) || !snap.ValidOperator) { Say("NEGATIVE: NO OPERATOR · SPAWN OR TAKE A SEAT", AvState.Danger); return false; }
             requireOwnship = snap.ValidOwnship;
@@ -102,10 +107,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             bool shown;
             try { Build(); shown = window.Open(view); }
             catch (System.Exception e) { Plugin.Logger?.LogError("OPS front window build failed: " + e); shown = false; }
-            if (!shown) { if (feed != null) feed.SetVisible(false); WantFeeds(false); Say("NEGATIVE: WINDOW COULD NOT OPEN", AvState.Danger); return false; }
+            if (!shown) { WantFeeds(false); Say("NEGATIVE: WINDOW COULD NOT OPEN", AvState.Danger); return false; }
             open = true;
             mapWasUp = DynamicMap.mapMaximized;
-            ShowFeed();
             badSince = -1f;
             nextRefresh = Time.unscaledTime + Refresh;
             return true;
@@ -120,23 +124,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         {
             if (window != null && window.IsOpen) window.Close();
             open = false;
-            if (feed != null) feed.SetVisible(false);
-            if (feed != null) feed.ReportWatch = false;
         }
 
-        private void OnClosed()
-        {
-            open = false;
-            if (feed != null) feed.SetVisible(false);
-            if (feed != null) feed.ReportWatch = false;
-        }
-
-        private void ShowFeed()
-        {
-            if (feed == null) return;
-            feed.SetVisible(open && window != null && window.DownlinkShown);
-            feed.ReportWatch = open && window != null && window.OrbitWatchShown;
-        }
+        private void OnClosed() => open = false;
 
         private void ClearSelections()
         {
@@ -151,14 +141,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private void Update()
         {
             if (manager == null) return;
+            if (feed != null) feed.ReportWatch = desk != null && desk.Active;
             WantFeeds(open);
+            // SPACE verbs are sent with the window closed, so the no-answer timeout must run regardless.
+            if (pendingRequest != 0 && Time.unscaledTime - pendingAtWall > 6f) { pendingRequest = 0; Say("NEGATIVE: NO ANSWER — PRESS AGAIN", AvState.Danger); }
             if (!open) return;
             if (window == null || !window.IsOpen) { OnClosed(); return; }
 
             bool mapUp = DynamicMap.mapMaximized;
             if (mapWasUp && !mapUp) { mapWasUp = false; Close(); return; }
             mapWasUp = mapUp;
-            ShowFeed();
             try
             {
                 bool bad = !SpaceCockpitThreatProbe.TryRead(out CockpitThreatSnapshot snap) || !snap.ValidOperator || (requireOwnship && !snap.ValidOwnship) || CurrentFaction() != lastFaction;
@@ -168,7 +160,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                     if (badSince < 0f) badSince = Time.unscaledTime;
                     if (Time.unscaledTime - badSince >= BadGraceSeconds) { badSince = -1f; Close(); return; }
                 }
-                if (pendingRequest != 0 && Time.unscaledTime - pendingAtWall > 6f) { pendingRequest = 0; Say("NEGATIVE: NO ANSWER \u2014 PRESS AGAIN", AvState.Danger); }
                 if (Time.unscaledTime < failedUntil || Time.unscaledTime < nextRefresh) return;
                 nextRefresh = Time.unscaledTime + Refresh;
                 Build();
@@ -198,17 +189,30 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             return 0;
         }
 
-        private void Build()
+        private void Build() => Fill(view, current);
+
+        // The SPACE tab's view, built without any window and cached for one refresh.
+        internal FrontRoomView SpaceView()
+        {
+            if (manager == null) return null;
+            if (Time.unscaledTime < spaceNext) return spaceView;
+            spaceNext = Time.unscaledTime + Refresh;
+            Fill(spaceView, Front.Space);
+            return spaceView;
+        }
+
+        private void Fill(FrontRoomView view, Front front)
         {
             float now = SupportManager.MissionNow();
-            FrontInputs c = Inputs(now);
+            FrontInputs c = Inputs(now, front);
             FrontMirror fm = manager.FrontMirror;
-            FrontViews.Common(view, current, fm.State, fm.Known, c);
-            switch (current)
+            FrontViews.Common(view, front, fm.State, fm.Known, c);
+            switch (front)
             {
                 case Front.Space:
                     OpsStateData ops = manager.OpsMirror.Known ? manager.OpsMirror.State : null;
-                    view.IncomingBird = ops != null && ops.Active ? ops.IncomingBird : -1;
+                    // The views still speak kinds (P3 moves them to slots).
+                    view.IncomingBird = ops != null && ops.Active && ops.IncomingBird >= 0 && ops.IncomingBird < OpsWire.SlotCount ? (int)ops.Slots[ops.IncomingBird].Kind : -1;
                     view.IncomingSeconds = view.IncomingBird < 0 ? 0f : Math.Max(0f, ops.IncomingDeadline - now);
                     view.IncomingLaunched = view.IncomingBird >= 0 && ops.IncomingLaunched;
                     view.IncomingClear = view.IncomingBird >= 0 && ops.IncomingClear;
@@ -217,6 +221,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                     view.OutgoingSeconds = view.OutgoingTrackId == 0 ? 0f : Math.Max(0f, ops.OutgoingDeadline - now);
                     view.OutgoingLaunched = view.OutgoingTrackId != 0 && ops.OutgoingLaunched;
                     FrontViews.Orbit(view, c);
+                    view.Ops = ops != null && ops.Active ? ops : null;
+                    if (manager.Settings != null)
+                    {
+                        view.Slots.PadCap = manager.Settings.SpacePadCap.Value;
+                        view.Slots.SatsPerPad = manager.Settings.SpaceSatsPerPad.Value;
+                        view.Slots.KineticCap = manager.Settings.SpaceKineticCap.Value;
+                    }
+                    SpaceTabText.Mirror(view.Slots, view.Ops, now);
                     if (feed != null) { view.Feed = feed.View; view.CollectionReport = feed.CollectionReport(now); }
                     break;
                 case Front.Cyber:
@@ -243,7 +255,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             return new MapFrame(span.x, span.y);
         }
 
-        private FrontInputs Inputs(float now)
+        private FrontInputs Inputs(float now, Front front)
         {
             SpaceFeedMirror space = manager.SpaceMirror;
             OpsStateData ops = manager.OpsMirror.State;
@@ -251,19 +263,25 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             {
                 Allocation = (int)manager.LocalAllocation, Grades = manager.LocalGrades(), Now = now, CostScale = manager.Settings != null ? manager.Settings.ProgrammeCostScale.Value : 1f,
                 Utc = DateTime.UtcNow, Frame = Frame(), HasBird = hasBird,
-                BirdsDown = manager.OpsMirror.Known ? ops.BirdsDown : (byte)0, BirdsLaunched = manager.OpsMirror.Known ? ops.BirdsLaunched : (byte)0,
-                EnemyTrackIds = manager.OpsMirror.Known && ops.Active ? ops.EnemyTrackIds : null,
+                BirdsDown = manager.OpsMirror.Known ? ops.BirdsDown(now) : (byte)0, BirdsLaunched = manager.OpsMirror.Known ? ops.BirdsLaunched : (byte)0,
+                EnemyTrackIds = manager.OpsMirror.Known && ops.Active ? EnemyKindTracks(ops) : null,
                 SpaceLinked = space.Known && space.State.Active, Family = space.State.Family,
                 RadarSeconds = SpaceFeedRules.RadarReadySeconds(space.State.RadarReadyAt, now), RadarUnavailable = space.State.RadarReadyAt == SpaceWire.RadarUnavailable,
                 Price = id => manager.Quote(id).Cost, Faction = "", Callsign = ""
             };
-            c.WorldKnown = FrontViews.World(current, manager.OpsMirror.Known && ops.Active ? ops : null, manager.CyberMirror.Known ? manager.CyberMirror.State : null,
+            c.WorldKnown = FrontViews.World(front, manager.OpsMirror.Known && ops.Active ? ops : null, manager.CyberMirror.Known ? manager.CyberMirror.State : null,
                 manager.SofMirror.Known ? manager.SofMirror.State : null, now, out c.World);
             if (c.World.FobUp) foreach (OpsRow r in ops.Rows) if (r.Domain == OpDomain.Sof && r.Kind == OpKind.Fob && r.State == OpState.Done && r.EndsAt > c.FobUntil) c.FobUntil = r.EndsAt;
             if (manager.OpsMirror.Known && ops.Active)
             {
-                for (int k = 0; k < 3; k++) { geoOwn[k] = ops.Geo[k]; geoFoe[k] = ops.Geo[3 + k]; }
-                c.Geo = geoOwn; c.EnemyGeo = geoFoe; c.Collections = ops.Collections;
+                for (int k = 0; k < 3; k++)
+                {
+                    geoOwn[k] = ops.KindGeo((BirdKind)k, now);
+                    int foe = ops.EnemyKindSlot((BirdKind)k);
+                    geoFoe[k] = foe < 0 ? default : ops.Geo[OpsWire.SlotCount + foe];
+                }
+                for (int k = 0; k < kindPasses.Length; k++) { int s = ops.KindSlot((BirdKind)k, now); kindPasses[k] = s < 0 ? default : ops.Slots[s].Pass; }
+                c.Geo = geoOwn; c.EnemyGeo = geoFoe; c.Collections = kindPasses;
             }
             if (calls != null && calls.TryAimPoint(out GlobalPosition aim)) { c.AimKnown = true; c.AimU = c.Frame.U(aim.x); c.AimV = c.Frame.V(aim.z); }
             c.Airbases = ReadAirbases(GameManager.GetLocalPlayer(out Player me) && me != null ? me.HQ : null);
@@ -282,6 +300,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         }
 
         private readonly GeoBird[] geoOwn = new GeoBird[3], geoFoe = new GeoBird[3];
+        private readonly OrbitCollection[] kindPasses = new OrbitCollection[OrbitCollection.SensorCount];
+        private readonly int[] kindTracks = new int[3];
+
+        private int[] EnemyKindTracks(OpsStateData ops)
+        {
+            for (int k = 0; k < kindTracks.Length; k++) { int s = ops.EnemyKindSlot((BirdKind)k); kindTracks[k] = s < 0 ? 0 : ops.EnemyTrackIds[s]; }
+            return kindTracks;
+        }
         private readonly List<AirbaseFix> airbaseFixes = new List<AirbaseFix>(32);
         private readonly Dictionary<int, string> airbaseNames = new Dictionary<int, string>(32);
 
@@ -313,20 +339,26 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         private void Footer()
         {
+            Words(current, out string text, out AvState tone);
+            window.Window.Footer.Set(text, tone);
+        }
+
+        // The footer line for a front: a pending send, the latest reply, the space feed's words (SPACE), else the resting hint.
+        internal void Words(Front front, out string text, out AvState tone)
+        {
             float now = SupportManager.MissionNow();
-            string text = Resting[Mathf.Clamp((int)current, 0, Resting.Length - 1)]; AvState tone = AvState.Inert;
+            text = Resting[Mathf.Clamp((int)front, 0, Resting.Length - 1)]; tone = AvState.Inert;
             if (pendingRequest != 0)
             {
-                window.Window.Footer.Set("SENDING" + (pendingWhat.Length > 0 ? " " + pendingWhat : "") + " · WAITING FOR THE HOST · " + Mathf.Max(0, (int)(Time.unscaledTime - pendingAtWall)) + " S", AvState.Info);
+                text = "SENDING" + (pendingWhat.Length > 0 ? " " + pendingWhat : "") + " · WAITING FOR THE HOST · " + Mathf.Max(0, (int)(Time.unscaledTime - pendingAtWall)) + " S";
+                tone = AvState.Info;
                 return;
             }
             bool mine = words.Length > 0 && now - wordsAt < WordsHold;
             bool theirs = calls != null && calls.LastWords.Length > 0 && now - calls.LastWordsAt < WordsHold;
             if (theirs && (!mine || calls.LastWordsAt >= wordsAt)) { text = calls.LastWords; tone = text.StartsWith("NEGATIVE", StringComparison.Ordinal) ? AvState.Danger : AvState.Info; }
             else if (mine) { text = words; tone = wordsTone; }
-            else if (current == Front.Space && feed != null && window.OrbitWatchShown && feed.TryWords(now, out string spaceWords, out AvState spaceTone))
-            { text = spaceWords; tone = spaceTone; }
-            window.Window.Footer.Set(text, tone);
+            else if (front == Front.Space && feed != null && feed.TryWords(now, out string spaceWords, out AvState spaceTone)) { text = spaceWords; tone = spaceTone; }
         }
 
         private void OnReply(SpaceReply reply)
@@ -400,12 +432,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public void SelectFront(Front front)
         {
-            if (front == current) return;
+            if (front == current || front == Front.Space) return;
             current = front;
             WantFeeds(true);
             nextRefresh = 0f;
             if (open && window != null) { Build(); window.Paint(view); }
-            ShowFeed();
         }
 
         public void SelectNode(int nodeId) { selectedNode = selectedNode == nodeId ? FrontViews.Gone : nodeId; nextRefresh = 0f; }
@@ -478,29 +509,40 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             return false;
         }
 
-        public void Touch() { if (current == Front.Space && feed != null) feed.Touch(); }
+        public void Touch() { if (feed != null && desk != null && desk.Active) feed.Touch(); }
 
-        public void RelocateBird(int birdKind, float u, float v)
+        // ---- SPACE slot verbs (slot 0..8, pad 0..2; protocol 49) ----
+
+        // IFrontActions still names it a bird kind; since P3 it is a slot.
+        public void RelocateBird(int slot, float u, float v) => Move(slot, u, v);
+
+        public bool Move(int slot, float u, float v)
         {
             Touch();
-            if (Gate()) Sent(Front.Space, manager.RelocateBird(birdKind, u, v), "NO HOST LINK", SpaceCommandKind.None, "TRACK TRANSFER");
+            return Gate() && Sent(Front.Space, manager.RelocateBird(slot, u, v), "NO SATELLITE", SpaceCommandKind.None, "MOVE");
         }
 
-        public bool Retime(int birdKind, bool advance) =>
-            Gate() && Sent(Front.Space, manager.FrontRephaseBird(birdKind, advance), "NO HOST LINK", SpaceCommandKind.None, "RETIME PASS");
+        public bool Dodge(int slot, bool advance) =>
+            Gate() && Sent(Front.Space, manager.FrontRephaseBird(slot, advance), "NO SATELLITE", SpaceCommandKind.None, "DODGE");
 
-        public bool BookPass(int birdKind, Vector2 world)
-        {
-            if (!Gate()) return false;
-            MapFrame frame = Frame();
-            return Sent(Front.Space, manager.FrontBookPass(birdKind, frame.U(world.x), frame.V(world.y)), "NO HOST LINK", SpaceCommandKind.None, "BOOK COLLECTION");
-        }
+        public bool NextPass(int slot, float u, float v) =>
+            Gate() && Sent(Front.Space, manager.FrontBookPass(slot, u, v), "NO SATELLITE", SpaceCommandKind.None, "NEXT PASS");
 
-        public bool CancelPass(int birdKind) =>
-            Gate() && Sent(Front.Space, manager.FrontCancelPass(birdKind), "NO HOST LINK", SpaceCommandKind.None, "CANCEL COLLECTION");
+        public bool CancelNextPass(int slot) =>
+            Gate() && Sent(Front.Space, manager.FrontCancelPass(slot), "NO SATELLITE", SpaceCommandKind.None, "CANCEL PASS");
+
+        public bool Deorbit(int slot) =>
+            Gate() && Sent(Front.Space, manager.FrontDeorbit(slot), "NO SATELLITE", SpaceCommandKind.None, "DEORBIT");
+
+        public bool SetAutoEvade(int slot, bool on) =>
+            Gate() && Sent(Front.Space, manager.FrontSetAutoEvade(slot, on), "NO SATELLITE", SpaceCommandKind.None, "AUTO-EVADE " + (on ? "ON" : "OFF"));
+
+        public bool Rehome(int slot, int pad) =>
+            Gate() && Sent(Front.Space, manager.FrontRehome(slot, pad), "NO SATELLITE OR PAD", SpaceCommandKind.None, "RE-HOME TO " + SpaceProgression.PadName(pad));
+
+        public bool SetAutoRebuild(int pad, bool on) =>
+            Gate() && Sent(Front.Space, manager.FrontSetAutoRebuild(pad, on), "NO PAD", SpaceCommandKind.None, "AUTO-REBUILD " + (on ? "ON" : "OFF"));
 
         public bool SendOrbitalTarget(int contactId) => feed != null && Gate() && feed.SendOrbitalTarget(contactId);
-
-        public ISpaceFeedActions Orbit => feed;
     }
 }

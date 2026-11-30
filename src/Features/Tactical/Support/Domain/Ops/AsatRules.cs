@@ -6,6 +6,8 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
     internal static class AsatRules
     {
         public const float PlumeSeconds = 30f;
+        public const int MissionCap = 4;
+        public const float AutoEvadeLeadSeconds = 20f, LauncherLostRefund = 0.5f;
         private const float ConjunctionTolerance = 4f;
         private const float ForecastBandSeconds = 15f;
         private const int TrackSectors = 8;
@@ -15,8 +17,8 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
 
         public static float ForecastBand(float conjunctionAt) => MathF.Ceiling(conjunctionAt / ForecastBandSeconds) * ForecastBandSeconds;
 
-        public static bool SameSatellite(SpaceState committed, SpaceState current, BirdKind kind, int instance) =>
-            instance > 0 && current != null && ReferenceEquals(committed, current) && current.BirdInstance(kind) == instance;
+        public static bool SameSatellite(SpaceState committed, SpaceState current, int instance) =>
+            instance > 0 && current != null && ReferenceEquals(committed, current) && current.SlotOfInstance(instance) >= 0;
 
         public static bool TryForecast(in GeoBird bird, float launchAt, out float conjunctionAt)
         {

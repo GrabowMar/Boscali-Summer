@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
     internal static class FrontRules
     {
         public const int FrontCount = 3, MaxQueue = 4, TeamCap = 4, LogCapacity = 8;
-        public const int PadCap = 2, BirdsPerPad = 2, BirdCap = 3, DataCenterCap = 2, TruckCap = 2, CampCap = 2, TeamsPerBase = 2;
+        public const int PadCap = 3, BirdsPerPad = 3, BirdCap = 9, DataCenterCap = 2, TruckCap = 2, CampCap = 2, TeamsPerBase = 2;
         public const float SeedFunds = 500f, BudgetCap = 1000f, MaxSeed = BudgetCap, QuartermasterIdleSeconds = 180f,
             TruckReachMetres = 20000f, TruckPackSeconds = 45f, PadPickMetres = 8000f, FobPickMetres = 1000f;
         public const float DefaultShare = 0.03f, DefaultShareCap = 250f, MaxShareCap = 5000f,
@@ -42,8 +42,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         {
             new FrontProgramme(ProgrammeId.Readiness, null, "READINESS", 0f, 0f, "RETIRED"),
             new FrontProgramme(ProgrammeId.LaunchSatellite, Front.Space, "SATELLITE", 300f, 90f, "A FREE PAD SLOT AND A KIND NOT UP"),
-            new FrontProgramme(ProgrammeId.UplinkSite, Front.Space, "LAUNCH PAD", 200f, 120f, "A PAD BELOW MAX"),
-            new FrontProgramme(ProgrammeId.Asat, Front.Space, "ASAT", 900f, 180f, ""),
+            new FrontProgramme(ProgrammeId.UplinkSite, Front.Space, "LAUNCH PAD", 200f, 90f, "A PAD BELOW MAX"),
+            new FrontProgramme(ProgrammeId.Asat, Front.Space, "ASAT", 450f, 120f, ""),
             new FrontProgramme(ProgrammeId.DataCenter, Front.Cyber, "DATA CENTER", 250f, 120f, "A DATA CENTER BELOW MAX"),
             new FrontProgramme(ProgrammeId.EwTruck, Front.Cyber, "EW TRUCK", 120f, 90f, "A DATA CENTER WITH NO TRUCK"),
             new FrontProgramme(ProgrammeId.ZeroDay, Front.Cyber, "ZERO-DAY", 600f, 180f, ""),

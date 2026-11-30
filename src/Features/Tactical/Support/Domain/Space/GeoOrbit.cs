@@ -55,10 +55,10 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             return crossWidths < MinimumNodeChange ? 0f : 12f + 2f * CircularSpeed(payload) * MathF.Sin(angle * 0.5f);
         }
 
-        public static float PhaseDeltaV(BirdKind payload, float shift)
+        public static float PhaseDeltaV(float shift)
         {
-            float fraction = Math.Abs(shift) / PeriodSeconds(payload);
-            return fraction <= 0f ? 0f : CircularSpeed(payload) * fraction * (2f / 3f);
+            // Space remake: a dodge (rephase) is a flat burn whatever the shift.
+            return shift == 0f ? 0f : SpaceProgression.DodgeDeltaV;
         }
 
         public static void Direction(BirdKind payload, out float x, out float y)

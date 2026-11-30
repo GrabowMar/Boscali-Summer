@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
@@ -41,6 +42,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         private CyberService cyber;
         private SofService sof;
         private PhasedGate tickGate;
+        private int tickRun;
+        private bool ticking;
         private float nextWarning;
         private int pingSeq;
 
@@ -61,6 +64,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             ResetEffects();
             factions.Clear();
             tickGate.Reset();
+            tickRun++;
         }
 
         private void OnDestroy()
@@ -84,25 +88,34 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
             if (!GameAccess.IsServer() || (GameManager.gameState != GameState.SinglePlayer && GameManager.gameState != GameState.Multiplayer)) return;
             float now = SupportManager.MissionNow();
-            if (!tickGate.Due(now, 1f, 0.75f)) return;
-            try { Tick(now); }
+            if (ticking || !tickGate.Due(now, 1f, 0.75f)) return;
+            TickAsync(now).Forget();
+        }
+
+        // Unity objects are main-thread only, so the 1 s tick is sliced over frames rather than moved to a worker thread.
+        private async UniTaskVoid TickAsync(float now)
+        {
+            int run = tickRun;
+            ticking = true;
+            try
+            {
+                var hqs = FactionRegistry.GetAllHQs();
+                if (hqs == null) return;
+                foreach (FactionHQ hq in hqs)
+                {
+                    if (hq == null || factions.ContainsKey(hq) || factions.Count >= MaximumFactions) continue;
+                    if ((space != null && space.TryGetStateCoarse(hq, out _)) || (cyber != null && cyber.HasCyber(hq)) || (sof != null && sof.HasSof(hq))) Establish(hq);
+                }
+                foreach (var pair in factions) pair.Value.Desk.Tick();
+                await UniTask.Yield();
+                if (run != tickRun) return;
+                TickEffects(now);
+            }
             catch (Exception e)
             {
                 if (Time.unscaledTime >= nextWarning) { nextWarning = Time.unscaledTime + 10f; Plugin.Logger?.LogWarning("[Support.Ops] Tick failed: " + e.Message); }
             }
-        }
-
-        private void Tick(float now)
-        {
-            var hqs = FactionRegistry.GetAllHQs();
-            if (hqs == null) return;
-            foreach (FactionHQ hq in hqs)
-            {
-                if (hq == null || factions.ContainsKey(hq) || factions.Count >= MaximumFactions) continue;
-                if ((space != null && space.TryGetStateCoarse(hq, out _)) || (cyber != null && cyber.HasCyber(hq)) || (sof != null && sof.HasSof(hq))) Establish(hq);
-            }
-            foreach (var pair in factions) pair.Value.Desk.Tick();
-            TickEffects(now);
+            finally { ticking = false; }
         }
 
         private void Establish(FactionHQ hq)
@@ -131,14 +144,14 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal bool FillState(Player viewer, OpsStateData into)
         {
-            into.Active = false; into.CyberOps = false; into.SofOps = false; into.BirdsDown = 0; into.EnemyBirdsDown = 7; into.BirdsLaunched = 0;
+            into.Active = false; into.CyberOps = false; into.SofOps = false; into.BirdsLaunched = 0; into.SatCap = 0;
+            into.AliveMask = into.DarkMask = into.LaunchingMask = into.EnemyLive = 0;
             into.IncomingBird = -1; into.IncomingLaunched = into.IncomingClear = false; into.IncomingDeadline = into.IncomingConjunctionAt = 0f;
             into.OutgoingTrackId = 0; into.OutgoingLaunched = false; into.OutgoingDeadline = 0f;
-            Array.Clear(into.BirdPercent, 0, into.BirdPercent.Length);
+            Array.Clear(into.Slots, 0, into.Slots.Length);
             Array.Clear(into.Geo, 0, into.Geo.Length);
             Array.Clear(into.EnemyTrackIds, 0, into.EnemyTrackIds.Length);
-            Array.Clear(into.Collections, 0, into.Collections.Length);
-            into.Rows.Clear(); into.Pings.Clear(); into.Events.Clear(); into.Flights.Clear(); into.Sites.Clear(); into.Log.Clear();
+            into.Rows.Clear(); into.Pings.Clear(); into.Events.Clear(); into.Flights.Clear(); into.Sites.Clear(); into.EnemySites.Clear(); into.Log.Clear();
             if (viewer == null || viewer.HQ == null || !Enabled || !factions.TryGetValue(viewer.HQ, out FactionOps f))
             {
                 if (viewer != null && viewer.HQ != null) manager.CopyOverlordLog(viewer.HQ, into.Log);
@@ -165,7 +178,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 into.Events.Add(new OpsEventRow { Seq = f.Ring[i].Key, Kind = e.Kind, Domain = e.Domain, Op = e.Op });
             }
             FillBirdsAndFlights(viewer.HQ, now, into);
-            if (manager.Fronts != null) manager.Fronts.FillCollections(viewer.HQ, into.Collections);
+            if (manager.Fronts != null) manager.Fronts.FillPasses(viewer.HQ, into.Slots);
             manager.CopyOverlordLog(viewer.HQ, into.Log);
             return true;
         }

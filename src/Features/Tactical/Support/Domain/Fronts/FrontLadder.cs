@@ -42,6 +42,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public static FrontOutcome Check(Front f, ProgrammeId id, byte kind, in FrontWorld w, in QueuedCounts q)
         {
             if (!FrontRules.BelongsTo(f, id)) return FrontOutcome.NotAProgramme;
+            if (w.FleetLaunches && (id == ProgrammeId.UplinkSite || id == ProgrammeId.LaunchSatellite)) return FrontOutcome.None;
             int pads = w.PadsLive + q.Pads, dcs = w.DataCentersLive + q.DataCenters, bases = Bases(w, q);
             switch (id)
             {
@@ -87,11 +88,53 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         {
             switch (id)
             {
-                case ProgrammeId.LaunchSatellite: return Bits(w.BirdsUp) + 1 <= FrontRules.BirdsPerPad * w.PadsLive;
+                case ProgrammeId.LaunchSatellite: return w.FleetLaunches || Bits(w.BirdsUp) + 1 <= FrontRules.BirdsPerPad * w.PadsLive;
                 case ProgrammeId.EwTruck: return w.TrucksLive + 1 <= w.DataCentersLive;
                 case ProgrammeId.TrainTeam: return w.Teams + 1 <= FrontRules.TeamsPerBase * (w.CampsLive + (w.FobUp ? 1 : 0));
                 default: return true;
             }
+        }
+
+        /// <summary>
+        /// SPACE quartermaster (design §3 AI): PAD-1, LIGHT RADAR, LIGHT OPTICAL, PAD-2, STANDARD KINETIC, STANDARD RADAR,
+        /// PAD-3 when funds ≥ 800 or a pad is down, then LIGHT into the thinner sensor. A step the fleet refuses is skipped, and so is
+        /// every pad step while <paramref name="padsBlocked"/> (the host blocked UplinkSite after a placement refusal).
+        /// PAD-1 leads only while no pad is live; a DOWN PAD-1 next to a live pad waits behind LIGHT OPTICAL like PAD-2.
+        /// The human idle floor stops after PAD-1 and one LIGHT RADAR. Kind = packed launch, or pad + 1 for UplinkSite.
+        /// </summary>
+        public static bool NextSpace(SpaceFleet f, float budget, bool humanFloor, out ProgrammeId id, out byte kind, bool padsBlocked = false)
+        {
+            id = ProgrammeId.Readiness; kind = 0;
+            if (f == null) return false;
+            bool building = padsBlocked || f.FirstPad(PadState.Building) >= 0;
+            if (PadStep(f, 0, padsBlocked || f.LivePads > 0, ref id, ref kind) || SatStep(f, BirdKind.Radar, SatelliteBus.Wideband, 1, ref id, ref kind)) return true;
+            if (humanFloor) return false;
+            if (SatStep(f, BirdKind.Optical, SatelliteBus.Wideband, 1, ref id, ref kind) || PadStep(f, 0, building, ref id, ref kind) || PadStep(f, 1, building, ref id, ref kind) ||
+                SatStep(f, BirdKind.Kinetic, SatelliteBus.Balanced, 1, ref id, ref kind) || SatStep(f, BirdKind.Radar, SatelliteBus.Balanced, 2, ref id, ref kind)) return true;
+            if ((budget >= SpaceThirdPadFunds || f.FirstPad(PadState.Down) >= 0) && PadStep(f, 2, building, ref id, ref kind)) return true;
+            BirdKind thin = f.Count(BirdKind.Radar) <= f.Count(BirdKind.Optical) ? BirdKind.Radar : BirdKind.Optical;
+            return SatStep(f, thin, SatelliteBus.Wideband, int.MaxValue, ref id, ref kind) ||
+                SatStep(f, thin == BirdKind.Radar ? BirdKind.Optical : BirdKind.Radar, SatelliteBus.Wideband, int.MaxValue, ref id, ref kind);
+        }
+
+        public const float SpaceThirdPadFunds = 800f;
+
+        // A missing or DOWN slot asks for a pad (the fleet prices a rebuild); later pads wait while one is building, a DOWN one while it cools.
+        private static bool PadStep(SpaceFleet f, int pad, bool wait, ref ProgrammeId id, ref byte kind)
+        {
+            if (wait || pad >= f.PadCap) return false;
+            PadState s = f.State(pad);
+            if (s != PadState.None && s != PadState.Down) return false;
+            if (s == PadState.Down && f.LastTick < f.Pad(pad).CoolingEnd) return false;
+            id = ProgrammeId.UplinkSite; kind = (byte)(pad + 1);
+            return true;
+        }
+
+        private static bool SatStep(SpaceFleet f, BirdKind bird, SatelliteBus bus, int want, ref ProgrammeId id, ref byte kind)
+        {
+            if (f.Count(bird) >= want || f.CanLaunch(bird, bus, 0, out _) != FrontOutcome.Ok) return false;
+            id = ProgrammeId.LaunchSatellite; kind = GeoSpace.PackLaunch(bird, bus, 0);
+            return true;
         }
 
         public static bool Next(Front f, in FrontWorld w, in QueuedCounts q, out ProgrammeId id, out byte kind)

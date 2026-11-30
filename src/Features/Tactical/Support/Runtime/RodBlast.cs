@@ -14,6 +14,9 @@ namespace BoscaliSummer.Features.Support.Runtime
             var hits = new Collider[512];
             var damaged = new HashSet<IDamageable>();
             var pushed = new HashSet<Rigidbody>();
+            // Rod-hardened pads: what one blast may still take from each pad site vehicle.
+            var padBudget = new Dictionary<Unit, float>();
+            UplinkSpawner pads = SpaceService.Active != null ? SpaceService.Active.Spawner : null;
             int count = Physics.OverlapSphereNonAlloc(point, blastRadius, hits);
             try
             {
@@ -35,6 +38,14 @@ namespace BoscaliSummer.Features.Support.Runtime
                     if (damage <= 0f) continue;
                     if (damageable != null && damaged.Add(damageable))
                     {
+                        // shortcut: only this blast is capped; the rod missile's own native warhead hit is not, verify in the sim.
+                        if (unit != null && pads != null && pads.TryPadBaseline(unit, out float baseline))
+                        {
+                            if (!padBudget.TryGetValue(unit, out float left)) left = UplinkSpawner.RodDamageCap(unit, float.MaxValue, baseline, floor: damageScale < 1f);
+                            damage = Mathf.Min(damage, left);
+                            padBudget[unit] = left - damage;
+                            if (damage <= 0f) continue;
+                        }
                         if (unit is Building building)
                             building.RegisterRecentExplosion(point.ToGlobalPosition(), damage / 12000f * 25000f);
                         damageable.TakeDamage(damage, damage * 0.2f, 0.9f, 1000f, damage, owner);

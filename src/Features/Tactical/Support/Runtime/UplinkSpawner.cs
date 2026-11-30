@@ -13,6 +13,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
 
         private readonly Dictionary<Unit, List<Unit>> groups = new Dictionary<Unit, List<Unit>>();
+        // Site vehicle -> its health when spawned (the pad baseline the rod cap is measured against).
+        private readonly Dictionary<Unit, float> baselines = new Dictionary<Unit, float>();
         private int serial;
 
         internal bool Owns(Unit unit)
@@ -23,10 +25,17 @@ namespace BoscaliSummer.Features.Support.Runtime
             return false;
         }
 
+        internal bool TryPadBaseline(Unit unit, out float baseline)
+        {
+            baseline = 0f;
+            return !ReferenceEquals(unit, null) && baselines.TryGetValue(unit, out baseline) && baseline > 0f;
+        }
+
         internal void DiscardGroup(Unit site)
         {
             if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out List<Unit> group)) return;
             groups.Remove(site);
+            baselines.Remove(site);
             for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
         }
 
@@ -90,6 +99,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                     if (i == 0) uplink = unit;
                 }
                 groups[uplink] = group;
+                baselines[uplink] = Health(uplink);
                 return true;
             }
             catch (Exception e)
@@ -106,6 +116,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             foreach (List<Unit> group in groups.Values) for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
             for (int i = owned.Count - 1; i >= 0; i--) Remove(owned[i]);
             groups.Clear();
+            baselines.Clear();
         }
 
         internal void RetryCleanup()
@@ -161,6 +172,18 @@ namespace BoscaliSummer.Features.Support.Runtime
             return float.IsFinite(total) ? total : 0f;
         }
 
+        /// <summary>
+        /// Rod-hardened pads: one rod hit takes at most RodPadShare of the pad's baseline from <paramref name="unit"/>; under STARFALL
+        /// (<paramref name="floor"/>) it never takes the pad below RodPadFloor. Pure arithmetic on the unit's current health.
+        /// </summary>
+        internal static float RodDamageCap(Unit unit, float damage, float baseline, bool floor = false)
+        {
+            if (unit == null || !float.IsFinite(damage) || damage <= 0f || !float.IsFinite(baseline) || baseline <= 0f) return damage;
+            float cap = Domain.Space.SpaceProgression.RodPadShare * baseline;
+            if (floor) cap = Mathf.Min(cap, Mathf.Max(0f, Health(unit) - Domain.Space.SpaceProgression.RodPadFloor * baseline));
+            return Mathf.Min(damage, cap);
+        }
+
         internal static bool Down(Unit unit, FactionHQ owner)
         {
             if (unit == null || unit.disabled || unit.NetworkHQ != owner) return true;
@@ -201,7 +224,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             GlobalPosition global = local.ToGlobalPosition();
             float diagonal = span.magnitude;
             float exclusion = Mathf.Clamp(500f * Mathf.Clamp(diagonal / 150000f, 0.4f, 2.5f), 250f, 1000f);
-            if (!float.IsFinite(local.x) || !float.IsFinite(local.y) || !float.IsFinite(local.z) ||
+            // Carriers are Airbase objects too; a pad is never on a ship.
+            if ((parent != null && parent.AttachedAirbase) || !float.IsFinite(local.x) || !float.IsFinite(local.y) || !float.IsFinite(local.z) ||
                 Math.Abs(global.x) > span.x * 0.5f - exclusion || Math.Abs(global.z) > span.y * 0.5f - exclusion) return false;
             if (FactionRegistry.airbaseLookup != null)
             {

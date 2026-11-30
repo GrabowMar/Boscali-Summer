@@ -27,9 +27,15 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (!TryGetSpaceStateCoarse(owner, out SpaceState state)) return 0;
             Vector2 span = TheaterFrame.Resolve();
             float now = MissionNow(), u = GeoSpace.U((float)at.x, span.x), v = GeoSpace.V((float)at.z, span.y);
-            int covering = 0;
-            for (int i = 0; i < SpaceRules.BirdCount; i++) if (state.Covers((BirdKind)i, now, u, v)) covering++;
-            return covering;
+            int kinds = 0; // distinct covering kinds (max 3), so SAT CAMERA's radius bonus does not scale with fleet size
+            for (int slot = 0; slot < SpaceProgression.SlotCount; slot++)
+            {
+                if (!state.Linked(slot, now)) continue;
+                GeoBird g = state.SlotGeo(slot);
+                BirdKind kind = state.Fleet.Sat(slot).Kind;
+                if (g.Covers(now, u, v, GeoSpace.Footprint(kind, g.Bus))) kinds |= 1 << (int)kind;
+            }
+            return (kinds & 1) + ((kinds >> 1) & 1) + ((kinds >> 2) & 1);
         }
 
         SupportResult ISupportHost.StartOverwatch(FactionHQ owner, GlobalPosition at, float radius, int units, float seconds, out int followed)

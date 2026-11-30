@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
@@ -14,9 +15,12 @@ using BoscaliSummer.Features.Support.Runtime.Actions;
 
 namespace BoscaliSummer.Features.Support.Runtime
 {
+    /// <summary>Server SPACE truth: each faction's <see cref="SpaceFleet"/> (pads, 9 satellite slots) driven at 1 Hz, plus the pad sites on the map.</summary>
     internal sealed class SpaceService : MonoBehaviour, ISceneService
     {
         private const int MaximumFactions = 8, MaximumBases = 16, MaximumScanUnits = 4096;
+        private const int Pads = SpaceProgression.MaxPads, Slots = SpaceProgression.SlotCount;
+        private const float EnemyFuzzMetres = 2000f;
         private sealed class FactionSpace
         {
             public SpaceState State;
@@ -25,6 +29,12 @@ namespace BoscaliSummer.Features.Support.Runtime
             public float[] Baseline;
 
             public float[] SiteX, SiteZ;
+            public Airbase[] Parent;
+            // Slot bits whose row finished building but whose pad was busy, down or captured.
+            public int PendingCountdown;
+            public readonly float[] StationU = new float[Slots], StationV = new float[Slots], Paid = new float[Slots];
+            public readonly bool[] HasStation = new bool[Slots];
+            public readonly int[] Before = new int[Slots];
             public IReadOnlyList<Unit> View;
             public SpaceObservations Observations;
             public TaskedDesk Tasked;
@@ -49,15 +59,20 @@ namespace BoscaliSummer.Features.Support.Runtime
         private readonly Dictionary<FactionHQ, IntentEntry> intents = new Dictionary<FactionHQ, IntentEntry>();
         private SupportManager manager;
         private PhasedGate tickGate;
+        private int tickRun;
+        private bool ticking;
         private float nextCleanup;
         private float nextTaskedWarning;
-        private bool coarse;
+        private bool coarse, costWarned;
         public int Generation { get; private set; } = 1;
         internal UplinkSpawner Spawner => spawner;
+        // RodBlast reaches the pad sites through this (one SpaceService per scene).
+        internal static SpaceService Active { get; private set; }
 
         public void Configure(SupportManager support)
         {
             manager = support;
+            Active = this;
             watch.Configure(this, support);
         }
 
@@ -75,9 +90,14 @@ namespace BoscaliSummer.Features.Support.Runtime
             intents.Clear();
             factions.Clear();
             tickGate.Reset();
+            tickRun++;
             spawner.ResetForScene();
         }
-        private void OnDestroy() => ResetForScene();
+        private void OnDestroy()
+        {
+            ResetForScene();
+            if (ReferenceEquals(Active, this)) Active = null;
+        }
 
         private readonly List<SpaceMark> snapMarks = new List<SpaceMark>(SpaceContacts.MaxMarks);
 
@@ -94,7 +114,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             state = null;
             if (owner == null || !factions.TryGetValue(owner, out FactionSpace faction)) return false;
-            if (!coarse) Refresh(owner, faction, SupportManager.MissionNow());
+            if (!coarse) Refresh(faction, SupportManager.MissionNow());
             state = faction.State;
             return true;
         }
@@ -107,8 +127,22 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
+        /// <summary>Read-only view; change it only through this service.</summary>
+        internal bool TryGetFleet(FactionHQ owner, out SpaceFleet fleet)
+        {
+            fleet = owner != null && factions.TryGetValue(owner, out FactionSpace faction) ? faction.State.Fleet : null;
+            return fleet != null;
+        }
+
         internal IReadOnlyList<Unit> UplinksFor(FactionHQ owner) =>
             owner != null && factions.TryGetValue(owner, out FactionSpace faction) ? faction.View : Array.Empty<Unit>();
+
+        private static FrontOutcome Done(FrontOutcome o) => o == FrontOutcome.Ok ? FrontOutcome.None : o;
+        private static bool SlotOk(int slot) => slot >= 0 && slot < Slots;
+        // The watch officer leaves a stationed satellite alone for a director gap or one orbit, as before slots.
+        private static float Rest(SpaceFleet fleet, int slot) => Math.Max(GeoSpace.DirectorGap, GeoOrbit.PeriodSeconds(fleet.Sat(slot).Kind));
+        private static string Name(SpaceFleet fleet, int slot) => SpaceProgression.SatName(fleet.Sat(slot).Kind, fleet.Sat(slot).Serial);
+        private static void Log(FactionHQ owner, string text) => Plugin.Logger?.LogInfo("[Support.Space] " + owner.name + " " + text);
 
         private static void Locate(FactionSpace faction, int slot)
         {
@@ -118,115 +152,248 @@ namespace BoscaliSummer.Features.Support.Runtime
             faction.SiteX[slot] = (float)at.x; faction.SiteZ[slot] = (float)at.z;
         }
 
-        internal void CopySites(FactionHQ owner, List<OpsSiteRow> into)
-        {
-            if (owner == null || !factions.TryGetValue(owner, out FactionSpace faction)) return;
+        // ---- satellites ----
 
-            bool rebuilding = faction.State.UplinkCount == faction.Links.Length &&
-                manager != null && manager.Fronts != null && manager.Fronts.HasProgramme(owner, ProgrammeId.UplinkSite);
-            for (int i = 0; i < faction.Links.Length && into.Count < OpsWire.MaxSites; i++)
-            {
-                if (!faction.State.PadPresent(i)) continue;
-                bool down = faction.State.UplinkDown(i);
-                into.Add(new OpsSiteRow { Slot = (byte)i, State = !down ? SiteState.Up : rebuilding ? SiteState.Rebuilding : SiteState.Down, X = faction.SiteX[i], Z = faction.SiteZ[i] });
-                if (down) rebuilding = false;
-            }
+        internal FrontOutcome CheckLaunch(FactionHQ owner, byte packedLaunch)
+        {
+            if (!GeoSpace.TryUnpackLaunch(packedLaunch, out BirdKind kind, out SatelliteBus bus, out int pad)) return FrontOutcome.NotAProgramme;
+            if (!TryGetFleet(owner, out SpaceFleet fleet)) return FrontOutcome.Unavailable;
+            return Done(fleet.CanLaunch(kind, bus, pad, out _));
         }
 
-        internal FrontOutcome CheckLaunch(FactionHQ owner, BirdKind kind)
+        /// <summary>Queue time: the slot goes Queued and counts toward its pad's load from now on.</summary>
+        internal FrontOutcome ReserveLaunch(FactionHQ owner, byte packedLaunch, out int slot)
         {
-            if ((byte)kind >= SpaceRules.BirdCount || !TryGetState(owner, out SpaceState s)) return FrontOutcome.Unavailable;
-            var live = new FrontWorld { PadsLive = s.LiveUplinkCount, BirdsUp = (byte)(~s.DownMask & ((1 << SpaceRules.BirdCount) - 1)) };
-            return FrontLadder.Check(Front.Space, ProgrammeId.LaunchSatellite, (byte)kind, live, default);
+            slot = -1;
+            if (!GeoSpace.TryUnpackLaunch(packedLaunch, out BirdKind kind, out SatelliteBus bus, out int pad)) return FrontOutcome.NotAProgramme;
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            FrontOutcome o = Done(f.State.Fleet.Launch(kind, bus, pad, out slot));
+            if (o == FrontOutcome.None) ClearSlot(f, slot);
+            return o;
         }
 
-        internal bool TryLaunchBird(FactionHQ owner, BirdKind kind, SatelliteBus bus = SatelliteBus.Balanced, bool hasPoint = false, float x = 0f, float z = 0f)
+        /// <summary>The queued row went away (cancelled or refused): frees its Queued slot.</summary>
+        internal void ReleaseLaunch(FactionHQ owner, int slot)
         {
-            if (CheckLaunch(owner, kind) != FrontOutcome.None) return false;
+            if (owner == null || !SlotOk(slot) || !factions.TryGetValue(owner, out FactionSpace f) || f.State.Fleet.Sat(slot).Phase != SatPhase.Queued) return;
+            f.State.Fleet.Remove(slot);
+            ClearSlot(f, slot);
+        }
+
+        /// <summary>The row finished building: countdown now, or held until the pad is idle, live and ours.</summary>
+        internal FrontOutcome BeginLaunch(FactionHQ owner, int slot, bool hasPoint, float x, float z, float paid)
+        {
+            if (owner == null || !SlotOk(slot) || !factions.TryGetValue(owner, out FactionSpace f) || f.State.Fleet.Sat(slot).Phase != SatPhase.Queued)
+                return FrontOutcome.BirdLost;
             Vector2 span = TheaterFrame.Resolve();
-            float now = SupportManager.MissionNow();
-            if (!factions[owner].State.Launch(kind, bus, hasPoint, GeoSpace.U(x, span.x), GeoSpace.V(z, span.y), now)) return false;
-            if (hasPoint) watch.HoldStation(owner, kind, now);
-            Plugin.Logger?.LogInfo("[Support.Space] " + owner.name + " " + kind + " bird launched into orbit (" + bus + " bus).");
+            f.HasStation[slot] = hasPoint && float.IsFinite(x) && float.IsFinite(z);
+            f.StationU[slot] = f.HasStation[slot] ? GeoSpace.U(x, span.x) : 0f;
+            f.StationV[slot] = f.HasStation[slot] ? GeoSpace.V(z, span.y) : 0f;
+            f.Paid[slot] = float.IsFinite(paid) ? Math.Max(0f, paid) : 0f;
+            f.PendingCountdown |= 1 << slot;
+            TryCountdown(owner, f, slot, SupportManager.MissionNow());
+            return FrontOutcome.None;
+        }
+
+        private void TryCountdown(FactionHQ owner, FactionSpace f, int slot, float now)
+        {
+            FrontOutcome o = f.State.Fleet.BeginCountdown(slot, now);
+            if (o == FrontOutcome.KindUp || o == FrontOutcome.NeedsSensor)
+            {
+                // The launch check failed at the pad: the satellite never flies and its build is refunded.
+                Log(owner, Name(f.State.Fleet, slot) + " launch refused (" + o + "); " + (int)f.Paid[slot] + " refunded.");
+                if (f.Paid[slot] > 0f && Fronts != null) Fronts.RefundSpace(owner, f.Paid[slot], o == FrontOutcome.KindUp ? "KINETIC LIMIT" : "NO SENSOR");
+                f.State.Fleet.Remove(slot);
+                ClearSlot(f, slot);
+                return;
+            }
+            if (o != FrontOutcome.Ok) return;
+            f.PendingCountdown &= ~(1 << slot);
+            Log(owner, Name(f.State.Fleet, slot) + " countdown on " + SpaceProgression.PadName(SpaceFleet.Home(slot)) + ".");
+        }
+
+        internal FrontOutcome Rehome(FactionHQ owner, int slot, int pad, out int newSlot)
+        {
+            newSlot = slot;
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            if (!SlotOk(slot)) return FrontOutcome.BirdLost;
+            if (pad < 0 || pad >= Pads) return FrontOutcome.NoFreePad;
+            SpaceFleet fleet = f.State.Fleet;
+            FrontOutcome o = fleet.Rehome(slot, pad, SupportManager.MissionNow(), out newSlot);
+            if (o != FrontOutcome.Ok) return o;
+            if (newSlot != slot)
+            {
+                MoveSlot(f, slot, newSlot);
+                Log(owner, Name(fleet, newSlot) + " re-homed to " + SpaceProgression.PadName(pad) + " (by hand).");
+            }
+            return FrontOutcome.None;
+        }
+
+        internal FrontOutcome Deorbit(FactionHQ owner, int slot, bool enemyAsatActive)
+        {
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            if (!SlotOk(slot)) return FrontOutcome.BirdLost;
+            SpaceFleet fleet = f.State.Fleet;
+            string name = fleet.Sat(slot).Phase != SatPhase.None ? Name(fleet, slot) : "";
+            // shortcut: the satellite frees its place at once instead of burning up for DeorbitSeconds; add a burn-up phase if the map should show it.
+            FrontOutcome o = fleet.Deorbit(slot, SupportManager.MissionNow(), enemyAsatActive);
+            if (o != FrontOutcome.Ok) return o;
+            ClearSlot(f, slot);
+            Log(owner, name + " deorbited.");
+            return FrontOutcome.None;
+        }
+
+        internal FrontOutcome SetAutoEvade(FactionHQ owner, int slot, bool on)
+        {
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            if (!SlotOk(slot) || f.State.Fleet.Sat(slot).Phase != SatPhase.Orbit) return FrontOutcome.BirdLost;
+            if (f.State.Fleet.Dark(slot, SupportManager.MissionNow())) return FrontOutcome.SatDark;
+            f.State.Fleet.SetAutoEvade(slot, on);
+            return FrontOutcome.None;
+        }
+
+        internal FrontOutcome SetAutoRebuild(FactionHQ owner, int pad, bool on)
+        {
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            if (pad < 0 || pad >= Pads) return FrontOutcome.NoPad;
+            f.State.Fleet.SetAutoRebuild(pad, on);
+            return FrontOutcome.None;
+        }
+
+        private static void ClearSlot(FactionSpace f, int slot)
+        {
+            f.PendingCountdown &= ~(1 << slot);
+            f.Paid[slot] = 0f; f.HasStation[slot] = false;
+        }
+
+        private static void MoveSlot(FactionSpace f, int from, int to)
+        {
+            f.Paid[to] = f.Paid[from]; f.HasStation[to] = f.HasStation[from];
+            f.StationU[to] = f.StationU[from]; f.StationV[to] = f.StationV[from];
+            if ((f.PendingCountdown & (1 << from)) != 0) f.PendingCountdown |= 1 << to;
+            ClearSlot(f, from);
+        }
+
+        // ---- pads ----
+
+        /// <summary>
+        /// Picks the pad slot (0 = lowest empty, else lowest DOWN; 1..3 = PAD-n) and checks placement. A DOWN slot is rebuilt in place
+        /// (half price) with no point or a point within reach of its old site.
+        /// </summary>
+        internal FrontOutcome CheckPad(FactionHQ owner, int padChoice, bool hasPoint, float x, float z, out int pad, out bool rebuild)
+        {
+            pad = -1; rebuild = false;
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            if (padChoice < 0 || padChoice > Pads) return FrontOutcome.NotAProgramme;
+            SpaceFleet fleet = f.State.Fleet;
+            pad = padChoice > 0 ? padChoice - 1 : fleet.NextPadSlot();
+            if (padChoice == 0 && pad < 0) pad = fleet.FirstPad(PadState.Down);
+            PadState state = pad >= 0 ? fleet.State(pad) : PadState.Building;
+            if (state != PadState.Down && !(state == PadState.None && pad < fleet.PadCap)) { pad = -1; return FrontOutcome.UplinksMax; }
+            if (state == PadState.Down && SupportManager.MissionNow() < fleet.Pad(pad).CoolingEnd) return FrontOutcome.PadCooling;
+            return Placement(owner, f, pad, hasPoint, x, z, out rebuild);
+        }
+
+        internal FrontOutcome ReservePad(FactionHQ owner, int pad, bool rebuild)
+        {
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            if (pad < 0 || pad >= Pads) return FrontOutcome.UplinksMax;
+            SpaceFleet fleet = f.State.Fleet;
+            return Done(fleet.State(pad) == PadState.Down ? fleet.Rebuild(pad, SupportManager.MissionNow()) : fleet.BuildPad(pad));
+        }
+
+        internal void ReleasePad(FactionHQ owner, int pad)
+        {
+            if (owner != null && pad >= 0 && pad < Pads && factions.TryGetValue(owner, out FactionSpace f) && f.State.Fleet.State(pad) == PadState.Building)
+                f.State.Fleet.CancelPad(pad);
+        }
+
+        private FrontOutcome Placement(FactionHQ owner, FactionSpace f, int pad, bool hasPoint, float x, float z, out bool inPlace)
+        {
+            inPlace = f.State.Fleet.Pad(pad).Placed && (!hasPoint || Within(f.SiteX[pad], f.SiteZ[pad], x, z, FrontRules.PadPickMetres));
+            if (inPlace && Held(owner, f.Parent[pad])) return FrontOutcome.None;
+            if (inPlace && hasPoint) return FrontOutcome.NotHeld;
+            // AUTO with the old parent lost: a new spot in the same slot (full price), the same rear-site choice as a first build.
+            inPlace = false;
+            CollectHeld(owner, f);
+            if (!hasPoint)
+            {
+                foreach (FrontPlacement.Base b in heldBases) if (!b.Carrier) return FrontOutcome.None;
+                return FrontOutcome.NoSite;
+            }
+            if (FrontPlacement.NearestHeld(heldBases, x, z, FrontRules.PadPickMetres, allowCarrier: false) < 0)
+                return FrontPlacement.NearestHeld(heldBases, x, z, FrontRules.PadPickMetres, allowCarrier: true) >= 0 ? FrontOutcome.ShipBase : FrontOutcome.NotHeld;
+            return Spaced(f, pad, x, z) ? FrontOutcome.None : FrontOutcome.PadTooClose;
+        }
+
+        private static bool Held(FactionHQ owner, Airbase airbase) => airbase != null && !airbase.disabled && airbase.CurrentHQ == owner;
+
+        private static bool Within(float ax, float az, float bx, float bz, float metres) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz) <= metres * metres;
+
+        // At least PadSpacingMetres from every other placed own pad.
+        private static bool Spaced(FactionSpace f, int pad, float x, float z)
+        {
+            for (int p = 0; p < Pads; p++)
+                if (p != pad && f.State.Fleet.Pad(p).Placed && Within(f.SiteX[p], f.SiteZ[p], x, z, SpaceProgression.PadSpacingMetres)) return false;
             return true;
         }
 
-        internal FrontOutcome CheckPad(FactionHQ owner, bool hasPoint, float x, float z)
+        /// <summary>The reserved row finished: spawn the site (in place for a rebuild), never on a ship.</summary>
+        internal bool TryBuildPad(FactionHQ owner, int pad, bool hasPoint, float x, float z, out FrontOutcome why)
         {
-            if (owner == null || !factions.TryGetValue(owner, out FactionSpace faction)) return FrontOutcome.Unavailable;
-            RefreshPads(owner, faction, SupportManager.MissionNow());
-            if (FreeSlot(faction) < 0) return FrontOutcome.UplinksMax;
-            if (!hasPoint) return AnyFoothold(owner) ? FrontOutcome.None : FrontOutcome.NoSite;
-            CollectHeld(owner, faction);
-            return FrontPlacement.NearestHeld(heldBases, x, z, FrontRules.PadPickMetres, allowCarrier: true) >= 0 ? FrontOutcome.None : FrontOutcome.NotHeld;
-        }
-
-        private static bool AnyFoothold(FactionHQ owner)
-        {
-            if (FactionRegistry.airbaseLookup != null)
-                foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
-                    if (a != null && !a.disabled && !a.AttachedAirbase && a.CurrentHQ == owner && a.center != null) return true;
-            List<Unit> units = UnitRegistry.allUnits;
-            for (int i = 0; units != null && i < units.Count && i < MaximumScanUnits; i++)
-                if (units[i] != null && !units[i].disabled && units[i].NetworkHQ == owner) return true;
-            return false;
-        }
-
-        internal bool TryBuildPad(FactionHQ owner, bool hasPoint, float x, float z, out FrontOutcome why)
-        {
-            why = CheckPad(owner, hasPoint, x, z);
-            if (why != FrontOutcome.None) return false;
-            FactionSpace faction = factions[owner];
-            int slot = FreeSlot(faction);
-            spawner.DiscardGroup(faction.Links[slot]);
-            float diagonal = TheaterFrame.Resolve().magnitude;
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) { why = FrontOutcome.Unavailable; return false; }
+            SpaceFleet fleet = f.State.Fleet;
+            if (pad < 0 || pad >= Pads || fleet.State(pad) != PadState.Building) { why = FrontOutcome.NotQueued; return false; }
+            why = Placement(owner, f, pad, hasPoint, x, z, out bool inPlace);
             Unit made = null;
-            if (hasPoint)
+            Airbase parent = null;
+            if (why == FrontOutcome.None)
             {
-                Component site = heldSites[FrontPlacement.NearestHeld(heldBases, x, z, FrontRules.PadPickMetres, allowCarrier: true)];
-                if (site is Ship carrier) made = carrier;
-                else if (site is Airbase airbase) made = PadNear(owner, slot, airbase, x, z, diagonal);
+                spawner.DiscardGroup(f.Links[pad]);
+                float diagonal = TheaterFrame.Resolve().magnitude;
+                if (inPlace) made = PadNear(owner, f, pad, parent = f.Parent[pad], f.SiteX[pad], f.SiteZ[pad], diagonal, spaced: false);
+                else if (hasPoint)
+                {
+                    parent = heldSites[FrontPlacement.NearestHeld(heldBases, x, z, FrontRules.PadPickMetres, allowCarrier: false)] as Airbase;
+                    made = parent != null ? PadNear(owner, f, pad, parent, x, z, diagonal, spaced: true) : null;
+                }
+                else made = RearSite(owner, f, pad, diagonal, out parent);
+                if (made == null) why = FrontOutcome.NoSpot;
             }
-            else
-            {
-                CollectHeld(owner, faction);
-                made = RearSite(owner, slot, diagonal);
-            }
-            if (made == null) { why = FrontOutcome.NoSpot; return false; }
-            faction.Links[slot] = made;
-            faction.Baseline[slot] = UplinkSpawner.Health(made);
-            Locate(faction, slot);
-            faction.State.PlacePad(slot);
-            Plugin.Logger?.LogInfo("[Support.Space] " + owner.name + " PAD-" + (slot + 1) + (made is Ship ? " built aboard " + made.name
-                : " built at " + Mathf.RoundToInt(faction.SiteX[slot]) + ", " + Mathf.RoundToInt(faction.SiteZ[slot])) + ".");
+            if (why != FrontOutcome.None) { fleet.CancelPad(pad); return false; }
+            f.Links[pad] = made;
+            f.Baseline[pad] = UplinkSpawner.Health(made);
+            f.Parent[pad] = parent;
+            Locate(f, pad);
+            float now = SupportManager.MissionNow();
+            int relink = 0;
+            for (int i = pad * SpaceProgression.MaxSatsPerPad; i < (pad + 1) * SpaceProgression.MaxSatsPerPad; i++)
+                if (fleet.Sat(i).Phase == SatPhase.Orbit && float.IsFinite(fleet.Sat(i).DarkAt)) relink |= 1 << i;
+            fleet.PadBuilt(pad, now);
+            Log(owner, SpaceProgression.PadName(pad) + " built at " + Mathf.RoundToInt(f.SiteX[pad]) + ", " + Mathf.RoundToInt(f.SiteZ[pad]) + ".");
+            for (int i = 0; i < Slots; i++) if ((relink & (1 << i)) != 0) Log(owner, Name(fleet, i) + " relinked.");
             return true;
         }
 
-        private Unit PadNear(FactionHQ owner, int slot, Airbase airbase, float x, float z, float diagonal)
+        private Unit PadNear(FactionHQ owner, FactionSpace f, int pad, Airbase airbase, float x, float z, float diagonal, bool spaced)
         {
+            if (airbase == null || airbase.center == null) return null;
             GlobalPosition c = airbase.center.position.ToGlobalPosition();
             FrontPlacement.TruckSpots(new[] { ((float)c.x, (float)c.z) }, x, z, FrontRules.PadPickMetres, pickSpots);
             foreach ((float X, float Z) p in pickSpots)
-                if (SupportTargeting.TryMapPoint(new GlobalPosition(p.X, 0f, p.Z), out Vector3 ground) &&
-                    spawner.TryCreate(owner, slot, ground.ToGlobalPosition(), airbase, out Unit near)) return near;
+                if ((!spaced || Spaced(f, pad, p.X, p.Z)) && SupportTargeting.TryMapPoint(new GlobalPosition(p.X, 0f, p.Z), out Vector3 ground) &&
+                    spawner.TryCreate(owner, pad, ground.ToGlobalPosition(), airbase, out Unit near)) return near;
             var spots = new List<Candidate>(36);
             CollectAround(owner, airbase.center.position, airbase, diagonal, spots, 36, requireRear: false);
             spots.Sort((a, b) => Sq(a.Anchor, x, z).CompareTo(Sq(b.Anchor, x, z)));
             foreach (Candidate spot in spots)
-                if (spawner.TryCreate(owner, slot, spot.Anchor, spot.Parent, out Unit made)) return made;
+                if ((!spaced || Spaced(f, pad, (float)spot.Anchor.x, (float)spot.Anchor.z)) && spawner.TryCreate(owner, pad, spot.Anchor, spot.Parent, out Unit made)) return made;
             return null;
         }
 
         private readonly List<(float X, float Z)> pickSpots = new List<(float X, float Z)>(37);
 
         private static double Sq(GlobalPosition p, float x, float z) => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
-
-        private static int FreeSlot(FactionSpace faction)
-        {
-            for (int i = 0; i < faction.Links.Length; i++) if (!faction.State.PadPresent(i)) return i;
-            for (int i = 0; i < faction.Links.Length; i++) if (faction.State.UplinkDown(i)) return i;
-            return -1;
-        }
 
         private void CollectHeld(FactionHQ owner, FactionSpace faction)
         {
@@ -243,6 +410,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                     heldSites.Add(a);
                 }
             }
+            // Ships are listed only so a pick near one can say SHIP BASE; carriers are never pads.
             List<Unit> units = UnitRegistry.allUnits;
             for (int i = 0; units != null && i < units.Count && i < MaximumScanUnits && heldSites.Count < MaximumBases; i++)
             {
@@ -254,33 +422,111 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
         }
 
-        private Unit RearSite(FactionHQ owner, int slot, float diagonal)
+        // AUTO: the most rear held airbase with a legal, spaced spot; then any spot round any held airbase.
+        private Unit RearSite(FactionHQ owner, FactionSpace f, int pad, float diagonal, out Airbase parent)
         {
+            parent = null;
             var legal = new List<Candidate>(MaximumBases);
             for (int i = 0; i < heldSites.Count; i++)
-                if (heldSites[i] is Airbase airbase && TryAround(owner, airbase.center.position, airbase, diagonal, out Candidate spot)) legal.Add(spot);
+                if (heldSites[i] is Airbase airbase && TryAround(owner, airbase.center.position, airbase, diagonal, out Candidate spot) &&
+                    Spaced(f, pad, (float)spot.Anchor.x, (float)spot.Anchor.z)) legal.Add(spot);
             while (legal.Count > 0)
             {
                 int best = 0;
                 for (int i = 1; i < legal.Count; i++) if (legal[i].RearScore > legal[best].RearScore) best = i;
-                if (spawner.TryCreate(owner, slot, legal[best].Anchor, legal[best].Parent, out Unit made)) return made;
+                if (spawner.TryCreate(owner, pad, legal[best].Anchor, legal[best].Parent, out Unit made)) { parent = legal[best].Parent; return made; }
                 legal.RemoveAt(best);
             }
-            for (int i = 0; i < heldSites.Count; i++) if (heldSites[i] is Ship carrier) return carrier;
-            List<Unit> units = UnitRegistry.allUnits;
-
-            for (int i = 0, origins = 0; units != null && i < units.Count && i < MaximumScanUnits && origins < 16; i++)
+            for (int i = 0; i < heldSites.Count; i++)
             {
-                Unit unit = units[i];
-                if (unit == null || unit.disabled || unit.NetworkHQ != owner) continue;
-                origins++;
-                Vector3 origin = unit.startPosition.ToLocalPosition();
-                if (unit is Aircraft) origin.y = Datum.LocalSeaY + 100f;
-                if (GroundPlacement.DryGround(origin, out _) && TryAround(owner, origin, null, diagonal, out Candidate field) &&
-                    spawner.TryCreate(owner, slot, field.Anchor, field.Parent, out Unit made)) return made;
+                if (!(heldSites[i] is Airbase airbase)) continue;
+                GlobalPosition c = airbase.center.position.ToGlobalPosition();
+                Unit made = PadNear(owner, f, pad, airbase, (float)c.x, (float)c.z, diagonal, spaced: true);
+                if (made != null) { parent = airbase; return made; }
             }
             return null;
         }
+
+#if !PUBLIC_RELEASE
+        internal bool DebugKillPad(FactionHQ owner, int pad)
+        {
+            if (owner == null || pad < 0 || pad >= Pads || !factions.TryGetValue(owner, out FactionSpace f) || f.Links[pad] == null) return false;
+            spawner.DiscardGroup(f.Links[pad]);
+            return true;
+        }
+
+        internal FrontOutcome DebugFire(FactionHQ owner, int slot)
+        {
+            if (owner == null || !SlotOk(slot) || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            return Done(f.State.Fleet.Fire(slot, SupportManager.MissionNow(), f.State.JamFactor));
+        }
+#endif
+
+        // ---- ops wire fill ----
+
+        internal void FillOwn(FactionHQ viewer, float now, OpsStateData into)
+        {
+            if (viewer == null || into == null || !factions.TryGetValue(viewer, out FactionSpace f)) return;
+            SpaceState state = f.State;
+            SpaceFleet fleet = state.Fleet;
+            into.AliveMask = state.AliveMask;
+            into.DarkMask = state.DarkMask(now);
+            into.LaunchingMask = state.LaunchingMask;
+            into.SatCap = (byte)(fleet.PadCap * fleet.SatsPerPad);
+            into.BirdsLaunched = state.LaunchedMask;
+            for (int i = 0; i < Slots; i++)
+            {
+                FleetSat s = fleet.Sat(i);
+                ref OpsSlotRow row = ref into.Slots[i];
+                bool any = s.Phase != SatPhase.None;
+                row.Loadout = any ? OpsWire.Loadout(s.Kind, s.Bus, s.Rounds, s.AutoEvade) : (byte)0;
+                row.Serial = any ? (byte)Math.Clamp(s.Serial, 0, 255) : (byte)0;
+                row.OrbitAt = s.OrbitAt; row.RechargeEnd = s.RechargeEnd; row.BusyUntil = s.BusyUntil;
+                row.DarkAt = any ? s.DarkAt : float.PositiveInfinity; row.HandoverUntil = s.HandoverUntil;
+                into.Geo[i] = s.Phase == SatPhase.Orbit ? s.Geo : default;
+            }
+            into.Sites.Clear();
+            for (int p = 0; p < Pads && into.Sites.Count < OpsWire.MaxSites; p++)
+            {
+                PadState ps = fleet.State(p);
+                if (ps == PadState.None) continue;
+                FleetPad pad = fleet.Pad(p);
+                into.Sites.Add(new OpsSiteRow
+                {
+                    Slot = (byte)p, State = Site(ps, pad.Placed), X = f.SiteX[p], Z = f.SiteZ[p], Phase = pad.Phase, PhaseEnd = pad.PhaseEnd,
+                    Health = (byte)Mathf.RoundToInt(Mathf.Clamp01(pad.Health) * 100f), AutoRebuild = pad.AutoRebuild,
+                    CoolingEnd = ps == PadState.Down ? pad.CoolingEnd : 0f
+                });
+            }
+        }
+
+        /// <summary>Enemy pads: exact during countdown and ascent (LAUNCH DETECTED), else a 2 km grid cell.</summary>
+        internal void CopyEnemySites(FactionHQ enemy, float now, List<OpsSiteRow> into)
+        {
+            if (enemy == null || into == null || !factions.TryGetValue(enemy, out FactionSpace f)) return;
+            SpaceFleet fleet = f.State.Fleet;
+            for (int p = 0; p < Pads && into.Count < OpsWire.MaxEnemySites; p++)
+            {
+                FleetPad pad = fleet.Pad(p);
+                if (!pad.Placed) continue;
+                // shortcut: exact only while launching; enemy radar cover and a spotted site vehicle are not modelled yet (design §3 Enemy view).
+                bool exact = pad.Phase == PadPhase.Countdown || pad.Phase == PadPhase.Ascent;
+                into.Add(new OpsSiteRow
+                {
+                    Slot = (byte)p, State = Site(fleet.State(p), true), Phase = pad.Phase, Exact = exact,
+                    X = exact ? f.SiteX[p] : Mathf.Round(f.SiteX[p] / EnemyFuzzMetres) * EnemyFuzzMetres,
+                    Z = exact ? f.SiteZ[p] : Mathf.Round(f.SiteZ[p] / EnemyFuzzMetres) * EnemyFuzzMetres
+                });
+            }
+        }
+
+        private static SiteState Site(PadState state, bool placed) => state switch
+        {
+            PadState.Live => SiteState.Up,
+            PadState.Damaged => SiteState.Damaged,
+            PadState.Down => SiteState.Down,
+            _ => placed ? SiteState.Rebuilding : SiteState.Building
+        };
 
         internal bool TryWatchParts(FactionHQ owner, out SpaceState state, out SpaceObservations observations, out TaskedDesk desk)
         {
@@ -578,53 +824,155 @@ namespace BoscaliSummer.Features.Support.Runtime
                     Plugin.Logger?.LogWarning("[Support.Space] Mirror poll failed: " + e.Message);
                 }
             }
-            if (!tickGate.Due(now, 1f, 0f)) return;
-            spawner.RetryCleanup();
+            if (ticking || !tickGate.Due(now, 1f, 0f)) return;
+            TickAsync(now).Forget();
+        }
 
-            foreach (var pair in factions)
-                pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager != null && manager.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
-            var hqs = FactionRegistry.GetAllHQs();
-            if (hqs == null) return;
-            foreach (FactionHQ hq in hqs)
+        // Unity objects are main-thread only, so the 1 s tick is sliced over frames rather than moved to a worker thread.
+        private async UniTaskVoid TickAsync(float now)
+        {
+            int run = tickRun;
+            ticking = true;
+            try
             {
-                if (hq == null) continue;
-                if (!factions.TryGetValue(hq, out FactionSpace faction))
+                spawner.RetryCleanup();
+                foreach (var pair in factions)
+                    pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager != null && manager.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
+                var hqs = FactionRegistry.GetAllHQs();
+                if (hqs == null) return;
+                foreach (FactionHQ hq in new List<FactionHQ>(hqs))
                 {
-                    if (factions.Count >= MaximumFactions) continue;
-                    faction = Open(hq);
+                    if (hq == null) continue;
+                    if (!factions.TryGetValue(hq, out FactionSpace faction))
+                    {
+                        if (factions.Count >= MaximumFactions) continue;
+                        faction = Open(hq);
+                    }
+                    Refresh(faction, now);
+                    Step(hq, faction, now);
+                    await UniTask.Yield();
+                    if (run != tickRun) return;
                 }
-                Refresh(hq, faction, now);
             }
+            catch (Exception e)
+            {
+                if (Time.unscaledTime >= nextTaskedWarning) { nextTaskedWarning = Time.unscaledTime + 10f; Plugin.Logger?.LogWarning("[Support.Space] Tick failed: " + e.Message); }
+            }
+            finally { ticking = false; }
         }
 
         private FactionSpace Open(FactionHQ owner)
         {
-            int pads = FrontRules.PadCap;
-            var links = new Unit[pads];
-            var faction = new FactionSpace { State = new SpaceState(pads), Links = links, Baseline = new float[pads], SiteX = new float[pads], SiteZ = new float[pads],
-                View = Array.AsReadOnly(links), Observations = new SpaceObservations(owner) };
+            var links = new Unit[Pads];
+            var faction = new FactionSpace { State = new SpaceState(Pads), Links = links, Baseline = new float[Pads], SiteX = new float[Pads], SiteZ = new float[Pads],
+                Parent = new Airbase[Pads], View = Array.AsReadOnly(links), Observations = new SpaceObservations(owner) };
             faction.Tasked = manager != null ? manager.CreateTaskedDesk(this, owner, faction.Observations) : null;
             SeedGeo(owner, faction.State);
+            ApplyCaps(faction.State.Fleet);
             factions.Add(owner, faction);
             SubscribeTasked(owner, (player, request, result) => { if (manager != null) manager.SpaceNet?.OnTaskedResolved(owner, player, request, result); });
             Plugin.Logger?.LogInfo("[Support.Space] " + owner.name + ": SPACE open, no pad and no satellite until built.");
+            WarnCosts();
             return faction;
         }
 
-        private static void Refresh(FactionHQ owner, FactionSpace faction, float now)
+        private FrontService Fronts => manager != null ? manager.Fronts : null;
+
+        private float CostScale => manager != null && manager.Settings != null ? manager.Settings.ProgrammeCostScale.Value : 1f;
+
+        // Host caps are re-read every tick; lowering one deletes nothing.
+        private void ApplyCaps(SpaceFleet fleet)
         {
-            faction.Observations?.Tick(now);
-            RefreshPads(owner, faction, now);
+            if (manager == null || manager.Settings == null) return;
+            fleet.PadCap = manager.Settings.SpacePadCap.Value;
+            fleet.SatsPerPad = manager.Settings.SpaceSatsPerPad.Value;
+            fleet.KineticCap = manager.Settings.SpaceKineticCap.Value;
         }
 
-        private static void RefreshPads(FactionHQ owner, FactionSpace faction, float now)
+        private void WarnCosts()
         {
-            for (int i = 0; i < faction.Links.Length; i++)
+            if (costWarned || manager == null || manager.Settings == null) return;
+            costWarned = true;
+            float scale = FrontRules.Sane(CostScale);
+            if (scale * 450f > manager.Settings.FrontSeed.Value)
+                Plugin.Logger?.LogWarning("[Support.Space] Host: PROGRAMME COSTS x" + scale.ToString("0.00") + " makes a first pad and satellite cost more than the FRONT SEED.");
+            float heavy = SpaceProgression.Cost(BirdKind.Kinetic, SatelliteBus.Agile, scale);
+            if (heavy > FrontRules.BudgetCap)
+                Plugin.Logger?.LogWarning("[Support.Space] Host: a HEAVY KINETIC costs " + heavy + ", over the " + FrontRules.BudgetCap + " front cap; it can never be funded.");
+        }
+
+        private static void Refresh(FactionSpace faction, float now) => faction.Observations?.Tick(now);
+
+        /// <summary>The 1 s fleet tick: pads, held countdowns, phases, then the fleet's events turned into geo, logs, refunds and rows.</summary>
+        private void Step(FactionHQ owner, FactionSpace f, float now)
+        {
+            SpaceState state = f.State;
+            SpaceFleet fleet = state.Fleet;
+            ApplyCaps(fleet);
+            for (int i = 0; i < Slots; i++) f.Before[i] = fleet.Sat(i).Phase == SatPhase.Orbit ? fleet.Sat(i).Instance : 0;
+            RefreshPads(owner, f, now);
+            for (int i = 0; i < Slots; i++)
             {
-                if (!faction.State.PadPresent(i)) continue;
-                Unit link = faction.Links[i];
-                float health = faction.Baseline[i] > 0f ? Mathf.Clamp01(UplinkSpawner.Health(link) / faction.Baseline[i]) : 0f;
-                faction.State.SetUplink(i, health, UplinkSpawner.Down(link, owner), now);
+                if (f.Before[i] == 0 || fleet.Sat(i).Instance == f.Before[i]) continue;
+                int to = state.SlotOfInstance(f.Before[i]);
+                if (to >= 0 && to != i) Log(owner, Name(fleet, to) + " re-homed to " + SpaceProgression.PadName(SpaceFleet.Home(to)) + " (auto).");
+            }
+
+            for (int i = 0; i < Slots; i++)
+            {
+                if ((f.PendingCountdown & (1 << i)) == 0) continue;
+                if (fleet.Sat(i).Phase != SatPhase.Queued) f.PendingCountdown &= ~(1 << i);
+                else TryCountdown(owner, f, i, now);
+            }
+
+            FleetEvents ev = fleet.Tick(now);
+            int stale = 0, built = 0;
+            for (int i = 0; i < Slots; i++)
+            {
+                int bit = 1 << i;
+                if ((ev.Orbited & bit) != 0)
+                {
+                    state.Arrive(i, f.HasStation[i], f.StationU[i], f.StationV[i], now);
+                    Log(owner, Name(fleet, i) + " in orbit.");
+                    float arming = fleet.Sat(i).RechargeEnd - now;
+                    if (arming > 0f) Log(owner, Name(fleet, i) + " ARMING " + Mathf.CeilToInt(arming) + " s.");
+                    if (f.HasStation[i]) watch.HoldStation(owner, i, now + Rest(fleet, i));
+                    ClearSlot(f, i);
+                }
+                if ((ev.WentDark & bit) != 0)
+                {
+                    Log(owner, Name(fleet, i) + " DARK.");
+                    RodGuard.Tell(owner, Name(fleet, i) + " WENT DARK · RE-HOME IT OR REBUILD " + SpaceProgression.PadName(SpaceFleet.Home(i)));
+                }
+                if ((ev.Linked & bit) != 0) Log(owner, Name(fleet, i) + " relinked.");
+                if ((ev.Cancelled & bit) != 0)
+                {
+                    // A row whose build finished already left the book: refund what it paid; the rest are still rows there.
+                    if ((f.PendingCountdown & bit) != 0) { if (f.Paid[i] > 0f && Fronts != null) Fronts.RefundSpace(owner, f.Paid[i], "PAD DOWN"); built |= bit; }
+                    else stale |= bit;
+                    ClearSlot(f, i);
+                }
+                if (fleet.Sat(i).Phase == SatPhase.None) ClearSlot(f, i);
+            }
+            if (stale != 0 && Fronts != null) Fronts.OnSlotsCancelled(owner, stale);
+
+            for (int p = 0; p < Pads; p++)
+                if (fleet.WantsRebuild(p, now) && CheckPad(owner, p + 1, false, 0f, 0f, out _, out bool inPlace) == FrontOutcome.None && inPlace && Fronts != null)
+                    Fronts.QueueRebuild(owner, p, now);
+        }
+
+        private void RefreshPads(FactionHQ owner, FactionSpace f, float now)
+        {
+            SpaceFleet fleet = f.State.Fleet;
+            for (int p = 0; p < Pads; p++)
+            {
+                if (!fleet.Live(p)) continue;
+                Unit link = f.Links[p];
+                fleet.SetCaptured(p, f.Parent[p] != null && f.Parent[p].CurrentHQ != owner);
+                float health = UplinkSpawner.Down(link, owner) ? 0f : f.Baseline[p] > 0f ? Mathf.Clamp01(UplinkSpawner.Health(link) / f.Baseline[p]) : 0f;
+                float refund = fleet.SetPadHealth(p, health, now, CostScale);
+                if (refund > 0f && Fronts != null) Fronts.RefundSpace(owner, refund, "SCRUB");
+                if (!fleet.Live(p)) Log(owner, SpaceProgression.PadName(p) + " LOST.");
             }
         }
 
@@ -647,28 +995,27 @@ namespace BoscaliSummer.Features.Support.Runtime
             state.SetHomes(hu, hv);
         }
 
-        internal GeoSpace.Refusal TryRelocate(FactionHQ owner, int bird, float u, float v, float now, out GeoBird after, bool holdStation = false)
+        internal GeoSpace.Refusal TryRelocate(FactionHQ owner, int slot, float u, float v, float now, out GeoBird after, bool holdStation = false)
         {
             after = default;
-            if (owner == null || bird < 0 || bird >= SpaceRules.BirdCount || !factions.TryGetValue(owner, out FactionSpace faction)) return GeoSpace.Refusal.Dead;
-            GeoSpace.Refusal why = faction.State.Relocate((BirdKind)bird, now, u, v);
-            after = faction.State.Geo((BirdKind)bird);
+            if (owner == null || !SlotOk(slot) || !factions.TryGetValue(owner, out FactionSpace faction)) return GeoSpace.Refusal.Dead;
+            GeoSpace.Refusal why = faction.State.RelocateSlot(slot, now, u, v);
+            after = faction.State.SlotGeo(slot);
             if (why == GeoSpace.Refusal.None)
             {
-                if (holdStation) watch.HoldStation(owner, (BirdKind)bird, now + after.Duration);
-                Plugin.Logger?.LogInfo("[Support.Space] " + owner.name + " " + GeoSpace.Names[bird] + " bird transfers to node " + after.ToU.ToString("0.00") + "," + after.ToV.ToString("0.00") + " (reserve " + Mathf.RoundToInt(after.DeltaV) + " m/s).");
+                if (holdStation) watch.HoldStation(owner, slot, now + after.Duration + Rest(faction.State.Fleet, slot));
+                Log(owner, Name(faction.State.Fleet, slot) + " transfers to node " + after.ToU.ToString("0.00") + "," + after.ToV.ToString("0.00") + " (reserve " + Mathf.RoundToInt(after.DeltaV) + " m/s).");
             }
             return why;
         }
 
-        internal GeoSpace.Refusal TryRephase(FactionHQ owner, int bird, float shiftSeconds, float now, out GeoBird after, bool holdStation = false)
+        internal GeoSpace.Refusal TryRephase(FactionHQ owner, int slot, float shiftSeconds, float now, out GeoBird after, bool holdStation = false)
         {
             after = default;
-            if (owner == null || bird < 0 || bird >= SpaceRules.BirdCount || !factions.TryGetValue(owner, out FactionSpace faction)) return GeoSpace.Refusal.Dead;
-            var kind = (BirdKind)bird;
-            GeoSpace.Refusal why = faction.State.Rephase(kind, now, shiftSeconds);
-            after = faction.State.Geo(kind);
-            if (why == GeoSpace.Refusal.None && holdStation) watch.HoldStation(owner, kind, after.ArrivalAt);
+            if (owner == null || !SlotOk(slot) || !factions.TryGetValue(owner, out FactionSpace faction)) return GeoSpace.Refusal.Dead;
+            GeoSpace.Refusal why = faction.State.RephaseSlot(slot, now, shiftSeconds);
+            after = faction.State.SlotGeo(slot);
+            if (why == GeoSpace.Refusal.None && holdStation) watch.HoldStation(owner, slot, after.ArrivalAt + Rest(faction.State.Fleet, slot));
             return why;
         }
 

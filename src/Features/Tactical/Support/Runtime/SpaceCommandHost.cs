@@ -128,6 +128,10 @@ namespace BoscaliSummer.Features.Support.Runtime
                 case SpaceCommandKind.RephaseBird:
                 case SpaceCommandKind.BookPass:
                 case SpaceCommandKind.CancelPass:
+                case SpaceCommandKind.Deorbit:
+                case SpaceCommandKind.SetAutoEvade:
+                case SpaceCommandKind.Rehome:
+                case SpaceCommandKind.SetAutoRebuild:
 
                     FrontResult fronted = ports.Front(player, c);
                     return new SpaceReply(protocol, c.Kind, c.RequestId, (byte)fronted.Outcome, 0, fronted.Charged, fronted.Detail, false, SpaceWire.Clean(fronted.By, SpaceReply.MaxClaimant));

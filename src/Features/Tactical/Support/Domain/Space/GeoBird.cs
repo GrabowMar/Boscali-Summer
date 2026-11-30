@@ -17,8 +17,6 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
     internal readonly struct GeoBird
     {
-        public const float Slew = 0.011f, BurnBase = 1.5f, BurnPerUnit = 36f;
-
         public readonly float FromU, FromV, ToU, ToV;
         public readonly float DepartAt, FromEpochAt, EpochAt, ArrivalAt;
         public readonly float Fuel;
@@ -51,9 +49,6 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         public static float Distance(float u0, float v0, float u1, float v1) => Scalar.Distance2D(u0, v0 * Aspect, u1, v1 * Aspect);
         public static float ClampStation(float coordinate) => Scalar.Clamp(coordinate, 0.02f, 0.98f);
-        public static float Cost(float distance) => distance < 0.005f ? 0f : BurnBase + BurnPerUnit * distance;
-        public static float SpeedFor(SatelliteBus bus) => Slew * GeoOrbit.TransferRate(bus);
-        public float Speed => SpeedFor(Bus);
         public float Length => Distance(FromU, FromV, ToU, ToV);
         public float Duration => Math.Max(0f, ArrivalAt - DepartAt);
         public bool Moving(float now) => Orbital && Duration > 0f && now < ArrivalAt;
@@ -65,7 +60,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             get
             {
                 GeoOrbit.Components(Payload, ToU - FromU, (ToV - FromV) * Aspect, out _, out float across);
-                float deltaV = Length > 0f ? GeoOrbit.NodeDeltaV(Payload, Math.Abs(across)) : GeoOrbit.PhaseDeltaV(Payload, EpochAt - FromEpochAt);
+                float deltaV = Length > 0f ? GeoOrbit.NodeDeltaV(Payload, Math.Abs(across)) : GeoOrbit.PhaseDeltaV(EpochAt - FromEpochAt);
                 return deltaV / DeltaVCapacity * 100f;
             }
         }
@@ -154,8 +149,5 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             pass = new OrbitPass(start, Math.Clamp(crossing + center / speed, start, stop), stop);
             return true;
         }
-
-        public bool CanBurn(float now, float u, float v) => GeoSpace.PlanBurn(this, now, u, v, out _) == GeoSpace.Refusal.None;
-        public GeoBird Relocate(float now, float u, float v) => GeoSpace.PlanBurn(this, now, u, v, out GeoBird after) == GeoSpace.Refusal.None ? after : this;
     }
 }

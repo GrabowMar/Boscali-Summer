@@ -109,6 +109,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             v.Dtg = c.Utc.ToString("ddHHmm", System.Globalization.CultureInfo.InvariantCulture) + "Z" + c.Utc.ToString("MMMyy", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant();
             v.Allocation = c.Allocation;
             v.Now = c.Now;
+            v.CostScale = c.CostScale;
             v.Theatre = "THEATRE " + (c.Frame.W / 1000f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " x " + (c.Frame.H / 1000f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " KM";
             Airbases(v.Airbases, c.Airbases, c.Frame);
             v.Queue.Clear(); v.Offers.Clear(); v.Perks.Clear();
@@ -123,11 +124,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             v.FeedAge = known && d != null ? Math.Max(0f, c.Now - d.Now) : -1f;
             for (int i = 0; i < v.Shares.Length; i++) v.Shares[i] = known && d != null ? d.Fronts[i].PriorityPct : 0;
 
-            for (int i = 0; i < row.Queue.Count && v.Queue.Count < FrontRules.MaxQueue; i++)
+            for (int i = 0; i < row.Queue.Count && v.Queue.Count < FrontWire.MaxQueue; i++)
             {
                 FrontQueueRow q = row.Queue[i];
-                float cost = FrontRules.Cost(q.Id, c.CostScale);
-                float build = Math.Max(1f, FrontRules.BuildSeconds(q.Id));
+                RowPrice(q, c.CostScale, out float cost, out float build);
+                build = Math.Max(1f, build);
                 bool building = i == 0 && q.Percent >= 100 && !q.Waiting;
                 int left = (int)Math.Max(0f, Math.Ceiling(q.BuildLeft - (building ? c.Now - stamp : 0f)));
                 v.Queue.Add(new FrontQueueView
@@ -215,8 +216,26 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         public static string Refusal(Front f, ProgrammeId id, byte kind, FrontRow row, in QueuedCounts queued, in FrontInputs c)
         {
-            if (row.Queue.Count >= FrontRules.MaxQueue) return FrontWords.Refusal(FrontOutcome.QueueFull, f);
+            int normal = 0;
+            foreach (FrontQueueRow q in row.Queue) if (!q.Priority) normal++;
+            if (normal >= FrontRules.MaxQueue) return FrontWords.Refusal(FrontOutcome.QueueFull, f);
             return c.WorldKnown ? FrontWords.Refusal(FrontLadder.Check(f, id, kind, c.World, queued), f) : "";
+        }
+
+        // Launch and pad rows are priced per kind+bus / per pad or rebuild, the way FrontService enqueues them.
+        private static void RowPrice(in FrontQueueRow q, float scale, out float cost, out float build)
+        {
+            if (q.Id == ProgrammeId.LaunchSatellite && GeoSpace.TryUnpackLaunch(q.Kind, out BirdKind bird, out SatelliteBus bus))
+            { cost = SpaceProgression.Cost(bird, bus, scale); build = SpaceProgression.BuildSeconds(bird, bus); return; }
+            if (q.Id == ProgrammeId.UplinkSite && q.Slot >= 0 && q.Slot < SpaceProgression.MaxPads)
+            {
+                if (q.Priority) { cost = SpaceProgression.RebuildPrice(q.Slot, scale); build = SpaceProgression.RebuildSeconds; return; }
+                // shortcut: the client infers the host's FirstPadUsed from "no placed PAD-1 row"; wrong only if a lost PAD-1 row vanished, fine until the wire carries the flag.
+                bool firstPad1 = q.Slot == 0;
+                if (SupportManager.Active != null) foreach (OpsSiteRow s in SupportManager.Active.OpsMirror.Sites) firstPad1 &= s.Slot != 0 || s.State == SiteState.Building;
+                cost = SpaceProgression.PadPrice(q.Slot, firstPad1, scale); build = SpaceProgression.PadSeconds(q.Slot); return;
+            }
+            cost = FrontRules.Cost(q.Id, scale); build = FrontRules.BuildSeconds(q.Id);
         }
 
         public static bool World(Front f, OpsStateData ops, CyberStateData cyber, SofStateData sof, float now, out FrontWorld w)
@@ -224,8 +243,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             w = default;
             if (ops != null)
             {
-                foreach (OpsSiteRow s in ops.Sites) if (s.State == SiteState.Up) w.PadsLive++;
-                w.BirdsUp = (byte)(~ops.BirdsDown & ((1 << SpaceRules.BirdCount) - 1));
+                foreach (OpsSiteRow s in ops.Sites) if (PadUp(s.State)) w.PadsLive++;
+                w.FleetLaunches = true; // the host fleet refuses pads and launches; the legacy client math would misjudge 9 slots
+                w.BirdsUp = (byte)(~ops.BirdsDown(now) & ((1 << SpaceRules.BirdCount) - 1));
                 foreach (OpsRow r in ops.Rows) w.FobUp |= r.Domain == OpDomain.Sof && r.Kind == OpKind.Fob && r.State == OpState.Done && r.EndsAt > now;
             }
             if (cyber != null)
