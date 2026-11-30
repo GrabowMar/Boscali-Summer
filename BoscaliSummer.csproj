@@ -143,6 +143,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz')" LogicalName="BoscaliSummer.Megaplane.megaplane.skywell.gz" />
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">
     <EmbeddedResource Include="src\Ui\Assets\avionics-ui.bundle" Condition="Exists('src\Ui\Assets\avionics-ui.bundle')">
