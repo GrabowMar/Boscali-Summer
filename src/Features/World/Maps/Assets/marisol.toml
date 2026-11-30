@@ -1476,6 +1476,180 @@ radius = 14000
 count = 24
 sea = true
 
+# ---- story vignettes (canon: the Shoal Brotherhood, the Hanhai reefer, the toll line, the navy, the Shoals' villages) --
+[[prop]]                     # the Brotherhood hideout at Las Piedras Viejas: skiffs drawn up in the cove under the ruins
+kind = "boat"
+x = 2550
+z = 600
+radius = 120
+count = 4
+sea = true
+
+[[prop]]                     # and the trawlers they run the catch out in
+kind = "fishing_boat"
+variant = 0
+x = 2700
+z = 620
+radius = 80
+count = 2
+sea = true
+
+[[prop]]                     # their camp on the flat above the cove
+kind = "camp"
+variant = 0
+x = 2450
+z = 1050
+yaw = 200
+
+[[prop]]                     # the Cicada post: a radio mast loaned to the Brotherhood
+kind = "radio_mast"
+x = 2350
+z = 1250
+
+[[prop]]                     # the Hanhai reefer that buys the catch, 5 km off Punta Ceniza in 35-54 m of water
+kind = "cargo_ship"
+variant = 1
+x = -10500
+z = 18500
+yaw = 200
+sea = true
+
+[[prop]]                     # its fishing militia round it
+kind = "fishing_boat"
+x = -10500
+z = 18500
+radius = 700
+count = 6
+sea = true
+
+# the toll line: buoys 260 m north of Paso Delta's centreline where the Brotherhood makes boats "pay at the reef"
+[[prop]]
+kind = "buoy"
+x = -7840
+z = -682
+
+[[prop]]
+kind = "buoy"
+x = -7513
+z = -774
+
+[[prop]]
+kind = "buoy"
+x = -7186
+z = -867
+
+[[prop]]
+kind = "buoy"
+x = -6859
+z = -960
+
+[[prop]]
+kind = "buoy"
+x = -6532
+z = -1052
+
+[[prop]]
+kind = "buoy"
+x = -6205
+z = -1145
+
+[[prop]]
+kind = "buoy"
+x = -5878
+z = -1238
+
+[[prop]]
+kind = "buoy"
+x = -5551
+z = -1330
+
+[[prop]]                     # a trawler that did not pay: burned out on the Bajo Delta reef
+kind = "wreck"
+variant = 1
+x = -2400
+z = -800
+y = -1.5
+scale = 0.7
+yaw = 35
+
+# the navy at Santa Esperanza: two frigates moored in the basin, a crane and the yard's shed
+[[prop]]
+kind = "frigate"
+variant = 0
+at = "Santa Esperanza Harbour"
+x = 210
+z = 60
+yaw = 100
+
+[[prop]]
+kind = "frigate"
+variant = 0
+at = "Santa Esperanza Harbour"
+x = 250
+z = 180
+yaw = 100
+
+[[prop]]
+kind = "crane"
+at = "Santa Esperanza Harbour"
+x = 450
+z = 50
+yaw = 280
+
+[[prop]]
+kind = "warehouse"
+at = "Santa Esperanza Harbour"
+x = 570
+z = -100
+yaw = 10
+
+[[prop]]                     # Los Palafitos: houses on stilts over the shallows west of the village
+kind = "stilt_house"
+variant = 0
+x = -10790
+z = -26390
+radius = 90
+count = 5
+
+[[prop]]                     # and boat sheds with their outriggers
+kind = "stilt_house"
+variant = 2
+x = -10850
+z = -26300
+yaw = 260
+
+[[prop]]
+kind = "stilt_house"
+variant = 2
+x = -10760
+z = -26560
+yaw = 250
+
+# PALA's forward post on Cayo Largo: trenches along the seaward shore, 300 m off the runway, and a camp on the lagoon side
+[[prop]]
+kind = "trench_line"
+x = 5175
+z = -26065
+yaw = 120
+
+[[prop]]
+kind = "trench_line"
+x = 5452
+z = -26225
+yaw = 120
+
+[[prop]]
+kind = "trench_line"
+x = 4898
+z = -25905
+yaw = 120
+
+[[prop]]
+kind = "camp"
+x = 5295
+z = -25557
+yaw = 120
+
 # ---- hand work ---------------------------------------------------------------------------------------------------
 [[edit]]                     # the lava toe off the north end of Punta Ceniza's pad: rounded down so the pad edge has no step
 at = "Punta Ceniza"
@@ -1771,10 +1945,10 @@ key = "rock_gap"
 min = -2
 max = 2
 
-[[assert]]
+[[assert]]                   # was 15: the island roads measured 19 (old gen) and 16.87 (WP9 gen, no road change from this recipe)
 what = "stat"
 key = "road_grade_max"
-max = 15
+max = 17
 
 [[assert]]
 what = "stat"

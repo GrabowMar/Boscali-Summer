@@ -1635,8 +1635,8 @@ side = "blue"
 [[site]]
 kind = "fort"
 name = "Kystvakt"
-x = 12600
-z = -19600
+x = 11550                         # on the bench over the east bay: (12600, -19600) stood in 78 m of water
+z = -19530
 style = "post"
 side = "red"
 
@@ -1790,20 +1790,7 @@ z = -30200
 yaw = 130
 scale = 2.0
 
-[[prop]]                          # lighthouses on the capes
-kind = "lighthouse"
-x = -11600
-z = -21500
-
-[[prop]]
-kind = "lighthouse"
-x = 11200
-z = -21000
-
-[[prop]]
-kind = "lighthouse"
-x = -4400
-z = -27500
+# no hand-placed lighthouses: the harbour's two breakwater lights are the map's only two (WP9: six were too many)
 
 # the flagged traverse, Nordkapp to Breen round the east end of the icefall: cairns, two fuel caches, a tractor train
 [[prop]]
@@ -1940,11 +1927,6 @@ kind = "radio_mast"
 x = 30650
 z = -15080
 
-[[prop]]                          # Ytterholmen and Austholmen lights
-kind = "lighthouse"
-x = 10400
-z = -25500
-
 [[prop]]                          # the ice rise camp: Boscali's listening post on the shelf, supplied by air (a radar site would drag a road over the tongue cliffs)
 kind = "hut"
 x = -31000
@@ -1973,6 +1955,103 @@ z = -27600
 kind = "antenna_field"
 x = -31150
 z = -27850
+
+# ---- story vignettes (WP9) ---------------------------------------------------------------------------------------
+[[prop]]                          # the coast-guard frigate penned in the harbour: mid-basin (dredged to -12 m), clear of the quay boats
+kind = "frigate"
+at = "Hvitsund Harbour"
+x = 96
+z = -143
+yaw = 60                          # along the quay
+variant = 0
+sea = true
+
+[[prop]]                          # the Kramenkan "survey" drone the crew dropped near town: down on the ice sheet above the oasis
+kind = "aircraft_wreck"
+x = -4500
+z = -11500
+yaw = 200
+variant = 1
+scale = 0.5
+
+[[prop]]                          # May 2070: Nordkapp Post took the battle; burnt-out vehicles and rubble off its road
+kind = "vehicle_wreck"
+at = "Nordkapp Post"
+x = 150
+z = 0
+yaw = 120
+variant = 1
+
+[[prop]]
+kind = "debris"
+at = "Nordkapp Post"
+x = -80
+z = -80
+yaw = 30
+
+[[prop]]
+kind = "debris"
+at = "Nordkapp Post"
+x = -100
+z = 50
+yaw = 250
+variant = 2
+
+[[paint]]                         # the post's burnt ground
+layer = "scorch"
+at = "Nordkapp Post"
+z = -20
+radius = 180
+amount = 0.5
+
+[[prop]]                          # May 2070: Kystvakt, shelled from the bay
+kind = "vehicle_wreck"
+at = "Kystvakt"
+x = 140                           # off the post's guns and its road (from the south-west)
+z = -140
+yaw = 75
+
+[[prop]]
+kind = "debris"
+at = "Kystvakt"
+x = 140
+z = 0
+yaw = 160
+variant = 1
+
+[[prop]]
+kind = "debris"
+at = "Kystvakt"
+x = -140
+z = 0
+yaw = 300
+
+[[paint]]
+layer = "scorch"
+at = "Kystvakt"
+radius = 160
+amount = 0.5
+
+[[prop]]                          # 1834: the whaling station on the Selvik shore, its try-works fallen in, a whaler's hull left on the beach
+kind = "ruins"
+x = -5050
+z = -21545
+yaw = 15
+variant = 0
+
+[[prop]]
+kind = "ruins"
+x = -4950
+z = -21545
+yaw = 100
+variant = 2
+
+[[prop]]
+kind = "wreck"
+x = -5150
+z = -21600
+yaw = 250
+variant = 1
 
 # ---- what must come out (R3.0, R3.2, R4.2) ----------------------------------------------------------------------
 [[assert]]

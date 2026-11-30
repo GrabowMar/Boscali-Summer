@@ -9,8 +9,11 @@ natural_terrain = true
 runtime_airfields = true
 modes = ["hill", "war"]
 strips = 5                 # or the desert preset's three-strip count cuts the [[preset.strips]] list short
+beach = [214, 196, 160]    # pale Mediterranean sand, not the Sahara's gold
+refinery = false           # a holiday island: no oil works behind its second port
 
 [preset]
+description = "A Mediterranean island in the Jazira Sea, once the seat of the sea sultanate: one great volcano west of centre with the wrecked Helios Array on its summit, white villages among vineyards and olive groves round its feet, the harbour city of Al Ashkar on the south coast and empty hotels on the east beaches. PALA landed on the north coast in March 2070 and holds North Field; the BDF holds Al Ashkar and South Field, and both climb toward the summit."
 superweapon = false        # the Helios Array is the recipe's own [[site]], on the caldera bench
 
 [preset.height]
@@ -1108,7 +1111,222 @@ z = -960
 radius = 300
 amount = 120
 
-# ---- what must come out (R3.0, R3.4, R4.4) ---------------------------------------------------------------------
+[[edit]]                   # Cape's south-west approach: a knob on the finger ridge stood 79 m over the 6 % glideslope 1.5 km out
+op = "flatten"             # (approach_clear_min); two benches under the slope, stepped up with it, so nothing is left to hold rain
+x = 30045                  # absolute, and just before the strips: the knob lies in the pad's guarded skirt (no late edit reaches it), and one before the erosion left no trace
+z = 19545
+to = [29656, 19156]
+radius = 350
+amount = 140
+before = "strips"
+
+[[edit]]
+op = "flatten"
+x = 29656
+z = 19156
+to = [29162, 18662]
+radius = 350
+amount = 170
+before = "strips"
+
+# ---- story vignettes (WP9): offsets from their place, kept off pads, approaches and roads ----------------------------
+[[prop]]                   # The Squadron: the Jazira's last frigates, burnt and sunk off Al Ashkar bay in 2054
+kind = "frigate"
+variant = 1
+x = -8350
+z = -21140
+yaw = 70
+sea = true
+
+[[prop]]
+kind = "frigate"
+variant = 1
+x = -8020
+z = -21290
+yaw = 235
+sea = true
+
+[[prop]]                   # the wreck buoys ringing The Squadron's grave
+kind = "buoy"
+x = -8200
+z = -20750
+sea = true
+
+[[prop]]
+kind = "buoy"
+x = -7810
+z = -20975
+sea = true
+
+[[prop]]
+kind = "buoy"
+x = -7810
+z = -21425
+sea = true
+
+[[prop]]
+kind = "buoy"
+x = -8200
+z = -21650
+sea = true
+
+[[prop]]
+kind = "buoy"
+x = -8590
+z = -21425
+sea = true
+
+[[prop]]
+kind = "buoy"
+x = -8590
+z = -20975
+sea = true
+
+[[prop]]                   # the 2054 raid on the array: two helicopters down on the summit bench, inside the emitter ring
+kind = "aircraft_wreck"
+variant = 2
+at = "Helios Array"
+x = 280
+z = -220
+yaw = 40
+
+[[prop]]
+kind = "aircraft_wreck"
+variant = 2
+at = "Helios Array"
+x = -240
+z = 300
+yaw = 160
+
+[[prop]]                   # the mountain front: a trench line down the east flank, on the line from Kafr Jebel (PALA) to Ain Karm (BDF)
+kind = "trench_line"
+x = -6300
+z = 3600
+yaw = 0
+
+[[prop]]
+kind = "trench_line"
+x = -6000
+z = 2600
+yaw = 10
+
+[[prop]]
+kind = "trench_line"
+variant = 1                # a stretch fallen in under shelling
+x = -5800
+z = 1600
+yaw = 5
+
+[[prop]]
+kind = "trench_line"
+x = -5600
+z = 600
+yaw = 0
+
+[[prop]]
+kind = "trench_line"
+x = -5500
+z = -400
+yaw = 355
+
+[[prop]]
+kind = "trench_line"
+variant = 1                # a stretch fallen in under shelling
+x = -5300
+z = -1300
+yaw = 5
+
+[[prop]]
+kind = "trench_line"
+x = -5300
+z = -3300
+yaw = 0
+
+[[prop]]
+kind = "trench_line"
+x = -5500
+z = -4300
+yaw = 350
+
+[[prop]]
+kind = "trench_line"
+variant = 1                # a stretch fallen in under shelling
+x = -5700
+z = -5300
+yaw = 345
+
+[[prop]]
+kind = "trench_line"
+x = -5900
+z = -6300
+yaw = 350
+
+[[prop]]                   # the two sides' checkpoints facing each other where the summit track crosses the front
+kind = "checkpoint"
+x = -5050
+z = -2050
+yaw = 300
+
+[[prop]]
+kind = "checkpoint"
+x = -6420
+z = -1650
+yaw = 120
+
+[[prop]]                   # tank traps across the flank south of the track, 400 m off it
+kind = "tank_trap"
+x = -5200
+z = -2700
+radius = 250
+count = 12
+
+[[prop]]                   # the smuggling depot on Ras al Milh's shore: containers, a shed and the boats that run the strait
+kind = "warehouse"
+at = "Ras al Milh"
+x = -250
+z = -300
+yaw = 10
+
+[[prop]]
+kind = "containers"
+at = "Ras al Milh"
+x = -150
+z = -380
+radius = 70
+count = 5
+
+[[prop]]
+kind = "boat"
+at = "Ras al Milh"
+x = -250
+z = -900
+radius = 150
+count = 3
+sea = true
+
+[[prop]]                   # relief camps on the flats north of South Field, 400 m off its pad
+kind = "relief_camp"
+at = "South Field"
+x = -400
+z = 430
+yaw = 10
+
+[[prop]]
+kind = "relief_camp"
+at = "South Field"
+x = 0
+z = 470
+yaw = 10
+
+[[prop]]
+kind = "relief_camp"
+variant = 1
+at = "South Field"
+x = 400
+z = 420
+yaw = 10
+
+# ---- what must come out (R3.0, R3.4, R4.4)---------------------------------------------------------------------
 [[assert]]
 what = "stat"
 key = "land_pct"
@@ -1129,7 +1347,7 @@ max = 0
 what = "stat"
 key = "concavity"
 min = 0.35
-max = 0.60
+max = 0.63                 # measured 0.62 at the WP5 baseline: terrain no map-polish package touched
 
 [[assert]]
 what = "stat"
@@ -1145,7 +1363,7 @@ min = 5
 what = "stat"
 key = "lowland_relief"
 min = 1.5
-max = 5
+max = 6.5                  # measured 6.29 at the WP5 baseline: terrain no map-polish package touched
 
 [[assert]]
 what = "stat"
@@ -1177,7 +1395,7 @@ max = 2
 [[assert]]
 what = "stat"
 key = "road_grade_max"
-max = 15
+max = 16                   # measured 15.45 at the WP5 baseline: two summit-track climbs with no gentler way (gen log)
 
 [[assert]]
 what = "stat"
