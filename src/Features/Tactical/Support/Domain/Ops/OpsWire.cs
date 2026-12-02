@@ -71,11 +71,14 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
         public bool AutoEvade => (Loadout & 0x80) != 0;
     }
 
+    internal enum OpsFlightKind : byte { GroundAsat = 0, AirAsat = 1, OrbitalLaunch = 2 }
+
     internal struct OpsFlightRow
     {
         public int Id;
         public float X, Z, EndsAt;
         public byte Seconds;
+        public OpsFlightKind Kind;
     }
 
     internal sealed class OpsStateData : FactionStateData<OpsStateData>
@@ -216,7 +219,8 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
             for (int i = 0; i < Events.Count; i++) if (Events[i].Seq != o.Events[i].Seq) return false;
             for (int i = 0; i < Log.Count; i++) if (Log[i].Seq != o.Log[i].Seq) return false;
             for (int i = 0; i < Flights.Count; i++)
-                if (Flights[i].Id != o.Flights[i].Id || !SpaceMirror.SamePoint(Flights[i].X, o.Flights[i].X) || !SpaceMirror.SamePoint(Flights[i].Z, o.Flights[i].Z) ||
+                if (Flights[i].Id != o.Flights[i].Id || Flights[i].Kind != o.Flights[i].Kind ||
+                    !SpaceMirror.SamePoint(Flights[i].X, o.Flights[i].X) || !SpaceMirror.SamePoint(Flights[i].Z, o.Flights[i].Z) ||
                     !SpaceMirror.SameExpiry(Flights[i].EndsAt, o.Flights[i].EndsAt)) return false;
             for (int i = 0; i < Sites.Count; i++) if (!SameSite(Sites[i], o.Sites[i])) return false;
             for (int i = 0; i < EnemySites.Count; i++) if (!SameSite(EnemySites[i], o.EnemySites[i])) return false;
@@ -394,7 +398,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
                 SpaceWire.WriteVar(w, (uint)Math.Max(0, f.Id));
                 SpaceWire.WriteCoordinate(w, f.X); SpaceWire.WriteCoordinate(w, f.Z);
                 SpaceWire.WriteExpiry(w, f.EndsAt, s.Now);
-                w.WriteByte(f.Seconds);
+                w.WriteByte((byte)((Math.Clamp((int)f.Seconds, 0, 63) & 0x3F) | (((int)f.Kind & 3) << 6)));
             }
             n = Math.Min(s.Sites.Count, MaxSites);
             w.WriteByte((byte)n);
@@ -553,8 +557,11 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
             for (int i = 0; i < n; i++)
             {
                 if (!SpaceWire.ReadInt(r, out int id) || id <= 0 || !SpaceWire.ReadCoordinate(r, out float x) || !SpaceWire.ReadCoordinate(r, out float z) ||
-                    !SpaceWire.ReadExpiry(r, now, out float ends) || !r.TryReadByte(out byte seconds)) return Bad();
-                s.Flights.Add(new OpsFlightRow { Id = id, X = x, Z = z, EndsAt = ends <= now ? 0f : ends, Seconds = seconds });
+                    !SpaceWire.ReadExpiry(r, now, out float ends) || !r.TryReadByte(out byte rawFlight)) return Bad();
+                byte sec = (byte)(rawFlight & 0x3F);
+                byte kindBits = (byte)((rawFlight >> 6) & 3);
+                OpsFlightKind fkind = kindBits <= (byte)OpsFlightKind.OrbitalLaunch ? (OpsFlightKind)kindBits : OpsFlightKind.GroundAsat;
+                s.Flights.Add(new OpsFlightRow { Id = id, X = x, Z = z, EndsAt = ends <= now ? 0f : ends, Seconds = sec, Kind = fkind });
             }
             if (!r.TryReadByte(out n) || n > MaxSites || r.Remaining < n * MinSiteBytes) return Bad();
             for (int i = 0; i < n; i++)

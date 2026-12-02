@@ -3,6 +3,7 @@ using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
@@ -21,6 +22,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly AvSection head;
         private readonly AvButtons add, launch;
         private readonly AvRow locked, driveRow, payloadRow, summary;
+        private readonly AvMetric mCost, mOrbit, mDeltaV;
         private readonly AvSegmented drive, payload, pad, station;
         private readonly AvRow[] rows = new AvRow[FrontWire.MaxQueue];
         private readonly AvControl[] chips = new AvControl[FrontWire.MaxQueue];
@@ -51,6 +53,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             pad.Options[0].Help = "AUTO: the live, undamaged pad with most room.";
             station = p.Add(new AvSegmented(p.Content, "STATION", new[] { "AUTO", "PICK" }, () => s.Desk.HasStation || s.Armed == SpacePick.Station ? 1 : 0, PickStation));
             station.Options[1].Help = "Right-click the map where the ground track should cross the theatre. Esc cancels.";
+            mCost = new AvMetric(p.Content, "LAUNCH COST", AvGaugeShape.Bar);
+            mOrbit = new AvMetric(p.Content, "TO ORBIT", AvGaugeShape.Bar);
+            mDeltaV = new AvMetric(p.Content, "DELTA-V TANK", AvGaugeShape.Bar);
+            p.Row(mCost, mOrbit, mDeltaV);
             summary = p.Add(new AvRow(p.Content));
             launch = p.Buttons(OpsKit.Spec("LAUNCH", Launch, AvButtonStyle.Primary));
             for (int i = 0; i < rows.Length; i++)
@@ -111,7 +117,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             locked.SetShown(linked && !live);
             if (linked && !live) locked.Set("DRIVE · PAYLOAD · LAUNCH", "UNLOCKS WITH A LIVE PAD", "", AvState.Inert);
             drive.SetShown(shown); driveRow.SetShown(shown); payload.SetShown(shown); payloadRow.SetShown(shown);
-            pad.SetShown(shown); station.SetShown(shown); summary.SetShown(shown); launch.SetShown(shown);
+            pad.SetShown(shown); station.SetShown(shown);
+            mCost.SetShown(shown); mOrbit.SetShown(shown); mDeltaV.SetShown(shown);
+            summary.SetShown(shown); launch.SetShown(shown);
 
             // The map ghost follows the draft while the wizard is up.
             s.Desk.HasDraft = shown && s.Desk.Active;
@@ -159,6 +167,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
             string why2 = Refusal(v);
             float cost = SpaceProgression.Cost(Kind, Bus, v.CostScale);
+            float toOrbitSec = SpaceProgression.ToOrbitSeconds(Kind, Bus);
+            float fundShare = v.Row.Budget > 0 ? Mathf.Clamp01(v.Row.Budget / Mathf.Max(1f, cost)) : 0f;
+            mCost.Set(Mathf.RoundToInt(cost).ToString(), "FUNDS", fundShare, v.Row.Budget >= cost ? AvState.Ready : AvState.Caution);
+            mOrbit.Set(FrontRules.Clock(toOrbitSec), "ASCENT", Mathf.Clamp01(1f - toOrbitSec / 200f), AvState.Info);
+            mDeltaV.Set(((int)d.Tank).ToString(), "M/S · " + d.Dodges + " EVD", Mathf.Clamp01(d.Tank / 1500f), AvState.Ready);
             int serial = f.NextSerial(Kind);
             f.CanLaunch(Kind, Bus, padChoice, out int target);
             summary.Set(SpaceProgression.SatName(Kind, serial) + " · " + d.Name + " · " + (target >= 0 ? SpaceProgression.PadName(target) : PadNames[padChoice]),

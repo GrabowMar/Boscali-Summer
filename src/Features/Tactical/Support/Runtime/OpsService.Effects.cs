@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
@@ -12,6 +13,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         private sealed class Flight
         {
             public int Id;
+            public OpsFlightKind Kind;
             public FactionOps Attacker;
             public AsatTarget Target;
             public float X, Z, ConjunctionAt, PlumeEndsAt;
@@ -37,6 +39,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             public int AsatsUsed;
             public readonly int[] TrackIds = new int[SpaceProgression.SlotCount];
             public readonly int[] TrackInstances = new int[SpaceProgression.SlotCount];
+            public readonly int[] PadFlightIds = new int[OpsWire.MaxSites];
+            public readonly float[] PadFlightEnds = new float[OpsWire.MaxSites];
             public SpaceState TrackedState;
         }
 
@@ -45,7 +49,13 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         partial void ResetEffects()
         {
-            foreach (var pair in factions) { DiscardLauncher(pair.Value); pair.Value.AsatsUsed = 0; }
+            foreach (var pair in factions)
+            {
+                DiscardLauncher(pair.Value);
+                pair.Value.AsatsUsed = 0;
+                System.Array.Clear(pair.Value.PadFlightIds, 0, pair.Value.PadFlightIds.Length);
+                System.Array.Clear(pair.Value.PadFlightEnds, 0, pair.Value.PadFlightEnds.Length);
+            }
             flights.Clear();
             flightSerial = trackSerial = 0;
         }
@@ -54,6 +64,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             TickFlights(now);
             TickLaunchers(now);
+            TickPadAscents(now);
 
             foreach (var pair in factions)
             {
@@ -355,13 +366,92 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             if (flights.Count >= OpsWire.MaxFlights || !LauncherUp(f) || !TrackLive(target, out SpaceState state, out int slot)) return false;
             GlobalPosition at = f.Launcher.transform.position.ToGlobalPosition();
-            flights.Add(new Flight { Id = ++flightSerial, Attacker = f, Target = target, X = (float)at.x, Z = (float)at.z,
+            flights.Add(new Flight { Id = ++flightSerial, Kind = OpsFlightKind.GroundAsat, Attacker = f, Target = target, X = (float)at.x, Z = (float)at.z,
                 ConjunctionAt = conjunctionAt, PlumeEndsAt = now + AsatRules.PlumeSeconds });
             RodGuard.Tell(f.Owner, "ASAT AWAY — CONJUNCTION FORECAST T-" + Mathf.CeilToInt(AsatRules.ForecastBand(conjunctionAt) - now) + " S");
             RodGuard.Tell(target.Owner, "ASAT LAUNCH DETECTED — " + SatName(state, slot) + " CONJUNCTION T-" + Mathf.CeilToInt(conjunctionAt - now) + " S · DODGE");
             f.Desk.SetEffectEnd(OpDomain.Cyber, conjunctionAt);
             f.Desk.AddPing(OpKind.Asat, OpPingPhase.Launch, conjunctionAt - now + 5f, 0, manager.FactionKeyOf(target.Owner));
             return true;
+        }
+
+        internal bool RegisterAirAsat(FactionHQ shooterHq, Vector3 worldPos, int requestedSlot = -1)
+        {
+            if (!Enabled || shooterHq == null || space == null || !factions.TryGetValue(shooterHq, out FactionOps side)) return false;
+            if (flights.Count >= OpsWire.MaxFlights) return false;
+            FactionOps enemy = TrackedEnemy(shooterHq, out SpaceState enemyState);
+            if (enemy == null || enemyState == null) return false;
+
+            float now = SupportManager.MissionNow();
+            Vector2 span = TheaterFrame.Resolve();
+            int chosenSlot = -1;
+            float bestDist = float.MaxValue;
+            float maxDist = AsatAirEnvelope.MaxRangeM * 1.15f;
+
+            for (int slot = 0; slot < SpaceProgression.SlotCount; slot++)
+            {
+                if (!enemyState.Linked(slot, now)) continue;
+                int id = TrackId(enemy, enemyState, slot);
+                if (id == 0) continue;
+                GeoBird g = enemyState.SlotGeo(slot);
+                g.Project(now, out float su, out float sv);
+                float dx = (su - 0.5f) * span.x - worldPos.x;
+                float dz = (0.5f - sv) * span.y - worldPos.z;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                if (requestedSlot == slot && dist <= maxDist * 1.25f) { chosenSlot = slot; break; }
+                if (dist <= maxDist && dist < bestDist) { chosenSlot = slot; bestDist = dist; }
+            }
+            if (chosenSlot < 0) return false;
+
+            int targetTrackId = TrackId(enemy, enemyState, chosenSlot);
+            int targetInstance = enemyState.SlotInstance(chosenSlot);
+            if (targetTrackId == 0 || targetInstance == 0) return false;
+
+            float flightSec = AsatAirEnvelope.AirAsatFlightSeconds;
+            float conjunctionAt = now + flightSec;
+            var target = new AsatTarget(enemy.Owner, targetInstance, targetTrackId, enemyState);
+            flights.Add(new Flight
+            {
+                Id = ++flightSerial,
+                Kind = OpsFlightKind.AirAsat,
+                Attacker = side,
+                Target = target,
+                X = worldPos.x,
+                Z = worldPos.z,
+                ConjunctionAt = conjunctionAt,
+                PlumeEndsAt = conjunctionAt
+            });
+            string satName = SatName(enemyState, chosenSlot);
+            RodGuard.Tell(shooterHq, "ASAT-79 APOGEE AWAY — INTERCEPTING " + satName + " · T-" + Mathf.CeilToInt(flightSec) + " S");
+            RodGuard.Tell(enemy.Owner, "AIR-LAUNCHED ASAT DETECTED — " + satName + " CONJUNCTION T-" + Mathf.CeilToInt(flightSec) + " S · EVADE");
+            side.Desk.AddPing(OpKind.Asat, OpPingPhase.Launch, flightSec + 2f, 0, manager.FactionKeyOf(enemy.Owner));
+            return true;
+        }
+
+        private void TickPadAscents(float now)
+        {
+            if (space == null) return;
+            foreach (FactionOps side in factions.Values)
+            {
+                if (!space.TryGetFleet(side.Owner, out SpaceFleet fleet)) continue;
+                for (int p = 0; p < OpsWire.MaxSites; p++)
+                {
+                    FleetPad pad = fleet.Pad(p);
+                    if (pad.Placed && pad.Phase == PadPhase.Ascent && pad.PhaseEnd > now)
+                    {
+                        if (side.PadFlightIds[p] == 0 || pad.PhaseEnd > side.PadFlightEnds[p] + 0.5f)
+                        {
+                            side.PadFlightIds[p] = ++flightSerial;
+                            side.PadFlightEnds[p] = pad.PhaseEnd;
+                        }
+                    }
+                    else
+                    {
+                        side.PadFlightIds[p] = 0;
+                        side.PadFlightEnds[p] = 0f;
+                    }
+                }
+            }
         }
 
         private void TickFlights(float now)
@@ -461,14 +551,44 @@ namespace BoscaliSummer.Features.Support.Runtime
                     into.OutgoingLaunched = true;
                 }
                 if (now < flight.PlumeEndsAt)
-                    into.Flights.Add(new OpsFlightRow { Id = flight.Id, X = own ? flight.X : Mathf.Round(flight.X / 5000f) * 5000f,
-                        Z = own ? flight.Z : Mathf.Round(flight.Z / 5000f) * 5000f, EndsAt = flight.PlumeEndsAt, Seconds = (byte)AsatRules.PlumeSeconds });
+                    into.Flights.Add(new OpsFlightRow
+                    {
+                        Id = flight.Id,
+                        Kind = flight.Kind,
+                        X = own ? flight.X : Mathf.Round(flight.X / 5000f) * 5000f,
+                        Z = own ? flight.Z : Mathf.Round(flight.Z / 5000f) * 5000f,
+                        EndsAt = flight.PlumeEndsAt,
+                        Seconds = (byte)(flight.Kind == OpsFlightKind.AirAsat ? (int)AsatAirEnvelope.AirAsatFlightSeconds : AsatRules.PlumeSeconds)
+                    });
                 if (flight.Target.Owner != viewer || (into.IncomingLaunched && flight.ConjunctionAt >= into.IncomingDeadline) ||
                     !TrackLive(flight.Target, out SpaceState flightState, out int slot)) continue;
                 into.IncomingBird = slot;
                 into.IncomingDeadline = into.IncomingConjunctionAt = flight.ConjunctionAt;
                 into.IncomingLaunched = true;
                 into.IncomingClear = !AsatRules.OpportunityRemains(flightState.SlotGeo(slot), flight.ConjunctionAt);
+            }
+            AddPadAscentFlights(viewer, factions.TryGetValue(viewer, out FactionOps viewerOps) ? viewerOps : null, true, now, into);
+            if (siteEnemy != null) AddPadAscentFlights(siteEnemy.Owner, siteEnemy, false, now, into);
+        }
+
+        private void AddPadAscentFlights(FactionHQ hq, FactionOps side, bool own, float now, OpsStateData into)
+        {
+            if (hq == null || side == null || space == null) return;
+            for (int p = 0; p < OpsWire.MaxSites && into.Flights.Count < OpsWire.MaxFlights; p++)
+            {
+                int id = side.PadFlightIds[p];
+                float end = side.PadFlightEnds[p];
+                if (id <= 0 || end <= now + 0.5f || !space.TryPadAscentPoint(hq, p, out float px, out float pz)) continue;
+                if (into.Flights.Exists(r => r.Id == id)) continue;
+                into.Flights.Add(new OpsFlightRow
+                {
+                    Id = id,
+                    Kind = OpsFlightKind.OrbitalLaunch,
+                    X = own ? px : Mathf.Round(px / 5000f) * 5000f,
+                    Z = own ? pz : Mathf.Round(pz / 5000f) * 5000f,
+                    EndsAt = end,
+                    Seconds = 40
+                });
             }
         }
 

@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Features.Support.Domain.Space;
 
 namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
@@ -13,8 +14,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public static readonly Color Typewriter = Rgb(0x221C12), Grease = Rgb(0xE5483C), Khaki = Rgb(0x7B7251),
             Board = Rgb(0x16170F, 0.93f), Gold = Rgb(0xE9C46A), OliveGlass = Rgb(0x1E2014, 0.96f), FieldInk = Rgb(0xEFE6CF), BoardInk = Rgb(0xA89F78);
 
+        // SPACE payload/threat semantic inks and dark label backing plate for 4.5:1 map readability.
+        public static readonly Color RadarInk = Rgb(0x38BDF8), OpticalInk = Rgb(0x34D399), KineticInk = Rgb(0xFBBF24),
+            AsatInk = Rgb(0xFF4D4D), CorridorInk = Rgb(0xA78BFA), TagPlate = Rgb(0x060D1A, 0.90f);
+
         // SPACE map overlay: held-airbase pad ring, own-pad keep-out ring, dark (unlinked) satellites and pads.
-        public static readonly Color PadRing = Rgb(0x5BE37D), KeepOut = Rgb(0xFF5A4F), DarkSat = Rgb(0x6E7B8C);
+        public static readonly Color PadRing = Rgb(0x5BE37D), KeepOut = Rgb(0xFF5A4F), DarkSat = Rgb(0x8FA3BF);
+
+        public static Color ForKind(BirdKind kind) => kind switch
+        {
+            BirdKind.Optical => OpticalInk,
+            BirdKind.Radar => RadarInk,
+            _ => KineticInk
+        };
 
         public static Color Rgba(float r, float g, float b, float a) => new Color(r, g, b, a);
 
