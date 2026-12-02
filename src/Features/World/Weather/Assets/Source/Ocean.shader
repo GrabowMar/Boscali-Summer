@@ -135,6 +135,8 @@ Shader "Boscali/Ocean"
                 float amp = (1.0 - smoothstep(_OceanShore.x, _OceanShore.y, shallow)) * calm
                     * (1.0 - smoothstep(_OceanDisp.x, _OceanDisp.y, r));
                 float3 disp = 0;
+                // Past the displacement range, in the shallows and beside hulls the sea is flat: skip the trig.
+                [branch] if (amp > 0.0)
                 [unroll] for (int i = 0; i < WAVES; i++)
                 {
                     float4 w = _Waves[i], p = _WavePhase[i];
@@ -309,7 +311,8 @@ Shader "Boscali/Ocean"
             float4 frag(v2f i) : SV_Target
             {
                 float2 rel = i.rel;
-                float shallow = i.map.z;
+                // Per pixel: the vertex value smeared shoals along the camera-following mesh and swam as it moved.
+                float shallow = tex2D(_macro_depth, i.map.xy).r;
                 // Metres one pixel covers on the water: waves shorter than four of them would alias.
                 float footprint = max(length(ddx(rel)), length(ddy(rel))) + 1e-3;
                 float shore = 1.0 - smoothstep(_OceanShore.x, _OceanShore.y, shallow);
@@ -331,19 +334,23 @@ Shader "Boscali/Ocean"
                     float kept = saturate(p.z / (4.0 * footprint) - 1.0);
                     float a = wv.w * waveScale;
                     float ka = wv.z * a;
-                    float s, c;
-                    sincos(wv.z * dot(wv.xy, rel) + p.x, s, c);
-                    sx += wv.x * ka * c * kept;
-                    sz += wv.y * ka * c * kept;
-                    // Full horizontal Gerstner Jacobian: crossed waves compress in their own directions.
-                    float pinch = p.y * ka * s * kept;
-                    jxx -= pinch * wv.x * wv.x;
-                    jxz -= pinch * wv.x * wv.y;
-                    jzz -= pinch * wv.y * wv.y;
-                    spread += 0.5 * (p.y * ka * kept) * (p.y * ka * kept);
-                    height += a * s * kept;
-                    crest += a * kept;
                     variance += 0.5 * ka * ka * (1.0 - kept * kept);
+                    // A wave too short for this pixel is only roughness: from altitude that skips most of the trig.
+                    [branch] if (kept > 0.0)
+                    {
+                        float s, c;
+                        sincos(wv.z * dot(wv.xy, rel) + p.x, s, c);
+                        sx += wv.x * ka * c * kept;
+                        sz += wv.y * ka * c * kept;
+                        // Full horizontal Gerstner Jacobian: crossed waves compress in their own directions.
+                        float pinch = p.y * ka * s * kept;
+                        jxx -= pinch * wv.x * wv.x;
+                        jxz -= pinch * wv.x * wv.y;
+                        jzz -= pinch * wv.y * wv.y;
+                        spread += 0.5 * (p.y * ka * kept) * (p.y * ka * kept);
+                        height += a * s * kept;
+                        crest += a * kept;
+                    }
                 }
                 float determinant = jxx * jzz - jxz * jxz;
                 float compression = saturate(1.0 - determinant);
@@ -392,7 +399,7 @@ Shader "Boscali/Ocean"
                 float2 fineRippleSlope = ((na.x * wind + na.y * crosswind) * fadeA * _RippleA.w
                     + (nb.x * windB + nb.y * crossB) * fadeB * _RippleB.w) * ripple;
                 slope -= fineRippleSlope + (nc.x * windC + nc.y * crossC) * fadeC * _RippleC.w * ripple;
-                variance += ripple * ripple * 0.03 * (3.0 - fadeA - fadeB - fadeC) + pixRain * 0.008 + pixCell * 0.006;
+                variance += ripple * ripple * 0.03 * (3.0 - fadeA - fadeB - fadeC) + pixRain * 0.02 + pixCell * 0.006;
                 variance += max(macroSlick - 0.32, 0.0) * 0.0045 * smoothstep(1.0, 8.0, footprint);
 
                 // Procedural raindrop impact rings (liquid rain only; masked under heavy chop and distance).
@@ -497,7 +504,8 @@ Shader "Boscali/Ocean"
                 float streak = tex2D(_StreakTex, float2(windwise.x * 0.2, windwise.y) * _StreakUV.z + _StreakUV.xy).r;
                 float streakFoam = saturate((streak - 0.62) * 5.0) * saturate(_OceanSea2.x + pixCell * 0.25) * (0.4 + lace) * calm;
 
-                float surfBand = smoothstep(0.55, 0.78, shallow) * (1.0 - smoothstep(0.93, 0.99, shallow));
+                // Waterline only: a wider band drew contour rings hundreds of metres across around every submerged shoal.
+                float surfBand = smoothstep(0.86, 0.92, shallow) * (1.0 - smoothstep(0.95, 0.99, shallow));
                 float surfWaveA = saturate(sin(shallow * 92.0 - _OceanDisp.z * 1.35) * 0.6 + 0.4);
                 float surfWaveB = saturate(sin(shallow * 48.0 - _OceanDisp.z * 0.85 + 2.1) * 0.55 + 0.35);
                 float surf = surfBand * max(surfWaveA, surfWaveB * 0.75) * (0.45 + 0.75 * lace) * _OceanSea2.y;
@@ -528,6 +536,11 @@ Shader "Boscali/Ocean"
                 float3 foamLit = _OceanFoamTint.rgb * (skyDiffuse + sun * (0.25 + 0.75 * saturate(dot(foamN, l))) * 0.80 + lightningDiff);
                 rgb = lerp(rgb, foamLit, foam);
                 alpha = lerp(alpha, 1.0, foam);
+
+                // Showers seen from the air lay a pale matte veil on the water (close up the impact rings show instead).
+                float rainVeil = pixRain * smoothstep(1.0, 6.0, footprint) * 0.3;
+                rgb = lerp(rgb, skyDiffuse * 0.55, rainVeil);
+                alpha = lerp(alpha, 1.0, rainVeil);
 
                 if (_OceanFog.z > 0.5)
                 {

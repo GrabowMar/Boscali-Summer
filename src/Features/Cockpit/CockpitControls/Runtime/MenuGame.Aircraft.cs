@@ -164,7 +164,10 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                     if (name.StartsWith("REMORA", StringComparison.Ordinal)) w.OwnRemora = true;
                 }
                 w.DroneLinked = drones.LinkedIndex; w.DroneFeed = drones.FeedShown; w.DroneRamMode = drones.RamMode; w.DronePiloting = drones.Piloting;
-                w.DroneCanPilot = w.DroneLinked >= 0 && drones.CanPilot(w.DroneLinked);
+                w.DronePilotBlock = w.DroneLinked >= 0 ? drones.PilotBlock(w.DroneLinked) ?? "" : "";
+                w.DroneCanPilot = w.DroneLinked >= 0 && w.DronePilotBlock.Length == 0;
+                w.DroneWeapon = MenuText.Upper(drones.PilotWeapon, 20); w.DroneTarget = MenuText.Upper(drones.PilotTarget, 22);
+                w.DroneCanSwitchWeapon = drones.PilotCanSwitchWeapon; w.DroneCanTarget = drones.PilotCanTarget; w.DroneChase = drones.PilotChase;
                 w.DroneLookWord = MenuText.Upper(drones.LookWord, 16);
                 w.DroneZoomWord = MenuText.Upper(drones.ZoomWord, 16);
             }

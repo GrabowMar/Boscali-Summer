@@ -27,6 +27,7 @@ namespace BoscaliSummer.Features.Vanguard.Configuration
         public ConfigEntry<int> JoystickYaw { get; }
         public ConfigEntry<int> JoystickThrottle { get; }
         public ConfigEntry<int> JoystickFire { get; }
+        public ConfigEntry<KeyCode> NextTarget { get; }
 
         internal DroneControlSettings(ConfigFile config)
         {
@@ -52,6 +53,7 @@ namespace BoscaliSummer.Features.Vanguard.Configuration
             JoystickYaw = config.Bind("DroneControls", "JoystickYaw", 0, "Drone yaw axis by one-based device axis number. Use a negative number to invert it or 0 to disable it.");
             JoystickThrottle = config.Bind("DroneControls", "JoystickThrottle", 0, "Absolute drone throttle by one-based device axis number. Move the axis to take over. Use a negative number to invert it or 0 to disable it.");
             JoystickFire = config.Bind("DroneControls", "JoystickFire", 0, "Drone trigger by one-based device button number. Use 0 to disable it.");
+            NextTarget = config.Bind("DroneControls", "NextTarget", KeyCode.T, "Step the drone's guided weapon to the next target. Past the last one it returns to automatic.");
         }
 
         internal void Register(ModuleContext context)
@@ -71,6 +73,7 @@ namespace BoscaliSummer.Features.Vanguard.Configuration
             Add("MOUSE CONTROL", Orbit);
             Add("CENTER VIEW", Center);
             Add("GUN VIEW", GunView);
+            Add("NEXT TARGET", NextTarget);
 
             void Add(string label, ConfigEntry<KeyCode> key) =>
                 context.AddClientKey("DRONE " + label, key.Description.Description, key, onPrompt: false);

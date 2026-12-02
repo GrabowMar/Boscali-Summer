@@ -104,7 +104,11 @@ namespace BoscaliSummer.Features.Skylark
                 float f = System.Convert.ToSingle(fov, CultureInfo.InvariantCulture);
                 camera.SetDesiredFoV(f, f);
             }
-            return new { ok = true };
+            if (args.TryGetValue("near", out object near)) camera.mainCamera.nearClipPlane = System.Convert.ToSingle(near, CultureInfo.InvariantCulture);
+            // The eye in the followed unit's frame (the Dump frame), as of the last rendered frame.
+            Unit unit = camera.followingUnit;
+            return new { ok = true, eye = unit != null ? V(unit.transform.InverseTransformPoint(camera.mainCamera.transform.position)) : null,
+                near = new[] { camera.mainCamera.nearClipPlane, camera.cockpitCamRender.nearClipPlane, camera.cockpitCamRender.farClipPlane } };
         }
 
         private static string F(float value) => value.ToString("0.#####", CultureInfo.InvariantCulture);

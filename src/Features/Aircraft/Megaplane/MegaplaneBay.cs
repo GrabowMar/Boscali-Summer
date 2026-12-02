@@ -4,33 +4,33 @@ using System.Text.RegularExpressions;
 using BepInEx.Configuration;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneSettings
     {
-        public ConfigEntry<string> BayFighter { get; }
         public ConfigEntry<KeyboardShortcut> DropFighterKey { get; }
         public ConfigEntry<KeyboardShortcut> RecallFighterKey { get; }
-        public ConfigEntry<string> BayPayload { get; }
 
         public MegaplaneSettings(ConfigFile config)
         {
             const string S = "Megaplane";
-            BayFighter = config.Bind(S, "BayFighter", "Fighter1",
-                "Fighter carried on the KY-44's two belly trapezes: a prefab name, unit key or unit name (Fighter1 = FS-12 Revoker, SmallFighter1 = FS-20 Vortex). Needs a mission restart.");
+            // BayFighter and BayPayload moved into the loadout (BELLY BAY row); what a player had set becomes the bay
+            // their old saved loadouts get (MegaplaneStores.UpgradeSelection).
+            string fighter = LegacyConfigMigration.TakeRetired(config, S, "BayFighter", "Fighter1");
             DropFighterKey = config.Bind(S, "DropFighterKey", new KeyboardShortcut(KeyCode.Insert),
                 "While flying the KY-44: open the belly bay, swing the next fighter down on its trapeze and release it as a live AI aircraft of your side.");
-            BayPayload = config.Bind(S, "BayPayload", "Fighters",
-                new ConfigDescription("What the KY-44's belly bay carries: Fighters (two parasite fighters on trapezes) or Railgun (the RG-240 Trident on a lowering mount). Every player must use the same choice. Needs a game restart.",
-                    new AcceptableValueList<string>("Fighters", "Railgun")));
+            string payload = LegacyConfigMigration.TakeRetired(config, S, "BayPayload", "Fighters");
             RecallFighterKey = config.Bind(S, "RecallFighterKey", new KeyboardShortcut(KeyCode.Delete),
                 "While flying the KY-44: recall the released bay fighters. The bay opens and lowers its empty trapezes; the carrier's datalink flies each fighter to a gate behind and below the bay, then up onto the hook (an automated FICON / DARPA Gremlins style capture). Hold course and speed while they dock.");
+            LegacyBay = payload == "Railgun" ? MegaplaneOutfit.Trident : fighter;
         }
 
         internal static MegaplaneSettings Current;
-        internal static bool Railgun => Current != null && Current.BayPayload.Value == "Railgun";
+        // The bay outfit kind (fighter unit key or Trident) from the retired settings.
+        internal static string LegacyBay = "Fighter1";
     }
 
     internal static class MegaplaneBayTemplate
@@ -38,21 +38,24 @@ namespace BoscaliSummer.Features.Megaplane
         internal static readonly string[] Slots = { "F", "A" };
         private static readonly Regex Hidden = new Regex("gear|wheel|strut|lg_|tyre|tire|damage|destroy|broken|debris|pilot|ladder|chock", RegexOptions.IgnoreCase);
 
-        internal static AircraftDefinition Pick(Encyclopedia encyclopedia)
-        {
-            string want = MegaplaneSettings.Current?.BayFighter.Value ?? "Fighter1";
-            bool Is(AircraftDefinition d, string s) => d.unitPrefab != null && (d.unitPrefab.name == s || d.jsonKey == s || d.unitName == s);
-            AircraftDefinition pick = encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want));
-            return pick != null ? pick : encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, "Fighter1"));
-        }
+        // Parasite fighters the trapezes are fitted for (FS-12 Revoker, FS-20 Vortex); the loadout picks one per sortie.
+        private static readonly string[] FighterKeys = { "Fighter1", "SmallFighter1" };
+        internal static List<AircraftDefinition> Fighters { get; } = new List<AircraftDefinition>();
 
         internal static void Build(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            AircraftDefinition fighter = Pick(encyclopedia);
-            if (fighter == null) { Debug.LogWarning("[Megaplane] no bay fighter found"); return; }
-            foreach (string key in Slots)
-                if (nodes.TryGetValue("FighterSlot_" + key, out Transform slot)) Visual(fighter.unitPrefab, slot, key);
-            aircraft.gameObject.AddComponent<MegaplaneBay>().FighterKey = fighter.jsonKey;
+            Fighters.Clear();
+            bool Is(AircraftDefinition d, string s) => d.unitPrefab != null && (d.unitPrefab.name == s || d.jsonKey == s || d.unitName == s);
+            foreach (string want in FighterKeys)
+            {
+                AircraftDefinition fighter = encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want));
+                if (fighter == null || Fighters.Contains(fighter)) continue;
+                Fighters.Add(fighter);
+                foreach (string key in Slots)
+                    if (nodes.TryGetValue("FighterSlot_" + key, out Transform slot)) Visual(fighter.unitPrefab, slot, fighter.jsonKey + "_" + key);
+            }
+            if (Fighters.Count == 0) Debug.LogWarning("[Megaplane] no bay fighter found");
+            aircraft.gameObject.AddComponent<MegaplaneBay>();
         }
 
         private static bool Shown(Transform t, Transform root)
@@ -293,8 +296,14 @@ namespace BoscaliSummer.Features.Megaplane
                 !fighter.TryGetComponent(out MegaplaneCapture _);
         }
 
-        private void Awake()
+        // Every fitted fighter type per slot (BayFighter_<unit key>_<slot>); the loadout's BELLY BAY row picks one.
+        private readonly Dictionary<string, Transform>[] fleet = { new Dictionary<string, Transform>(), new Dictionary<string, Transform>() };
+        private bool cached, configured;
+
+        private void Cache()
         {
+            if (cached) return;
+            cached = true;
             carrier = GetComponent<Aircraft>();
             Dictionary<string, Transform> all = GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
             foreach (KeyValuePair<string, Transform> kv in all.Where(kv => kv.Key.StartsWith("FighterDoor_")))
@@ -304,13 +313,36 @@ namespace BoscaliSummer.Features.Megaplane
                 string k = MegaplaneBayTemplate.Slots[i];
                 all.TryGetValue("TrapezeArm_" + k, out arms[i]);
                 all.TryGetValue("TrapezeYoke_" + k, out yokes[i]);
-                all.TryGetValue("BayFighter_" + k, out visuals[i]);
-                if (visuals[i] == null) State[i] = 2;
-                else visuals[i].gameObject.SetActive(State[i] != 2 && State[i] != 3);
-
+                string suffix = "_" + k;
+                foreach (KeyValuePair<string, Transform> kv in all)
+                    if (kv.Key.StartsWith("BayFighter_") && kv.Key.EndsWith(suffix))
+                        fleet[i][kv.Key.Substring("BayFighter_".Length, kv.Key.Length - "BayFighter_".Length - suffix.Length)] = kv.Value;
                 armL[i] = arms[i] != null && yokes[i] != null ? Vector3.Distance(yokes[i].localPosition, arms[i].localPosition) : 9f;
             }
+        }
+
+        private void Awake()
+        {
+            Cache();
+            if (!configured) Configure(null);
             MegaplaneNet.Register(this);
+        }
+
+        // Fits the trapezes with a pair of this fighter type, or empties the bay (null): an empty bay switches itself off.
+        internal void Configure(string fighterKey)
+        {
+            Cache();
+            configured = true;
+            FighterKey = fighterKey != null && fleet[0].ContainsKey(fighterKey) ? fighterKey : null;
+            for (int i = 0; i < 2; i++)
+            {
+                foreach (Transform v in fleet[i].Values) if (v != null) v.gameObject.SetActive(false);
+                visuals[i] = FighterKey != null && fleet[i].TryGetValue(FighterKey, out Transform fit) ? fit : null;
+                State[i] = visuals[i] != null ? 0 : 2;
+                ReadyAt[i] = 0f;
+                if (visuals[i] != null) visuals[i].gameObject.SetActive(true);
+            }
+            enabled = FighterKey != null;
         }
 
         private void OnDestroy()

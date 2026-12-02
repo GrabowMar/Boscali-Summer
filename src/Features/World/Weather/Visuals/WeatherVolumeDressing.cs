@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Weather.Domain;
 
 namespace BoscaliSummer.Features.Weather.Visuals
@@ -20,6 +21,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
         }
 
         public bool HasResolved(Camera camera) => WeatherCloudPass.HasResolved(camera);
+        public bool TryGetLight(out CloudLight light)
+        {
+            light = WeatherVolumeDressing.Light;
+            return WeatherVolumeDressing.LightFrame >= Time.frameCount - 1;
+        }
     }
 
     internal sealed class WeatherVolumeDressing : IClientEffect
@@ -38,6 +44,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         }
         internal const int NoiseSize = 64;
         internal const int NoiseTexels = NoiseSize * NoiseSize * NoiseSize;
+        internal const int SteerSize = 256;
         private const float FarSpanScale = 3f;
         private const float MinFarHalf = 240000f;
         private static readonly int MapTexId = Shader.PropertyToID("_WeatherMapTex");
@@ -48,7 +55,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int EnvelopeOnId = Shader.PropertyToID("_WeatherEnvelopeOn");
         private static readonly int PhaseMaskId = Shader.PropertyToID("_CloudPhaseMask");
         private static readonly int FuzzId = Shader.PropertyToID("_CloudFuzz");
+        // Frame-stamped plain data: a stale value is never handed out.
+        internal static CloudLight Light;
+        internal static int LightFrame = -1;
         private static byte[] sharedNoise;
+        private static byte[] sharedDetailNoise;
+        private static byte[] sharedSteerField;
         private static int generatingNoise;
         private static Mesh cube;
 
@@ -61,7 +73,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private int bakedMaps;
         private readonly Action<Camera, Matrix4x4, Matrix4x4> onRender;
         private Material material, compositeMaterial;
-        private Texture3D noise;
+        private Texture3D noise, detailNoise;
+        private Texture2D steerField;
         private readonly MapPair near = new MapPair("Weather", CloudMaps.NearSize);
         private readonly MapPair far = new MapPair("Weather Far", CloudMaps.FarSize);
 
@@ -128,9 +141,16 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 Interlocked.CompareExchange(ref generatingNoise, 1, 0) != 0) return;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                byte[] data;
-                try { data = CloudNoise3D.Generate(NoiseSize, 47); }
-                catch { data = Array.Empty<byte>(); }
+                byte[] data, detailData, steerData;
+                try
+                {
+                    detailData = CloudNoise3D.GenerateDetail(NoiseSize, 131);
+                    steerData = AtmosphericSteeringField.Generate(SteerSize, 211);
+                    data = CloudNoise3D.Generate(NoiseSize, 47);
+                }
+                catch { data = Array.Empty<byte>(); detailData = Array.Empty<byte>(); steerData = Array.Empty<byte>(); }
+                Volatile.Write(ref sharedDetailNoise, detailData);
+                Volatile.Write(ref sharedSteerField, steerData);
                 Volatile.Write(ref sharedNoise, data);
                 Interlocked.Exchange(ref generatingNoise, 0);
             });
@@ -231,13 +251,19 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 RainVisualsEnabled = RainCurtainsEnabled,
                 DeltaTime = Time.deltaTime,
             };
-            uniforms.Apply(material, field, frame, noise);
+            uniforms.Apply(material, field, frame, noise, detailNoise, steerField);
+            Light = new CloudLight { Sun = frame.SunDirection.normalized, SunColor = frame.SunColor * 0.75f, Ambient = frame.Ambient,
+                Ground = frame.Ground, Fog = frame.Fog, Extinction = frame.Extinction };
+            LightFrame = Time.frameCount;
             material.SetFloat(FuzzId, fuzz);
             // A new sky's maps bake the cache whole; anything slower (a moving tape, a building storm) rides the per-frame slices.
             bool newSky = mapUpdates != bakedMaps && !field.Key.SameTape(bakedKey);
             bakedMaps = mapUpdates; bakedKey = field.Key;
+            float heroSig = 0f;
+            float[] hs = uniforms.HeroStrengths;
+            for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
             // Above the orbit deck's hand-over (FlightCloud.shader, ORBIT_FULL) the volume is not marched: nothing reads the cache, so nothing bakes it.
-            if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky);
+            if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig);
             else cache.Invalidate();
             displayedTape = field.Tape;
             displayedFrame = field.Frame;
@@ -332,6 +358,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (material != null) UnityEngine.Object.Destroy(material);
             if (compositeMaterial != null) UnityEngine.Object.Destroy(compositeMaterial);
             if (noise != null) UnityEngine.Object.Destroy(noise);
+            if (detailNoise != null) UnityEngine.Object.Destroy(detailNoise);
+            if (steerField != null) UnityEngine.Object.Destroy(steerField);
             ReleaseMaps();
             shadows.Restore();
             uniforms.Reset();
@@ -340,6 +368,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             material = null;
             compositeMaterial = null;
             noise = null;
+            detailNoise = null;
+            steerField = null;
             mapKey = null;
             mapHalf = farHalf = 0f;
             mapUpdates = 0;
@@ -471,6 +501,28 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 };
                 noise.SetPixelData(ready, 0);
                 noise.Apply(true, true);
+                byte[] readyDetail = Volatile.Read(ref sharedDetailNoise);
+                if (readyDetail != null && readyDetail.Length == NoiseTexels * 4)
+                {
+                    detailNoise = new Texture3D(NoiseSize, NoiseSize, NoiseSize, TextureFormat.RGBA32, true)
+                    {
+                        name = "Boscali Weather Detail Sculpt", filterMode = FilterMode.Trilinear,
+                        wrapMode = TextureWrapMode.Repeat
+                    };
+                    detailNoise.SetPixelData(readyDetail, 0);
+                    detailNoise.Apply(true, true);
+                }
+                byte[] readySteer = Volatile.Read(ref sharedSteerField);
+                if (readySteer != null && readySteer.Length == SteerSize * SteerSize * 4)
+                {
+                    steerField = new Texture2D(SteerSize, SteerSize, TextureFormat.RGBA32, true, true)
+                    {
+                        name = "Boscali Atmospheric Steering", filterMode = FilterMode.Trilinear,
+                        wrapMode = TextureWrapMode.Repeat
+                    };
+                    steerField.LoadRawTextureData(readySteer);
+                    steerField.Apply(true, true);
+                }
             }
             if (root == null)
             {

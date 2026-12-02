@@ -144,13 +144,27 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             material.SetVector("_Sa74Clearance", groundClearance);
             material.SetVector("_Sa74Wet", wet);
             material.SetFloat("_Sa74ShockRadius", Sa74Fallout.ShockRadius);
-            Vector3 sun = RenderSettings.sun != null ? -RenderSettings.sun.transform.forward : new Vector3(.45f, .65f, -.40f).normalized;
-            material.SetVector("_Sa74Sun", sun);
-            material.SetColor("_Sa74SunColor", RenderSettings.sun != null ? RenderSettings.sun.color.linear * Mathf.Clamp(RenderSettings.sun.intensity, .2f, 1.5f) : Color.white);
-            material.SetColor("_Sa74Fog", RenderSettings.fogColor.linear);
             float fog = RenderSettings.fog ? RenderSettings.fogDensity : 0f;
-            material.SetVector("_Sa74FogDensity", RenderSettings.fogMode == FogMode.ExponentialSquared ? new Vector2(fog, 0f)
-                : RenderSettings.fogMode == FogMode.Exponential ? new Vector2(0f, fog) : Vector2.zero);
+            // Lit by the weather clouds' own light, so the mushroom sits in the same sky; the fallback mirrors it without Weather.
+            if (!ModuleServices.TryGet(out ICloudVolumeView clouds) || !clouds.TryGetLight(out CloudLight light))
+            {
+                Light source = RenderSettings.sun;
+                Color sunColor = source != null ? source.color * Mathf.Clamp(source.intensity, 0f, 1.5f) : Color.white;
+                light = new CloudLight
+                {
+                    Sun = source != null ? -source.transform.forward : new Vector3(.45f, .65f, -.40f).normalized, SunColor = sunColor * .75f,
+                    Ambient = RenderSettings.ambientSkyColor * RenderSettings.ambientIntensity * .45f + RenderSettings.fogColor * .30f,
+                    Ground = RenderSettings.ambientGroundColor * .25f + RenderSettings.fogColor * .10f,
+                    Fog = RenderSettings.fogColor, Extinction = Mathf.Clamp(fog, .000008f, .00055f)
+                };
+            }
+            material.SetVector("_Sa74Sun", light.Sun);
+            material.SetColor("_Sa74SunColor", light.SunColor);
+            material.SetColor("_Sa74Ambient", light.Ambient);
+            material.SetColor("_Sa74Ground", light.Ground);
+            material.SetColor("_Sa74Fog", light.Fog);
+            material.SetFloat("_Sa74Air", light.Extinction);
+            material.SetFloat("_Sa74SeaY", Datum.LocalSeaY);
             pass.Bind(camera, material);
             cameraData.scriptableRenderer.EnqueuePass(pass);
             cameraData.scriptableRenderer.EnqueuePass(pass.DeferredComposite);

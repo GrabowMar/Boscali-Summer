@@ -38,6 +38,9 @@ namespace BoscaliSummer.Features.Scenario
             if (Application.isBatchMode) return;
             ScenarioHost host = context.AddSceneService<ScenarioHost>(95);
             host.Configure(library, missions.ScriptOf, context.Settings.Scenario, context.Logger);
+            context.OnTeardown(BattleSaves.Register("scenario",
+                () => host.SaveScript() is ScenarioRunner.Saved saved ? Newtonsoft.Json.Linq.JObject.FromObject(saved) : null,
+                saved => host.LoadScript(saved.ToObject<ScenarioRunner.Saved>())));
             MissileLuckPatch.Spare = host.Spare;
             context.OnTeardown(() => MissileLuckPatch.Spare = null);
         }

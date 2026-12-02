@@ -15,10 +15,15 @@ namespace BoscaliSummer.Features.Megaplane
         internal const string HaloMount = "AB_Paratroopers_x16", TenderMount = "VG_Skywell_Kit";
         internal const string GrozaTenderMount = "VG_Skywell_Groza", WingRemoraMount = "VG_Remora_GrozaWingBay";
         private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double";
-        private const int Outboard = 1, CargoSlot = 2, TenderSlot = 3, DroneBaySlot = 5, SlotCount = 6;
+        // Rows 0-5 keep their old meaning (saved loadouts and mission files list mounts by row); 6+ were appended.
+        private const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
+            BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, SlotCount = 11, LegacySlotCount = 6;
         internal static string Summary { get; private set; } = "not built";
         private const float DoorSeconds = 8f, DoorHold = 25f;
         private static WeaponMount grozaTender, wingRemora;
+        private static readonly List<WeaponMount> outfits = new List<WeaponMount>();
+        // Preset rows that asked for the Manta before Vanguard registered it (CompletePreset fills them in).
+        private static readonly List<(Loadout Preset, int Set)> wantsManta = new List<(Loadout, int)>();
 
         private static readonly string[] StrikeMounts =
         {
@@ -42,11 +47,11 @@ namespace BoscaliSummer.Features.Megaplane
 
         private static WeaponMount Mount(Encyclopedia e, string key) => e.weaponMounts.FirstOrDefault(m => m != null && (m.jsonKey == key || m.name == key));
 
-        internal static bool IsSpecialMount(WeaponMount mount) => mount != null && mount.jsonKey is GrozaTenderMount or WingRemoraMount;
+        internal static bool IsSpecialMount(WeaponMount mount) => mount != null && (mount.jsonKey is GrozaTenderMount or WingRemoraMount || MegaplaneOutfits.IsOutfit(mount));
 
         internal static void RegisterSpecialMounts(Encyclopedia encyclopedia)
         {
-            foreach (WeaponMount mount in new[] { grozaTender, wingRemora })
+            foreach (WeaponMount mount in new[] { grozaTender, wingRemora }.Concat(outfits))
             {
                 if (mount == null || Encyclopedia.WeaponLookup.ContainsKey(mount.jsonKey)) continue;
                 if (!encyclopedia.weaponMounts.Contains(mount)) encyclopedia.weaponMounts.Add(mount);
@@ -66,6 +71,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (grozaTender == null) grozaTender = CopyMount(Mount(e, TenderMount), GrozaTenderMount, aircraft.transform.parent);
             if (wingRemora == null) wingRemora = CopyMount(Mount(e, Remora), WingRemoraMount, aircraft.transform.parent);
             if (grozaTender != null) FitSkywellAnchor(aircraft, nodes);
+            if (outfits.Count == 0) BuildOutfits(aircraft.transform.parent);
             MegaplaneWingBay.Install(aircraft, nodes);
             List<WeaponMount> cargo = e.weaponMounts.Where(m => m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
                 m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null).ToList();
@@ -84,26 +90,52 @@ namespace BoscaliSummer.Features.Megaplane
 
             manager.hardpointSets = new[]
             {
-                Set(nodes, "INBOARD STRIKE", "Hardpoint_I_", Options(StrikeMounts), null, "_0", "_3"),
-                Set(nodes, "OUTBOARD ESCORT", "Hardpoint_O_", Options(EscortMounts), null, "_0", "_3"),
+                Set(nodes, "INBOARD STRIKE FWD", "Hardpoint_I_", Options(StrikeMounts), null, "_0"),
+                Set(nodes, "OUTBOARD ESCORT FWD", "Hardpoint_O_", Options(EscortMounts), null, "_0"),
                 Set(nodes, "CARGO HOLD", "Hardpoint_Hold_", cargo, door, "_0"),
                 Set(nodes, "SKYWELL TENDER", "Hardpoint_Skywell", Mounted(grozaTender), null),
                 Set(nodes, "PARATROOP STICK", "Hardpoint_Hold_C_1", Options(HaloMount), door),
                 Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, WingBay(e), null),
+                Set(nodes, "BELLY BAY", Anchor(aircraft, nodes, "Hardpoint_Bay", "FighterSlot_F"), Outfits(MegaplaneOutfit.Bay), null),
+                Set(nodes, "INBOARD STRIKE AFT", "Hardpoint_I_", Options(StrikeMounts), null, "_3"),
+                Set(nodes, "OUTBOARD ESCORT AFT", "Hardpoint_O_", Options(EscortMounts), null, "_3"),
+                Set(nodes, "VLS FORWARD", Anchor(aircraft, nodes, "Hardpoint_VLS_F", "SiloMount_0"), Outfits(MegaplaneOutfit.VlsForward), null),
+                Set(nodes, "VLS AFT", Anchor(aircraft, nodes, "Hardpoint_VLS_A", "SiloMount_2"), Outfits(MegaplaneOutfit.VlsAft), null),
             };
 
-            Loadout invasion = Fit(manager, new[] { Remora, "AGM_heavy_single" }, new[] { Manta, Scythe },
-                "6x6_1_AAx1", GrozaTenderMount, HaloMount, WingRemoraMount);
-            parameters.loadouts = new List<Loadout> { new Loadout { weapons = new List<WeaponMount>(invasion.weapons) }, invasion };
+            string revoker = BayKey("Fighter1"), vortex = BayKey("SmallFighter1"), trident = BayKey(MegaplaneOutfit.Trident);
+            // Each VLS row offers its own marker per missile type; a preset names both rows' keys and Find takes the one it has.
+            string[] nl98 = Vls(0), r9 = Vls(1), vlsForward = nl98.Concat(r9).ToArray(), vlsAft = r9.Concat(nl98).ToArray();
+            Loadout invasion = Fit(manager, (Inboard, new[] { Remora, "AGM_heavy_single" }), (InboardAft, new[] { Remora, "AGM_heavy_single" }),
+                (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, Scythe }), (CargoSlot, new[] { "6x6_1_AAx1" }),
+                (TenderSlot, new[] { GrozaTenderMount }), (TroopSlot, new[] { HaloMount }), (DroneBaySlot, new[] { WingRemoraMount }),
+                (BaySlot, new[] { revoker, vortex }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
+            parameters.loadouts = new List<Loadout> { Copy(invasion), invasion };
             parameters.StandardLoadouts = new[]
             {
-                new StandardLoadout { Name = "INVASION", loadout = new Loadout { weapons = new List<WeaponMount>(invasion.weapons) }, FuelRatio = 1f },
-                new StandardLoadout { Name = "AIR DEFENCE", loadout = Fit(manager, new[] { "AAM4_single" }, new[] { Scythe }), FuelRatio = 1f },
-                new StandardLoadout { Name = "STANDOFF STRIKE", loadout = Fit(manager, new[] { "AGM_heavy_single", "bomb_500_glide_single" }, new[] { "AAM3_double" }, wingBay: "bomb_250_glide_double"), FuelRatio = 1f },
-                new StandardLoadout { Name = "RADAR SUPPRESSION", loadout = Fit(manager, new[] { "ARM1_double", "ARM2_single" }, new[] { Scythe }, wingBay: WingRemoraMount), FuelRatio = 1f },
+                new StandardLoadout { Name = "INVASION", loadout = Copy(invasion), FuelRatio = 1f },
+                new StandardLoadout { Name = "AIR DEFENCE", loadout = Fit(manager, (Inboard, new[] { "AAM4_single" }), (InboardAft, new[] { "AAM4_single" }),
+                    (Outboard, new[] { Scythe }), (OutboardAft, new[] { "AAM3_double", Scythe }), (BaySlot, new[] { vortex, revoker }),
+                    (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
+                new StandardLoadout { Name = "STANDOFF STRIKE", loadout = Fit(manager, (Inboard, new[] { "AGM_heavy_single" }), (InboardAft, new[] { "bomb_500_glide_single", "AGM_heavy_single" }),
+                    (Outboard, new[] { "AAM3_double" }), (OutboardAft, new[] { "AAM3_double" }), (DroneBaySlot, new[] { "bomb_250_glide_double" }),
+                    (BaySlot, new[] { trident }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
+                new StandardLoadout { Name = "RADAR SUPPRESSION", loadout = Fit(manager, (Inboard, new[] { "ARM1_double", "ARM2_single" }), (InboardAft, new[] { "ARM2_single", "ARM1_double" }),
+                    (Outboard, new[] { Scythe }), (OutboardAft, new[] { Scythe }), (DroneBaySlot, new[] { WingRemoraMount }),
+                    (BaySlot, new[] { revoker, vortex }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
                 // Appended so CompletePreset's index-0 Manta override and old saved presets keep their meaning.
-                new StandardLoadout { Name = "GROUND ATTACK", loadout = Fit(manager, new[] { "AGM_heavy_triple", "AGM_heavy_single" }, new[] { Manta, Scythe }, wingBay: "bomb_cluster1_single"), FuelRatio = 1f },
-                new StandardLoadout { Name = "ARMOUR HUNTER", loadout = Fit(manager, new[] { "AGM2_6Pod", "AGM_heavy_triple" }, new[] { Manta, Scythe }, wingBay: "AGM_heavy_single"), FuelRatio = 1f },
+                new StandardLoadout { Name = "GROUND ATTACK", loadout = Fit(manager, (Inboard, new[] { "AGM_heavy_triple", "AGM_heavy_single" }), (InboardAft, new[] { "bomb_cluster1_single", "AGM_heavy_single" }),
+                    (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { "RocketPod1_single", Scythe }), (DroneBaySlot, new[] { "bomb_cluster1_single" }),
+                    (BaySlot, new[] { trident }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
+                new StandardLoadout { Name = "ARMOUR HUNTER", loadout = Fit(manager, (Inboard, new[] { "AGM2_6Pod", "AGM_heavy_triple" }), (InboardAft, new[] { "AGM_heavy_triple" }),
+                    (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Scythe }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
+                    (BaySlot, new[] { trident }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
+                new StandardLoadout { Name = "FIGHTER CARRIER", loadout = Fit(manager, (Inboard, new[] { "AAM4_single" }), (InboardAft, new[] { Remora, "AAM4_single" }),
+                    (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, Scythe }), (DroneBaySlot, new[] { WingRemoraMount }),
+                    (BaySlot, new[] { vortex, revoker }), (VlsForwardSlot, vlsAft), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
+                new StandardLoadout { Name = "AIRLIFT", loadout = Fit(manager, (Outboard, new[] { Scythe }), (OutboardAft, new[] { Scythe }),
+                    (CargoSlot, new[] { "6x6_1_APCx1", "6x6_1_AAx1" }), (TenderSlot, new[] { GrozaTenderMount }), (TroopSlot, new[] { HaloMount }),
+                    (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
             };
             aircraft.gameObject.AddComponent<MegaplaneRamp>();
             Summary = string.Join(", ", manager.hardpointSets.Select(s => $"{s.name} x{s.hardpoints.Count} ({s.weaponOptions.Count(m => m != null)} options)"));
@@ -111,6 +143,40 @@ namespace BoscaliSummer.Features.Megaplane
         }
 
         private static List<WeaponMount> Mounted(WeaponMount mount) => mount != null ? new List<WeaponMount> { mount } : new List<WeaponMount>();
+
+        private static string BayKey(string kind) => MegaplaneOutfits.KeyPrefix + "Bay_" + kind;
+        private static string VlsKey(string group, int kind) => kind < MegaplaneGuns.SiloKinds.Count
+            ? MegaplaneOutfits.KeyPrefix + group + "_" + MegaplaneGuns.SiloKinds[kind].Kind : null;
+        private static string[] Vls(int kind) => new[] { VlsKey(MegaplaneOutfit.VlsForward, kind), VlsKey(MegaplaneOutfit.VlsAft, kind) };
+        private static List<WeaponMount> Outfits(string group) => outfits.Where(m => m.prefab.GetComponent<MegaplaneOutfitMount>().Group == group).ToList();
+
+        // The marker mounts for the BELLY BAY and VLS rows. A fighter pair bills its two airframes, the Trident and the
+        // silo loads their rounds; the batteries they switch on hold the real ammunition.
+        private static void BuildOutfits(Transform holder)
+        {
+            foreach (AircraftDefinition fighter in MegaplaneBayTemplate.Fighters)
+                outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(fighter.jsonKey), fighter.unitName + " x2 (parasite)", MegaplaneOutfit.Bay,
+                    fighter.jsonKey, cost: 2f * fighter.value, mass: 2f * fighter.mass));
+            if (MegaplaneGuns.Trident != null)
+                outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(MegaplaneOutfit.Trident), MegaplaneGuns.Trident.weaponName + " railgun",
+                    MegaplaneOutfit.Bay, MegaplaneOutfit.Trident, MegaplaneGuns.Trident, MegaplaneGuns.RailRounds));
+            foreach (string group in new[] { MegaplaneOutfit.VlsForward, MegaplaneOutfit.VlsAft })
+                foreach ((string kind, WeaponInfo info, int rounds) in MegaplaneGuns.SiloKinds)
+                    outfits.Add(MegaplaneOutfits.Marker(holder, MegaplaneOutfits.KeyPrefix + group + "_" + kind,
+                        info.weaponName + " VLS x" + 2 * rounds, group, kind, info, 2 * rounds));
+        }
+
+        // A one-off hardpoint for an outfit row, on the section that holds the equipment it switches.
+        private static string Anchor(Aircraft aircraft, Dictionary<string, Transform> nodes, string name, string near)
+        {
+            if (!nodes.TryGetValue(near, out Transform at)) return name;
+            UnitPart part = at.GetComponentInParent<UnitPart>(true);
+            var anchor = new GameObject(name).transform;
+            anchor.SetParent(part != null ? part.transform : aircraft.transform, false);
+            anchor.SetPositionAndRotation(at.position, aircraft.transform.rotation);
+            nodes[name] = anchor;
+            return name;
+        }
 
         // The Groza's own Remora copy first (saved fits and presets name it), then vanilla drop-rail stores.
         private static List<WeaponMount> WingBay(Encyclopedia e)
@@ -188,11 +254,25 @@ namespace BoscaliSummer.Features.Megaplane
         private static WeaponMount Find(HardpointSet set, params string[] keys) =>
             keys.Select(key => set.weaponOptions.Find(m => m != null && m.jsonKey == key)).FirstOrDefault(m => m != null);
 
-        private static Loadout Fit(WeaponManager manager, string[] strike, string[] escort, string cargo = null, string tender = null, string troops = null, string wingBay = null)
+        // A preset: per row, the first of its keys that row offers (rows not named stay empty).
+        private static Loadout Fit(WeaponManager manager, params (int Set, string[] Keys)[] rows)
         {
             HardpointSet[] sets = manager.hardpointSets;
-            return new Loadout { weapons = new List<WeaponMount> { Find(sets[0], strike), Find(sets[Outboard], escort),
-                Find(sets[CargoSlot], cargo), Find(sets[TenderSlot], tender), Find(sets[4], troops), Find(sets[DroneBaySlot], wingBay) } };
+            var preset = new Loadout { weapons = new List<WeaponMount>(new WeaponMount[sets.Length]) };
+            foreach ((int set, string[] keys) in rows)
+            {
+                if (set >= sets.Length) continue;
+                preset.weapons[set] = Find(sets[set], keys.Where(k => k != null).ToArray());
+                if (keys.Length > 0 && keys[0] == Manta && (preset.weapons[set] == null || preset.weapons[set].jsonKey != Manta)) wantsManta.Add((preset, set));
+            }
+            return preset;
+        }
+
+        private static Loadout Copy(Loadout preset)
+        {
+            var copy = new Loadout { weapons = new List<WeaponMount>(preset.weapons) };
+            wantsManta.AddRange(wantsManta.Where(w => w.Preset == preset).Select(w => (copy, w.Set)).ToList());
+            return copy;
         }
 
         internal static void CompletePreset(AircraftDefinition definition, WeaponManager live = null)
@@ -200,16 +280,15 @@ namespace BoscaliSummer.Features.Megaplane
             if (definition == null || definition.unitPrefab == null || Encyclopedia.WeaponLookup == null ||
                 !Encyclopedia.WeaponLookup.TryGetValue(Manta, out WeaponMount manta) || manta == null) return;
             HardpointSet[] template = definition.unitPrefab.GetComponentInChildren<WeaponManager>(true).hardpointSets;
-            if (template.Length <= Outboard || template[Outboard].hardpoints.Count == 0) return;
-            List<WeaponMount> options = template[Outboard].weaponOptions;
-            if (!options.Contains(manta)) options.Insert(1, manta);
-            if (live != null && live.hardpointSets.Length > Outboard && !live.hardpointSets[Outboard].weaponOptions.Contains(manta))
-                live.hardpointSets[Outboard].weaponOptions.Insert(1, manta);
-
-            AircraftParameters parameters = definition.aircraftParameters;
-            if (parameters.loadouts[1].weapons[Outboard] == manta) return;
-            foreach (Loadout preset in parameters.loadouts) preset.weapons[Outboard] = manta;
-            parameters.StandardLoadouts[0].loadout.weapons[Outboard] = manta;
+            foreach (int set in new[] { Outboard, OutboardAft })
+            {
+                if (template.Length <= set || template[set].hardpoints.Count == 0) continue;
+                if (!template[set].weaponOptions.Contains(manta)) template[set].weaponOptions.Insert(1, manta);
+                if (live != null && live.hardpointSets.Length > set && !live.hardpointSets[set].weaponOptions.Contains(manta))
+                    live.hardpointSets[set].weaponOptions.Insert(1, manta);
+            }
+            foreach ((Loadout preset, int set) in wantsManta)
+                if (set < preset.weapons.Count && template.Length > set && template[set].hardpoints.Count > 0) preset.weapons[set] = manta;
         }
 
         // One of the authored presets that this airbase and faction can arm, or null. Vanilla AI picks a random
@@ -245,12 +324,29 @@ namespace BoscaliSummer.Features.Megaplane
                 misplacedTender && string.IsNullOrEmpty(tenderKey));
             bool replaceDrone = wingRemora != null && selection.Count > DroneBaySlot && key(selection[DroneBaySlot]) == Remora;
             if (selection.Count == SlotCount && !misplacedTender && !replaceTender && !replaceDrone) return selection;
+            int rows = selection.Count;
             var upgraded = new List<T>(selection);
             while (upgraded.Count < SlotCount) upgraded.Add(default);
             if (misplacedTender) upgraded[CargoSlot] = default;
             if (replaceTender) upgraded[TenderSlot] = wrap(grozaTender);
             if (replaceDrone) upgraded[DroneBaySlot] = wrap(wingRemora);
+            // A six-row fit from before the appended rows: one store loaded both pylon pairs, the bay came from the
+            // (now retired) bay settings and the silos were always NL-98 forward, StratoLance aft.
+            if (rows <= LegacySlotCount)
+            {
+                upgraded[InboardAft] = upgraded[Inboard];
+                upgraded[OutboardAft] = upgraded[Outboard];
+                upgraded[BaySlot] = Wrap(BayKey(MegaplaneSettings.LegacyBay), wrap);
+                upgraded[VlsForwardSlot] = Wrap(VlsKey(MegaplaneOutfit.VlsForward, 0), wrap);
+                upgraded[VlsAftSlot] = Wrap(VlsKey(MegaplaneOutfit.VlsAft, 1), wrap);
+            }
             return upgraded;
+        }
+
+        private static T Wrap<T>(string key, Func<WeaponMount, T> wrap)
+        {
+            WeaponMount mount = outfits.Find(m => m.jsonKey == key);
+            return mount != null ? wrap(mount) : default;
         }
     }
 

@@ -245,6 +245,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         protected override void Clear()
         {
             maintenanceAction = MaintenanceAction.None;
+            savesArmed = null;
             maintenanceMessage = null;
             maintenanceState = AvState.Inert;
             refreshMaintenance = null;

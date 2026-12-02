@@ -138,7 +138,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                     "HAND THE DRONE BACK TO AUTONOMOUS FLIGHT", "AIRCRAFT CONTROL", MenuTone.Caution)));
             if (n == 0)
             {
-                MenuRow emptyDrones = DroneLink(w);
+                MenuRow emptyDrones = Drones(w);
                 if (emptyDrones != null) c.Rows.Add(b.Reg(emptyDrones));
                 if (w.HasFighterBay) c.Rows.Add(b.Reg(FighterBay(w)));
                 if (w.DronePiloting) Badge(c, "DRONE", show: true, alert: true);
@@ -170,7 +170,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                     "ACTIVE: " + StationName(now) + " " + StationAmmo(now), "CHOOSE A HARDPOINT", Cut(w.Aircraft, 14) + D + MenuText.Plural(n, "STATION", "STATIONS"), "STATIONS", picks)));
             }
 
-            MenuRow drones = DroneLink(w);
+            MenuRow drones = Drones(w);
             if (drones != null) c.Rows.Add(b.Reg(drones));
             if (w.HasMultipleGuns)
                 c.Rows.Add(b.Reg(MenuRow.Toggle("weapons/link", "link-guns", w.GunsLinked,
@@ -242,13 +242,20 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 "SET OR CLEAR THE AIRDROP LANDING ZONE", "DROP ZONE", "DROP ZONE", kids);
         }
 
-        private static MenuRow DroneLink(MenuWorld w)
+        private const int MaxDronePicks = 6;
+
+        // DRONES holds leaves only (the ring allows one submenu level). Flying a drone: its weapon, target and view.
+        // Otherwise: which drone is linked, flying it, and its camera feed. Orders to the whole flight show either way.
+        private static MenuRow Drones(MenuWorld w)
         {
             int n = w.DroneNames.Count;
             if (!w.HasDrones || n == 0) return null;
             int linked = w.DroneLinked >= 0 && w.DroneLinked < n ? w.DroneLinked : -1;
-            string name = linked >= 0 ? w.DroneNames[linked] : w.DroneNames[0];
+            string name = w.DroneNames[Math.Max(linked, 0)];
             var kids = new List<MenuRow>();
+            if (w.DronePiloting) DroneCockpit(w, kids);
+            else DroneHangar(w, kids, linked, name);
+
             if (w.OwnDrones || w.DronesStriking)
             {
                 MenuRow attack = MenuRow.Toggle("weapons/drones/attack", "drone-strike", w.DronesStriking,
@@ -258,9 +265,57 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 if (!w.DronesStriking && !w.DronesCanStrike) attack.Blocked = "NO TARGET SELECTED";
                 kids.Add(attack);
             }
-            if (!w.DronePiloting && linked >= 0 && w.DroneCanPilot)
-                kids.Add(MenuRow.Action("weapons/drones/pilot", "drone-screen", "PILOT LINKED DRONE", "LINK: " + Cut(name, 24),
-                    "TAKE REMOTE CONTROL OF THE LINKED DRONE", "PILOTING " + Cut(name, 13)));
+            if (w.DroneRamMode || w.OwnRemora)
+                kids.Add(MenuRow.Toggle("weapons/drones/ram", "drone-strike", w.DroneRamMode,
+                    F("REMORA RAM MODE", "REMORAS: MISSILES", "RAM AIRCRAFT AND MISSILES, SAVE AAMS", "REMORAS RAMMING"),
+                    F("REMORA MISSILE MODE", "REMORAS: RAMMING", "FIRE AAMS FIRST, NORMAL INTERCEPT", "REMORAS ON MISSILES", MenuTone.Caution), checkbox: false));
+            kids.Add(MenuRow.Action("weapons/drones/map", "map", "OPEN DRONES PANEL", MenuText.Plural(n, "DRONE", "DRONES"),
+                "LOCATE, PILOT AND SHARE DRONES ON MAP", "DRONES"));
+            return MenuRow.Submenu("weapons/drones", "drone-strike", "DRONES",
+                w.DronePiloting ? "FLYING" + D + Cut(name, 20)
+                    : w.DronesStriking ? "ATTACKING" + D + MenuText.Plural(n, "DRONE", "DRONES")
+                    : linked >= 0 && linked < w.DroneStates.Count ? name + D + w.DroneStates[linked] : "ON LINK: " + n,
+                "FLY, TASK AND WATCH YOUR VANGUARD DRONES", "DRONES", "DRONES", kids);
+        }
+
+        private static void DroneCockpit(MenuWorld w, List<MenuRow> kids)
+        {
+            if (w.DroneWeapon.Length > 0)
+            {
+                MenuRow weapon = MenuRow.Action("weapons/drones/weapon", "station-next", "SWITCH DRONE WEAPON", "ARMED: " + w.DroneWeapon,
+                    "SWAP BETWEEN THE DRONE'S CANNON AND MISSILES", "DRONE WEAPON SWITCHED");
+                if (!w.DroneCanSwitchWeapon) weapon.Blocked = "ONLY ONE WEAPON FITTED";
+                kids.Add(weapon);
+            }
+            if (w.DroneCanTarget)
+                kids.Add(MenuRow.Action("weapons/drones/target", "track-next", "NEXT DRONE TARGET",
+                    w.DroneTarget.Length > 0 ? "TGT: " + w.DroneTarget : "TGT: AUTO" + D + "NONE ON NOSE",
+                    "STEP TARGETS OFF THE NOSE, THEN BACK TO AUTO", "DRONE TARGET STEPPED"));
+            kids.Add(MenuRow.Toggle("weapons/drones/view", "external-view", w.DroneChase,
+                F("DRONE CHASE VIEW", "VIEW: NOSE CAMERA", "FLY FROM BEHIND THE DRONE", "CHASE VIEW"),
+                F("DRONE NOSE VIEW", "VIEW: CHASE", "BACK TO THE NOSE CAMERA", "NOSE VIEW"), checkbox: false));
+        }
+
+        private static void DroneHangar(MenuWorld w, List<MenuRow> kids, int linked, string name)
+        {
+            int n = w.DroneNames.Count;
+            if (linked >= 0)
+            {
+                MenuRow pilot = MenuRow.Action("weapons/drones/pilot", "drone-screen", "PILOT " + Cut(name, 16),
+                    linked < w.DroneStates.Count ? Cut(w.DroneStates[linked], MaxState) : "LINKED",
+                    "FLY IT YOURSELF WITH YOUR FLIGHT CONTROLS", "PILOTING " + Cut(name, 13));
+                if (!w.DroneCanPilot) pilot.Blocked = w.DronePilotBlock.Length > 0 ? w.DronePilotBlock : "LINK UNAVAILABLE";
+                kids.Add(pilot);
+            }
+            for (int i = 0; n > 1 && i < n && i < MaxDronePicks; i++)
+            {
+                string state = i < w.DroneStates.Count ? Cut(w.DroneStates[i], MaxState) : "";
+                MenuRow pick = MenuRow.Pick("weapons/drones/link/d" + (i + 1), "station-select", Cut(w.DroneNames[i], MaxLabel),
+                    state, "LINKED" + D + Cut(state, MaxState - 9), i == linked, "LINK THIS DRONE FOR PILOTING AND THE FEED",
+                    "LINK: " + Cut(w.DroneNames[i], 22));
+                pick.Index = i;
+                kids.Add(pick);
+            }
             kids.Add(MenuRow.Toggle("weapons/drones/feed", "missile-view", w.DroneFeed,
                 F("SHOW DRONE FEED", "HUD FEED: OFF", "THE LINKED DRONE'S CAMERA ON YOUR HUD", "DRONE FEED ON"),
                 F("HIDE DRONE FEED", "HUD FEED: ON", "HIDE THE FEED CARD", "DRONE FEED OFF")));
@@ -270,24 +325,6 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             if (w.DroneFeed && w.DroneZoomWord.Length > 0)
                 kids.Add(MenuRow.Action("weapons/drones/zoom", "resize", "CYCLE DRONE ZOOM", "ZOOM: " + Cut(w.DroneZoomWord, 24),
                     "STEP THE DRONE CAMERA MAGNIFICATION", "ZOOM CHANGED"));
-            if (n > 1)
-            {
-                int nextIdx = linked >= 0 ? (linked + 1) % n : 0;
-                string nextName = w.DroneNames[nextIdx];
-                kids.Add(MenuRow.Action("weapons/drones/next", "station-select", "LINK " + Cut(nextName, 17),
-                    linked >= 0 ? "DRONE: " + Cut(name, 23) : "DRONE: NONE",
-                    "SWITCH THE ACTIVE DRONE LINK", "LINK: " + Cut(nextName, 22)));
-            }
-            if (w.DroneRamMode || w.OwnRemora)
-                kids.Add(MenuRow.Toggle("weapons/drones/ram", "drone-strike", w.DroneRamMode,
-                    F("REMORA RAM MODE", "REMORAS: MISSILES", "RAM AIRCRAFT AND MISSILES, SAVE AAMS", "REMORAS RAMMING"),
-                    F("REMORA MISSILE MODE", "REMORAS: RAMMING", "FIRE AAMS FIRST, NORMAL INTERCEPT", "REMORAS ON MISSILES", MenuTone.Caution), checkbox: false));
-            kids.Add(MenuRow.Action("weapons/drones/map", "map", "OPEN DRONES PANEL", MenuText.Plural(n, "DRONE", "DRONES"),
-                "LOCATE, PILOT AND SHARE DRONES ON MAP", "DRONES"));
-            return MenuRow.Submenu("weapons/drones", "drone-strike", "DRONES",
-                w.DronesStriking ? "ATTACKING" + D + MenuText.Plural(n, "DRONE", "DRONES")
-                    : linked >= 0 && linked < w.DroneStates.Count ? name + D + w.DroneStates[linked] : "ON LINK: " + n,
-                "WATCH, PILOT AND SHARE YOUR VANGUARD DRONES", "DRONES", "DRONES", kids);
         }
 
         private static MenuRow Switch(string prefix, MenuSwitch s, bool on)

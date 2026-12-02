@@ -132,7 +132,7 @@ namespace BoscaliSummer.Features.Weather.Configuration
 
             CloudTemporalUpdate = config.Bind(section, "CloudTemporalUpdate", true,
                 "With half-resolution clouds: blend every frame into the reprojected sky of the frames before it, " +
-                "which smooths the march's grain away. Off shows each frame as marched. Applies now.");
+                "which smooths the march's grain away. Off smooths each frame on its own (a little softer). Applies now.");
 
             CloudSteps = config.Bind(section, "CloudSteps", 96f,
                 new ConfigDescription("Ray-march detail. CloudSteps and CloudFarSteps together set how short the steps " +
@@ -210,7 +210,8 @@ namespace BoscaliSummer.Features.Weather.Configuration
             (48f, 16f, true, true),
             (72f, 20f, true, true),
             (96f, 32f, true, true),
-            (96f, 64f, true, false),
+            // Temporal was off here while it meant "redraw a quarter of the pixels a frame". It is the grain filter now: off is only softer.
+            (96f, 64f, true, true),
         };
         private bool applyingQuality;
 

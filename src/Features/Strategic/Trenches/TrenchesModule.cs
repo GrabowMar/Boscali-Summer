@@ -22,13 +22,16 @@ namespace BoscaliSummer.Features.Trenches
 
         public void Install(ModuleContext context)
         {
-            TrenchManager manager = context.AddSceneService<TrenchManager>(60);
-            manager.Configure(context.Settings.Trenches);
+            TrenchInstancedRenderer visuals = context.AddSceneService<TrenchInstancedRenderer>(60);
+            visuals.Configure(context.Settings.Trenches);
 
-            TrenchMapOverlay overlay = context.AddSceneService<TrenchMapOverlay>(61);
+            TrenchManager manager = context.AddSceneService<TrenchManager>(61);
+            manager.Configure(context.Settings.Trenches, visuals);
+
+            TrenchMapOverlay overlay = context.AddSceneService<TrenchMapOverlay>(62);
             overlay.Configure(context.Settings.Trenches, manager);
 
-            TrenchNet net = context.AddSceneService<TrenchNet>(62);
+            TrenchNet net = context.AddSceneService<TrenchNet>(63);
             net.Configure(manager);
 
             context.AddHostSettings(new HostSettingsTable("TRENCHES")
@@ -38,7 +41,7 @@ namespace BoscaliSummer.Features.Trenches
                     "Seconds between trench growth passes. Higher values reduce host work and slow fortification.",
                     15f, v => v.ToString("0") + "s"));
 
-            context.Logger.LogInfo("[Trenches] Combat fortifications ready: the theater's front traces become owned-side trench curves sited on defensible relief, forest edges, clear of roads and off airfields, with beachheads dug one band landward and opposing mirror pairs facing each other across no-man's-land. Hot sectors dig fast and stand heavy, quiet ones mature slowly behind an MG screen. Each position matures from scrape through fire trench, support line and redoubt to forward saps, with up to eight native MG/ATGM/MANPADS/23mm defenders (the ATGM team watches the nearest road) and infantry works. Damage suppresses growth; losses never respawn. Native defenders and works replicate; ditch curves replicate so clients carve the same meshes, wire and map marks locally.");
+            context.Logger.LogInfo("[Trenches] Modular GPU-instanced combat fortifications ready: front traces become curved segmentable earthworks with corrugated steel/timber revetments, HESCO firing bays, zigzags, anti-drone nets, buried dugouts, T-junctions, and concertina/dragon's-teeth obstacle belts, staffed by native MG/ATGM/MANPADS/23mm defenders.");
         }
     }
 }

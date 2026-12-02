@@ -23,10 +23,39 @@ namespace BoscaliSummer.Core
 
         private BoscaliMod mod;
 
+        // Plain ASCII only: the BepInEx console on Windows mangles anything else.
+        private const string Banner = @"
+        .               +                  \   /         .                        *
+                                   .   _____\o/_____                     .
+     *                   \ /                                   \ /                   .
+                .      --=o=--                               --=o=--  +
+                                       .-=========-.                           .
+          .                        .-=================-.
+                                 .=======================.
+                                ===========================
+              /\               =============================              /\
+      /\     /  \   /\                                              /\   /  \     /\
+     /  \   /    \_/  \       ===============================      /  \_/    \   /  \
+  __/    \_/           \__________________________________________/           \_/    \__
+  ~    -   ~      .    ~~      -===========================-     ~      .    ~~     -
+      ~~     -    ~   .     ~      -===================-    ~~     -    ~   .     ~
+     .     ~      -   ~    -   ~       -===========-   ~   .     ~      -   ~    -   ~
+     ~    -   ~      .    ~~     -    ~   -=====-      -   ~    -   ~      .    ~~     -
+
+      ____  ____  _____ _________    __    ____   _____ __  ____  _____  _____________
+     / __ )/ __ \/ ___// ____/   |  / /   /  _/  / ___// / / /  |/  /  |/  / ____/ __ \
+    / __  / / / /\__ \/ /   / /| | / /    / /    \__ \/ / / / /|_/ / /|_/ / __/ / /_/ /
+   / /_/ / /_/ /___/ / /___/ ___ |/ /____/ /    ___/ / /_/ / /  / / /  / / /___/ _, _/
+  /_____/\____//____/\____/_/  |_/_____/___/   /____/\____/_/  /_/_/  /_/_____/_/ |_|
+
+  v" + PluginVersion + @"  ::  Good morning, Boscali.
+";
+
         private void Awake()
         {
             Logger = base.Logger;
             var bootClock = System.Diagnostics.Stopwatch.StartNew();
+            Logger.LogInfo(Banner);
 
             BoscaliSummer.Core.Game.ExternalWingGuard.Install(Logger);
             BoscaliSummer.Core.Game.BlueprinterMaterialBindings.Install(Logger);

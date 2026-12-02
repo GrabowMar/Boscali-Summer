@@ -12,10 +12,9 @@ namespace BoscaliSummer.Features.Megaplane
     {
         internal const string Key = "BS_Megaplane";
 
-        private const int NativeLayout = 5;
-        internal const int PrefabHashFighters = 0x42534D50 + 4 * NativeLayout;
-        internal const int PrefabHashRailgun = 0x42534D52 + 4 * NativeLayout;
-        internal static int PrefabHash => MegaplaneSettings.Railgun ? PrefabHashRailgun : PrefabHashFighters;
+        // Bumped when the prefab's networked shape changes (damageable parts, hardpoint sets): old and new peers never pair up.
+        private const int NativeLayout = 7; // one prefab for every bay outfit; loadout rows for bay, aft pylons and VLS
+        internal const int PrefabHash = 0x42534D50 + 4 * NativeLayout;
         internal const float Mass = 6500000f;
         internal static AircraftDefinition Definition { get; private set; }
         internal static string LastError { get; private set; }
@@ -84,6 +83,8 @@ namespace BoscaliSummer.Features.Megaplane
             definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
             AircraftParameters p = definition.aircraftParameters;
             p.StatusDisplay = MegaplaneStatusDisplay.Build(p.StatusDisplay, holder.transform);
+            byte[] iconPng = BoscaliSummer.Core.Util.EmbeddedResources.ReadAll(typeof(MegaplaneTemplate).Assembly, "BoscaliSummer.Megaplane.BS_Megaplane_Icon.png", 256 * 1024);
+            if (BoscaliSummer.Core.Util.PngSprites.TryLoad(iconPng, 512, "BS_Megaplane_Icon", out _, out Sprite icon)) definition.mapIcon = icon;
             p.airfoils = donor.aircraftParameters.airfoils;
             p.name = Key + "_Parameters";
             p.aircraftName = definition.unitName;
@@ -147,6 +148,8 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (string seat in new[] { "pilot", "FlightDeck_SeatMount_Pilot", "FlightDeck_SeatMount_Copilot", "FlightDeck_Seat_Pilot", "FlightDeck_Seat_Copilot" })
                 if (nodes.TryGetValue(seat, out Transform station)) station.position += go.transform.TransformVector(SeatShift);
             RefitAirframe(aircraft, model, nodes);
+            SplitFragments(aircraft, nodes);
+            GroupHitboxes(aircraft);
             MegaplaneCountermeasures.Install(aircraft, nodes);
             foreach (string side in new[] { "L", "R" })
                 if (nodes.TryGetValue("NoseAssist_" + side, out Transform housing))
@@ -166,22 +169,17 @@ namespace BoscaliSummer.Features.Megaplane
             FitCockpit(aircraft, nodes);
             MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes);
             MegaplaneLod.Install(nodes);
-            bool railgun = MegaplaneSettings.Railgun && nodes.ContainsKey("Railgun_Pitch");
             definition.description = $"A fission-powered flying carrier with a {definition.width:0} m span, eight engine pods and an internal cargo hold. " +
-                (railgun ? "Its ventral bay carries a retractable RG-240 Trident. " :
-                    "Its ventral bay can launch and recover two fighters. Hold course and speed during recovery. ") +
-                "Coil batteries, flank rail howitzers and the strike racks make it a heavy ground-attack gunship; the six wing bays drop drones, missiles or bombs. " +
-                "Inboard racks carry strike stores and outboard racks carry escort weapons. The airframe carries 480 flares. " +
+                "Pick its ventral bay in the loadout: two parasite fighters (FS-12 Revoker or FS-20 Vortex) it launches and recovers in flight, " +
+                "or the retractable RG-240 Trident railgun. Hold course and speed during recovery. " +
+                "Coil batteries, flank rail howitzers and the strike racks make it a heavy ground-attack gunship; the six wing bays drop drones, missiles or bombs, " +
+                "and the dorsal VLS cells take NL-98 or StratoLance missiles. " +
+                "Forward and aft pylon pairs load separately: inboard racks carry strike stores, outboard racks escort weapons. The airframe carries 480 flares. " +
                 "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
-            MegaplaneGuns.Graft(encyclopedia, aircraft, nodes, railgun);
-
-            foreach (KeyValuePair<string, Transform> n in nodes)
-                if (railgun ? n.Key.StartsWith("Trapeze") || n.Key.StartsWith("FighterSlot_") : n.Key.StartsWith("Railgun")) n.Value.gameObject.SetActive(false);
-            if (!railgun)
-            {
-                MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
-                if (go.GetComponent<MegaplaneBay>() != null) go.AddComponent<MegaplaneBayOperations>();
-            }
+            MegaplaneGuns.Graft(encyclopedia, aircraft, nodes);
+            MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
+            go.AddComponent<MegaplaneBayOperations>();
+            go.AddComponent<MegaplaneOutfit>();
             MegaplaneStores.Build(encyclopedia, aircraft, p, nodes);
             go.AddComponent<MegaplaneDefence>();
             definition.mass = Mass;
@@ -223,6 +221,7 @@ namespace BoscaliSummer.Features.Megaplane
         private static readonly HashSet<string> NoArt = new HashSet<string> { "nose", "vstab2_L", "vstab2_R" };
 
         private const float ScreenTilt = 20f;
+        private const float BodySetback = .06f;
         private static readonly Vector3 SeatShift = new Vector3(0f, .10f, -.18f);
 
         private static void FitCockpit(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -234,6 +233,11 @@ namespace BoscaliSummer.Features.Megaplane
             aircraft.cockpitViewPoint.SetParent(aircraft.cockpit.transform, false);
             aircraft.cockpitViewPoint.SetPositionAndRotation(pilot.TransformPoint(new Vector3(0f, .26f, .30f)), aircraft.cockpit.transform.rotation);
             aircraft.cockpitViewPoint.localScale = Vector3.one;
+            // The eye sits ahead of the seated head (a closer, lower view of the panel than the donor's). The game hides the
+            // pilot's own head only by its 0.2 m near plane, so from there a downward look met the mask hose and collar.
+            // The crew sit back by the same amount, which puts both behind the camera again.
+            foreach (Pilot crew in aircraft.GetComponentsInChildren<Pilot>(true))
+                crew.transform.position -= aircraft.cockpit.transform.forward * BodySetback;
 
             aircraft.exteriorRenderers = Array.Empty<Renderer>();
             // The main panel leans back to face the eye (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py TILT); sockets carry no rotation.
@@ -382,7 +386,6 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 if (Mapping.TryGetValue(part.name, out string node) && !NoArt.Contains(part.name)) nodes[node].SetParent(part.transform, true);
                 if (ExtraArt.TryGetValue(part.name, out string extra)) nodes[extra].SetParent(part.transform, true);
-                part.criticalPart = MegaplaneDamage.Critical.Contains(part.name);
                 part.centerOfLift = Vector3.zero;
                 part.centerOfMass = null;
                 part.SetWingArea(0f);
@@ -412,24 +415,102 @@ namespace BoscaliSummer.Features.Megaplane
                 part.mass *= scale;
                 part.baseMass = part.mass;
             }
+            int hitboxes = 0;
             foreach (MeshFilter mesh in art)
             {
                 AeroPart owner = mesh.GetComponentInParent<AeroPart>(true);
 
-                if (mesh.name == "Fuselage_Center" || mesh.name == "Fuselage_Cockpit") continue;
+                if (mesh.name == "Fuselage_Center" || mesh.name == "Fuselage_Cockpit")
+                {   // hollow shells: the ReactorHull_ and ForeHullProxy_ pieces below stand in for them
+                    if (mesh.TryGetComponent(out MeshCollider shell)) Object.DestroyImmediate(shell);
+                    continue;
+                }
                 if (mesh.name.StartsWith("ReactorHull_", StringComparison.Ordinal) ||
                     mesh.name.StartsWith("ForeHullProxy_", StringComparison.Ordinal))
                     Object.DestroyImmediate(mesh.GetComponent<MeshRenderer>());
 
+                // The bundle gives every mesh a disabled collider on a small convex hull (MegaplaneAuthor.Hull): cooking the
+                // render mesh instead hitched the first spawn and left PhysX with partial hulls past its 256-polygon limit.
+                MeshCollider collider = mesh.GetComponent<MeshCollider>();
                 if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" ||
                     mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
-                    mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_")) continue;
-                var collider = mesh.gameObject.AddComponent<MeshCollider>();
-                collider.sharedMesh = mesh.sharedMesh;
-                collider.convex = true;
+                    mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_"))
+                {
+                    if (collider != null) Object.DestroyImmediate(collider);
+                    continue;
+                }
+                if (collider == null)
+                {   // too few distinct corners for a hull: the render mesh, as before
+                    collider = mesh.gameObject.AddComponent<MeshCollider>();
+                    collider.sharedMesh = mesh.sharedMesh;
+                    collider.convex = true;
+                }
+                collider.enabled = true;
+                hitboxes++;
                 mesh.gameObject.layer = owner.gameObject.layer;
                 mesh.gameObject.AddComponent<MegaplaneHitbox>().Owner = owner;
             }
+            Debug.Log("[Megaplane] " + hitboxes + " hull colliders");
+        }
+
+        // Breakaway pieces cut from existing art: spoilers, fairings, tracks, strakes and caps become sections of their
+        // own that hang off their host section ({s} = L and R). They shed under load as the host weakens or burns,
+        // before the host itself fails, and leave with it when it goes.
+        private static readonly (string island, string host, string mesh)[] Fragments =
+        {
+            ("rootFairing_{s}", "engine_{s}", "Fairing_WingRootUp_{s}"), ("loopTrunk_{s}", "engine_{s}", "LoopTrunk_{s}"),
+            ("spoilerIn1_{s}", "engine_{s}", "Spoiler_Inner_1_{s}"),
+            ("flapTracksIn_{s}", "gearbay_{s}", "FlapTracks_Inner_{s}"), ("hingeIn_{s}", "gearbay_{s}", "HingeFairing_Inner_{s}"),
+            ("spoilerIn2_{s}", "gearbay_{s}", "Spoiler_Inner_2_{s}"), ("spoilerIn3_{s}", "gearbay_{s}", "Spoiler_Inner_3_{s}"),
+            ("flapTracksMid_{s}", "wing1b_{s}", "FlapTracks_Mid_{s}"), ("hingeMid_{s}", "wing1b_{s}", "HingeFairing_Mid_{s}"),
+            ("spoilerMid1_{s}", "wing1b_{s}", "Spoiler_Mid_1_{s}"), ("spoilerMid2_{s}", "wing1b_{s}", "Spoiler_Mid_2_{s}"),
+            ("spoilerMid3_{s}", "wing1b_{s}", "Spoiler_Mid_3_{s}"), ("spoilerMid4_{s}", "wing1b_{s}", "Spoiler_Mid_4_{s}"),
+            ("flapTracksOut_{s}", "wing2_{s}", "FlapTracks_Outer_{s}"), ("hingeOut_{s}", "wing2_{s}", "HingeFairing_Outer_{s}"),
+            ("fence_{s}", "wing2_{s}", "WingFence_Outer_{s}"),
+            ("boomFillet_{s}", "nozzle_{s}", "BoomFillet_{s}"), ("tailCap_{s}", "hstab", "TailCap_{s}"),
+            ("aftStrake_{s}", "fuselage_R", "Aft_Strake_{s}"), ("aftGunFairing_{s}", "fuselage_R", "GunFairing_A_{s}"),
+            ("apuExhaust_{s}", "fuselage_R", "APU_Exhaust_{s}"), ("foreStrake_{s}", "body_F", "Strake_Fuselage_Forward_{s}"),
+            ("cockpitStrake_{s}", "fuselage_F", "Strake_Fuselage_Cockpit_{s}"), ("foreGunFairing_{s}", "fuselage_F", "GunFairing_F_{s}"),
+            ("elevator", "hstab", "Elevator"),
+        };
+
+        private static void SplitFragments(Aircraft aircraft, Dictionary<string, Transform> nodes)
+        {
+            Transform root = aircraft.transform;
+            static float Volume(MeshFilter m)
+            {
+                Vector3 s = Vector3.Scale(m.sharedMesh.bounds.size, m.transform.lossyScale);
+                return Mathf.Max(Mathf.Abs(s.x), .5f) * Mathf.Max(Mathf.Abs(s.y), .5f) * Mathf.Max(Mathf.Abs(s.z), .5f);
+            }
+            foreach ((string island, string host, string mesh) in Fragments)
+                foreach (string side in mesh.Contains("{s}") ? new[] { "L", "R" } : new[] { "" })
+                {
+                    if (!nodes.TryGetValue(mesh.Replace("{s}", side), out Transform art) || !art.TryGetComponent(out MeshFilter mf) ||
+                        mf.sharedMesh == null || art.GetComponent<MegaplaneHitbox>() == null) continue;
+                    AeroPart owner = art.GetComponentInParent<AeroPart>(true);
+                    string hostName = host.Replace("{s}", side);
+                    if (owner == null || owner.name != hostName) continue;
+                    float hostVolume = owner.GetComponentsInChildren<MegaplaneHitbox>(true).Where(h => h.Owner == owner)
+                        .Sum(h => Volume(h.GetComponent<MeshFilter>()));
+                    AeroPart piece = AddIsland(root, island.Replace("{s}", side), hostName);
+                    piece.transform.SetPositionAndRotation(art.TransformPoint(mf.sharedMesh.bounds.center), root.rotation);
+                    art.SetParent(piece.transform, true);
+                    piece.mass = owner.mass * Mathf.Clamp(Volume(mf) / Mathf.Max(hostVolume, 1f), .01f, .25f);
+                    owner.mass -= piece.mass;
+                    owner.baseMass = owner.mass;
+                    piece.baseMass = piece.mass;
+                    piece.gameObject.AddComponent<MegaplaneFragment>();
+                }
+            // A split can carry child meshes along: every hitbox belongs to the section above it.
+            foreach (MegaplaneHitbox hitbox in root.GetComponentsInChildren<MegaplaneHitbox>(true))
+            {
+                hitbox.Owner = hitbox.transform.parent.GetComponentInParent<AeroPart>(true);
+                hitbox.gameObject.layer = hitbox.Owner.gameObject.layer;
+            }
+        }
+
+        private static void GroupHitboxes(Aircraft aircraft)
+        {
             foreach (IGrouping<AeroPart, MegaplaneHitbox> group in aircraft.GetComponentsInChildren<MegaplaneHitbox>(true).GroupBy(h => h.Owner))
             {
                 MegaplaneDamageGroup shared = group.Key.gameObject.AddComponent<MegaplaneDamageGroup>();

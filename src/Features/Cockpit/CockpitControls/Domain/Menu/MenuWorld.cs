@@ -123,6 +123,8 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public int DroneLinked = -1;
         public bool DronePiloting, DroneFeed, DroneRamMode, DroneCanPilot;
         public string DroneLookWord = "", DroneZoomWord = "";
+        public string DronePilotBlock = "", DroneWeapon = "", DroneTarget = "";
+        public bool DroneCanSwitchWeapon, DroneCanTarget, DroneChase;
 
         public bool CameraFollowing = true;
         public ViewKind Camera = ViewKind.Cockpit;

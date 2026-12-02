@@ -28,6 +28,9 @@ namespace BoscaliSummer.Features.Gamemodes
             var runtime = context.AddSceneService<GamemodeRuntime>(94);
             var network = context.AddComponent<GamemodeNet>();
             runtime.Configure(network);
+            context.OnTeardown(BattleSaves.Register("gamemode",
+                () => runtime.SaveMatch() is double[] saved ? new Newtonsoft.Json.Linq.JArray(saved) : null,
+                saved => runtime.LoadMatch(saved.ToObject<double[]>())));
             network.Configure(runtime);
             context.AddService<IMissionDashboardView>(runtime);
             if (!Application.isBatchMode) context.AddSceneService<GamemodeHud>(96).Configure(runtime);

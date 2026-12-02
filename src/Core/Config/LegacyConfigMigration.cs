@@ -180,6 +180,14 @@ namespace BoscaliSummer.Core.Config
             return true;
         }
 
+        // Retires a key like BindAndRemove but hands back the player's last value, for a setting that moved elsewhere.
+        public static T TakeRetired<T>(ConfigFile config, string section, string key, T defaultValue)
+        {
+            T value = config.Bind(section, key, defaultValue).Value;
+            config.Remove(new ConfigDefinition(section, key));
+            return value;
+        }
+
         private static void BindAndRemove<T>(ConfigFile config, string section, string key, T defaultValue)
         {
             config.Bind(section, key, defaultValue);

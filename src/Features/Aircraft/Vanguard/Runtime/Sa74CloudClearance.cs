@@ -2,7 +2,6 @@ using System;
 using UnityEngine;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Vanguard.Domain;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
@@ -27,14 +26,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             newestStarted = started; observedEvents = Sa74Fallout.Events; observedEpoch = Sa74Fallout.Epoch;
             nextPublish = Time.time + .1f;
             int count = 0, stamp = 17, shadowStamp = 17;
-            float maximumRadius = Sa74Fallout.ShockRadius;
-            float refill = Sa74BlastShape.ArrivalSeconds(maximumRadius) + 25f;
             for (int i = Sa74Fallout.Sites.Count - 1; i >= 0 && count < Maximum; i--)
             {
                 Sa74Fallout.Site site = Sa74Fallout.Sites[i];
                 float age = Mathf.Max(0f, Time.time - site.Started);
-                float strength = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(refill, refill + 60f, age));
-                if (strength <= .001f) continue;
+                // The blast-cleared sky stays clear for the rest of the mission: no refill behind the front.
+                const float strength = 1f;
                 float radius = Sa74Fallout.FrontRadius(age);
                 float edge = Mathf.Max(600f, radius * .045f);
                 Vector3 global = site.Position.AsVector3();

@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             public Vector3 Axes;
             public Vector2 LookDelta;
             public float Throttle, Zoom;
-            public bool Enabled, Fire, CycleWeapon, ToggleView, GunView, Center;
+            public bool Enabled, Fire, CycleWeapon, NextTarget, ToggleView, GunView, Center;
         }
 
         private const CursorFlags PanelOwners = CursorFlags.GameMenu | CursorFlags.Map | CursorFlags.SelectionMenu |
@@ -55,6 +55,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
             Joystick joystick = FindJoystick();
             Player mapped = MappedPlayer();
+            // Buttons follow the game's own bindings on any device, keyboard and mouse included; axes stay on the stick so mouse flight cannot steer the drone.
+            Player game = ReInput.isReady ? GameManager.playerInput : null;
             if (lastJoystick != joystick)
             {
                 lastJoystick = joystick;
@@ -77,9 +79,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             UpdateThrottle(joystick, mapped, dt);
 
             int fireButton = settings.JoystickFire.Value;
-            bool fireHeld = Held(settings.Fire.Value) || Button(mapped, "Fire") || (joystick != null && fireButton > 0 &&
+            bool fireHeld = Held(settings.Fire.Value) || (game != null && game.GetButton("Fire")) || (joystick != null && fireButton > 0 &&
                 fireButton <= joystick.buttonCount && joystick.GetButton(fireButton - 1));
-            bool cycle = Pressed(settings.CycleWeapon.Value) || ButtonDown(mapped, "Next Weapon") || ButtonDown(mapped, "Previous Weapon");
+            // The wheel zooms the chase camera, so a wheel-bound weapon switch is skipped while it turns.
+            bool cycle = Pressed(settings.CycleWeapon.Value) || (game != null && Input.mouseScrollDelta.y == 0f &&
+                (game.GetButtonDown("Next Weapon") || game.GetButtonDown("Previous Weapon")));
             if (cycle) fireArmed = false;
             if (!fireHeld) fireArmed = true;
             Vector2 orbit = Vector2.zero;
@@ -97,6 +101,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Throttle = throttle,
                 Fire = fireHeld && fireArmed,
                 CycleWeapon = cycle,
+                // A tap, as the game selects targets, so a button held for something else never steps the target.
+                NextTarget = Pressed(settings.NextTarget.Value) ||
+                    (game != null && game.GetButtonTimedPressUp("Select", 0f, PlayerSettings.clickDelay)),
                 ToggleView = Pressed(settings.View.Value) || ButtonDown(mapped, "Switch View"),
                 GunView = !thirdPerson && (Held(settings.GunView.Value) || Button(mapped, "Cycle Look At")),
                 LookDelta = orbit,

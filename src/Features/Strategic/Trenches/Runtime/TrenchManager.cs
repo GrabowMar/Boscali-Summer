@@ -28,12 +28,11 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         private const float RefusalReportSeconds = 60f;
 
         private TrenchesSettings settings;
+        private TrenchInstancedRenderer visuals;
         private ITerritoryIngress territory;
 
         private readonly List<TrenchLine> lines = new List<TrenchLine>(MaximumActiveLines);
-        private readonly Dictionary<int, TrenchVisualChunk> visualChunks = new Dictionary<int, TrenchVisualChunk>(MaximumActiveLines);
         private readonly Dictionary<int, TrenchGarrison> garrisons = new Dictionary<int, TrenchGarrison>(MaximumActiveLines);
-        private readonly Dictionary<int, TrenchWorks> works = new Dictionary<int, TrenchWorks>(MaximumActiveLines);
         private readonly Dictionary<int, TrenchLine> clientLines = new Dictionary<int, TrenchLine>(MaximumActiveLines);
         private readonly List<TrenchLine> clientLineList = new List<TrenchLine>(MaximumActiveLines);
 
@@ -73,16 +72,13 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         private bool reinforceBegun;
 
         private const int ReinforceSpawnsPerFrame = 1;
-        private const int WorksSpawnsPerTick = 2;
 
-        private const int CommitStages = 3;
+        private const int CommitStages = 2;
         private sealed class CommitJob
         {
             public TrenchLine Line;
             public int Maximum, Stage;
             public TrenchGarrison Garrison;
-            public TrenchVisualChunk Chunk;
-            public TrenchWorks Works;
         }
         private CommitJob commitJob;
         private float nextSimulationTick;
@@ -125,10 +121,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                 clientLines.Add(id, line);
                 clientLineList.Add(line);
             }
-            if (visualChunks.TryGetValue(id, out TrenchVisualChunk chunk) && chunk != null)
-                chunk.Initialize(line);
-            else
-                visualChunks[id] = CreateVisualChunk(line);
+            if (visuals != null) visuals.SetLine(line, EarthTintFor(line));
             OnLinesChanged?.Invoke();
         }
 
@@ -152,13 +145,17 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         {
             if (GameAccess.IsServer()) return;
             if (!clientLines.TryGetValue(id, out TrenchLine line)) return;
-            bool widthChanged = line.Stage != stage;
+            bool stageChanged = line.Stage != stage;
+            bool overrunChanged = line.Overrun != overrun;
             line.Stage = stage;
             line.DefenderCount = defenders;
             line.Suppressed = suppressed;
             line.Overrun = overrun;
-            if (widthChanged && visualChunks.TryGetValue(id, out TrenchVisualChunk chunk) && chunk != null)
-                chunk.Rebuild();
+            if (visuals != null)
+            {
+                if (stageChanged) visuals.SetLine(line, EarthTintFor(line));
+                else if (overrunChanged) visuals.SyncLineState(line);
+            }
             OnLinesChanged?.Invoke();
         }
 
@@ -168,9 +165,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             if (!clientLines.Remove(lineId)) return;
             for (int i = 0; i < clientLineList.Count; i++)
                 if (clientLineList[i].Id == lineId) { clientLineList.RemoveAt(i); break; }
-            if (visualChunks.TryGetValue(lineId, out TrenchVisualChunk chunk) && chunk != null)
-                Destroy(chunk.gameObject);
-            visualChunks.Remove(lineId);
+            if (visuals != null) visuals.RemoveLine(lineId);
             OnLinesChanged?.Invoke();
         }
 
@@ -196,7 +191,11 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             for (int i = 0; i < traces.Length; i++) SnapHeights(traces[i]);
         }
 
-        public void Configure(TrenchesSettings config) => settings = config;
+        public void Configure(TrenchesSettings config, TrenchInstancedRenderer renderer = null)
+        {
+            settings = config;
+            visuals = renderer;
+        }
 
         public void ResetForScene()
         {
@@ -207,25 +206,16 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             reinforceBegun = false;
             if (commitJob != null)
             {
-                commitJob.Works?.Remove();
-                if (commitJob.Chunk != null) Destroy(commitJob.Chunk.gameObject);
                 commitJob.Garrison?.Remove();
                 commitJob = null;
             }
-            foreach (var work in works.Values) work.Remove();
-            works.Clear();
             foreach (var garrison in garrisons.Values) garrison.Remove();
             garrisons.Clear();
-            foreach (var chunk in visualChunks.Values)
-            {
-                if (chunk != null) Destroy(chunk.gameObject);
-            }
-            visualChunks.Clear();
+            if (visuals != null) visuals.ResetForScene();
             clientLines.Clear();
             clientLineList.Clear();
             lines.Clear();
 
-            TrenchMaterialResolver.ResetForScene();
             TrenchRoadIndex.ResetForScene();
             airfieldCount = 0;
 
@@ -574,8 +564,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             }
             catch (Exception ex)
             {
-                job.Works?.Remove();
-                if (job.Chunk != null) Destroy(job.Chunk.gameObject);
+                if (visuals != null && job.Line != null) visuals.RemoveLine(job.Line.Id);
                 job.Garrison?.Remove();
                 commitJob = null;
                 Plugin.Logger?.LogWarning("[TRENCHES] Position creation rolled back: " + ex.Message);
@@ -605,13 +594,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                 }
                 return false;
             }
-            if (job.Stage == 1)
-            {
-                job.Chunk = CreateVisualChunk(line);
-                return true;
-            }
-            job.Works = new TrenchWorks(line);
-            job.Works.Deploy(line.Stage, WorksSpawnsPerTick);
+            if (visuals != null) visuals.SetLine(line, EarthTintFor(line));
             return true;
         }
 
@@ -621,8 +604,6 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             TrenchGarrison garrison = job.Garrison;
             lines.Add(line);
             garrisons.Add(line.Id, garrison);
-            works.Add(line.Id, job.Works);
-            visualChunks.Add(line.Id, job.Chunk);
             line.OwnerHash = TrenchWire.OwnerHashFor(line.OwnerHq != null ? line.OwnerHq.name : null);
             line.DefenderCount = garrison.Alive;
             line.DugAt = Time.time;
@@ -632,21 +613,6 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             TrenchNet.BroadcastGeometry(line);
             TrenchNet.BroadcastState(line);
             OnLinesChanged?.Invoke();
-        }
-
-        private TrenchVisualChunk CreateVisualChunk(TrenchLine line)
-        {
-            var go = new GameObject($"TrenchVisual_{line.Id}");
-            var chunk = go.AddComponent<TrenchVisualChunk>();
-            chunk.Lod2Distance = settings != null ? settings.LODDistanceFar.Value : 12000f;
-            chunk.Lod0Distance = settings != null ? settings.LODDistanceNear.Value : 600f;
-            chunk.Lod1Distance = Mathf.Max(chunk.Lod0Distance * 2f, chunk.Lod2Distance * 0.22f);
-            chunk.EarthTint = EarthTintFor(line);
-
-            try { chunk.Initialize(line); }
-            catch { Destroy(go); throw; }
-            Plugin.Logger?.LogInfo($"[TRENCHES] World chunk {line.Id}: {chunk.MeshCount} meshes, center={chunk.WorldCenter}, camera distance={chunk.CameraDistance:0}m, lod={chunk.ActiveLod} (near {chunk.Lod0Distance:0}/{chunk.Lod1Distance:0}/{chunk.Lod2Distance:0}m), material={chunk.EarthMaterial}.");
-            return chunk;
         }
 
         private static Color EarthTintFor(TrenchLine line)
@@ -677,14 +643,12 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         {
             bool anyChanged = false;
             bool advancedOne = false;
-            int worksLeft = WorksSpawnsPerTick;
             for (int i = lines.Count - 1; i >= 0; i--)
             {
                 TrenchLine line = lines[i];
                 TrenchGarrison garrison = garrisons[line.Id];
                 bool changed = garrison.Poll(now);
 
-                if (worksLeft > 0 && works.TryGetValue(line.Id, out TrenchWorks lineWorks)) worksLeft -= lineWorks.Deploy(line.Stage, worksLeft);
                 int previousDefenders = line.DefenderCount;
                 line.DefenderCount = garrison.Alive;
 
@@ -729,11 +693,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                     line.RetireAt = now + RetireSeconds;
                 if (line.Overrun && now >= line.RetireAt && garrison.Alive == 0)
                 {
-                    if (visualChunks.TryGetValue(line.Id, out TrenchVisualChunk obsolete) && obsolete != null)
-                        Destroy(obsolete.gameObject);
-                    visualChunks.Remove(line.Id);
-                    if (works.TryGetValue(line.Id, out TrenchWorks obsoleteWorks)) obsoleteWorks.Remove();
-                    works.Remove(line.Id);
+                    if (visuals != null) visuals.RemoveLine(line.Id);
                     garrison.Remove();
                     garrisons.Remove(line.Id);
                     TrenchNet.BroadcastRemoved(line.Id);
@@ -741,6 +701,8 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                     anyChanged = true;
                     continue;
                 }
+
+                if (changed && visuals != null) visuals.SyncLineState(line);
 
                 if (suppressed) line.NextGrowthAt = Math.Max(line.NextGrowthAt, garrison.SuppressedUntil);
                 if (!advancedOne && planJob == null && growJob == null && reinforceLine == null && commitJob == null &&
@@ -781,7 +743,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             string missing = MissingBeltTrace(line, growBefore);
             if (missing != null)
                 Plugin.Logger?.LogInfo($"[TRENCHES] '{line.Name}' advanced to {line.Stage} without its {missing}: the ground refused it {TrenchTraceMath.BeltRefusalLimit} times.");
-            if (visualChunks.TryGetValue(line.Id, out TrenchVisualChunk chunk) && chunk != null) chunk.Rebuild();
+            if (visuals != null) visuals.SetLine(line, EarthTintFor(line));
             TrenchNet.BroadcastGeometry(line);
             reinforceLine = line;
         }

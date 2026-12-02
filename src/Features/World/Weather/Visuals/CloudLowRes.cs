@@ -25,6 +25,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private readonly RenderTargetIdentifier[] targets = new RenderTargetIdentifier[2];
         private RenderTexture fresh, colour, history, depth;
         private int recordedFrame = -2;
+        private float bluePhase;
         private int requestedWidth, requestedHeight;
         private float requestedScale;
         private bool allocationRefused;
@@ -77,7 +78,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             composite.SetFloat(HistoryValidId, temporal && recordedFrame == Time.frameCount - 1 ? 1f : 0f);
             recordedFrame = Time.frameCount;
             // Without the history the sample offsets stay put: a still grain instead of a boiling one.
-            cmd.SetGlobalFloat(FrameId, temporal ? Time.frameCount & 63 : 0);
+            bluePhase = temporal ? (bluePhase + 0.61803398875f) % 1f : 0f;
+            cmd.SetGlobalFloat(FrameId, bluePhase);
             cmd.SetGlobalTexture(CoverId, colour);
             cmd.SetGlobalTexture(LayerDepthId, depth);
             targets[0] = fresh;
@@ -103,6 +105,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             Free(ref fresh); Free(ref colour); Free(ref history); Free(ref depth);
             Width = Height = 0;
             recordedFrame = -2;
+            bluePhase = 0f;
         }
 
         private static void Free(ref RenderTexture texture)

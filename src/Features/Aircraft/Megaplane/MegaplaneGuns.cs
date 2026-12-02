@@ -17,6 +17,8 @@ namespace BoscaliSummer.Features.Megaplane
         internal static WeaponInfo Bastion { get; private set; }
         internal static WeaponInfo Trident { get; private set; }
         internal static WeaponInfo Coil { get; private set; }
+        // VLS missile types a silo pair can be loaded with (outfit kind, missile, rounds per cell), forward default first.
+        internal static List<(string Kind, WeaponInfo Info, int Rounds)> SiloKinds { get; } = new List<(string, WeaponInfo, int)>();
         private static readonly Color RailTracer = new Color(.4f, 1.4f, 3f);
 
         // Every Groza gun is a coil/rail weapon: a private copy of the donor info (ship assets stay untouched), flat
@@ -55,8 +57,9 @@ namespace BoscaliSummer.Features.Megaplane
 
         private struct Donor { public Transform Root; public WeaponInfo Info; public float Rate; public string Ship; }
 
-        internal static void Graft(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes, bool railgun)
+        internal static void Graft(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
+            bool railgun = nodes.ContainsKey("Railgun_Pitch");
             var donors = new List<Donor>();
             var silos = new List<Donor>();
             foreach (ShipDefinition def in encyclopedia.ships)
@@ -94,6 +97,8 @@ namespace BoscaliSummer.Features.Megaplane
                     "COIL", "Turreted coilgun batteries. They guard against missiles first and rake soft ground targets below the wings.",
                     CoilVelocity, 1.5f, 1f, ciws.Info.fireInterval, CoilRange, .5f);
 
+            Donor[] siloLoads = new[] { forwardSilo, aftSilo }.Where(d => d.Root != null).GroupBy(d => d.Info).Select(g => g.First()).ToArray();
+            SiloKinds.Clear();
             foreach (KeyValuePair<string, Transform> node in nodes.Where(n => n.Key.StartsWith("GunMount_") || n.Key.StartsWith("SiloMount_")).ToList())
             {
                 AeroPart host = node.Value.GetComponentInParent<AeroPart>(true);
@@ -102,12 +107,26 @@ namespace BoscaliSummer.Features.Megaplane
                     if (side != null) SideGun(aircraft, side, node.Key, node.Value, host);
                     continue;
                 }
-                bool isSilo = node.Key.StartsWith("SiloMount_");
-                bool secondPair = node.Key == "SiloMount_2" || node.Key == "SiloMount_3";
-                Donor d = isSilo ? (secondPair ? aftSilo : forwardSilo) : ciws;
-                if (d.Root == null || host == null) continue;
+                if (host == null) continue;
                 bool down = node.Key.EndsWith("_Down", StringComparison.Ordinal);
-                InstallBattery(aircraft, host, d, isSilo ? node.Key : node.Key.Substring("GunMount_".Length), node.Value.position, down, 0f);
+                if (!node.Key.StartsWith("SiloMount_"))
+                {
+                    if (ciws.Root != null) InstallBattery(aircraft, host, ciws, node.Key.Substring("GunMount_".Length), node.Value.position, down, 0f);
+                    continue;
+                }
+                // Every silo cell carries each missile type, switched on by the VLS loadout rows (MegaplaneOutfit).
+                string group = node.Key == "SiloMount_2" || node.Key == "SiloMount_3" ? MegaplaneOutfit.VlsAft : MegaplaneOutfit.VlsForward;
+                foreach (Donor d in siloLoads)
+                {
+                    string kind = SiloKind(d.Info);
+                    GameObject battery = InstallBattery(aircraft, host, d, node.Key + "_" + kind, node.Value.position, down, 0f);
+                    MegaplaneOutfitPart part = battery.AddComponent<MegaplaneOutfitPart>();
+                    part.Group = group;
+                    part.Kind = kind;
+                    battery.SetActive(false);
+                    if (!SiloKinds.Exists(k => k.Kind == kind))
+                        SiloKinds.Add((kind, d.Info, battery.GetComponentsInChildren<MissileLauncher>(true).Sum(l => l.ammo)));
+                }
             }
             foreach (int sign in new[] { -1, 1 })
             {
@@ -118,6 +137,8 @@ namespace BoscaliSummer.Features.Megaplane
             if (side == null) Debug.LogWarning("[Megaplane] side gun donor absent: " + SideDonor);
             if (railgun && nodes.TryGetValue("Railgun_Pitch", out Transform pitch)) Rail(aircraft, heavy, nodes, pitch);
         }
+
+        internal static string SiloKind(WeaponInfo info) => new string(info.weaponName.Where(char.IsLetterOrDigit).ToArray());
 
         private static Donor Silo(Donor[] donors, string name, WeaponInfo used = null)
         {
@@ -144,7 +165,7 @@ namespace BoscaliSummer.Features.Megaplane
             InstallBattery(aircraft, host, donor, name, aircraft.transform.TransformPoint(skinPoint), down, sign);
         }
 
-        private static void InstallBattery(Aircraft aircraft, AeroPart host, Donor donor, string name, Vector3 position, bool down, float outward)
+        private static GameObject InstallBattery(Aircraft aircraft, AeroPart host, Donor donor, string name, Vector3 position, bool down, float outward)
         {
             Transform parent = host.transform;
             if (down)
@@ -180,6 +201,7 @@ namespace BoscaliSummer.Features.Megaplane
                     turret.firesWithoutAiming = true;
                 }
             }
+            return down ? parent.gameObject : clone;
         }
 
         // A cloned ship silo keeps the ship's whole magazine (NL-98 160, R9 128 per battery); an aircraft carries a few.
@@ -286,7 +308,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         private const float RailVelocity = 3000f, RailRange = 20000f;
         internal const float RailInterval = 8f;
-        private const int RailRounds = 40;
+        internal const int RailRounds = 40;
 
         private static void Rail(Aircraft aircraft, Donor heavy, Dictionary<string, Transform> nodes, Transform pitch)
         {
@@ -331,6 +353,7 @@ namespace BoscaliSummer.Features.Megaplane
             gun.magazines = 0;
             gun.bulletSpread = .01f;
             gun.tracerRatio = 1;
+            gun.tracerSize *= 3f;
             gun.heatEnabled = false;
             gun.proximityTimer = false;
             gun.ejectionTransform = null;
@@ -382,7 +405,8 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (MegaplaneBatteryMount mount in aircraft.GetComponentsInChildren<MegaplaneBatteryMount>(true))
             {
                 Turret turret = mount.Turret;
-                if (turret == null) continue;
+                // A battery the loadout left out (Trident, an unloaded VLS type) is switched off and gets no station.
+                if (turret == null || !mount.gameObject.activeInHierarchy) continue;
                 if (!(turret.weaponStations is WeaponStation[] st) || st.Length == 0) continue;
                 WeaponStation station = st[0];
 
@@ -393,6 +417,10 @@ namespace BoscaliSummer.Features.Megaplane
                 {
                     battery[info] = into = station;
                     into.WeaponInfo = info;
+                    // A merged station outlives a loadout change on its turrets: drop the batteries switched off since,
+                    // and re-list every turret this pass so each turretIndex matches its slot again.
+                    into.Weapons.RemoveAll(w => w == null || !w.gameObject.activeInHierarchy);
+                    into.Turrets.Clear();
                 }
                 else if (station != into)
                 {

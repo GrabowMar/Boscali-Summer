@@ -64,6 +64,9 @@ namespace BoscaliSummer.Core.Game
             return string.Join(",", sorted);
         }
 
+        /// <summary>The systems switched off for this mission, in the form <see cref="Parse"/> reads back.</summary>
+        public static string DisabledList => Format(disabled);
+
         public static void SetDisabled(IEnumerable<string> ids)
         {
             var next = new HashSet<string>(ids ?? Array.Empty<string>(), StringComparer.Ordinal);

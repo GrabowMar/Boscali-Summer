@@ -29,6 +29,9 @@ namespace BoscaliSummer.Features.Progression
             ISquadView squad = context.Services.GetRequired<ISquadView>();
             manager.Configure(context.Settings.Progression, context.Logger, network, squad);
             manager.ConfigureBypass(context.Settings.Diagnostics.BypassRequirements);
+            context.OnTeardown(Core.Game.BattleSaves.Register("progression",
+                () => Newtonsoft.Json.Linq.JObject.FromObject(manager.SavePicks()),
+                saved => manager.LoadPicks(saved.ToObject<System.Collections.Generic.Dictionary<ulong, uint>>())));
             context.AddService<IPlayerPerks>(manager);
             context.AddService<IProgressionView>(manager);
 

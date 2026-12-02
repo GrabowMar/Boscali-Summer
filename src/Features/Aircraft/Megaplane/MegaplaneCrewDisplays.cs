@@ -59,7 +59,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         private int CargoPage()
         {
-            if (bay == null) return mount == null ? -1 : mount.Door > .01f || mount.Lower > .001f ? 7 : 6;
+            if (bay == null || !bay.enabled) return mount == null || !mount.enabled ? -1 : mount.Door > .01f || mount.Lower > .001f ? 7 : 6;
             int front = bay.State[0], aft = bay.State[1];
             if (front == 4 || aft == 4) return 5;
             if (front == 3 || aft == 3) return 4;

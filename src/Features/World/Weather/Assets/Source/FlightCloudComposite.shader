@@ -28,7 +28,6 @@ Shader "Boscali/FlightCloudComposite"
             sampler2D _CameraDepthTexture;
             sampler2D _CloudLowResColour;
             sampler2D _CloudLowResDepth;
-            sampler2D _CloudFreshColour;
             float4 _CloudLowResSize;
 
             // The curved Earth seen from high up (HighAltitudeSky): x camera height above the sea (m), y fade 0..1 (0 below 12 km),
@@ -134,64 +133,77 @@ Shader "Boscali/FlightCloudComposite"
                 // melts the march's per-texel dither) times a depth match.
                 float2 p = uv * _CloudLowResSize.xy - 0.5;
                 float2 centre = floor(p + 0.5);
-                // Distant cloud is drawn soft: past 15-60 km the kernel widens to the whole 3x3 (about two texels of blur), which melts
-                // the far march's coarse steps that otherwise read as hard horizontal slices along the horizon.
+                float2 corner = floor(p);
+                float2 fracP = saturate(p - corner);
                 float far = smoothstep(15000.0, 60000.0, min(depth, tex2Dlod(_CloudLowResDepth, float4((centre + 0.5) * _CloudLowResSize.zw, 0, 0)).r));
-                // 2026-10-18: near 0.45 -> 0.35, so the kernel spans the 2x2 block whose texels march the four quarters of a step (FlightCloud's stratified dither).
-                // High up the clouds are FlightCloud's orbit deck (2026-11-06), a baked texture with no march grain: keep its detail sharp.
                 float orbit = _EarthView.y > 0.0 ? smoothstep(16000.0, 32000.0, _EarthView.x) : 0.0;
-                // 2026-11-30: the resolve's history averages the march grain out now, so the kernel no longer has to: 0.35 / 0.15 -> 1.3 / 0.6
-                // (about a third of the blur), which is most of what made the half-resolution sky look soft.
                 float spread = lerp(1.3, 0.6, far * (1.0 - orbit));
                 float4 c = 0.0;
                 float total = 0.0, depthSum = 0.0;
-                // The tap nearest in depth, for a pixel no tap matches within 10 %, and the taps' depth range.
-                float4 nearest = 0.0;
-                float nearestDifference = 1e9, nearestDepth = depth, tapNear = 1e20, tapFar = 0.0;
+
+                // Fast path: check the 4 bilinear corners first; over 90% of pixels have matching depth and skip the 3x3 search.
+                int matched = 0;
                 [unroll]
-                for (int y = -1; y <= 1; y++)
+                for (int by = 0; by <= 1; by++)
                 {
                     [unroll]
-                    for (int x = -1; x <= 1; x++)
+                    for (int bx = 0; bx <= 1; bx++)
                     {
-                        // Taps stay one texel apart: spread two apart (bilinear colour, point depth) they disagreed along depth edges and
-                        // drew distant cloud as 2-texel blocks on the sea horizon.
-                        float2 texel = centre + float2(x, y);
+                        float2 texel = corner + float2(bx, by);
                         float2 tuv = (texel + 0.5) * _CloudLowResSize.zw;
-                        float2 offset = texel - p;
-                        // 0.45: about one texel of blur. At 1.1 the kernel was so narrow that the dither of nearby cloud came through as speckle.
-                        // Bilinear weights (a tent over the four nearest texels) with a faint Gaussian under them, so a pixel whose four are
-                        // rejected by depth still finds a match among the nine. The Gaussian alone, tightened for sharpness, was close to
-                        // nearest-texel and drew every sloping edge (the planet's limb most of all) as stair steps.
-                        float spatial = saturate(1.0 - abs(offset.x)) * saturate(1.0 - abs(offset.y)) + 0.02 * exp(-dot(offset, offset) * spread);
-                        float texelDepth = tex2Dlod(_CloudLowResDepth, float4(tuv, 0, 0)).r;
+                        float spatial = (bx == 0 ? 1.0 - fracP.x : fracP.x) * (by == 0 ? 1.0 - fracP.y : fracP.y);
+                        float2 texelDepths = tex2Dlod(_CloudLowResDepth, float4(tuv, 0, 0)).rg;
+                        float texelDepth = texelDepths.r;
                         float4 sample = tex2Dlod(_CloudLowResColour, float4(tuv, 0, 0));
-                        // Only a cloud that hides what is behind it may ignore that depth. A thin sample cut short by terrain is not the sky beside it:
-                        // accepted there, it thinned the cloud over the sky along every ridge and the clear sky glowed through as a blue outline.
-                        // Empty foreground samples retain their scene depth and must still
-                        // be rejected completely, or they dilute the sky into a pale outline.
-                        // 2026-11-30: decided on the fresh march's alpha, the one that chose R. The resolved alpha lags it, and where the two
-                        // straddled 0.97 every tap was rejected and the sky cut through the cloud as a line along that contour.
-                        float pixelDepth = tex2Dlod(_CloudFreshColour, float4(tuv, 0, 0)).a > 0.97 ? min(depth, texelDepth) : depth;
+                        float pixelDepth = texelDepths.r == texelDepths.g ? min(depth, texelDepth) : depth;
                         float difference = abs(texelDepth - pixelDepth) / max(1.0, min(texelDepth, pixelDepth));
-                        // The depth match exists to keep cloud off foreground edges (an aircraft, a near ridge). Tens of kilometres out there are
-                        // none: there it only split cloud from the hazed sea or far plane beside it and turned every distant outline, and the
-                        // whole deck seen from the stratosphere, into half-resolution blocks. It lets go from 20 km and is gone by 50.
                         float distant = smoothstep(20000.0, 50000.0, min(texelDepth, pixelDepth));
-                        float w = difference < 0.1 + 4.0 * distant ? spatial / (0.02 + difference * (1.0 - distant)) : 0.0;
-                        c += sample * w;
-                        total += w;
-                        depthSum += min(texelDepth, pixelDepth) * w;
-                        if (difference < nearestDifference) { nearestDifference = difference; nearest = sample; nearestDepth = min(texelDepth, pixelDepth); }
-                        tapNear = min(tapNear, texelDepth);
-                        tapFar = max(tapFar, texelDepth);
+                        if (difference < 0.1 + 4.0 * distant)
+                        {
+                            matched++;
+                            float w = spatial / (0.02 + difference * (1.0 - distant));
+                            c += sample * w;
+                            total += w;
+                            depthSum += min(texelDepth, pixelDepth) * w;
+                        }
                     }
                 }
-                // Near the horizon a grazing surface changes depth by more than 10 % from one row to the next (sea 72 km under sky at the
-                // 80 km far plane, 61 km a row lower), so the first sea row matched no tap, was discarded and drew the sea unhazed: thin bright
-                // segments along the horizon under storm decks (2026-10-19). Take the nearest tap where the pixel lies inside the taps' depth
-                // range (a surface running on through it); a silhouette in front of every tap (an aircraft, a mast) still rejects the cloud behind.
-                if (total <= 1e-5 && depth >= tapNear && depth <= tapFar) { c = nearest; total = 1.0; depthSum = nearestDepth; }
+
+                // Only depth edges (aircraft wings, terrain ridges, silhouette rims) run the 3x3 fallback loop.
+                if (rim || matched < 4 || total <= 1e-5)
+                {
+                    c = 0.0;
+                    total = 0.0;
+                    depthSum = 0.0;
+                    float4 nearest = 0.0;
+                    float nearestDifference = 1e9, nearestDepth = depth, tapNear = 1e20, tapFar = 0.0;
+                    [unroll]
+                    for (int y = -1; y <= 1; y++)
+                    {
+                        [unroll]
+                        for (int x = -1; x <= 1; x++)
+                        {
+                            float2 texel = centre + float2(x, y);
+                            float2 tuv = (texel + 0.5) * _CloudLowResSize.zw;
+                            float2 offset = texel - p;
+                            float spatial = saturate(1.0 - abs(offset.x)) * saturate(1.0 - abs(offset.y)) + 0.02 * exp(-dot(offset, offset) * spread);
+                            float2 texelDepths = tex2Dlod(_CloudLowResDepth, float4(tuv, 0, 0)).rg;
+                            float texelDepth = texelDepths.r;
+                            float4 sample = tex2Dlod(_CloudLowResColour, float4(tuv, 0, 0));
+                            float pixelDepth = texelDepths.r == texelDepths.g ? min(depth, texelDepth) : depth;
+                            float difference = abs(texelDepth - pixelDepth) / max(1.0, min(texelDepth, pixelDepth));
+                            float distant = smoothstep(20000.0, 50000.0, min(texelDepth, pixelDepth));
+                            float w = difference < 0.1 + 4.0 * distant ? spatial / (0.02 + difference * (1.0 - distant)) : 0.0;
+                            c += sample * w;
+                            total += w;
+                            depthSum += min(texelDepth, pixelDepth) * w;
+                            if (difference < nearestDifference) { nearestDifference = difference; nearest = sample; nearestDepth = min(texelDepth, pixelDepth); }
+                            tapNear = min(tapNear, texelDepth);
+                            tapFar = max(tapFar, texelDepth);
+                        }
+                    }
+                    if (total <= 1e-5 && depth >= tapNear && depth <= tapFar) { c = nearest; total = 1.0; depthSum = nearestDepth; }
+                }
                 c /= max(1e-5, total);
                 // Only cloud behind the silhouette is thinned (2026-10-18): cloud in front of the ridge covers it whole. Thinned everywhere, every
                 // ridge hidden in cloud, or seen from inside it, showed through as a thin line.
@@ -257,12 +269,14 @@ Shader "Boscali/FlightCloudComposite"
                 return o;
             }
 
-            float4 resolveFrag(rv2f i) : SV_Target
+            // A texel with no history (a camera cut, the strip a roll or a turn brings on screen, the blend switched off) has this frame's
+            // one sample a ray, grain and all, and shown raw it stayed grainy until ten more frames had settled it. Its neighbours' rays
+            // took other offsets, so their tent average is nine samples: about what the history settles to, a texel softer. Only
+            // neighbours at the same depth count, which keeps an aircraft's outline out of the cloud behind it.
+            float4 Spatial(float2 uv, float4 fresh, float own)
             {
-                float2 uv = i.pos.xy * _CloudLowResSize.zw;
-                float4 fresh = tex2Dlod(_CloudFreshColour, float4(uv, 0, 0));
-                if (_CloudHistoryValid < 0.5 || _CloudChecker.w < 0.5) return fresh;
-                float4 low = fresh, high = fresh;
+                float4 sum = fresh * 4.0;
+                float total = 4.0;
                 [unroll]
                 for (int y = -1; y <= 1; y++)
                 {
@@ -270,19 +284,60 @@ Shader "Boscali/FlightCloudComposite"
                     for (int x = -1; x <= 1; x++)
                     {
                         if (x == 0 && y == 0) continue;
-                        float4 n = tex2Dlod(_CloudFreshColour, float4(uv + float2(x, y) * _CloudLowResSize.zw, 0, 0));
-                        low = min(low, n);
-                        high = max(high, n);
+                        float2 nuv = uv + float2(x, y) * _CloudLowResSize.zw;
+                        float d = tex2Dlod(_CloudLowResDepth, float4(nuv, 0, 0)).r;
+                        float w = (x == 0 || y == 0 ? 2.0 : 1.0) * step(abs(d - own), 0.1 * min(d, own));
+                        sum += tex2Dlod(_CloudFreshColour, float4(nuv, 0, 0)) * w;
+                        total += w;
                     }
                 }
+                return sum / total;
+            }
+
+            float4 resolveFrag(rv2f i) : SV_Target
+            {
+                float2 uv = i.pos.xy * _CloudLowResSize.zw;
+                float4 fresh = tex2Dlod(_CloudFreshColour, float4(uv, 0, 0));
+                float2 depths = tex2Dlod(_CloudLowResDepth, float4(uv, 0, 0)).rg;
                 float3 view = lerp(lerp(_CloudFrustum[0].xyz, _CloudFrustum[1].xyz, uv.x), lerp(_CloudFrustum[2].xyz, _CloudFrustum[3].xyz, uv.x), uv.y);
                 // G of the depth target is the cloud's eye depth (the far limit on an empty ray), and view has unit length along the camera axis.
-                float4 clip = mul(_CloudPrevMatrix, float4(view * tex2Dlod(_CloudLowResDepth, float4(uv, 0, 0)).g + _CloudCamDelta.xyz, 1.0));
+                float4 clip = mul(_CloudPrevMatrix, float4(view * depths.g + _CloudCamDelta.xyz, 1.0));
                 float2 previous = clip.xy / clip.w * 0.5 + 0.5;
-                if (clip.w <= 0.0 || any(previous < 0.0) || any(previous > 1.0)) return fresh;
+                [branch]
+                if (_CloudHistoryValid < 0.5 || _CloudChecker.w < 0.5 || clip.w <= 0.0 || any(previous < 0.0) || any(previous > 1.0))
+                    return Spatial(uv, fresh, depths.r);
+                // Only reject true near-foreground occluders (aircraft wings, nearby ridges < 3.5 km) so cloud-over-sea
+                // and cloud-over-sky silhouettes always retain full 3x3 variance statistics for noise-free temporal AA.
+                float4 m1 = fresh, m2 = fresh * fresh;
+                float count = 1.0;
+                [unroll]
+                for (int y = -1; y <= 1; y++)
+                {
+                    [unroll]
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        if (x == 0 && y == 0) continue;
+                        float2 nuv = uv + float2(x, y) * _CloudLowResSize.zw;
+                        float2 nd = tex2Dlod(_CloudLowResDepth, float4(nuv, 0, 0)).rg;
+                        float minD = min(nd.r, depths.r);
+                        bool anyNonOpaque = (nd.r != nd.g) || (depths.r != depths.g);
+                        if (minD < 3500.0 && anyNonOpaque && abs(nd.r - depths.r) > 0.20 * minD) continue;
+                        float4 n = tex2Dlod(_CloudFreshColour, float4(nuv, 0, 0));
+                        m1 += n;
+                        m2 += n * n;
+                        count += 1.0;
+                    }
+                }
+                float4 mean = m1 / count;
+                float4 sigma = sqrt(max(0.0, m2 / count - mean * mean));
+                float gamma = lerp(1.65, 0.95, saturate(_CloudCamDelta.w));
+                float4 low = max(0.0, mean - gamma * sigma - 0.004);
+                float4 high = min(float4(16.0, 16.0, 16.0, 1.0), mean + gamma * sigma + 0.004);
                 float4 history = clamp(tex2Dlod(_CloudHistoryTex, float4(previous, 0, 0)), low, high);
+                float screenVel = length((previous - uv) * _CloudLowResSize.xy);
+                float baseBlend = lerp(0.10, 0.25, saturate(max(_CloudCamDelta.w, screenVel / 8.0)));
                 // A lightning flash is light arriving now: it must not fade in over ten frames.
-                return lerp(history, fresh, lerp(0.12, 1.0, saturate(_CloudFlashChange * 4.0)));
+                return lerp(history, fresh, lerp(baseBlend, 1.0, saturate(_CloudFlashChange * 4.0)));
             }
             ENDHLSL
         }

@@ -63,6 +63,181 @@ namespace BoscaliSummer.Features.Weather.Visuals
             return bytes;
         }
 
+        /// <summary>
+        /// Generates a tileable 3D detail volume for cloud sculpting and wispy edges:
+        /// R = primary Worley billows, G = Nubis alligator / ridged Worley crevices, B = fine Worley rim erosion, A = 3D divergence-free curl-warped wispy FBM.
+        /// </summary>
+        public static byte[] GenerateDetail(int size, int seed)
+        {
+            int count = size * size * size;
+            float[] chR = new float[count];
+            float[] chG = new float[count];
+            float[] chB = new float[count];
+            float[] chA = new float[count];
+            byte[] bytes = new byte[count * 4];
+
+            float inv = 1f / size;
+            float eps = 0.5f * inv;
+            float inv2Eps = 1f / (2f * eps);
+            int index = 0;
+
+            for (int z = 0; z < size; z++)
+            {
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++, index++)
+                    {
+                        float fx = x * inv;
+                        float fy = y * inv;
+                        float fz = z * inv;
+
+                        chR[index] = WorleyFbm(fx, fy, fz, 4, 3, seed + 17, out _);
+                        chG[index] = AlligatorWorleyFbm(fx, fy, fz, 8, 3, seed + 193);
+                        chB[index] = WorleyWeightedFbm(fx, fy, fz, 14, 2, 0.68f, 0.32f, seed + 419);
+
+                        // True 3D divergence-free curl from 3 smooth periodic scalar potential fields.
+                        float dPzdy = (ValueFbmPeriod(fx, fy + eps, fz, 6, 2, seed + 757) - ValueFbmPeriod(fx, fy - eps, fz, 6, 2, seed + 757)) * inv2Eps;
+                        float dPydz = (ValueFbmPeriod(fx, fy, fz + eps, 6, 2, seed + 743) - ValueFbmPeriod(fx, fy, fz - eps, 6, 2, seed + 743)) * inv2Eps;
+                        float dPxdz = (ValueFbmPeriod(fx, fy, fz + eps, 6, 2, seed + 733) - ValueFbmPeriod(fx, fy, fz - eps, 6, 2, seed + 733)) * inv2Eps;
+                        float dPzdx = (ValueFbmPeriod(fx + eps, fy, fz, 6, 2, seed + 757) - ValueFbmPeriod(fx - eps, fy, fz, 6, 2, seed + 757)) * inv2Eps;
+                        float dPydx = (ValueFbmPeriod(fx + eps, fy, fz, 6, 2, seed + 743) - ValueFbmPeriod(fx - eps, fy, fz, 6, 2, seed + 743)) * inv2Eps;
+                        float dPxdy = (ValueFbmPeriod(fx, fy + eps, fz, 6, 2, seed + 733) - ValueFbmPeriod(fx, fy - eps, fz, 6, 2, seed + 733)) * inv2Eps;
+
+                        float curlX = (dPzdy - dPydz) * 0.018f;
+                        float curlY = (dPxdz - dPzdx) * 0.018f;
+                        float curlZ = (dPydx - dPxdy) * 0.018f;
+
+                        float wx = fx + curlX;
+                        float wy = fy + curlY;
+                        float wz = fz + curlZ;
+                        wx -= (float)Math.Floor(wx);
+                        wy -= (float)Math.Floor(wy);
+                        wz -= (float)Math.Floor(wz);
+
+                        float val = ValueFbmPeriod(wx, wy, wz, 6, 3, seed + 821);
+                        float wor = WorleyFbm(wx, wy, wz, 6, 3, seed + 887, out _);
+                        chA[index] = val * 0.55f + wor * 0.45f;
+                    }
+                }
+            }
+
+            Normalise(chR);
+            Normalise(chG);
+            Normalise(chB);
+            Normalise(chA);
+
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * 4;
+                bytes[o + 0] = (byte)(chR[i] * 255f);
+                bytes[o + 1] = (byte)(chG[i] * 255f);
+                bytes[o + 2] = (byte)(chB[i] * 255f);
+                bytes[o + 3] = (byte)(chA[i] * 255f);
+            }
+
+            return bytes;
+        }
+
+        private static float AlligatorWorleyFbm(float x, float y, float z, int basePeriod, int octaves, int seed)
+        {
+            float sum = 0f, amplitude = 1f, total = 0f;
+            int period = basePeriod;
+            for (int octave = 0; octave < octaves; octave++)
+            {
+                WorleyF1F2(x * period, y * period, z * period, period, seed + octave, out float f1, out float f2);
+                float ridge = (f2 - f1) * 1.45f;
+                if (ridge > 1f) ridge = 1f;
+                else if (ridge < 0f) ridge = 0f;
+                float cell = 0.52f * (1f - f1) + 0.48f * ridge;
+                sum += cell * amplitude;
+                total += amplitude;
+                amplitude *= 0.5f;
+                period *= 2;
+            }
+            float result = sum / total;
+            return result < 0f ? 0f : (result > 1f ? 1f : result);
+        }
+
+        private static void WorleyF1F2(float x, float y, float z, int period, int seed, out float f1, out float f2)
+        {
+            int xi = (int)Math.Floor(x);
+            int yi = (int)Math.Floor(y);
+            int zi = (int)Math.Floor(z);
+            var ax = new Axis(xi, x, period, 374761393);
+            var ay = new Axis(yi, y, period, 668265263);
+            var az = new Axis(zi, z, period, 1440662683);
+            int seedShare = unchecked(seed * 1274126177);
+            float best1 = float.MaxValue;
+            float best2 = float.MaxValue;
+
+            for (int rz = 0; rz < 3; rz++)
+            {
+                float lz = az.Low(rz);
+                if (lz >= best2) break;
+                int dz = az.Delta(rz);
+                for (int ry = 0; ry < 3; ry++)
+                {
+                    float ly = ay.Low(ry);
+                    if (ly + lz >= best2) break;
+                    int dy = ay.Delta(ry);
+                    for (int rx = 0; rx < 3; rx++)
+                    {
+                        if (ax.Low(rx) + ly + lz >= best2) break;
+                        int dx = ax.Delta(rx);
+                        int h = HashCell(ax.Share(rx) + ay.Share(ry) + az.Share(rz) + seedShare);
+                        float ox = xi + dx + Fraction[h & 1023] - x;
+                        float oy = yi + dy + Fraction[(h >> 10) & 1023] - y;
+                        float oz = zi + dz + Fraction[(h >> 20) & 1023] - z;
+                        float d = ox * ox + oy * oy + oz * oz;
+                        if (d < best1)
+                        {
+                            best2 = best1;
+                            best1 = d;
+                        }
+                        else if (d < best2)
+                        {
+                            best2 = d;
+                        }
+                    }
+                }
+            }
+
+            f1 = (float)Math.Sqrt(best1);
+            if (f1 > 1f) f1 = 1f;
+            f2 = (float)Math.Sqrt(best2);
+            if (f2 > 1f) f2 = 1f;
+        }
+
+        private static float WorleyWeightedFbm(float x, float y, float z, int basePeriod, int octaves, float w0, float w1, int seed)
+        {
+            float sum = 0f, amplitude = w0, total = 0f;
+            int period = basePeriod;
+            for (int octave = 0; octave < octaves; octave++)
+            {
+                float value = 1f - Worley(x * period, y * period, z * period, period, seed + octave);
+                sum += value * amplitude;
+                total += amplitude;
+                amplitude = octave == 0 ? w1 : amplitude * 0.5f;
+                period *= 2;
+            }
+            float result = sum / total;
+            return result < 0f ? 0f : (result > 1f ? 1f : result);
+        }
+
+        private static float ValueFbmPeriod(float x, float y, float z, int basePeriod, int octaves, int seed)
+        {
+            float sum = 0f, amplitude = 1f, total = 0f;
+            int period = basePeriod;
+            for (int octave = 0; octave < octaves; octave++)
+            {
+                sum += ValueNoise(x * period, y * period, z * period, period, seed + octave) * amplitude;
+                total += amplitude;
+                amplitude *= 0.5f;
+                period *= 2;
+            }
+            return sum / total;
+        }
+
         private static float ValueFbm(float x, float y, float z, int seed)
         {
             float sum = 0f;

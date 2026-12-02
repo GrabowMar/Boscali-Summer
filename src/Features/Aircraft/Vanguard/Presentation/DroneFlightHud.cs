@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static readonly Color ButtonFill = new Color32(12, 23, 22, 235);
 
         private RectTransform surface, attitude, ladder, instruments;
-        private TMP_Text speed, altitude, heading, throttle, verticalSpeed, stores, target, viewMode, sight, lockMark, returnHint;
+        private TMP_Text speed, altitude, heading, throttle, verticalSpeed, stores, target, keys, viewMode, sight, lockMark, returnHint;
         private DroneAttitudeLadder attitudeInk;
         private Image returnButton;
         private DroneControlSettings bindings;
@@ -32,6 +32,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private int shownAmmo = -1;
         private Unit shownLock;
         private bool shownSearching;
+        private int shownTargetState = -1;
         private KeyCode shownReturnKey;
 
         internal void Configure(DroneControlSettings settings) => bindings = settings;
@@ -105,10 +106,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private void UpdateReadouts(DronePilot pilot, Missile drone, Unit locked)
         {
             var palette = VanillaHudStyle.Colours;
-            speed.color = altitude.color = heading.color = throttle.color = verticalSpeed.color = stores.color =
+            speed.color = altitude.color = heading.color = throttle.color = verticalSpeed.color = stores.color = keys.color =
                 viewMode.color = sight.color = attitudeInk.color = palette.AllClear;
-            lockMark.color = palette.Warning;
-            target.color = locked != null ? palette.Warning : palette.AllClear;
+            bool ready = locked != null && pilot.LockReady;
+            lockMark.color = target.color = ready ? palette.Warning : palette.AllClear;
 
             bool metric = VanillaHudStyle.Metric;
             Vector3 velocity = drone.rb != null ? drone.rb.velocity : Vector3.zero;
@@ -134,25 +135,27 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             AvText.Set(viewMode, pilot.ThirdPerson ? "CHASE" : pilot.GunView ? "GUN VIEW" : string.Empty);
 
             int ammo = pilot.Ammunition();
+            if (shownWeapon != pilot.Weapon || shownAmmo < 0) AvText.Set(keys, Legend(pilot));
             if (shownWeapon != pilot.Weapon || shownAmmo != ammo)
             {
                 shownWeapon = pilot.Weapon;
                 shownAmmo = ammo;
-                string weapon = pilot.Weapon switch
-                {
-                    DroneWeapon.Gun => pilot.HasPortGun ? "PORT CANNON" : "CANNON",
-                    DroneWeapon.Guided => RemoraBoard.IsManta(drone) ? "AGM" : "AAM",
-                    _ => string.Empty
-                };
+                string weapon = pilot.WeaponWord;
                 AvText.Set(stores, weapon.Length > 0 ? weapon + "  " + ammo : "UNARMED");
             }
             bool searching = pilot.Weapon == DroneWeapon.Guided;
+            int targetState = (pilot.TargetHeld ? 1 : 0) | (ready ? 2 : 0) | pilot.TargetIndex << 2 | pilot.TargetCount << 12;
 
-            if (!ReferenceEquals(shownLock, locked) || shownSearching != searching)
+            if (!ReferenceEquals(shownLock, locked) || shownSearching != searching || shownTargetState != targetState)
             {
                 shownLock = locked;
                 shownSearching = searching;
-                AvText.Set(target, locked != null ? "LOCK  " + locked.unitName.ToUpperInvariant() : searching ? "SEARCHING" : string.Empty);
+                shownTargetState = targetState;
+                // HELD is the pilot's own pick, AUTO the nearest on the nose; TRACK means turn onto it before it can be fired at.
+                AvText.Set(target, locked != null
+                    ? (pilot.TargetHeld ? "HELD " : "AUTO ") + (ready ? "LOCK  " : "TRACK  ") + locked.unitName.ToUpperInvariant() +
+                        "  " + pilot.TargetIndex + "/" + pilot.TargetCount
+                    : searching ? (pilot.TargetCount > 0 ? "SEARCHING  " + pilot.TargetCount + " OFF NOSE" : "SEARCHING") : string.Empty);
             }
             KeyCode key = bindings != null ? bindings.Release.Value : KeyCode.Backspace;
             if (shownReturnKey != key)
@@ -162,6 +165,18 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     "HOLD LEFT ALT TO CLICK   /   " + key.ToString().ToUpperInvariant());
             }
         }
+
+        private string Legend(DronePilot pilot)
+        {
+            if (bindings == null || pilot.Weapon == DroneWeapon.None) return string.Empty;
+            string legend = "FIRE " + KeyName(bindings.Fire.Value);
+            if (pilot.CanCycleWeapon) legend += "   WEAPON " + KeyName(bindings.CycleWeapon.Value);
+            if (pilot.Weapon == DroneWeapon.Guided) legend += "   TARGET " + KeyName(bindings.NextTarget.Value);
+            return legend;
+        }
+
+        private static string KeyName(KeyCode key) => key == KeyCode.Mouse0 ? "LMB" : key == KeyCode.Mouse1 ? "RMB" :
+            key == KeyCode.Mouse2 ? "MMB" : key == KeyCode.None ? "GAME BIND" : key.ToString().ToUpperInvariant();
 
         private static void SetNumber(TMP_Text label, ref int previous, float reading, string format, bool force)
         {
@@ -227,6 +242,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             Label(instruments, "Altitude index", "--", 22f, 30f, 187f, 7f);
             stores = Label(instruments, "Selected weapon", string.Empty, 20f, 330f, 465f, 234f);
             target = Label(instruments, "Target", string.Empty, 16f, 450f, 465f, 205f);
+            keys = Label(instruments, "Weapon keys", string.Empty, 13f, 450f, 465f, 179f);
             sight = Label(instruments, "Sight", "+", 27f, 90f, 0f, 0f);
             lockMark = Label(instruments, "Lock", "<   >", 27f, 90f, 0f, 0f);
 

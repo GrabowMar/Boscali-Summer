@@ -24,6 +24,9 @@ namespace BoscaliSummer.Features.Events
             manager.Configure(context.Settings.Events, network);
             network.Configure(manager);
             context.AddService<IActiveEventsView>(manager);
+            context.OnTeardown(Core.Game.BattleSaves.Register("events",
+                () => new Newtonsoft.Json.Linq.JArray(manager.SaveRotation()),
+                saved => manager.LoadRotation(saved.ToObject<int[]>())));
 
             var cabinet = new CabinetDispatch();
             context.AddService<IPoliticalDispatch>(cabinet);

@@ -36,9 +36,10 @@ namespace BoscaliSummer.Features.Skylark
         private ControlInputs inputs;
         private Turbofan engine;
         private JetNozzle[] nozzles;
+        private DuctedThrustSystem propulsion;
         private AudioSource turbine;
         private SkylarkMast mast;
-        private float[] irMin, irMax, fanVolume;
+        private float[] irMin, irMax, fanVolume, fanPitch, fanLoad;
         private float fuelMin, fuelMax, turbineVolume, thrust, loss, sinking, nextSlow, born;
         private int warned, gunAmmo = -1;
         private float nextGun;
@@ -82,7 +83,8 @@ namespace BoscaliSummer.Features.Skylark
             mast = GetComponent<SkylarkMast>();
             All.Add(this);
             engine = GetComponentInChildren<Turbofan>();
-            nozzles = GetComponent<DuctedThrustSystem>().nozzles;
+            propulsion = GetComponent<DuctedThrustSystem>();
+            nozzles = propulsion.nozzles;
             turbine = engine.turbineAudio;
             turbineVolume = turbine != null ? turbine.volume : 0f;
             fuelMin = engine.fuelConsumptionMin;
@@ -90,11 +92,14 @@ namespace BoscaliSummer.Features.Skylark
             loss = engine.parasiticThrustLoss;
             thrust = engine.staticThrust;
             irMin = new float[nozzles.Length]; irMax = new float[nozzles.Length]; fanVolume = new float[nozzles.Length];
+            fanPitch = new float[nozzles.Length]; fanLoad = new float[nozzles.Length];
             for (int i = 0; i < nozzles.Length; i++)
             {
                 irMin[i] = nozzles[i].IRMin;
                 irMax[i] = nozzles[i].IRMax;
                 fanVolume[i] = nozzles[i].thrustMaxVolume;
+                fanPitch[i] = nozzles[i].thrustAudio != null ? nozzles[i].thrustAudio.pitch : 1f;
+                fanLoad[i] = 1f;
             }
             var list = new List<SkylarkHinge>();
             for (int i = 0; i < 2; i++)
@@ -141,6 +146,25 @@ namespace BoscaliSummer.Features.Skylark
             Charge = Mathf.Clamp01(Charge + rate * Time.deltaTime);
             if (GameAccess.IsServer() && Time.time >= nextGun) CountShots();
             if (local) Warn();
+            FanSound(demand);
+        }
+
+        // Each fan sounds its own share of the thrust: a hard move pitches the loaded fans up and the unloaded ones down, and in
+        // the hover the whole note follows power. Fades out with the nozzle angle, so PLANE cruise sounds as before.
+        private void FanSound(float demand)
+        {
+            float hover = Mathf.Clamp01(Mathf.Sin(propulsion.angle * Mathf.Deg2Rad));
+            float power = Mathf.Lerp(1f, Mathf.Lerp(.8f, 1.25f, demand), hover);
+            float follow = 1f - Mathf.Exp(-14f * Time.deltaTime);
+            for (int i = 0; i < nozzles.Length; i++)
+            {
+                JetNozzle nozzle = nozzles[i];
+                if (nozzle == null || nozzle.thrustAudio == null) continue;
+                float load = nozzle.thrustProportion > 0f ? Mathf.Clamp(nozzle.priority / nozzle.thrustProportion, .4f, 1.7f) : 1f;
+                fanLoad[i] = Mathf.Lerp(fanLoad[i], Mathf.Lerp(1f, load, hover), follow);
+                nozzle.thrustMaxVolume = fanVolume[i] * (Electric ? FanNoise : 1f) * Mathf.Lerp(.7f, 1.4f, Mathf.InverseLerp(.4f, 1.7f, fanLoad[i]));
+                nozzle.thrustAudio.pitch = fanPitch[i] * power * (1f + .3f * (fanLoad[i] - 1f));
+            }
         }
 
         private void CountShots()
@@ -170,7 +194,7 @@ namespace BoscaliSummer.Features.Skylark
             }
 
             if (!local || Time.time < born + 3f) return;
-            ThrustToWeight = SkylarkTemplate.MaxThrust / (aircraft.GetMass() * 9.81f);
+            ThrustToWeight = SkylarkTemplate.MaxThrust /(aircraft.GetMass() * 9.81f);
             Heavy = ThrustToWeight < HeavyRatio;
             if (Heavy && !heavyTold && aircraft.radarAlt < 2f)
             {
@@ -219,7 +243,6 @@ namespace BoscaliSummer.Features.Skylark
                 if (nozzles[i] == null) continue;
                 nozzles[i].IRMin = irMin[i] * (electric ? Heat : 1f);
                 nozzles[i].IRMax = irMax[i] * (electric ? Heat : 1f);
-                nozzles[i].thrustMaxVolume = fanVolume[i] * (electric ? FanNoise : 1f);
             }
             engine.fuelConsumptionMin = electric ? 0f : fuelMin;
             engine.fuelConsumptionMax = electric ? 0f : fuelMax;

@@ -15,11 +15,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
     internal sealed class DroneMfdPanel : MfdPage
     {
         private readonly Dictionary<int, Unit> rosterTracks = new Dictionary<int, Unit>();
-        private AvSection rosterSection, feedSection;
+        private AvSection rosterSection, feedSection, remoteSection;
         private AvList roster;
-        private AvNote selectionHint;
-        private AvButtons flight, optics;
-        private AvControl locate, pilot, share, look, zoom, hud;
+        private AvNote selectionHint, remoteStatus;
+        private AvButtons flight, optics, remote;
+        private AvControl locate, pilot, share, look, zoom, hud, weapon, target, chase;
         private FeedPicture feed;
         private int lastSelection = -1;
 
@@ -78,6 +78,19 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             share = flight.Controls[2];
             locate.Help = "Center the tactical map on the selected drone.";
             share.Help = "Allow teammates to pilot this drone. Press again to make it private.";
+
+            remoteSection = page.Section(AvIcon.Pilot, "REMOTE FLIGHT");
+            remoteStatus = page.Add(new AvNote(page.Content));
+            remote = page.Buttons(
+                new AvControl.Spec("SWITCH WEAPON", () => { if (ModuleServices.TryGet(out IDroneCommand d)) d.PilotSwitchWeapon(); Refresh(); }, AvButtonStyle.Default, AvIcon.Focus2),
+                new AvControl.Spec("NEXT TARGET", () => { if (ModuleServices.TryGet(out IDroneCommand d)) d.PilotNextTarget(); Refresh(); }, AvButtonStyle.Default, AvIcon.Focus2),
+                new AvControl.Spec("CHASE VIEW", () => { if (ModuleServices.TryGet(out IDroneCommand d)) d.PilotSwitchView(); Refresh(); }, AvButtonStyle.Toggle, AvIcon.Eye));
+            weapon = remote.Controls[0];
+            target = remote.Controls[1];
+            chase = remote.Controls[2];
+            weapon.Help = "Switch between the drone's cannon and its missiles.";
+            target.Help = "Step to the next target off the nose. Past the last one the drone picks automatically again.";
+            chase.Help = "Fly from behind the drone instead of its nose camera.";
 
             feedSection = page.Section(AvIcon.Camera, "SENSOR");
             feed = page.Add(new FeedPicture(page.Content));
@@ -156,11 +169,25 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             feed.SetShown(linked);
             optics.SetShown(linked);
             locate.Interactable = linked && drones.Track(selected) != null;
-            pilot.Interactable = piloting || (linked && drones.CanPilot(selected));
+            string blocked = piloting || !linked ? null : drones.PilotBlock(selected);
+            pilot.Interactable = piloting || (linked && blocked == null);
             pilot.Label = piloting ? "RETURN TO AIRCRAFT" : "TAKE CONTROL";
             string pilotHelp = piloting ? "Give the drone back to its automatic flight logic."
+                : blocked != null ? "Unavailable: " + blocked.ToLowerInvariant() + "."
                 : "Fly the selected drone with your normal aircraft controls.";
             if (pilot.Help != pilotHelp) pilot.Help = pilotHelp;
+            remoteSection.SetShown(piloting);
+            remoteStatus.SetShown(piloting);
+            remote.SetShown(piloting);
+            if (piloting)
+            {
+                string armed = drones.PilotWeapon, aimed = drones.PilotTarget;
+                remoteStatus.Set((armed.Length > 0 ? armed : "UNARMED") +
+                    (drones.PilotCanTarget ? "  ·  TARGET " + (aimed.Length > 0 ? aimed : "AUTO, NONE ON THE NOSE") : ""));
+                weapon.Interactable = drones.PilotCanSwitchWeapon;
+                target.Interactable = drones.PilotCanTarget;
+                chase.Latched = drones.PilotChase;
+            }
             share.Interactable = own;
             share.Latched = shared;
             share.Label = own && shared ? "MAKE PRIVATE" : "SHARE WITH TEAM";
@@ -175,6 +202,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             lastSelection = selected;
             feedSection.SetCaption(linked ? drones.Name(selected) : "NO SELECTION");
             console.Footer.Set(piloting ? "REMOTE FLIGHT ACTIVE"
+                : blocked != null ? "CANNOT TAKE CONTROL: " + blocked
                 : linked ? drones.State(selected)
                 : "");
         }

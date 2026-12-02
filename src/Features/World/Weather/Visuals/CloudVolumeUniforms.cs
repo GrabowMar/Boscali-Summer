@@ -27,6 +27,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private int boundsCell;
         private float boundsExpiry, boundsBottomCache, boundsTopCache;
         private static readonly int NoiseId = Shader.PropertyToID("_CloudNoiseTex");
+        private static readonly int DetailNoiseId = Shader.PropertyToID("_CloudDetailTex");
+        private static readonly int SteerFieldId = Shader.PropertyToID("_CloudSteerTex");
         private static readonly int MapSpanId = Shader.PropertyToID("_WeatherMapSpan");
         private static readonly int FarSpanId = Shader.PropertyToID("_WeatherFarSpan");
         private static readonly int BaseId = Shader.PropertyToID("_CloudBase");
@@ -175,10 +177,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             top = Mathf.Min(CloudMaps.VolumeTop, Mathf.Max(top, bottom + 1000f));
         }
 
-        internal void Apply(Material material, WeatherField field, in CloudFrame frame, Texture noise)
+        internal void Apply(Material material, WeatherField field, in CloudFrame frame, Texture noise, Texture detailNoise = null, Texture steerField = null)
         {
             SkyParams sky = field.RowAt(0f, 0f);
             material.SetTexture(NoiseId, noise);
+            material.SetTexture(DetailNoiseId, detailNoise != null ? detailNoise : noise);
+            material.SetTexture(SteerFieldId, steerField != null ? steerField : Texture2D.grayTexture);
             material.SetFloat(BaseId, sky.CloudBase);
             material.SetVector(OffsetId, frame.WorldOffset);
             material.SetVector(ForwardId, frame.CameraForward);

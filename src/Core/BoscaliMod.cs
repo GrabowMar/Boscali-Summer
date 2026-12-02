@@ -51,7 +51,7 @@ namespace BoscaliSummer.Core
             public ModuleContext Context;
         }
 
-        private readonly ManualLogSource logger;
+        private readonly ManualLogSource root, logger;
         private readonly ModConfiguration settings;
         private readonly GameObject runtimeRoot;
         private readonly SceneLifecycle sceneLifecycle;
@@ -63,7 +63,8 @@ namespace BoscaliSummer.Core
 
         private BoscaliMod(ManualLogSource logger, ModConfiguration settings)
         {
-            this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            root = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.logger = ModLog.For(root, "core");
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             runtimeRoot = new GameObject("BoscaliSummer.Core");
             runtimeRoot.hideFlags = HideFlags.HideAndDontSave;
@@ -112,6 +113,10 @@ namespace BoscaliSummer.Core
                     prompt.Offered = offered.ToArray();
                     prompt.Board = mod.clientSettings;
                 }
+                // First line anyone needs after a game update: what this build is actually running on.
+                mod.logger.LogInfo("Environment: Nuclear Option " + Application.version + ", Unity " + Application.unityVersion +
+                    ", BepInEx " + typeof(BepInEx.Bootstrap.Chainloader).Assembly.GetName().Version +
+                    (Application.isBatchMode ? ", dedicated server" : "") + ".");
                 CapabilityReport.Log();
                 return mod;
             }
@@ -222,19 +227,35 @@ namespace BoscaliSummer.Core
             }
 
             for (int i = loadedModules.Count - 1; i >= 0; i--)
-                if (!keep.Contains(loadedModules[i].Metadata.Id)) loadedModules[i].Harmony.UnpatchSelf();
+                if (!keep.Contains(loadedModules[i].Metadata.Id)) Unpatch(loadedModules[i]);
             for (int i = loadedModules.Count - 1; i >= 0; i--)
             {
                 LoadedModule loaded = loadedModules[i];
                 if (keep.Contains(loaded.Metadata.Id)) continue;
-                loaded.Context.Rollback();
+                Rollback(loaded);
                 loadedModules.RemoveAt(i);
                 logger.LogInfo("Module switched off for this mission: " + loaded.Metadata.DisplayName + ".");
             }
             var additions = new List<IModule>();
             foreach (IModule module in ModulesForProfile())
                 if (!keep.Contains(module.Metadata.Id)) additions.Add(module);
-            if (additions.Count > 0) Load(additions);
+            if (additions.Count == 0) return;
+            // Runs inside the mission prompt's event: a bad roster must not take the prompt down with it.
+            try { Load(additions); }
+            catch (Exception e) { logger.LogError("Module reload failed; the mission continues without them: " + e); }
+        }
+
+        // One module failing to unload must not strand the patches and components of the others.
+        private void Unpatch(LoadedModule loaded)
+        {
+            try { loaded.Harmony.UnpatchSelf(); }
+            catch (Exception e) { logger.LogError("Module failed to unpatch: " + loaded.Metadata.DisplayName + ": " + e); }
+        }
+
+        private void Rollback(LoadedModule loaded)
+        {
+            try { loaded.Context.Rollback(); }
+            catch (Exception e) { logger.LogError("Module failed to roll back: " + loaded.Metadata.DisplayName + ": " + e); }
         }
 
         private void ResetForMission()
@@ -291,7 +312,7 @@ namespace BoscaliSummer.Core
                 try
                 {
                     context = new ModuleContext(
-                        moduleMetadata.Id, runtimeRoot, sceneLifecycle, logger, settings, services,
+                        moduleMetadata.Id, runtimeRoot, sceneLifecycle, ModLog.For(root, moduleMetadata.Id), settings, services,
                         hostSettings, clientSettings);
                     clock.Restart();
                     module.Install(context);
@@ -333,12 +354,14 @@ namespace BoscaliSummer.Core
                 try
                 {
                     clock.Restart();
-                    InstallPatches(candidate.Module, candidate.Harmony);
+                    int skipped = InstallPatches(candidate.Module, candidate.Harmony);
                     bootMs.TryGetValue(candidate.Metadata.Id, out long installMs);
                     bootMs[candidate.Metadata.Id] = installMs + clock.ElapsedMilliseconds;
                     loadedModules.Add(candidate);
                     started[candidate.Metadata.Id] = true;
-                    logger.LogInfo("Module loaded: " + candidate.Metadata.DisplayName + ".");
+                    if (skipped == 0) logger.LogInfo("Module loaded: " + candidate.Metadata.DisplayName + ".");
+                    else logger.LogWarning("Module loaded DEGRADED (" + skipped + " patch class(es) failed, see errors above): " +
+                        candidate.Metadata.DisplayName + ".");
                 }
                 catch (Exception e)
                 {
@@ -379,9 +402,12 @@ namespace BoscaliSummer.Core
             }
         }
 
-        private static void InstallPatches(IModule module, Harmony harmony)
+        // One patch class per try: a game member an update removed costs that one feature, not the module
+        // and everything that depends on it. Returns how many classes failed.
+        private int InstallPatches(IModule module, Harmony harmony)
         {
             Type[] patchTypes = module.PatchTypes ?? Array.Empty<Type>();
+            int failed = 0;
             for (int i = 0; i < patchTypes.Length; i++)
             {
                 Type patchType = patchTypes[i];
@@ -392,10 +418,12 @@ namespace BoscaliSummer.Core
                 }
                 catch (Exception e)
                 {
-                    throw new InvalidOperationException(
-                        "Patch installation failed for " + patchType.FullName + ".", e);
+                    failed++;
+                    logger.LogError("Patch not applied (game changed?): " + patchType.FullName + ": " +
+                        (e.InnerException ?? e).Message);
                 }
             }
+            return failed;
         }
 
         private static bool DependenciesStarted(
@@ -418,6 +446,36 @@ namespace BoscaliSummer.Core
             names.Sort(StringComparer.Ordinal);
             logger.LogInfo("Harmony patched " + names.Count + " method(s): " +
                 string.Join(", ", names.ToArray()));
+
+            // PatchAll skips a class in silence when its Prepare() stands down or its target is gone:
+            // read the table back and name every class that landed nothing.
+            var landed = new HashSet<Type>();
+            var idle = new List<string>();
+            for (int i = 0; i < loadedModules.Count; i++)
+            {
+                Harmony harmony = loadedModules[i].Harmony;
+                landed.Clear();
+                foreach (MethodBase method in harmony.GetPatchedMethods())
+                {
+                    Patches info = Harmony.GetPatchInfo(method);
+                    if (info == null) continue;
+                    Note(info.Prefixes, harmony.Id, landed);
+                    Note(info.Postfixes, harmony.Id, landed);
+                    Note(info.Transpilers, harmony.Id, landed);
+                    Note(info.Finalizers, harmony.Id, landed);
+                }
+                foreach (Type patchType in loadedModules[i].Module.PatchTypes ?? Array.Empty<Type>())
+                    if (!landed.Contains(patchType)) idle.Add(loadedModules[i].Metadata.Id + ":" + patchType.Name);
+            }
+            if (idle.Count > 0)
+                logger.LogInfo(idle.Count + " patch class(es) applied nothing (setting off, or the game no longer has the target): " +
+                    string.Join(", ", idle.ToArray()));
+        }
+
+        private static void Note(IEnumerable<Patch> patches, string owner, HashSet<Type> landed)
+        {
+            foreach (Patch patch in patches)
+                if (patch.owner == owner && patch.PatchMethod?.DeclaringType != null) landed.Add(patch.PatchMethod.DeclaringType);
         }
 
         public void Dispose()
@@ -426,10 +484,8 @@ namespace BoscaliSummer.Core
             disposed = true;
             MissionProfile.Changed -= OnMissionProfileChanged;
             MissionProfile.Preparing -= ResetForMission;
-            for (int i = loadedModules.Count - 1; i >= 0; i--)
-                loadedModules[i].Harmony.UnpatchSelf();
-            for (int i = loadedModules.Count - 1; i >= 0; i--)
-                loadedModules[i].Context.Rollback();
+            for (int i = loadedModules.Count - 1; i >= 0; i--) Unpatch(loadedModules[i]);
+            for (int i = loadedModules.Count - 1; i >= 0; i--) Rollback(loadedModules[i]);
             int fxFailures = FxBus.Shutdown();
             if (fxFailures > 0) logger.LogWarning("Client FX teardown failures: " + fxFailures);
             loadedModules.Clear();

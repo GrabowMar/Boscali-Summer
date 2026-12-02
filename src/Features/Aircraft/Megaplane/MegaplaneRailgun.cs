@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Megaplane
     internal sealed class MegaplaneRailgun : MonoBehaviour
     {
         private const float DoorPercent = 100f, DoorSwing = 154f, DoorRate = 40f, ElevatorRate = 1f / 5f, HomeRate = 30f;
-        private const float Drop = 9.756f, RecoilTravel = .88f, RecoilIn = .09f, RecoilOut = .62f, FlashSeconds = .23f;
+        private const float Drop = 9.756f, RecoilTravel = .88f, RecoilIn = .09f, RecoilOut = 1.4f, FlashSeconds = .5f;
         private const float SelectionRenewal = 1f, SelectionLease = 3f;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         private static readonly Color ArcTint = new Color(.13f, .54f, 1f);
@@ -32,6 +32,7 @@ namespace BoscaliSummer.Features.Megaplane
         private MeshRenderer coil;
         private MaterialPropertyBlock glow;
         private Light dischargeLight;
+        private MegaplaneRailShot shot;
         private int glowSlot = -1;
         private float glowStrength = -1f;
         private float shotAt = float.NegativeInfinity;
@@ -114,14 +115,29 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 dischargeLight = artMuzzle.gameObject.AddComponent<Light>();
                 dischargeLight.color = ArcTint;
-                dischargeLight.range = 42f;
+                dischargeLight.range = 140f;
                 dischargeLight.shadows = LightShadows.None;
                 dischargeLight.enabled = false;
+                shot = MegaplaneRailShot.Fit(this, aircraft, artMuzzle, Vector3.Distance(pitch.position, artMuzzle.position));
             }
             SetGlow(0f);
         }
 
         private void OnDestroy() => MegaplaneNet.UnregisterRailgun(this);
+
+        // Unloaded by the loadout (MegaplaneOutfit): stow at once so the fighter bay gets closed doors and a raised mount.
+        private void OnDisable()
+        {
+            if (elevator == null) return;
+            Phase = RailgunPhase.Stowed;
+            Door = Lower = Recoil = 0f;
+            lastWant = remoteWant = false;
+            elevator.localPosition = restLocal;
+            if (turret != null) turret.SetStowed(true);
+            foreach ((Transform door, Quaternion rest, float _, bool _) in doors) if (door != null) door.localRotation = rest;
+            SetGlow(0f);
+            if (dischargeLight != null) dischargeLight.enabled = false;
+        }
 
         internal void RemoteWant(bool value) { if (aircraft != null && !aircraft.IsServer) remoteWant = value; }
 
@@ -230,6 +246,7 @@ namespace BoscaliSummer.Features.Megaplane
                 gun.recoilEnergy = 0f;
                 shotAt = Time.time;
                 Shots++;
+                if (shot != null) shot.Fire();
             }
             float shotAge = Time.time - shotAt;
             float stroke = shotAge < RecoilIn ? Mathf.InverseLerp(0f, RecoilIn, shotAge) : 1f - Mathf.InverseLerp(RecoilIn, RecoilOut, shotAge);
@@ -256,7 +273,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (dischargeLight != null)
             {
                 dischargeLight.enabled = Healthy && flash > 0f;
-                dischargeLight.intensity = 12f * flash;
+                dischargeLight.intensity = 40f * flash * flash;
             }
         }
 

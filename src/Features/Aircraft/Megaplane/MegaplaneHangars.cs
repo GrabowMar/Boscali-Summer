@@ -83,6 +83,11 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (__state.Temp == null) return;
             __instance.airbase.aircraftSelectionTransform = __state.Pad;
+            // The temporary pad is a trigger over open sea: nothing holds the airframe up, so it sank into the water.
+            // Pin it at its spawnOffset height instead (the preview is local-only and destroyed on the next pick).
+            Aircraft preview = __instance.previewAircraft;
+            if (preview != null)
+                foreach (Rigidbody rb in preview.GetComponentsInChildren<Rigidbody>(true)) rb.isKinematic = true;
             UnityEngine.Object.Destroy(__state.Temp);
         }
     }

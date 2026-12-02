@@ -12,13 +12,13 @@ namespace BoscaliSummer.Features.Skylark
     internal sealed class SkylarkFlightMode : MonoBehaviour
     {
         private const float HoverAlt = 1.5f, PlaneSeedSpeed = 60f;
-        private const float DroneMaxTilt = 45f, DroneForwardSpeed = 34f, DroneReverseSpeed = 16f, DroneSideSpeed = 23f;
-        private const float DroneAttitudeP = 26f, DroneAttitudeD = 10f, DroneMaxTiltAccel = 28f;
-        private const float DroneYawRate = 1.4f, DroneYawGain = 5f, DroneMaxYawAccel = 7f;
+        private const float DroneMaxTilt = 60f, DroneForwardSpeed = 34f, DroneReverseSpeed = 22f, DroneSideSpeed = 28f;
+        private const float DroneAttitudeP = 44f, DroneAttitudeD = 13f, DroneMaxTiltAccel = 45f;
+        private const float DroneYawRate = 2.2f, DroneYawGain = 7f, DroneMaxYawAccel = 12f;
         // Share of the wanted sideways acceleration pushed straight onto the body, so moves start before the airframe has tilted.
         private const float DroneDirectShare = .45f, NozzleSlew = 150f, PlaneNozzleSlew = 60f;
         private const float DroneStickDeadzone = .055f, DroneThrottleDeadband = .07f;
-        private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 2.2f;
+        private const float DroneClimbSpeed = 22f, DroneDescentSpeed = 12f, DroneVertGain = 3f, DroneHorizGain = 3.2f;
         private const float DroneHoverReserve = .96f, DroneMinHorizontalAccel = 1.5f;
         // Hold: once braked below the latch speed, pull back to the latched point; gains sit well under the velocity loop.
         private const float HoldLatchSpeed = .6f, HoldLatchClimb = .6f, HoldPosGain = .7f, HoldPosMaxSpeed = 3f, HoldAltGain = 1.2f, HoldAltMaxSpeed = 2f;
@@ -279,7 +279,7 @@ namespace BoscaliSummer.Features.Skylark
             float nozzleTilt = (90f - propulsion.angle) * Mathf.Deg2Rad;
             float verticalProjection = Mathf.Max(.45f, up.y * Mathf.Cos(nozzleTilt) + transform.forward.y * Mathf.Sin(nozzleTilt));
             float accelToCollective = mass / Mathf.Max(1f, nominalThrust * driveScale * verticalProjection);
-            float demand = (g + Mathf.Clamp(verticalError * DroneVertGain, -8f, 6f)) * accelToCollective;
+            float demand = (g + Mathf.Clamp(verticalError * DroneVertGain, -9f, 10f)) * accelToCollective;
             if (airborne && demand + collectiveTrim > 0f && demand + collectiveTrim < 1f)
                 collectiveTrim = Mathf.Clamp(collectiveTrim + verticalError * .055f * Time.fixedDeltaTime, -.2f, .2f);
             float collective = Mathf.Clamp01(demand + collectiveTrim);

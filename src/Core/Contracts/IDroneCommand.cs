@@ -22,10 +22,20 @@ namespace BoscaliSummer.Core.Contracts
         bool Owns(int index);
         bool IsShared(int index);
         bool CanPilot(int index);
+        string PilotBlock(int index);
         bool Piloting { get; }
         void ToggleShare(int index);
         void Pilot(int index);
         void StopPiloting();
+
+        string PilotWeapon { get; }
+        string PilotTarget { get; }
+        bool PilotCanSwitchWeapon { get; }
+        bool PilotCanTarget { get; }
+        bool PilotChase { get; }
+        void PilotSwitchWeapon();
+        void PilotNextTarget();
+        void PilotSwitchView();
 
         bool FeedShown { get; }
         string LookWord { get; }

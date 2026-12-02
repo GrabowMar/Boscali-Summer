@@ -33,14 +33,14 @@ namespace BoscaliSummer.Features.Vanguard.Networking
     internal struct VanguardDroneControls
     {
         public byte Protocol;
-        public uint DroneId, Lease, Sequence;
+        public uint DroneId, Lease, Sequence, TargetId;
         public float Pitch, Roll, Yaw, Throttle;
         public byte FireWeapon;
     }
 
     internal sealed class VanguardNet : MonoBehaviour, ISceneService
     {
-        internal const byte ProtocolVersion = 7;
+        internal const byte ProtocolVersion = 8;
         private const float OrderInterval = 0.2f, ResendInterval = 2f, InputInterval = 0.025f;
 
         private readonly SenderThrottle throttle = new SenderThrottle();
@@ -113,6 +113,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     writer.WriteSingle(value.Yaw);
                     writer.WriteSingle(value.Throttle);
                     writer.WriteByte(value.FireWeapon);
+                    writer.WritePackedUInt32(value.TargetId);
                 },
                 reader =>
                 {
@@ -122,7 +123,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     {
                         Protocol = protocol, DroneId = reader.ReadPackedUInt32(), Lease = reader.ReadPackedUInt32(), Sequence = reader.ReadPackedUInt32(),
                         Pitch = reader.ReadSingle(), Roll = reader.ReadSingle(), Yaw = reader.ReadSingle(), Throttle = reader.ReadSingle(),
-                        FireWeapon = reader.ReadByte(),
+                        FireWeapon = reader.ReadByte(), TargetId = reader.ReadPackedUInt32(),
                     };
                 });
         }
@@ -182,7 +183,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             return Send(new VanguardDroneOrder { Protocol = ProtocolVersion, Action = (byte)action, UnitId = drone.persistentID.Id });
         }
 
-        internal static bool SendDroneControls(Missile drone, Vector3 axes, float throttle, DroneWeapon fireWeapon = DroneWeapon.None)
+        internal static bool SendDroneControls(Missile drone, Vector3 axes, float throttle, DroneWeapon fireWeapon = DroneWeapon.None, uint target = 0)
         {
             if (!DroneRoster.TryGet(drone, out DroneRoster.Entry entry) ||
                 !GameManager.GetLocalPlayer(out Player player) || !entry.ControlledBy(player)) return false;
@@ -190,7 +191,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             {
                 Protocol = ProtocolVersion, DroneId = drone.persistentID.Id, Lease = entry.Lease, Sequence = ++entry.SentSequence,
                 Pitch = axes.x, Yaw = axes.y, Roll = axes.z, Throttle = throttle,
-                FireWeapon = (byte)fireWeapon,
+                FireWeapon = (byte)fireWeapon, TargetId = target,
             };
             if (GameAccess.IsServer()) return ApplyControls(player, entry, message);
             return Send(message, Channel.Unreliable);
@@ -300,7 +301,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             if (!entry.ControlledBy(player) || !entry.ValidPilot || message.Lease != entry.Lease ||
                 !Axis(message.Pitch) || !Axis(message.Roll) || !Axis(message.Yaw) || message.FireWeapon > (byte)DroneWeapon.Guided ||
                 !(message.Throttle >= 0f && message.Throttle <= 1f) || !entry.AcceptInput(message.Sequence, Time.unscaledTime)) return false;
-            DronePilot.Receive(entry.Missile, player, new Vector3(message.Pitch, message.Yaw, message.Roll), message.Throttle, (DroneWeapon)message.FireWeapon);
+            DronePilot.Receive(entry.Missile, player, new Vector3(message.Pitch, message.Yaw, message.Roll), message.Throttle, (DroneWeapon)message.FireWeapon, message.TargetId);
             return true;
         }
 

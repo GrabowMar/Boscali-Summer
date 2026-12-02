@@ -159,7 +159,12 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
                     }
                     if (assets.Count >= MaximumAssets) continue;
                     spawnSlot++;
-                    SpawnPost(owner, slot);
+                    // A post with no placeable site was retried every second (up to 72 placement probes, 8 ms): back off.
+                    if (!SpawnPost(owner, slot))
+                    {
+                        owner.RespawnScheduled[slot.Id] = true;
+                        owner.RespawnAt[slot.Id] = MissionTime + 30f;
+                    }
                     return;
                 }
             }

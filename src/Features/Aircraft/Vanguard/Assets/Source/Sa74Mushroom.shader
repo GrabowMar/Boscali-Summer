@@ -18,8 +18,9 @@ Shader "Boscali/SA74Mushroom"
         float4 _Sa74Char, _Sa74CharSize;
         float _Sa74CharMode;
         float4x4 _Sa74Frustum;
-        float3 _Sa74Camera, _Sa74Sun, _Sa74SunColor, _Sa74Fog;
-        float2 _Sa74FogDensity;
+        // Sun, ambient, ground, fog and air extinction are the weather clouds' own (ICloudVolumeView.TryGetLight).
+        float3 _Sa74Camera, _Sa74Sun, _Sa74SunColor, _Sa74Fog, _Sa74Ambient, _Sa74Ground;
+        float _Sa74Air, _Sa74SeaY, _CloudHaze;
         float4 _Sa74Sites[2], _Sa74Size, _Sa74Clearance, _Sa74Wet;
         float4 _Sa74Winds[2];
         float _Sa74ShockRadius, _BoscaliCloudCoverFrame;
@@ -316,6 +317,51 @@ Shader "Boscali/SA74Mushroom"
             // The second channel brightens the dust colour: the freshly lofted crest is paler than the settled wake.
             return float2(density*lerp(1.0,.38,gWet),billow+crest*wallHeight*.7);
         }
+        // Light model of the weather clouds, kept paired with Weather's FlightCloud.shader (Phase, SunGlowLobes,
+        // CloudFilmic, AirTransmittance, CloudAir, and the shading in MarchSky): one sky, one look.
+        float Phase(float cosine, float g)
+        {
+            float inverse = rsqrt(max(0.001, 1.0 + g * g - 2.0 * g * cosine));
+            return (1.0 - g * g) * inverse * inverse * inverse;
+        }
+        float SunGlowLobes(float cosine)
+        {
+            float a = 1.0 - cosine;
+            return 0.45 * exp(-a * 130.0) + 0.10 * exp(-a * 14.0);
+        }
+        float3 CloudFilmic(float3 light)
+        {
+            float lum = max(dot(light, float3(0.2126, 0.7152, 0.0722)), 1e-4);
+            float mapped = lum <= 1.15 ? lum : 1.15 + 1.40 * ((lum - 1.15) / 1.40) / (1.0 + (lum - 1.15) / 1.40);
+            light *= mapped / lum;
+            return lerp(light, mapped.xxx, saturate((lum - 2.0) * 0.25));
+        }
+        float AverageAirDensity(float cameraHeight, float sampleHeight, float scaleHeight)
+        {
+            float h0 = max(0.0, cameraHeight) / scaleHeight;
+            float h1 = max(0.0, sampleHeight) / scaleHeight;
+            float delta = h1 - h0;
+            return abs(delta) < 0.01 ? exp(-0.5 * (h0 + h1)) : (exp(-h0) - exp(-h1)) / delta;
+        }
+        float AirTransmittance(float distanceToSample, float cameraHeight, float sampleHeight)
+        {
+            float molecular = AverageAirDensity(cameraHeight, sampleHeight, 8000.0);
+            float aerosol = AverageAirDensity(cameraHeight, sampleHeight, 2200.0);
+            float extinction = 0.000008 * molecular + max(0.0, _Sa74Air - 0.000008) * aerosol;
+            return exp(-distanceToSample * extinction);
+        }
+        float CloudAir(float distanceToSample, float cameraHeight, float sampleHeight)
+        {
+            float air = pow(AirTransmittance(distanceToSample, cameraHeight, sampleHeight), lerp(0.7, 1.6, smoothstep(10000.0, 60000.0, distanceToSample)));
+            float ground = exp(-_Sa74Air * 0.9 * max(0.0, distanceToSample - 2000.0));
+            float pathHeight = 0.5 * (max(cameraHeight, 0.0) + sampleHeight);
+            float relief = smoothstep(1500.0, 6000.0, max(pathHeight, sampleHeight - 2000.0)) * (1.0 - 0.5 * _CloudHaze);
+            air = min(air, lerp(ground, 1.0, relief));
+            float visible = exp(-max(0.0, distanceToSample - 8000.0) / (lerp(40000.0, 25000.0, _CloudHaze) * max(1.0, cameraHeight / 12000.0)));
+            // Differs from Weather on purpose: its visibility floor melts low cloud into the horizon, but this cap stands in
+            // the stratosphere above all haze. Identical below 12 km.
+            return min(air, lerp(visible, 1.0, smoothstep(12000.0, 30000.0, sampleHeight)));
+        }
         float2 BoxHit(float3 origin, float3 direction, float3 lo, float3 hi)
         {
             float3 inv = rcp(direction + (abs(direction)<.00001) * .00001);
@@ -338,6 +384,27 @@ Shader "Boscali/SA74Mushroom"
             float transmittance=1.0;
             // Interleaved gradient noise: the half-size composite averages it away, where a white hash left visible speckle.
             float jitter=frac(52.9829189*frac(dot(floor(uv*_Sa74Size.xy),float2(.06711056,.00583715))));
+            float cosine=dot(direction,_Sa74Sun);
+            float oct0=lerp(Phase(cosine,-.22),.72*Phase(cosine,.68)+.28*Phase(cosine,.86),.78);
+            float oct1=.48*lerp(Phase(cosine,-.11),Phase(cosine,.38),.75);
+            float oct2=.22*lerp(1.0,Phase(cosine,.16),.65);
+            float oct3=.09;
+            float sunGlow=SunGlowLobes(cosine);
+            float sunHigh=smoothstep(.08,.38,_Sa74Sun.y);
+            float3 lumW=float3(.2126,.7152,.0722);
+            float3 sunBase=lerp(_Sa74SunColor,dot(_Sa74SunColor,lumW).xxx,.80*sunHigh);
+            float sunLum=dot(_Sa74SunColor,lumW);
+            float golden=smoothstep(-.02,.05,_Sa74Sun.y)*(1.0-smoothstep(.08,.28,_Sa74Sun.y))*smoothstep(.15,.45,sunLum);
+            float3 skyShade=lerp(_Sa74Ambient*float3(.68,.92,1.38),dot(_Sa74Ambient,lumW)*float3(.72,.94,1.34),.75*sunHigh);
+            skyShade=lerp(skyShade,max(skyShade,float3(.08,.11,.19)*dot(_Sa74Ambient,lumW)*2.5),golden*.40);
+            float3 groundShade=lerp(_Sa74Ground,dot(_Sa74Ground,lumW)*float3(.85,.95,1.12),.75*sunHigh);
+            float3 hazeColor=lerp(_Sa74Fog,dot(_Sa74Fog,lumW)*float3(.90,.97,1.08),.72*sunHigh);
+            float3 hazeLit=hazeColor*(1.0+.20*pow(saturate(cosine),5.0));
+            float powderDir=smoothstep(.45,-.45,cosine);
+            float facing=saturate(.5+.5*cosine);
+            // Unshadowed cloud light: the Wilson mist and the dust take it whole.
+            float3 openLight=CloudFilmic(sunBase*((oct0+oct1+oct2+oct3)/1.79*1.48+sunGlow)+skyShade*.96+groundShade*.16);
+            float cameraHeight=_Sa74Camera.y-_Sa74SeaY;
             [loop] for (int site=0;site<2;site++)
             {
                 if(site>=_Sa74Count) break;
@@ -359,6 +426,7 @@ Shader "Boscali/SA74Mushroom"
                 // The standing cloud drifts downwind as it ages; the march box must travel with it.
                 radius+=length(gWind)*age;
                 float3 origin=_Sa74Camera-_Sa74Sites[site].xyz;
+                float siteHeight=_Sa74Sites[site].y-_Sa74SeaY;
                 float siteDistance=length(origin);
                 // A distant cloud fills few pixels but every ray crosses all of it: more steps there, or the cap
                 // turns to fuzz. The shadow tap fades into round-body shading and is skipped past 140 km.
@@ -430,33 +498,43 @@ Shader "Boscali/SA74Mushroom"
                                 float topLight=saturate((p.y+gGroundClearance+200.0)/2200.0);
                                 float3 dirt=lerp(float3(.30,.23,.16),float3(.62,.52,.40),topLight)*(.70+groundDust.y*.55);
                                 dirt=lerp(dirt,float3(.80,.84,.88)*(.75+groundDust.y*.35),gWet);
-                                dirt*=float3(.50,.54,.60)+_Sa74SunColor*(.30+topLight*.70)+fireLit;
+                                dirt*=(skyShade+groundShade)*1.2+sunBase*(.30+topLight*.70)+fireLit;
                                 float warm=exp(-age/18.0)*saturate(1.0-length(p.xz)/18000.0)*.45;
                                 dirt+=warm*float3(1.0,.45,.13);
                                 radiance+=dirt*dustDensity;
                             }
                             if(mist>.002)
-                                radiance+=float3(.95,.97,1.0)*(float3(.26,.29,.34)+_Sa74SunColor*.46+fireLit*.22)*mist;
+                                radiance+=float3(.95,.97,1.0)*(openLight+fireLit*.22)*mist;
                             if(cloudDensity>.002)
                             {
                                 // One mid-depth tap carries the old two-sample optical depth (1.7 @ 2.4 km + 3.8 @ 8.2 km);
                                 // beyond 60 km a half-res shadow is unresolvable, so the far view shades the cloud as a
                                 // round body instead (a flat .62 made the stem a dark cut-out).
                                 float3 body=normalize(float3(p.x,max(p.y-height*.70,0.0)*.8,p.z)+.0001);
-                                float light=.28+.62*saturate(.5+.5*dot(body,_Sa74Sun));
-                                if(gFarView<.999) light=lerp(exp(-Density(p+_Sa74Sun*3800.0,age)*5.5),light,gFarView);
-                                float forward=pow(saturate(dot(direction,-_Sa74Sun)),8.0);
+                                float tau=-2.0*log(.28+.62*saturate(.5+.5*dot(body,_Sa74Sun)));
+                                if(gFarView<.999) tau=lerp(Density(p+_Sa74Sun*3800.0,age)*5.5,tau,gFarView);
                                 float condensation=smoothstep(height*.45,height*.94,p.y)*smoothstep(18.0,100.0,age);
                                 // Nitrogen oxides formed in the shocked air tint the young debris cloud rust-brown.
                                 float rust=1.0-smoothstep(50.0,260.0,age);
                                 float3 albedo=lerp(lerp(float3(.49,.43,.35),float3(.52,.33,.22),rust*.8),float3(.92,.95,.98),condensation);
-                                // Rolls of debris read as light and dark bands instead of one flat colour up close.
-                                albedo*=.70+.55*crack;
                                 albedo=lerp(albedo,float3(.97,.98,1.0),ice);
                                 albedo=lerp(albedo,float3(.20,.18,.16),ash);
-                                // Sky light from above plus light bounced off the surface below keeps the shaded underside readable.
-                                float3 skyAmbient=float3(.105,.12,.145)*lerp(.65,1.0,saturate(p.y/height))+float3(.060,.058,.055)*saturate(1.0-p.y/height);
-                                float3 smoke=albedo*(skyAmbient+_Sa74SunColor*(.06+light*(1.05+forward*2.2))+fireLit*(1.0-ash));
+                                // The weather clouds' shading (FlightCloud MarchSky): four-octave multiple scattering, powder,
+                                // forward subsurface glow, sky and ground ambient. Rolls of debris crease it into light and dark bands.
+                                float sunScatter=(exp(-tau)*oct0+exp(-tau*.38)*oct1+exp(-tau*.14)*oct2+exp(-tau*.05)*oct3)/1.79;
+                                float powder=1.0-exp(-(tau+cloudDensity*advance*.00072)*2.4);
+                                float powderMod=lerp(1.0,.50+.50*powder,powderDir);
+                                float crease=lerp(.50,1.0,smoothstep(.20,.74,crack));
+                                float3 sunCol=sunBase*lerp(1.0,lerp(.92,1.08,smoothstep(1500.0,9000.0,p.y+siteHeight)),golden);
+                                float3 subsurface=sunCol*lerp(float3(1.0,.96,.92),float3(1.0,.88,.72),golden)*
+                                    (.85*facing*facing*exp(-tau*.18)*(1.0-exp(-tau*1.15)));
+                                // Sky reaches the crown freely and the foot of the stem through the cap above it.
+                                float tauSky=3.0*saturate(1.0-p.y/height);
+                                float3 ambient=skyShade*((.22*exp(-tauSky*.10)+.74*exp(-tauSky*.45))*crease)+
+                                    groundShade*((.16+.42*(1.0-exp(-tauSky*.35)))*(.5+.5*crease));
+                                float3 light=CloudFilmic(subsurface+sunCol*(sunScatter*1.48*lerp(crease,1.0,exp(-tau))*lerp(1.0,powderMod,.65)+
+                                    sunGlow*exp(-tau*.38))+ambient);
+                                float3 smoke=albedo*(light+fireLit*(1.0-ash));
                                 // Residual incandescence is inside the young head; the outer rolling rim becomes ordinary condensation.
                                 float3 hotQ=float3(p.x/(hotRadius*.48),(p.y-height*.605)/(height*.14),p.z/(hotRadius*.48));
                                 float interior=exp(-dot(hotQ,hotQ)*1.8);
@@ -469,11 +547,10 @@ Shader "Boscali/SA74Mushroom"
                                 radiance+=smoke*cloudDensity;
                             }
                             float3 smoke=radiance/max(density,.00001);
-                            // Aerial perspective: distant low parts sink into the haze, the stratospheric cap stays clear above it.
-                            // The scene's own fog (exp2, exp) sets the floor, so the foot sits in the same murk as the horizon.
-                            float sceneFog=1.0-exp(-pow(distance*_Sa74FogDensity.x,2.0)-distance*_Sa74FogDensity.y);
-                            float haze=max(saturate(1.0-exp(-distance/60000.0))*.85,sceneFog)*lerp(1.0,.35,saturate((p.y+gGroundClearance)/30000.0));
-                            smoke=lerp(smoke,_Sa74Fog,haze);
+                            // Aerial perspective is the weather clouds' airlight: the foot sinks into the same haze as the
+                            // cumulus around it, shaded where the volume is, and the stratospheric cap stays clear above.
+                            float shadowHaze=lerp(.48,1.0,saturate(dot(smoke,lumW)/.85));
+                            smoke=lerp(hazeLit*shadowHaze,smoke,CloudAir(distance,cameraHeight,p.y+siteHeight));
                             accumulated.rgb+=transmittance*alpha*smoke;
                             transmittance*=1.0-alpha;
                         }

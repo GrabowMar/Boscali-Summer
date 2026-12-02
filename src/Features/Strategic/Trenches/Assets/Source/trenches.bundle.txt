@@ -1,0 +1,79 @@
+PASS: trenches.bundle, 69 assets
+TrenchEarth.mat
+TrenchNet.mat
+TrenchSeg_anti_drone_net_LOD0.asset
+TrenchSeg_anti_drone_net_LOD0.prefab
+TrenchSeg_anti_drone_net_LOD1.asset
+TrenchSeg_anti_drone_net_LOD1.prefab
+TrenchSeg_anti_drone_net_LOD2.asset
+TrenchSeg_anti_drone_net_LOD2.prefab
+TrenchSeg_curve_left_LOD0.asset
+TrenchSeg_curve_left_LOD0.prefab
+TrenchSeg_curve_left_LOD1.asset
+TrenchSeg_curve_left_LOD1.prefab
+TrenchSeg_curve_left_LOD2.asset
+TrenchSeg_curve_left_LOD2.prefab
+TrenchSeg_curve_right_LOD0.asset
+TrenchSeg_curve_right_LOD0.prefab
+TrenchSeg_curve_right_LOD1.asset
+TrenchSeg_curve_right_LOD1.prefab
+TrenchSeg_curve_right_LOD2.asset
+TrenchSeg_curve_right_LOD2.prefab
+TrenchSeg_dugout_bunker_LOD0.asset
+TrenchSeg_dugout_bunker_LOD0.prefab
+TrenchSeg_dugout_bunker_LOD1.asset
+TrenchSeg_dugout_bunker_LOD1.prefab
+TrenchSeg_dugout_bunker_LOD2.asset
+TrenchSeg_dugout_bunker_LOD2.prefab
+TrenchSeg_end_cap_LOD0.asset
+TrenchSeg_end_cap_LOD0.prefab
+TrenchSeg_end_cap_LOD1.asset
+TrenchSeg_end_cap_LOD1.prefab
+TrenchSeg_end_cap_LOD2.asset
+TrenchSeg_end_cap_LOD2.prefab
+TrenchSeg_firing_bay_LOD0.asset
+TrenchSeg_firing_bay_LOD0.prefab
+TrenchSeg_firing_bay_LOD1.asset
+TrenchSeg_firing_bay_LOD1.prefab
+TrenchSeg_firing_bay_LOD2.asset
+TrenchSeg_firing_bay_LOD2.prefab
+TrenchSeg_junction_t_LOD0.asset
+TrenchSeg_junction_t_LOD0.prefab
+TrenchSeg_junction_t_LOD1.asset
+TrenchSeg_junction_t_LOD1.prefab
+TrenchSeg_junction_t_LOD2.asset
+TrenchSeg_junction_t_LOD2.prefab
+TrenchSeg_scrape_shallow_LOD0.asset
+TrenchSeg_scrape_shallow_LOD0.prefab
+TrenchSeg_scrape_shallow_LOD1.asset
+TrenchSeg_scrape_shallow_LOD1.prefab
+TrenchSeg_scrape_shallow_LOD2.asset
+TrenchSeg_scrape_shallow_LOD2.prefab
+TrenchSeg_straight_timber_LOD0.asset
+TrenchSeg_straight_timber_LOD0.prefab
+TrenchSeg_straight_timber_LOD1.asset
+TrenchSeg_straight_timber_LOD1.prefab
+TrenchSeg_straight_timber_LOD2.asset
+TrenchSeg_straight_timber_LOD2.prefab
+TrenchSeg_wire_obstacle_LOD0.asset
+TrenchSeg_wire_obstacle_LOD0.prefab
+TrenchSeg_wire_obstacle_LOD1.asset
+TrenchSeg_wire_obstacle_LOD1.prefab
+TrenchSeg_wire_obstacle_LOD2.asset
+TrenchSeg_wire_obstacle_LOD2.prefab
+TrenchSeg_zigzag_traverse_LOD0.asset
+TrenchSeg_zigzag_traverse_LOD0.prefab
+TrenchSeg_zigzag_traverse_LOD1.asset
+TrenchSeg_zigzag_traverse_LOD1.prefab
+TrenchSeg_zigzag_traverse_LOD2.asset
+TrenchSeg_zigzag_traverse_LOD2.prefab
+TrenchStructure.mat
+texture Trench_Net_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Trench_Earth_BaseColor 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Trench_Earth_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Trench_Net_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Trench_Net_BaseColor 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Trench_StructAtlas_Normal 2048x1024 DXT5 mips=12 Clamp Trilinear aniso=4
+texture Trench_StructAtlas_BaseColor 2048x1024 DXT5 mips=12 Clamp Trilinear aniso=4
+texture Trench_StructAtlas_MetalGloss 2048x1024 DXT5 mips=12 Clamp Trilinear aniso=4
+texture Trench_Earth_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4

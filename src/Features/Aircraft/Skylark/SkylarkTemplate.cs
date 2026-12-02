@@ -14,6 +14,8 @@ namespace BoscaliSummer.Features.Skylark
         internal const int PrefabHash = 0x42534B31;
         private const string ArtRoot = "assets/blueprinter/mods/boscalisummer/skylark/";
         internal const float EmptyMass = 3100f, FuelCapacity = 1000f, MaxThrust = 62000f;
+        // Ducted fans pull hardest standing still: T/W about 2 in the hover (hovers near half power), fading to MaxThrust by 90 m/s.
+        internal const float StaticGain = 1.35f;
 
         private const float ReferenceArm = 5.7611f;
 
@@ -359,16 +361,16 @@ namespace BoscaliSummer.Features.Skylark
             system.swivelTransforms = swivels;
             system.swivelLimit = 90f;
             system.minSpeedForForward = 45f;
-            system.thrustAtAirspeed = new AnimationCurve(new Keyframe(0, MaxThrust), new Keyframe(90, MaxThrust), new Keyframe(180, .63f * MaxThrust), new Keyframe(230, .26f * MaxThrust));
+            system.thrustAtAirspeed = new AnimationCurve(new Keyframe(0, StaticGain * MaxThrust), new Keyframe(90, MaxThrust), new Keyframe(180, .63f * MaxThrust), new Keyframe(230, .26f * MaxThrust));
             system.intakeDoors = Array.Empty<DuctedThrustSystem.IntakeDoor>();
             foreach (Turbofan engine in aircraft.GetComponentsInChildren<Turbofan>(true))
             {
                 engine.staticThrust = MaxThrust;
                 engine.fuelConsumptionMin = .10f;
                 engine.fuelConsumptionMax = .65f;
-                // Light to idle in ~1 s and idle to full in ~1 s (electric-assisted fans) instead of the donor jet's slow start and spool.
+                // Light to idle in ~1 s and idle to full in ~0.4 s (electric-assisted fans) instead of the donor jet's slow start and spool.
                 engine.startupRate = Mathf.Max(engine.startupRate, engine.minRPM);
-                engine.spoolRate = Mathf.Max(1100f, engine.maxRPM - engine.minRPM);
+                engine.spoolRate = 2.5f * Mathf.Max(1100f, engine.maxRPM - engine.minRPM);
             }
         }
 

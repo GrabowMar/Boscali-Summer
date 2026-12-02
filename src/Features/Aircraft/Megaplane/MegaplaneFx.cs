@@ -74,7 +74,7 @@ namespace BoscaliSummer.Features.Megaplane
 
         private void Hurt(AeroPart part)
         {
-            if (part == null || part.IsDetached()) return;
+            if (part == null || part.IsDetached() || part.TryGetComponent(out MegaplaneFragment _)) return;
             int had = stage.TryGetValue(part, out int s) ? s : 0, now = 0;
 
             if (part.hitPoints <= 0f && had < 2 && (MegaplaneDamage.Detachable(part) || MegaplaneDamage.Critical.Contains(part.name)))
@@ -101,6 +101,14 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (damage.Restoring) return;
             Vector3 root = Centre(part);
+            if (part.TryGetComponent(out MegaplaneFragment _))
+            {
+                // A skin or fairing ripping away: a puff of debris and a short wisp, no fireball.
+                Spawn(debris, part, .45f, root);
+                Expire(Spawn(smoke, part, .35f, root), 6f);
+                Snap(part);
+                return;
+            }
             // Critical sections only ever detach on the dying path; the replicated disabled flag can arrive after this RPC.
             bool deathBlow = MegaplaneDamage.Critical.Contains(part.name);
             bool engine = engines.Contains(part), burning = stage.TryGetValue(part, out int s) && s >= 2;
@@ -108,6 +116,11 @@ namespace BoscaliSummer.Features.Megaplane
             Spawn(debris, part, .85f, root);
             // The torn-off piece trails smoke, or flames if it carried fuel; a burning piece already has its stage fire.
             if (!burning) Expire(Spawn(engine ? fire : smoke, part, .75f, root), 30f);
+            // The stump left on the hull trails what the piece carried, like a native damaged section: fire where it
+            // burned or held engines, smoke otherwise, so a crippled Groza is readable from far off.
+            AeroPart stump = damage.Mount(part);
+            if (stump != null && !damage.Gone(stump) && !deathBlow)
+                Expire(Spawn(burning || engine ? fire : smoke, stump, engine ? 1.1f : .85f, part.transform.position), 45f);
             if (trails.TryGetValue(part, out GameObject[] trail)) Expire(trail[0], 15f);
             Snap(part);
             if (engine || deathBlow) aircraft.ShakeAircraft(deathBlow ? .8f : .5f, .2f);

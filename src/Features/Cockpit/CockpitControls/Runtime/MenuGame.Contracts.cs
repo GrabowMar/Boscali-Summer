@@ -220,9 +220,12 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "weapons/drones/feed": return () => Service<IDroneCommand>()?.ToggleFeed();
                 case "weapons/drones/look": return () => Service<IDroneCommand>()?.ToggleLook();
                 case "weapons/drones/zoom": return () => Service<IDroneCommand>()?.CycleZoom();
-                case "weapons/drones/next": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.Linkable > 0) d.Link((d.LinkedIndex + 1 + d.Linkable) % d.Linkable); };
+                case "weapons/drones/weapon": return () => Service<IDroneCommand>()?.PilotSwitchWeapon();
+                case "weapons/drones/target": return () => Service<IDroneCommand>()?.PilotNextTarget();
+                case "weapons/drones/view": return () => Service<IDroneCommand>()?.PilotSwitchView();
                 case "weapons/drones/map": return () => { OpenMap(); BoscaliSummer.Ui.Fui.AvConsole.Open(MfdSlots.Drones, "DRONES"); };
             }
+            if (row.Id.StartsWith("weapons/drones/link/", StringComparison.Ordinal)) return () => Service<IDroneCommand>()?.Link(index);
             if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => Service<IQuickCalls>()?.Call(index);
             if (row.Id.StartsWith("support/pit/station/", StringComparison.Ordinal)) return () => Service<ISkywellControl>()?.PrioritiseStation(index);
             const string Parts = "hud/parts/";

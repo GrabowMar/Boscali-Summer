@@ -90,14 +90,15 @@ namespace BoscaliSummer.Features.Megaplane
             if (aircraft == null || rb == null || !aircraft.LocalSim || rb.isKinematic) { holding = false; return; }
             if (damage == null) damage = GetComponent<MegaplaneDamage>();
 
-            float airframeMass = Mathf.Max(1f, aircraft.definition.mass - (damage != null ? damage.DetachedMass : 0f));
+            float airframeMass = damage != null ? damage.AirframeMass : aircraft.definition.mass;
             if (rb.mass != airframeMass) rb.mass = airframeMass;
             float dt = Time.fixedDeltaTime;
             float wingL = damage != null ? damage.LiftL : 1f, wingR = damage != null ? damage.LiftR : 1f;
             float pitchAuth = damage != null ? damage.PitchAuthority : 1f, yawAuth = damage != null ? damage.YawAuthority : 1f;
             Vector3 v = rb.velocity;
             float flatSpeed = Mathf.Max(new Vector2(v.x, v.z).magnitude, 30f);
-            if (aircraft.disabled) { Crash(dt, wingL, wingR, flatSpeed); return; }
+            // Native aircraft keep flying until they hit the ground; an untrimmable hull falls the same way a dead one does.
+            if (aircraft.disabled || damage != null && damage.Crippled) { Crash(dt, wingL, wingR, flatSpeed); return; }
             crash = 0f;
             if (!holding)
             {
@@ -132,7 +133,7 @@ namespace BoscaliSummer.Features.Megaplane
             climbCmd = Mathf.MoveTowards(climbCmd, climbTarget, ClimbRamp * dt);
             altitude += climbCmd * dt;
 
-            float list = Mathf.Clamp((wingL - wingR) * 140f, -60f, 60f);
+            float list = damage != null ? damage.List : 0f;
 
             float wallow = (1f - yawAuth) * 10f * Sway(31f) + (1f - yawAuth) * 3f * Mathf.Sin(Time.time * 2f * Mathf.PI * .15f);
             float rollAuth = .4f + .6f * Mathf.Min(wingL, wingR);

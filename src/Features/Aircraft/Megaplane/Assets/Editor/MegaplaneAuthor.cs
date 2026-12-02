@@ -8,6 +8,7 @@ using UnityEngine.Rendering;
 // The BSMP, LOD and skin readers and the palette moved out of MegaplaneArt, MegaplaneLod and MegaplaneSkinDamage.
 // Saves prefabs BS_Megaplane, BS_Megaplane_Wreck and GrozaLOD (one child per LOD node), meshes GrozaDamageMesh_<key>_<level>
 // and the materials by name. Meshes stay readable: MegaplaneDeckMesh and MegaplaneFx read vertices.
+// Every BS_Megaplane mesh node also carries a disabled convex MeshCollider on a small hull (BS_MegaplaneHull_<node>).
 public static class MegaplaneAuthor
 {
     private static string source, output;
@@ -23,6 +24,7 @@ public static class MegaplaneAuthor
         Lod();
         Skin(DamageMarks());
         DisplayMaterial("BS_Megaplane_Systems", "BS_Megaplane_Systems");
+        Debug.Log("[MegaplaneAuthor] welded " + welds + " duplicate vertices");
     }
 
     private static BinaryReader Open(string file)
@@ -67,24 +69,24 @@ public static class MegaplaneAuthor
                     normals[i] = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
                     uv[i] = new Vector2(input.ReadSingle(), input.ReadSingle());
                 }
-                var mesh = new Mesh
-                {
-                    name = "BS_Megaplane_" + go.name,
-                    indexFormat = vertices <= ushort.MaxValue ? IndexFormat.UInt16 : IndexFormat.UInt32,
-                    vertices = points, normals = normals, uv = uv
-                };
                 int subs = input.ReadInt32();
-                mesh.subMeshCount = subs;
                 var used = new Material[subs];
+                var triangles = new int[subs][];
                 for (int s = 0; s < subs; s++)
                 {
                     used[s] = materials[input.ReadInt32()];
-                    var tris = new int[input.ReadInt32()];
-                    for (int i = 0; i < tris.Length; i++) tris[i] = input.ReadInt32();
-                    mesh.SetTriangles(tris, s, calculateBounds: false);
+                    triangles[s] = new int[input.ReadInt32()];
+                    for (int i = 0; i < triangles[s].Length; i++) triangles[s][i] = input.ReadInt32();
                 }
-                mesh.RecalculateBounds();
-                mesh.RecalculateTangents();
+                Mesh mesh = Build("BS_Megaplane_" + go.name, points, normals, uv, triangles);
+                if (prefab == "BS_Megaplane" && Hull(go.name, points) is Mesh hull)
+                {   // MegaplaneTemplate.RefitAirframe enables these on the damageable sections and removes the rest
+                    AssetDatabase.AddObjectToAsset(hull, geometry);
+                    var collider = go.AddComponent<MeshCollider>();
+                    collider.sharedMesh = hull;
+                    collider.convex = true;
+                    collider.enabled = false;
+                }
                 AssetDatabase.AddObjectToAsset(mesh, geometry);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 go.AddComponent<MeshRenderer>().sharedMaterials = used;
@@ -148,19 +150,93 @@ public static class MegaplaneAuthor
             normals[i] = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
             uv[i] = new Vector2(input.ReadSingle(), input.ReadSingle());
         }
-        var mesh = new Mesh { name = "GrozaLOD_" + name, vertices = points, normals = normals, uv = uv };
-        mesh.subMeshCount = input.ReadInt32();
-        used = new Material[mesh.subMeshCount];
-        for (int i = 0; i < used.Length; i++)
+        int subs = input.ReadInt32();
+        used = new Material[subs];
+        var triangles = new int[subs][];
+        for (int i = 0; i < subs; i++)
         {
             used[i] = palette[input.ReadString()];
-            int[] indices = new int[input.ReadInt32()];
-            for (int j = 0; j < indices.Length; j++) indices[j] = input.ReadUInt16();
-            mesh.SetTriangles(indices, i, false);
+            triangles[i] = new int[input.ReadInt32()];
+            for (int j = 0; j < triangles[i].Length; j++) triangles[i][j] = input.ReadUInt16();
+        }
+        return Build("GrozaLOD_" + name, points, normals, uv, triangles);
+    }
+
+    // Lossless: the exporter splits vertices on float drift in the normals, so equal ones are welded (position to 0.01 mm,
+    // normal and tangent to 0.001, UV to 0.0001), then Unity reorders indices and vertices for the GPU's vertex cache.
+    // Tangents come from the unwelded mesh, as they always did, and take part in the match: shading stays the same.
+    private static Mesh Build(string name, Vector3[] points, Vector3[] normals, Vector2[] uv, int[][] triangles)
+    {
+        var raw = new Mesh { indexFormat = IndexFormat.UInt32, vertices = points, normals = normals, uv = uv, subMeshCount = triangles.Length };
+        for (int s = 0; s < triangles.Length; s++) raw.SetTriangles(triangles[s], s, calculateBounds: false);
+        raw.RecalculateTangents();
+        Vector4[] tangents = raw.tangents;
+        Object.DestroyImmediate(raw);
+
+        static int Q(float v, float scale) => Mathf.RoundToInt(v * scale);
+        var seen = new Dictionary<((int, int, int), (int, int, int), (int, int), (int, int, int, int)), int>();
+        var remap = new int[points.Length];
+        var keep = new List<int>(points.Length);
+        for (int i = 0; i < points.Length; i++)
+        {
+            var key = ((Q(points[i].x, 1e5f), Q(points[i].y, 1e5f), Q(points[i].z, 1e5f)),
+                (Q(normals[i].x, 1e3f), Q(normals[i].y, 1e3f), Q(normals[i].z, 1e3f)), (Q(uv[i].x, 1e4f), Q(uv[i].y, 1e4f)),
+                (Q(tangents[i].x, 1e3f), Q(tangents[i].y, 1e3f), Q(tangents[i].z, 1e3f), Q(tangents[i].w, 1f)));
+            if (!seen.TryGetValue(key, out int at)) { seen.Add(key, at = keep.Count); keep.Add(i); }
+            remap[i] = at;
+        }
+        var mesh = new Mesh
+        {
+            name = name,
+            indexFormat = keep.Count <= ushort.MaxValue ? IndexFormat.UInt16 : IndexFormat.UInt32,
+            vertices = keep.ConvertAll(i => points[i]).ToArray(), normals = keep.ConvertAll(i => normals[i]).ToArray(),
+            tangents = keep.ConvertAll(i => tangents[i]).ToArray(), uv = keep.ConvertAll(i => uv[i]).ToArray(),
+            subMeshCount = triangles.Length
+        };
+        for (int s = 0; s < triangles.Length; s++)
+        {
+            int[] welded = new int[triangles[s].Length];
+            for (int i = 0; i < welded.Length; i++) welded[i] = remap[triangles[s][i]];
+            mesh.SetTriangles(welded, s, calculateBounds: false);
         }
         mesh.RecalculateBounds();
-        mesh.RecalculateTangents();
+        MeshUtility.Optimize(mesh);
+        welds += points.Length - keep.Count;
         return mesh;
+    }
+    private static int welds;
+
+    // Collision shape: the mesh's farthest vertex along each of 26 directions (98 for parts over 8 m), so PhysX cooks a
+    // small convex hull at once instead of cutting a partial one out of thousands of render triangles. The triangles are
+    // a fan over the points: convex cooking reads the vertices only.
+    private static Mesh Hull(string name, Vector3[] points)
+    {
+        var bounds = new Bounds(points[0], Vector3.zero);
+        foreach (Vector3 p in points) bounds.Encapsulate(p);
+        int reach = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z) > 8f ? 2 : 1;
+        var directions = new HashSet<Vector3>();
+        for (int x = -reach; x <= reach; x++)
+            for (int y = -reach; y <= reach; y++)
+                for (int z = -reach; z <= reach; z++)
+                    if (x != 0 || y != 0 || z != 0) directions.Add(new Vector3(x, y, z).normalized);
+        var corners = new List<Vector3>();
+        foreach (Vector3 d in directions)
+        {
+            int best = 0;
+            float far = float.MinValue;
+            for (int i = 0; i < points.Length; i++)
+            {
+                float along = Vector3.Dot(points[i], d);
+                if (along > far) { far = along; best = i; }
+            }
+            if (!corners.Exists(c => (c - points[best]).sqrMagnitude < 1e-6f)) corners.Add(points[best]);
+        }
+        if (corners.Count < 4) return null;
+        var fan = new int[(corners.Count - 2) * 3];
+        for (int i = 0; i < corners.Count - 2; i++) { fan[i * 3] = 0; fan[i * 3 + 1] = i + 1; fan[i * 3 + 2] = i + 2; }
+        var hull = new Mesh { name = "BS_MegaplaneHull_" + name, vertices = corners.ToArray(), triangles = fan };
+        hull.RecalculateBounds();
+        return hull;
     }
 
     private static Material Save(Material material)

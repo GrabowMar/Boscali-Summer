@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Megaplane
             progress = 0f;
             tone = HudTone.Info;
             if (!GameManager.GetLocalAircraft(out Aircraft carrier) || carrier == null || carrier.disabled) return false;
-            if (carrier.TryGetComponent(out MegaplaneRailgun rail)) return Trident(rail);
+            if (carrier.TryGetComponent(out MegaplaneRailgun rail) && rail.enabled) return Trident(rail);
             if (!MegaplaneBayControls.TryBay(carrier, out var bay, out var operations)) return false;
             FighterBayPhase front = operations.Phase(bay, 0), aft = operations.Phase(bay, 1);
             if (!InProgress(front) && !InProgress(aft)) return false;

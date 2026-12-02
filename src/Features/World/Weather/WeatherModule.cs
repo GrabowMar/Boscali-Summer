@@ -67,7 +67,7 @@ namespace BoscaliSummer.Features.Weather
 
             context.AddClientChoice("WEATHER QUALITY", "CLOUD QUALITY",
                 "LOW: soft clouds, cheapest. MEDIUM: a little softer than HIGH. HIGH: the default look. " +
-                "ULTRA: crisper far cloud and every cloud pixel redrawn each frame (about 4x the GPU cost of HIGH). " +
+                "ULTRA: crisper far cloud, about a quarter more GPU cost than HIGH. " +
                 "CUSTOM: your own mix from CLOUD DETAIL below.",
                 weather.Quality, new[] { "LOW", "MEDIUM", "HIGH", "ULTRA", "CUSTOM" }, clouds,
 
@@ -76,8 +76,8 @@ namespace BoscaliSummer.Features.Weather
                 "Draw clouds at half resolution and upscale (about 4x cheaper). Off draws every pixel at full resolution: " +
                 "sharpest edges, heaviest cost.", weather.CloudHalfResolution, null, clouds);
             context.AddClientSetting("CLOUD DETAIL", "TEMPORAL CLOUDS",
-                "Redraw a quarter of the cloud pixels each frame and reuse the rest (about 4x cheaper again). " +
-                "Off redraws all of them: no smearing in fast turns.", weather.CloudTemporalUpdate, null, halfRes);
+                "Blend each frame into the frames before it, which smooths the cloud grain away at full sharpness. " +
+                "Off smooths each frame on its own: a little softer.", weather.CloudTemporalUpdate, null, halfRes);
             context.AddClientLevel("CLOUD DETAIL", "NEAR DETAIL",
                 "Ray-march steps through nearby cloud. More steps = sharper, more defined cloud; fewer = softer and cheaper. HIGH: 96.",
                 weather.CloudSteps, 24f, 96f, 8f, v => v.ToString("0"), clouds);

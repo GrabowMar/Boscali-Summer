@@ -1,5 +1,6 @@
 PASS: megaplane.bundle, 1029 assets
 BS_Megaplane.prefab
+BS_Megaplane_AntiGlare.mat
 BS_Megaplane_BayDeck.mat
 BS_Megaplane_BayEnamel.mat
 BS_Megaplane_BayFrame.mat
@@ -10,7 +11,6 @@ BS_Megaplane_BayOchre.mat
 BS_Megaplane_BayRubber.mat
 BS_Megaplane_Burnt.mat
 BS_Megaplane_CabinFinish.mat
-BS_Megaplane_CabinFloor.mat
 BS_Megaplane_CabinLiner.mat
 BS_Megaplane_CabinSeat.mat
 BS_Megaplane_Canopy.mat
@@ -50,6 +50,7 @@ BS_Megaplane_GraphiteControl.mat
 BS_Megaplane_Hazard.mat
 BS_Megaplane_LiftGlow_Emit.mat
 BS_Megaplane_Lights.mat
+BS_Megaplane_LiveryNavy.mat
 BS_Megaplane_Mech.mat
 BS_Megaplane_NavGreen.mat
 BS_Megaplane_NavRed.mat
@@ -645,7 +646,6 @@ GrozaDamageMesh_Pod_L4_3_2_1_Far.asset
 GrozaDamageMesh_Pod_L4_3_2_1_Near.asset
 GrozaDamageMesh_Pod_L4_3_2_2_Far.asset
 GrozaDamageMesh_Pod_L4_3_2_2_Near.asset
-GrozaDamageMesh_Pod_L4_3_3_0_Far.asset
 GrozaDamageMesh_Pod_L4_3_3_0_Near.asset
 GrozaDamageMesh_Pod_L4_3_3_1_Far.asset
 GrozaDamageMesh_Pod_L4_3_3_1_Near.asset
@@ -1028,17 +1028,17 @@ GrozaDamageMesh_Wing_Tip_R_3_1_2_Far.asset
 GrozaDamageMesh_Wing_Tip_R_3_1_2_Near.asset
 GrozaLOD.prefab
 GrozaLOD_Geometry.asset
+texture BS_Megaplane_Panels 2048x2048 DXT5 mips=12 Repeat Trilinear aniso=8
 texture BS_Megaplane_CrewCRT_Emit_Tex 2048x2048 RGBA32 mips=12 Clamp Trilinear aniso=8
+texture BS_Megaplane_Systems 1024x512 RGBA32 mips=11 Clamp Trilinear aniso=8
+texture BS_Megaplane_CabinFinish_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
+texture BS_Megaplane_Burnt_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
+texture BS_Megaplane_Panels_M 4096x4096 DXT5 mips=13 Repeat Trilinear aniso=8
 texture BS_Megaplane_DamageMarks 2048x1024 DXT5 mips=12 Repeat Trilinear aniso=8
+texture BS_Megaplane_NonSkid_Tex 512x512 DXT5 mips=10 Repeat Trilinear aniso=8
+texture BS_Megaplane_Primer_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
+texture BS_Megaplane_Display_Emit_Tex 1024x512 DXT5 mips=11 Repeat Trilinear aniso=8
 texture BS_Megaplane_DeckLegend_Emit_Tex 1280x980 RGBA32 mips=11 Repeat Trilinear aniso=8
 texture BS_Megaplane_CrewPrint_Tex 2048x512 DXT5 mips=12 Repeat Trilinear aniso=8
-texture BS_Megaplane_Systems 1024x512 RGBA32 mips=11 Clamp Trilinear aniso=8
 texture BS_Megaplane_Hazard_Tex 512x512 DXT5 mips=10 Repeat Trilinear aniso=8
 texture BS_Megaplane_Panels_N 4096x4096 DXT5 mips=13 Repeat Trilinear aniso=8
-texture BS_Megaplane_Display_Emit_Tex 1024x512 DXT5 mips=11 Repeat Trilinear aniso=8
-texture BS_Megaplane_Panels_M 4096x4096 DXT5 mips=13 Repeat Trilinear aniso=8
-texture BS_Megaplane_NonSkid_Tex 512x512 DXT5 mips=10 Repeat Trilinear aniso=8
-texture BS_Megaplane_Burnt_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
-texture BS_Megaplane_Primer_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
-texture BS_Megaplane_CabinFinish_Tex 1024x1024 DXT5 mips=11 Repeat Trilinear aniso=8
-texture BS_Megaplane_Panels 2048x2048 DXT5 mips=12 Repeat Trilinear aniso=8

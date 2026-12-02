@@ -86,6 +86,13 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             return true;
         }
 
+        // Battle saves: a loaded match waits here for the next host tick, which is also where a fresh match is made.
+        private double[] resume;
+
+        internal double[] SaveMatch() => match != null && match.Mode != GameModeKind.None ? match.Save() : null;
+
+        internal void LoadMatch(double[] saved) => resume = saved;
+
         public void ResetForScene()
         {
             mission = null; match = null; source = null; problem = null;
@@ -120,6 +127,11 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
                 if (teams[0] == null || teams[1] == null) return;
                 if (Kind == GameModeKind.Heavyweight && !FindRoute()) return;
                 match = new GamemodeMatch(Kind, now);
+            }
+            if (resume != null)
+            {
+                match.Resume(now, resume);
+                resume = null;
             }
             match.Tick(now);
             ApplyTransitions();

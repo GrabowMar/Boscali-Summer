@@ -251,6 +251,25 @@ namespace BoscaliSummer.Features.Progression.Runtime
         int IProgressionView.Grade(string lane) =>
             GameManager.GetLocalPlayer<Player>(out Player player) && player != null ? Grade(PlayerIdentity.Of(player), lane) : localState.GradeOf(lane);
 
+        // Battle saves: each pilot's picks. The points behind them come from the player's score, which the save restores itself.
+        internal Dictionary<ulong, uint> SavePicks()
+        {
+            var saved = new Dictionary<ulong, uint>(states.Count);
+            foreach (KeyValuePair<ulong, PerkState> pair in states) saved[pair.Key] = pair.Value.Mask;
+            return saved;
+        }
+
+        internal void LoadPicks(Dictionary<ulong, uint> saved)
+        {
+            foreach (KeyValuePair<ulong, uint> pair in saved)
+            {
+                if (states.Count >= 64 && !states.ContainsKey(pair.Key)) continue;
+                RefreshGeneration(pair.Key);
+                states[pair.Key] = new PerkState(pair.Value);
+            }
+            nextPoll = 0f;
+        }
+
         private PerkState GetOrCreate(ulong id)
         {
             RefreshGeneration(id);

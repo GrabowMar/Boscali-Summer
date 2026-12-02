@@ -113,6 +113,9 @@
     <EmbeddedResource Include="assets\BoscaliSummer.nobp" Condition="Exists('assets\BoscaliSummer.nobp')">
       <LogicalName>BoscaliSummer.Assets.nobp</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Strategic\Trenches\Assets\trenches.bundle" Condition="Exists('src\Features\Strategic\Trenches\Assets\trenches.bundle')">
+      <LogicalName>BoscaliSummer.Trenches.trenches.bundle</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup Label="Radial menu icons">
     <EmbeddedResource Include="src\Features\Cockpit\CockpitControls\Assets\menu-icons.txt" LogicalName="BoscaliSummer.CockpitControls.menu-icons.txt" />
@@ -150,6 +153,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Icon.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Icon.png" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz')" LogicalName="BoscaliSummer.Megaplane.megaplane.skywell.gz" />
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">

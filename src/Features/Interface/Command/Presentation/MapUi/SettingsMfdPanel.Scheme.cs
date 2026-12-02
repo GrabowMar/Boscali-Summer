@@ -67,6 +67,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             c.Orders(CHud, "The TAC BOARD takes a change on its next tick, in flight.");
             c.Orders(CVisuals, "Every cue on this page is felt by this pilot only.");
             c.Orders(CPerf, "A preset is a starting point: tune single switches after it.");
+            c.Orders(PSaves, "A save is a snapshot of the field, not a pause: objectives start over on load.");
         }
 
         private SetRingCell HueRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,

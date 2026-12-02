@@ -6,11 +6,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed partial class VanguardFlight
     {
+        private static readonly List<float> lockAngles = new List<float>();
         private float nextPilotLock;
 
         private void TickPilotWeapons()
         {
-            DroneWeapon trigger = DronePilot.Trigger(missile);
+            DroneWeapon trigger = DronePilot.Trigger(missile, out Unit chosen);
             if (role == VanguardRole.Sentinel) { if (sentinel != null) sentinel.TickPiloted(trigger == DroneWeapon.Gun); return; }
             if (role == VanguardRole.Gunship) { if (gunDrone != null) gunDrone.TickPiloted(trigger == DroneWeapon.Gun); return; }
             if (role != VanguardRole.Drone) return;
@@ -21,35 +22,59 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 FireRemoraGun(now, null);
             if (trigger != DroneWeapon.Guided || now < nextPilotLock) return;
             nextPilotLock = now + 0.2f;
-            Unit locked = FindPilotLock(missile, droneGrid, out GlobalPosition known);
+            // The pilot's own pick wins; a missing or stale one falls back to the nearest target on the nose.
+            Unit locked = chosen;
+            if (!Lockable(missile, locked, out GlobalPosition known)) locked = FindPilotLock(missile, droneGrid, out known);
             if (locked != null) TryDroneShot(locked, known - missile.GlobalPosition(), manual: true);
+        }
+
+        private static float PilotRange(Missile drone) => RemoraBoard.IsManta(drone) ? MantaRules.FireRange : RemoraArcher.FireRange;
+
+        internal static bool InPilotCone(Missile drone, GlobalPosition known) =>
+            Vector3.Angle(drone.transform.forward, known - drone.GlobalPosition()) <=
+            (RemoraBoard.IsManta(drone) ? MantaRules.FireCone : RemoraArcher.FireCone);
+
+        // One rule for what a piloted drone may shoot, shared by the pilot's HUD and the host that fires.
+        internal static bool Lockable(Missile drone, Unit candidate, out GlobalPosition known)
+        {
+            known = default;
+            FactionHQ faction = drone.NetworkHQ;
+            if (faction == null || !Hostile(candidate, faction)) return false;
+            bool fits = RemoraBoard.IsManta(drone) ? IsGroundTarget(candidate) : candidate is Aircraft || candidate is Missile;
+            float range = PilotRange(drone);
+            return fits && faction.TryGetKnownPosition(candidate, out known) &&
+                (known - drone.GlobalPosition()).sqrMagnitude <= range * range;
+        }
+
+        // Leaves every lockable target in the list, nearest the nose first.
+        internal static void PilotTargets(Missile drone, List<Unit> candidates)
+        {
+            GlobalPosition position = drone.GlobalPosition();
+            Vector3 forward = drone.transform.forward;
+            BattlefieldGrid.GetUnitsInRangeNonAlloc(position, PilotRange(drone), candidates);
+            lockAngles.Clear();
+            int kept = 0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                Unit candidate = candidates[i];
+                if (!Lockable(drone, candidate, out GlobalPosition known)) continue;
+                float angle = Vector3.Angle(forward, known - position);
+                int at = kept;
+                while (at > 0 && lockAngles[at - 1] > angle) at--;
+                lockAngles.Insert(at, angle);
+                for (int j = kept; j > at; j--) candidates[j] = candidates[j - 1];
+                candidates[at] = candidate;
+                kept++;
+            }
+            candidates.RemoveRange(kept, candidates.Count - kept);
         }
 
         internal static Unit FindPilotLock(Missile drone, List<Unit> candidates, out GlobalPosition aim)
         {
             aim = default;
-            FactionHQ faction = drone.NetworkHQ;
-            if (faction == null) return null;
-            bool ground = RemoraBoard.IsManta(drone);
-            float range = ground ? MantaRules.FireRange : RemoraArcher.FireRange;
-            float nearestAngle = ground ? MantaRules.FireCone : RemoraArcher.FireCone;
-            GlobalPosition position = drone.GlobalPosition();
-            Vector3 forward = drone.transform.forward;
-            Unit selected = null;
-            BattlefieldGrid.GetUnitsInRangeNonAlloc(position, range, candidates);
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                Unit candidate = candidates[i];
-                if (!Hostile(candidate, faction) || !(ground ? IsGroundTarget(candidate) : candidate is Aircraft || candidate is Missile) ||
-                    !faction.TryGetKnownPosition(candidate, out GlobalPosition known)) continue;
-                Vector3 delta = known - position;
-                float angle = Vector3.Angle(forward, delta);
-                if (delta.sqrMagnitude > range * range || angle > nearestAngle) continue;
-                nearestAngle = angle;
-                selected = candidate;
-                aim = known;
-            }
-            return selected;
+            PilotTargets(drone, candidates);
+            if (candidates.Count == 0 || !drone.NetworkHQ.TryGetKnownPosition(candidates[0], out aim) || !InPilotCone(drone, aim)) return null;
+            return candidates[0];
         }
     }
 }
