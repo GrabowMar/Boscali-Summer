@@ -15,12 +15,13 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         NotOwnGround = 46, TooFar = 47, FobMax = 48, NoSpot = 49, Packing = 50, TruckBusy = 51, NoEnemyTrack = 52,
         Rephased = 53, PassBooked = 54, PassCancelled = 55, NoPass = 56, NoDeltaV = 57,
         DriverTooLight = 58, NeedsSensor = 59, PadBusy = 60, OpsDisabled = 61, DeorbitBlocked = 62, Scrubbed = 63, SatDark = 64,
-        NoFreePad = 65, PadTooClose = 66, PadCooling = 67, ShipBase = 68
+        NoFreePad = 65, PadTooClose = 66, PadCooling = 67, ShipBase = 68,
+        AirLaunchUnavailable = 69, SpaceFundsLow = 70
     }
 
     internal static class FrontWords
     {
-        public const byte MaxOutcome = (byte)FrontOutcome.ShipBase;
+        public const byte MaxOutcome = (byte)FrontOutcome.SpaceFundsLow;
 
         public static bool Good(FrontOutcome o) => (o >= FrontOutcome.Ok && o <= FrontOutcome.FocusCleared) || o == FrontOutcome.Relocated ||
             o == FrontOutcome.Rephased || o == FrontOutcome.PassBooked || o == FrontOutcome.PassCancelled;
@@ -81,6 +82,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontOutcome.PadTooClose: return "TOO CLOSE TO ANOTHER PAD";
                 case FrontOutcome.PadCooling: return "PAD COOLING · REBUILD SOON";
                 case FrontOutcome.ShipBase: return "SHIP BASE · PICK A LAND AIRBASE";
+                case FrontOutcome.AirLaunchUnavailable: return "AIR INTERCEPT REQUIRES A FLYING BOOSTER-EQUIPPED INTERCEPTOR AT RELEASE ALTITUDE";
+                case FrontOutcome.SpaceFundsLow: return "INSUFFICIENT SPACE FRONT FUNDS";
                 default: return "";
             }
         }

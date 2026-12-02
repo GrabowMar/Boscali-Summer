@@ -120,6 +120,14 @@
   <ItemGroup Label="Radial menu icons">
     <EmbeddedResource Include="src\Features\Cockpit\CockpitControls\Assets\menu-icons.txt" LogicalName="BoscaliSummer.CockpitControls.menu-icons.txt" />
   </ItemGroup>
+  <ItemGroup Label="XF-72 Nightjar artwork">
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-cockpit.mesh.gz" LogicalName="BoscaliSummer.Nightjar.Cockpit" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-deck-*.png" LogicalName="BoscaliSummer.Nightjar.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-screen-*.png" LogicalName="BoscaliSummer.Nightjar.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar.mesh.gz" LogicalName="BoscaliSummer.Nightjar.Mesh" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-coating.png" LogicalName="BoscaliSummer.Nightjar.Coating" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-icon.png" LogicalName="BoscaliSummer.Nightjar.MapIcon" />
+  </ItemGroup>
   <ItemGroup Label="Skylark cockpit">
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingBase.png" LogicalName="BoscaliSummer.Skylark.WingBase.png" />

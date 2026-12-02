@@ -291,12 +291,31 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
         }
 
-        internal FrontOutcome RunAsatProgramme(FactionHQ owner, int trackId)
+        private bool FlightSlotAvailable()
         {
-            if (!Enabled || owner == null || !factions.TryGetValue(owner, out FactionOps side) || AsatBusy(side)) return FrontOutcome.Unavailable;
             int reserved = flights.Count;
             foreach (FactionOps faction in factions.Values) if (faction.PendingTarget.Instance > 0) reserved++;
-            if (reserved >= OpsWire.MaxFlights) return FrontOutcome.Unavailable;
+            return reserved < OpsWire.MaxFlights;
+        }
+
+        internal FrontOutcome LaunchFromAircraft(FactionHQ owner, int trackId, GlobalPosition at, float now)
+        {
+            if (trackId <= 0) return FrontOutcome.NoEnemyTrack;
+            FrontOutcome refusal = CheckAsatQueue(owner, trackId, out int visibleTrack);
+            if (refusal != FrontOutcome.None) return refusal;
+            if (!FlightSlotAvailable()) return FrontOutcome.Unavailable;
+            if (!TryFindTrack(visibleTrack, out AsatTarget target) || target.Owner == owner ||
+                !TrackLive(target, out SpaceState state, out int slot)) return FrontOutcome.NoEnemyTrack;
+            if (!AsatRules.TryForecast(state.SlotGeo(slot), now, out float conjunctionAt)) return FrontOutcome.NoPass;
+            FactionOps side = factions[owner];
+            side.AsatsUsed++;
+            StartFlight(side, target, at, now, conjunctionAt, SatName(state, slot));
+            return FrontOutcome.Ok;
+        }
+
+        internal FrontOutcome RunAsatProgramme(FactionHQ owner, int trackId)
+        {
+            if (!Enabled || owner == null || !factions.TryGetValue(owner, out FactionOps side) || AsatBusy(side) || !FlightSlotAvailable()) return FrontOutcome.Unavailable;
             if (trackId == 0 && !TryResolveAsatQueueTrack(owner, 0, out trackId)) return FrontOutcome.NoEnemyTrack;
             if (!TryFindTrack(trackId, out AsatTarget target) || target.Owner == owner) return FrontOutcome.NoEnemyTrack;
             int slot = target.Origin.SlotOfInstance(target.Instance);
@@ -365,14 +384,18 @@ namespace BoscaliSummer.Features.Support.Runtime
         private bool FireAsat(FactionOps f, in AsatTarget target, float now, float conjunctionAt)
         {
             if (flights.Count >= OpsWire.MaxFlights || !LauncherUp(f) || !TrackLive(target, out SpaceState state, out int slot)) return false;
-            GlobalPosition at = f.Launcher.transform.position.ToGlobalPosition();
+            StartFlight(f, target, f.Launcher.transform.position.ToGlobalPosition(), now, conjunctionAt, SatName(state, slot));
+            return true;
+        }
+
+        private void StartFlight(FactionOps f, in AsatTarget target, GlobalPosition at, float now, float conjunctionAt, string targetName)
+        {
             flights.Add(new Flight { Id = ++flightSerial, Kind = OpsFlightKind.GroundAsat, Attacker = f, Target = target, X = (float)at.x, Z = (float)at.z,
                 ConjunctionAt = conjunctionAt, PlumeEndsAt = now + AsatRules.PlumeSeconds });
             RodGuard.Tell(f.Owner, "ASAT AWAY — CONJUNCTION FORECAST T-" + Mathf.CeilToInt(AsatRules.ForecastBand(conjunctionAt) - now) + " S");
-            RodGuard.Tell(target.Owner, "ASAT LAUNCH DETECTED — " + SatName(state, slot) + " CONJUNCTION T-" + Mathf.CeilToInt(conjunctionAt - now) + " S · DODGE");
+            RodGuard.Tell(target.Owner, "ASAT LAUNCH DETECTED — " + targetName + " CONJUNCTION T-" + Mathf.CeilToInt(conjunctionAt - now) + " S · DODGE");
             f.Desk.SetEffectEnd(OpDomain.Cyber, conjunctionAt);
             f.Desk.AddPing(OpKind.Asat, OpPingPhase.Launch, conjunctionAt - now + 5f, 0, manager.FactionKeyOf(target.Owner));
-            return true;
         }
 
         internal bool RegisterAirAsat(FactionHQ shooterHq, Vector3 worldPos, int requestedSlot = -1)

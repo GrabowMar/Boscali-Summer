@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
@@ -34,7 +35,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 sats[i].Help = "Select this hostile track (an 8×8 sector; exact inside your radar footprint).";
             }
             intercept = p.Add(new AvRow(p.Content));
-            acts = p.Buttons(OpsKit.Spec("INTERCEPT", Intercept, AvButtonStyle.Danger), OpsKit.Spec("CHIP IN", () => FrontPanels.Donate(s.Fronts, Front.Space, s.View, chipRow)));
+            acts = p.Buttons(OpsKit.Spec("INTERCEPT", Intercept, AvButtonStyle.Danger),
+                OpsKit.Spec("CHIP IN", () => FrontPanels.Donate(s.Fronts, Front.Space, s.View, chipRow)),
+                OpsKit.Spec("AIR INTERCEPT", AirIntercept, AvButtonStyle.Danger));
             acts.Controls[0].Help = "ASAT on the selected track: launcher at your pad, 60 s countdown. Press twice.";
             corridor = p.Add(new AvRow(p.Content));
             corridor.Help = "Air-launched ASAT-79 Apogee envelope on supersonic fighters (Revoker, Ifrit, Vortex, Darkreach).";
@@ -116,6 +119,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             padHead.SetCaption(m == 0 ? "NONE SEEN" : m + " SEEN");
         }
 
+        private void AirIntercept()
+        {
+            int track = s.Desk.Hostile;
+            s.Touch();
+            if (Has(track) && s.Confirm("AIR" + track)) s.Fronts.AirIntercept(track);
+        }
+
         private void PaintIntercept(FrontRoomView v, bool linked)
         {
             int id = s.Desk.Hostile;
@@ -144,8 +154,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             OpsKit.Label(chip, "CHIP " + ap);
             OpsKit.Enable(chip, ap > 0 && v.Allocation >= ap);
 
-            corridor.SetShown(linked);
-            if (!linked) return;
+            corridor.SetShown(linked); // always true here: shown implies linked
             if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null && AsatAirStore.AircraftCarriesAsat(ac))
             {
                 GlobalPosition gp = ac.GlobalPosition();
@@ -161,6 +170,24 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 corridor.Set("ASAT-79 AIR CORRIDOR", "55 KM RADIUS · ALT >8.5 KM · >M1.0 · CLIMB 20-75 DEG · FIGHTER BORESIGHT",
                     "AIR-ASAT", AvState.Info);
             }
+
+            AvControl air = acts.Controls[2];
+            GameManager.GetLocalAircraft(out Aircraft craft);
+            IOrbitalSortie sortie = craft != null && !craft.disabled ? craft.GetComponent<IOrbitalSortie>() : null;
+            bool showAir = has && !outgoing && !queued && sortie != null;
+            air.gameObject.SetActive(showAir);
+            if (!showAir) return;
+            bool fitted = sortie.BoosterFitted;
+            bool high = craft.GlobalPosition().y >= AsatRules.AirLaunchFloorMetres;
+            bool funded = v.Row.Budget >= v.Asat.Cost;
+            bool ready = engage && fitted && high && funded;
+            string airKey = "AIR" + id;
+            if (!ready && s.Confirming(airKey)) s.ClearConfirm();
+            bool armed = s.Confirming(airKey);
+            OpsKit.Label(air, !fitted ? "FIT BOOSTER" : !high ? "CLIMB TO " + AsatRules.AirLaunchFloorMetres / 1000 + " KM" : !funded ? "NEED FUNDS" : armed ? "CONFIRM T" + id : "AIR INTERCEPT");
+            air.Armed = armed;
+            air.Help = "Air launch on T" + id + " · " + Mathf.RoundToInt(v.Asat.Cost) + " SPACE funds. Press twice.";
+            OpsKit.Enable(air, ready);
         }
     }
 }

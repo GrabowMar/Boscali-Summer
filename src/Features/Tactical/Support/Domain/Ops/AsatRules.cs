@@ -7,6 +7,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
     {
         public const float PlumeSeconds = 30f;
         public const int MissionCap = 4;
+        public const int AirLaunchFloorMetres = 18000;
         public const float AutoEvadeLeadSeconds = 20f, LauncherLostRefund = 0.5f;
         private const float ConjunctionTolerance = 4f;
         private const float ForecastBandSeconds = 15f;

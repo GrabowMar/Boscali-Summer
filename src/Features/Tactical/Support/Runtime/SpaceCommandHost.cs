@@ -132,6 +132,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 case SpaceCommandKind.SetAutoEvade:
                 case SpaceCommandKind.Rehome:
                 case SpaceCommandKind.SetAutoRebuild:
+                case SpaceCommandKind.AirIntercept:
 
                     FrontResult fronted = ports.Front(player, c);
                     return new SpaceReply(protocol, c.Kind, c.RequestId, (byte)fronted.Outcome, 0, fronted.Charged, fronted.Detail, false, SpaceWire.Clean(fronted.By, SpaceReply.MaxClaimant));

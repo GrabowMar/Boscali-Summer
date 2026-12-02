@@ -31,6 +31,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal int FrontQueueAsat(int trackId) => trackId > 0
             ? SendSpace(SpaceCommandKind.FrontQueue, 0, new[] { Pack(Front.Space, (int)ProgrammeId.Asat), 0, trackId }) : 0;
 
+        internal int AirIntercept(int trackId) => trackId > 0 ? SendSpace(SpaceCommandKind.AirIntercept, trackId, null) : 0;
+
         internal int FrontDonate(Front front, ushort row, int amount) =>
             amount > 0 && (int)front < FrontRules.FrontCount ? SendSpace(SpaceCommandKind.FrontDonate, 0, new[] { Pack(front, row), amount }) : 0;
 

@@ -31,7 +31,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         SendOrbitalIntel = 33,
 
         // Protocol 49: per-satellite verbs. Deorbit: Target = slot; SetAutoEvade [slot, on]; Rehome [slot, pad] (reply Detail = new slot); SetAutoRebuild [pad, on].
-        Deorbit = 34, SetAutoEvade = 35, Rehome = 36, SetAutoRebuild = 37
+        Deorbit = 34, SetAutoEvade = 35, Rehome = 36, SetAutoRebuild = 37,
+        AirIntercept = 38  // Target = hostile track id. The host resolves the requesting player's aircraft.
     }
 
     internal enum ProbableClass : byte { Unknown = 0, Hostile = 1, Neutral = 2, Friendly = 3 }
@@ -70,7 +71,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             Kind == SpaceCommandKind.ClaimTasked || IsCyberVerb || IsSofVerb || IsOpsVerb || IsFrontVerb;
 
         public bool IsFrontVerb => (Kind >= SpaceCommandKind.FrontDirective && Kind <= SpaceCommandKind.FrontDonate) || Kind == SpaceCommandKind.RelocateBird ||
-            (Kind >= SpaceCommandKind.TruckMove && Kind <= SpaceCommandKind.CancelPass) || (Kind >= SpaceCommandKind.Deorbit && Kind <= SpaceCommandKind.SetAutoRebuild);
+            (Kind >= SpaceCommandKind.TruckMove && Kind <= SpaceCommandKind.CancelPass) || (Kind >= SpaceCommandKind.Deorbit && Kind <= SpaceCommandKind.AirIntercept);
 
         public bool IsOpsVerb => Kind >= SpaceCommandKind.OpFund && Kind <= SpaceCommandKind.OpCancel;
 
@@ -261,6 +262,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceCommandKind.FrontDirective:
                 case SpaceCommandKind.CancelPass:
                 case SpaceCommandKind.SendOrbitalIntel:
+                case SpaceCommandKind.AirIntercept:
                 case SpaceCommandKind.Deorbit:
                     WriteVar(w, (uint)Math.Max(0, c.Target));
                     break;
@@ -290,7 +292,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         {
             if (!r.TryReadByte(out byte version)) return default;
             if (version != protocol) return new SpaceCommand(version, SpaceCommandKind.None, 0);
-            if (!r.TryReadByte(out byte kindByte) || kindByte < (byte)SpaceCommandKind.OpenFeed || kindByte > (byte)SpaceCommandKind.SetAutoRebuild ||
+            if (!r.TryReadByte(out byte kindByte) || kindByte < (byte)SpaceCommandKind.OpenFeed || kindByte > (byte)SpaceCommandKind.AirIntercept ||
                 !ReadInt(r, out int request)) return default;
             var kind = (SpaceCommandKind)kindByte;
             switch (kind)
@@ -308,6 +310,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceCommandKind.FrontDirective:
                 case SpaceCommandKind.CancelPass:
                 case SpaceCommandKind.SendOrbitalIntel:
+                case SpaceCommandKind.AirIntercept:
                 case SpaceCommandKind.Deorbit:
                     return ReadInt(r, out int target) ? new SpaceCommand(version, kind, request, target) : default;
                 case SpaceCommandKind.SendTasked:
@@ -359,7 +362,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 (kindByte < (byte)SpaceCommandKind.OpFund || kindByte > (byte)SpaceCommandKind.OpCancel) &&
                 (kindByte < (byte)SpaceCommandKind.FrontDirective || kindByte > (byte)SpaceCommandKind.FrontDonate) && kindByte != (byte)SpaceCommandKind.RelocateBird &&
                 kindByte != (byte)SpaceCommandKind.CyberPurge && kindByte != (byte)SpaceCommandKind.SofSweep &&
-                (kindByte < (byte)SpaceCommandKind.TruckMove || kindByte > (byte)SpaceCommandKind.SetAutoRebuild)) || !ReadInt(r, out int request) ||
+                (kindByte < (byte)SpaceCommandKind.TruckMove || kindByte > (byte)SpaceCommandKind.AirIntercept)) || !ReadInt(r, out int request) ||
                 !r.TryReadByte(out byte outcome) || !r.TryReadByte(out byte replay) || replay > 1 ||
                 !ReadInt(r, out int call) || !ReadInt(r, out int charged) || !ReadInt(r, out int detail) ||
                 !ReadText(r, SpaceReply.MaxClaimant, out string claimant)) return default;
