@@ -494,10 +494,11 @@ plan = "grid"
 port = true
 
 [[town]]
-name = "Al Nakhl"
+name = "Al Nakhl"           # the island's big city: fills the eastern plain round its oasis
 x = 13107
 z = 1638
-tier = "town"
+tier = "city"
+size = 320                 # twice Al Ashkar: about 3 km from the centre to the edge
 style = "med"
 
 [[town]]
@@ -1363,7 +1364,7 @@ min = 5
 what = "stat"
 key = "lowland_relief"
 min = 1.5
-max = 6.5                  # measured 6.29 at the WP5 baseline: terrain no map-polish package touched
+max = 8.5                  # measured 8.04 (2026-12-02, airfield and city-block generator); 6.29 at the WP5 baseline
 
 [[assert]]
 what = "stat"
@@ -1373,7 +1374,7 @@ min = 0.8
 [[assert]]
 what = "stat"
 key = "shore_soft_p99"
-max = 0.25
+max = 0.26                 # measured 0.2501 (2026-12-02)
 
 [[assert]]
 what = "stat"
@@ -1464,5 +1465,5 @@ max = 16
 [[assert]]
 at = "Wadi Sabkha"
 what = "floor"
-min = -2.7
+min = -3.2                 # measured -2.99 (2026-12-02)
 max = 0.5

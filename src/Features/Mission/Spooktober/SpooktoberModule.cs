@@ -45,7 +45,7 @@ namespace BoscaliSummer.Features.Spooktober
             KaijuDirector director = context.AddSceneService<KaijuDirector>(71);
             director.Configure(context.Settings.Kaiju);
             context.AddService<IKaijuBoss>(director);
-            context.Logger.LogInfo("[Kaiju] Ready: the host summons it from F1 > Kaiju. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
+            context.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
         }
     }
 }

@@ -42,7 +42,7 @@ namespace BoscaliSummer.Features.Performance
                 "Cap shadow distance at 1000 m (game default 2000 m) to drop far shadow-cascade work. " +
                 "Helps a GPU-limited machine only. " +
                 "Client-local; the game's own value is restored when switched off.",
-                context.Settings.Performance.ShadowDistanceCap, ClientPreset.LastResort);
+                context.Settings.Performance.ShadowDistanceCap, ClientPreset.OffOnQualityBalanced);
             context.AddClientSetting("BASE GAME", "DETAIL CAP",
                 "No grass, and trees drawn to half range, whatever the game's own detail settings say. Your saved game " +
                 "settings are not touched. Client-local; restored when switched off.",
@@ -56,12 +56,13 @@ namespace BoscaliSummer.Features.Performance
                 "Escalation: 8x -> 4x saves about 1.2 ms a frame, 8x -> 2x about 2.1 ms. Never raises the game's value; " +
                 "client-local, restored exactly on GAME.",
                 context.Settings.Performance.AntiAliasingCap, new[] { "GAME", "4X", "2X", "OFF" }, null,
-                new[] { Configuration.MsaaCap.Game, Configuration.MsaaCap.X4, Configuration.MsaaCap.Off });
+                new Configuration.MsaaCap?[] { Configuration.MsaaCap.Game, Configuration.MsaaCap.Game, Configuration.MsaaCap.Off },
+                new[] { Configuration.MsaaCap.Game, Configuration.MsaaCap.X4, Configuration.MsaaCap.X2, Configuration.MsaaCap.Off });
             ClientSettingToggle scale = context.AddClientSetting("BASE GAME", "RENDER SCALE",
                 "Render the 3D world at the RESOLUTION below and upscale it. " +
                 "Helps a GPU-limited machine only; the world looks softer. " +
                 "Client-local; the game's own value is restored when switched off.",
-                context.Settings.Performance.RenderScaleCap, ClientPreset.LastResort);
+                context.Settings.Performance.RenderScaleCap, ClientPreset.OffOnQualityBalanced);
             context.AddClientLevel("BASE GAME", "RESOLUTION", "3D world resolution under RENDER SCALE. Lower is faster and softer.",
                 context.Settings.Performance.RenderScale, .5f, 1f, .05f, requires: scale);
             context.AddClientSetting("BASE GAME", "MAP AO SKIP",
@@ -72,7 +73,7 @@ namespace BoscaliSummer.Features.Performance
                 "Sharpen the picture with native FidelityFX RCAS without enabling COLOUR GRADE. " +
                 "Can help a reduced render scale look clearer; adds GPU work. " +
                 "While on, the strength below takes priority over grade sharpening.",
-                context.Settings.Performance.IndependentSharpening);
+                context.Settings.Performance.IndependentSharpening, ClientPreset.OffOnFast);
             context.AddClientLevel("BASE GAME", "SHARPEN STRENGTH",
                 "How strongly independent sharpening restores detail. High values can emphasize noise and halos.",
                 context.Settings.Performance.IndependentSharpenStrength, 0f, 1f, .1f, requires: sharpen);
@@ -88,6 +89,7 @@ namespace BoscaliSummer.Features.Performance
                 "Stream textures that support it to reduce memory pressure. Can cause texture pop-in " +
                 "and extra CPU work. No benefit without streamable textures. Restores on disable.",
                 context.Settings.Performance.TextureStreaming);
+            streaming.Gate = () => SystemInfo.supportsMipStreaming ? null : "Texture mipmap streaming is not supported on this GPU.";
             context.AddClientLevel("BASE GAME", "TEXTURE BUDGET", "Texture memory budget while streaming. " +
                 "Other textures can exceed it; a small budget can blur textures.",
                 context.Settings.Performance.TextureStreamingBudgetMb, 128f, 8192f, 128f,
@@ -98,18 +100,19 @@ namespace BoscaliSummer.Features.Performance
                 context.Settings.Performance.PreallocateUploadBuffer);
             context.AddSceneService<ClientSavings>(92)
                 .Configure(context.Settings.Performance);
+            Func<string> foreignSavings = () => ClientSavings.IsForeignOwned ? "Managed by NO_Optimisation (installed)." : null;
             context.AddClientSetting("FAR UNITS", "SKIP IDLE SEARCH",
                 "Joined to another host: skip the turret target search your machine runs for every unit " +
                 "and never uses. Nothing to see; no effect while you host or fly single player.",
-                context.Settings.Performance.SkipRemoteTurretSearch, ClientPreset.Saver);
+                context.Settings.Performance.SkipRemoteTurretSearch, ClientPreset.Saver).Gate = foreignSavings;
             context.AddClientSetting("FAR UNITS", "THIN FAR TRACERS",
                 "Joined to another host: draw fewer of other units' bullets past 2.5 km and none past 15 km. " +
                 "Visual only; hits are unchanged.",
-                context.Settings.Performance.ThinDistantTracers, ClientPreset.Saver);
+                context.Settings.Performance.ThinDistantTracers, ClientPreset.Saver).Gate = foreignSavings;
             context.AddClientSetting("FAR UNITS", "SLEEP FAR UNITS",
                 "Stop drawing aircraft, vehicles and ships more than 8 km away. What you fly, follow or " +
                 "have targeted always draws; a zoomed camera on an untargeted far unit shows nothing.",
-                context.Settings.Performance.SleepDistantUnits, ClientPreset.LastResort);
+                context.Settings.Performance.SleepDistantUnits, ClientPreset.LastResort).Gate = foreignSavings;
             context.Logger.LogInfo("Performance=client-local Boscali cosmetic budget and opt-in engine tuning; game simulation unchanged");
         }
     }

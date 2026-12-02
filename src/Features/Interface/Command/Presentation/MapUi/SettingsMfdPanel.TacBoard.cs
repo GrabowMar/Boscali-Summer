@@ -57,8 +57,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             ToggleCell(flow, page, "LAMPS AND GAUGES", "The lamp line and the gauge row.",
                 () => board.ShowLamps || board.ShowGauges,
                 v => { board.ShowLamps = v; board.ShowGauges = v; }, on, off);
-            ToggleCell(flow, page, "NOTICES", "The NOTICE line in the left column. It needs MAP AND FEED on.",
-                () => board.ShowTicker, v => board.ShowTicker = v, on, off);
+            ToggleCell(flow, page, "NOTICES", "The NOTICE line in the left column. Needs FEED AND MAP on.",
+                () => board.ShowTicker, v => board.ShowTicker = v,
+                () => board.Enabled && board.Corners,
+                () => !board.Enabled ? "Turn on TAC BOARD first." : "Turn on FEED AND MAP first.");
             ToggleCell(flow, page, "SYSTEMS BLOCK", "The fire, engine and fuel strip under the lamps. Its warnings still post when hidden.",
                 () => board.ShowSystems, v => board.ShowSystems = v, on, off);
             ToggleCell(flow, page, "FEED AND MAP", "Draw the kill feed and map frame in the board's look. Stays on with the board off.",
@@ -106,14 +108,19 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 Echo(label + " — " + names[i]);
                 Changed();
             }));
+            bool init = false, lastAvail = false;
+            string lastReason = null;
             void Refresh()
             {
                 bool avail = enabled();
                 strip.Refresh();
+                string why = avail ? null : reason();
+                if (init && avail == lastAvail && why == lastReason) return;
+                init = true; lastAvail = avail; lastReason = why;
                 for (int i = 0; i < strip.Options.Length; i++)
                 {
                     strip.Options[i].Interactable = avail;
-                    strip.Options[i].Help = avail ? briefs[i] : reason();
+                    strip.Options[i].Help = avail ? briefs[i] : why;
                 }
             }
             Refresh();

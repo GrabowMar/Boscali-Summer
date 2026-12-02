@@ -74,6 +74,9 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         private string tailFor, tail;
         public string HintNoun;
         public bool Iconless;
+        public bool CloseOnRun;
+        public string Pill;
+        public object NativeIcon;
         public List<MenuRow> Children;
 
         public Action Run;
@@ -189,7 +192,9 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             WarnIcon = fresh.WarnIcon; Blocked = fresh.Blocked; Gone = false;
             Values = fresh.Values; ValueIndex = fresh.ValueIndex; Lead = fresh.Lead; StatePrefix = fresh.StatePrefix; ToastPrefix = fresh.ToastPrefix;
             Selected = fresh.Selected; StateSelected = fresh.StateSelected; Hatched = fresh.Hatched;
-            Context = fresh.Context; HintNoun = fresh.HintNoun; Iconless = fresh.Iconless; Run = fresh.Run; Index = fresh.Index;
+            Context = fresh.Context; HintNoun = fresh.HintNoun; Iconless = fresh.Iconless;
+            CloseOnRun = fresh.CloseOnRun; Pill = fresh.Pill; NativeIcon = fresh.NativeIcon;
+            Run = fresh.Run; Index = fresh.Index;
             if (Children != null && fresh.Children != null) ReconcileList(Children, fresh.Children);
         }
 
@@ -251,15 +256,26 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public bool BadgeAlert;
 
         public bool Iconless;
+        public bool DynamicRows;
         public List<MenuRow> Rows = new List<MenuRow>();
 
         internal void CopyLiveFrom(MenuCategory fresh)
         {
             Context = fresh.Context; EmptyTitle = fresh.EmptyTitle; EmptyBody = fresh.EmptyBody; Reason = fresh.Reason;
             Badge = fresh.Badge; BadgeShow = fresh.BadgeShow; BadgeAlert = fresh.BadgeAlert; Iconless = fresh.Iconless;
+            DynamicRows = fresh.DynamicRows;
 
-            Available = fresh.Available && Rows.Count > 0;
-            MenuRow.ReconcileList(Rows, fresh.Rows);
+            if (DynamicRows)
+            {
+                Rows.Clear();
+                Rows.AddRange(fresh.Rows);
+                Available = fresh.Available && Rows.Count > 0;
+            }
+            else
+            {
+                Available = fresh.Available && Rows.Count > 0;
+                MenuRow.ReconcileList(Rows, fresh.Rows);
+            }
         }
     }
 
@@ -281,8 +297,21 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             AircraftName = fresh.AircraftName;
             for (int i = 0; i < Categories.Count; i++)
             {
-                MenuCategory twin = fresh.Category(Categories[i].Id);
-                if (twin != null) Categories[i].CopyLiveFrom(twin);
+                MenuCategory cat = Categories[i];
+                MenuCategory twin = fresh.Category(cat.Id);
+                if (twin != null) cat.CopyLiveFrom(twin);
+                else if (cat.DynamicRows)
+                {
+                    cat.Rows.Clear();
+                    cat.Available = false;
+                    cat.Badge = "0 MOD";
+                    cat.BadgeShow = false;
+                }
+            }
+            for (int i = 0; i < fresh.Categories.Count; i++)
+            {
+                MenuCategory fc = fresh.Categories[i];
+                if (fc.DynamicRows && Category(fc.Id) == null) Categories.Add(fc);
             }
         }
     }

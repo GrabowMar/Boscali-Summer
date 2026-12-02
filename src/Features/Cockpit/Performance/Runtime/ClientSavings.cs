@@ -30,11 +30,14 @@ namespace BoscaliSummer.Features.Performance.Runtime
         private static bool ThinTracers =>
             Client && settings.ThinDistantTracers.Value && !GameAccess.IsServer();
 
+        internal static bool HasSleeping => asleep.Count > 0;
+        internal static bool IsForeignOwned => foreign;
         internal static bool Sleeping(Unit unit) => asleep.Count > 0 && asleep.ContainsKey(unit);
 
         public void Configure(PerformanceSettings config)
         {
             settings = config;
+            foreign = Chainloader.PluginInfos.ContainsKey(ForeignGuid);
             ResetForScene();
         }
 
@@ -179,6 +182,7 @@ namespace BoscaliSummer.Features.Performance.Runtime
     {
         private static bool Prefix(Turret __instance)
         {
+            if (!ClientSavings.HasSleeping) return true;
             Unit unit = __instance.GetAttachedUnit();
             return unit == null || !ClientSavings.Sleeping(unit) || unit.IsServer || unit.LocalSim;
         }

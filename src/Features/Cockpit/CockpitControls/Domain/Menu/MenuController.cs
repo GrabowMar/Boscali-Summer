@@ -32,7 +32,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
     internal sealed class MenuController
     {
-        public const float HoldSec = 0.18f, DangerSec = 0.8f, FlashSec = 0.15f, ToastSec = 1.2f, DenySec = 0.18f, ArmSec = 0.05f;
+        public const float HoldSec = 0.18f, DangerSec = 0.45f, ArmDangerSec = 3.0f, FlashSec = 0.15f, ToastSec = 1.2f, DenySec = 0.18f, ArmSec = 0.05f;
         public const float NearPx = 14f, SwitchRestSec = 0.12f, AimRestSec = 0.03f, EdgeRepeatSec = 0.14f;
 
         public const float SlowPxPerSec = 240f;
@@ -58,7 +58,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         private string refusal;
 
         private string spent;
-        private float refusalUntil;
+        private float refusalUntil, armedDangerUntil;
 
         private bool stickRows, stickWait;
 
@@ -88,6 +88,8 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public bool Locked { get; private set; }
         public MenuDevice Device { get; private set; }
         public MenuHold Hold { get; private set; }
+        public string ArmedDangerId { get; private set; }
+        public bool IsDangerArmed(MenuRow row) => row != null && ArmedDangerId == row.Id && Now < armedDangerUntil;
         public string FlashId { get; private set; }
         public MenuToast Toast;
         public float DenyUntil { get; private set; }
@@ -206,7 +208,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         private void OpenMenu(MenuMode mode)
         {
             Open = true; Mode = mode; Pending = false; Cat = -1; Sub = null; Focus = -1; DockFocus = false; Offset = 0;
-            Hold = null; owner = Owner.None; moved = false; hover = -1; Edge = 0; DenyUntil = 0f; Locked = false;
+            Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; owner = Owner.None; moved = false; hover = -1; Edge = 0; DenyUntil = 0f; Locked = false;
             stickRows = false; stickWait = false; stickQuietUntil = 0f; wheelPage = 0; WheelAim = -1; PadSteps = false; dwellKey = -1; padRan = false;
             Toast = default;
             Recentre();
@@ -216,7 +218,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         {
             bool was = Open;
             Open = false; Pending = false; cDown = false; Cat = -1; Sub = null; Focus = -1; DockFocus = false; Offset = 0;
-            Hold = null; Locked = false; hover = -1; Edge = 0;
+            Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Locked = false; hover = -1; Edge = 0;
             if (was) Commands.Add(new MenuCommand(MenuCommandKind.Close));
         }
 
@@ -302,7 +304,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         private void SetCat(int i)
         {
             if (i == Cat) return;
-            Cat = i; Sub = null; Focus = -1; DockFocus = false; Offset = 0; Hold = null; Edge = 0; hover = -1; refusalUntil = 0f;
+            Cat = i; Sub = null; Focus = -1; DockFocus = false; Offset = 0; Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Edge = 0; hover = -1; refusalUntil = 0f;
             stickRows = false; WheelAim = -1;
             RefreshDock();
         }
@@ -312,7 +314,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             if (!Open || Cat < 0) return;
             MenuCategory c = Category;
             bool empty = !c.Available;
-            bool footer = (!empty && Device != MenuDevice.Mouse) || Sub == null;
+            bool footer = !empty;
             layout.FillDock(dock, Items, Sub != null, Offset, footer, MenuLayout.DockSide(c), empty);
             Offset = dock.Offset; dockDevice = Device;
             Predicted = -1;
@@ -362,8 +364,12 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             return true;
         }
 
-        public const int WheelSlots = 10, WheelBackSlot = 9, WheelMoreSlot = 8, WheelPageRows = 8;
         public const int SlotEmpty = -1, SlotBack = -2, SlotMore = -3;
+
+        private int WheelSlots => layout != null && layout.Count > 2 ? layout.Count : 8;
+        private int WheelBackSlot => WheelSlots - 1;
+        private int WheelMoreSlot => WheelSlots - 2;
+        private int WheelPageRows => Math.Max(1, WheelSlots - 2);
 
         public bool Wheel => Open && Device == MenuDevice.Pad && stickRows && Cat >= 0 && Category.Available && Items.Count > 0;
 
@@ -448,7 +454,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         private void Back(bool fromPointer)
         {
             if (!fromPointer) KeyOwns();
-            Hold = null;
+            Hold = null; ArmedDangerId = null; armedDangerUntil = 0f;
             if (Sub != null)
             {
                 MenuRow parent = Sub;
@@ -500,15 +506,26 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             Commands.Add(new MenuCommand(MenuCommandKind.Execute, row));
             if (!row.NeedsHold && Category != null) recall.Note(Category.Id, (Sub ?? row).Id);
 
-            if (Mode == MenuMode.Hold && src == ExecSource.Release) LatchInPlace();
+            ArmedDangerId = null; armedDangerUntil = 0f;
             FlashId = row.Id; flashUntil = Now + FlashSec; spent = row.Id;
             Toast = new MenuToast { Text = text, Icon = icon, Context = context, Until = Now + ToastSec };
+            if (row.CloseOnRun || (Mode == MenuMode.Hold && src == ExecSource.Release)) CloseMenu();
         }
 
         private void StartSelect(MenuRow row, PressSource source, int digit)
         {
             if (row.IsBlocked) { Deny(); return; }
-            if (row.NeedsHold) { Hold = new MenuHold { Row = row, Source = source, Digit = digit, StartedAt = Now }; return; }
+            if (row.NeedsHold)
+            {
+                if (IsDangerArmed(row))
+                {
+                    ArmedDangerId = null; armedDangerUntil = 0f; Hold = null;
+                    Exec(row, source == PressSource.Lmb ? ExecSource.Lmb : ExecSource.Key);
+                    return;
+                }
+                Hold = new MenuHold { Row = row, Source = source, Digit = digit, StartedAt = Now };
+                return;
+            }
             Exec(row, source == PressSource.Lmb ? ExecSource.Lmb : ExecSource.Key);
         }
 
@@ -520,7 +537,23 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
         private void ReleaseExec()
         {
-            if (Armed) Exec(FocusedRow, ExecSource.Release);
+            MenuRow focused = FocusedRow;
+            if (focused != null && focused != MenuRow.BackRow && !focused.IsBlocked && (focused.NeedsHold || focused.Kind == MenuKind.Danger))
+            {
+                if (IsDangerArmed(focused))
+                {
+                    ArmedDangerId = null; armedDangerUntil = 0f;
+                    Exec(focused, ExecSource.Release);
+                }
+                else
+                {
+                    ArmedDangerId = focused.Id; armedDangerUntil = Now + ArmDangerSec;
+                    Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
+                    LatchInPlace();
+                }
+                return;
+            }
+            if (Armed) Exec(focused, ExecSource.Release);
             else if (Cat >= 0) LatchInPlace();
             else CloseMenu();
         }
@@ -589,7 +622,12 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 DockFocus = true; SetFocus(i, false); RefreshDock();
                 StartSelect(list[i], PressSource.Digit, n);
             }
-            else SetCat(n == 0 ? 9 : n - 1);
+            else
+            {
+                int idx = n == 0 ? 9 : n - 1;
+                if (idx >= 0 && idx < model.Categories.Count) SetCat(idx);
+                else Deny("NO CATEGORY " + n);
+            }
         }
 
         private void Scroll(int d)
@@ -812,13 +850,20 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 default: held = true; break;
             }
 
-            if (!held && Now > Hold.StartedAt) Hold = null;
+            if (!held && Now > Hold.StartedAt)
+            {
+                MenuRow row = Hold.Row;
+                Hold = null;
+                ArmedDangerId = row.Id; armedDangerUntil = Now + ArmDangerSec;
+                Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
+            }
         }
 
         private void Update(float t)
         {
             if (Open)
             {
+                if (ArmedDangerId != null && t >= armedDangerUntil) ArmedDangerId = null;
                 if (Hold != null && FocusedRow != Hold.Row) Hold = null;
                 if (Pending && cDown && t - cTime >= HoldSec) Pending = false;
                 if (dwellKey >= 0 && Dwell >= 1f) DwellEnter();
@@ -826,7 +871,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 {
                     float p = (t - Hold.StartedAt) / DangerSec;
                     Hold.Progress = Math.Clamp(p, 0f, 1f);
-                    if (p >= 1f) { MenuRow row = Hold.Row; Hold = null; Exec(row, ExecSource.Hold); }
+                    if (p >= 1f) { MenuRow row = Hold.Row; Hold = null; ArmedDangerId = null; Exec(row, ExecSource.Hold); }
                 }
 
                 if (Open && hover >= 0 && (t - slowSince >= SwitchRestSec || (!aimed && t - unaimedSince >= AimRestSec)))

@@ -67,7 +67,7 @@ namespace BoscaliSummer.Features.Compatibility
 
             ClientSettingToggle keys = context.AddClientSetting(Keys, "MOVE CLASHING KEYS",
                 "A NoAtmoFX key on one of ours moves to a Ctrl chord (F8: Alt). Boscali's own keys ignore Ctrl and Alt chords, so Kelly's Ctrl+F8 panel is safe.",
-                s.MoveKeys);
+                s.MoveKeys, requires: atmo);
             keys.Gate = () => ForeignMods.Find(ForeignMods.NoAtmoFx) == null ? "No installed mod's keys clash with Boscali's." : null;
         }
     }

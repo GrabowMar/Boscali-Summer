@@ -13,8 +13,13 @@ namespace BoscaliSummer.Features.Megaplane
     {
         [SerializeField] private AeroPart part;
         [SerializeField] private Turret turret;
+        private Weapon[] localWeapons;
 
         internal Turret Turret => turret;
+        // Capture the donor's own barrels before its station is merged with other turrets.
+        // Each refit can then restore a previously unloaded sibling battery.
+        internal Weapon[] LocalWeapons(WeaponStation station) => localWeapons ??=
+            station.Weapons.Where(w => w != null && w.transform.IsChildOf(transform)).ToArray();
         internal bool Available => turret != null && part != null && part.hitPoints > 0f && !part.IsDetached() && !turret.stowed;
 
         internal void Bind(AeroPart owner, Turret mount)

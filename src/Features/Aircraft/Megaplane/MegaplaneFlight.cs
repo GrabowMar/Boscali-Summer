@@ -5,11 +5,11 @@ namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneFlight : MonoBehaviour
     {
-        internal const float MinSpeed = 70f, MaxSpeed = 170f;
+        internal const float MinSpeed = 70f, MaxSpeed = 180f;
 
-        private const float MaxBank = 32f, MaxClimb = 20f;
+        private const float MaxBank = 32f, MaxClimb = 22f;
         private const float RollRate = 8f, RollAccel = 8f, ClimbRamp = 3f;
-        private const float SpeedGain = .28f, Accel = 2.2f, Decel = 1.2f;
+        private const float SpeedGain = .28f, Accel = 2.4f, Decel = 1.2f;
         private const float VertGain = .9f, VertAccel = 3f, SideGain = 1f, LateralAccel = 7f;
         private const float AttitudeKp = 1.1f, AttitudeKd = 2.1f;
         private const float RudderRate = 2.5f, EnergyTrade = .5f;

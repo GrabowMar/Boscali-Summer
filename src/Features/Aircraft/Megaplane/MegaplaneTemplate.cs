@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Megaplane
         internal const string Key = "BS_Megaplane";
 
         // Bumped when the prefab's networked shape changes (damageable parts, hardpoint sets): old and new peers never pair up.
-        private const int NativeLayout = 7; // one prefab for every bay outfit; loadout rows for bay, aft pylons and VLS
+        private const int NativeLayout = 8; // native mounted cruise rounds and door controllers on the shared belly outfit
         internal const int PrefabHash = 0x42534D50 + 4 * NativeLayout;
         internal const float Mass = 6500000f;
         internal static AircraftDefinition Definition { get; private set; }
@@ -131,6 +131,7 @@ namespace BoscaliSummer.Features.Megaplane
                 flap.mass = inner.mass * .09f;
                 inner.mass -= flap.mass;
                 AeroPart plate = AddIsland(go.transform, "hullPlate_" + side, null);
+                plate.gameObject.AddComponent<MegaplaneForebodyPanel>().SetFace(side == "L" ? Vector3.left : Vector3.right);
                 plate.mass = plateMass;
                 center.mass -= plateMass;
             }
@@ -154,27 +155,18 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (string side in new[] { "L", "R" })
                 if (nodes.TryGetValue("NoseAssist_" + side, out Transform housing))
                     housing.gameObject.AddComponent<MegaplaneNoseFan>().Bind(nodes, side);
-            foreach (var marker in nodes.Where(n => n.Key.StartsWith("Detail_Bay_WorkLight_")))
-            {
-                marker.Value.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                Light lamp = marker.Value.gameObject.AddComponent<Light>();
-                lamp.type = LightType.Spot;
-                lamp.color = new Color(1f, .87f, .73f);
-                lamp.intensity = 2f;
-                lamp.range = 13f;
-                lamp.spotAngle = 120f;
-                lamp.shadows = LightShadows.None;
-            }
+            MegaplaneCabinLights.InstallHold(aircraft, nodes);
             MegaplaneCabinLights.Install(aircraft, bridge, nodes);
             FitCockpit(aircraft, nodes);
-            MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes);
-            MegaplaneLod.Install(nodes);
-            definition.description = $"A fission-powered flying carrier with a {definition.width:0} m span, eight engine pods and an internal cargo hold. " +
-                "Pick its ventral bay in the loadout: two parasite fighters (FS-12 Revoker or FS-20 Vortex) it launches and recovers in flight, " +
-                "or the retractable RG-240 Trident railgun. Hold course and speed during recovery. " +
-                "Coil batteries, flank rail howitzers and the strike racks make it a heavy ground-attack gunship; the six wing bays drop drones, missiles or bombs, " +
-                "and the dorsal VLS cells take NL-98 or StratoLance missiles. " +
-                "Forward and aft pylon pairs load separately: inboard racks carry strike stores, outboard racks escort weapons. The airframe carries 480 flares. " +
+            var cockpitFittings = new List<Renderer>(aircraft.cockpitRenderers);
+            if (!GameManager.IsHeadless) MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes, cockpitFittings);
+            MegaplaneLod.Install(nodes, cockpitFittings);
+            definition.description = $"A fission-powered heavy aircraft with a {definition.width:0} m span and eight engine pods. " +
+                "The cargo / invasion fit carries vehicles, paratroops and a Skywell tender. The drone / fighter carrier equips the wing racks and six protected launch cells " +
+                "and carries two parasite fighters. Choose Revokers or Vortices and hold course and speed to recover them. " +
+                "The destroyer trades its fighter pair for the retractable RG-240 Trident and equips both dorsal missile batteries and fixed wing guns. " +
+                "The belly bay can also take two twelve-round ALM-C450 cruise missile pallets. " +
+                "Each forward and aft rack pair can be fitted separately. All three roles retain the coil batteries, flank rail howitzers and 480 flares. " +
                 "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
             MegaplaneGuns.Graft(encyclopedia, aircraft, nodes);
             MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
@@ -434,7 +426,8 @@ namespace BoscaliSummer.Features.Megaplane
                 MeshCollider collider = mesh.GetComponent<MeshCollider>();
                 if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" ||
                     mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
-                    mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_"))
+                    mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_") || mesh.name.StartsWith("CruiseRack_") ||
+                    mesh.name.StartsWith("GrozaWingBay_") || mesh.name.StartsWith("WingBayDoor_") || mesh.name.StartsWith("WingBayIndicator_"))
                 {
                     if (collider != null) Object.DestroyImmediate(collider);
                     continue;
@@ -454,8 +447,8 @@ namespace BoscaliSummer.Features.Megaplane
         }
 
         // Breakaway pieces cut from existing art: spoilers, fairings, tracks, strakes and caps become sections of their
-        // own that hang off their host section ({s} = L and R). They shed under load as the host weakens or burns,
-        // before the host itself fails, and leave with it when it goes.
+        // own that hang off their host section ({s} = L and R). A local wound weakens the
+        // individual attachment. An intact piece stays on its host when the host separates.
         private static readonly (string island, string host, string mesh)[] Fragments =
         {
             ("rootFairing_{s}", "engine_{s}", "Fairing_WingRootUp_{s}"), ("loopTrunk_{s}", "engine_{s}", "LoopTrunk_{s}"),

@@ -16,6 +16,8 @@ namespace BoscaliSummer.Core.Ui
         private string label;
         private bool listening;
         private int listenFrame;
+        private bool awaitingMouse0Release;
+        private int mouse0ReleasedFrame = -10;
         private KeyCode shown = (KeyCode)(-1);
 
         public static void Add(AvFlow flow, ClientKeySetting key)
@@ -26,7 +28,7 @@ namespace BoscaliSummer.Core.Ui
             bind.entry = key.Entry;
             bind.control = row.Controls[0];
             bind.label = key.Label;
-            bind.control.Help = key.Help + " Click, then press a key. Esc keeps the current key; Backspace or Delete leaves it unbound.";
+            bind.control.Help = key.Help + " Click, then press a key or mouse button. Esc keeps the current key; Delete leaves it unbound.";
             bind.note = flow.Add(new AvNote(flow.Content, AvTextRole.DataSmall));
             bind.Show();
         }
@@ -57,6 +59,7 @@ namespace BoscaliSummer.Core.Ui
 
         private void Toggle()
         {
+            if (awaitingMouse0Release || Time.frameCount == mouse0ReleasedFrame) return;
             consumedFrame = Time.frameCount;
             listening = !listening;
             listenFrame = Time.frameCount;
@@ -65,6 +68,7 @@ namespace BoscaliSummer.Core.Ui
 
         private void OnDisable()
         {
+            awaitingMouse0Release = false;
             if (!listening) return;
             listening = false;
             Show();
@@ -73,6 +77,11 @@ namespace BoscaliSummer.Core.Ui
         private void Update()
         {
             if (entry == null) return;
+            if (awaitingMouse0Release && !Input.GetMouseButton(0))
+            {
+                awaitingMouse0Release = false;
+                mouse0ReleasedFrame = Time.frameCount;
+            }
             if (listening && Time.frameCount != listenFrame) Listen();
             if (!listening && entry.Value != shown) Show();
         }
@@ -82,7 +91,7 @@ namespace BoscaliSummer.Core.Ui
             if (!Input.anyKeyDown) return;
             consumedFrame = Time.frameCount;
             if (Input.GetKeyDown(KeyCode.Escape)) { listening = false; Show(); return; }
-            if (Input.GetKeyDown(KeyCode.Backspace) || Input.GetKeyDown(KeyCode.Delete)) { Bind(KeyCode.None); return; }
+            if (Input.GetKeyDown(KeyCode.Delete)) { Bind(KeyCode.None); return; }
             keyboard ??= Keyboard();
             foreach (KeyCode key in keyboard)
                 if (Input.GetKeyDown(key)) { Bind(key); return; }
@@ -91,6 +100,7 @@ namespace BoscaliSummer.Core.Ui
         private void Bind(KeyCode key)
         {
             listening = false;
+            if (key == KeyCode.Mouse0) awaitingMouse0Release = true;
             entry.Value = key;
             Show();
         }
@@ -105,7 +115,7 @@ namespace BoscaliSummer.Core.Ui
             control.Label = listening ? "PRESS A KEY (ESC KEEPS " + key + ")" : label + "  " + key;
             control.Latched = listening;
             string game = listening ? null : GameActionOn(shown);
-            note.Set(listening ? "Esc keeps the current key; Backspace or Delete leaves it unbound."
+            note.Set(listening ? "Esc keeps the current key; Delete leaves it unbound."
                 : shown == KeyCode.None ? "Unbound: this key does nothing until you set one."
                 : game != null ? key + " is also " + game.ToUpperInvariant() + " in the game's controls: a press does both. Pick another key if that gets in the way."
                 : "", game != null ? AvState.Caution : AvState.Inert);
@@ -115,7 +125,8 @@ namespace BoscaliSummer.Core.Ui
         {
             var keys = new System.Collections.Generic.List<KeyCode>();
             foreach (KeyCode key in (KeyCode[])Enum.GetValues(typeof(KeyCode)))
-                if (key > KeyCode.None && key < KeyCode.Mouse0) keys.Add(key);
+                if ((key > KeyCode.None && key < KeyCode.Mouse0) || (key >= KeyCode.Mouse0 && key <= KeyCode.Mouse6))
+                    keys.Add(key);
             return keys.ToArray();
         }
     }

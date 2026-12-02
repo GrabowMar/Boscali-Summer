@@ -9,7 +9,7 @@ namespace BoscaliSummer.Ui.Fui
 
     public sealed class AvTicker : MonoBehaviour
     {
-        public const int MaxEntries = 256;
+        public const int MaxEntries = 512;
 
         public AvConsole Console { get; internal set; }
         private static readonly ProfilerMarker TickMarker = new ProfilerMarker("NOA.UI.Tick");

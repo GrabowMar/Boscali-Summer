@@ -94,20 +94,21 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private void SetDisplayFinish(int index)
         {
-            settings.DisplayEffects.Value = true;
-            settings.DisplayAutoLight.Value = true;
-            settings.DisplayGlass.Value = FinishGlass[index];
-            settings.DisplayScanlines.Value = FinishScan[index];
-            settings.DisplayVignette.Value = FinishEdge[index];
-            settings.DisplayLife.Value = FinishLife[index];
+            BatchSave(() =>
+            {
+                settings.DisplayEffects.Value = true;
+                settings.DisplayGlass.Value = FinishGlass[index];
+                settings.DisplayScanlines.Value = FinishScan[index];
+                settings.DisplayVignette.Value = FinishEdge[index];
+                settings.DisplayLife.Value = FinishLife[index];
+            });
         }
 
         private int DisplayFinishIndex()
         {
             if (!settings.DisplayEffects.Value) return -1;
             for (int i = 0; i < 3; i++)
-                if ((i == 0 || settings.DisplayAutoLight.Value) &&
-                    Mathf.Approximately(settings.DisplayGlass.Value, FinishGlass[i]) &&
+                if (Mathf.Approximately(settings.DisplayGlass.Value, FinishGlass[i]) &&
                     Mathf.Approximately(settings.DisplayScanlines.Value, FinishScan[i]) &&
                     Mathf.Approximately(settings.DisplayVignette.Value, FinishEdge[i]) &&
                     Mathf.Approximately(settings.DisplayLife.Value, FinishLife[i])) return i;
@@ -180,18 +181,26 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private void BuildVisualsPage(AvFlow flow, int page)
         {
-            bool any = false;
+            bool hasVisuals = false, hasCompat = false;
             if (clientSettings != null)
-                foreach (ClientSetting row in clientSettings.Rows) any |= ClientTabOf(row.Section) == CVisuals;
-            if (!any)
+                foreach (ClientSetting row in clientSettings.Rows)
+                {
+                    int tab = ClientTabOf(row.Section);
+                    if (tab == CVisuals) hasVisuals = true;
+                    else if (tab == CCompat && row.Gate != null && row.Gate() == null) hasCompat = true;
+                }
+            if (!hasVisuals && !hasCompat)
             {
                 flow.Section(AvIcon.Eye, "VISUALS", "UNAVAILABLE");
                 flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("NOTHING INSTALLED FOR THIS PAGE");
                 return;
             }
-            BuildBoardRows(flow, page, CVisuals);
-            BoardResetButton(flow, CVisuals, "VISUALS");
-            BuildBoardRows(flow, page, CCompat);
+            if (hasVisuals)
+            {
+                BuildBoardRows(flow, page, CVisuals);
+                BoardResetButton(flow, CVisuals, "VISUALS");
+            }
+            if (hasCompat) BuildBoardRows(flow, page, CCompat);
         }
 
         private void BuildKeyRows(AvFlow flow)

@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
     internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     {
         private const float RefreshSec = 1f;
-        private const int QuadCapacity = 7000;
+        private const int QuadCapacity = 12000;
         private const CursorFlags ForeignCursorOwners = CursorFlags.GameMenu | CursorFlags.Dialogue | CursorFlags.Chat;
 
         private readonly AceRadialInputSource input = new AceRadialInputSource();
@@ -24,6 +24,7 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
         private AvHudHost host;
         private AvVector surface;
         private MenuTextPool text;
+        private MenuSpritePool sprites;
         private MenuPainter painter;
         private MenuModel model;
         private MenuLayout layout;
@@ -134,7 +135,7 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
         private static bool StillValid() =>
             Application.isFocused && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized && LiveAircraft();
 
-        private static bool LiveAircraft() => GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
+        private static bool LiveAircraft() => GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected();
 
         private static bool NativeWheelOpen()
         {
@@ -223,19 +224,24 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
             if (cue == AvUiCue.Hover && mark != soundMark) cue = AvUiCue.Navigate;
             soundMark = mark;
             BoscaliSummer.Core.Fx.VisorSound.PlayMenu(cue);
-            if (ran && controller.Open) Refresh(now);
+            if ((ran || ExternalRadialBridge.ConsumeMenuSwap()) && controller.Open) Refresh(now);
         }
 
         private void Refresh(float now)
         {
             lastRefresh = now;
-            try { model.Reconcile(MenuGame.Build()); controller.Resync(); }
+            try
+            {
+                model.Reconcile(MenuGame.Build());
+                EnsureLayout();
+                controller.Resync();
+            }
             catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: interaction menu refresh failed: " + e.Message); }
         }
 
         private void EnsureLayout()
         {
-            if (layout != null && layoutW == Screen.width && layoutH == Screen.height) return;
+            if (layout != null && layoutW == Screen.width && layoutH == Screen.height && layout.Count == model.Categories.Count) return;
             layoutW = Screen.width; layoutH = Screen.height;
             if (!narrowLogged && layoutW < layoutH * 1.5f)
             {
@@ -280,7 +286,9 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
             surface = AvVector.Create(host.Static, "Menu", QuadCapacity);
             text = new MenuTextPool(host.Data);
             text.Prewarm(80);
-            painter = new MenuPainter(surface.Buffer, text);
+            sprites = new MenuSpritePool(host.Data);
+            sprites.Prewarm(12);
+            painter = new MenuPainter(surface.Buffer, text, sprites);
         }
     }
 }

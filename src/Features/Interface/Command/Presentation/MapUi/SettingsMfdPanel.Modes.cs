@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private AvConsole BuildConsole(RectTransform body, float height, bool server)
         {
-            AvConsole c = AvConsole.Build(body, "SET", "SETTINGS", server ? 1 : 6, AvTokens.PanelWidth, height);
+            AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", "SETTINGS", server ? 1 : 6, AvTokens.PanelWidth, height);
 
             var mode = new ModeSwitch(c.Root, SwitchMode);
             c.HeaderBand(mode);

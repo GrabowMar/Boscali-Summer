@@ -85,6 +85,8 @@ namespace BoscaliSummer.Features.Megaplane
             }
             var root = new GameObject("BayFighter_" + key).transform;
             root.SetParent(slot, false);
+            root.gameObject.SetActive(false);
+            bool draw = !GameManager.IsHeadless;
             Matrix4x4 toRoot = prefab.transform.worldToLocalMatrix;
             var bounds = new Bounds();
             bool any = false;
@@ -94,10 +96,10 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 if (excluded.Contains(r) || !r.enabled || mf == null || mf.sharedMesh == null || !Shown(r.transform, prefab.transform)) continue;
-                meshes.Add(r, mf.sharedMesh);
+                if (draw) meshes.Add(r, mf.sharedMesh);
                 if (lower.Contains(r) && !top.Contains(r)) continue;
                 Matrix4x4 m = toRoot * r.transform.localToWorldMatrix;
-                copies.Add(r, CopyRenderer(r, mf.sharedMesh, root, m));
+                if (draw) copies.Add(r, CopyRenderer(r, mf.sharedMesh, root, m));
                 Bounds b = mf.sharedMesh.bounds;
                 for (int c = 0; c < 8; c++)
                 {
@@ -106,7 +108,8 @@ namespace BoscaliSummer.Features.Megaplane
                 }
             }
             root.localPosition = -new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
-            CopyLods(prefab.transform, root, toRoot, groups, meshes, copies, excluded);
+            // Dedicated servers need the same hook offset for launch and recovery.
+            if (draw) CopyLods(prefab.transform, root, toRoot, groups, meshes, copies, excluded);
         }
 
         private static MeshRenderer CopyRenderer(Renderer source, Mesh mesh, Transform parent, Matrix4x4 pose)
@@ -171,6 +174,8 @@ namespace BoscaliSummer.Features.Megaplane
         private const float DoorOpen = 100f;
         private const float DoorRate = 35f, ArmRate = 22f;
         private const float DeckHoldTime = 1.25f, LaunchWait = 20f;
+        private const float FighterVisualRange = 240f;
+        private MeshFilter liner;
         private Aircraft carrier;
         private int arrivingSlot = -1;
         private float deckSteadyTime, launchDeadline;
@@ -306,6 +311,7 @@ namespace BoscaliSummer.Features.Megaplane
             cached = true;
             carrier = GetComponent<Aircraft>();
             Dictionary<string, Transform> all = GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+            if (all.TryGetValue("FighterBay_Liner", out Transform hangar)) liner = hangar.GetComponent<MeshFilter>();
             foreach (KeyValuePair<string, Transform> kv in all.Where(kv => kv.Key.StartsWith("FighterDoor_")))
                 doors.Add((kv.Value, kv.Value.localRotation, kv.Key.EndsWith("_L") ? -1f : 1f));
             for (int i = 0; i < 2; i++)
@@ -333,6 +339,24 @@ namespace BoscaliSummer.Features.Megaplane
         {
             Cache();
             configured = true;
+            if (FighterKey != null)
+            {
+                Door = 0f;
+                arrivingSlot = -1;
+                foreach ((Transform leaf, Quaternion rest, float _) in doors)
+                    if (leaf != null) leaf.localRotation = rest;
+                for (int i = 0; i < Arm.Length; i++)
+                {
+                    // This native refit supersedes any approach. Its loadout update carries the new bay state.
+                    State[i] = 2;
+                    if (Released[i] != null && Released[i].TryGetComponent(out MegaplaneCapture approach)) approach.Cancel();
+                    Released[i] = null;
+                    Arm[i] = 0f;
+                    if (arms[i] == null || yokes[i] == null) continue;
+                    arms[i].localRotation = Quaternion.identity;
+                    yokes[i].localPosition = arms[i].localPosition + Vector3.back * armL[i];
+                }
+            }
             FighterKey = fighterKey != null && fleet[0].ContainsKey(fighterKey) ? fighterKey : null;
             for (int i = 0; i < 2; i++)
             {
@@ -340,9 +364,9 @@ namespace BoscaliSummer.Features.Megaplane
                 visuals[i] = FighterKey != null && fleet[i].TryGetValue(FighterKey, out Transform fit) ? fit : null;
                 State[i] = visuals[i] != null ? 0 : 2;
                 ReadyAt[i] = 0f;
-                if (visuals[i] != null) visuals[i].gameObject.SetActive(true);
             }
             enabled = FighterKey != null;
+            if (enabled) RefreshVisuals();
         }
 
         private void OnDestroy()
@@ -355,7 +379,7 @@ namespace BoscaliSummer.Features.Megaplane
         private void SetSlot(int slot, int value)
         {
             State[slot] = value;
-            if (visuals[slot] != null) visuals[slot].gameObject.SetActive(value != 2 && value != 3);
+            RefreshVisuals();
             if (carrier != null && carrier.IsServer)
                 MegaplaneNet.Broadcast(carrier.persistentID.Id, slot, (byte)value);
         }
@@ -365,7 +389,24 @@ namespace BoscaliSummer.Features.Megaplane
             if (carrier != null && carrier.IsServer || slot < 0 || slot > 1 || value > 4) return;
             if (State[slot] == value) return;
             State[slot] = value;
-            if (visuals[slot] != null) visuals[slot].gameObject.SetActive(value != 2 && value != 3);
+            RefreshVisuals();
+        }
+
+        private void RefreshVisuals()
+        {
+            if (GameManager.IsHeadless) return;
+            Camera camera = Camera.main;
+            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            bool canSeeBay = camera != null && (Door > .05f || liner != null && liner.sharedMesh != null &&
+                liner.sharedMesh.bounds.Contains(liner.transform.InverseTransformPoint(eye)));
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                Transform visual = visuals[i];
+                if (visual == null) continue;
+                bool visible = canSeeBay && State[i] != 2 && State[i] != 3 &&
+                    (visual.position - eye).sqrMagnitude <= FighterVisualRange * FighterVisualRange;
+                if (visual.gameObject.activeSelf != visible) visual.gameObject.SetActive(visible);
+            }
         }
 
         internal bool Drop(int slot = -1)
@@ -477,6 +518,7 @@ namespace BoscaliSummer.Features.Megaplane
                     SetSlot(i, 0);
                 }
             }
+            RefreshVisuals();
         }
 
         private void Release(int i)

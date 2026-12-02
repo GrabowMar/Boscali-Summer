@@ -11,15 +11,15 @@ namespace BoscaliSummer.Features.Megaplane
     // lost, ejection (AI: over 12% of parts detached), or ground impact.
     internal sealed partial class MegaplaneDamage : MonoBehaviour
     {
-        // Crew and keel sections: they never detach while flying; losing one breaks the airframe up.
+        // The crew and keel share a continuous hull. Losing one disables the aircraft.
         internal static readonly HashSet<string> Critical = new HashSet<string> { "cockpit", "fuselage_F", "fuselage_R", "body_F" };
         private static readonly HashSet<string> Core = new HashSet<string> { "nose", "intake_L", "intake_R", "reactor" };
         private const float EffectScale = .80f;
         // Air load against joint strength: a section at full health never fails; at CornerSpeed and 1 g one below
         // ~6% strength tears off, more with speed squared and load factor (native joints scale the same way).
         private const float LiftLoad = .06f, BodyLoad = .03f, CornerSpeed = 120f, WreckLoad = .04f, WreckMax = 2.5f;
-        // Breakaway fragments are light skins and fairings: they flutter loose once their host is below ~20% strength.
-        private const float FragmentLoad = .15f, HostHold = 1.2f;
+        // Only a locally wounded joint can unzip. Damage to a shared mount used to shed intact fairings.
+        private const float FragmentLoad = .15f, MaxFailingStrength = .25f;
         private const int BreaksPerCheck = 3;
         // A side below this share of its lift, or this rolling moment, cannot be trimmed: the hull falls like a wreck.
         private const float DeadSide = .3f, DeadRoll = .45f, ListGain = 120f;
@@ -267,21 +267,20 @@ namespace BoscaliSummer.Features.Megaplane
             if (Detachable(part)) Break(part);
             else if (Critical.Contains(part.name))
             {
-                // A crew or keel section failing takes the flight deck with it, as a native cockpit tearing off would.
                 if (!aircraft.disabled) aircraft.DisableUnit();
-                Break(part, true);
-                if (part.name == "body_F") Break(parts.FirstOrDefault(p => p != null && p.name == "fuselage_F"), true);
+                // Preserve the flight deck and attached bays during the descent. A fatal ground
+                // impact may still split the struck section, including on a client-flown aircraft.
+                if (impacted || MegaplaneFx.NearGround(part.transform.position)) Break(part, true);
             }
         }
 
         internal void Break(AeroPart part, bool dying = false)
         {
             if (part == null || Gone(part) || !(Detachable(part) || dying && part.parentUnit != null && part.gameObject != part.parentUnit.gameObject)) return;
-            Vector3 pos = part.transform.position, out_ = pos - aircraft.rb.worldCenterOfMass;
-            out_.y = 0f;
+            Vector3 pos = part.transform.position;
             Vector3 inherited = aircraft.rb.GetPointVelocity(pos);
             Vector3 v = part.TryGetComponent(out MegaplaneForebodyPanel panel)
-                ? panel.ReleaseVelocity(inherited) : inherited + out_.normalized * 4f + Vector3.down * 3f;
+                ? panel.ReleaseVelocity(inherited) : inherited;
             broken.Add(part);
             if (fx == null) fx = GetComponent<MegaplaneFx>();
             if (fx != null) fx.Breaking(part);
@@ -391,14 +390,10 @@ namespace BoscaliSummer.Features.Megaplane
                 for (int i = 0; i < parts.Length; i++)
                 {
                     AeroPart p = parts[i];
-                    if (Gone(p) || !Detachable(p) || shedFragment && fragment[i]) continue;
-                    float strength = Strength(p), load;
-                    if (fragment[i])
-                    {
-                        strength *= Mathf.Clamp01(Strength(Mount(p)) * HostHold);
-                        load = FragmentLoad * q * wreck;
-                    }
-                    else load = (liftArea[i] > 0f ? LiftLoad * g : BodyLoad) * q * wreck;
+                    if (p == null) continue;
+                    float strength = Strength(p);
+                    if (strength > MaxFailingStrength || shedFragment && fragment[i] || !Detachable(p) || Gone(p)) continue;
+                    float load = (fragment[i] ? FragmentLoad : liftArea[i] > 0f ? LiftLoad * g : BodyLoad) * q * wreck;
                     if (strength - load < margin) { margin = strength - load; weakest = p; }
                 }
                 if (weakest == null) break;

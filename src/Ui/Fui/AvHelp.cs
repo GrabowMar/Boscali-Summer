@@ -22,7 +22,7 @@ namespace BoscaliSummer.Ui.Fui
         public string Text
         {
             get => text;
-            set { text = value; if (hovered && scope != null) { if (string.IsNullOrEmpty(value)) scope.Clear(); else Show(); } }
+            set { if (text == value) return; text = value; if (hovered && scope != null) { if (string.IsNullOrEmpty(value)) scope.Clear(); else Show(); } }
         }
 
         public static AvHelpTip Attach(GameObject target, string text, TMP_Text label = null)

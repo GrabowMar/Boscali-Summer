@@ -53,6 +53,16 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public int Slot;
     }
 
+    internal sealed class WorldExternalAction
+    {
+        public string Id = "";
+        public string Label = "";
+        public string State = "";
+        public bool Caution;
+        public object NativeIcon;
+        public int Index;
+    }
+
     internal sealed class MenuWorld
     {
         public string Aircraft = "SELF";
@@ -69,6 +79,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public int Inbound;
 
         public GearPhase Gear = GearPhase.Up;
+        public bool GearAllowedOnGround;
         public bool HasAssist, Assist, HasHover, Hover;
         public bool HasAutoland, AutolandEngaged;
 
@@ -189,5 +200,8 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public List<WorldShape> Shapes = new List<WorldShape>();
 
         public List<WorldFilter> Filters = new List<WorldFilter>();
+
+        public bool ExternalMenuSwapped;
+        public List<WorldExternalAction> ExternalActions = new List<WorldExternalAction>();
     }
 }

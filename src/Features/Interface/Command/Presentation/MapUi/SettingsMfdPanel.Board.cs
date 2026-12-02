@@ -93,8 +93,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (clientSettings == null || clientSettings.Rows.Count == 0) return;
             AvControl reset = flow.Buttons(new AvControl.Spec("RESET " + what, () =>
             {
-                foreach (ClientSetting row in clientSettings.Rows)
-                    if (ClientTabOf(row.Section) == tab) row.Reset();
+                BatchSave(() =>
+                {
+                    foreach (ClientSetting row in clientSettings.Rows)
+                        if (ClientTabOf(row.Section) == tab) row.Reset();
+                });
                 Echo(what + " reset to defaults.");
                 Changed();
                 flow.Ticker.TickNow();

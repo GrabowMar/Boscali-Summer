@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.CockpitControls.Configuration
 
             AceRadialKey = config.Bind("Autopilot", "AceRadialKey", UnityEngine.KeyCode.C,
                 "Keyboard key that opens the interaction menu at once (default C; None closes this way in). " +
-                "Also set from SET > THIS PILOT > COCKPIT > KEYS or the mission prompt's CONTROLS card. " +
+                "Also set from SET > THIS PILOT > HUD > KEYS or the mission prompt's CONTROLS card. " +
                 "Tap it to keep the menu open for clicks, or hold it, point at a row and release.");
             ChaffKey = config.Bind("Autopilot", "ChaffKey", UnityEngine.KeyCode.None,
                 "Keyboard key that pops one chaff salvo (default None: use the countermeasure button or the interaction menu).");

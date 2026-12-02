@@ -32,7 +32,6 @@ namespace BoscaliSummer.Features.Megaplane
         private MeshRenderer coil;
         private MaterialPropertyBlock glow;
         private Light dischargeLight;
-        private MegaplaneRailShot shot;
         private int glowSlot = -1;
         private float glowStrength = -1f;
         private float shotAt = float.NegativeInfinity;
@@ -115,10 +114,9 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 dischargeLight = artMuzzle.gameObject.AddComponent<Light>();
                 dischargeLight.color = ArcTint;
-                dischargeLight.range = 140f;
+                dischargeLight.range = 30f;
                 dischargeLight.shadows = LightShadows.None;
                 dischargeLight.enabled = false;
-                shot = MegaplaneRailShot.Fit(this, aircraft, artMuzzle, Vector3.Distance(pitch.position, artMuzzle.position));
             }
             SetGlow(0f);
         }
@@ -246,7 +244,7 @@ namespace BoscaliSummer.Features.Megaplane
                 gun.recoilEnergy = 0f;
                 shotAt = Time.time;
                 Shots++;
-                if (shot != null) shot.Fire();
+                if (!GameManager.IsHeadless) aircraft.ShakeAircraft(.35f, .18f);
             }
             float shotAge = Time.time - shotAt;
             float stroke = shotAge < RecoilIn ? Mathf.InverseLerp(0f, RecoilIn, shotAge) : 1f - Mathf.InverseLerp(RecoilIn, RecoilOut, shotAge);
@@ -273,7 +271,7 @@ namespace BoscaliSummer.Features.Megaplane
             if (dischargeLight != null)
             {
                 dischargeLight.enabled = Healthy && flash > 0f;
-                dischargeLight.intensity = 40f * flash * flash;
+                dischargeLight.intensity = 5f * flash * flash;
             }
         }
 

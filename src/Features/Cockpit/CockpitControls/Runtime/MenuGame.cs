@@ -16,11 +16,17 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             return MenuCatalog.Build(ReadWorld(), Bind);
         }
 
-        public static void Reset() { flareOwner = null; flareEjectors = null; }
+        public static void Reset()
+        {
+            flareOwner = null;
+            flareEjectors = null;
+            ExternalRadialBridge.Reset();
+        }
 
         private static MenuWorld ReadWorld()
         {
             var w = new MenuWorld();
+            Guarded(w, "external", ReadExternal);
             Guarded(w, "aircraft", ReadAircraft);
             Guarded(w, "flight", ReadFlight);
             Guarded(w, "lights", ReadLights);
@@ -49,7 +55,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         }
 
         private static bool TryAircraft(out Aircraft aircraft) =>
-            GameManager.GetLocalAircraft(out aircraft) && aircraft != null && !aircraft.disabled;
+            GameManager.GetLocalAircraft(out aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected();
 
         private static Action With(Action<Aircraft> run) =>
             () => { if (TryAircraft(out Aircraft aircraft)) run(aircraft); };

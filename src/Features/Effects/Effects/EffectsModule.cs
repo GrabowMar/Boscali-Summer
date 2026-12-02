@@ -56,15 +56,17 @@ namespace BoscaliSummer.Features.Effects
                 "Reduce colour banding in sky and fog gradients. Uses a very fine noise pattern at final output.", fx.Dithering);
             context.AddClientChoice("COLOUR GRADE", "EDGE SMOOTHING",
                 "GAME: keep the game's anti-aliasing. SMAA: smoother aircraft and cockpit edges, with extra GPU work.",
-                fx.EdgeSmoothing, new[] { "GAME", "SMAA" });
+                fx.EdgeSmoothing, new[] { "GAME", "SMAA" },
+                presets: new Domain.EdgeSmoothing?[] { null, null, Domain.EdgeSmoothing.Game });
             ClientSettingToggle cinematic = context.AddClientSetting("COLOUR GRADE", "CINEMATIC",
-                "Realistic, atmospheric or tactical filmic grading, selective bloom, lens vignette and grain.", fx.Cinematic.Enabled);
+                "Realistic, atmospheric or tactical filmic grading, selective bloom, lens vignette and grain.",
+                fx.Cinematic.Enabled, ClientPreset.OffOnFast);
             context.AddClientChoice("COLOUR GRADE", "CINEMA LOOK",
-                "ATMOSPHERIC: moody sun- and weather-reactive film grade with soft bloom. REALISTIC: cleaner, subtler photographic look. TACTICAL: BF4-inspired cool shadows and stronger light streaks.",
+                "ATMOSPHERIC: moody sun- and weather-reactive film grade with soft bloom. REALISTIC: cleaner, subtler photographic look. TACTICAL: BF4-inspired cool shadows and stronger selective bloom.",
                 fx.Cinematic.Look, new[] { "ATMOSPHERIC", "REALISTIC", "TACTICAL" }, cinematic);
             context.AddClientLevel("COLOUR GRADE", "CINEMA STRENGTH", "How strongly the cinematic look changes the picture.",
                 fx.Cinematic.Strength, 0f, 1f, .1f, requires: cinematic);
-            context.AddClientLevel("COLOUR GRADE", "LIGHT GLOW", "Extra bloom and horizontal streaks around bright lights and exhausts.",
+            context.AddClientLevel("COLOUR GRADE", "LIGHT GLOW", "Selective bloom around bright lights and exhausts.",
                 fx.Cinematic.Bloom, 0f, 1f, .1f, requires: cinematic);
             context.AddClientLevel("COLOUR GRADE", "LENS VIGNETTE", "Soft darkening around screen edges.",
                 fx.Cinematic.Vignette, 0f, 1f, .1f, requires: cinematic);
@@ -72,7 +74,7 @@ namespace BoscaliSummer.Features.Effects
                 fx.Cinematic.Grain, 0f, 1f, .1f, requires: cinematic);
             ClientSettingToggle graded = context.AddClientSetting("COLOUR GRADE", "COLOUR GRADE",
                 "Contrast, saturation and white balance over the game's picture.",
-                fx.Enabled);
+                fx.Enabled, ClientPreset.OffOnFast);
             ClientSettingToggle sharpen = context.AddClientSetting("COLOUR GRADE", "SHARPEN",
                 "FidelityFX RCAS sharpening in the final blit.", fx.SharpenEnabled, requires: graded);
             context.AddClientLevel("COLOUR GRADE", "CONTRAST", "Contrast over the game's own. 0 leaves it as it is.",

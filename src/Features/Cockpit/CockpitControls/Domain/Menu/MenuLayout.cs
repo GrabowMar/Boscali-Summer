@@ -14,12 +14,12 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             switch (f)
             {
                 case MenuFont.Plate: return 15f;
-                case MenuFont.Badge: return 13f;
-                case MenuFont.Row: return 17f;
-                case MenuFont.State: return 13f;
-                case MenuFont.Header: return 20f;
-                case MenuFont.Group: return 13f;
-                default: return 15f;
+                case MenuFont.Badge: return 12.5f;
+                case MenuFont.Row: return 16f;
+                case MenuFont.State: return 12.5f;
+                case MenuFont.Header: return 18f;
+                case MenuFont.Group: return 12f;
+                default: return 14f;
             }
         }
 
@@ -30,7 +30,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 case MenuFont.Plate: return 0.05f;
                 case MenuFont.Badge: return 0.04f;
                 case MenuFont.Row: return 0.03f;
-                case MenuFont.State: return 0.04f;
+                case MenuFont.State: return 0.03f;
                 case MenuFont.Header: return 0.08f;
                 case MenuFont.Title: return 0.14f;
                 case MenuFont.Group: return 0.16f;
@@ -68,25 +68,26 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public bool Overflow, HasFooter, Empty;
 
         public float RuleY = -1f;
-        public readonly List<DockRow> Rows = new List<DockRow>(10);
-        public readonly List<DockGroup> Groups = new List<DockGroup>(4);
+        public readonly List<DockRow> Rows = new List<DockRow>(12);
+        public readonly List<DockGroup> Groups = new List<DockGroup>(6);
 
         public bool HasBack;
     }
 
     internal sealed class MenuLayout
     {
-        public const float SectorDeg = 18f, HysteresisDeg = 5f, DeadPx = 45f, LockIn = 0.85f, LockOut = 0.6f;
-        public const float RowH = 58f, BackH = 46f, HeaderH = 46f, FooterH = 30f, GroupH = 24f, GroupMargin = 3f, ListPad = 6f;
-        public const int MaxCap = 8, MinCap = 4;
+        public const float HysteresisDeg = 5f, DeadPx = 44f, LockIn = 0.85f, LockOut = 0.6f;
+        public const float RowH = 52f, BackH = 44f, HeaderH = 44f, FooterH = 34f, GroupH = 22f, GroupMargin = 3f, ListPad = 6f;
+        public const int MaxCap = 9, MinCap = 4;
 
         public const float SlopPx = 24f;
-
-        public const float DiscSlopPx = 30f;
+        public const float DiscSlopPx = 28f;
+        public const float RingSlopPx = 70f;
 
         public readonly int W, H, Count;
+        public readonly float SectorDeg;
         public readonly float G, Rho, T, Lg;
-        public readonly float Cx, Cy, R, Rd, HubR, Gap, HudTop, BotMargin, DockW, KeyCapSize;
+        public readonly float Cx, Cy, R, Rd, HubR, Gap, TopMargin, BotMargin, DockW, KeyCapSize;
         public readonly float[] DiscX, DiscY, PlateOne, PlateTwo, Anchor;
         public readonly int[] Side;
         public readonly MenuRect[] Widest, KeyCap;
@@ -102,14 +103,15 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         private MenuLayout(int w, int h, IReadOnlyList<MenuCategory> cats, IMenuMetrics m)
         {
             W = w; H = h; metrics = m; Count = cats.Count;
+            SectorDeg = 180f / Math.Max(1, Count);
             G = h / 1080f;
             Rho = Math.Max(G, 0.72f); T = Math.Max(G, 0.93f); Lg = Math.Max(G, 0.8f);
-            R = (float)Math.Round(196f * Rho); Rd = (float)Math.Round(29f * Rho); HubR = (float)Math.Round(46f * Rho);
+            R = (float)Math.Round(192f * Rho); Rd = (float)Math.Round(30f * Rho); HubR = (float)Math.Round(50f * Rho);
             Cx = w / 2f;
-            double cos18 = Math.Cos(18.0 * Math.PI / 180.0);
-            Cy = (float)Math.Round(Math.Max(0.4815 * h, 300 * G + R * cos18 + Rd + 2));
-            HudTop = (float)Math.Round(346f * G); BotMargin = (float)Math.Round(40f * G);
-            DockW = (float)Math.Round(384f * T); Gap = (float)Math.Round(34f * Rho);
+            Cy = (float)Math.Round(Math.Max(0.47 * h, 140f * G + R + Rd));
+            TopMargin = (float)Math.Round(110f * G);
+            BotMargin = (float)Math.Round(56f * G);
+            DockW = (float)Math.Round(396f * T); Gap = (float)Math.Round(34f * Rho);
             KeyCapSize = (float)Math.Round(20f * T);
 
             DiscX = new float[Count]; DiscY = new float[Count]; PlateOne = new float[Count]; PlateTwo = new float[Count]; Anchor = new float[Count];
@@ -121,12 +123,12 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             {
                 labels[i] = cats[i].Label; angles[i] = cats[i].Angle;
                 double th = cats[i].Angle * Math.PI / 180.0;
-                int side = Math.Sin(th) > 0 ? 1 : -1;
+                int side = Math.Sin(th) >= 0 ? 1 : -1;
                 float x = (float)Math.Round(Cx + R * Math.Sin(th)), y = (float)Math.Round(Cy - R * Math.Cos(th));
                 bool up = Math.Cos(th) >= -1e-9;
-                float ph1 = 2f * (float)Math.Round(15f * T), ph2 = 2f * (float)Math.Round(21.5f * T);
-                float pw = (float)Math.Ceiling(Math.Max(m.Width(cats[i].Label, MenuFont.Plate) * T, badgeMax) + 18f * T);
-                float pad = (float)Math.Round(6f * Rho);
+                float ph1 = 2f * (float)Math.Round(15f * T), ph2 = 2f * (float)Math.Round(21f * T);
+                float pw = (float)Math.Ceiling(Math.Max(m.Width(cats[i].Label, MenuFont.Plate) * T, badgeMax) + 20f * T);
+                float pad = (float)Math.Round(8f * Rho);
                 float anchor = side > 0 ? x + Rd + pad : x - Rd - pad;
                 float pl = side > 0 ? anchor : anchor - pw;
                 DiscX[i] = x; DiscY[i] = y; Side[i] = side; PlateOne[i] = ph1; PlateTwo[i] = ph2; Anchor[i] = anchor;
@@ -136,13 +138,11 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             }
             ExtR = extR; ExtL = extL;
 
-            float roTop = (float)Math.Round(Cy + HubR + 5f * Rho);
-
-            float hintW = (124f + 396f + 256f) * T, hintH = 32f * T;
-            Hint = MenuRect.Of(Cx - hintW / 2f, (float)Math.Round(h - hintH - 4f * G), hintW, hintH);
-            float actionH = (float)Math.Round(46f * T);
-            Action = MenuRect.Of(Hint.L, Hint.T - actionH + 1f, hintW, actionH);
-            ToastTop = (float)Math.Round(roTop + 4f * Rho);
+            float hintW = Math.Min(w - 48f * T, 640f * T), hintH = 32f * T;
+            float hintTop = Math.Min(h - hintH - 16f * G, Cy + R + Rd + 44f * Rho);
+            Hint = MenuRect.Of(Cx - hintW / 2f, (float)Math.Round(hintTop), hintW, hintH);
+            Action = Hint;
+            ToastTop = (float)Math.Round(Math.Max(36f * G, Cy - R - Rd - 74f * Rho));
         }
 
         public static MenuLayout Compute(int w, int h, IReadOnlyList<MenuCategory> cats, IMenuMetrics m) => new MenuLayout(w, h, cats, m);
@@ -150,7 +150,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public MenuRect Plate(int i, string badge)
         {
             bool two = badge != null;
-            float pw = (float)Math.Ceiling(Math.Max(metrics.Width(labels[i], MenuFont.Plate) * T, two ? metrics.Width(badge, MenuFont.Badge) * T : 0f) + 18f * T);
+            float pw = (float)Math.Ceiling(Math.Max(metrics.Width(labels[i], MenuFont.Plate) * T, two ? metrics.Width(badge, MenuFont.Badge) * T : 0f) + 20f * T);
             float ph = two ? PlateTwo[i] : PlateOne[i];
             float l = Side[i] > 0 ? Anchor[i] : Anchor[i] - pw;
             return MenuRect.Of(l, DiscY[i] - ph / 2f, pw, ph);
@@ -160,12 +160,10 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
         public MenuRect SlotPlate(int i, string label, string state)
         {
-            float pw = (float)Math.Ceiling(Math.Max(metrics.Width(label, MenuFont.Plate), metrics.Width(state ?? "", MenuFont.Badge)) * T + 18f * T);
+            float pw = (float)Math.Ceiling(Math.Max(metrics.Width(label, MenuFont.Plate), metrics.Width(state ?? "", MenuFont.Badge)) * T + 20f * T);
             float l = Side[i] > 0 ? Anchor[i] : Anchor[i] - pw;
             return MenuRect.Of(l, DiscY[i] - PlateTwo[i] / 2f, pw, PlateTwo[i]);
         }
-
-        public const float RingSlopPx = 70f;
 
         public int DiscAt(float x, float y)
         {
@@ -187,7 +185,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
         public int SectorPick(float angle, int current)
         {
-            if (current >= 0 && Math.Abs(AngleDiff(angle, angles[current])) <= SectorDeg + HysteresisDeg) return current;
+            if (current >= 0 && current < angles.Length && Math.Abs(AngleDiff(angle, angles[current])) <= SectorDeg + HysteresisDeg) return current;
             int best = -1; float bd = 999f;
             for (int i = 0; i < Count; i++)
             {
@@ -199,7 +197,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
         public static int DockSide(MenuCategory c) => c.Angle < 180f ? 1 : -1;
 
-        public float DockX(int side) => side > 0 ? Math.Min(ExtR + Gap, W - 16f - DockW) : Math.Max(ExtL - Gap - DockW, 16f);
+        public float DockX(int side) => side > 0 ? Math.Min(ExtR + Gap, W - 18f - DockW) : Math.Max(ExtL - Gap - DockW, 18f);
 
         private static int HeadersIn(IReadOnlyList<MenuRow> list, int offset, int cap)
         {
@@ -222,8 +220,8 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public int Cap(IReadOnlyList<MenuRow> list, bool withBack)
         {
             int n = list.Count;
-            float avail = H - HudTop - BotMargin;
-            float chrome = (HeaderH + 12f + FooterH) * Lg + 2f + (withBack ? BackH * Lg : 0f) + (AnyDanger(list, 0, n) ? 13f * Lg : 0f);
+            float avail = H - TopMargin - BotMargin;
+            float chrome = (HeaderH + 12f + FooterH) * Lg + 2f + (withBack ? BackH * Lg : 0f) + (AnyDanger(list, 0, n) ? 12f * Lg : 0f);
             for (int c = MaxCap; c > MinCap; c--)
             {
                 int hd = 0;
@@ -233,10 +231,18 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             return MinCap;
         }
 
+        public float PillWidth(MenuRow r)
+        {
+            if (string.IsNullOrEmpty(r.Pill)) return 0f;
+            return (float)Math.Ceiling(metrics.Width(r.Pill, MenuFont.Badge) * T + 14f * T);
+        }
+
         public float RowRightWidth(MenuRow r)
         {
             float w = 0f;
-            if (r.Ping != null) w += 18f * T;
+            float pw = PillWidth(r);
+            if (pw > 0f) w += pw;
+            if (r.Ping != null) w += (w > 0f ? 6f * T : 0f) + 18f * T;
             float tail = r.Kind == MenuKind.Submenu ? 14f * T : r.Kind == MenuKind.Picker ? 14f * T
                 : r.Kind == MenuKind.Toggle ? (r.ArmedPip ? 14f * T : r.Checkbox ? 18f * T : 0f) : 0f;
             if (tail > 0f) w += (w > 0f ? 8f * T : 0f) + tail;
@@ -258,13 +264,12 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             if (d.Overflow) for (int o = 0; o <= n - cap; o++) maxHdrs = Math.Max(maxHdrs, HeadersIn(list, o, cap));
 
             float h = 2f + HeaderH * Lg + 2f * ListPad * Lg + (footer ? FooterH * Lg : 0f);
-            if (empty) h += 100f * T;
-            else
-            {
-                h += (withBack ? BackH * Lg : 0f) + maxHdrs * (GroupH + GroupMargin) * Lg + (danger ? 13f * Lg : 0f) + k * RowH * Lg;
-            }
+            if (empty) h += 96f * T;
+            else h += (withBack ? BackH * Lg : 0f) + maxHdrs * (GroupH + GroupMargin) * Lg + (danger ? 12f * Lg : 0f) + k * RowH * Lg;
+
             float left = DockX(side);
-            float top = HudTop + h > H - BotMargin ? Math.Max(16f, H - BotMargin - h) : HudTop;
+            float maxTop = Math.Max(TopMargin, H - BotMargin - h);
+            float top = Math.Max(TopMargin, Math.Min(maxTop, (float)Math.Round(Cy - h * 0.5f)));
             d.Rect = MenuRect.Of(left, top, DockW, h);
             d.Header = MenuRect.Of(left + 1f, top + 1f, DockW - 2f, HeaderH * Lg - 1f);
             float innerL = left + 1f + ListPad * Lg, innerW = DockW - 2f - 2f * ListPad * Lg;
@@ -283,13 +288,13 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                         y += (GroupH + GroupMargin) * Lg;
                     }
                     last = g;
-                    if (list[i].Kind == MenuKind.Danger && !ruled) { d.RuleY = y + 6f * Lg; y += 13f * Lg; ruled = true; }
+                    if (list[i].Kind == MenuKind.Danger && !ruled) { d.RuleY = y + 6f * Lg; y += 12f * Lg; ruled = true; }
                     d.Rows.Add(new DockRow { Index = i, Rect = MenuRect.Of(innerL, y, innerW, RowH * Lg) });
                     y += RowH * Lg;
                 }
                 y += (maxHdrs - hdrs) * (GroupH + GroupMargin) * Lg;
             }
-            else y += 100f * T;
+            else y += 96f * T;
             float listBottom = y + ListPad * Lg;
             if (footer) d.Footer = MenuRect.Of(left + 1f, listBottom, DockW - 2f, FooterH * Lg - 1f);
             if (d.Overflow)
@@ -314,7 +319,7 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
         public float HintShift(DockLayout d)
         {
-            if (d == null || !(d.Rect.T < Hint.B && d.Rect.B > Action.T)) return 0f;
+            if (d == null || !(d.Rect.T < Hint.B && d.Rect.B > Hint.T)) return 0f;
             return d.Side > 0 ? Math.Min(0f, d.Rect.L - 12f - Hint.R) : Math.Max(0f, d.Rect.R + 12f - Hint.L);
         }
     }

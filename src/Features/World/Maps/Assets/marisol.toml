@@ -1916,7 +1916,7 @@ min = 5
 what = "stat"
 key = "lowland_relief"
 min = 1.5
-max = 5
+max = 7                    # measured 6.33-6.35 (2026-12-02, airfield and city-block generator)
 
 [[assert]]
 what = "stat"

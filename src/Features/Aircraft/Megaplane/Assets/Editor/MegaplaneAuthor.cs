@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 // The BSMP, LOD and skin readers and the palette moved out of MegaplaneArt, MegaplaneLod and MegaplaneSkinDamage.
 // Saves prefabs BS_Megaplane, BS_Megaplane_Wreck and GrozaLOD (one child per LOD node), meshes GrozaDamageMesh_<key>_<level>
 // and the materials by name. Meshes stay readable: MegaplaneDeckMesh and MegaplaneFx read vertices.
-// Every BS_Megaplane mesh node also carries a disabled convex MeshCollider on a small hull (BS_MegaplaneHull_<node>).
+// Damage geometry also carries a disabled convex MeshCollider on a small hull (BS_MegaplaneHull_<node>).
 public static class MegaplaneAuthor
 {
     private static string source, output;
@@ -79,7 +79,7 @@ public static class MegaplaneAuthor
                     for (int i = 0; i < triangles[s].Length; i++) triangles[s][i] = input.ReadInt32();
                 }
                 Mesh mesh = Build("BS_Megaplane_" + go.name, points, normals, uv, triangles);
-                if (prefab == "BS_Megaplane" && Hull(go.name, points) is Mesh hull)
+                if (prefab == "BS_Megaplane" && NeedsHitbox(go.name) && Hull(go.name, points) is Mesh hull)
                 {   // MegaplaneTemplate.RefitAirframe enables these on the damageable sections and removes the rest
                     AssetDatabase.AddObjectToAsset(hull, geometry);
                     var collider = go.AddComponent<MeshCollider>();
@@ -205,6 +205,16 @@ public static class MegaplaneAuthor
         return mesh;
     }
     private static int welds;
+
+    // RefitAirframe discards colliders on these render-only nodes. Avoid baking, loading
+    // and cloning a convex mesh for each instrument, decal and item of interior trim.
+    private static bool NeedsHitbox(string name) =>
+        name != "Fuselage_Center" && name != "Fuselage_Cockpit" && name != "Antennas" && name != "Dorsal_ServiceTrunks" &&
+        !name.Contains("Canopy") && !name.StartsWith("Int_", System.StringComparison.Ordinal) &&
+        !name.StartsWith("FlightDeck_", System.StringComparison.Ordinal) && !name.StartsWith("Detail_", System.StringComparison.Ordinal) &&
+        !name.StartsWith("Det_lights_", System.StringComparison.Ordinal) && !name.StartsWith("GrozaWingBay_", System.StringComparison.Ordinal) &&
+        !name.StartsWith("WingBayDoor_", System.StringComparison.Ordinal) && !name.StartsWith("WingBayIndicator_", System.StringComparison.Ordinal) &&
+        !name.StartsWith("CruiseRack_", System.StringComparison.Ordinal);
 
     // Collision shape: the mesh's farthest vertex along each of 26 directions (98 for parts over 8 m), so PhysX cooks a
     // small convex hull at once instead of cutting a partial one out of thousands of render triangles. The triangles are

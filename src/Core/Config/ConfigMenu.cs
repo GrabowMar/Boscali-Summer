@@ -25,46 +25,34 @@ namespace BoscaliSummer.Core.Config
 
         private static readonly string[][] Menu =
         {
-            new[] { "0 Mission", "Mission", "AskAtStart", "Ask which systems run at mission start" },
-            new[] { "1 Battlefield", "Support", "Enabled", "Support calls (OPS) - needs Perk board" },
-            new[] { "1 Battlefield", "Command", "Enabled", "Command map and STR - off also drops Trenches" },
-            new[] { "1 Battlefield", "HighCommand", "Enabled", "Chain of command" },
-            new[] { "1 Battlefield", "TheaterOps", "Enabled", "Living Front (AI ground staff)" },
-            new[] { "1 Battlefield", "DynamicOperations", "Enabled", "Contracts" },
-            new[] { "1 Battlefield", "Events", "Enabled", "World events" },
-            new[] { "1 Battlefield", "Trenches", "Enabled", "Trenches and fortifications - needs Command" },
-            new[] { "1 Battlefield", "Garrisons", "Enabled", "Zone garrisons" },
-            new[] { "1 Battlefield", "Fires", "Enabled", "Fire ignition and spread" },
-            new[] { "1 Battlefield", "CombatAdjust", "Enabled", "Combat adjustments (fog, missile failures, smoke)" },
-            new[] { "1 Battlefield", "SeaStructures", "Enabled", "Sea structures (oil platforms, sea forts)" },
-            new[] { "1 Battlefield", "Weather", "Enabled", "Dynamic weather" },
-            new[] { "1 Battlefield", "Kaiju", "Enabled", "Kaiju" },
-            new[] { "1 Battlefield", "Kaiju", "Summon", "KAIJU: summon / dismiss" },
-            new[] { "1 Battlefield", "Spooktober", "Enabled", "Spooktober" },
-            new[] { "1 Battlefield", "Spooktober", "AceDamageScale", "Spooktober ace: damage taken (x)" },
-            new[] { "1 Battlefield", "Spooktober", "AcePhantomRangeKm", "Spooktober ace: phantom missile range (km)" },
-            new[] { "1 Battlefield", "Spooktober", "AceBlinkCooldown", "Spooktober ace: blink cooldown (s)" },
-            new[] { "1 Battlefield", "Spooktober", "AceRepairPerSecond", "Spooktober ace: self-repair (hull/s)" },
-            new[] { "1 Battlefield", "Spooktober", "AceGunDamageScale", "Spooktober ace: gun damage (x)" },
-
-            new[] { "2 Pilot and squadron", "Progression", "Enabled", "Perk board - off also drops OPS" },
-            new[] { "2 Pilot and squadron", "Squad", "EnemyAceHunts", "Enemy ace hunts" },
-            new[] { "2 Pilot and squadron", "Squadron", "SandboxFreeCalls", "Sandbox: calls cost nothing" },
-            new[] { "2 Pilot and squadron", "Comms", "Enabled", "Map comms, polls and games" },
-
-            new[] { "3 Cockpit", "Radio", "Enabled", "Cockpit radio" },
-            new[] { "3 Cockpit", "Autopilot", "Enabled", "Autopilot" },
-            new[] { "3 Cockpit", "QoL", "Enabled", "Quality of life" },
-            new[] { "3 Cockpit", "Immersion", "Enabled", "Cockpit immersion (tune it on SET > COCKPIT)" },
+            new[] { "0 General", "Mission", "AskAtStart", "Ask which systems run at mission start" },
+            new[] { "0 General", "Command", "Enabled", "Command map and MFD console (needs restart)" },
+            new[] { "0 General", "Meta", "ExpertSettings", "Show all advanced config & keys in F1 (needs restart)" },
+            new[] { "1 Essential Keys", "Keys", "MiscMenuKey", "Open standalone MISC window key" },
         };
+
+        private static readonly HashSet<ConfigDefinition> AlwaysHidden = new HashSet<ConfigDefinition>
+        {
+            new ConfigDefinition("Command", "ExpandedMapUi"),
+            new ConfigDefinition("Command", "QuietVisorDefaults"),
+            new ConfigDefinition("TacBoard", "SmallerDefaultScale"),
+            new ConfigDefinition("TacBoard", "GlowDefaultShade"),
+            new ConfigDefinition("TacBoard", "ShadowOffShade"),
+            new ConfigDefinition("Performance", "OptimizeCinematicStreaks"),
+            new ConfigDefinition("Effects", "Lut"),
+            new ConfigDefinition("Effects", "LutStrength"),
+            new ConfigDefinition("Progression", "PerkStrength"),
+        };
+
+        private static readonly FieldInfo DescriptionField = typeof(ConfigEntryBase)
+            .GetField("<Description>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static bool expertEnabled;
 
         public static void Apply(ConfigFile config)
         {
-            FieldInfo description = typeof(ConfigEntryBase)
-                .GetField("<Description>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (description == null) return;
+            if (DescriptionField == null) return;
 
-            bool expert = config.Bind("Meta", "ExpertSettings", false,
+            expertEnabled = config.Bind("Meta", "ExpertSettings", false,
                 "List every setting in the F1 window's advanced view, not only the switches. " +
                 "The hidden values are tuning: change them only if you know what they feed. Applies at the next launch.").Value;
 
@@ -76,7 +64,6 @@ namespace BoscaliSummer.Core.Config
                     IsAdvanced = false,
                     Category = Menu[i][0],
                     DispName = Menu[i][3],
-
                     Order = Menu.Length - i
                 };
             }
@@ -85,43 +72,66 @@ namespace BoscaliSummer.Core.Config
             {
                 ConfigEntryBase entry = bound.Value;
                 if (entry == null) continue;
-                string section = bound.Key.Section;
-                if (section == "Command" && bound.Key.Key == "ExpandedMapUi")
+                if (AlwaysHidden.Contains(bound.Key))
                 {
-                    Tag(description, entry, new ConfigurationManagerAttributes { Browsable = false });
+                    Tag(DescriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
                     continue;
                 }
 
+                string section = bound.Key.Section;
                 string key = bound.Key.Key;
-                if (section == "Debug" && !key.Contains("Verbose") && key != "ExportLogs")
+                if (section == "Debug" && !key.Contains("Verbose"))
                 {
                     if (entry.SettingType == typeof(bool)) entry.BoxedValue = false;
-                    Tag(description, entry, new ConfigurationManagerAttributes { Browsable = false });
+                    Tag(DescriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
                     continue;
                 }
+
+                if (HasExistingNonBrowsable(entry)) continue;
 
                 ConfigurationManagerAttributes hint;
                 bool keybind = entry.SettingType == typeof(KeyCode) || entry.SettingType == typeof(KeyboardShortcut);
                 if (listed.TryGetValue(bound.Key, out hint))
                 {
                 }
+                else if (!expertEnabled)
+                {
+                    hint = new ConfigurationManagerAttributes { IsAdvanced = true, Browsable = false };
+                }
                 else if (keybind && section != "Debug")
                 {
                     hint = new ConfigurationManagerAttributes
                     {
-                        IsAdvanced = false,
+                        IsAdvanced = true,
                         Category = KeysCategory,
-                        DispName = section == "Keys" ? bound.Key.Key : section + ": " + bound.Key.Key
+                        DispName = section == "Keys" ? key : section + ": " + key
                     };
                 }
                 else
                 {
                     hint = new ConfigurationManagerAttributes { IsAdvanced = true };
-                    if (!expert) hint.Browsable = false;
                 }
 
-                Tag(description, entry, hint);
+                Tag(DescriptionField, entry, hint);
             }
+        }
+
+        public static void HideLazy(ConfigEntryBase entry)
+        {
+            if (entry == null || DescriptionField == null || HasExistingNonBrowsable(entry)) return;
+            ConfigurationManagerAttributes hint = expertEnabled
+                ? new ConfigurationManagerAttributes { IsAdvanced = true }
+                : new ConfigurationManagerAttributes { IsAdvanced = true, Browsable = false };
+            Tag(DescriptionField, entry, hint);
+        }
+
+        private static bool HasExistingNonBrowsable(ConfigEntryBase entry)
+        {
+            object[] tags = entry?.Description?.Tags;
+            if (tags == null) return false;
+            for (int i = 0; i < tags.Length; i++)
+                if (tags[i] is ConfigurationManagerAttributes attr && attr.Browsable == false) return true;
+            return false;
         }
 
         public static void SetReadOnly(ConfigEntryBase[] entries, bool readOnly)

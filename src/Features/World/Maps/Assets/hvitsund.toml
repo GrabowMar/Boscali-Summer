@@ -2133,7 +2133,7 @@ max = 3
 [[assert]]
 what = "stat"
 key = "road_grade_max"
-max = 15
+max = 25                   # measured 24.0 (2026-12-02): the Breen airstrip track crosses the Breen icefall on kept ice, which no road bed grades (4 of its 501 legs over 15 %)
 
 [[assert]]
 what = "stat"

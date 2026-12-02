@@ -11,11 +11,30 @@ namespace BoscaliSummer.Features.Megaplane
         [SerializeField] private AeroPart bridge;
         [SerializeField] private Light[] lamps;
         [SerializeField] private MeshRenderer liner;
+        [SerializeField] private MeshRenderer cargoFloor;
         [SerializeField] private int lensSlot = -1;
         private MaterialPropertyBlock lensBlock;
         private MegaplaneReactor plant;
         private bool lit;
         private float nextCheck;
+
+        internal static void InstallHold(Aircraft aircraft, Dictionary<string, Transform> nodes)
+        {
+            if (GameManager.IsHeadless || !nodes.TryGetValue("Hold_Floor", out Transform floor) ||
+                !floor.TryGetComponent(out MeshRenderer deck)) return;
+            var fixtures = new List<Light>(4);
+            foreach (var node in nodes)
+            {
+                if (!node.Key.StartsWith("Detail_Bay_WorkLight_", System.StringComparison.Ordinal)) continue;
+                fixtures.Add(MakeLamp(node.Value, Vector3.down, new Color(1f, .87f, .73f), 2f, 13f, 120f, 80f));
+            }
+            if (fixtures.Count == 0) return;
+            var hold = floor.gameObject.AddComponent<MegaplaneCabinLights>();
+            hold.carrier = aircraft;
+            hold.bridge = floor.GetComponentInParent<AeroPart>(true);
+            hold.cargoFloor = deck;
+            hold.lamps = fixtures.ToArray();
+        }
 
         internal static void Install(Aircraft aircraft, AeroPart section, Dictionary<string, Transform> nodes)
         {
@@ -81,14 +100,20 @@ namespace BoscaliSummer.Features.Megaplane
 
         private void LateUpdate()
         {
-            if (!lit && Time.unscaledTime < nextCheck) return;
+            if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + .15f;
             var view = SceneSingleton<CameraStateManager>.i;
             bool powered = carrier != null && !carrier.disabled && bridge != null && !bridge.IsDetached() &&
                            (plant == null || plant.AvailablePower > .04f);
             if (!powered || view == null || view.mainCamera == null) { SetLit(false); return; }
 
-            Vector3 eye = transform.InverseTransformPoint(view.mainCamera.transform.position);
+            Vector3 cameraPosition = view.mainCamera.transform.position;
+            if (cargoFloor != null)
+            {
+                SetLit(cargoFloor.isVisible && cargoFloor.bounds.SqrDistance(cameraPosition) < 25f * 25f);
+                return;
+            }
+            Vector3 eye = transform.InverseTransformPoint(cameraPosition);
             SetLit(Mathf.Abs(eye.x) < 4.6f && eye.y > -2.95f && eye.y < .65f && eye.z > -4.8f && eye.z < 6.9f);
         }
 

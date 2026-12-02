@@ -47,8 +47,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
             get
             {
                 if (customTrees == null && Chainloader.PluginInfos.TryGetValue(Plugin.PluginGuid, out PluginInfo plugin) && plugin.Instance != null)
+                {
                     customTrees = plugin.Instance.Config.Bind("Maps", "CustomTreeMeshes", true,
                         "Forests of the mod's own maps use the map kit's tree meshes (conifer clumps). Off: the game's own tree everywhere.");
+                    BoscaliSummer.Core.Config.ConfigMenu.HideLazy(customTrees);
+                }
                 return customTrees == null || customTrees.Value;
             }
         }

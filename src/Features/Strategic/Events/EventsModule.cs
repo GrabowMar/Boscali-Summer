@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.Events
                     "Allow scripted, faction-targeted superevents when the theater leans.")
                 .Number(2, context.Settings.Events.EffectStrength, "EFFECT STRENGTH",
                     "Scales every event modifier without editing the catalog. 0 makes events flavour only.",
-                    0.05f, v => v.ToString("P0")));
+                    0.05f, v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%"));
         }
     }
 }

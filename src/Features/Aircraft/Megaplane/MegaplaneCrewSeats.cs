@@ -12,7 +12,8 @@ namespace BoscaliSummer.Features.Megaplane
     {
         internal static string Summary { get; private set; } = "not fitted";
 
-        internal static void Fit(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes)
+        internal static void Fit(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes,
+            List<Renderer> cockpitFittings)
         {
             AircraftDefinition donor = encyclopedia.aircraft.FirstOrDefault(d => d != null && d.unitPrefab != null &&
                 ((d.unitName ?? "").IndexOf("Tarantula", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -44,6 +45,7 @@ namespace BoscaliSummer.Features.Megaplane
                 GameObject clone = Object.Instantiate(seat.gameObject, old.parent, false);
                 clone.name = "FlightDeck_TarantulaSeat_" + label;
                 Strip(clone);
+                cockpitFittings.AddRange(clone.GetComponentsInChildren<Renderer>(true));
                 Vector3 parentScale = old.parent.lossyScale;
                 clone.transform.localScale = new Vector3(seat.lossyScale.x / parentScale.x, seat.lossyScale.y / parentScale.y, seat.lossyScale.z / parentScale.z);
                 clone.transform.SetPositionAndRotation(mount.position + aircraft.transform.rotation * offset, aircraft.transform.rotation * turn);

@@ -120,10 +120,10 @@ namespace BoscaliSummer.Features.Command.Configuration
                 new ConfigDescription("Soft edge shading over the maximized MFD.", new AcceptableValueRange<float>(0f, 1f)));
             AvionicsTheme = config.Bind("Avionics", "Theme", AvThemeId.Portal,
                 "Panel color theme: Portal, Steel, Ace, Phosphor, FieldOps (FIELD OPS), Amber (AMBER CRT), Glass (GLASS MFD), NightOps (NIGHT OPS), Custom (built from the three Custom* keys). Unknown saved names fall back to Portal.");
-            AvionicsFxTier = config.Bind("Avionics", "FxTier", AvFxTier.Full,
+            AvionicsFxTier = config.Bind("Avionics", "FxTier", AvFxTier.Lite,
                 "Panel effects: Off (none), Lite (glass and static glow), Full (shine, scan-in, alerts, EMP glitch).");
 
-            AvionicsBlurBehind = config.Bind("Avionics", "FrostedGlass", true,
+            AvionicsBlurBehind = config.Bind("Avionics", "FrostedGlass", false,
                 "Frosted glass: the blurred world shows faintly through the MFD deck, its panels and floating windows (~0.4 ms GPU). Off = plain tinted glass.");
             AvionicsReducedMotion = config.Bind("Avionics", "ReducedMotion", false,
                 "Snap every panel animation to its end state.");
@@ -172,7 +172,7 @@ namespace BoscaliSummer.Features.Command.Configuration
 
             GridRefreshInterval = config.Bind("Command", "GridRefreshInterval", 0.75f,
                 new ConfigDescription(
-                    "Seconds between influence grid texture updates while the map is open (0.5s = 2 Hz).",
+                    "Seconds between influence grid texture updates while the map is open (0.75s default).",
                     new AcceptableValueRange<float>(0.2f, 2.0f)));
 
             DeckOpacity = config.Bind("Command", "DeckOpacity", 0.95f,

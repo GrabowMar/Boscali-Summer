@@ -34,6 +34,8 @@ namespace BoscaliSummer.Core.Contracts
 
         public string ValueText { get; set; }
 
+        public float Level01 { get; set; } = -1f;
+
         public bool CanDecrease { get; set; }
         public bool CanIncrease { get; set; }
 

@@ -88,7 +88,7 @@ namespace BoscaliSummer.Features.Immersion
                 s.HelmetVisorEnabled, ClientPreset.Light, master);
             context.AddClientSetting(Look, "AR APPROACH TUNNEL",
                 "On final, the helmet draws green frames on the 3 degree glide path down to the runway ahead. Uses the AIRFIELD LIGHTS runways.",
-                s.ArTunnelEnabled, requires: master);
+                s.ArTunnelEnabled, requires: master).Gate = () => s.AirfieldLightsEnabled.Value ? null : "Turn on AIRFIELD LIGHTS first.";
             context.AddClientSetting(Look, "CANOPY FROST",
                 "Cloud or precipitation below freezing rimes the canopy from the frame inward; it melts in warmer air.",
                 s.CanopyFrostEnabled, ClientPreset.Light, master);
@@ -107,7 +107,8 @@ namespace BoscaliSummer.Features.Immersion
             context.AddClientLevel(Look, "VISOR CURVE", "Spherical curvature of the visor and the TAC BOARD on it. 0% is flat glass.",
                 s.HelmetCurvature, 0f, 1f, .05f, requires: visor);
             context.AddClientLevel(Look, "REFLECTIONS", "Visor rim, pilot reflection and sun glint on the windscreen. 0% turns them off.",
-                s.HelmetReflection, 0f, 1f, .1f, requires: visor);
+                s.HelmetReflection, 0f, 1f, .1f, requires: master).Gate =
+                () => s.HelmetVisorEnabled.Value || s.PilotReflectionEnabled.Value ? null : "Turn on HELMET VISOR or PILOT REFLECTION first.";
 
             context.AddClientSetting(Sound, "AIRFRAME CREAKS",
                 "Cockpit view: procedural airframe creaks and structural groans under violent G onsets.",
@@ -147,10 +148,10 @@ namespace BoscaliSummer.Features.Immersion
                 s.CityLightsEnabled, ClientPreset.Light, master);
             context.AddClientSetting("GROUND", "FOREST VARIETY",
                 "Mixed tree crowns, heights and colours using the native forest renderer. Client-local; applies now.",
-                s.ForestVariationEnabled, ClientPreset.Light, master);
+                s.ForestVariationEnabled, ClientPreset.Heavy, master);
             context.AddClientSetting("GROUND", "GROUND VEGETATION",
                 "Handcrafted bushes, rocks and fallen wood nearby. Uses bounded instanced draws and reduces distant ground cover. Client-local; applies now.",
-                s.UnderbrushEnabled, ClientPreset.Light, master);
+                s.UnderbrushEnabled, ClientPreset.Heavy, master);
             context.AddClientSetting(World, "VAPOUR",
                 "In humid air: a vapour cone around aircraft near Mach 1 and white vapour ribbons off the wingtips in hard turns (above about 3 G).",
                 s.VapourEnabled, ClientPreset.Light, master);

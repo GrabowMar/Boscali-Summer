@@ -49,6 +49,10 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (Time.unscaledTime < nextSample) return;
             nextSample = Time.unscaledTime + .2f;
+            bool visible = false;
+            foreach (var face in faces)
+                if (face != null && face.isVisible) { visible = true; break; }
+            if (!visible) return;
             bool online = carrier != null && !carrier.disabled && bridge != null && !bridge.IsDetached();
             int sector = !online ? -1 : Mathf.FloorToInt((carrier.transform.eulerAngles.y + 22.5f) / 45f) % 8;
             Page(0, sector);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
@@ -14,12 +15,13 @@ namespace BoscaliSummer.Features.Megaplane
     {
         internal const string HaloMount = "AB_Paratroopers_x16", TenderMount = "VG_Skywell_Kit";
         internal const string GrozaTenderMount = "VG_Skywell_Groza", WingRemoraMount = "VG_Remora_GrozaWingBay";
-        private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double";
+        private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double", GunPod = "gunpod_20mm";
         // Rows 0-5 keep their old meaning (saved loadouts and mission files list mounts by row); 6+ were appended.
         private const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
             BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, SlotCount = 11, LegacySlotCount = 6;
         internal static string Summary { get; private set; } = "not built";
-        private const float DoorSeconds = 8f, DoorHold = 25f;
+        internal const float DoorSeconds = 8f;
+        private const float DoorHold = 25f;
         private static WeaponMount grozaTender, wingRemora;
         private static readonly List<WeaponMount> outfits = new List<WeaponMount>();
         // Preset rows that asked for the Manta before Vanguard registered it (CompletePreset fills them in).
@@ -30,12 +32,12 @@ namespace BoscaliSummer.Features.Megaplane
             Remora, "VG_Hamilcar_AGM_heavy_single", "AGM_heavy_single", "AGM1_double", "ARM1_double", "ARM2_single",
             "bomb_250_glide_double", "bomb_500_glide_single", "bomb_penetrator1_mount", "AAM4_single",
             // No new laser-guided stores: the Groza carries no designator.
-            "AGM_heavy_triple", "AGM2_6Pod", "bomb_cluster1_single", "bomb_500_double", "bomb_250_triple",
+            "AGM_heavy_triple", "AGM2_6Pod", "bomb_cluster1_single", "bomb_500_double", "bomb_250_triple", GunPod,
         };
         private static readonly string[] EscortMounts =
         {
             Manta, Remora, "VG_Kestrel_Sled", Scythe, "AAM1_double", "AAM3_double", "AAM4_double",
-            "RocketPod1_single", "AGM1_single",
+            "RocketPod1_single", "AGM1_single", GunPod,
         };
         // Wing cells drop single rounds on a rail (MegaplaneWingBay.SetDropRails), so only MountedMissile stores fit:
         // no rocket pods or launchers, which would fire inside the closed cell.
@@ -71,12 +73,27 @@ namespace BoscaliSummer.Features.Megaplane
             if (grozaTender == null) grozaTender = CopyMount(Mount(e, TenderMount), GrozaTenderMount, aircraft.transform.parent);
             if (wingRemora == null) wingRemora = CopyMount(Mount(e, Remora), WingRemoraMount, aircraft.transform.parent);
             if (grozaTender != null) FitSkywellAnchor(aircraft, nodes);
-            if (outfits.Count == 0) BuildOutfits(aircraft.transform.parent);
+            string bayAnchor = Anchor(aircraft, nodes, "Hardpoint_Bay", "FighterSlot_F");
+            if (outfits.Count == 0)
+            {
+                BuildOutfits(aircraft.transform.parent);
+                if (nodes.TryGetValue(bayAnchor, out Transform anchor))
+                {
+                    WeaponMount cruise = MegaplaneCruiseBank.Build(Mount(e, MegaplaneCruiseBank.Donor), aircraft.transform.parent, anchor, nodes);
+                    if (cruise != null) outfits.Add(cruise);
+                }
+            }
             MegaplaneWingBay.Install(aircraft, nodes);
             List<WeaponMount> cargo = e.weaponMounts.Where(m => m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
                 m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null).ToList();
 
             Transform exit = value;
+            foreach (string side in new[] { "L", "R" })
+            {
+                Transform berth = nodes["Hardpoint_Hold_" + side + "_0"];
+                Transform guide = nodes["HoldGuide_" + side];
+                berth.rotation = Quaternion.LookRotation(berth.position - guide.position, aircraft.transform.up);
+            }
             UnitPart holdPart = exit.GetComponentInParent<UnitPart>(true);
             var doorGo = new GameObject("BS_HoldDoor");
             doorGo.transform.SetParent(holdPart.transform, false);
@@ -96,7 +113,7 @@ namespace BoscaliSummer.Features.Megaplane
                 Set(nodes, "SKYWELL TENDER", "Hardpoint_Skywell", Mounted(grozaTender), null),
                 Set(nodes, "PARATROOP STICK", "Hardpoint_Hold_C_1", Options(HaloMount), door),
                 Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, WingBay(e), null),
-                Set(nodes, "BELLY BAY", Anchor(aircraft, nodes, "Hardpoint_Bay", "FighterSlot_F"), Outfits(MegaplaneOutfit.Bay), null),
+                Set(nodes, "BELLY BAY", bayAnchor, Outfits(MegaplaneOutfit.Bay), null),
                 Set(nodes, "INBOARD STRIKE AFT", "Hardpoint_I_", Options(StrikeMounts), null, "_3"),
                 Set(nodes, "OUTBOARD ESCORT AFT", "Hardpoint_O_", Options(EscortMounts), null, "_3"),
                 Set(nodes, "VLS FORWARD", Anchor(aircraft, nodes, "Hardpoint_VLS_F", "SiloMount_0"), Outfits(MegaplaneOutfit.VlsForward), null),
@@ -106,36 +123,25 @@ namespace BoscaliSummer.Features.Megaplane
             string revoker = BayKey("Fighter1"), vortex = BayKey("SmallFighter1"), trident = BayKey(MegaplaneOutfit.Trident);
             // Each VLS row offers its own marker per missile type; a preset names both rows' keys and Find takes the one it has.
             string[] nl98 = Vls(0), r9 = Vls(1), vlsForward = nl98.Concat(r9).ToArray(), vlsAft = r9.Concat(nl98).ToArray();
-            Loadout invasion = Fit(manager, (Inboard, new[] { Remora, "AGM_heavy_single" }), (InboardAft, new[] { Remora, "AGM_heavy_single" }),
-                (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, Scythe }), (CargoSlot, new[] { "6x6_1_AAx1" }),
-                (TenderSlot, new[] { GrozaTenderMount }), (TroopSlot, new[] { HaloMount }), (DroneBaySlot, new[] { WingRemoraMount }),
-                (BaySlot, new[] { revoker, vortex }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
+            Loadout invasion = Fit(manager,
+                (CargoSlot, new[] { "6x6_1_APCx1", "6x6_1_AAx1" }), (TroopSlot, new[] { HaloMount }), (TenderSlot, new[] { GrozaTenderMount }),
+                (Inboard, new[] { "AGM1_double", "AGM_heavy_single" }), (Outboard, new[] { Scythe }),
+                (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (VlsForwardSlot, vlsForward));
+            Loadout carrier = Fit(manager,
+                (BaySlot, new[] { vortex, revoker }), (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (TenderSlot, new[] { GrozaTenderMount }),
+                (Inboard, new[] { Remora, "ARM1_double" }), (InboardAft, new[] { Remora, "AAM4_single" }),
+                (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, "AAM3_double", Scythe }), (VlsAftSlot, vlsAft));
+            Loadout destroyer = Fit(manager,
+                (BaySlot, new[] { trident }), (Inboard, new[] { "AGM_heavy_triple", "AGM_heavy_single" }),
+                (InboardAft, new[] { "bomb_500_glide_single", "AGM_heavy_single" }), (Outboard, new[] { "AAM4_double", Scythe }),
+                (OutboardAft, new[] { GunPod, "RocketPod1_single" }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
+                (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
             parameters.loadouts = new List<Loadout> { Copy(invasion), invasion };
             parameters.StandardLoadouts = new[]
             {
-                new StandardLoadout { Name = "INVASION", loadout = Copy(invasion), FuelRatio = 1f },
-                new StandardLoadout { Name = "AIR DEFENCE", loadout = Fit(manager, (Inboard, new[] { "AAM4_single" }), (InboardAft, new[] { "AAM4_single" }),
-                    (Outboard, new[] { Scythe }), (OutboardAft, new[] { "AAM3_double", Scythe }), (BaySlot, new[] { vortex, revoker }),
-                    (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
-                new StandardLoadout { Name = "STANDOFF STRIKE", loadout = Fit(manager, (Inboard, new[] { "AGM_heavy_single" }), (InboardAft, new[] { "bomb_500_glide_single", "AGM_heavy_single" }),
-                    (Outboard, new[] { "AAM3_double" }), (OutboardAft, new[] { "AAM3_double" }), (DroneBaySlot, new[] { "bomb_250_glide_double" }),
-                    (BaySlot, new[] { trident }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
-                new StandardLoadout { Name = "RADAR SUPPRESSION", loadout = Fit(manager, (Inboard, new[] { "ARM1_double", "ARM2_single" }), (InboardAft, new[] { "ARM2_single", "ARM1_double" }),
-                    (Outboard, new[] { Scythe }), (OutboardAft, new[] { Scythe }), (DroneBaySlot, new[] { WingRemoraMount }),
-                    (BaySlot, new[] { revoker, vortex }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
-                // Appended so CompletePreset's index-0 Manta override and old saved presets keep their meaning.
-                new StandardLoadout { Name = "GROUND ATTACK", loadout = Fit(manager, (Inboard, new[] { "AGM_heavy_triple", "AGM_heavy_single" }), (InboardAft, new[] { "bomb_cluster1_single", "AGM_heavy_single" }),
-                    (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { "RocketPod1_single", Scythe }), (DroneBaySlot, new[] { "bomb_cluster1_single" }),
-                    (BaySlot, new[] { trident }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
-                new StandardLoadout { Name = "ARMOUR HUNTER", loadout = Fit(manager, (Inboard, new[] { "AGM2_6Pod", "AGM_heavy_triple" }), (InboardAft, new[] { "AGM_heavy_triple" }),
-                    (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Scythe }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
-                    (BaySlot, new[] { trident }), (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
-                new StandardLoadout { Name = "FIGHTER CARRIER", loadout = Fit(manager, (Inboard, new[] { "AAM4_single" }), (InboardAft, new[] { Remora, "AAM4_single" }),
-                    (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, Scythe }), (DroneBaySlot, new[] { WingRemoraMount }),
-                    (BaySlot, new[] { vortex, revoker }), (VlsForwardSlot, vlsAft), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
-                new StandardLoadout { Name = "AIRLIFT", loadout = Fit(manager, (Outboard, new[] { Scythe }), (OutboardAft, new[] { Scythe }),
-                    (CargoSlot, new[] { "6x6_1_APCx1", "6x6_1_AAx1" }), (TenderSlot, new[] { GrozaTenderMount }), (TroopSlot, new[] { HaloMount }),
-                    (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft)), FuelRatio = 1f },
+                new StandardLoadout { Name = "CARGO / INVASION", loadout = Copy(invasion), FuelRatio = 1f },
+                new StandardLoadout { Name = "DRONE / FIGHTER CARRIER", loadout = carrier, FuelRatio = 1f },
+                new StandardLoadout { Name = "DESTROYER", loadout = destroyer, FuelRatio = 1f },
             };
             aircraft.gameObject.AddComponent<MegaplaneRamp>();
             Summary = string.Join(", ", manager.hardpointSets.Select(s => $"{s.name} x{s.hardpoints.Count} ({s.weaponOptions.Count(m => m != null)} options)"));
@@ -158,7 +164,7 @@ namespace BoscaliSummer.Features.Megaplane
                 outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(fighter.jsonKey), fighter.unitName + " x2 (parasite)", MegaplaneOutfit.Bay,
                     fighter.jsonKey, cost: 2f * fighter.value, mass: 2f * fighter.mass));
             if (MegaplaneGuns.Trident != null)
-                outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(MegaplaneOutfit.Trident), MegaplaneGuns.Trident.weaponName + " railgun",
+                outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(MegaplaneOutfit.Trident), MegaplaneGuns.Trident.weaponName + " railgun (both bays)",
                     MegaplaneOutfit.Bay, MegaplaneOutfit.Trident, MegaplaneGuns.Trident, MegaplaneGuns.RailRounds));
             foreach (string group in new[] { MegaplaneOutfit.VlsForward, MegaplaneOutfit.VlsAft })
                 foreach ((string kind, WeaponInfo info, int rounds) in MegaplaneGuns.SiloKinds)
@@ -352,8 +358,10 @@ namespace BoscaliSummer.Features.Megaplane
 
     internal sealed class MegaplaneRamp : MonoBehaviour
     {
-        internal const float RampOpen = -22.6f, PetalOpen = 95f, BayDoorOpen = 60f;
+        internal const float RampOpen = -23.6f, PetalOpen = 95f, BayDoorOpen = 60f;
         private BayDoor door;
+        private WeaponManager manager;
+        private float aisleFreeAt;
         private readonly List<(Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end)> parts =
             new List<(Transform, Quaternion, Vector3, float, float, float)>();
         internal float Open => door != null ? door.openAmount : 0f;
@@ -369,10 +377,71 @@ namespace BoscaliSummer.Features.Megaplane
                 else if (t.name == "BayDoor_L") parts.Add((t, t.localRotation, Vector3.forward, -BayDoorOpen, 0f, 1f));
                 else if (t.name == "BayDoor_R") parts.Add((t, t.localRotation, Vector3.forward, BayDoorOpen, 0f, 1f));
             }
+            manager = GetComponent<Aircraft>().weaponManager;
+            if (manager != null) manager.OnWeaponsLoaded += FitCargo;
+        }
+
+        private void OnDestroy()
+        {
+            if (manager != null) manager.OnWeaponsLoaded -= FitCargo;
+        }
+
+        private void FitCargo()
+        {
+            HardpointSet row = manager.hardpointSets.FirstOrDefault(s => s.name == "CARGO HOLD");
+            if (row == null) return;
+            foreach (Hardpoint point in row.hardpoints)
+            {
+                Transform berth = point.transform;
+                if (berth == null) continue;
+                // RemoveMount destroys the previous clone at frame end. Enrol the
+                // newly installed one even when both still parent to this berth.
+                GameObject mount = point.spawnedPrefab;
+                MegaplaneLod.FitCargoBerth(berth, mount);
+                if (mount == null) continue;
+                foreach (MountedCargo cargo in mount.GetComponentsInChildren<MountedCargo>(true))
+                {
+                    if (cargo.fired) continue;
+                    // This hold uses a sequenced BayDoor. MountedCargo's native
+                    // wait-until-open only applies to the Tarantula's CargoRamp.
+                    cargo.railDelay = Mathf.Max(cargo.railDelay, MegaplaneStores.DoorSeconds + .15f);
+                    cargo.railDirection = MountedCargo.RailDirection.Backward;
+                    cargo.railVector = Vector3.back;
+                    float lowest = float.PositiveInfinity;
+                    foreach (Renderer renderer in cargo.GetComponentsInChildren<Renderer>())
+                    {
+                        if (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer) continue;
+                        Bounds b = renderer.localBounds;
+                        Matrix4x4 toBerth = berth.worldToLocalMatrix * renderer.localToWorldMatrix;
+                        Vector3 e = b.extents;
+                        float radius = Mathf.Abs(toBerth.m10)*e.x + Mathf.Abs(toBerth.m11)*e.y + Mathf.Abs(toBerth.m12)*e.z;
+                        lowest = Mathf.Min(lowest, toBerth.MultiplyPoint3x4(b.center).y - radius);
+                    }
+                    if (float.IsInfinity(lowest)) continue;
+                    // The centre rollers project 7 cm, the outer stock rails 14 cm.
+                    float railTop = berth.name == "Hardpoint_Hold_C_0" ? .075f : .145f;
+                    cargo.transform.position += berth.up * Mathf.Clamp(railTop - lowest, -.15f, .36f);
+                    cargo.mountedPosition = cargo.transform.localPosition;
+                }
+            }
+        }
+
+        internal void ReserveCargoRail(MountedCargo cargo)
+        {
+            if (door == null || cargo.cargoDoor != door) return;
+            Vector3 forward = cargo.transform.forward;
+            Vector3 railVelocity = cargo.transform.parent.TransformVector(cargo.railVector * cargo.railSpeed);
+            float speed = -Vector3.Dot(railVelocity, forward);
+            if (speed <= 0f) return;
+            float distance = Mathf.Max(0f, Vector3.Dot(cargo.transform.position - door.transform.position, forward));
+            float start = Mathf.Max(Time.time + cargo.railDelay, aisleFreeAt);
+            cargo.railDelay = start - Time.time;
+            aisleFreeAt = start + distance / speed + .35f;
         }
 
         private void Update()
         {
+            if (door != null && Time.time < aisleFreeAt && door.openTimer < 1f) door.OpenDoor(2f);
             float open = Open;
 
             foreach ((Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end) in parts)
@@ -387,6 +456,36 @@ namespace BoscaliSummer.Features.Megaplane
 
 namespace BoscaliSummer.Features.Megaplane
 {
+    // The three berths converge on one ramp. Native RailLaunch reads railDelay
+    // before its first await. Restore the normal value for the next rearm.
+    [HarmonyPatch]
+    internal static class MegaplaneCargoReleasePatch
+    {
+        // Fire calls RailLaunch once, after checking fired and the hardpoint's
+        // attached part. Repeated fire and detached stores never reserve a slot.
+        private static MethodBase TargetMethod() => AccessTools.DeclaredMethod(typeof(MountedCargo), "RailLaunch",
+            new[] { typeof(Unit), typeof(Unit) });
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(MountedCargo __instance, Unit owner, out float? __state)
+        {
+            __state = null;
+            if (owner is not Aircraft aircraft || !MegaplaneModule.Is(aircraft)) return;
+            try
+            {
+                if (!aircraft.TryGetComponent(out MegaplaneRamp ramp)) return;
+                __state = __instance.railDelay;
+                ramp.ReserveCargoRail(__instance);
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.CargoRail", e); }
+        }
+
+        private static void Postfix(MountedCargo __instance, float? __state)
+        {
+            if (__state.HasValue && __instance != null) __instance.railDelay = __state.Value;
+        }
+    }
+
     [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.InitializeWeaponManager))]
     internal static class MegaplaneLoadoutPatch
     {

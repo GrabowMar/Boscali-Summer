@@ -99,7 +99,6 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "Visuals", "NvgGogglesEnabled", true);
             BindAndRemove(config, "Visuals", "NvgGain", 1f);
             BindAndRemove(config, "Visuals", "NvgTubes", 1);
-            BindAndRemove(config, "Weather", "RainAudioEnabled", true);
             BindAndRemove(config, "Weather", "RainVolume", 0.75f);
             BindAndRemove(config, "Garrisons", "UrbanAmbience", true);
             BindAndRemove(config, "Garrisons", "UrbanAmbienceVolume", 0.7f);
