@@ -500,6 +500,16 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
         }
 
+        internal bool TryPadAscentPoint(FactionHQ owner, int pad, out float x, out float z)
+        {
+            x = z = 0f;
+            if (owner == null || (uint)pad >= Pads || !factions.TryGetValue(owner, out FactionSpace f)) return false;
+            FleetPad fp = f.State.Fleet.Pad(pad);
+            if (!fp.Placed || fp.Phase != PadPhase.Ascent) return false;
+            x = f.SiteX[pad]; z = f.SiteZ[pad];
+            return true;
+        }
+
         /// <summary>Enemy pads: exact during countdown and ascent (LAUNCH DETECTED), else a 2 km grid cell.</summary>
         internal void CopyEnemySites(FactionHQ enemy, float now, List<OpsSiteRow> into)
         {

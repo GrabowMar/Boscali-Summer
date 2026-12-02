@@ -1,9 +1,11 @@
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
@@ -17,7 +19,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly AvRow[] sats = new AvRow[SpaceProgression.SlotCount];
         private readonly int[] ids = new int[SpaceProgression.SlotCount];
         private readonly AvRow[] pads = new AvRow[OpsWire.MaxEnemySites];
-        private readonly AvRow intercept;
+        private readonly AvRow intercept, corridor;
         private readonly AvButtons acts;
         private ushort chipRow;
 
@@ -34,6 +36,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             intercept = p.Add(new AvRow(p.Content));
             acts = p.Buttons(OpsKit.Spec("INTERCEPT", Intercept, AvButtonStyle.Danger), OpsKit.Spec("CHIP IN", () => FrontPanels.Donate(s.Fronts, Front.Space, s.View, chipRow)));
             acts.Controls[0].Help = "ASAT on the selected track: launcher at your pad, 60 s countdown. Press twice.";
+            corridor = p.Add(new AvRow(p.Content));
+            corridor.Help = "Air-launched ASAT-79 Apogee envelope on supersonic fighters (Revoker, Ifrit, Vortex, Darkreach).";
             padHead = p.Section(AvIcon.Target, "SPACETRACK // HOSTILE PADS");
             for (int i = 0; i < pads.Length; i++) pads[i] = p.Add(new AvRow(p.Content));
         }
@@ -85,7 +89,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 BirdKind kind = ops.Geo[OpsWire.SlotCount + i].Payload;
                 ids[n] = id;
                 sats[n].SetShown(true);
-                sats[n].Set("T" + id + " · " + SpaceProgression.Payload(kind).Name + (id == s.Desk.Hostile ? "  ◆" : ""),
+                sats[n].Set("T" + id + " · " + SpaceProgression.Payload(kind).Name + (id == s.Desk.Hostile ? " [SEL]" : ""),
                     live ? "LIVE · SECTOR " + OpsKit.Grid(FrontController.Frame().X(ops.Geo[OpsWire.SlotCount + i].ToU), FrontController.Frame().Z(ops.Geo[OpsWire.SlotCount + i].ToV)) : "DARK · NO LINK TO ITS PAD",
                     "", live ? AvState.Danger : AvState.Inert);
                 sats[n].Armed = id == s.Desk.Hostile;
@@ -139,6 +143,24 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             chip.gameObject.SetActive(ap > 0);
             OpsKit.Label(chip, "CHIP " + ap);
             OpsKit.Enable(chip, ap > 0 && v.Allocation >= ap);
+
+            corridor.SetShown(linked);
+            if (!linked) return;
+            if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null && AsatAirStore.AircraftCarriesAsat(ac))
+            {
+                GlobalPosition gp = ac.GlobalPosition();
+                float pitchDeg = Mathf.Asin(Mathf.Clamp(ac.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                MapFrame mf = FrontController.Frame();
+                AsatAirCue cue = AsatAirEnvelope.Evaluate(gp.y, Mathf.Abs(ac.speed), pitchDeg, gp.x, gp.z,
+                    v.Ops, v.Now, mf.W, mf.H, s.Desk.Hostile);
+                corridor.Set("ASAT-79 AIR CORRIDOR", cue.FormatHudLine(), cue.InEnvelope ? "FREE" : "WAIT",
+                    cue.InEnvelope ? AvState.Ready : AvState.Caution);
+            }
+            else
+            {
+                corridor.Set("ASAT-79 AIR CORRIDOR", "55 KM RADIUS · ALT >8.5 KM · >M1.0 · CLIMB 20-75 DEG · FIGHTER BORESIGHT",
+                    "AIR-ASAT", AvState.Info);
+            }
         }
     }
 }

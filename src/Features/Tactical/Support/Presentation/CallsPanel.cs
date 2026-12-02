@@ -222,7 +222,10 @@ namespace BoscaliSummer.Features.Support.Presentation
                     if (r.Front == front) perkRows[r.Id] = p1.Add(new PerkRowPart(p1.Content, InspectPerk, r.Id));
             }
 
-            space = new SpacePage(console.Page(2), manager, fronts, desk ?? new SpaceDesk(), downlink, id => { if (calls != null) calls.Press(id); }, RefreshSoon, ReleaseMap);
+            space = new SpacePage(console.Page(2), manager, fronts, desk ?? new SpaceDesk(), downlink,
+                id => { if (calls != null) calls.Press(id); },
+                (id, target) => { if (calls != null) calls.FireDirect(id, target); },
+                RefreshSoon, ReleaseMap);
 
             console.Orders(0, "OPEN a front: CYBER and SOF open their window, SPACE opens the SPACE tab.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");

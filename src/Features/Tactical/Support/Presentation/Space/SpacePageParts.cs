@@ -24,6 +24,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal readonly SpaceDesk Desk;
         internal readonly SpaceDownlink Downlink;
         private readonly Action<SupportActionId> perk;
+        private readonly Action<SupportActionId, GlobalPosition> perkAt;
         private readonly Action refresh, releaseMap;
 
         private readonly OrbitScope scope;
@@ -58,18 +59,18 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal string PadMiss = "";
 
         public SpacePage(AvFlow p, SupportManager manager, FrontController fronts, SpaceDesk desk, SpaceDownlink downlink,
-            Action<SupportActionId> perk, Action refresh, Action releaseMap)
+            Action<SupportActionId> perk, Action<SupportActionId, GlobalPosition> perkAt, Action refresh, Action releaseMap)
         {
             Manager = manager; Fronts = fronts; Desk = desk; Downlink = downlink;
-            this.perk = perk; this.refresh = refresh; this.releaseMap = releaseMap;
+            this.perk = perk; this.perkAt = perkAt; this.refresh = refresh; this.releaseMap = releaseMap;
             scope = p.Add(new OrbitScope(p.Content));
             scope.Set(this);
             header = new TabHeader(p, this);
             pad = new TabPad(p, this);
             wizard = new TabWizard(p, this);
             fleet = new TabFleet(p, this);
-            pads = new TabPads(p, this);
             hostile = new TabHostile(p, this);
+            pads = new TabPads(p, this);
         }
 
         internal void Refresh() => refresh?.Invoke();
@@ -232,6 +233,17 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             // The perk's own pick ignores the desk aim: say so on the map while it waits for a right-click.
             perkPick = Manager != null && Manager.LocalPickArmed;
             if (perkPick) Desk.Banner = "RIGHT-CLICK: ACTION TARGET · ESC CANCELS";
+            Refresh();
+        }
+
+        /// <summary>Direct 1-click tasking against the satellite's active map aim.</summary>
+        internal void FirePerkAtAim(SupportActionId id, float u, float v)
+        {
+            Touch();
+            EndPicks();
+            MapFrame frame = FrontController.Frame();
+            var target = new GlobalPosition(frame.X(u), 0f, frame.Z(v));
+            perkAt?.Invoke(id, target);
             Refresh();
         }
 

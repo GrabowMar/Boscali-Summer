@@ -19,10 +19,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             public AvCard Box;
             public AvChip Chip;
             public AvRow Head;
-            public AvButtons Acts, Verbs, Toggles;
-            public AvNote ActLock, VerbLock;
+            public AvGauge FuelGauge, PayGauge;
+            public AvNote Ephemeris, ActLock, VerbLock;
+            public AvButtons Acts, QuickTask, Verbs, Toggles;
             public int Slot = -1;
             public readonly SupportActionId[] Perks = new SupportActionId[2];
+            public SupportActionId QuickPerk;
+            public bool QuickReady;
         }
 
         private const int MaxPerks = 2;
@@ -46,10 +49,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             c.Chip = f.Add(new AvChip(f.Content));
             c.Head = f.Add(new AvRow(f.Content, () => { if (c.Slot >= 0) s.ToggleSlot(c.Slot); }));
             c.Head.Help = "Select this satellite: the map shows its track, footprint, aim and link to its home pad.";
+            c.FuelGauge = new AvGauge(f.Content, "STATION FUEL");
+            c.PayGauge = new AvGauge(f.Content, "PAYLOAD / BUS");
+            f.Row(c.FuelGauge, c.PayGauge);
+            c.Ephemeris = f.Add(new AvNote(f.Content, AvTextRole.Micro, true));
             c.Acts = f.Buttons(OpsKit.Spec("ACTION", () => Perk(c, 0), AvButtonStyle.Primary), OpsKit.Spec("ACTION", () => Perk(c, 1), AvButtonStyle.Primary),
                 OpsKit.Spec("NEXT PASS", () => NextPass(c)), OpsKit.Spec("AIM", () => s.Aim(c.Slot)));
             c.Acts.Controls[2].Help = "Collect automatically at the next pass peak over this satellite's aim (costs its recharge).";
             c.Acts.Controls[3].Help = "Arm one right-click on the map: it sets this satellite's aim. Press again or Esc to cancel.";
+            c.QuickTask = f.Buttons(OpsKit.Spec("TASK @ AIM", () => TaskAtAim(c), AvButtonStyle.Primary));
+            c.QuickTask.Controls[0].Help = "Execute the ready payload action immediately at this satellite's set map aim.";
             c.ActLock = f.Add(new AvNote(f.Content));
             c.Verbs = f.Buttons(OpsKit.Spec("MOVE", () => Move(c)), OpsKit.Spec("DODGE", () => s.Dodge(c.Slot)),
                 OpsKit.Spec("RE-HOME", () => s.Rehome(c.Slot)), OpsKit.Spec("DEORBIT", () => Deorbit(c), AvButtonStyle.Danger));
@@ -176,25 +185,55 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             bool selected = s.Desk.Slot == slot, orbit = sat.Phase == SatPhase.Orbit;
             string aim = s.Desk.HasAim[slot] ? " · AIM SET" : "";
             string pass = v.Ops.Slots[slot].Pass.Status == OrbitCollection.Queued ? " · NEXT PASS BOOKED" : "";
-            c.Head.Set(SpaceTabText.Name(f, slot) + " · " + SpaceProgression.Drive(sat.Bus).Name + (selected ? "  ◆" : ""),
+            c.Head.Set(SpaceTabText.Name(f, slot) + " · " + SpaceProgression.Drive(sat.Bus).Name + (selected ? " [SEL]" : ""),
                 SpaceProgression.PadName(SpaceFleet.Home(slot)) + (orbit ? " · FUEL " + Mathf.RoundToInt(sat.Fuel) + " %" : "") + aim + pass,
                 orbit && !SpaceProgression.Payload(sat.Kind).Unlimited ? sat.Rounds + " RND" : "", Tone(chip));
             c.Head.Armed = selected;
 
             bool open = selected && orbit;
+            c.FuelGauge.SetShown(open); c.PayGauge.SetShown(open); c.Ephemeris.SetShown(open);
             c.Acts.SetShown(open); c.ActLock.SetShown(open); c.Verbs.SetShown(open); c.VerbLock.SetShown(open); c.Toggles.SetShown(open);
-            if (!open) return;
+            if (!open) { c.QuickTask.SetShown(false); return; }
+
+            PayloadStats ps = SpaceProgression.Payload(sat.Kind);
+            DriveStats ds = SpaceProgression.Drive(sat.Bus);
+            float fuel01 = Mathf.Clamp01(sat.Fuel / 100f);
+            float dvRem = sat.Geo.Orbital ? sat.Geo.DeltaV : ds.Tank * fuel01;
+            c.FuelGauge.Set(fuel01, Mathf.RoundToInt(sat.Fuel) + "% · " + Mathf.RoundToInt(dvRem) + " M/S",
+                sat.Fuel < 20f ? AvState.Danger : sat.Fuel < 45f ? AvState.Caution : AvState.Ready);
+            float pay01 = !ps.Unlimited ? Mathf.Clamp01((float)sat.Rounds / System.Math.Max(1, ps.Rounds))
+                : v.Ops.Slots[slot].RechargeEnd <= now ? 1f : Mathf.Clamp01(1f - (v.Ops.Slots[slot].RechargeEnd - now) / Mathf.Max(1f, ps.Recharge));
+            string payText = !ps.Unlimited ? sat.Rounds + "/" + ps.Rounds + " RND"
+                : v.Ops.Slots[slot].BusyUntil > now ? "BUSY " + FrontRules.Clock(v.Ops.Slots[slot].BusyUntil - now)
+                : v.Ops.Slots[slot].RechargeEnd > now ? "CHG " + FrontRules.Clock(v.Ops.Slots[slot].RechargeEnd - now)
+                : "READY";
+            c.PayGauge.Set(pay01, payText, f.Dark(slot, now) ? AvState.Danger : pay01 >= 0.99f ? AvState.Ready : AvState.Caution);
+            int footKm = Mathf.RoundToInt(GeoSpace.Footprint(sat.Kind, sat.Bus) * 90f);
+            c.Ephemeris.Set("ORBIT " + Mathf.RoundToInt(sat.Geo.AltitudeKm) + " KM · FOOTPRINT ~" + footKm + " KM · " +
+                (sat.AutoEvade ? "AUTO-EVADE ON" : "MANUAL EVADE"), AvState.Info);
+
             PaintActions(v, c, sat);
             PaintVerbs(v, c, sat, asat);
+        }
+
+        private void TaskAtAim(Card c)
+        {
+            if (!c.QuickReady || c.Slot < 0 || !s.Desk.HasAim[c.Slot]) return;
+            s.FirePerkAtAim(c.QuickPerk, s.Desk.AimU[c.Slot], s.Desk.AimV[c.Slot]);
         }
 
         private void PaintActions(FrontRoomView v, Card c, in FleetSat sat)
         {
             int slot = c.Slot, n = 0;
             string lockText = SpaceTabText.ActionLock(v.Slots, slot, v.Now), perkWhy = "";
+            FrontPerkView firstPerk = default;
+            bool hasFirst = false, hasReadyPerk = false;
+            FrontPerkView readyPerk = default;
             foreach (FrontPerkView p in v.Perks)
             {
                 if (FrontViews.PerkBird(p.Id) != (int)sat.Kind || n >= MaxPerks) continue;
+                if (!hasFirst) { firstPerk = p; hasFirst = true; }
+                if (!hasReadyPerk && p.Reason.Length == 0) { readyPerk = p; hasReadyPerk = true; }
                 AvControl b = c.Acts.Controls[n];
                 c.Perks[n] = p.Id;
                 b.gameObject.SetActive(true);
@@ -206,6 +245,24 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
             for (int i = n; i < MaxPerks; i++) c.Acts.Controls[i].gameObject.SetActive(false);
 
+            bool hasAim = s.Desk.HasAim[slot] && hasFirst;
+            c.QuickTask.SetShown(hasAim);
+            if (hasAim)
+            {
+                bool inFootprint = sat.Geo.Covers(v.Now, s.Desk.AimU[slot], s.Desk.AimV[slot], GeoSpace.Footprint(sat.Kind, sat.Bus));
+                FrontPerkView chosen = hasReadyPerk ? readyPerk : firstPerk;
+                c.QuickPerk = chosen.Id;
+                c.QuickReady = lockText.Length == 0 && hasReadyPerk && inFootprint;
+                AvControl qt = c.QuickTask.Controls[0];
+                string qLabel = c.QuickReady ? "TASK " + chosen.Name + " @ AIM · " + chosen.Price + " AP"
+                    : !inFootprint ? "AIM OUT OF FOOTPRINT"
+                    : lockText.Length > 0 ? lockText
+                    : chosen.Name + ": " + chosen.Reason;
+                OpsKit.Label(qt, qLabel);
+                OpsKit.Enable(qt, c.QuickReady);
+            }
+            else c.QuickReady = false;
+
             bool sensor = SpaceProgression.Sensor(sat.Kind), booked = v.Ops.Slots[slot].Pass.Status == OrbitCollection.Queued;
             AvControl next = c.Acts.Controls[2];
             next.gameObject.SetActive(sensor);
@@ -215,7 +272,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             c.Acts.Controls[3].Latched = aiming;
 
             string hint = aiming ? "RIGHT-CLICK THE MAP TO AIM " + SpaceTabText.Name(v.Slots, slot) + " · ESC CANCELS"
-                : s.Desk.HasAim[slot] ? "AIM SET · ACTIONS: PRESS, THEN RIGHT-CLICK THE TARGET" : "PRESS AIM, THEN RIGHT-CLICK THE MAP";
+                : s.Desk.HasAim[slot] ? "AIM SET · CLICK TASK @ AIM OR PRESS AN ACTION" : "PRESS AIM, THEN RIGHT-CLICK THE MAP";
             c.ActLock.Set(lockText.Length > 0 ? lockText : perkWhy.Length > 0 ? perkWhy : hint, lockText.Length > 0 || perkWhy.Length > 0 ? AvState.Caution : AvState.Info);
         }
 

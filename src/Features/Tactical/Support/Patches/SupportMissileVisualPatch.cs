@@ -120,8 +120,11 @@ namespace BoscaliSummer.Features.Support.Patches
     {
         private static void Postfix(Missile __instance)
         {
-            if (__instance != null && __instance.UniqueName?.StartsWith("BoscaliSummer:Support:Rod:", StringComparison.Ordinal) == true)
+            if (__instance == null) return;
+            if (__instance.UniqueName?.StartsWith("BoscaliSummer:Support:Rod:", StringComparison.Ordinal) == true)
                 Visuals.KineticRodStrikeVisuals.Track(__instance);
+            if (Runtime.AsatAirStore.Is(__instance))
+                Runtime.AsatAirFlight.Attach(__instance);
         }
     }
 }

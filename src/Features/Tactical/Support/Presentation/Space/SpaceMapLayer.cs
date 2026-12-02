@@ -48,9 +48,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly bool[] markShown = new bool[Marks];
         private readonly float[] markX = new float[Marks], markY = new float[Marks];
 
-        private RectTransform banner;
-        private AvVector bannerPlate;
-        private TMP_Text bannerText;
+        private RectTransform banner, legend;
+        private AvVector bannerPlate, legendPlate;
+        private TMP_Text bannerText, legendText;
         private string bannerShown = "";
 
         // pulled data
@@ -314,7 +314,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             iconLook[i] = want;
             AvQuadBuffer b = icons[i].Buffer;
             b.Clear();
-            Rgba ink = (unlit ? RoomInk.DarkSat : i < Slots ? Own : Foe).ToRgba();
+            Rgba ink = (unlit ? RoomInk.DarkSat : i < Slots ? RoomInk.ForKind((BirdKind)kind) : Foe).ToRgba();
             float w = Mathf.Max(24f, labelWidth[i] + 10f);
             // callsign plate under the label: dark slab, accent bar on the left
             AvStrokes.Fill(b, -w * 0.5f, -30f, w, 14f, RoomInk.Plate.ToRgba().WithAlpha(0.72f));
@@ -391,6 +391,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private void Banner(DynamicMap map)
         {
+            Legend(map);
             string text = desk != null && desk.Active ? desk.Banner ?? "" : "";
             RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
             if (text.Length == 0 || viewport == null)
@@ -431,6 +432,53 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             AvStrokes.Fill(b, -w * 0.5f, -13f, w, 26f, RoomInk.Plate.ToRgba());
             AvStrokes.Line(b, -w * 0.5f, -13f, w * 0.5f, -13f, 1.5f, RoomInk.Telemetry.ToRgba());
             bannerPlate.Commit();
+        }
+
+        private void Legend(DynamicMap map)
+        {
+            RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
+            if (!active || viewport == null)
+            {
+                if (legend != null && legend.gameObject.activeSelf) legend.gameObject.SetActive(false);
+                return;
+            }
+            if (legend == null)
+            {
+                var go = new GameObject("Boscali Space Legend", typeof(RectTransform));
+                legend = (RectTransform)go.transform;
+                CanvasGroup cg = go.AddComponent<CanvasGroup>();
+                cg.blocksRaycasts = false;
+                cg.interactable = false;
+                legendPlate = AvVector.Create(legend, "Plate", 24);
+                legendText = AvText.Make(legend, "Text", AvTextRole.Micro, "", TextAlignmentOptions.Left);
+                legendText.rectTransform.anchorMin = legendText.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                legendText.rectTransform.pivot = new Vector2(0f, 0.5f);
+                legendText.rectTransform.anchoredPosition = new Vector2(10f, 0f);
+                legendText.rectTransform.sizeDelta = new Vector2(360f, 18f);
+                legendText.color = RoomInk.Engrave;
+                legendText.raycastTarget = false;
+                AvText.Set(legendText, "   OPT     RDR     KIN     ASAT     55KM CORRIDOR");
+                AvQuadBuffer lb = legendPlate.Buffer;
+                lb.Clear();
+                AvStrokes.Fill(lb, 0f, -11f, 312f, 22f, RoomInk.TagPlate.ToRgba());
+                AvStrokes.Line(lb, 0f, -11f, 312f, -11f, 1.2f, RoomInk.Bezel.ToRgba().WithAlpha(0.75f));
+                AvStrokes.Line(lb, 0f, 11f, 312f, 11f, 0.8f, RoomInk.Bezel.ToRgba().WithAlpha(0.6f));
+                AvStrokes.Fill(lb, 8f, -3f, 6f, 6f, RoomInk.OpticalInk.ToRgba());
+                AvStrokes.Fill(lb, 54f, -3f, 6f, 6f, RoomInk.RadarInk.ToRgba());
+                AvStrokes.Fill(lb, 102f, -3f, 6f, 6f, RoomInk.KineticInk.ToRgba());
+                AvStrokes.Fill(lb, 148f, -3f, 6f, 6f, RoomInk.AsatInk.ToRgba());
+                AvStrokes.Fill(lb, 198f, -3f, 6f, 6f, RoomInk.CorridorInk.ToRgba());
+                legendPlate.Commit();
+            }
+            if (legend.parent != viewport)
+            {
+                legend.SetParent(viewport, false);
+                legend.anchorMin = legend.anchorMax = legend.pivot = new Vector2(0f, 0f);
+                legend.anchoredPosition = new Vector2(10f, 10f);
+                legend.sizeDelta = new Vector2(312f, 22f);
+            }
+            if (!legend.gameObject.activeSelf) legend.gameObject.SetActive(true);
+            legend.SetAsLastSibling();
         }
 
         // ---- pointer: left-click selects, a drag from a satellite (icon or link line) onto an own pad re-homes it ----

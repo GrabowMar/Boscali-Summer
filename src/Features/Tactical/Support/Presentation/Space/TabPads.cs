@@ -90,7 +90,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 string detail = SpaceTabText.PadText(f, p, now) + (queued ? " · " + (q.Building ? "READY IN " + FrontRules.Clock(q.BuildLeft) : "FUNDED " + Mathf.RoundToInt(q.Progress * 100f) + " %") : "")
                     + " · AUTO-REBUILD " + (pad.AutoRebuild ? "ON" : "OFF");
                 AvState tone = st == PadState.Live ? AvState.Ready : st == PadState.Damaged || st == PadState.Building ? AvState.Caution : AvState.Danger;
-                rows[p].Set(SpaceProgression.PadName(p) + (place.Length > 0 ? " · " + place : "") + (s.Desk.Pad == p ? "  ◆" : ""), detail, st.ToString().ToUpperInvariant(), tone);
+                rows[p].Set(SpaceProgression.PadName(p) + (place.Length > 0 ? " · " + place : "") + (s.Desk.Pad == p ? " [SEL]" : ""), detail, st.ToString().ToUpperInvariant(), tone);
                 rows[p].Armed = s.Desk.Pad == p;
 
                 AvControl auto = acts[p].Controls[0], act = acts[p].Controls[1];

@@ -40,9 +40,22 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     Beams(b, px, t);
                     PadFx(b, px, t, live);
                     EnemyFx(b, factor, projection, px, t);
+                    KillRingFx(b, factor, projection, px, t);
                 }
             }
             fx.Commit();
+        }
+
+        private void KillRingFx(AvQuadBuffer b, float factor, IMapProjection projection, float px, float t)
+        {
+            float age = t - killRingBorn;
+            if (age < 0f || age > 20f) return;
+            if (!Project(killRingX, killRingZ, factor, projection, out float kx, out float ky)) return;
+            float u = age / 20f;
+            float r = (12f + 26f * u) * px;
+            Rgba c = RoomInk.AsatInk.ToRgba().WithAlpha(1f - u);
+            AvStrokes.DashedRing(b, kx, ky, r, 16, 0.55f, 1.6f * px, c);
+            AvStrokes.Ring(b, kx, ky, 5f * px, 8, 1.2f * px, c.WithAlpha((1f - u) * 0.7f));
         }
 
         // ---- tether, ground shadow, nav light, selection reticle ----
@@ -50,7 +63,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private void Tether(AvQuadBuffer b, int i, float px, float t)
         {
             bool own = i < Slots;
-            Rgba ink = (darkMark[i] ? RoomInk.DarkSat : own ? Own : Foe).ToRgba();
+            Color c = darkMark[i] ? RoomInk.DarkSat : own ? RoomInk.ForKind(ops.Slots[i].Kind) : Foe;
+            Rgba ink = c.ToRgba();
             float gx = groundX[i], gy = groundY[i], x = markX[i], y = markY[i];
             if (own) Grad(b, gx, gy, x, y - 8f * px, 1.2f * px, ink.WithAlpha(0.04f), ink.WithAlpha(0.55f));
             else Dashed(b, gx, gy, x, y - 9f * px, 3f * px, 3f * px, 1f * px, ink.WithAlpha(0.35f));
@@ -77,7 +91,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (row.RechargeEnd > live || row.BusyUntil > live) return; // only a ready payload works the ground
             float cx = groundWX[i], cz = groundWZ[i];
             float r = GeoSpace.Footprint(row.Kind, geo[i].Bus) * width;
-            Rgba ink = Own.ToRgba();
+            Rgba ink = RoomInk.ForKind(row.Kind).ToRgba();
             switch (row.Kind)
             {
                 case BirdKind.Radar:

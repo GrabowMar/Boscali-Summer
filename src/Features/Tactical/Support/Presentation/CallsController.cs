@@ -159,6 +159,23 @@ namespace BoscaliSummer.Features.Support.Presentation
             Press(id);
         }
 
+        public void FireDirect(SupportActionId id, GlobalPosition target)
+        {
+            if (manager == null) return;
+            float now = SupportManager.MissionNow();
+            if (request.Pending || manager.RequestPending) { Say(CallWords.Refusal(CallRefusal.Busy), AvUiCue.Caution); return; }
+            string locked = manager.LockReason(id);
+            if (!string.IsNullOrEmpty(locked)) { Say(locked, AvUiCue.Caution); return; }
+            CallQuote quote = manager.Quote(id);
+            if (!string.IsNullOrEmpty(quote.Reason)) { Say(quote.Reason, AvUiCue.Caution); return; }
+            if (quote.Cost > 0 && manager.LocalAllocation + 0.001f < quote.Cost)
+            {
+                Say(CallWords.Refusal(CallRefusal.LowCredit, need: quote.Cost), AvUiCue.Caution);
+                return;
+            }
+            Fire(id, target, now);
+        }
+
         public void Disarm()
         {
             arm.Clear();

@@ -1,8 +1,10 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
@@ -18,6 +20,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly AvAlert asat, attack, lost;
         private readonly AvButtons asatActs, lostActs;
         private readonly AvSegmented steps;
+        private readonly AvMetric mBirds, mPads, mThreat;
         private readonly AvRow status;
         private readonly AvNote next;
         private readonly float[] health = new float[SpaceProgression.MaxPads], hitAt = { -1e9f, -1e9f, -1e9f }, padEta = new float[SpaceProgression.MaxPads];
@@ -40,6 +43,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             lostActs.Controls[1].Help = "Rebuild the lost pad at its old spot: half price, 75 s, allowed 30 s after the loss.";
             steps = p.Add(AvSegmented.Strip(p.Content, SpaceTabText.Steps, () => step, null));
             foreach (AvControl c in steps.Options) c.Interactable = false;
+            mBirds = new AvMetric(p.Content, "ORBITAL", AvGaugeShape.Bar);
+            mPads = new AvMetric(p.Content, "PADS", AvGaugeShape.Bar);
+            mThreat = new AvMetric(p.Content, "THREAT / ASAT", AvGaugeShape.Bar);
+            p.Row(mBirds, mPads, mThreat);
             status = p.Add(new AvRow(p.Content));
             status.Help = "Capacity per pad (each live pad carries up to 3 satellites), satellites up, dark ones and SPACE front funds.";
             next = p.Add(new AvNote(p.Content, AvTextRole.ProseSmall, true));
@@ -50,6 +57,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (!s.Linked)
             {
                 asat.Hide(); attack.Hide(); lost.Hide(); asatActs.SetShown(false); lostActs.SetShown(false); steps.SetShown(false);
+                mBirds.SetShown(false); mPads.SetShown(false); mThreat.SetShown(false);
                 status.Set("AWAITING HOST", "SPACE OPERATIONS ARE NOT LINKED YET", "", AvState.Inert);
                 next.Set("");
                 return;
@@ -61,8 +69,31 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             PaintLost(v, f, now);
 
             step = s.StepIndex;
-            steps.SetShown(true);
-            steps.Refresh();
+            bool onboarding = s.Stage <= SpaceStage.Launching;
+            steps.SetShown(onboarding);
+            if (onboarding) steps.Refresh();
+
+            mBirds.SetShown(!onboarding);
+            mPads.SetShown(!onboarding);
+            mThreat.SetShown(!onboarding);
+            if (!onboarding)
+            {
+                int up = f.Occupied, cap = Math.Max(1, f.Capacity);
+                int dark = 0;
+                for (int i = 0; i < SpaceProgression.SlotCount; i++) if (f.Sat(i).Phase != SatPhase.None && f.Dark(i, now)) dark++;
+                mBirds.Set(up + "/" + cap, dark > 0 ? dark + " DARK" : "LINKED", Mathf.Clamp01((float)up / cap), dark > 0 ? AvState.Caution : AvState.Ready);
+                mPads.Set(f.LivePads + "/" + SpaceProgression.MaxPads, "UP", Mathf.Clamp01((float)f.LivePads / SpaceProgression.MaxPads), f.LivePads > 0 ? AvState.Ready : AvState.Danger);
+
+                bool incoming = v.Ops != null && v.Ops.IncomingBird >= 0 && !v.Ops.IncomingClear;
+                bool outgoing = v.OutgoingTrackId > 0;
+                int tracks = 0;
+                if (v.Ops != null)
+                    for (int i = 0; i < SpaceProgression.SlotCount; i++) if (v.Ops.EnemyTrackIds[i] > 0) tracks++;
+                string thrVal = incoming ? "INBOUND" : outgoing ? "ASAT OUT" : tracks > 0 ? tracks + " TRK" : "CLEAR";
+                float thrFill = incoming ? 1f : outgoing ? 0.7f : Mathf.Clamp01(tracks / 4f);
+                AvState thrSt = incoming ? AvState.Danger : outgoing ? AvState.Caution : tracks > 0 ? AvState.Info : AvState.Ready;
+                mThreat.Set(thrVal, incoming ? "EVADE" : tracks > 0 ? "HOSTILE" : "NOMINAL", thrFill, thrSt);
+            }
 
             Array.Clear(padEta, 0, padEta.Length);
             for (int p = 0; p < padEta.Length; p++) if (s.QueueOf(ProgrammeId.UplinkSite, p, out FrontQueueView q)) padEta[p] = SpacePage.Eta(q);

@@ -24,7 +24,8 @@ namespace BoscaliSummer.Features.Support
             typeof(Patches.CyberLaunchMountPatch),
             typeof(Patches.CyberLaunchFirePatch),
             typeof(Patches.CyberDetectScopePatch),
-            typeof(Patches.CyberShareBlockPatch)
+            typeof(Patches.CyberShareBlockPatch),
+            typeof(Patches.AsatStorePatches)
         };
 
         public void Install(ModuleContext context)
@@ -42,6 +43,7 @@ namespace BoscaliSummer.Features.Support
             SupportHudLine hudLine = context.AddSceneService<SupportHudLine>(56);
             Visuals.SatelliteSky satellite = context.AddSceneService<Visuals.SatelliteSky>(58);
             context.AddSceneService<Visuals.OpsCompoundVisuals>(63);
+            context.AddSceneService<Runtime.AsatAirStoreService>(64);
 
             CallsController calls = context.AddSceneService<CallsController>(54);
 
