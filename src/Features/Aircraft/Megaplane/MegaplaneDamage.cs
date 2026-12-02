@@ -4,27 +4,38 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
+    // Modelled on the native AeroPart rules (SFB-81 Darkreach, MC-260 Chimera, MRB-100 Centurion): no part is a
+    // criticalPart; a damaged lifting surface keeps lerp(.5, 1, hp/100) of its lift (AeroPart.ApplyDamage); a section
+    // separates when its joint strength (hp - structuralThreshold) / (100 - structuralThreshold) can no longer carry
+    // its air load; what it carried (children, lift, mass) leaves with it. The unit dies the native ways: crew section
+    // lost, ejection (AI: over 12% of parts detached), or ground impact.
     internal sealed partial class MegaplaneDamage : MonoBehaviour
     {
-        private static readonly Dictionary<string, float> Lift = new Dictionary<string, float>
-        { { "engine", .30f }, { "gearbay", .23f }, { "wing1b", .17f }, { "wing2", .12f }, { "wingtip", .04f },
-          { "wing1a", .06f }, { "aileron", .04f }, { "innerFlap", .04f } };
-        private static readonly HashSet<string> Core = new HashSet<string> { "cockpit", "fuselage_F", "fuselage_R", "nose", "intake_L", "intake_R", "reactor" };
+        // The crew and keel share a continuous hull. Losing one disables the aircraft.
         internal static readonly HashSet<string> Critical = new HashSet<string> { "cockpit", "fuselage_F", "fuselage_R", "body_F" };
-        private const float DeadSide = .3f, BreakupMin = 3f, BreakupMax = 7f, EffectScale = .80f;
+        private static readonly HashSet<string> Core = new HashSet<string> { "nose", "intake_L", "intake_R", "reactor" };
+        private const float EffectScale = .80f;
+        // Air load against joint strength: a section at full health never fails; at CornerSpeed and 1 g one below
+        // ~6% strength tears off, more with speed squared and load factor (native joints scale the same way).
+        private const float LiftLoad = .06f, BodyLoad = .03f, CornerSpeed = 120f, WreckLoad = .04f, WreckMax = 2.5f;
+        // Only a locally wounded joint can unzip. Damage to a shared mount used to shed intact fairings.
+        private const float FragmentLoad = .15f, MaxFailingStrength = .25f;
+        private const int BreaksPerCheck = 3;
+        // A side below this share of its lift, or this rolling moment, cannot be trimmed: the hull falls like a wreck.
+        private const float DeadSide = .3f, DeadRoll = .45f, ListGain = 120f;
 
         private Aircraft aircraft;
         private AeroPart[] parts;
         private AeroPart[] forebody;
-        private float[] sectionMass;
-        private (string stem, string side)[] keys;
+        private float[] sectionMass, liftArea, liftArm, pitchArea, yawArea;
+        private bool[] fragment;
+        private readonly Dictionary<AeroPart, AeroPart> mount = new Dictionary<AeroPart, AeroPart>();
         private readonly HashSet<Transform> scaled = new HashSet<Transform>();
         private readonly HashSet<AeroPart> dirty = new HashSet<AeroPart>();
         // A dedicated server never runs the detach locally (RpcBreakPart needs a client), so IsDetached stays false there.
         private readonly HashSet<AeroPart> broken = new HashSet<AeroPart>();
         private MegaplaneFx fx;
-        private float nextBreak, nextCheck;
-        private int shed;
+        private float nextCheck, wreckTime, totalMass;
         private List<MegaplaneSkinDamage.Live> skins;
         private float nextSkinCheck;
 
@@ -53,11 +64,40 @@ namespace BoscaliSummer.Features.Megaplane
         internal float ForebodyDrag { get; private set; }
         internal float ForebodyYaw { get; private set; }
         internal float DetachedMass { get; private set; }
+        internal float AirframeMass => Mathf.Max(1f, aircraft.definition.mass - DetachedMass);
+        // Rolling moment of the remaining lift about the centreline: + means the right wing lifts more.
+        internal float Roll { get; private set; }
+        internal float List => Mathf.Clamp(-Roll * ListGain, -60f, 60f);
+        // Lift or trim lost beyond recovery: the flight model lets the hull fall, but the unit lives until it lands,
+        // its crew section goes or the crew ejects (native aircraft never die from lost lift alone).
+        internal bool Crippled { get; private set; }
         internal IEnumerable<string> Lost => parts.Where(p => p != null && p.IsDetached()).Select(p => p.name);
 
-        internal bool Gone(AeroPart p) => p == null || p.IsDetached() || broken.Contains(p);
+        // A section is gone with anything it hangs from; a dedicated server never sees the children detach itself.
+        internal bool Gone(AeroPart p)
+        {
+            for (int depth = 0; depth < 16; depth++)
+            {
+                if (p == null || p.IsDetached() || broken.Contains(p)) return true;
+                if (!mount.TryGetValue(p, out p)) return false;
+            }
+            return false;
+        }
+
+        // What a section hangs from: its parent section, else the hull itself (islands sit on the root).
+        internal AeroPart Mount(AeroPart p) => p != null && mount.TryGetValue(p, out AeroPart m) ? m : aircraft.GetComponent<AeroPart>();
 
         internal static bool Detachable(AeroPart p) => p != null && !Core.Contains(p.name) && !Critical.Contains(p.name) && p.parentUnit != null && p.gameObject != p.parentUnit.gameObject;
+
+        // Native AeroPart.ApplyDamage: wingEffectiveness = lerp(.5, 1, hp / 100), none once separated.
+        private float Effectiveness(int i) => Gone(parts[i]) ? 0f : Mathf.Lerp(.5f, 1f, parts[i].hitPoints * .01f);
+
+        // Native joint strength left over the part's own structuralThreshold (0 for most donor sections).
+        private static float Strength(AeroPart p)
+        {
+            float threshold = p.GetStructuralThreshold();
+            return (p.hitPoints - threshold) / Mathf.Max(100f - threshold, 1f);
+        }
 
         private void Awake()
         {
@@ -66,17 +106,40 @@ namespace BoscaliSummer.Features.Megaplane
             skins = MegaplaneSkinDamage.Bind(gameObject);
             parts = GetComponentsInChildren<AeroPart>(true).Where(p => p.gameObject != gameObject).ToArray();
             sectionMass = parts.Select(p => p.mass).ToArray();
+            totalMass = Mathf.Max(parts.Sum(p => p.mass), 1f);
             forebody = MegaplaneForebodyPanel.Sections.Select(s => parts.First(p => p.name == s.name)).ToArray();
-            keys = new (string, string)[parts.Length];
+            liftArea = new float[parts.Length];
+            liftArm = new float[parts.Length];
+            pitchArea = new float[parts.Length];
+            yawArea = new float[parts.Length];
+            fragment = parts.Select(p => p.GetComponent<MegaplaneFragment>() != null).ToArray();
+            var index = new Dictionary<AeroPart, int>();
             for (int i = 0; i < parts.Length; i++)
             {
                 AeroPart part = parts[i];
+                index[part] = i;
                 string n = part.name;
-                keys[i] = (n.EndsWith("_L") || n.EndsWith("_R") ? n.Substring(0, n.Length - 2) : n,
-                           n.EndsWith("_L") ? "L" : n.EndsWith("_R") ? "R" : null);
+                Transform above = part.transform.parent;
+                AeroPart holder = above != null ? above.GetComponentInParent<AeroPart>(true) : null;
+                if (holder != null && holder.gameObject != gameObject) mount[part] = holder;
                 part.onPartDetached += Separate;
                 if (n == "fuselage_F" || n.StartsWith("wing2_") || n.StartsWith("gearbay_")) part.onParentDetached += LoseMount;
                 part.onApplyDamage += e => dirty.Add(part);
+            }
+            // Lift, pitch and yaw come from the Groza's own surfaces: each hitbox mesh's planform, at its span station.
+            foreach (MegaplaneHitbox box in GetComponentsInChildren<MegaplaneHitbox>(true))
+            {
+                if (box.Owner == null || !index.TryGetValue(box.Owner, out int i) || !box.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) continue;
+                string n = mf.name;
+                Bounds local = Planform(mf);
+                float area = local.size.x * local.size.z;
+                if (n.StartsWith("Wing_") || n.StartsWith("Flap_") || n.StartsWith("Aileron_"))
+                {
+                    liftArm[i] = (liftArm[i] * liftArea[i] + local.center.x * area) / Mathf.Max(liftArea[i] + area, 1e-3f);
+                    liftArea[i] += area;
+                }
+                else if (n.StartsWith("Tailplane") || n == "Elevator") pitchArea[i] += area;
+                else if (n.StartsWith("Fin_") || n.StartsWith("Rudder_")) yawArea[i] += local.size.y * local.size.z;
             }
             MeshFilter[] meshes = GetComponentsInChildren<MeshFilter>(true);
             keelOwners = new AeroPart[Keel.Length];
@@ -85,6 +148,16 @@ namespace BoscaliSummer.Features.Megaplane
                 MeshFilter mesh = meshes.FirstOrDefault(m => m.name == Keel[i].mesh);
                 if (mesh != null) keelOwners[i] = mesh.GetComponentInParent<AeroPart>(true);
             }
+        }
+
+        private Bounds Planform(MeshFilter mf)
+        {
+            Bounds b = mf.sharedMesh.bounds;
+            var local = new Bounds(transform.InverseTransformPoint(mf.transform.TransformPoint(b.center)), Vector3.zero);
+            for (int c = 0; c < 8; c++)
+                local.Encapsulate(transform.InverseTransformPoint(mf.transform.TransformPoint(b.center +
+                    Vector3.Scale(b.extents, new Vector3((c & 1) * 2 - 1, (c >> 1 & 1) * 2 - 1, (c >> 2) * 2 - 1)))));
+            return local;
         }
 
         private void OnEnable()
@@ -178,33 +251,36 @@ namespace BoscaliSummer.Features.Megaplane
             impacted = true;
             AeroPart critical = parts.FirstOrDefault(p => p != null && p.name == "fuselage_F" && !Gone(p));
             if (critical == null) critical = parts.FirstOrDefault(p => p != null && Critical.Contains(p.name) && !Gone(p));
-            if (critical == null) return;
-            if (aircraft.IsServer) critical.TakeDamage(0f, 0f, 1f, 0f, 1000f, PersistentID.None);
-            else aircraft.Damage(critical.id, new DamageInfo(0f, 0f, 0f, 1000f));
+            if (critical != null)
+            {
+                if (aircraft.IsServer) critical.TakeDamage(0f, 0f, 1f, 0f, 1000f, PersistentID.None);
+                else aircraft.Damage(critical.id, new DamageInfo(0f, 0f, 0f, 1000f));
+            }
+            // The crew dies in the impact: the native kill path (server direct, owner through CmdDisableUnit).
+            if (!aircraft.disabled) aircraft.DisableUnit();
         }
 
         internal void AfterHit(AeroPart part)
         {
-            if (part == null || part.hitPoints > 0f || !aircraft.IsServer || Gone(part)) return;
+            if (part == null || !aircraft.IsServer || Gone(part) || Strength(part) > 0f) return;
 
             if (Detachable(part)) Break(part);
             else if (Critical.Contains(part.name))
             {
-                if (!aircraft.disabled) { aircraft.Networkdisabled = true; aircraft.ReportKilled(); }
-                Break(part, true);
+                if (!aircraft.disabled) aircraft.DisableUnit();
+                // Preserve the flight deck and attached bays during the descent. A fatal ground
+                // impact may still split the struck section, including on a client-flown aircraft.
+                if (impacted || MegaplaneFx.NearGround(part.transform.position)) Break(part, true);
             }
-
-            if (part.name == "body_F") Break(parts.FirstOrDefault(p => p != null && p.name == "fuselage_F"), true);
         }
 
         internal void Break(AeroPart part, bool dying = false)
         {
             if (part == null || Gone(part) || !(Detachable(part) || dying && part.parentUnit != null && part.gameObject != part.parentUnit.gameObject)) return;
-            Vector3 pos = part.transform.position, out_ = pos - aircraft.rb.worldCenterOfMass;
-            out_.y = 0f;
+            Vector3 pos = part.transform.position;
             Vector3 inherited = aircraft.rb.GetPointVelocity(pos);
             Vector3 v = part.TryGetComponent(out MegaplaneForebodyPanel panel)
-                ? panel.ReleaseVelocity(inherited) : inherited + out_.normalized * 4f + Vector3.down * 3f;
+                ? panel.ReleaseVelocity(inherited) : inherited;
             broken.Add(part);
             if (fx == null) fx = GetComponent<MegaplaneFx>();
             if (fx != null) fx.Breaking(part);
@@ -236,13 +312,13 @@ namespace BoscaliSummer.Features.Megaplane
                     foreach (Collider c in piece) Physics.IgnoreCollision(c, hull);
             ScaleEffects(part.transform);
 
+            // The snap of the joint: a jolt toward the lost side, as large as the share of the airframe that left.
             if (aircraft.LocalSim && aircraft.rb != null && !aircraft.rb.isKinematic)
             {
                 Vector3 at = transform.InverseTransformPoint(part.transform.position);
                 float side = Mathf.Clamp(at.x / 120f, -1f, 1f);
-                float response = part.TryGetComponent(out MegaplaneForebodyPanel _) ?
-                    .25f * Mathf.Clamp01(aircraft.rb.velocity.magnitude / 95f) : 1f;
-                aircraft.rb.AddRelativeTorque(.5f * response * new Vector3(.04f * Mathf.Sign(-at.z), .03f * side, -.16f * side), ForceMode.VelocityChange);
+                float share = Mathf.Clamp(part.CalcMassWithChildren() / totalMass, 0f, .25f) * Mathf.Clamp01(aircraft.rb.velocity.magnitude / 95f);
+                aircraft.rb.AddRelativeTorque(share * new Vector3(.25f * Mathf.Sign(-at.z), .2f * side, -side), ForceMode.VelocityChange);
             }
         }
 
@@ -264,64 +340,65 @@ namespace BoscaliSummer.Features.Megaplane
                 ForebodyDrag = .52f * opened;
                 ForebodyYaw = .38f * bias;
             }
-            float l = 0f, r = 0f, pitch = 1f, yawL = 1f, yawR = 1f, detachedMass = 0f;
+            float liftL = 0f, liftR = 0f, fullL = 0f, fullR = 0f, moment = 0f, span = 0f;
+            float pitch = 0f, pitchFull = 0f, yaw = 0f, yawFull = 0f, detachedMass = 0f;
             for (int i = 0; i < parts.Length; i++)
             {
-                AeroPart p = parts[i];
-                bool up = !Gone(p);
-                if (!up) detachedMass += sectionMass[i];
-                string side = keys[i].side, stem = keys[i].stem;
-
-                if (side != null && Lift.TryGetValue(stem, out float w) && up) { w *= Mathf.Lerp(.5f, 1f, p.hitPoints * .01f); if (side == "L") l += w; else r += w; }
-                if (stem == "hstab" && !up) pitch = 0f;
-                if (stem == "vstab1" || stem == "nozzle" || stem == "rudder")
+                float eff = Effectiveness(i);
+                if (eff == 0f) detachedMass += sectionMass[i];
+                if (liftArea[i] > 0f)
                 {
-                    float local = up ? Mathf.Clamp01(p.hitPoints * .01f) : 0f;
-                    float authority = stem == "rudder" ? Mathf.Lerp(.4f, 1f, local) : local;
-                    if (side == "L") yawL = Mathf.Min(yawL, authority); else yawR = Mathf.Min(yawR, authority);
+                    float a = liftArea[i], x = liftArm[i];
+                    if (x < 0f) { fullL += a; liftL += a * eff; } else { fullR += a; liftR += a * eff; }
+                    moment += a * eff * x;
+                    span += a * Mathf.Abs(x);
                 }
-
-                if (up && stem == "hstab") pitch = Mathf.Lerp(.6f, 1f, p.hitPoints * .01f);
+                pitch += pitchArea[i] * eff; pitchFull += pitchArea[i];
+                yaw += yawArea[i] * eff; yawFull += yawArea[i];
             }
-            LiftL = l; LiftR = r; PitchAuthority = pitch; YawAuthority = (yawL + yawR) * .5f;
+            LiftL = fullL > 0f ? liftL / fullL : 1f;
+            LiftR = fullR > 0f ? liftR / fullR : 1f;
+            Roll = span > 0f ? moment / span : 0f;
+            PitchAuthority = pitchFull > 0f ? pitch / pitchFull : 1f;
+            YawAuthority = yawFull > 0f ? yaw / yawFull : 1f;
             DetachedMass = detachedMass;
+            Crippled = Mathf.Min(LiftL, LiftR) < DeadSide || Mathf.Abs(Roll) > DeadRoll;
 
             if (!aircraft.IsServer || Time.time < nextCheck) return;
             nextCheck = Time.time + .5f;
-            if (!aircraft.disabled && Mathf.Min(LiftL, LiftR) < DeadSide)
-            {
-                aircraft.Networkdisabled = true;
-                aircraft.ReportKilled();
-            }
-            if (!aircraft.disabled) Overload();
-            if (aircraft.disabled && shed < 4 && Time.time > nextBreak)
-            {
-                if (nextBreak > 0f)
-                {
-                    AeroPart next = null;
-                    if (aircraft.rb.velocity.sqrMagnitude > 40f * 40f)
-                        foreach (AeroPart panel in forebody)
-                            if (!Gone(panel) && panel.hitPoints < 40f &&
-                                (next == null || panel.hitPoints < next.hitPoints)) next = panel;
-                    if (next == null)
-                        next = parts.Where(p => !Gone(p) && Detachable(p))
-                            .OrderBy(p => p.hitPoints).ThenByDescending(p => (p.transform.position - transform.position).sqrMagnitude).FirstOrDefault();
-                    if (next != null) { Break(next, true); shed++; }
-                }
-                nextBreak = Time.time + Random.Range(BreakupMin, BreakupMax);
-            }
+            wreckTime = aircraft.disabled || Crippled ? wreckTime + .5f : 0f;
+            Overload();
         }
 
+        // Native joints: a section holds while its remaining strength exceeds its air load. Lift-bearing sections
+        // carry load factor times dynamic pressure, the rest only dynamic pressure; a falling wreck loads up as it tumbles.
         private void Overload()
         {
+            if (aircraft.rb == null) return;
             float rightUp = transform.right.y;
             float g = 1f / Mathf.Sqrt(Mathf.Max(1f - rightUp * rightUp, .05f));
             g += Mathf.Abs(transform.InverseTransformDirection(aircraft.rb.angularVelocity).x) * .8f;
-            foreach (AeroPart p in parts)
+            float q = aircraft.rb.velocity.sqrMagnitude / (CornerSpeed * CornerSpeed);
+            float wreck = Mathf.Min(1f + wreckTime * WreckLoad, WreckMax);
+            // A few sections per check, weakest first, so a breakup unzips instead of exploding in one frame.
+            // Fragments go one per check, so a failing section ripples apart over a few seconds.
+            bool shedFragment = false;
+            for (int n = 0; n < BreaksPerCheck; n++)
             {
-                if (p == null || p.hitPoints >= 50f || Gone(p) || !Detachable(p)) continue;
-                float holds = 1.15f + .5f * Mathf.Max(p.hitPoints, 0f) / 50f;
-                if (g > holds && Random.value < .5f) Break(p);
+                AeroPart weakest = null;
+                float margin = 0f;
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    AeroPart p = parts[i];
+                    if (p == null) continue;
+                    float strength = Strength(p);
+                    if (strength > MaxFailingStrength || shedFragment && fragment[i] || !Detachable(p) || Gone(p)) continue;
+                    float load = (fragment[i] ? FragmentLoad : liftArea[i] > 0f ? LiftLoad * g : BodyLoad) * q * wreck;
+                    if (strength - load < margin) { margin = strength - load; weakest = p; }
+                }
+                if (weakest == null) break;
+                shedFragment |= weakest.TryGetComponent(out MegaplaneFragment _);
+                Break(weakest);
             }
         }
 
@@ -357,6 +434,22 @@ namespace BoscaliSummer.Features.Megaplane
 
 namespace BoscaliSummer.Features.Megaplane
 {
+    // Marks a breakaway piece cut from a host section's art (MegaplaneTemplate.Fragments): light, effects kept small.
+    internal sealed class MegaplaneFragment : MonoBehaviour { }
+
+    // UnitPart.ModifyMass (guns, fuel, stores) writes the part's own mass into the shared body: right for native parts
+    // with their own rigidbody, but it turns the 6500 t Groza into a ~26 t one until the next physics step.
+    [HarmonyLib.HarmonyPatch(typeof(UnitPart), nameof(UnitPart.ModifyMass))]
+    internal static class MegaplaneMassPatch
+    {
+        private static void Postfix(UnitPart __instance)
+        {
+            Unit unit = __instance.parentUnit;
+            if (unit == null || __instance.rb == null || __instance.rb != unit.rb || !MegaplaneModule.Is(unit)) return;
+            if (unit.TryGetComponent(out MegaplaneDamage damage)) __instance.rb.mass = damage.AirframeMass;
+        }
+    }
+
     [HarmonyLib.HarmonyPatch(typeof(Unit), nameof(Unit.RegisterHit))]
     internal static class MegaplaneSelfHitPatch
     {

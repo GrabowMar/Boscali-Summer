@@ -4,33 +4,33 @@ using System.Text.RegularExpressions;
 using BepInEx.Configuration;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneSettings
     {
-        public ConfigEntry<string> BayFighter { get; }
         public ConfigEntry<KeyboardShortcut> DropFighterKey { get; }
         public ConfigEntry<KeyboardShortcut> RecallFighterKey { get; }
-        public ConfigEntry<string> BayPayload { get; }
 
         public MegaplaneSettings(ConfigFile config)
         {
             const string S = "Megaplane";
-            BayFighter = config.Bind(S, "BayFighter", "Fighter1",
-                "Fighter carried on the KY-44's two belly trapezes: a prefab name, unit key or unit name (Fighter1 = FS-12 Revoker, SmallFighter1 = FS-20 Vortex). Needs a mission restart.");
+            // BayFighter and BayPayload moved into the loadout (BELLY BAY row); what a player had set becomes the bay
+            // their old saved loadouts get (MegaplaneStores.UpgradeSelection).
+            string fighter = LegacyConfigMigration.TakeRetired(config, S, "BayFighter", "Fighter1");
             DropFighterKey = config.Bind(S, "DropFighterKey", new KeyboardShortcut(KeyCode.Insert),
                 "While flying the KY-44: open the belly bay, swing the next fighter down on its trapeze and release it as a live AI aircraft of your side.");
-            BayPayload = config.Bind(S, "BayPayload", "Fighters",
-                new ConfigDescription("What the KY-44's belly bay carries: Fighters (two parasite fighters on trapezes) or Railgun (the RG-240 Trident on a lowering mount). Every player must use the same choice. Needs a game restart.",
-                    new AcceptableValueList<string>("Fighters", "Railgun")));
+            string payload = LegacyConfigMigration.TakeRetired(config, S, "BayPayload", "Fighters");
             RecallFighterKey = config.Bind(S, "RecallFighterKey", new KeyboardShortcut(KeyCode.Delete),
                 "While flying the KY-44: recall the released bay fighters. The bay opens and lowers its empty trapezes; the carrier's datalink flies each fighter to a gate behind and below the bay, then up onto the hook (an automated FICON / DARPA Gremlins style capture). Hold course and speed while they dock.");
+            LegacyBay = payload == "Railgun" ? MegaplaneOutfit.Trident : fighter;
         }
 
         internal static MegaplaneSettings Current;
-        internal static bool Railgun => Current != null && Current.BayPayload.Value == "Railgun";
+        // The bay outfit kind (fighter unit key or Trident) from the retired settings.
+        internal static string LegacyBay = "Fighter1";
     }
 
     internal static class MegaplaneBayTemplate
@@ -38,21 +38,24 @@ namespace BoscaliSummer.Features.Megaplane
         internal static readonly string[] Slots = { "F", "A" };
         private static readonly Regex Hidden = new Regex("gear|wheel|strut|lg_|tyre|tire|damage|destroy|broken|debris|pilot|ladder|chock", RegexOptions.IgnoreCase);
 
-        internal static AircraftDefinition Pick(Encyclopedia encyclopedia)
-        {
-            string want = MegaplaneSettings.Current?.BayFighter.Value ?? "Fighter1";
-            bool Is(AircraftDefinition d, string s) => d.unitPrefab != null && (d.unitPrefab.name == s || d.jsonKey == s || d.unitName == s);
-            AircraftDefinition pick = encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want));
-            return pick != null ? pick : encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, "Fighter1"));
-        }
+        // Parasite fighters the trapezes are fitted for (FS-12 Revoker, FS-20 Vortex); the loadout picks one per sortie.
+        private static readonly string[] FighterKeys = { "Fighter1", "SmallFighter1" };
+        internal static List<AircraftDefinition> Fighters { get; } = new List<AircraftDefinition>();
 
         internal static void Build(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            AircraftDefinition fighter = Pick(encyclopedia);
-            if (fighter == null) { Debug.LogWarning("[Megaplane] no bay fighter found"); return; }
-            foreach (string key in Slots)
-                if (nodes.TryGetValue("FighterSlot_" + key, out Transform slot)) Visual(fighter.unitPrefab, slot, key);
-            aircraft.gameObject.AddComponent<MegaplaneBay>().FighterKey = fighter.jsonKey;
+            Fighters.Clear();
+            bool Is(AircraftDefinition d, string s) => d.unitPrefab != null && (d.unitPrefab.name == s || d.jsonKey == s || d.unitName == s);
+            foreach (string want in FighterKeys)
+            {
+                AircraftDefinition fighter = encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want));
+                if (fighter == null || Fighters.Contains(fighter)) continue;
+                Fighters.Add(fighter);
+                foreach (string key in Slots)
+                    if (nodes.TryGetValue("FighterSlot_" + key, out Transform slot)) Visual(fighter.unitPrefab, slot, fighter.jsonKey + "_" + key);
+            }
+            if (Fighters.Count == 0) Debug.LogWarning("[Megaplane] no bay fighter found");
+            aircraft.gameObject.AddComponent<MegaplaneBay>();
         }
 
         private static bool Shown(Transform t, Transform root)
@@ -82,6 +85,8 @@ namespace BoscaliSummer.Features.Megaplane
             }
             var root = new GameObject("BayFighter_" + key).transform;
             root.SetParent(slot, false);
+            root.gameObject.SetActive(false);
+            bool draw = !GameManager.IsHeadless;
             Matrix4x4 toRoot = prefab.transform.worldToLocalMatrix;
             var bounds = new Bounds();
             bool any = false;
@@ -91,10 +96,10 @@ namespace BoscaliSummer.Features.Megaplane
             {
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 if (excluded.Contains(r) || !r.enabled || mf == null || mf.sharedMesh == null || !Shown(r.transform, prefab.transform)) continue;
-                meshes.Add(r, mf.sharedMesh);
+                if (draw) meshes.Add(r, mf.sharedMesh);
                 if (lower.Contains(r) && !top.Contains(r)) continue;
                 Matrix4x4 m = toRoot * r.transform.localToWorldMatrix;
-                copies.Add(r, CopyRenderer(r, mf.sharedMesh, root, m));
+                if (draw) copies.Add(r, CopyRenderer(r, mf.sharedMesh, root, m));
                 Bounds b = mf.sharedMesh.bounds;
                 for (int c = 0; c < 8; c++)
                 {
@@ -103,7 +108,8 @@ namespace BoscaliSummer.Features.Megaplane
                 }
             }
             root.localPosition = -new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
-            CopyLods(prefab.transform, root, toRoot, groups, meshes, copies, excluded);
+            // Dedicated servers need the same hook offset for launch and recovery.
+            if (draw) CopyLods(prefab.transform, root, toRoot, groups, meshes, copies, excluded);
         }
 
         private static MeshRenderer CopyRenderer(Renderer source, Mesh mesh, Transform parent, Matrix4x4 pose)
@@ -168,6 +174,8 @@ namespace BoscaliSummer.Features.Megaplane
         private const float DoorOpen = 100f;
         private const float DoorRate = 35f, ArmRate = 22f;
         private const float DeckHoldTime = 1.25f, LaunchWait = 20f;
+        private const float FighterVisualRange = 240f;
+        private MeshFilter liner;
         private Aircraft carrier;
         private int arrivingSlot = -1;
         private float deckSteadyTime, launchDeadline;
@@ -293,10 +301,17 @@ namespace BoscaliSummer.Features.Megaplane
                 !fighter.TryGetComponent(out MegaplaneCapture _);
         }
 
-        private void Awake()
+        // Every fitted fighter type per slot (BayFighter_<unit key>_<slot>); the loadout's BELLY BAY row picks one.
+        private readonly Dictionary<string, Transform>[] fleet = { new Dictionary<string, Transform>(), new Dictionary<string, Transform>() };
+        private bool cached, configured;
+
+        private void Cache()
         {
+            if (cached) return;
+            cached = true;
             carrier = GetComponent<Aircraft>();
             Dictionary<string, Transform> all = GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+            if (all.TryGetValue("FighterBay_Liner", out Transform hangar)) liner = hangar.GetComponent<MeshFilter>();
             foreach (KeyValuePair<string, Transform> kv in all.Where(kv => kv.Key.StartsWith("FighterDoor_")))
                 doors.Add((kv.Value, kv.Value.localRotation, kv.Key.EndsWith("_L") ? -1f : 1f));
             for (int i = 0; i < 2; i++)
@@ -304,13 +319,54 @@ namespace BoscaliSummer.Features.Megaplane
                 string k = MegaplaneBayTemplate.Slots[i];
                 all.TryGetValue("TrapezeArm_" + k, out arms[i]);
                 all.TryGetValue("TrapezeYoke_" + k, out yokes[i]);
-                all.TryGetValue("BayFighter_" + k, out visuals[i]);
-                if (visuals[i] == null) State[i] = 2;
-                else visuals[i].gameObject.SetActive(State[i] != 2 && State[i] != 3);
-
+                string suffix = "_" + k;
+                foreach (KeyValuePair<string, Transform> kv in all)
+                    if (kv.Key.StartsWith("BayFighter_") && kv.Key.EndsWith(suffix))
+                        fleet[i][kv.Key.Substring("BayFighter_".Length, kv.Key.Length - "BayFighter_".Length - suffix.Length)] = kv.Value;
                 armL[i] = arms[i] != null && yokes[i] != null ? Vector3.Distance(yokes[i].localPosition, arms[i].localPosition) : 9f;
             }
+        }
+
+        private void Awake()
+        {
+            Cache();
+            if (!configured) Configure(null);
             MegaplaneNet.Register(this);
+        }
+
+        // Fits the trapezes with a pair of this fighter type, or empties the bay (null): an empty bay switches itself off.
+        internal void Configure(string fighterKey)
+        {
+            Cache();
+            configured = true;
+            if (FighterKey != null)
+            {
+                Door = 0f;
+                arrivingSlot = -1;
+                foreach ((Transform leaf, Quaternion rest, float _) in doors)
+                    if (leaf != null) leaf.localRotation = rest;
+                for (int i = 0; i < Arm.Length; i++)
+                {
+                    // This native refit supersedes any approach. Its loadout update carries the new bay state.
+                    State[i] = 2;
+                    if (Released[i] != null && Released[i].TryGetComponent(out MegaplaneCapture approach)) approach.Cancel();
+                    Released[i] = null;
+                    Arm[i] = 0f;
+                    if (arms[i] == null || yokes[i] == null) continue;
+                    arms[i].localRotation = Quaternion.identity;
+                    yokes[i].localPosition = arms[i].localPosition + Vector3.back * armL[i];
+                }
+            }
+            FighterKey = fighterKey != null && fleet[0].ContainsKey(fighterKey) ? fighterKey : null;
+            for (int i = 0; i < 2; i++)
+            {
+                foreach (Transform v in fleet[i].Values) if (v != null) v.gameObject.SetActive(false);
+                visuals[i] = FighterKey != null && fleet[i].TryGetValue(FighterKey, out Transform fit) ? fit : null;
+                State[i] = visuals[i] != null ? 0 : 2;
+                ReadyAt[i] = 0f;
+            }
+            enabled = FighterKey != null;
+            if (enabled) RefreshVisuals();
         }
 
         private void OnDestroy()
@@ -323,7 +379,7 @@ namespace BoscaliSummer.Features.Megaplane
         private void SetSlot(int slot, int value)
         {
             State[slot] = value;
-            if (visuals[slot] != null) visuals[slot].gameObject.SetActive(value != 2 && value != 3);
+            RefreshVisuals();
             if (carrier != null && carrier.IsServer)
                 MegaplaneNet.Broadcast(carrier.persistentID.Id, slot, (byte)value);
         }
@@ -333,7 +389,24 @@ namespace BoscaliSummer.Features.Megaplane
             if (carrier != null && carrier.IsServer || slot < 0 || slot > 1 || value > 4) return;
             if (State[slot] == value) return;
             State[slot] = value;
-            if (visuals[slot] != null) visuals[slot].gameObject.SetActive(value != 2 && value != 3);
+            RefreshVisuals();
+        }
+
+        private void RefreshVisuals()
+        {
+            if (GameManager.IsHeadless) return;
+            Camera camera = Camera.main;
+            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            bool canSeeBay = camera != null && (Door > .05f || liner != null && liner.sharedMesh != null &&
+                liner.sharedMesh.bounds.Contains(liner.transform.InverseTransformPoint(eye)));
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                Transform visual = visuals[i];
+                if (visual == null) continue;
+                bool visible = canSeeBay && State[i] != 2 && State[i] != 3 &&
+                    (visual.position - eye).sqrMagnitude <= FighterVisualRange * FighterVisualRange;
+                if (visual.gameObject.activeSelf != visible) visual.gameObject.SetActive(visible);
+            }
         }
 
         internal bool Drop(int slot = -1)
@@ -445,6 +518,7 @@ namespace BoscaliSummer.Features.Megaplane
                     SetSlot(i, 0);
                 }
             }
+            RefreshVisuals();
         }
 
         private void Release(int i)

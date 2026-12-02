@@ -124,7 +124,7 @@ namespace BoscaliSummer.Features.Megaplane
         {
             bay = null;
             operations = null;
-            return carrier != null && !carrier.disabled && carrier.TryGetComponent(out bay) && carrier.TryGetComponent(out operations);
+            return carrier != null && !carrier.disabled && carrier.TryGetComponent(out bay) && bay.enabled && carrier.TryGetComponent(out operations);
         }
 
         internal static CarrierBayStatus Read(MegaplaneBay bay, MegaplaneBayOperations operations)

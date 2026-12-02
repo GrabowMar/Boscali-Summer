@@ -11,6 +11,7 @@ namespace BoscaliSummer.Features.Megaplane
     internal static class MegaplaneHangars
     {
         internal const float AirStartHeight = 1500f;
+        internal const float NearViewClip = .2f;
 
         internal static void Include(Hangar hangar)
         {
@@ -48,6 +49,8 @@ namespace BoscaliSummer.Features.Megaplane
     {
         private static bool displaced;
 
+        internal static void ClearDisplaced() => displaced = false;
+
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(AircraftSelectionMenu), "SpawnPreview");
         private static bool Prepare() => TargetMethod() != null;
 
@@ -67,7 +70,9 @@ namespace BoscaliSummer.Features.Megaplane
                     return;
                 }
                 var temp = new GameObject("BS_GrozaPreviewPad") { layer = PhysicsLayers.Statics };
-                temp.transform.SetPositionAndRotation(new GlobalPosition(100000f, 0f, 0f).ToLocalPosition(), airbase.aircraftSelectionTransform.rotation);
+                GlobalPosition padPos = airbase.aircraftSelectionTransform.GlobalPosition();
+                padPos.y = Mathf.Max(padPos.y, 0f) + 2500f;
+                temp.transform.SetPositionAndRotation(padPos.ToLocalPosition(), airbase.aircraftSelectionTransform.rotation);
                 BoxCollider pad = temp.AddComponent<BoxCollider>();
                 pad.isTrigger = true;
                 pad.size = new Vector3(400f, 1f, 400f);
@@ -83,7 +88,33 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (__state.Temp == null) return;
             __instance.airbase.aircraftSelectionTransform = __state.Pad;
+            // The temporary pad is a trigger over open sea: nothing holds the airframe up, so it sank into the water.
+            // Pin it at its spawnOffset height instead (the preview is local-only and destroyed on the next pick).
+            Aircraft preview = __instance.previewAircraft;
+            if (preview != null)
+                foreach (Rigidbody rb in preview.GetComponentsInChildren<Rigidbody>(true)) rb.isKinematic = true;
             UnityEngine.Object.Destroy(__state.Temp);
+        }
+    }
+
+    [HarmonyPatch(typeof(AircraftSelectionMenu), "HideSelection")]
+    internal static class MegaplaneHideSelectionPatch
+    {
+        private static void Postfix() => MegaplanePreviewPatch.ClearDisplaced();
+    }
+
+    // AircraftSelectionMenu.OnDestroy unconditionally resets mainCamera.nearClipPlane to 1 m at end-of-frame.
+    // Because the Groza air-start spawns synchronously inside RequestSpawnAtAirbase before HideSelection destroys
+    // the menu, OnDestroy runs after CameraCockpitState.EnterState (0.2 m) and slices the Layer-0 flight-deck roof.
+    [HarmonyPatch(typeof(AircraftSelectionMenu), "OnDestroy")]
+    internal static class MegaplaneSelectionDestroyPatch
+    {
+        private static void Postfix()
+        {
+            CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+            if (cam == null || cam.mainCamera == null) return;
+            if (cam.currentState == cam.cockpitState || cam.currentState == cam.chaseState)
+                cam.mainCamera.nearClipPlane = MegaplaneHangars.NearViewClip;
         }
     }
 
@@ -95,15 +126,18 @@ namespace BoscaliSummer.Features.Megaplane
             LiveryKey livery, Transform ___spawnTransform, ref GameObject ___spawnedObject, bool __runOriginal)
         {
             if (!__runOriginal || definition == null || definition.jsonKey != MegaplaneTemplate.Key) return true;
+            MegaplanePreviewPatch.ClearDisplaced();
             Transform at = ___spawnTransform != null ? ___spawnTransform : __instance.transform;
             Vector3 forward = Vector3.ProjectOnPlane(at.forward, Vector3.up);
             Quaternion rotation = Quaternion.LookRotation(forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward, Vector3.up);
 
-            Vector3 position = at.position;
-            position.y = Mathf.Max(position.y, Datum.LocalSeaY) + MegaplaneHangars.AirStartHeight;
+            GlobalPosition spawnGlobal = at.GlobalPosition();
+            spawnGlobal.y = Mathf.Max(spawnGlobal.y, 0f) + MegaplaneHangars.AirStartHeight;
+            if (player != null && player.IsLocalPlayer && FloatingOrigin.Instance != null)
+                FloatingOrigin.Instance.OriginShift(spawnGlobal.ToLocalPosition());
             float speed = (MegaplaneFlight.MinSpeed + MegaplaneFlight.MaxSpeed) * .5f;
             Aircraft aircraft = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(player, definition.unitPrefab, loadout, fuelLevel, livery,
-                position.ToGlobalPosition(), rotation, rotation * Vector3.forward * speed, null, __instance.attachedUnit.NetworkHQ, null, 1f, .5f);
+                spawnGlobal, rotation, rotation * Vector3.forward * speed, null, __instance.attachedUnit.NetworkHQ, null, 1f, .5f);
             if (aircraft == null) return false;
             if (loadout == null) aircraft.Networkloadout = aircraft.weaponManager.SelectAIAircraftWeapons(__instance.parentAirbase);
             ___spawnedObject = aircraft.gameObject;

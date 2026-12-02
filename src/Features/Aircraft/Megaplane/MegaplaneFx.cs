@@ -38,6 +38,7 @@ namespace BoscaliSummer.Features.Megaplane
                 if (smoke == null) smoke = t.leakEffect;
                 if (fireball == null) fireball = t.fireball;
             }
+            var surfaceVertices = new List<Vector3>();
             foreach (AeroPart p in GetComponentsInChildren<AeroPart>(true))
             {
                 if (debris == null && p.disintegrationEffects is GameObject[] f && f.Length > 0) debris = f[0];
@@ -45,7 +46,7 @@ namespace BoscaliSummer.Features.Megaplane
                     foreach (PartJoint j in p.Joints) if (j != null && j.breakSound != null) { snap = j.breakSound; break; }
                 if (p.gameObject == gameObject) continue;
                 AeroPart part = p;
-                skin[part] = Sample(part);
+                skin[part] = Sample(part, surfaceVertices);
                 centre[part] = skin[part].Aggregate(Vector3.zero, (a, b) => a + b) / skin[part].Length;
                 part.onApplyDamage += e => Hurt(part);
                 part.onPartDetached += u => Broke(part);
@@ -58,26 +59,30 @@ namespace BoscaliSummer.Features.Megaplane
             }
         }
 
-        private static Vector3[] Sample(AeroPart part)
+        private static Vector3[] Sample(AeroPart part, List<Vector3> surfaceVertices)
         {
             var points = new List<Vector3>();
-            foreach (MeshFilter mf in part.GetComponentsInChildren<MeshFilter>(true))
+            foreach (MegaplaneHitbox hitbox in part.GetComponentsInChildren<MegaplaneHitbox>(true))
             {
-                var hitbox = mf.GetComponent<MegaplaneHitbox>();
-                if (hitbox == null || hitbox.Owner != part || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
-                Vector3[] v = mf.sharedMesh.vertices;
-                if (v.Length == 0 || mf.sharedMesh.bounds.size.magnitude < 3f) continue;
-                for (int i = 0; i < 6; i++) points.Add(part.transform.InverseTransformPoint(mf.transform.TransformPoint(v[i * (v.Length - 1) / 5])));
+                if (hitbox.Owner != part || !hitbox.TryGetComponent(out MeshCollider collider)) continue;
+                // The convex proxy already contains points from the outer skin. Sampling it avoids
+                // copying thousands of render vertices for six smoke and damage locations.
+                Mesh shell = collider.sharedMesh;
+                if (shell == null || !shell.isReadable || shell.vertexCount == 0 || shell.bounds.size.magnitude < 3f) continue;
+                shell.GetVertices(surfaceVertices);
+                for (int i = 0; i < 6; i++)
+                    points.Add(part.transform.InverseTransformPoint(collider.transform.TransformPoint(surfaceVertices[i * (surfaceVertices.Count - 1) / 5])));
             }
             return points.Count > 0 ? points.ToArray() : new[] { Vector3.zero };
         }
 
         private void Hurt(AeroPart part)
         {
-            if (part == null || part.IsDetached()) return;
+            if (part == null || part.IsDetached() || part.TryGetComponent(out MegaplaneFragment _) ||
+                part.TryGetComponent(out MegaplaneForebodyPanel _)) return;
             int had = stage.TryGetValue(part, out int s) ? s : 0, now = 0;
 
-            if (part.hitPoints <= 0f && had < 2 && (MegaplaneDamage.Detachable(part) || MegaplaneDamage.Critical.Contains(part.name)))
+            if (part.hitPoints <= 0f && had < 2 && MegaplaneDamage.Detachable(part))
             {
                 return;
             }
@@ -101,6 +106,14 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (damage.Restoring) return;
             Vector3 root = Centre(part);
+            if (part.TryGetComponent(out MegaplaneFragment _) || part.TryGetComponent(out MegaplaneForebodyPanel _))
+            {
+                // A skin or fairing ripping away: a puff of debris and a short wisp, no fireball.
+                Spawn(debris, part, .45f, root);
+                Expire(Spawn(smoke, part, .35f, root), 6f);
+                Snap(part);
+                return;
+            }
             // Critical sections only ever detach on the dying path; the replicated disabled flag can arrive after this RPC.
             bool deathBlow = MegaplaneDamage.Critical.Contains(part.name);
             bool engine = engines.Contains(part), burning = stage.TryGetValue(part, out int s) && s >= 2;
@@ -108,6 +121,11 @@ namespace BoscaliSummer.Features.Megaplane
             Spawn(debris, part, .85f, root);
             // The torn-off piece trails smoke, or flames if it carried fuel; a burning piece already has its stage fire.
             if (!burning) Expire(Spawn(engine ? fire : smoke, part, .75f, root), 30f);
+            // The stump left on the hull trails what the piece carried, like a native damaged section: fire where it
+            // burned or held engines, smoke otherwise, so a crippled Groza is readable from far off.
+            AeroPart stump = damage.Mount(part);
+            if (stump != null && !damage.Gone(stump) && !deathBlow)
+                Expire(Spawn(burning || engine ? fire : smoke, stump, engine ? 1.1f : .85f, part.transform.position), 45f);
             if (trails.TryGetValue(part, out GameObject[] trail)) Expire(trail[0], 15f);
             Snap(part);
             if (engine || deathBlow) aircraft.ShakeAircraft(deathBlow ? .8f : .5f, .2f);
@@ -165,7 +183,7 @@ namespace BoscaliSummer.Features.Megaplane
         private Vector3 Centre(AeroPart part) => part.transform.TransformPoint(centre.TryGetValue(part, out Vector3 c) ? c : Vector3.zero);
 
         // The keel sits ~12 m below a hull section's centre: 30 m means the hull is on the ground, not just low.
-        private static bool NearGround(Vector3 at) =>
+        internal static bool NearGround(Vector3 at) =>
             at.y - Datum.LocalSeaY < 30f || Physics.Raycast(at, Vector3.down, 30f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
 
         // Damage smoke has no DamageParticles, so nothing else ends it once its piece is gone; stop emitting first so the

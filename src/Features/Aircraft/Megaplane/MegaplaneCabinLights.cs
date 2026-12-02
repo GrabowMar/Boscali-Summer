@@ -11,11 +11,30 @@ namespace BoscaliSummer.Features.Megaplane
         [SerializeField] private AeroPart bridge;
         [SerializeField] private Light[] lamps;
         [SerializeField] private MeshRenderer liner;
+        [SerializeField] private MeshRenderer cargoFloor;
         [SerializeField] private int lensSlot = -1;
         private MaterialPropertyBlock lensBlock;
         private MegaplaneReactor plant;
         private bool lit;
         private float nextCheck;
+
+        internal static void InstallHold(Aircraft aircraft, Dictionary<string, Transform> nodes)
+        {
+            if (GameManager.IsHeadless || !nodes.TryGetValue("Hold_Floor", out Transform floor) ||
+                !floor.TryGetComponent(out MeshRenderer deck)) return;
+            var fixtures = new List<Light>(4);
+            foreach (var node in nodes)
+            {
+                if (!node.Key.StartsWith("Detail_Bay_WorkLight_", System.StringComparison.Ordinal)) continue;
+                fixtures.Add(MakeLamp(node.Value, Vector3.down, new Color(1f, .87f, .73f), 2f, 13f, 120f, 80f));
+            }
+            if (fixtures.Count == 0) return;
+            var hold = floor.gameObject.AddComponent<MegaplaneCabinLights>();
+            hold.carrier = aircraft;
+            hold.bridge = floor.GetComponentInParent<AeroPart>(true);
+            hold.cargoFloor = deck;
+            hold.lamps = fixtures.ToArray();
+        }
 
         internal static void Install(Aircraft aircraft, AeroPart section, Dictionary<string, Transform> nodes)
         {
@@ -42,14 +61,22 @@ namespace BoscaliSummer.Features.Megaplane
             // Panel flood behind the overhead: a warm fill down the main panel, pedestal and side consoles (~1.3 m
             // away). The backlit legends and displays carry the night picture; brighter, it washes the deck out.
             if (nodes.TryGetValue("FlightDeck_LampPanel", out Transform flood))
+            {
                 fixtures.Add(MakeLamp(flood, new Vector3(0f, -1.1f, .52f), new Color(1f, .8f, .6f), .95f, 2.6f, 100f, 70f));
+                // Soft upward/forward cockpit bounce fill so the overhead console, sunvisors, and brow pad hold tonal
+                // modeling in daylight instead of crushing to black, without washing out the lower panel at night.
+                Transform bounce = new GameObject("Cabin brow bounce").transform;
+                bounce.SetParent(flood, false);
+                bounce.localPosition = new Vector3(0f, -.55f, -.15f);
+                fixtures.Add(MakeLamp(bounce, new Vector3(0f, 1.0f, 1.35f), new Color(.86f, .91f, 1f), 1.1f, 3.6f, 148f, 105f));
+            }
             foreach (string role in new[] { "Nav", "Comms", "Engineering", "Cargo" })
             {
                 if (!nodes.TryGetValue("FlightDeck_TaskLamp_" + role, out Transform lens)) continue;
                 float side = role == "Nav" || role == "Engineering" ? -1f : 1f;
 
                 fixtures.Add(MakeLamp(lens, new Vector3(.42f * side, -1f, .16f),
-                    new Color(1f, .93f, .83f), 5f, 3.7f, 125f, 90f));
+                    new Color(.91f, .96f, 1f), 5f, 3.7f, 125f, 90f));
             }
             cabin.lamps = fixtures.ToArray();
         }
@@ -81,14 +108,20 @@ namespace BoscaliSummer.Features.Megaplane
 
         private void LateUpdate()
         {
-            if (!lit && Time.unscaledTime < nextCheck) return;
+            if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + .15f;
             var view = SceneSingleton<CameraStateManager>.i;
             bool powered = carrier != null && !carrier.disabled && bridge != null && !bridge.IsDetached() &&
                            (plant == null || plant.AvailablePower > .04f);
             if (!powered || view == null || view.mainCamera == null) { SetLit(false); return; }
 
-            Vector3 eye = transform.InverseTransformPoint(view.mainCamera.transform.position);
+            Vector3 cameraPosition = view.mainCamera.transform.position;
+            if (cargoFloor != null)
+            {
+                SetLit(cargoFloor.isVisible && cargoFloor.bounds.SqrDistance(cameraPosition) < 25f * 25f);
+                return;
+            }
+            Vector3 eye = transform.InverseTransformPoint(cameraPosition);
             SetLit(Mathf.Abs(eye.x) < 4.6f && eye.y > -2.95f && eye.y < .65f && eye.z > -4.8f && eye.z < 6.9f);
         }
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
@@ -12,6 +13,7 @@ namespace BoscaliSummer.Features.Megaplane
         };
 
         [SerializeField] private Vector3 face;
+        private readonly List<Mesh> foldedMeshes = new List<Mesh>();
         private Rigidbody body;
         private AeroPart part;
 
@@ -40,6 +42,7 @@ namespace BoscaliSummer.Features.Megaplane
                 if (body == null) return;
                 body.drag = .045f;
                 body.angularDrag = .17f;
+                if (!GameManager.IsHeadless) FoldReleasedSkin();
             }
             if (body.isKinematic || body.IsSleeping()) return;
 
@@ -50,9 +53,55 @@ namespace BoscaliSummer.Features.Megaplane
             body.AddForceAtPosition(-faceWorld * (deceleration * body.mass), pressurePoint, ForceMode.Force);
         }
 
+        // The surviving pressure wall has its own mesh. Fold just the released cover
+        // and its ribs about a common transverse crease, including both LODs.
+        private void FoldReleasedSkin()
+        {
+            MegaplaneHitbox plate = GetComponentInChildren<MegaplaneHitbox>();
+            if (plate == null || !plate.TryGetComponent(out MeshFilter outer) || outer.sharedMesh == null) return;
+            Vector3 axis = Vector3.Cross(Vector3.forward, face).normalized;
+            Vector3 hinge = transform.InverseTransformPoint(outer.transform.TransformPoint(outer.sharedMesh.bounds.center));
+            hinge.z -= outer.sharedMesh.bounds.size.z * .16f;
+            var rotation = Quaternion.AngleAxis(-32f, axis);
+            foreach (MeshFilter filter in outer.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh source = filter.sharedMesh;
+                if (source == null || !source.isReadable) continue;
+                Matrix4x4 toPart = transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                Matrix4x4 toMesh = toPart.inverse;
+                Vector3[] points = source.vertices;
+                Vector3[] normals = source.normals;
+                Vector4[] tangents = source.tangents;
+                bool folded = false;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    Vector3 p = toPart.MultiplyPoint3x4(points[i]);
+                    if (p.z >= hinge.z) continue;
+                    points[i] = toMesh.MultiplyPoint3x4(hinge + rotation * (p - hinge));
+                    if (normals.Length == points.Length)
+                        normals[i] = toMesh.MultiplyVector(rotation * toPart.MultiplyVector(normals[i])).normalized;
+                    if (tangents.Length == points.Length)
+                    {
+                        Vector3 t = toMesh.MultiplyVector(rotation * toPart.MultiplyVector(tangents[i])).normalized;
+                        tangents[i] = new Vector4(t.x, t.y, t.z, tangents[i].w);
+                    }
+                    folded = true;
+                }
+                if (!folded) continue;
+                Mesh bent = Instantiate(source);
+                bent.vertices = points;
+                if (normals.Length == points.Length) bent.normals = normals;
+                if (tangents.Length == points.Length) bent.tangents = tangents;
+                bent.RecalculateBounds();
+                filter.sharedMesh = bent;
+                foldedMeshes.Add(bent);
+            }
+        }
+
         private void OnDestroy()
         {
             if (part != null) part.onPartDetached -= OnDetach;
+            foreach (Mesh mesh in foldedMeshes) Destroy(mesh);
         }
     }
 }
