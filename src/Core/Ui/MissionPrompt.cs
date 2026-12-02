@@ -209,7 +209,7 @@ namespace BoscaliSummer.Core.Ui
             {
                 cell = grid.Toggle(title, sub, () => false, null, icon, offWord: "F1 OFF");
                 cell.Interactable = false;
-                cell.Help = "Switched off in F1 > Modules; switch it on there to offer it here.";
+                cell.Help = "Switched off in config (enable F1 Expert mode to change); switch it on there to offer it here.";
                 return;
             }
             else cells.Add(cell = grid.Toggle(title, sub, () => !off.Contains(id), on => { Set(id, on); RefreshCells(); ShowInfo(id, title, info, icon); }, icon));

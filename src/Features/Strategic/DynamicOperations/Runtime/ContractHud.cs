@@ -46,7 +46,6 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         }
 
         private readonly Dictionary<long, (float y, bool hit, float retry)> ground = new Dictionary<long, (float, bool, float)>();
-        private const float MarkerGroundClearanceM = 12f;
 
         private float GroundY(float x, float z)
         {
@@ -58,15 +57,15 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             float y;
             if (hit)
             {
-                y = Mathf.Max(0f, ray.point.ToGlobalPosition().y) + MarkerGroundClearanceM;
+                y = Mathf.Max(0f, ray.point.ToGlobalPosition().y);
             }
             else if (TrySampleTerrainY(x, z, out float terrainY))
             {
-                y = Mathf.Max(0f, terrainY) + MarkerGroundClearanceM;
+                y = Mathf.Max(0f, terrainY);
             }
             else
             {
-                y = MarkerGroundClearanceM;
+                y = 0f;
             }
             ground[key] = (y, hit, Time.unscaledTime + 2f);
             return y;
@@ -171,7 +170,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 }
 
                 ContractCard card = cards[i];
-                GlobalPosition target = new GlobalPosition(card.X, GroundY(card.X, card.Z), card.Z);
+                GlobalPosition target = new GlobalPosition(card.X, card.MarkerHeight(GroundY(card.X, card.Z)), card.Z);
                 Vector3 world = target.ToLocalPosition();
                 if (!Project(camera, hud, world, halfWidth, halfHeight, out float x, out float y, out float bearing, out bool clamped))
                 {

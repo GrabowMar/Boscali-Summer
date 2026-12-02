@@ -9,6 +9,8 @@ namespace BoscaliSummer.Core.Config
     {
         public static void RemoveEntries(ConfigFile config)
         {
+            BindAndRemove(config, "AI", "Mode", string.Empty);
+            BindAndRemove(config, "Maps", "CustomTreeMeshes", true);
             BindAndRemove(config, "Performance", "FrameRateCap", false);
             BindAndRemove(config, "Smoke", "Enabled", true);
             BindAndRemove(config, "Smoke", "Strength", 1f);
@@ -99,7 +101,6 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "Visuals", "NvgGogglesEnabled", true);
             BindAndRemove(config, "Visuals", "NvgGain", 1f);
             BindAndRemove(config, "Visuals", "NvgTubes", 1);
-            BindAndRemove(config, "Weather", "RainAudioEnabled", true);
             BindAndRemove(config, "Weather", "RainVolume", 0.75f);
             BindAndRemove(config, "Garrisons", "UrbanAmbience", true);
             BindAndRemove(config, "Garrisons", "UrbanAmbienceVolume", 0.7f);
@@ -178,6 +179,14 @@ namespace BoscaliSummer.Core.Config
             if (ids.RemoveAll(each => each == id) == 0) return false;
             stripped = MissionProfile.Format(ids);
             return true;
+        }
+
+        // Retires a key like BindAndRemove but hands back the player's last value, for a setting that moved elsewhere.
+        public static T TakeRetired<T>(ConfigFile config, string section, string key, T defaultValue)
+        {
+            T value = config.Bind(section, key, defaultValue).Value;
+            config.Remove(new ConfigDefinition(section, key));
+            return value;
         }
 
         private static void BindAndRemove<T>(ConfigFile config, string section, string key, T defaultValue)

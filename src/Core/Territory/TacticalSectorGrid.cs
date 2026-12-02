@@ -574,6 +574,8 @@ namespace BoscaliSummer.Core.Territory
             {
                 int steps = System.Math.Clamp((int)System.Math.Ceiling(elapsed / FieldStepSeconds - 1e-4f), 1, MaximumFieldSteps);
                 float step = elapsed / steps;
+                // Response only depends on step and "is there force": two values per pass, not one exp per cell.
+                float capture = ControlFieldCore.Response(step, 1f), recovery = ControlFieldCore.Response(step, 0f);
                 for (int s = 0; s < steps; s++)
                 {
                     Array.Copy(holdStrength, previousHold, cellCount);
@@ -583,10 +585,11 @@ namespace BoscaliSummer.Core.Territory
                         if (cellFree[index])
                         {
                             target = Coupled(index, out bool surrounded);
-                            response = ControlFieldCore.Response(step, surrounded ? 1f : 0f);
+                            response = surrounded ? capture : recovery;
                         }
 
-                        else response = ControlFieldCore.Response(step, cellClaimed[index] ? 1f : friendlyForce[index] + hostileForce[index]);
+                        else response = cellClaimed[index] || friendlyForce[index] + hostileForce[index] > PresenceThreshold
+                            ? capture : recovery;
                         float was = previousHold[index];
                         holdStrength[index] = nodeAnchors[index] != 0 ? AnchorHold(index) : was + (target - was) * response;
                     }

@@ -87,21 +87,17 @@ namespace BoscaliSummer.Core.Modules
         }
 
         public ClientSettingToggle AddClientSetting(string section, string label, string help,
-            BepInEx.Configuration.ConfigEntry<bool> entry, bool[] presets = null, ClientSettingToggle requires = null) =>
+            BepInEx.Configuration.ConfigEntry<bool> entry, bool?[] presets = null, ClientSettingToggle requires = null) =>
             entry == null ? null : Track(new ClientSettingToggle(section, label, help, entry, presets, requires));
 
-        public void AddClientLevel(string section, string label, string help, BepInEx.Configuration.ConfigEntry<float> entry,
-            float min, float max, float step, Func<float, string> text = null, ClientSettingToggle requires = null)
-        {
-            if (entry != null) Track(new ClientSettingLevel(section, label, help, entry, min, max, step, text, requires));
-        }
+        public ClientSettingLevel AddClientLevel(string section, string label, string help, BepInEx.Configuration.ConfigEntry<float> entry,
+            float min, float max, float step, Func<float, string> text = null, ClientSettingToggle requires = null) =>
+            entry == null ? null : Track(new ClientSettingLevel(section, label, help, entry, min, max, step, text, requires));
 
-        public void AddClientChoice<T>(string section, string label, string help, BepInEx.Configuration.ConfigEntry<T> entry,
-            string[] names, ClientSettingToggle requires = null, T[] presets = null) where T : Enum
-        {
-            if (entry != null) Track(new ClientSettingChoice(section, label, help, entry, names, requires,
-                presets == null ? null : Array.ConvertAll(presets, v => (object)v)));
-        }
+        public ClientSettingChoice AddClientChoice<T>(string section, string label, string help, BepInEx.Configuration.ConfigEntry<T> entry,
+            string[] names, ClientSettingToggle requires = null, T?[] presets = null, T[] values = null) where T : struct, Enum =>
+            entry == null ? null : Track(new ClientSettingChoice(section, label, help, entry, names, requires,
+                presets == null ? null : Array.ConvertAll(presets, v => v.HasValue ? (object)v.Value : null), values));
 
         private T Track<T>(T row) where T : ClientSetting
         {

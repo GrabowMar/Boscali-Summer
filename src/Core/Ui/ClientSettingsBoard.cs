@@ -10,13 +10,17 @@ namespace BoscaliSummer.Core.Ui
     {
         public static readonly string[] Names = { "QUALITY", "BALANCED", "FAST" };
 
-        public static readonly bool[] Light = { true, true, false };
+        public static readonly bool?[] Light = { true, true, false };
 
-        public static readonly bool[] Heavy = { true, false, false };
+        public static readonly bool?[] Heavy = { true, false, false };
 
-        public static readonly bool[] Saver = { false, true, true };
+        public static readonly bool?[] Saver = { false, true, true };
 
-        public static readonly bool[] LastResort = { false, false, true };
+        public static readonly bool?[] LastResort = { false, false, true };
+
+        public static readonly bool?[] OffOnFast = { null, null, false };
+
+        public static readonly bool?[] OffOnQualityBalanced = { false, false, null };
     }
 
     internal abstract class ClientSetting
@@ -47,13 +51,13 @@ namespace BoscaliSummer.Core.Ui
         private readonly ConfigEntry<bool> entry;
 
         internal ClientSettingToggle(string section, string label, string help, ConfigEntry<bool> entry,
-            bool[] presets, ClientSettingToggle requires) : base(section, label, help, entry, requires)
+            bool?[] presets, ClientSettingToggle requires) : base(section, label, help, entry, requires)
         {
             Presets = presets;
             this.entry = entry;
         }
 
-        public bool[] Presets { get; }
+        public bool?[] Presets { get; }
         public bool Value => entry.Value;
         public void Set(bool value) => entry.Value = value;
     }
@@ -87,9 +91,9 @@ namespace BoscaliSummer.Core.Ui
         private readonly Array values;
 
         internal ClientSettingChoice(string section, string label, string help, ConfigEntryBase entry, string[] names,
-            ClientSettingToggle requires, object[] presets = null) : base(section, label, help, entry, requires)
+            ClientSettingToggle requires, object[] presets = null, Array values = null) : base(section, label, help, entry, requires)
         {
-            values = Enum.GetValues(entry.SettingType);
+            this.values = values ?? Enum.GetValues(entry.SettingType);
             Names = names;
             Presets = presets;
         }
@@ -148,20 +152,33 @@ namespace BoscaliSummer.Core.Ui
 
         public void ApplyPreset(int preset)
         {
-            foreach (ClientSetting row in rows)
+            ConfigFile file = null;
+            for (int i = 0; i < rows.Count && file == null; i++) file = rows[i]?.Entry?.ConfigFile;
+            bool save = file != null && file.SaveOnConfigSet;
+            if (file != null) file.SaveOnConfigSet = false;
+            try
             {
-                if (row is ClientSettingToggle t && t.Presets != null && t.Value != t.Presets[preset]) t.Set(t.Presets[preset]);
-                else if (row is ClientSettingChoice c && c.Presets != null && !Equals(c.Entry.BoxedValue, c.Presets[preset]))
-                    c.Entry.BoxedValue = c.Presets[preset];
+                foreach (ClientSetting row in rows)
+                {
+                    if (row is ClientSettingToggle t && t.Presets != null && t.Presets[preset].HasValue && t.Value != t.Presets[preset].Value)
+                        t.Set(t.Presets[preset].Value);
+                    else if (row is ClientSettingChoice c && c.Presets != null && c.Presets[preset] != null && !Equals(c.Entry.BoxedValue, c.Presets[preset]))
+                        c.Entry.BoxedValue = c.Presets[preset];
+                }
             }
+            finally
+            {
+                if (file != null) file.SaveOnConfigSet = save;
+            }
+            if (save) file.Save();
         }
 
         public bool MatchesPreset(int preset)
         {
             foreach (ClientSetting row in rows)
             {
-                if (row is ClientSettingToggle t && t.Presets != null && t.Value != t.Presets[preset]) return false;
-                if (row is ClientSettingChoice c && c.Presets != null && !Equals(c.Entry.BoxedValue, c.Presets[preset])) return false;
+                if (row is ClientSettingToggle t && t.Presets != null && t.Presets[preset].HasValue && t.Value != t.Presets[preset].Value) return false;
+                if (row is ClientSettingChoice c && c.Presets != null && c.Presets[preset] != null && !Equals(c.Entry.BoxedValue, c.Presets[preset])) return false;
             }
             return true;
         }

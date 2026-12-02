@@ -65,6 +65,7 @@ namespace BoscaliSummer.Core.Ui
 
         protected virtual float RefreshInterval => 0.25f;
         public virtual bool Enabled => true;
+        public virtual bool ForegroundsMapLayer => false;
 
         public AvConsole Console { get; private set; }
         protected AvTabBar TabBar { get; private set; }
@@ -168,6 +169,16 @@ namespace BoscaliSummer.Core.Ui
         {
             MfdPage page = Find(code);
             return page != null && page.Open();
+        }
+
+        internal static bool HasForegroundMapLayer
+        {
+            get
+            {
+                for (int i = 0; i < pages.Count; i++)
+                    if (pages[i].ForegroundsMapLayer) return true;
+                return false;
+            }
         }
 
         internal static void Tick()

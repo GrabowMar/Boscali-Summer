@@ -42,6 +42,9 @@ namespace BoscaliSummer.Features.Comms
             context.AddClientSetting("COMMS", "PING SOUND", "A short tone when a ping arrives.", comms.PingSound);
             context.AddClientKey("DRAW KEY", "Hold to draw on the map while COM or MAP TOOLS is open.", comms.DrawHoldKey, false);
 
+            string FormatLife(int v) => v < 60 ? v + " s"
+                : v % 60 == 0 ? (v / 60) + " min"
+                : (v / 60f).ToString("0.0") + " min";
             context.AddHostSettings(new HostSettingsTable("COMMS")
                 .Toggle(1, context.Settings.Comms.AllowAllChannel, "ALL CHANNEL",
                     "Let players post to everyone, the other side included. Off keeps all comms inside each team.")
@@ -50,9 +53,9 @@ namespace BoscaliSummer.Features.Comms
                 .Number(4, context.Settings.Comms.PingSeconds, "PING LIFE",
                     "How long a map ping stays up.", 10, v => v.ToString("0") + " s")
                 .Number(5, context.Settings.Comms.DrawingSeconds, "DRAWING LIFE",
-                    "How long drawings and shapes stay on the map.", 60, v => (v / 60f).ToString("0") + " min")
+                    "How long drawings and shapes stay on the map.", 60, FormatLife)
                 .Number(6, context.Settings.Comms.StickerSeconds, "LABEL LIFE",
-                    "How long text labels stay on the map.", 60, v => (v / 60f).ToString("0") + " min"));
+                    "How long text labels stay on the map.", 60, FormatLife));
         }
     }
 }

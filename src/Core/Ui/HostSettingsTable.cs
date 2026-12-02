@@ -33,9 +33,9 @@ namespace BoscaliSummer.Core.Ui
             });
             refreshers.Add(() =>
             {
+                Availability(row, unavailable);
                 row.Value = entry.Value;
                 row.ValueText = entry.Value ? "ON" : "OFF";
-                Availability(row, unavailable);
                 row.CanDecrease = row.CanIncrease = row.Interactive;
             });
             return this;
@@ -53,10 +53,11 @@ namespace BoscaliSummer.Core.Ui
             });
             refreshers.Add(() =>
             {
-                row.ValueText = format != null ? format(entry.Value) : Default(entry.Value);
-                row.CanDecrease = entry.Value > min;
-                row.CanIncrease = entry.Value < max;
                 Availability(row, unavailable);
+                row.ValueText = format != null ? format(entry.Value) : Default(entry.Value);
+                row.Level01 = max > min ? (entry.Value - min) / (max - min) : 0f;
+                row.CanDecrease = row.Interactive && entry.Value > min;
+                row.CanIncrease = row.Interactive && entry.Value < max;
             });
             return this;
         }
@@ -75,11 +76,12 @@ namespace BoscaliSummer.Core.Ui
             });
             refreshers.Add(() =>
             {
+                Availability(row, unavailable);
                 row.ValueText = format != null ? format(entry.Value)
                     : entry.Value.ToString(CultureInfo.InvariantCulture);
-                row.CanDecrease = entry.Value > min;
-                row.CanIncrease = entry.Value < max;
-                Availability(row, unavailable);
+                row.Level01 = max > min ? (entry.Value - min) / (float)(max - min) : 0f;
+                row.CanDecrease = row.Interactive && entry.Value > min;
+                row.CanIncrease = row.Interactive && entry.Value < max;
             });
             return this;
         }
@@ -99,10 +101,10 @@ namespace BoscaliSummer.Core.Ui
             });
             refreshers.Add(() =>
             {
+                Availability(row, unavailable);
                 int index = Array.IndexOf(values, entry.Value);
                 if (index < 0) index = 0;
                 row.ValueText = names.Length > index ? names[index].ToUpperInvariant() : "";
-                Availability(row, unavailable);
                 row.CanDecrease = row.CanIncrease = row.Interactive && values.Length > 1;
             });
             return this;

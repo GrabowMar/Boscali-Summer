@@ -43,6 +43,23 @@ namespace BoscaliSummer.Features.Gamemodes.Domain
                 mode == GameModeKind.Heavyweight ? startTime + GamemodeRules.HeavyweightLegSeconds : double.PositiveInfinity;
         }
 
+        /// <summary>Battle saves: mode, both scores, phase, leg, seconds left. Cargo in the air is not kept.</summary>
+        public double[] Save() => new[] { (double)Mode, scores[0], scores[1], (double)Phase, Leg, RemainingSeconds };
+
+        /// <summary>Puts a fresh match where a save left it. False (and no change) when the save is of another mode or malformed.</summary>
+        public bool Resume(double now, double[] saved)
+        {
+            if (saved == null || saved.Length != 6 || (GameModeKind)(int)saved[0] != Mode || !Finite(now) || !Finite(saved[5]) || saved[5] < 0 ||
+                saved[3] < 0 || saved[3] > (double)GamemodePhase.Finished) return false;
+            scores[0] = (int)saved[1];
+            scores[1] = (int)saved[2];
+            Phase = (GamemodePhase)(int)saved[3];
+            Leg = (int)saved[4];
+            lastTime = now;
+            Deadline = now + saved[5];
+            return true;
+        }
+
         public bool Tick(double now)
         {
             if (!Finite(now) || now < lastTime) return false;

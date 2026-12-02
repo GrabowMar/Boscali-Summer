@@ -1,5 +1,7 @@
 using System;
+using Newtonsoft.Json.Linq;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Strategic.Nation.Configuration;
@@ -31,6 +33,22 @@ namespace BoscaliSummer.Features.Strategic
             territory.Configure(context.Settings.Command.GridCellSizeMetres.Value, context.Logger);
             context.AddService<ITerritoryIngress>(territory);
             theater.Configure(moraleNet, territory);
+            // Battle saves: by faction name, because the morale table is keyed by instance ids that change with every load.
+            context.OnTeardown(BattleSaves.Register("morale",
+                () =>
+                {
+                    var saved = new JObject();
+                    foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+                        if (hq != null && hq.faction != null && theater.Morale.TryGet(hq.GetInstanceID(), out float morale))
+                            saved[hq.faction.factionName] = morale;
+                    return saved;
+                },
+                saved =>
+                {
+                    foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+                        if (hq != null && hq.faction != null && saved[hq.faction.factionName] != null)
+                            theater.Morale.TrySet(hq.GetInstanceID(), (float)saved[hq.faction.factionName]);
+                }));
             context.Logger.LogInfo("[STRATEGIC] Faction Morale ready: host-owned, 0–100; new contract rewards scale from 0.8x to 1.1x.");
 
             NationSettings settings = context.Settings.Nation;

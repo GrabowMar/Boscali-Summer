@@ -102,6 +102,44 @@ namespace BoscaliSummer.Features.Scenario.Domain
             LuckLeft = def.Luck;
         }
 
+        /// <summary>What a battle save keeps of a running script. A beat caught mid-way loses its remaining lines.</summary>
+        public struct Saved
+        {
+            public string[] Flags, Fired;
+            public int Luck;
+            public bool Finished;
+            public ScenarioSide Side;
+            public float Seconds, Countdown;
+            public string CountdownFlag;
+        }
+
+        public Saved Save() => new Saved
+        {
+            Flags = new List<string>(Flags).ToArray(), Fired = new List<string>(fired).ToArray(), Luck = LuckLeft, Finished = Finished,
+            Side = Side, Seconds = now, Countdown = countdownEnds < 0f ? -1f : countdownEnds - now, CountdownFlag = countdownFlag,
+        };
+
+        /// <summary>Puts a freshly bound script where a save left it: beats that fired stay fired, the clock carries on.</summary>
+        public void Resume(Saved saved)
+        {
+            Flags.Clear();
+            fired.Clear();
+            if (saved.Flags != null) Flags.UnionWith(saved.Flags);
+            if (saved.Fired != null) fired.UnionWith(saved.Fired);
+            LuckLeft = saved.Luck;
+            Finished = saved.Finished;
+            Side = saved.Side;
+            now = busyUntil = nextWatch = saved.Seconds;
+            countdownEnds = saved.Countdown < 0f ? -1f : now + saved.Countdown;
+            countdownFlag = saved.CountdownFlag;
+            // Whatever the fresh start queued (the Start beat, the first objectives) already played before the save.
+            queue.Clear();
+            raised.Clear();
+            holding.Clear();
+            current = null;
+            replying = null;
+        }
+
         public void Raise(TriggerKind kind, string name = null) => raised.Add(new KeyValuePair<TriggerKind, string>(kind, name));
 
         public static float ReadSeconds(string text, float speed = 1f)

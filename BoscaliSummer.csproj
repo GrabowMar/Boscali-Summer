@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Source roots">
-    <Compile Include="src\**\*.cs" Exclude="src\**\Assets\Editor\**" />
+    <Compile Include="src\**\*.cs" />
 
     <EmbeddedResource Include="src\Ui\ThirdParty\UIEffect\LICENSE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.LICENSE.txt" />
     <EmbeddedResource Include="src\Ui\ThirdParty\UIEffect\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.NOTICE.txt" />
@@ -113,9 +113,28 @@
     <EmbeddedResource Include="assets\BoscaliSummer.nobp" Condition="Exists('assets\BoscaliSummer.nobp')">
       <LogicalName>BoscaliSummer.Assets.nobp</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Strategic\Trenches\Assets\trenches.bundle" Condition="Exists('src\Features\Strategic\Trenches\Assets\trenches.bundle')">
+      <LogicalName>BoscaliSummer.Trenches.trenches.bundle</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup Label="Radial menu icons">
     <EmbeddedResource Include="src\Features\Cockpit\CockpitControls\Assets\menu-icons.txt" LogicalName="BoscaliSummer.CockpitControls.menu-icons.txt" />
+  </ItemGroup>
+  <ItemGroup Label="XF-72 Nightjar artwork">
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-cockpit.mesh.gz" LogicalName="BoscaliSummer.Nightjar.Cockpit" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-deck-*.png" LogicalName="BoscaliSummer.Nightjar.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-screen-*.png" LogicalName="BoscaliSummer.Nightjar.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar.mesh.gz" LogicalName="BoscaliSummer.Nightjar.Mesh" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-coating.png" LogicalName="BoscaliSummer.Nightjar.Coating" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-coating-normal.png" LogicalName="BoscaliSummer.Nightjar.CoatingNormal"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-coating-normal.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-fin-paint.png" LogicalName="BoscaliSummer.Nightjar.FinPaint"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-fin-paint.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-fin-normal.png" LogicalName="BoscaliSummer.Nightjar.FinNormal"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-fin-normal.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-heat-mask.png" LogicalName="BoscaliSummer.Nightjar.HeatMask"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-heat-mask.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-icon.png" LogicalName="BoscaliSummer.Nightjar.MapIcon" />
   </ItemGroup>
   <ItemGroup Label="Skylark cockpit">
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
@@ -124,6 +143,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingMs.png" LogicalName="BoscaliSummer.Skylark.WingMs.png" />
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingAo.png" LogicalName="BoscaliSummer.Skylark.WingAo.png" />
     <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkWingMask.png" LogicalName="BoscaliSummer.Skylark.WingMask.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\skylark-airframe.mesh.gz" LogicalName="BoscaliSummer.Skylark.Airframe" />
   </ItemGroup>
   <ItemGroup Label="Custom maps">
     <EmbeddedResource Include="src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
@@ -145,11 +165,13 @@
       <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74n.bundle')" LogicalName="BoscaliSummer.Vanguard.sa74n.bundle" />
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Source\sa74n\sa74n.lods.gz" LogicalName="BoscaliSummer.Vanguard.sa74n.lods.gz" />
   </ItemGroup>
   <ItemGroup Label="KY-44 Groza artwork">
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Icon.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Icon.png" />
     <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.skywell.gz')" LogicalName="BoscaliSummer.Megaplane.megaplane.skywell.gz" />
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">
@@ -222,6 +244,7 @@
     <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Icons\*.png" LogicalName="BoscaliSummer.Vanguard.Icons.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Art\*.png" LogicalName="BoscaliSummer.Support.Art.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\Tactical\Support\Assets\ops-compounds.bundle" Condition="Exists('src\Features\Tactical\Support\Assets\ops-compounds.bundle')" LogicalName="BoscaliSummer.Support.ops-compounds.bundle" />
+    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\space-models.bundle" Condition="Exists('src\Features\Tactical\Support\Assets\space-models.bundle')" LogicalName="BoscaliSummer.Support.space-models.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\spooktober.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\spooktober.bundle')">
       <LogicalName>BoscaliSummer.Spooktober.spooktober.bundle</LogicalName>
     </EmbeddedResource>

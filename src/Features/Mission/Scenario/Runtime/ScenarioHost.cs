@@ -55,6 +55,19 @@ namespace BoscaliSummer.Features.Scenario.Runtime
         // The host of the running mission, for the dev sim hooks (ScenarioAutomation).
         internal static ScenarioHost Active { get; private set; }
 
+        // Battle saves. Null when no script has started.
+        internal ScenarioRunner.Saved? SaveScript() => runner != null && started ? runner.Save() : (ScenarioRunner.Saved?)null;
+
+        internal void LoadScript(ScenarioRunner.Saved saved)
+        {
+            if (runner == null) return;
+            started = true;   // the Start beat is among the fired ones
+            startedAt = Time.time - saved.Seconds;
+            runner.Resume(saved);
+            // The Enlist beat will not run again; a pilot the save put straight into a cockpit has joined already and this returns.
+            if (ownJoin && saved.Side != ScenarioSide.Any) Enlist(saved.Side);
+        }
+
         internal string Describe()
         {
             if (runner == null || script == null) return "no script";

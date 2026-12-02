@@ -37,6 +37,8 @@ namespace BoscaliSummer.Ui.Fui
         private AvMetric[] metrics = Array.Empty<AvMetric>();
         private AvTabBar tabs;
         private AvPart headerBand;
+        private AvPart pageBand;
+        private int bandPage = -1;
         private readonly AvGroundGraphic graticule;
         private readonly RawImage consoleArt;
         private float bodyHeight;
@@ -233,6 +235,15 @@ namespace BoscaliSummer.Ui.Fui
             Layout();
         }
 
+        // A page can replace the console-wide metrics with its own fixed controls.
+        internal void PageBand(int page, AvPart band)
+        {
+            bandPage = page;
+            pageBand = band;
+            Ticker.Register(band);
+            Layout();
+        }
+
         public void Relayout() => Layout();
 
         public void SetHeight(float value)
@@ -277,7 +288,12 @@ namespace BoscaliSummer.Ui.Fui
             bool changed = CurrentPage != index;
             CurrentPage = index;
             ShowTitle();
-            if (changed) { Footer.SetOrders(orders[index]); PageChanged?.Invoke(index); }
+            if (changed)
+            {
+                Footer.SetOrders(orders[index]);
+                if (pageBand != null) Layout();
+                PageChanged?.Invoke(index);
+            }
 
             flows[CurrentPage].Relayout();
             scrollView.Scroll.StopMovement();
@@ -357,7 +373,19 @@ namespace BoscaliSummer.Ui.Fui
                 for (int i = 0; i < chips.Length; i++) chips[i].Place(new AvSlot(pad + i * (cw + 4f), y, cw, AvGridTokens.ChipStrip));
                 y += AvGridTokens.ChipStrip + 6f;
             }
-            if (metrics.Length > 0)
+            bool usePageBand = pageBand != null && CurrentPage == bandPage;
+            if (pageBand != null)
+            {
+                pageBand.SetShown(usePageBand);
+                foreach (AvMetric metric in metrics) metric.SetShown(!usePageBand);
+            }
+            if (usePageBand)
+            {
+                float bandH = pageBand.Measure(inner);
+                pageBand.Place(new AvSlot(pad, y, inner, bandH));
+                y += bandH + 5f;
+            }
+            else if (metrics.Length > 0)
             {
                 float mw = AvFlowMath.ColumnWidth(inner, metrics.Length, 4f);
                 for (int i = 0; i < metrics.Length; i++) metrics[i].Place(new AvSlot(pad + i * (mw + 4f), y, mw, AvGridTokens.Metric));

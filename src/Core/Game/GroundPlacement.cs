@@ -1,3 +1,4 @@
+using RoadPathfinding;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
@@ -25,6 +26,8 @@ namespace BoscaliSummer.Core.Game
                 Vector3 corner = center + rotation * new Vector3((i & 1) == 0 ? -half.x : half.x, 0f, (i & 2) == 0 ? -half.z : half.z);
                 if (!DryGround(corner, out Vector3 hit) || Mathf.Abs(hit.y - center.y) > 1f) return false;
             }
+            float clearance = Mathf.Max(definition.width, definition.length) * 0.5f + 16f;
+            if (ObstructsAirfield(center, clearance)) return false;
             Vector3 volume = center + Vector3.up * (half.y + 0.15f);
             if (Physics.CheckBox(volume, half, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
             position = center + Vector3.up * (offset.y + 0.2f);
@@ -46,8 +49,94 @@ namespace BoscaliSummer.Core.Game
             }
             if (!landed || hit.collider == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial ||
                 hit.normal.y < 0.96f || hit.point.y <= Datum.LocalSeaY + 1f) return false;
+            if (hit.collider.name == "surface") return false;
             point = hit.point;
             return Finite(point);
+        }
+
+        private static bool ObstructsAirfield(Vector3 point, float clearance)
+        {
+            if (FactionRegistry.airbaseLookup == null) return false;
+            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+            {
+                if (airbase == null || airbase.center == null || airbase.AttachedAirbase) continue;
+                Vector3 c = airbase.center.position;
+                float dx = point.x - c.x, dz = point.z - c.z;
+                float range = airbase.airbaseSettings != null ? airbase.airbaseSettings.CaptureRange : 0f;
+                float bound = Mathf.Max(range, 1600f) + clearance + 100f;
+                if (dx * dx + dz * dz > bound * bound) continue;
+
+                if (airbase.runways != null)
+                {
+                    for (int i = 0; i < airbase.runways.Length; i++)
+                    {
+                        Airbase.Runway rwy = airbase.runways[i];
+                        if (rwy == null || rwy.Start == null || rwy.End == null) continue;
+                        Vector3 a = rwy.Start.position, b = rwy.End.position;
+                        float sx = b.x - a.x, sz = b.z - a.z;
+                        float lenSq = sx * sx + sz * sz;
+                        if (lenSq < 1f) continue;
+                        float len = Mathf.Sqrt(lenSq);
+                        float ux = sx / len, uz = sz / len;
+                        float px = point.x - a.x, pz = point.z - a.z;
+                        float along = px * ux + pz * uz;
+                        float across = Mathf.Abs(px * uz - pz * ux);
+                        float halfW = Mathf.Max(rwy.GetWidth() * 0.5f, 20f) + 35f + clearance;
+                        if (along >= -160f - clearance && along <= len + 160f + clearance && across <= halfW)
+                            return true;
+                    }
+                }
+
+                if (airbase.taxiNetwork?.roads != null)
+                {
+                    float taxiKeepoutSq = (28f + clearance) * (28f + clearance);
+                    foreach (Road road in airbase.taxiNetwork.roads)
+                    {
+                        if (road?.points == null || road.points.Count < 2) continue;
+                        for (int j = 0; j + 1 < road.points.Count; j++)
+                        {
+                            Vector3 p0 = road.points[j].ToLocalPosition();
+                            Vector3 p1 = road.points[j + 1].ToLocalPosition();
+                            if (SegmentDistanceSqXZ(point, p0, p1) <= taxiKeepoutSq) return true;
+                        }
+                    }
+                }
+
+                float padKeepoutSq = (35f + clearance) * (35f + clearance);
+                if (airbase.servicePoints != null)
+                {
+                    for (int i = 0; i < airbase.servicePoints.Length; i++)
+                    {
+                        Transform sp = airbase.servicePoints[i];
+                        if (sp == null) continue;
+                        Vector3 p = sp.position;
+                        float sdx = point.x - p.x, sdz = point.z - p.z;
+                        if (sdx * sdx + sdz * sdz <= padKeepoutSq) return true;
+                    }
+                }
+
+                if (airbase.verticalLandingPoints != null)
+                {
+                    for (int i = 0; i < airbase.verticalLandingPoints.Length; i++)
+                    {
+                        Transform vp = airbase.verticalLandingPoints[i].point;
+                        if (vp == null) continue;
+                        Vector3 p = vp.position;
+                        float vdx = point.x - p.x, vdz = point.z - p.z;
+                        if (vdx * vdx + vdz * vdz <= padKeepoutSq) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static float SegmentDistanceSqXZ(Vector3 p, Vector3 a, Vector3 b)
+        {
+            float abx = b.x - a.x, abz = b.z - a.z;
+            float lenSq = abx * abx + abz * abz;
+            float t = lenSq > 1e-4f ? Mathf.Clamp01(((p.x - a.x) * abx + (p.z - a.z) * abz) / lenSq) : 0f;
+            float dx = p.x - (a.x + abx * t), dz = p.z - (a.z + abz * t);
+            return dx * dx + dz * dz;
         }
 
         private static bool Finite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);

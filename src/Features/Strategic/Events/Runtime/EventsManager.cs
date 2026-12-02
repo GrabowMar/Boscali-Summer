@@ -169,7 +169,31 @@ namespace BoscaliSummer.Features.Events.Runtime
             if (network != null) network.ResetScene();
         }
 
-        private void Awake() => processSalt = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+        // Battle saves: what keeps the rotation from repeating itself. The running event is not kept; the rotation picks a
+        // fresh one. Order: recent event indices, a -1, used superevent indices, a -1, supers fired, rotation counter.
+        internal List<int> SaveRotation()
+        {
+            var saved = new List<int>(recent) { -1 };
+            saved.AddRange(usedSupers);
+            saved.Add(-1);
+            saved.Add(supersFired);
+            saved.Add(rotationCounter);
+            return saved;
+        }
+
+        internal void LoadRotation(IReadOnlyList<int> saved)
+        {
+            int i = 0;
+            recent.Clear();
+            usedSupers.Clear();
+            for (; i < saved.Count && saved[i] >= 0; i++) recent.Add(saved[i]);
+            for (i++; i < saved.Count && saved[i] >= 0; i++) usedSupers.Add(saved[i]);
+            if (i + 2 >= saved.Count) return;
+            supersFired = saved[i + 1];
+            rotationCounter = saved[i + 2];
+        }
+
+        private void Awake() => processSalt =UnityEngine.Random.Range(int.MinValue, int.MaxValue);
 
         private void OnDestroy() => ResetForScene();
 

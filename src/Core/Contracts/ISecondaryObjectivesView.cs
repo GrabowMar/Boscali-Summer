@@ -130,6 +130,7 @@ namespace BoscaliSummer.Core.Contracts
         public bool IsActive { get; }
         public bool HasMarker { get; }
         public float X { get; }
+        public float Y { get; }
         public float Z { get; }
         public float Radius { get; }
 
@@ -156,13 +157,13 @@ namespace BoscaliSummer.Core.Contracts
         public SecondaryObjectiveView(int id, string title, string description, string target,
             string status, string reward, float progress, float secondsRemaining, int money, int xp, bool isComplete,
             bool isOffered, bool isActive, bool hasMarker, float x, float z, float radius, string acceptedBy, ObjectiveTasking tasking,
-            SortieLink link)
+            SortieLink link, float y = 0f)
         {
             Link = link;
             Id = id; Title = title; Description = description; Target = target;
             Status = status; Reward = reward; Progress = progress; SecondsRemaining = secondsRemaining;
             Money = money; Xp = xp; IsComplete = isComplete;
-            IsOffered = isOffered; IsActive = isActive; HasMarker = hasMarker; X = x; Z = z; Radius = radius;
+            IsOffered = isOffered; IsActive = isActive; HasMarker = hasMarker; X = x; Y = y; Z = z; Radius = radius;
             AcceptedBy = acceptedBy ?? string.Empty;
             Tasking = tasking;
         }

@@ -24,6 +24,9 @@ namespace BoscaliSummer.Features.Events
             manager.Configure(context.Settings.Events, network);
             network.Configure(manager);
             context.AddService<IActiveEventsView>(manager);
+            context.OnTeardown(Core.Game.BattleSaves.Register("events",
+                () => new Newtonsoft.Json.Linq.JArray(manager.SaveRotation()),
+                saved => manager.LoadRotation(saved.ToObject<int[]>())));
 
             var cabinet = new CabinetDispatch();
             context.AddService<IPoliticalDispatch>(cabinet);
@@ -43,7 +46,7 @@ namespace BoscaliSummer.Features.Events
                     "Allow scripted, faction-targeted superevents when the theater leans.")
                 .Number(2, context.Settings.Events.EffectStrength, "EFFECT STRENGTH",
                     "Scales every event modifier without editing the catalog. 0 makes events flavour only.",
-                    0.05f, v => v.ToString("P0")));
+                    0.05f, v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%"));
         }
     }
 }

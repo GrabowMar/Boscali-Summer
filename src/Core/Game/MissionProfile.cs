@@ -20,7 +20,7 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsCore(string id) =>
             id == "mission-profile" || id == "scenario" || id == "gamemodes" || id == "pmc" || id == "session" || id == "hud" || id == "performance" ||
-            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "effects" || id == "cockpit" || id == "strategic";
+            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "effects" || id == "cockpit" || id == "strategic";
 
         public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;
 
@@ -63,6 +63,9 @@ namespace BoscaliSummer.Core.Game
             sorted.Sort(StringComparer.Ordinal);
             return string.Join(",", sorted);
         }
+
+        /// <summary>The systems switched off for this mission, in the form <see cref="Parse"/> reads back.</summary>
+        public static string DisabledList => Format(disabled);
 
         public static void SetDisabled(IEnumerable<string> ids)
         {

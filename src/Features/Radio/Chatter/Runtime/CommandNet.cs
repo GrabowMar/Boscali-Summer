@@ -12,23 +12,28 @@ namespace BoscaliSummer.Features.Chatter.Runtime
         private TheaterPhase operationPhase;
         private bool operationBaseline, insertion;
         private IAirAssaultObservation assault;
+        private IUrbanSiegeView urbanSiege;
         private IActiveEventsView eventSource;
         private IChatter radio;
         private string lastEvent;
         private Aircraft player;
+        private readonly float[] siegeCooldowns = new float[6];
 
         public void Reset()
         {
             if (assault != null) assault.Landed -= InsertionLanded;
+            if (urbanSiege != null) urbanSiege.OnSiegeEvent -= SiegeEventRaised;
             if (eventSource != null) eventSource.EventStarted -= EventStarted;
             eventSource = null;
             radio = null;
             lastEvent = null;
             assault = null;
+            urbanSiege = null;
             player = null;
             operationId = 0;
             operationPhase = TheaterPhase.Awaiting;
             operationBaseline = insertion = false;
+            System.Array.Clear(siegeCooldowns, 0, siegeCooldowns.Length);
         }
 
         public void Tick(IChatter chatter, Aircraft me)
@@ -53,6 +58,13 @@ namespace BoscaliSummer.Features.Chatter.Runtime
                 if (assault != null) assault.Landed -= InsertionLanded;
                 assault = observation;
                 if (assault != null) assault.Landed += InsertionLanded;
+            }
+            ModuleServices.TryGet<IUrbanSiegeView>(out var siege);
+            if (!ReferenceEquals(urbanSiege, siege))
+            {
+                if (urbanSiege != null) urbanSiege.OnSiegeEvent -= SiegeEventRaised;
+                urbanSiege = siege;
+                if (urbanSiege != null) urbanSiege.OnSiegeEvent += SiegeEventRaised;
             }
             if (insertion)
             {
@@ -91,6 +103,60 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             if (player == null || player.NetworkHQ == null || player.NetworkHQ.GetInstanceID() != faction || !float.IsFinite(x) || !float.IsFinite(z)) return;
             var at = player.GlobalPosition();
             if ((at.x - x) * (at.x - x) + (at.z - z) * (at.z - z) <= InsertionRange * InsertionRange) insertion = true;
+        }
+
+        private void SiegeEventRaised(UrbanSiegeEventKind kind, string zoneName, int remaining)
+        {
+            if (radio == null || player == null) return;
+            int idx = (int)kind;
+            if (idx < 0 || idx >= siegeCooldowns.Length) return;
+            if (radio.Now < siegeCooldowns[idx]) return;
+            siegeCooldowns[idx] = radio.Now + 18f;
+
+            string zone = string.IsNullOrEmpty(zoneName) ? "the sector" : zoneName.Replace("(Clone)", "").Trim();
+            ChatterSpeaker speaker;
+            string line;
+            ChatterPriority prio = ChatterPriority.Status;
+            switch (kind)
+            {
+                case UrbanSiegeEventKind.FloorHeld:
+                    speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
+                    speaker.Character = "ground";
+                    line = $"Ground advance stalled at {zone} — {remaining} enemy rooftop strongpoint(s) holding the sector.";
+                    prio = ChatterPriority.Tactical;
+                    break;
+                case UrbanSiegeEventKind.StrongpointCollapsed:
+                    speaker = radio.Station(ChatterNet.Command, "COMMAND");
+                    line = remaining > 0
+                        ? $"Good hit on {zone} strongpoint. {remaining} nest(s) still standing."
+                        : $"Last strongpoint down in {zone}.";
+                    break;
+                case UrbanSiegeEventKind.BreachStarted:
+                    speaker = radio.Station(ChatterNet.Command, "DROP LEAD");
+                    speaker.Character = "paratrooper";
+                    line = $"Assault team on the roof at {zone} — breaching enemy strongpoint.";
+                    prio = ChatterPriority.Tactical;
+                    break;
+                case UrbanSiegeEventKind.BreachCleared:
+                    speaker = radio.Station(ChatterNet.Command, "DROP LEAD");
+                    speaker.Character = "paratrooper";
+                    line = $"Strongpoint in {zone} cleared intact.";
+                    break;
+                case UrbanSiegeEventKind.StrongpointSurrendered:
+                    speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
+                    speaker.Character = "ground";
+                    line = $"Isolated garrison in {zone} has surrendered to advancing armor.";
+                    break;
+                case UrbanSiegeEventKind.CityCleared:
+                    speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
+                    speaker.Character = "ground";
+                    line = $"All urban strongpoints neutralized in {zone}. Sector open for capture.";
+                    prio = ChatterPriority.Tactical;
+                    break;
+                default:
+                    return;
+            }
+            radio.Say(speaker, $"urban:{kind}:{zone}", line, prio);
         }
     }
 }

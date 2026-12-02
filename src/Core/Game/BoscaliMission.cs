@@ -136,6 +136,13 @@ namespace BoscaliSummer.Core.Game
                 string[] scripted = preset == null ? ScriptedModulesOff?.Invoke(mission) : null;
                 MissionProfile.SetRequiredDisabled(preset ?? scripted);
                 if (settings == null) return;
+                if (BattleSaves.IsSave(mission))
+                {
+                    // A loaded battle runs the systems it was saved with and never asks: the question was answered before the save.
+                    if (BattleSaves.ModulesOff(mission) is string[] saved) MissionProfile.SetDisabled(saved);
+                    PendingMission = null;
+                    return;
+                }
                 string name = mission.Name ?? "";
                 bool remembered = Remembered().TryGetValue(name, out string list);
                 if (preset != null)
@@ -205,7 +212,11 @@ namespace BoscaliSummer.Core.Game
         private static class SceneLoadedPatch
         {
             [HarmonyPrefix]
-            private static void Prefix(Mission __instance) => SelectFor(__instance);
+            private static void Prefix(Mission __instance)
+            {
+                SelectFor(__instance);
+                BattleSaves.OnSceneLoaded(__instance);
+            }
         }
 
         [HarmonyPatch(typeof(MissionManager), "OnSyncMissionChanged")]

@@ -787,7 +787,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                     op.Progress, op.IsLive ? Mathf.Clamp(op.Deadline - now, 0f, 1200f) : 0f, op.Money, op.Xp,
                     op.State == OperationState.Completed, op.State == OperationState.Offered, active, marker,
                     marker ? target.Position.x : 0f, marker ? target.Position.z : 0f, marker ? target.Radius : 0f,
-                    op.AcceptedBy, Tasking(player.HQ, target, marker), link);
+                    op.AcceptedBy, Tasking(player.HQ, target, marker), link, marker ? target.Position.y : 0f);
             }
             if (board.HasFocus && !tiedLive) snapshot.Status = SortieFocusRules.ThinBoardStatus(board.Focus.Label);
             return snapshot;
