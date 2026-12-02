@@ -89,7 +89,7 @@ namespace BoscaliSummer.Features.Support.Networking
 
     internal sealed class SupportNet : MonoBehaviour
     {
-        internal const byte ProtocolVersion = 49;
+        internal const byte ProtocolVersion = 50;
 
         private const float QueryInterval = 0.4f;
         private const int MaximumQueries = 64;

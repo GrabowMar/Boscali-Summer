@@ -421,6 +421,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         public bool QueueAsat(int trackId) =>
             trackId > 0 && Gate() && Sent(Front.Space, manager.FrontQueueAsat(trackId), "NO HOST LINK", SpaceCommandKind.None, "QUEUE ASAT");
 
+        internal bool AirIntercept(int trackId) =>
+            trackId > 0 && Gate() && Sent(Front.Space, manager.AirIntercept(trackId), "NO HOST LINK", SpaceCommandKind.None, "AIR INTERCEPT");
+
         public void Donate(Front front, ushort row, int amount)
         {
             if (!Gate()) return;

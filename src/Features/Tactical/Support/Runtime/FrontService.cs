@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Sof;
 using BoscaliSummer.Features.Support.Domain.Space;
 
@@ -498,10 +499,34 @@ namespace BoscaliSummer.Features.Support.Runtime
                 case SpaceCommandKind.SetAutoEvade: result = SetAutoEvade(f, c.Ids); break;
                 case SpaceCommandKind.Rehome: result = Rehome(f, c.Ids, name); break;
                 case SpaceCommandKind.SetAutoRebuild: result = SetAutoRebuild(f, c.Ids); break;
+                case SpaceCommandKind.AirIntercept: result = AirIntercept(f, player, c.Target, now); break;
                 default: result = new FrontResult(FrontOutcome.Unavailable); break;
             }
             if (result.Ok) f.CacheAt = float.NegativeInfinity;
             return result;
+        }
+
+        private FrontResult AirIntercept(FactionFront f, Player player, int track, float now)
+        {
+            Aircraft craft = player.Aircraft;
+            if (craft == null || craft.disabled || craft.NetworkHQ != f.Owner ||
+                !craft.TryGetComponent(out IOrbitalSortie sortie) || !sortie.BoosterFitted)
+                return new FrontResult(FrontOutcome.AirLaunchUnavailable);
+            GlobalPosition position = craft.GlobalPosition();
+            if (!(position.y >= AsatRules.AirLaunchFloorMetres)) return new FrontResult(FrontOutcome.AirLaunchUnavailable);
+            if (track <= 0 || ops == null) return new FrontResult(FrontOutcome.NoEnemyTrack);
+            Sample(f);
+            FrontOutcome refusal = f.Book.RefusalCode(Front.Space, ProgrammeId.Asat, 0, f.World);
+            if (refusal != FrontOutcome.None) return new FrontResult(refusal);
+            FrontSide side = f.Book.Side(Front.Space);
+            foreach (FrontProgrammeEntry row in side.Queue)
+                if (row.Id == ProgrammeId.Asat) return new FrontResult(FrontOutcome.AlreadyQueued);
+            float cost = FrontRules.Cost(ProgrammeId.Asat, f.Book.CostScale);
+            if (side.Budget < cost) return new FrontResult(FrontOutcome.SpaceFundsLow);
+            FrontOutcome outcome = ops.LaunchFromAircraft(f.Owner, track, position, now);
+            if (outcome != FrontOutcome.Ok) return new FrontResult(outcome);
+            side.Budget -= cost;
+            return new FrontResult(FrontOutcome.Ok);
         }
 
         private FrontResult SetDirective(FactionFront f, int target, ulong key, string name, float now)

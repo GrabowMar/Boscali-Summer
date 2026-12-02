@@ -301,6 +301,10 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             // VS-4 Skylark: the upright stick copy its refit bakes; the palm rides the shaft under the forward-canted button head.
             if (mesh.name == "BS_Skylark_StickUpright" && mesh.vertexCount == 1348 && Mathf.Abs(bounds.max.y - .2311184f) < .001f)
                 return new Vector3(0f, .125f, .012f);
+            // All material batches of the Nightjar controller use the nominal pilot-eye
+            // coordinates. The palm closes on the shaft, 85 mm below the thumb shelf.
+            if (mesh.name == "Nightjar cockpit Stick")
+                return new Vector3(.282f, -.401f, .312f);
             if (mesh.name == "sfb_throttle" && mesh.vertexCount == 300 && Mathf.Abs(bounds.max.y - .2599013f) < .001f)
                 return new Vector3(.00003283f, .2099013f, -.2090676f);
             if (mesh.name == "EW1_throttle" && mesh.vertexCount == 321 && Mathf.Abs(bounds.max.y - .1328866f) < .001f)

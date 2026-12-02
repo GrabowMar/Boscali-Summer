@@ -199,6 +199,7 @@ namespace BoscaliSummer.Core
             modules.Add(new BoscaliSummer.Features.Skylark.SkylarkModule());
 
             modules.Add(new BoscaliSummer.Features.Megaplane.MegaplaneModule());
+            modules.Add(new BoscaliSummer.Features.Nightjar.NightjarModule());
             return modules.ToArray();
         }
 
