@@ -34,7 +34,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
 
     internal sealed class OperationsNet : MonoBehaviour
     {
-        internal const byte ProtocolVersion = 5;
+        internal const byte ProtocolVersion = 6;
 
         private const float HeartbeatSeconds = 3f;
         private const int MaximumOperationId = 1000000;
@@ -230,7 +230,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
                     w.WriteSingle(card.Progress); w.WriteSingle(card.SecondsRemaining);
                     w.WritePackedInt32(card.Money); w.WritePackedInt32(card.Xp); w.WriteByte(card.IsComplete ? (byte)1 : (byte)0);
                     w.WriteByte(card.IsOffered ? (byte)1 : (byte)0); w.WriteByte(card.IsActive ? (byte)1 : (byte)0); w.WriteByte(card.HasMarker ? (byte)1 : (byte)0);
-                    w.WriteSingle(card.X); w.WriteSingle(card.Z); w.WriteSingle(card.Radius);
+                    w.WriteSingle(card.X); w.WriteSingle(card.Y); w.WriteSingle(card.Z); w.WriteSingle(card.Radius);
                     w.WriteString(PilotText(card.AcceptedBy));
                     WriteTasking(w, card.Tasking);
                     WriteLink(w, card.Link);
@@ -253,18 +253,18 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
                     int money = r.ReadPackedInt32(), xp = r.ReadPackedInt32();
                     bool complete = r.ReadByte() == 1;
                     bool offered = r.ReadByte() == 1, active = r.ReadByte() == 1, marker = r.ReadByte() == 1;
-                    float x = r.ReadSingle(), z = r.ReadSingle(), radius = r.ReadSingle();
+                    float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle(), radius = r.ReadSingle();
                     string acceptedBy = PilotText(r.ReadString());
                     ObjectiveTasking tasking = ReadTasking(r);
                     SortieLink link = ReadLink(r);
                     if (!float.IsFinite(progress) || !float.IsFinite(remaining) || progress < 0f || progress > 1f ||
                         remaining < 0f || remaining > 1200f || money < 0 || money > 100000 || xp < 0 || xp > 10000 ||
-                        !float.IsFinite(x) || !float.IsFinite(z) || !float.IsFinite(radius) || radius < 0f || radius > 1500f ||
-                        (offered && active) || (complete && (offered || active)) || (marker && !active) ||
+                        !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z) || !float.IsFinite(radius) || radius < 0f || radius > 1500f ||
+                        (offered && active) || (complete && (offered || active)) || (marker && !offered && !active) ||
                         !ValidTasking(tasking, offered, active, complete, marker))
                         throw new InvalidOperationException("Invalid operations snapshot values.");
                     snapshot.Cards[i] = new SecondaryObjectiveView(id, title, description, target, status, reward,
-                        progress, remaining, money, xp, complete, offered, active, marker, x, z, radius, acceptedBy, tasking, link);
+                        progress, remaining, money, xp, complete, offered, active, marker, x, z, radius, acceptedBy, tasking, link, y);
                 }
                 return snapshot;
             }));

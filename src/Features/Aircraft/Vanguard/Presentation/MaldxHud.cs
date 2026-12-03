@@ -18,10 +18,13 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             switch (e.Kind)
             {
                 case MaldxNet.Airborne:
-                    if (mine) board.Notice(Channel, HudTone.Info, "BAIT AIRBORNE");
+                    if (mine) board.Notice(Channel, HudTone.Info, "BAIT AIRBORNE", "AIRCRAFT SIGNATURE");
                     break;
                 case MaldxNet.Down:
-                    if (mine) board.Notice(Channel, HudTone.Info, "BAIT DOWN — " + e.Count + " EXPOSED");
+                    if (mine) board.Notice(Channel, HudTone.Info, "BAIT DOWN", e.Count + " DIVERTED");
+                    break;
+                case MaldxNet.Spoofed:
+                    if (mine || me.persistentID.Id == e.Site) board.Notice(Channel, HudTone.Info, "MISSILE DRAWN TO BAIT", e.Count + " DIVERTED");
                     break;
                 case MaldxNet.Chaffed:
                     if (mine || me.persistentID.Id == e.Site) board.Notice(Channel, HudTone.Info, "CHAFF — MISSILE BLINDED", e.Count + " BLINDED");

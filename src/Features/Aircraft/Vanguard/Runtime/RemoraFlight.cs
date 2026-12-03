@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Presentation;
 
@@ -40,6 +41,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     internal sealed partial class VanguardFlight
     {
         private const string ArcherRoundKey = "AAM2";
+        private const float TargetedWeaponsSeconds = 35f;
+        private const float TargetedRamSeconds = 20f;
+        private const float DispersedTerrainClearance = 200f;
         private static MissileDefinition archerRound;
 
         private struct DroneTarget
@@ -68,6 +72,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private readonly List<Unit> droneAimed = new List<Unit>();
         private readonly List<float> droneShotAt = new List<float>();
         private float nextDroneScan, nextSense;
+        private DroneTacticalOrder? tacticalOrder;
+        private int tacticalSequence;
+        private float tacticalStartedAt, targetedRamAt;
+        private Unit dispersedTarget;
 
         private Gun gun;
         private bool gunLooked;
@@ -77,25 +85,137 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private float lastGunShot = -99f, lastShotPublish = -99f;
 
         public int Slot => slot;
+        internal bool HasAirWeapons => role == VanguardRole.Drone && !manta && (RemoraArcher.Left(archerFired) > 0 || GunUsable);
 
         private void PlanDrone(GlobalPosition pos)
         {
             if (launcher == null || launcher.disabled)
             {
+                EscortDrone();
                 PlanDecoy(pos);
                 return;
             }
+            DroneTacticalOrder? order = DroneOrders.Tactical(missile, out Unit objective, out int sequence);
+            if (order != tacticalOrder || (order.HasValue && sequence != tacticalSequence))
+            {
+                tacticalOrder = order;
+                tacticalSequence = sequence;
+                tacticalStartedAt = Time.timeSinceLevelLoad;
+                targetedRamAt = -1f;
+                dispersedTarget = null;
+                nextDroneScan = 0f;
+                EscortDrone();
+            }
             if (Recover(pos)) return;
-            if (DroneEngage(pos)) return;
+            bool engaged = order switch
+            {
+                DroneTacticalOrder.TargetedAssault when !manta => TargetedAssault(pos, objective),
+                DroneTacticalOrder.DispersedAssault when !manta => DispersedAssault(pos),
+                DroneTacticalOrder.GroundStrike => GroundStrike(pos, objective),
+                DroneTacticalOrder.Cover => CoverDrone(pos),
+                DroneTacticalOrder.RadarDecoy => RadarDecoyDrone(pos),
+                null => DroneEngage(pos),
+                _ => false,
+            };
+            if (engaged) return;
             Transform lt = launcher.transform;
-            Vector3 leadVel = launcher.rb != null ? launcher.rb.velocity : lt.forward * 200f;
             GlobalPosition slotPos = launcher.GlobalPosition() +
                 FormationSlot.World(Vector3.zero, lt.forward, lt.right, lt.up, slot, manta, launcher.definition != null ? launcher.definition.width : 0f);
+            FlyDroneStation(pos, slotPos, lt.forward);
+        }
 
-            float along = Vector3.Dot(slotPos - pos, lt.forward);
+        private bool TargetedAssault(GlobalPosition pos, Unit objective)
+        {
+            if (!TryAirContact(objective, launcher.GlobalPosition(), out _)) return FinishTacticalAssault();
+            float now = Time.timeSinceLevelLoad;
+            int left = RemoraArcher.Left(archerFired);
+            bool gunReady = GunUsable;
+            bool weaponsFailed = now - tacticalStartedAt >= TargetedWeaponsSeconds || (left == 0 && !gunReady);
+            if (targetedRamAt < 0f && weaponsFailed && SinceRound(objective, now) >= RemoraArcher.LookSeconds)
+                targetedRamAt = now;
+            if (targetedRamAt >= 0f && now - targetedRamAt >= TargetedRamSeconds) return FinishTacticalAssault();
+
+            RemoraPhase phase = targetedRamAt >= 0f ? RemoraPhase.Ram : RemoraPhase.Engage;
+            return EngageDrone(pos, objective, phase, left, gunReady);
+        }
+
+        private bool DispersedAssault(GlobalPosition pos)
+        {
+            int left = RemoraArcher.Left(archerFired);
+            bool gunReady = GunUsable;
+            if (left == 0 && !gunReady) return FinishTacticalAssault();
+
+            GlobalPosition home = launcher.GlobalPosition();
+            float now = Time.timeSinceLevelLoad;
+            if (now >= nextDroneScan)
+            {
+                nextDroneScan = now + RemoraArcher.ScanInterval;
+                if (!TryAirContact(dispersedTarget, home, out _)) dispersedTarget = FindDispersedTarget(pos, home);
+            }
+            if (TryAirContact(dispersedTarget, home, out _))
+                return EngageDrone(pos, dispersedTarget, RemoraPhase.Engage, left, gunReady);
+
+            EscortDrone();
+            Transform lead = launcher.transform;
+            Vector3 forward = Vector3.ProjectOnPlane(lead.forward, Vector3.up);
+            if (forward.sqrMagnitude < 0.0001f) forward = Vector3.Cross(lead.right, Vector3.up);
+            forward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            int rank = slot / 2;
+            float side = slot % 2 == 0 ? 1f : -1f;
+            float ahead = 2500f + 1500f * (rank % 3);
+            float lateral = side * Mathf.Min(3000f + 1200f * rank, 9000f);
+            GlobalPosition patrol = home + forward * ahead + right * lateral;
+            patrol.y = Mathf.Max(patrol.y, pos.y - missile.radarAlt + DispersedTerrainClearance);
+            FlyDroneStation(pos, patrol, forward);
+            return true;
+        }
+
+        private void FlyDroneStation(GlobalPosition pos, GlobalPosition station, Vector3 forward)
+        {
+            Vector3 leadVel = launcher.rb != null ? launcher.rb.velocity : launcher.transform.forward * 200f;
+            float along = Vector3.Dot(station - pos, forward);
             missile.SetThrottle(Mathf.Clamp(0.55f + along / 300f, 0f, RemoraArcher.Boost));
+            missile.SetAimpoint(station + leadVel * 1.5f, leadVel);
+        }
 
-            missile.SetAimpoint(slotPos + leadVel * 1.5f, leadVel);
+        private Unit FindDispersedTarget(GlobalPosition pos, GlobalPosition home)
+        {
+            BattlefieldGrid.GetUnitsInRangeNonAlloc(pos, RemoraArcher.AreaRange, droneGrid);
+            Unit best = null;
+            float nearest = RemoraArcher.AreaRange * RemoraArcher.AreaRange;
+            for (int i = 0; i < droneGrid.Count; i++)
+            {
+                Unit candidate = droneGrid[i];
+                if (!TryAirContact(candidate, home, out GlobalPosition known) || DroneOrders.Claimed(candidate, missile, droneRounds)) continue;
+                float distance = (known - pos).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                best = candidate;
+            }
+            return best;
+        }
+
+        private bool TryAirContact(Unit candidate, GlobalPosition home, out GlobalPosition known)
+        {
+            known = default;
+            FactionHQ faction = missile.NetworkHQ;
+            return faction != null && candidate is Aircraft aircraft && Hostile(candidate, faction) && aircraft.radarAlt >= 5f &&
+                faction.TryGetKnownPosition(candidate, out known) && FastMath.InRange(known, home, RemoraArcher.LockerRange);
+        }
+
+        private bool FinishTacticalAssault()
+        {
+            DroneOrders.CompleteTactical(missile);
+            EscortDrone();
+            return false;
+        }
+
+        private bool TacticalPlanIsCurrent()
+        {
+            if (tacticalOrder.HasValue && (launcher == null || launcher.disabled)) return false;
+            DroneTacticalOrder? order = DroneOrders.Tactical(missile, out _, out int sequence);
+            return order == tacticalOrder && (!order.HasValue || sequence == tacticalSequence);
         }
 
         private bool recovering;
@@ -125,11 +245,25 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             RemoraPhase phase = manta
                 ? MantaRules.Decide(found, left, found && pick.Designated)
                 : RemoraArcher.Decide(found, left, found && pick.Designated, found && pick.Unit == volleyTarget && cue == volleyCue, ram, gunReady);
-            if (phase != archerPhase || !archerPublished) EnterPhase(phase, found ? pick.Unit : null);
-            DroneOrders.Claim(missile, phase == RemoraPhase.Escort ? null : pick.Unit);
-            if (phase == RemoraPhase.Escort) return false;
-            target = pick.Unit;
-            pickCue = pick.Designated ? cue : -1;
+            if (phase == RemoraPhase.Escort)
+            {
+                EscortDrone();
+                return false;
+            }
+            return EngageDrone(pos, pick.Unit, phase, left, gunReady, pick.Designated ? cue : -1);
+        }
+
+        private bool EngageDrone(GlobalPosition pos, Unit objective, RemoraPhase phase, int left, bool gunReady, int cue = -1)
+        {
+            if (archerPhase == RemoraPhase.Ram && (phase != RemoraPhase.Ram || target != objective))
+            {
+                missile.SetTarget(null);
+                ramHoming = false;
+            }
+            target = objective;
+            pickCue = cue;
+            if (phase != archerPhase || !archerPublished) EnterPhase(phase, objective);
+            DroneOrders.Claim(missile, objective);
             if (phase == RemoraPhase.Ram) missile.SetTarget(target);
             GlobalPosition aim = TargetPosition(out Vector3 vel);
             missile.SetThrottle(RemoraArcher.Boost);
@@ -138,6 +272,16 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!ramHoming) missile.SetAimpoint(aim, vel);
             if (phase == RemoraPhase.Engage && left > 0) TryDroneShot(target, aim - pos);
             return true;
+        }
+
+        private void EscortDrone()
+        {
+            if (archerPhase == RemoraPhase.Ram) missile.SetTarget(null);
+            if (archerPhase != RemoraPhase.Escort || target != null) DroneOrders.Claim(missile, null);
+            target = null;
+            pickCue = -1;
+            ramHoming = false;
+            if (archerPhase != RemoraPhase.Escort || !archerPublished) EnterPhase(RemoraPhase.Escort, null);
         }
 
         private void ScanAir(GlobalPosition pos)
@@ -172,7 +316,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             bool found = false;
             Unit cued = DroneOrders.StrikeTarget(launcher, out cue);
             bool air = cued is Aircraft || cued is Missile;
-            if (cued != null && manta == air) cued = null;
+            if (cued != null && (manta == air || !Hostile(cued, missile.NetworkHQ))) cued = null;
 
             if (cued != null && cue == 0 && FastMath.Distance(launcher.GlobalPosition(), cued.GlobalPosition()) > (manta ? MantaRules.AiLeash : RemoraArcher.AiLeash)) cued = null;
             byte designated = manta ? (byte)GroundCue.Designated : (byte)AirCue.Designated;
@@ -216,7 +360,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (phase == RemoraPhase.Ram)
             {
-                missile.Arm();
+                if (!tacticalOrder.HasValue) missile.Arm();
                 Plugin.Logger?.LogInfo("[Vanguard] " + (manta ? "MANTA" : "REMORA") + " ram on " + (cued != null ? cued.unitName : "?"));
             }
             archerPhase = phase;
@@ -254,21 +398,17 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 : t.rotation;
 
             Missile shot = spawner.SpawnMissile(def, from, launchRot, missile.rb.velocity, target, missile);
+            if (shot == null) return;
             archerFired |= 1 << round;
             archerLastShot = now;
             volleyTarget = target;
             volleyCue = pickCue;
             Plugin.Logger?.LogInfo("[Vanguard] " + (manta ? "MANTA " + def.jsonKey : "REMORA ARCHER") + " round " + (round + 1) + " (" + (pylon == 0 ? "L" : "R") +
                 ") at " + target.unitName + " " + (range / 1000f).ToString("F1") + " km");
-            if (shot != null)
-            {
-                Unit aimed = target;
-                droneRounds.Add(shot);
-                droneAimed.Add(aimed);
-                droneShotAt.Add(now);
-
-                DroneOrders.Claim(shot, aimed);
-            }
+            droneRounds.Add(shot);
+            droneAimed.Add(target);
+            droneShotAt.Add(now);
+            DroneOrders.Claim(shot, target);
             PublishArcher();
         }
 
@@ -301,7 +441,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void GunTick()
         {
-            if (manta || archerPhase != RemoraPhase.Engage || !(target is Aircraft) || target.disabled || !GunUsable) return;
+            if (manta || archerPhase != RemoraPhase.Engage || !(target is Aircraft) || target.disabled || !GunUsable || !TacticalPlanIsCurrent()) return;
             GlobalPosition pos = missile.GlobalPosition();
             Vector3 to = GunLead(TargetPosition(out Vector3 vel), vel, pos) - pos;
             float now = Time.timeSinceLevelLoad;
@@ -442,7 +582,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void RamFuse()
         {
             ramHoming = false;
-            if (archerPhase != RemoraPhase.Ram || target == null || target.disabled) return;
+            if (archerPhase != RemoraPhase.Ram || target == null || target.disabled || !TacticalPlanIsCurrent()) return;
             Vector3 to = target.GlobalPosition() - missile.GlobalPosition();
             float dist = to.magnitude;
             Vector3 targetVel = target.rb != null ? target.rb.velocity : Vector3.zero;
@@ -453,6 +593,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (ramHoming) missile.SetAimpoint(target.GlobalPosition() + targetVel * (dist / closing), targetVel);
 
             if (dist > RemoraArcher.FuseRadius(closing, Time.fixedDeltaTime)) return;
+            missile.Arm();
             Detonate();
         }
 

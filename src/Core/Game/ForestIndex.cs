@@ -40,6 +40,48 @@ namespace BoscaliSummer.Core.Game
         public int PositionCount { get; private set; }
 
 #if !NET8_0_OR_GREATER
+        private static ForestIndex shared;
+        private static bool sharedBuilding;
+        private static int sharedScene = -1;
+
+        internal static ForestIndex Shared => shared ?? (shared = new ForestIndex());
+
+        internal static void ResetShared()
+        {
+            sharedBuilding = false;
+            sharedScene = -1;
+            if (shared != null)
+            {
+                shared.Ready = false;
+                shared.PositionCount = 0;
+                shared.occupied.Clear();
+                shared.points = Array.Empty<Vector2>();
+                shared.heights = Array.Empty<float>();
+            }
+        }
+
+        internal static IEnumerator EnsureShared(float requestedCellSize)
+        {
+            ForestIndex idx = Shared;
+            int sceneKey = Datum.origin != null ? Datum.origin.GetInstanceID()
+                : UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (sharedScene == sceneKey && (idx.Ready || sharedBuilding))
+            {
+                while (sharedBuilding && sharedScene == sceneKey) yield return null;
+                yield break;
+            }
+            sharedScene = sceneKey;
+            sharedBuilding = true;
+            try
+            {
+                yield return idx.Rebuild(requestedCellSize);
+            }
+            finally
+            {
+                sharedBuilding = false;
+            }
+        }
+
         public IEnumerator Rebuild(float requestedCellSize)
         {
             Ready = false;

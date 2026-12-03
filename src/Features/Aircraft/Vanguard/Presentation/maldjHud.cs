@@ -1,144 +1,56 @@
-using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Vanguard.Domain;
-using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class MaldjHud : MonoBehaviour, ISceneService
     {
-        private const string Owner = "vanguard.maldj";
-        private const string Channel = "vg.maldj";
-        private const float EvalInterval = 0.25f;
-        private const float RadarListInterval = 1f;
-
-        private readonly List<Radar> radars = new List<Radar>();
-        private IHudBoard board;
-        private IHudLine pilotLine;
-        private IHudLine launcherLine;
-        private float nextEval;
-        private float nextList;
-        private ShadowState state;
-        private float burnRange;
-        private bool launcher;
-
-        private string burnDetail = "";
-        private string blindDetail = "";
-        private int burnTenths = -1;
-        private int blindShown = -1;
+        internal const string Channel = "vg.maldj";
+        private const float Refresh = 0.15f;
+        private IHudLine line;
+        private float next;
 
         public void ResetForScene()
         {
-            MaldjField.Jammers.Clear();
-            radars.Clear();
-            state = ShadowState.None;
-            launcher = false;
-            burnTenths = blindShown = -1;
-            pilotLine?.Release();
-            launcherLine?.Release();
-            pilotLine = launcherLine = null;
+            MaldjEmitter.ResetScene();
+            next = 0f;
+            Release();
         }
+
+        private void OnDestroy() => Release();
 
         private void Update()
         {
-            if (MaldjField.Jammers.Count == 0 && state == ShadowState.None && !launcher) return;
-            float now = Time.time;
-            if (now >= nextEval)
+            if (Time.time < next) return;
+            next = Time.time + Refresh;
+            if (!GameManager.GetLocalAircraft(out Aircraft local) || local == null || local.disabled ||
+                !ModuleServices.TryGet(out IHudBoard board))
             {
-                nextEval = now + EvalInterval;
-                Evaluate(now);
-            }
-            Draw();
-        }
-
-        private void Evaluate(float now)
-        {
-            if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled)
-            {
-                Enter(ShadowState.None);
-                launcher = false;
+                Release();
                 return;
             }
-            if (now >= nextList)
+            MaldjEmitter emitter = MaldjEmitter.FindOwned(local);
+            if (emitter == null)
             {
-                nextList = now + RadarListInterval;
-                ListEnemyRadars(me.NetworkHQ);
+                Release();
+                return;
             }
-            launcher = MaldjField.HasJamming(me);
-            int lobe = 0, shadowed = 0;
-            float nearest = float.MaxValue;
-            for (int i = 0; i < radars.Count; i++)
-            {
-                Radar radar = radars[i];
-                if (radar == null || !radar.IsOperational()) continue;
-                GlobalPosition at = MaldjField.ScanPosition(radar);
-                ShadowState s = MaldjField.Check(at, me, out float range);
-
-                if (s == ShadowState.BurnThrough && radar.IsJammed()) s = ShadowState.Shadowed;
-                if (s == ShadowState.Shadowed) shadowed++;
-                else if (s == ShadowState.BurnThrough) nearest = Mathf.Min(nearest, range);
-                if (launcher && MaldjField.InLobeOf(me, at)) lobe++;
-            }
-            burnRange = nearest;
-            int tenths = nearest < float.MaxValue ? Mathf.RoundToInt(nearest / 100f) : -1;
-            if (tenths >= 0 && tenths != burnTenths)
-            {
-                burnTenths = tenths;
-                burnDetail = (tenths / 10f).ToString("F1") + " km";
-            }
-            if (lobe != blindShown)
-            {
-                blindShown = lobe;
-                blindDetail = lobe + (lobe == 1 ? " RADAR BLIND" : " RADARS BLIND");
-            }
-
-            Enter(nearest < float.MaxValue ? ShadowState.BurnThrough : shadowed > 0 ? ShadowState.Shadowed : ShadowState.None);
-        }
-
-        private void Enter(ShadowState next)
-        {
-            if (next == state) return;
-            if (next != ShadowState.Shadowed && next != ShadowState.BurnThrough && (board != null || ModuleServices.TryGet(out board)))
-                board.Notice(Channel, HudTone.Caution, "SHADOW LOST");
-            state = next;
-        }
-
-        private void ListEnemyRadars(FactionHQ mine)
-        {
-            radars.Clear();
-            List<Unit> units = UnitRegistry.allUnits;
-            for (int i = 0; i < units.Count; i++)
-            {
-                Unit unit = units[i];
-                if (unit == null || unit.disabled || unit.NetworkHQ == null || unit.NetworkHQ == mine) continue;
-                if (unit.radar is Radar radar && radar != null && !radars.Contains(radar)) radars.Add(radar);
-            }
-        }
-
-        private void Draw()
-        {
-            if (board == null && !ModuleServices.TryGet(out board)) return;
             VanguardHudFeeds.DeclareChannel(Channel, "SHADOW");
-            if (state == ShadowState.Shadowed)
-                (pilotLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "pilot"))?.Set(HudTone.Info, "IN SHADOW", null, 0f);
-            else if (state == ShadowState.BurnThrough)
-                (pilotLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "pilot"))?.Set(HudTone.Warning, "BURN-THROUGH",
-                    burnDetail, Mathf.Clamp01(burnRange / MaldjShadow.BurnThroughRange));
-            else
-            {
-                pilotLine?.Release();
-                pilotLine = null;
-            }
-            if (launcher)
-                (launcherLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "launcher"))?.Set(HudTone.Info, "SHADOW ACTIVE", blindDetail, 0f);
-            else
-            {
-                launcherLine?.Release();
-                launcherLine = null;
-            }
+            line ??= VanguardHudFeeds.Acquire(board, "vanguard.maldj", Channel, "missile");
+            Unit target = emitter.LockedTarget();
+            float range = target != null ? emitter.RangeTo(target) : MaldjShadow.JamRange;
+            string detail = target != null ? target.unitName + " " + (range / 1000f).ToString("F1") + " KM" : null;
+            line?.Set(emitter.Jamming || target == null ? HudTone.Caution : HudTone.Info, target == null ? "NO TARGET" :
+                emitter.Jamming ? "TARGET JAMMED" : "INBOUND", detail, 1f - Mathf.Clamp01(range / MaldjShadow.JamRange));
+        }
+
+        private void Release()
+        {
+            line?.Release();
+            line = null;
         }
     }
 }

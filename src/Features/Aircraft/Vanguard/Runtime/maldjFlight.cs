@@ -1,105 +1,139 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Networking;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed partial class VanguardFlight
     {
-        private Vector3 jamBearing;
+        private float shadowNextJam;
+        private float shadowNextPlan;
 
-        private void PlanJammer(GlobalPosition pos)
+        private void TickShadow()
         {
-            if (jamBearing == Vector3.zero)
+            if (!missile.IsServer) return;
+            float age = missile.timeSinceSpawn;
+            GlobalPosition here = missile.GlobalPosition();
+            if (target is Missile || missile.NetworkHQ == null || !Hostile(target, missile.NetworkHQ))
             {
-                Vector3 to = target != null && !target.disabled ? target.GlobalPosition() - pos : bearing;
-                to.y = 0f;
-                jamBearing = to.sqrMagnitude > 1f ? to.normalized : bearing;
-            }
-            GlobalPosition point = pos + jamBearing * 4000f;
-            point.y = MaldjShadow.CruiseAltitude(launchPos.y);
-            missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
-            missile.SetAimpoint(point, Vector3.zero);
-        }
-
-        private void JamNoise()
-        {
-            if (!missile.IsServer || !MaldjShadow.Jamming(missile.timeSinceSpawn)) return;
-            FactionHQ own = missile.NetworkHQ;
-            GlobalPosition self = missile.GlobalPosition();
-            Vector3 forward = missile.transform.forward;
-            foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-            {
-                if (hq == null || hq == own) continue;
-                List<Radar> radars = GameAccess.GetHqRadars(hq);
-                if (radars == null) continue;
-                for (int i = 0; i < radars.Count; i++)
+                if (age >= MaldjShadow.ArmDelay)
                 {
-                    Unit unit = radars[i] != null ? radars[i].GetAttachedUnit() : null;
-                    if (unit == null || unit.disabled) continue;
-                    Vector3 to = unit.GlobalPosition() - self;
-                    if (!MaldjShadow.Noises(forward, to)) continue;
-                    unit.Jam(new Unit.JamEventArgs { jammingUnit = missile, jamAmount = MaldjShadow.NoiseAmount });
+                    MaldjNet.Send(MaldjNet.TargetLost, launcher, target, here);
+                    RemoveQuietly(missile);
                 }
+                return;
+            }
+
+            GlobalPosition targetAt = target.GlobalPosition();
+            Vector3 relative = targetAt - here;
+            Vector3 targetVelocity = target.rb != null ? target.rb.velocity : Vector3.zero;
+            float now = Time.timeSinceLevelLoad;
+            float rangeSquared = relative.sqrMagnitude;
+            bool terminal = rangeSquared <= MaldjShadow.TerminalRange * MaldjShadow.TerminalRange;
+            bool inJamRange = MaldjShadow.Jamming(age, rangeSquared);
+            Vector3 step = (missile.rb.velocity - targetVelocity) * Time.fixedDeltaTime;
+
+            if (inJamRange && MaldjShadow.TryBurst(relative, step, out float fraction) && CanSeeShadowTarget())
+            {
+                GlobalPosition burstAt = here + missile.rb.velocity * (fraction * Time.fixedDeltaTime);
+                MaldjService.Discharge(target, launcher);
+                MaldjNet.Send(MaldjNet.Burst, launcher, target, burstAt);
+                RemoveQuietly(missile);
+                return;
+            }
+
+            if (inJamRange && now >= shadowNextJam)
+            {
+                shadowNextJam = now + MaldjShadow.JamInterval;
+                if (CanSeeShadowTarget()) MaldjService.Jam(target, missile);
+            }
+
+            if (terminal)
+            {
+                missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
+                missile.SetAimpoint(targetAt + targetVelocity * Mathf.Min(1.2f,
+                    Mathf.Sqrt(rangeSquared) / Mathf.Max(missile.speed, 100f)), targetVelocity);
+            }
+            else if (now >= shadowNextPlan)
+            {
+                shadowNextPlan = now + PlanInterval;
+                GlobalPosition aim = TargetPosition(out _);
+                if (missile.TryGetComponent(out OpticalSeekerCruiseMissile seeker)) aim = seeker.TerrainWaypoint(aim);
+                missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
+                missile.SetAimpoint(aim, Vector3.zero);
             }
         }
+
+        private bool CanSeeShadowTarget() => target.LineOfSight(missile.transform.position, 1000f);
     }
 
-    internal static class MaldjField
+    internal sealed class MaldjService : MonoBehaviour, ISceneService
     {
-        public static readonly List<Missile> Jammers = new List<Missile>();
-
-        public static bool Jamming(Missile jammer) =>
-            jammer != null && !jammer.disabled && MaldjShadow.Jamming(jammer.timeSinceSpawn);
-
-        public static GlobalPosition ScanPosition(Radar radar)
+        private sealed class Pulse
         {
-            Transform scan = radar.GetScanPoint();
-            if (scan != null) return scan.GlobalPosition();
-            Unit unit = radar.GetAttachedUnit();
-            return unit != null ? unit.GlobalPosition() : radar.transform.GlobalPosition();
+            public Unit Target, Source;
+            public float Until;
         }
 
-        public static ShadowState Check(GlobalPosition radar, Aircraft aircraft, out float range)
+        private static readonly List<Pulse> Bursts = new List<Pulse>();
+        private float next;
+
+        internal static void Configure(WeaponInfo info)
         {
-            Vector3 radarToAircraft = aircraft.GlobalPosition() - radar;
-            range = radarToAircraft.magnitude;
-            FactionHQ side = aircraft.NetworkHQ;
-            ShadowState best = ShadowState.None;
-            if (side == null) return best;
-            for (int i = 0; i < Jammers.Count && best != ShadowState.Shadowed; i++)
+            TargetRequirements limits = info.targetRequirements;
+            limits.maxAltitude = 12000f;
+            limits.maxSpeed = 450f;
+            info.targetRequirements = limits;
+            var roles = info.effectiveness;
+            roles.antiRadar = 1f;
+            roles.antiAir = 0.25f;
+            info.effectiveness = roles;
+        }
+
+        public void ResetForScene()
+        {
+            Bursts.Clear();
+            next = 0f;
+        }
+
+        private void OnDestroy() => Bursts.Clear();
+
+        public static void Jam(Unit target, Unit source) => target.Jam(new Unit.JamEventArgs
+        {
+            jammingUnit = source,
+            jamAmount = MaldjShadow.JamAmount,
+        });
+
+        public static void Discharge(Unit target, Unit source)
+        {
+            if (!GameAccess.IsServer()) return;
+            Jam(target, source);
+            Pulse pulse = Bursts.Find(active => active.Target == target);
+            if (pulse == null)
             {
-                Missile jammer = Jammers[i];
-                if (!Jamming(jammer) || jammer.NetworkHQ != side) continue;
-                ShadowState state = MaldjShadow.Classify(jammer.transform.forward, radar - jammer.GlobalPosition(), radarToAircraft);
-                if (state > best) best = state;
+                pulse = new Pulse { Target = target };
+                Bursts.Add(pulse);
             }
-            return best;
+            pulse.Source = source;
+            pulse.Until = Time.timeSinceLevelLoad + MaldjShadow.BurstSeconds;
         }
 
-        public static bool Hides(Radar radar, Aircraft aircraft)
+        private void Update()
         {
-            ShadowState state = Check(ScanPosition(radar), aircraft, out _);
-            return state == ShadowState.Shadowed;
-        }
-
-        public static bool InLobeOf(Unit owner, GlobalPosition radar)
-        {
-            for (int i = 0; i < Jammers.Count; i++)
+            if (Bursts.Count == 0 || !GameAccess.IsServer()) return;
+            float now = Time.timeSinceLevelLoad;
+            if (now < next) return;
+            next = now + MaldjShadow.JamInterval;
+            for (int i = Bursts.Count - 1; i >= 0; i--)
             {
-                Missile jammer = Jammers[i];
-                if (Jamming(jammer) && jammer.owner == owner &&
-                    MaldjShadow.InLobe(jammer.transform.forward, radar - jammer.GlobalPosition())) return true;
+                Pulse pulse = Bursts[i];
+                if (pulse.Target == null || pulse.Target.disabled || now >= pulse.Until)
+                    Bursts.RemoveAt(i);
+                else Jam(pulse.Target, pulse.Source != null ? pulse.Source : null);
             }
-            return false;
-        }
-
-        public static bool HasJamming(Unit owner)
-        {
-            for (int i = 0; i < Jammers.Count; i++)
-                if (Jamming(Jammers[i]) && Jammers[i].owner == owner) return true;
-            return false;
         }
     }
 }

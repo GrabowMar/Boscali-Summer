@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Networking;
@@ -120,8 +121,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             configured = true;
             launchTarget = requested;
             launchPos = missile.GlobalPosition();
-            Vector3 toTarget = requested != null ? Known(requested) - launchPos : Vector3.zero;
-            hold = desired = launchPos + SentinelProfile.ParkOffset(toTarget, requested != null, bearing);
+            bool hasStation = requested != null;
+            Vector3 toStation = hasStation ? Known(requested) - launchPos : Vector3.zero;
+            if (!hasStation && LandingZones.TryGet(missile.owner, out GlobalPosition mark))
+            {
+                toStation = mark - launchPos;
+                hasStation = true;
+            }
+            hold = desired = launchPos + SentinelProfile.ParkOffset(toStation, hasStation, bearing);
             Phase = SentinelPhase.Launch;
         }
 

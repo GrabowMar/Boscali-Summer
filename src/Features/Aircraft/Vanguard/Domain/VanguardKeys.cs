@@ -1,6 +1,6 @@
 namespace BoscaliSummer.Features.Vanguard.Domain
 {
-    internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Towed, Sentinel, Gunship, Scout, Lander }
+    internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Screen, Sentinel, Gunship, Scout, Lander }
 
     internal static class VanguardKeys
     {
@@ -47,7 +47,7 @@ namespace BoscaliSummer.Features.Vanguard.Domain
                 case Glaive2A: return VanguardRole.Sentinel;
                 case Glaive2S: return VanguardRole.Gunship;
                 case Orca: return VanguardRole.Torpedo;
-                case AleX: return VanguardRole.Towed;
+                case AleX: return VanguardRole.Screen;
                 case Kestrel: return VanguardRole.Scout;
                 case Hamilcar: return VanguardRole.Lander;
                 default: return VanguardRole.None;

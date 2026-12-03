@@ -3,6 +3,7 @@ using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
@@ -11,7 +12,7 @@ using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Networking
 {
-    internal enum DroneAction : byte { Screen, Strike, RamOn, RamOff, Share, Private, Pilot, Release }
+    internal enum DroneAction : byte { Screen, Strike, RamOn, RamOff, Share, Private, Pilot, Release, TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy }
 
     [NetworkMessage]
     internal struct VanguardDroneOrder
@@ -40,7 +41,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
     internal sealed class VanguardNet : MonoBehaviour, ISceneService
     {
-        internal const byte ProtocolVersion = 8;
+        internal const byte ProtocolVersion = 9;
         private const float OrderInterval = 0.2f, ResendInterval = 2f, InputInterval = 0.025f;
 
         private readonly SenderThrottle throttle = new SenderThrottle();
@@ -54,6 +55,9 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         private Aircraft designatedFrom;
         private bool ramMode;
         private Aircraft ramFrom;
+        private Aircraft groundThreatFor;
+        private float nextGroundThreat;
+        private Unit groundThreat;
 
         public bool Striking => designated != null && !designated.disabled && designatedFrom != null && !designatedFrom.disabled &&
             GameManager.GetLocalAircraft(out Aircraft me) && me == designatedFrom;
@@ -63,6 +67,40 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public bool RamMode => ramMode && ramFrom != null && !ramFrom.disabled && GameManager.GetLocalAircraft(out Aircraft me) && me == ramFrom;
 
         public Unit Designated => Striking ? designated : null;
+
+        public bool HasTacticalDrones => GameManager.GetLocalAircraft(out Aircraft aircraft) && DroneTactics.HasDrones(aircraft);
+
+        public string TacticalOrderBlock(DroneTacticalOrder order)
+        {
+            if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || !DroneTactics.HasDrones(aircraft)) return "NO AVAILABLE VANGUARD DRONES";
+            if ((order == DroneTacticalOrder.TargetedAssault || order == DroneTacticalOrder.DispersedAssault) &&
+                !DroneTactics.HasDrones(aircraft, airOnly: true)) return "NO AIR-CAPABLE DRONE";
+            if (order == DroneTacticalOrder.TargetedAssault && DroneTactics.AirTarget(aircraft) == null) return "NO HOSTILE AIRCRAFT IN RANGE";
+            if (order == DroneTacticalOrder.GroundStrike)
+            {
+                float now = Time.unscaledTime;
+                if (aircraft != groundThreatFor || now >= nextGroundThreat)
+                {
+                    groundThreatFor = aircraft;
+                    nextGroundThreat = now + OrderInterval;
+                    groundThreat = DroneTactics.GroundThreat(aircraft);
+                }
+                if (groundThreat == null || groundThreat.disabled) return "NO ACTIVE GROUND THREAT";
+            }
+            return null;
+        }
+
+        public void IssueTacticalOrder(DroneTacticalOrder order)
+        {
+            if (order > DroneTacticalOrder.RadarDecoy || TacticalOrderBlock(order) != null ||
+                !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null) return;
+            Unit target = order == DroneTacticalOrder.TargetedAssault ? DroneTactics.AirTarget(aircraft) : null;
+            if (order == DroneTacticalOrder.TargetedAssault && target == null) return;
+            DroneAction action = (DroneAction)((byte)DroneAction.TargetedAssault + (byte)order);
+            if (!SendOrder(aircraft, action, target)) return;
+            designated = null;
+            designatedFrom = null;
+        }
 
         private void Awake()
         {
@@ -134,6 +172,9 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             designatedFrom = null;
             ramMode = false;
             ramFrom = null;
+            groundThreatFor = null;
+            groundThreat = null;
+            nextGroundThreat = 0f;
             throttle.Clear();
             inputThrottle.Clear();
             DroneRoster.Clear();
@@ -165,6 +206,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         {
             if (GameAccess.IsServer())
             {
+                if (action >= DroneAction.TargetedAssault) return DroneTactics.Issue(aircraft, TacticalOrderOf(action), target);
                 if (action == DroneAction.RamOn || action == DroneAction.RamOff) DroneOrders.SetRamMode(aircraft, action == DroneAction.RamOn);
                 else DroneOrders.Order(aircraft, target);
                 return true;
@@ -237,11 +279,11 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private void Receive(INetworkPlayer sender, VanguardDroneOrder message)
         {
-            if (!TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.Release) return;
+            if (!TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.RadarDecoy) return;
             DroneAction action = (DroneAction)message.Action;
 
             if (action != DroneAction.Release && !throttle.Allow(DroneRoster.PlayerId(player), Time.unscaledTime, OrderInterval)) return;
-            if (action >= DroneAction.Share)
+            if (action >= DroneAction.Share && action <= DroneAction.Release)
             {
                 if (FindDrone(message.UnitId, out DroneRoster.Entry entry)) ApplyDroneAction(player, entry, action);
                 return;
@@ -249,6 +291,14 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
             Aircraft aircraft = player.Aircraft;
             if (aircraft == null || aircraft.disabled) return;
+            if (action >= DroneAction.TargetedAssault)
+            {
+                Unit contact = null;
+                if (action == DroneAction.TargetedAssault &&
+                    !UnitRegistry.TryGetUnit(new PersistentID { Id = message.UnitId }, out contact)) return;
+                DroneTactics.Issue(aircraft, TacticalOrderOf(action), contact);
+                return;
+            }
             if (action == DroneAction.RamOn || action == DroneAction.RamOff)
             {
                 DroneOrders.SetRamMode(aircraft, action == DroneAction.RamOn);
@@ -261,6 +311,9 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     !aircraft.NetworkHQ.TryGetKnownPosition(target, out _))) return;
             DroneOrders.Order(aircraft, target);
         }
+
+        private static DroneTacticalOrder TacticalOrderOf(DroneAction action) =>
+            (DroneTacticalOrder)((byte)action - (byte)DroneAction.TargetedAssault);
 
         private static bool ApplyDroneAction(Player player, DroneRoster.Entry entry, DroneAction action)
         {

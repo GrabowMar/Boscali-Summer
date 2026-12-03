@@ -16,245 +16,247 @@ namespace BoscaliSummer.Features.Wing.Domain.Ai
         public readonly PilotMind Mind = new PilotMind();
         public readonly RolePolicy Roles = new RolePolicy();
         public readonly MissileDefence Defence = new MissileDefence();
-
         public readonly ReactionManeuver Reaction = new ReactionManeuver();
 
         public MissileThreat Threat;
         public DefenceCommand LastDefence;
-
-        public int Slot;
-
-        public int Seat;
+        public int Slot, Seat;
         public float Precision = 1f, Aggression = 0.5f, Clearance = 60f;
-
         public float ReactionDelta, BreakRange;
-
         public bool GuardOff, Pressing;
         public bool AfterburnerAllowed = true;
         public FlightIntent LastIntent;
         public GuidanceCommand LastGuidance;
         public RejoinOutput LastRejoin;
         public ControlOutput LastOutput;
+
+        private WingFrame assignedFrame;
+        private int assignedRevision, assignedSlot;
         private HoldOrbit orbit;
-        private BehaviourId beforeDefend;
-        private bool overrideWas, trackPending;
-        private bool gcasWas, emergencyWas;
+        private bool heldLastStep, throttleOverridden, trackPending, gcasActive, collisionEmergency;
         private int conversions;
 
         public FormationPilot(int slot, AirframeClass cls)
         {
-            Slot = slot;
-            Seat = slot;
+            Seat = Slot = slot;
             Pipeline = FlightStack.NewPipeline(cls);
         }
 
-        public void Track(in AircraftState s, in ControlOutput applied, AirframeProfile p) => Pipeline.Track(s, applied, p);
+        public void Track(in AircraftState s, in ControlOutput applied, AirframeProfile p)
+        {
+            Pipeline.Track(s, applied, p);
+            LastOutput = applied;
+            throttleOverridden = trackPending = false;
+        }
 
-        public ControlOutput Step(WingFrame frame, in AircraftState s, AirframeProfile p, float time, float dt,
+        public ControlOutput Step(WingFrame frame, in AircraftState s, AirframeProfile profile, float time, float dt,
             WingEventRing events)
         {
-            SlotTarget slot = frame.Slots[Slot];
-            LeaderEstimate leader = frame.Leader;
+            if (assignedFrame != frame || assignedSlot != Slot || assignedRevision != frame.Revision)
+            {
+                assignedFrame = frame;
+                assignedSlot = Slot;
+                assignedRevision = frame.Revision;
+                Rejoin.Reset();
+                Roles.Reset();
+                if (Mind.Current == BehaviourId.HoldOverhead)
+                    Mind.Force(BehaviourId.HoldOverhead);
+                else if (Mind.Current == BehaviourId.Rejoin || Mind.Current == BehaviourId.StationKeep || Mind.Current == BehaviourId.Trail)
+                    SetBehaviour(BehaviourId.Rejoin, TransitionReason.Commanded, time, events);
+            }
 
-            float usable = p.Class == AirframeClass.Rotary ? p.CruiseSpeed : AfterburnerAllowed && p.HasAfterburner ? p.MaxSpeed : p.MilSpeed;
+            var slot = frame.Slots[Slot];
+            var leader = frame.Leader;
+            float slotError = (slot.Ref.Pos - s.Pos).Length;
+            float cruise = profile.Class == AirframeClass.Rotary ? profile.CruiseSpeed
+                : AfterburnerAllowed && profile.HasAfterburner ? profile.MaxSpeed : profile.MilSpeed;
             Rejoin.LaneStepM = Math.Max(RejoinPlanner.LaneStep,
-                CollisionBias.RadiusFor(p.MaxRadius, frame.Spacing) + RejoinPlanner.LaneClearance);
-            LastRejoin = Rejoin.Step(s, slot, leader, Slot + 1, frame.Spacing, usable, frame.StaggerClear[Slot], dt, frame.Stack);
+                CollisionBias.RadiusFor(profile.MaxRadius, frame.Spacing) + RejoinPlanner.LaneClearance);
+            LastRejoin = Rejoin.Step(s, slot, leader, Slot + 1, frame.Spacing, cruise, frame.StaggerClear[Slot], dt, frame.Stack);
             if (LastRejoin.FallingBehindStarted) Log(events, time, WingEventKind.FallingBehind);
             if (LastRejoin.FallingBehindCleared) Log(events, time, WingEventKind.FallingBehindCleared);
 
-            BehaviourId basis = Mind.Current == BehaviourId.Defend ? beforeDefend : Mind.Current;
-            RefState home = basis == BehaviourId.StationKeep ? slot.Ref
-                : basis == BehaviourId.Trail && frame.TrailValid[Slot] ? frame.TrailRef[Slot]
-                : basis == BehaviourId.HoldOverhead ? new RefState(HoldCenter(leader), leader.Vel, Vec3.Zero)
-                : LastRejoin.Ref;
-            LastDefence = Defence.Step(Threat, s, home, Precision, dt, ReactionDelta, BreakRange, GuardOff, Pressing);
-            if (LastDefence.Active != (Mind.Current == BehaviourId.Defend))
+            if (frame.LeaderLost) Roles.Reset();
+            else Roles.Tick(new RoleInput
             {
-                BehaviourId was = Mind.Current;
-                BehaviourId to = LastDefence.Active ? BehaviourId.Defend : BehaviourId.Rejoin;
-                if (LastDefence.Active) beforeDefend = was;
+                AnchorSpeed = leader.Speed, MinSpeed = profile.MinimumSpeed(1f),
+                TopSpeed = profile.Class == AirframeClass.Rotary ? profile.CruiseSpeed : 0f,
+            }, dt, out _);
 
-                if (was == BehaviourId.React) Reaction.End();
-                Mind.Force(to);
-                Transition(events, time, was, to, LastDefence.Active ? TransitionReason.MissileInbound : TransitionReason.MissileClear);
+            var input = new MindInput
+            {
+                Sigma = LastRejoin.Sigma, SlotError = slotError, Spacing = frame.Spacing,
+                LeaderFlying = leader.Flying, LeaderLost = frame.LeaderLost, Role = Roles.Current,
+            };
+            // Only the active override can consume a command. Formation is evaluated
+            // again on the very step the game returns control.
+            RefState home = Mind.Current == BehaviourId.StationKeep ? slot.Ref
+                : Mind.Current == BehaviourId.Trail && frame.TrailValid[Slot] ? frame.TrailRef[Slot] : LastRejoin.Ref;
+            UpdateDefence(s, home, dt);
+            RefState reference = LastRejoin.Ref;
+            if (LastDefence.Active)
+            {
+                if (Mind.Current == BehaviourId.React) Reaction.End();
+                SetBehaviour(BehaviourId.Defend, TransitionReason.MissileInbound, time, events);
+                reference = LastDefence.Ref;
             }
-
-            RefState reaction = default;
-            if (Mind.Current == BehaviourId.React)
+            else
             {
-                reaction = Reaction.Step(s, LastRejoin.Ref, dt, out bool done);
-                if (done)
+                if (Mind.Current == BehaviourId.Defend)
+                    SetBehaviour(BehaviourId.Rejoin, TransitionReason.MissileClear, time, events);
+                if (Mind.Current == BehaviourId.React)
                 {
-                    Reaction.End();
-                    Mind.Force(BehaviourId.Rejoin);
-                    Transition(events, time, BehaviourId.React, BehaviourId.Rejoin, TransitionReason.ManeuverDone);
+                    reference = Reaction.Step(s, LastRejoin.Ref, dt, out bool done);
+                    if (done)
+                    {
+                        Reaction.End();
+                        SetBehaviour(BehaviourId.Rejoin, TransitionReason.ManeuverDone, time, events);
+                    }
+                }
+                if (Mind.Current != BehaviourId.React)
+                {
+                    if (Mind.Tick(input, dt, out BehaviourId from, out TransitionReason reason))
+                        Transition(events, time, from, Mind.Current, reason);
+                    reference = FormationReference(frame, s, profile, dt);
                 }
             }
 
-            Roles.Tick(new RoleInput
+            BehaviourId current = Mind.Current;
+            heldLastStep = current == BehaviourId.HoldOverhead;
+            float aggression = current == BehaviourId.Defend ? MissileDefence.DefendAggression
+                : current == BehaviourId.React ? ReactionManeuver.Aggression : Aggression;
+            var intent = new FlightIntent
             {
-                AnchorSpeed = leader.Speed,
-                MinSpeed = p.MinimumSpeed(1f),
-
-                TopSpeed = p.Class == AirframeClass.Rotary ? p.CruiseSpeed : 0f,
-            }, dt, out _);
-            var mind = new MindInput
-            {
-                Sigma = LastRejoin.Sigma,
-                SlotError = (slot.Ref.Pos - s.Pos).Length,
-                Spacing = frame.Spacing,
-                Role = Roles.Current,
-                LeaderFlying = leader.Flying,
-                LeaderLost = frame.LeaderLost,
-            };
-            if (Mind.Tick(mind, dt, out BehaviourId from, out TransitionReason reason))
-            {
-                Transition(events, time, from, Mind.Current, reason);
-                if (Mind.Current == BehaviourId.HoldOverhead) orbit.Begin(HoldCenter(leader), OrbitSpeed(p), s.Pos);
-            }
-
-            RefState reference = LastRejoin.Ref;
-            float spacing = frame.Spacing;
-            if (Mind.Current == BehaviourId.StationKeep) reference = slot.Ref;
-
-            else if (Mind.Current == BehaviourId.Trail) reference = frame.TrailValid[Slot] ? frame.TrailRef[Slot] : LastRejoin.Ref;
-            else if (Mind.Current == BehaviourId.HoldOverhead)
-            {
-                bool anchored = !frame.LeaderLost && leader.Flying;
-                reference = orbit.Step(HoldCenter(leader), anchored ? leader.Vel : Vec3.Zero, dt);
-                spacing = 0f;
-            }
-            else if (Mind.Current == BehaviourId.Defend) reference = LastDefence.Ref;
-            else if (Mind.Current == BehaviourId.React) reference = reaction;
-
-            float aggression = Mind.Current == BehaviourId.Defend ? MissileDefence.DefendAggression
-                : Mind.Current == BehaviourId.React ? ReactionManeuver.Aggression : Aggression;
-            bool overriding = DefenceThrottle(Mind.Current == BehaviourId.Defend, s, p, out bool idle);
-            if ((overrideWas && !overriding) || trackPending) Pipeline.Track(s, LastOutput, p);
-            overrideWas = overriding;
-            trackPending = false;
-
-            LastIntent = new FlightIntent
-            {
-                Ref = reference,
-                Limits = new SpeedLimits(p.MinimumSpeed(1f), p.MaxSpeed, AfterburnerAllowed, true),
-                Precision = Precision,
-                Aggression = aggression,
-                Spacing = spacing,
-                TerrainClearance = Clearance,
-                HasHeading = Mind.Current != BehaviourId.HoldOverhead && Mind.Current != BehaviourId.Defend && Mind.Current != BehaviourId.React,
+                Ref = reference, Limits = Limits(profile), Precision = Precision, Aggression = aggression,
+                Spacing = heldLastStep ? 0f : frame.Spacing, TerrainClearance = Clearance,
+                HasHeading = current == BehaviourId.Rejoin || current == BehaviourId.Trail || current == BehaviourId.StationKeep,
                 HeadingDeg = Vec3.HeadingDeg(leader.Track),
             };
-            GuidanceCommand guidance = LastGuidance = Pipeline.Guide(LastIntent, s, p);
-            var ctx = new LimitContext
+            float floor = FormationWing.FloorFor(frame, Slot, (slot.Ref.Pos - s.Pos).Horizontal.Length);
+            var output = Apply(intent, frame, floor, s, profile, dt);
+            ReportFlightEvents(frame, time, events);
+            return output;
+        }
+
+        private RefState FormationReference(WingFrame frame, in AircraftState s, AirframeProfile profile, float dt)
+        {
+            switch (Mind.Current)
             {
-                FloorY = FormationWing.FloorFor(frame, Slot, (slot.Ref.Pos - s.Pos).Horizontal.Length),
-                NearFloorY = frame.NearFloorY[Slot], HasNearFloor = frame.HasNearFloor[Slot],
-                Clearance = Clearance, Aggression = aggression, CollisionBias = frame.Bias[Slot],
+                case BehaviourId.StationKeep: return frame.Slots[Slot].Ref;
+                case BehaviourId.Trail: return frame.TrailValid[Slot] ? frame.TrailRef[Slot] : LastRejoin.Ref;
+                case BehaviourId.HoldOverhead:
+                    Vec3 center;
+                    // A leader that flickers back into view must not drag the holding
+                    // circle across the map while the mind is confirming reacquisition.
+                    if (frame.LeaderLost || (heldLastStep && frame.Leader.Flying && Roles.Current != Role.HighCover))
+                        center = heldLastStep ? orbit.Center : s.Pos;
+                    else
+                        center = frame.Leader.Pos + Vec3.Up * (HoldOrbit.BaseHeight + HoldOrbit.SlotHeight * (Slot + 1));
+                    if (!heldLastStep) orbit.Begin(center, OrbitSpeed(profile), s.Pos);
+                    Vec3 velocity = !frame.LeaderLost && frame.Leader.Flying && Roles.Current == Role.HighCover ? frame.Leader.Vel : Vec3.Zero;
+                    return orbit.Step(center, velocity, dt);
+                default: return LastRejoin.Ref;
+            }
+        }
+
+        public ControlOutput FlyIntent(in FlightIntent intent, WingFrame frame, in AircraftState s, AirframeProfile p, float dt)
+        {
+            heldLastStep = false;
+            FlightIntent fly = intent;
+            UpdateDefence(s, intent.Ref, dt);
+            if (LastDefence.Active)
+            {
+                fly.Ref = LastDefence.Ref;
+                fly.Limits = Limits(p);
+                fly.Aggression = MissileDefence.DefendAggression;
+                fly.HasHeading = false;
+            }
+            float floor = frame.HasNearFloor[Slot] ? frame.NearFloorY[Slot] : float.NaN;
+            return Apply(fly, frame, floor, s, p, dt);
+        }
+
+        private SpeedLimits Limits(AirframeProfile p) => new SpeedLimits(p.MinimumSpeed(1f), p.MaxSpeed, AfterburnerAllowed, true);
+
+        private void UpdateDefence(in AircraftState state, in RefState home, float dt) =>
+            LastDefence = Defence.Step(Threat, state, home, Precision, dt, ReactionDelta, BreakRange, GuardOff, Pressing);
+
+        private ControlOutput Apply(in FlightIntent intent, WingFrame frame, float floor, in AircraftState s, AirframeProfile p, float dt)
+        {
+            bool plane = Pipeline is FixedWingPipeline || (Pipeline is TiltwingPipeline tw && tw.Mode == TiltwingMode.Plane);
+            bool idle = LastDefence.Idle && s.Tas >= MissileDefence.IdleMinSpeedFactor * p.MinimumSpeed(1f) && !Pipeline.GcasActive;
+            bool overrideThrottle = plane && LastDefence.Active && (idle || LastDefence.Full);
+            if (trackPending || (throttleOverridden && !overrideThrottle)) Pipeline.Track(s, LastOutput, p);
+            throttleOverridden = overrideThrottle;
+            trackPending = false;
+
+            LastIntent = intent;
+            LastGuidance = Pipeline.Guide(intent, s, p);
+            var context = new LimitContext
+            {
+                FloorY = floor, NearFloorY = frame.NearFloorY[Slot], HasNearFloor = frame.HasNearFloor[Slot],
+                Clearance = Clearance, Aggression = intent.Aggression, CollisionBias = frame.Bias[Slot],
             };
-            LastOutput = Pipeline.Step(guidance, s, ctx, p, dt);
-            if (overriding)
+            LastOutput = Pipeline.Step(LastGuidance, s, context, p, dt);
+            if (overrideThrottle)
             {
                 LastOutput.Throttle = idle ? 0f : 1f;
                 LastOutput.Airbrake = false;
             }
+            return LastOutput;
+        }
 
+        private void ReportFlightEvents(WingFrame frame, float time, WingEventRing events)
+        {
             if (Pipeline is TiltwingPipeline tilt && tilt.Conversions != conversions)
             {
                 conversions = tilt.Conversions;
                 Log(events, time, WingEventKind.Converted);
             }
-            bool gcas = Pipeline.GcasActive;
-            if (gcas && !gcasWas) Log(events, time, WingEventKind.GcasActivated);
-            gcasWas = gcas;
-            bool emergency = frame.Emergency[Slot];
-            if (emergency && !emergencyWas) Log(events, time, WingEventKind.CollisionEmergency);
-            emergencyWas = emergency;
-            return LastOutput;
-        }
-
-        public ControlOutput FlyIntent(in FlightIntent intent, WingFrame frame, in AircraftState s, AirframeProfile p, float dt)
-        {
-            LastDefence = Defence.Step(Threat, s, intent.Ref, Precision, dt, ReactionDelta, BreakRange, GuardOff, Pressing);
-            FlightIntent fly = intent;
-            if (LastDefence.Active)
-            {
-                fly.Ref = LastDefence.Ref;
-
-                fly.Limits = new SpeedLimits(p.MinimumSpeed(1f), p.MaxSpeed, AfterburnerAllowed, true);
-                fly.Aggression = MissileDefence.DefendAggression;
-                fly.HasHeading = false;
-            }
-            bool overriding = DefenceThrottle(LastDefence.Active, s, p, out bool idle);
-            if ((overrideWas && !overriding) || trackPending) Pipeline.Track(s, LastOutput, p);
-            overrideWas = overriding;
-            trackPending = false;
-            LastIntent = fly;
-            GuidanceCommand guidance = LastGuidance = Pipeline.Guide(fly, s, p);
-            bool near = frame.HasNearFloor[Slot];
-            var ctx = new LimitContext
-            {
-                FloorY = near ? frame.NearFloorY[Slot] : float.NaN, NearFloorY = frame.NearFloorY[Slot], HasNearFloor = near,
-                Clearance = Clearance, Aggression = fly.Aggression, CollisionBias = frame.Bias[Slot],
-            };
-            LastOutput = Pipeline.Step(guidance, s, ctx, p, dt);
-            if (overriding)
-            {
-                LastOutput.Throttle = idle ? 0f : 1f;
-                LastOutput.Airbrake = false;
-            }
-            return LastOutput;
-        }
-
-        private bool DefenceThrottle(bool defending, in AircraftState s, AirframeProfile p, out bool idle)
-        {
-            bool fixedWing = Pipeline is FixedWingPipeline || (Pipeline is TiltwingPipeline tw && tw.Mode == TiltwingMode.Plane);
-            idle = LastDefence.Idle && s.Tas >= MissileDefence.IdleMinSpeedFactor * p.MinimumSpeed(1f) && !Pipeline.GcasActive;
-            return fixedWing && defending && (idle || LastDefence.Full);
+            if (Pipeline.GcasActive && !gcasActive) Log(events, time, WingEventKind.GcasActivated);
+            gcasActive = Pipeline.GcasActive;
+            if (frame.Emergency[Slot] && !collisionEmergency) Log(events, time, WingEventKind.CollisionEmergency);
+            collisionEmergency = frame.Emergency[Slot];
         }
 
         public void EndDefence(float time, WingEventRing events)
         {
             Defence.End();
             Threat = default;
-            if (overrideWas) trackPending = true;
-            overrideWas = false;
+            LastDefence = default;
+            trackPending |= throttleOverridden;
+            throttleOverridden = false;
             Reaction.End();
-            BehaviourId from = Mind.Current;
-            if (from != BehaviourId.Defend && from != BehaviourId.React) return;
-            Mind.Force(BehaviourId.Rejoin);
-            Transition(events, time, from, BehaviourId.Rejoin, TransitionReason.Commanded);
+            if (Mind.Current == BehaviourId.Defend || Mind.Current == BehaviourId.React)
+                SetBehaviour(BehaviourId.Rejoin, TransitionReason.Commanded, time, events);
         }
 
-        public string React(in ReactionOrder o, in AircraftState s, float agl, AirframeProfile p, float time, WingEventRing events)
+        public string React(in ReactionOrder order, in AircraftState s, float agl, AirframeProfile p, float time, WingEventRing events)
         {
-            BehaviourId from = Mind.Current;
-            if (from == BehaviourId.Defend) return "defending";
-            if (from == BehaviourId.React && Reaction.Elapsed < ReactionManeuver.MinDwell) return "still maneuvering";
-            string why = ReactionManeuver.Refusal(o.Kind, s, agl, p, o.HasThreat);
+            if (Mind.Current == BehaviourId.Defend) return "defending";
+            if (Mind.Current == BehaviourId.React && Reaction.Elapsed < ReactionManeuver.MinDwell) return "still maneuvering";
+            string why = ReactionManeuver.Refusal(order.Kind, s, agl, p, order.HasThreat);
             if (why != null) return why;
-            Reaction.Begin(o, s);
-            Mind.Force(BehaviourId.React);
-            Transition(events, time, from, BehaviourId.React, TransitionReason.Commanded);
+            Reaction.Begin(order, s);
+            SetBehaviour(BehaviourId.React, TransitionReason.Commanded, time, events);
             return null;
         }
 
         public void FormUp(float time, WingEventRing events)
         {
-            BehaviourId from = Mind.Current;
-
-            if (from == BehaviourId.Defend) return;
+            if (Mind.Current == BehaviourId.Defend) return;
             Reaction.End();
-            if (!Mind.Force(BehaviourId.Rejoin)) return;
-            Transition(events, time, from, BehaviourId.Rejoin, TransitionReason.Commanded);
+            Rejoin.Reset();
+            SetBehaviour(BehaviourId.Rejoin, TransitionReason.Commanded, time, events);
+        }
+
+        private void SetBehaviour(BehaviourId next, TransitionReason why, float time, WingEventRing events)
+        {
+            var from = Mind.Current;
+            if (Mind.Force(next)) Transition(events, time, from, next, why);
         }
 
         private void Transition(WingEventRing events, float time, BehaviourId from, BehaviourId to, TransitionReason reason) =>
             events?.Push(new WingEvent { Time = time, Member = Seat, Kind = WingEventKind.BehaviourChanged, From = from, To = to, Reason = reason });
-
-        private Vec3 HoldCenter(in LeaderEstimate leader) =>
-            new Vec3(leader.Pos.X, leader.Pos.Y + HoldOrbit.BaseHeight + HoldOrbit.SlotHeight * (Slot + 1), leader.Pos.Z);
 
         internal static float OrbitSpeed(AirframeProfile p) => Math.Max(1.5f * p.MinimumSpeed(1f), 0.75f * p.CruiseSpeed);
 

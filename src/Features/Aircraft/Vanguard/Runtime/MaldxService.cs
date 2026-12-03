@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
@@ -14,7 +16,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             public Missile Missile;
             public Unit Launcher;
-            public int Exposed, Blinded;
+            public int Blinded, Drawn;
         }
 
         private struct Cloud
@@ -27,6 +29,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private static readonly List<Bait> Baits = new List<Bait>();
         private static readonly List<Cloud> Clouds = new List<Cloud>();
+        private static readonly FieldInfo SemiActiveAim = AccessTools.Field(typeof(SARHSeeker), "targetTransform");
+        private readonly HashSet<Missile> diverted = new HashSet<Missile>();
         private static readonly Dictionary<FactionHQ, MaldxLedger> Ledgers = new Dictionary<FactionHQ, MaldxLedger>();
         private readonly List<Radar> emitters = new List<Radar>();
         private readonly HashSet<Radar> unique = new HashSet<Radar>();
@@ -38,7 +42,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Presentation.MaldxChaff.Clear();
             Baits.Clear();
             Clouds.Clear();
+            diverted.Clear();
             Ledgers.Clear();
+            nextScan = nextScreen = 0f;
         }
 
         public static void Seed(Missile missile, GlobalPosition at)
@@ -48,24 +54,75 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Clouds.Add(new Cloud { At = at, Until = Time.timeSinceLevelLoad + MaldxRules.ChaffSeconds, Hq = missile.NetworkHQ, Source = bait });
         }
 
-        private static void Screen(float now)
+        private void Defend(float now)
         {
             Clouds.RemoveAll(c => c.Until <= now || c.Hq == null);
+            diverted.RemoveWhere(threat => threat == null || threat.disabled);
             List<Unit> units = UnitRegistry.allUnits;
-            for (int i = 0; i < units.Count && Clouds.Count > 0; i++)
+            for (int i = 0; i < units.Count; i++)
             {
-                if (!(units[i] is Missile threat) || threat.disabled || !SeductionRule.IsRadarSeeker(threat.GetSeekerType())) continue;
-                if (!UnitRegistry.TryGetUnit(threat.targetID, out Unit target) || !(target is Aircraft) || target.disabled) continue;
-                GlobalPosition from = threat.GlobalPosition();
-                Vector3 toTarget = target.GlobalPosition() - from;
-                int hit = Clouds.FindIndex(c => c.Hq == target.NetworkHQ && c.Hq != threat.NetworkHQ && MaldxRules.Screens(c.At - from, toTarget));
-                if (hit < 0) continue;
-                Bait bait = Clouds[hit].Source;
-                if (!SeekerCapture.Blind(threat, bait.Missile)) continue;
-                Clouds.RemoveAt(hit);
-                bait.Blinded++;
-                MaldxNet.Send(MaldxNet.Chaffed, bait.Missile, bait.Launcher, target.persistentID.Id, bait.Blinded);
+                if (units[i] is not Missile threat || threat.disabled || threat.NetworkHQ == null ||
+                    !SeductionRule.IsRadarSeeker(threat.GetSeekerType())) continue;
+                if (!UnitRegistry.TryGetUnit(threat.targetID, out Unit target) || target is not Aircraft ||
+                    target == null || target.disabled || target.NetworkHQ == null || target.NetworkHQ == threat.NetworkHQ) continue;
+                if (!TrySpoof(threat, target)) Screen(threat, target);
             }
+        }
+
+        private bool TrySpoof(Missile threat, Unit target)
+        {
+            if (threat.seekerMode != Missile.SeekerMode.activeLock || threat.rb == null || diverted.Contains(threat)) return false;
+            GlobalPosition from = threat.GlobalPosition();
+            Vector3 toAircraft = target.GlobalPosition() - from;
+            Vector3 forward = threat.transform.forward;
+            Bait strongest = null;
+            float nearest = float.PositiveInfinity;
+            foreach (Bait bait in Baits)
+            {
+                Missile decoy = bait.Missile;
+                if (decoy == null || decoy.disabled || decoy.rb == null || decoy.NetworkHQ != target.NetworkHQ ||
+                    decoy.timeSinceSpawn < MaldxRules.SpoofDelay) continue;
+                Vector3 toBait = decoy.GlobalPosition() - from;
+                if (toBait.sqrMagnitude >= nearest) continue;
+                float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toBait.normalized);
+                if (!MaldxRules.SpoofOpportunity(toAircraft, toBait, forward, closing) ||
+                    Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
+                strongest = bait;
+                nearest = toBait.sqrMagnitude;
+            }
+            if (strongest == null || !TryCapture(threat, strongest.Missile)) return false;
+            diverted.Add(threat);
+            strongest.Drawn++;
+            MaldxNet.Send(MaldxNet.Spoofed, strongest.Missile, strongest.Launcher, target.persistentID.Id, strongest.Drawn);
+            return true;
+        }
+
+        private static void Screen(Missile threat, Unit target)
+        {
+            if (Clouds.Count == 0) return;
+            GlobalPosition from = threat.GlobalPosition();
+            Vector3 toTarget = target.GlobalPosition() - from;
+            bool needsLiveBait = threat.GetComponent<ARHSeeker>() == null;
+            int hit = Clouds.FindIndex(c => c.Hq == target.NetworkHQ && c.Hq != threat.NetworkHQ &&
+                (!needsLiveBait || (c.Source.Missile != null && !c.Source.Missile.disabled)) && MaldxRules.Screens(c.At - from, toTarget));
+            if (hit < 0) return;
+            Bait bait = Clouds[hit].Source;
+            if (!(needsLiveBait ? TryCapture(threat, bait.Missile) : SeekerCapture.Blind(threat, bait.Missile))) return;
+            Clouds.RemoveAt(hit);
+            bait.Blinded++;
+            MaldxNet.Send(MaldxNet.Chaffed, bait.Missile, bait.Launcher, target.persistentID.Id, bait.Blinded);
+        }
+
+        private static bool TryCapture(Missile threat, Missile decoy)
+        {
+            if (threat.TryGetComponent(out SARHSeeker seeker))
+            {
+                if (SemiActiveAim?.FieldType != typeof(Transform)) return false;
+                // The native semi-active seeker retains its own aim transform after a target-ID change.
+                SemiActiveAim.SetValue(seeker, decoy.transform);
+            }
+            SeekerCapture.Retarget(threat, decoy);
+            return true;
         }
 
         public static void Launched(Missile missile, Unit launcher)
@@ -80,20 +137,21 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static void Down(Bait bait)
         {
             if (!Baits.Remove(bait)) return;
-            if (IsPlayer(bait.Launcher)) MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Exposed);
+            if (IsPlayer(bait.Launcher)) MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Drawn);
         }
 
         private static bool IsPlayer(Unit unit) => unit is Aircraft a && a.Player != null;
 
         private void Update()
         {
+            if (!GameAccess.IsServer()) return;
             float now = Time.timeSinceLevelLoad;
-            if (Clouds.Count > 0 && now >= nextScreen)
+            if ((Baits.Count > 0 || Clouds.Count > 0 || diverted.Count > 0) && now >= nextScreen)
             {
                 nextScreen = now + MaldxRules.ChaffInterval;
-                Screen(now);
+                Defend(now);
             }
-            if (now < nextScan || !GameAccess.IsServer()) return;
+            if (now < nextScan) return;
             nextScan = now + MaldxRules.ScanInterval;
             if (Baits.Count > 0) Scan(now);
             Refresh(now);
@@ -114,7 +172,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (seen == null) continue;
                     if (ledger == null && !Ledgers.TryGetValue(hq, out ledger)) Ledgers[hq] = ledger = new MaldxLedger();
                     if (!ledger.See(site.persistentID.Id, now, MaldxRules.ScanInterval)) continue;
-                    seen.Exposed++;
                     Plugin.Logger?.LogInfo("[Vanguard] MALD-X exposed " + site.definition.unitName + " to " + (hq.faction != null ? hq.faction.factionName : null));
                     MaldxNet.Send(MaldxNet.Exposed, seen.Missile, seen.Launcher, site.persistentID.Id, ledger.Exposed(now));
                 }

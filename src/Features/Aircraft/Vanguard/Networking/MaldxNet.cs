@@ -17,8 +17,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
     internal sealed class MaldxNet : ClientFeed<MaldxEvent>
     {
-        internal const byte ProtocolVersion = 1;
-        internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3;
+        internal const byte ProtocolVersion = 2;
+        internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3, Spoofed = 4;
 
         private void Awake()
         {
@@ -58,7 +58,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         protected override void Receive(INetworkPlayer sender, MaldxEvent e)
         {
-            if (e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > Chaffed) return;
+            if (e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > Spoofed) return;
             MaldxHud.Show(e);
         }
     }

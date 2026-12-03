@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Vanguard.Domain;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
@@ -32,21 +33,21 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return FormationSlot.FirstFree(used);
         }
 
-        public static void CutTowed(Unit launcher)
+        public static void Clear()
         {
-            if (launcher == null) return;
-            var cut = new List<VanguardFlight>();
-            foreach (VanguardFlight flight in Flights.Values)
-                if (flight.Role == VanguardRole.Towed && flight.Launcher == launcher) cut.Add(flight);
-            foreach (VanguardFlight flight in cut) flight.CutKite(KiteCut.Replaced);
+            foreach (VanguardFlight flight in Flights.Values) flight.RestoreDroneRadarSignature();
+            Flights.Clear();
         }
-
-        public static void Clear() => Flights.Clear();
 
         private static void OnDisabled(Unit unit)
         {
             unit.onDisableUnit -= OnDisabled;
-            if (unit is Missile missile) Flights.Remove(missile);
+            if (unit is Missile missile && Flights.TryGetValue(missile, out VanguardFlight flight))
+            {
+                flight.RestoreDroneRadarSignature();
+                Flights.Remove(missile);
+                DroneOrders.ForgetTactical(missile);
+            }
         }
     }
 
@@ -58,7 +59,15 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             public int Seq;
         }
 
+        private struct TacticalCue
+        {
+            public DroneTacticalOrder Order;
+            public Unit Target;
+            public int Seq;
+        }
+
         private static readonly Dictionary<Unit, Cue> Cues = new Dictionary<Unit, Cue>();
+        private static readonly Dictionary<Missile, TacticalCue> TacticalCues = new Dictionary<Missile, TacticalCue>();
         private static readonly List<Unit> Stale = new List<Unit>();
         private static int nextSeq;
 
@@ -87,6 +96,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static void Order(Unit launcher, Unit strikeTarget)
         {
             if (launcher == null) return;
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+                if (entry.Alive && entry.Missile.owner == launcher) ForgetTactical(entry.Missile);
             Stale.Clear();
             foreach (KeyValuePair<Unit, Cue> pair in Cues)
                 if (!Alive(pair.Key) || !Alive(pair.Value.Target)) Stale.Add(pair.Key);
@@ -95,9 +106,27 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             else Cues[launcher] = new Cue { Target = strikeTarget, Seq = ++nextSeq };
         }
 
+        public static void AssignTactical(Missile drone, DroneTacticalOrder order, Unit target = null) =>
+            TacticalCues[drone] = new TacticalCue { Order = order, Target = target, Seq = ++nextSeq };
+
+        public static DroneTacticalOrder? Tactical(Missile drone, out Unit target) => Tactical(drone, out target, out _);
+
+        public static DroneTacticalOrder? Tactical(Missile drone, out Unit target, out int sequence)
+        {
+            bool assigned = TacticalCues.TryGetValue(drone, out TacticalCue cue);
+            target = cue.Target;
+            sequence = cue.Seq;
+            return assigned ? cue.Order : null;
+        }
+
+        public static void CompleteTactical(Missile drone) => AssignTactical(drone, DroneTacticalOrder.Cover);
+
+        public static void ForgetTactical(Missile drone) => TacticalCues.Remove(drone);
+
         public static void Clear()
         {
             Cues.Clear();
+            TacticalCues.Clear();
             Rammers.Clear();
             Claims.Clear();
         }

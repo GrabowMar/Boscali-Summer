@@ -31,6 +31,12 @@ namespace BoscaliSummer.Core.Flight.Limits
         public static float RadiusFor(float largestRadius, float spacing) =>
             System.Math.Max(2f * largestRadius + Margin, SpacingFraction * spacing);
 
+        public void ResetBody(int index)
+        {
+            Bias[index] = Vec3.Zero;
+            Emergency[index] = false;
+        }
+
         public void Update(CollisionBody[] bodies, int count, float spacing, float dt)
         {
             for (int i = 0; i < count; i++)

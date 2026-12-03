@@ -7,7 +7,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     internal sealed partial class VanguardFlight
     {
         private bool baitAnnounced;
+        private bool baitOrbiting;
         private GlobalPosition chaffAt;
+        private Missile baitThreat;
+        private float baitBreakStarted, baitBreakSide;
 
         private void PlanBait(GlobalPosition pos)
         {
@@ -18,7 +21,20 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 chaffAt = pos;
                 MaldxService.Seed(missile, pos);
             }
-            missile.SetThrottle(MaldxRules.Throttle(missile.speed));
+            if (missile.timeSinceSpawn >= MaldxRules.SpoofDelay)
+                missile.RCS = MaldxRules.SpoofSignature(launcher != null ? launcher.RCS : 0f);
+            bool evading = baitThreat != null && !baitThreat.disabled && baitThreat.targetID == missile.persistentID;
+            missile.SetThrottle(MaldxRules.Throttle(missile.speed, evading));
+            if (evading)
+            {
+                Vector3 escape = MaldxRules.EvasiveDirection(pos - baitThreat.GlobalPosition(),
+                    missile.transform.forward, baitBreakSide, Time.timeSinceLevelLoad - baitBreakStarted);
+                GlobalPosition jink = pos + escape * MaldxRules.EvasionLookahead;
+                jink.y = Mathf.Max(jink.y, pos.y - missile.radarAlt + MaldxRules.MinClearance);
+                missile.SetAimpoint(jink, Vector3.zero);
+                return;
+            }
+
             Vector3 flown = pos - launchPos;
             float travelled = new Vector2(flown.x, flown.z).magnitude;
             Vector3 dir = bearing;
@@ -33,7 +49,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 toLure = lurePos - pos;
                 toLure.y = 0f;
             }
-            if (lure != null && toLure.magnitude <= MaldxRules.OrbitEnter)
+            float orbitRange = baitOrbiting ? MaldxRules.OrbitEnter + DecoyRoute.Lookahead * 0.25f : MaldxRules.OrbitEnter;
+            baitOrbiting = lure != null && toLure.sqrMagnitude <= orbitRange * orbitRange;
+            if (baitOrbiting)
             {
                 Vector2 off = MaldxRules.OrbitOffset(new Vector2(-toLure.x, -toLure.z), MaldxRules.OrbitRadius, MaldxRules.OrbitLeadDeg);
                 point = lurePos + new Vector3(off.x, 0f, off.y);
@@ -56,12 +74,33 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 ai.pilots[0].currentState is AIPilotCombatModes combat)
                 lure = GameAccess.GetAiCurrentTarget(combat);
             if (lure == null || lure.disabled) lure = target;
-            return lure != null && !lure.disabled && lure != missile ? lure : null;
+            return lure != null && !lure.disabled && lure != missile && lure.NetworkHQ != missile.NetworkHQ ? lure : null;
         }
 
         private void CountDrawn()
         {
             ThreatScan.Inbound(missile, inbound);
+            Missile closest = null;
+            float rangeLimit = MaldxRules.EvasionRange;
+            foreach (Missile threat in inbound)
+            {
+                if (!Hostile(threat, missile.NetworkHQ)) continue;
+                float closing = ClosingOn(threat, out float distance);
+                if (closing <= 20f || distance >= rangeLimit) continue;
+                closest = threat;
+                rangeLimit = distance;
+            }
+            if (closest != baitThreat)
+            {
+                baitThreat = closest;
+                if (closest != null)
+                {
+                    Vector3 away = missile.GlobalPosition() - closest.GlobalPosition();
+                    Vector3 across = Vector3.Cross(Vector3.up, away);
+                    baitBreakSide = Vector3.Dot(across, missile.transform.forward) >= 0f ? 1f : -1f;
+                    baitBreakStarted = Time.timeSinceLevelLoad;
+                }
+            }
             ShedDecoy();
         }
 

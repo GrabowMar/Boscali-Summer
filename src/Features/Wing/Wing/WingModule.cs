@@ -9,6 +9,7 @@ using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
 using BoscaliSummer.Features.Wing.Runtime.Chatter;
 using BoscaliSummer.Features.Wing.Runtime.Personnel;
+using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Wing
 {
@@ -18,31 +19,31 @@ namespace BoscaliSummer.Features.Wing
             new ModuleMetadata("wing", "Wing");
         private static readonly Type[] Patches =
         {
-            typeof(BoscaliSummer.Features.Wing.Presentation.WingHudTint.UpdateColorPatch),
-            typeof(BoscaliSummer.Features.Wing.Presentation.WingMapTint.MapIconColorPatch),
-            typeof(BoscaliSummer.Features.Wing.Presentation.WingMapTint.ShowAirbasePatch),
-            typeof(BoscaliSummer.Features.Wing.Presentation.Wmc.WmcMapControlsPatch),
-            typeof(BoscaliSummer.Features.Wing.Presentation.Wmc.WmcMapSelection.ClickIconPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.BounceGuard),
-            typeof(BoscaliSummer.Features.Wing.Runtime.EjectGuard),
-            typeof(BoscaliSummer.Features.Wing.Runtime.RunwayLockPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.SwitchStateGuard),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingEcmSpecialistPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingFlareReflexPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingKillMessagePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingLuckPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingPilotFatalDamagePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingPilotKillerPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.AceTargetPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorCapturePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorDisabledPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorSpawnPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingSquad.SurvivorStatePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.Personnel.WingTakeoverPatches),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingTargetPatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingShotDisciplinePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingFlyOffNosePatch),
-            typeof(BoscaliSummer.Features.Wing.Runtime.WingLastDitchPatch),
+            typeof(WingHudTint.UpdateColorPatch),
+            typeof(WingMapTint.MapIconColorPatch),
+            typeof(WingMapTint.ShowAirbasePatch),
+            typeof(WmcMapControlsPatch),
+            typeof(WmcMapSelection.ClickIconPatch),
+            typeof(BounceGuard),
+            typeof(EjectGuard),
+            typeof(RunwayLockPatch),
+            typeof(SwitchStateGuard),
+            typeof(WingEcmSpecialistPatch),
+            typeof(WingFlareReflexPatch),
+            typeof(WingKillMessagePatch),
+            typeof(WingLuckPatch),
+            typeof(WingPilotFatalDamagePatch),
+            typeof(WingPilotKillerPatch),
+            typeof(WingSquad.AceTargetPatch),
+            typeof(WingSquad.SurvivorCapturePatch),
+            typeof(WingSquad.SurvivorDisabledPatch),
+            typeof(WingSquad.SurvivorSpawnPatch),
+            typeof(WingSquad.SurvivorStatePatch),
+            typeof(WingTakeoverPatches),
+            typeof(WingTargetPatch),
+            typeof(WingShotDisciplinePatch),
+            typeof(WingFlyOffNosePatch),
+            typeof(WingLastDitchPatch),
         };
 
         public ModuleMetadata Metadata => Module;
@@ -52,38 +53,52 @@ namespace BoscaliSummer.Features.Wing
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             WingLog.Init(context.Logger);
-            WingSettings.Instance = context.Settings.Wing;
+            var settings = context.Settings.Wing;
+            var runtime = context.AddSceneService<WingManager>(60);
+            runtime.Configure(settings);
+            WingSettings.Instance = settings;
             WingSavedPilots.Me = context.Settings.Progression?.PilotProfile;
             FlightAccess.Initialise(context.Logger);
             WingNet.Init();
             WingData.Load();
 
             var wing = new WingService();
-            wing.RosterChanged += () => WingMembership.Publish(wing.Members);
-            WingManager runtime = context.AddSceneService<WingManager>(60);
-            runtime.Configure(context.Settings.Wing);
-            runtime.Register(wing);
-            runtime.Register(new WingPlans());
-            runtime.Register(new WingChatter());
-            runtime.Register(new SpawnService());
-            runtime.Register(new WingHotkeys());
-            runtime.Register(new WingHudPanel());
-            runtime.Register(new WingScopeFeed());
-            runtime.Register(context.AddMfdPage(new WmcPanel()));
-            context.AddClientSetting("SCREENS", "WING PANEL", "The WMC wing panel on a map bezel button.", context.Settings.Wing.ShowWmc);
+            runtime.Mission.Register(wing, WingUpdates.Frame | WingUpdates.Physics, hostOnly: true, release: wing.ReleaseInstance);
+            void PublishRoster() => WingMembership.Publish(wing.Members);
+            wing.RosterChanged += PublishRoster;
+            context.OnTeardown(() =>
+            {
+                wing.RosterChanged -= PublishRoster;
+                PresenceBoard.SetInts(PresenceBoard.WingMemberIds, null);
+                PresenceBoard.SetString(PresenceBoard.WingGuid, null);
+            });
+
+            var plans = new WingPlans();
+            runtime.Mission.Register(plans, WingUpdates.Frame, hostOnly: true, release: plans.ReleaseInstance);
+            var chatter = new WingChatter();
+            runtime.Mission.Register(chatter, WingUpdates.Frame, hostOnly: true, release: chatter.ReleaseInstance);
+            var spawns = new SpawnService();
+            runtime.Mission.Register(spawns, WingUpdates.Physics, hostOnly: true, release: spawns.ReleaseInstance);
+            var sorties = new WingSortieOrders();
+            runtime.Mission.Register(sorties, WingUpdates.Frame, hostOnly: true);
+
+            runtime.Mission.Register(new WingHotkeys(), WingUpdates.Frame);
+            runtime.Mission.Register(new WingHudPanel(), WingUpdates.Frame);
+            runtime.Mission.Register(new WingScopeFeed(), WingUpdates.None);
+            var panel = context.AddMfdPage(new WmcPanel());
+            runtime.Mission.Register(panel, WingUpdates.Frame, release: panel.ReleaseInstance, late: panel.Overlay.LateTick);
+
+            context.AddClientSetting("SCREENS", "WING PANEL", "The WMC wing panel on a map bezel button.", settings.ShowWmc);
             context.AddService<IWingSquad>(new WingSquadService());
             context.AddService<IWingOrders>(new WingRadialOrders());
             context.AddService<IMapWingMenu>(new WingMapMenu());
-            var sorties = new WingSortieOrders();
-            runtime.Register(sorties);
             context.AddService<IWingSortieOrders>(sorties);
 
             context.Logger.LogInfo($"Wing {WingLog.FullVersion} loaded.");
             context.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.PluginReady, 0));
             if (WingConfig.SimRun)
-                context.Logger.LogInfo("Sim run: the player's records are left alone; this run's go to " + WingConfig.RecordsRoot);
-            WingLog.Verbose($"Effective settings: Mode={context.Settings.Wing.Mode.Value} DevTools={context.Settings.Wing.DevTools.Value} " +
-                $"DataRoot={WingConfig.DataRoot}");
+                context.Logger.LogInfo("Wing simulation records go to " + WingConfig.RecordsRoot);
+            WingLog.Verbose($"DevTools={settings.DevTools.Value} DataRoot={WingConfig.DataRoot}");
         }
     }
 }

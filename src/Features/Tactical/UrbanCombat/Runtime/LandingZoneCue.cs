@@ -114,7 +114,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (!glider) gliderIn = null;
             if (!halo && !glider) return;
 
-            float agl = self.y - zone.y;
+            float agl = Mathf.Max(0f, self.y - zone.y - HaloGlidePlan.ExitDrop);
             if (halo)
             {
                 float reach = LandingZoneReach.Halo(agl);

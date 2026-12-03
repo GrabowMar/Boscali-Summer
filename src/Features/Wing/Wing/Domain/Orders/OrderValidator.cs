@@ -15,6 +15,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Orders
             if (o == null) return "no order";
             switch (o.Scope.Kind)
             {
+                case ScopeKind.Wing: break;
                 case ScopeKind.Element:
                     if (o.Scope.Element < 0 || o.Scope.Element >= WingScope.MaxElements) return "no such element";
                     break;
@@ -22,6 +23,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Orders
                     if (o.Scope.Members == null || o.Scope.Members.Length == 0) return "nobody selected";
                     if (o.Scope.Members.Length > WingScope.MaxMembers) return "too many selected";
                     break;
+                default: return "no such scope";
             }
             switch (o.Kind)
             {

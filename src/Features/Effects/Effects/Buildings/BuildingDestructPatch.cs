@@ -22,7 +22,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 if (__instance == null) return;
                 bool early = Time.timeSinceLevelLoad <= 10f;
                 // A replay is the join/load loop re-applying kills that happened before we arrived.
-                bool replay = ReplayScope.Hooked ? ReplayScope.Depth > 0 : early;
+                bool replay = early || (ReplayScope.Hooked && ReplayScope.Depth > 0);
                 // Vanilla skips rubble in the first 10 s of a level, so ruins replayed on join (and early kills)
                 // would be bare ground. The game's own spawn gives the same wreck, powerline cleanup and grid obstacle.
                 // shortcut: synchronous inside the join loop; queue per frame if joins with hundreds of ruins hitch.

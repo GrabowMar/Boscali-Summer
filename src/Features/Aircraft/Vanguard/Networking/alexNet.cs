@@ -1,189 +1,51 @@
 using System;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
-using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Networking
 {
     [NetworkMessage]
-    internal struct AlexIntent
+    internal struct AlexEjection
     {
-        public byte Protocol;
-        public byte Action;
+        public byte Protocol, Pod, Cell;
+        public uint Owner;
     }
 
-    [NetworkMessage]
-    internal struct AlexState
+    internal sealed class AlexNet : ClientFeed<AlexEjection>
     {
-        public byte Protocol;
-        public uint Decoy, Host;
-        public byte State, Pips, Captured, Dragged, Reason;
-        public float Line, Target, FreeLeft;
-    }
-
-    internal sealed class AlexNet : MonoBehaviour, ISceneService
-    {
-        internal const byte ProtocolVersion = 1;
-        internal const byte Cut = 0;
-        private const float IntentInterval = 0.5f;
-        private const float ResendInterval = 5f;
-        private const float PruneInterval = 2f;
-
-        private readonly SenderThrottle throttle = new SenderThrottle();
-        private readonly System.Collections.Generic.List<uint> stale = new System.Collections.Generic.List<uint>();
-        private HandlerSlot serverSlot, clientSlot;
-        private HandlerSlot ServerHandlers => serverSlot ??= HandlerSlot.Of<AlexIntent>(ReceiveIntent);
-        private HandlerSlot ClientHandlers => clientSlot ??= HandlerSlot.Of<AlexState>(ReceiveState);
-        private float nextRegistration, nextResend, nextPrune;
+        internal const byte ProtocolVersion = 2;
 
         private void Awake()
         {
-            AlexBoard.Changed = Broadcast;
-            MirageSerializers.Install<AlexIntent>(
-                (Action<NetworkWriter, AlexIntent>)((w, v) =>
+            MirageSerializers.Install<AlexEjection>(
+                (Action<NetworkWriter, AlexEjection>)((w, message) =>
                 {
-                    w.WriteByte(v.Protocol);
-                    w.WriteByte(v.Action);
+                    w.WriteByte(message.Protocol);
+                    w.WritePackedUInt32(message.Owner);
+                    w.WriteByte(message.Pod);
+                    w.WriteByte(message.Cell);
                 }),
-                (Func<NetworkReader, AlexIntent>)(r =>
+                (Func<NetworkReader, AlexEjection>)(r =>
                 {
                     byte protocol = r.ReadByte();
-                    return protocol != ProtocolVersion ? new AlexIntent { Protocol = protocol }
-                        : new AlexIntent { Protocol = protocol, Action = r.ReadByte() };
-                }));
-            MirageSerializers.Install<AlexState>(
-                (Action<NetworkWriter, AlexState>)((w, v) =>
-                {
-                    w.WriteByte(v.Protocol);
-                    w.WritePackedUInt32(v.Decoy);
-                    w.WritePackedUInt32(v.Host);
-                    w.WriteByte(v.State);
-                    w.WriteByte(v.Pips);
-                    w.WriteByte(v.Captured);
-                    w.WriteByte(v.Dragged);
-                    w.WriteByte(v.Reason);
-                    w.WriteSingle(v.Line);
-                    w.WriteSingle(v.Target);
-                    w.WriteSingle(v.FreeLeft);
-                }),
-                (Func<NetworkReader, AlexState>)(r =>
-                {
-                    byte protocol = r.ReadByte();
-                    if (protocol != ProtocolVersion) return new AlexState { Protocol = protocol };
-                    return new AlexState
+                    return protocol != ProtocolVersion ? new AlexEjection { Protocol = protocol } : new AlexEjection
                     {
-                        Protocol = protocol,
-                        Decoy = r.ReadPackedUInt32(),
-                        Host = r.ReadPackedUInt32(),
-                        State = r.ReadByte(),
-                        Pips = r.ReadByte(),
-                        Captured = r.ReadByte(),
-                        Dragged = r.ReadByte(),
-                        Reason = r.ReadByte(),
-                        Line = r.ReadSingle(),
-                        Target = r.ReadSingle(),
-                        FreeLeft = r.ReadSingle(),
+                        Protocol = protocol, Owner = r.ReadPackedUInt32(), Pod = r.ReadByte(), Cell = r.ReadByte(),
                     };
                 }));
         }
 
-        public void ResetForScene() => throttle.Clear();
+        internal static void Publish(Aircraft owner, byte pod, byte cell) =>
+            NetFeed.Broadcast(new AlexEjection { Protocol = ProtocolVersion, Owner = owner.persistentID.Id, Pod = pod, Cell = cell });
 
-        public static void RequestCut()
+        protected override void Receive(INetworkPlayer sender, AlexEjection message)
         {
-            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-            NetworkClient client = manager != null ? manager.Client : null;
-            if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
-            client.Send(new AlexIntent { Protocol = ProtocolVersion, Action = Cut });
-        }
-
-        private void Update()
-        {
-            float now = Time.unscaledTime;
-            if (now >= nextResend && GameAccess.IsServer())
-            {
-                nextResend = now + ResendInterval;
-                foreach (AlexView view in AlexBoard.Views.Values) Broadcast(view);
-            }
-            if (now >= nextPrune)
-            {
-                nextPrune = now + PruneInterval;
-                Prune();
-            }
-            if (NetFeed.Poll(ServerHandlers, ClientHandlers, ref nextRegistration)) throttle.Prune(now);
-        }
-
-        private void Prune()
-        {
-            stale.Clear();
-            foreach (uint id in AlexBoard.Views.Keys)
-                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) || unit.disabled) stale.Add(id);
-            for (int i = 0; i < stale.Count; i++) AlexBoard.Views.Remove(stale[i]);
-        }
-
-        private static void Broadcast(AlexView view)
-        {
-            NetFeed.Broadcast(new AlexState
-            {
-                Protocol = ProtocolVersion,
-                Decoy = view.Decoy,
-                Host = view.Host,
-                State = (byte)view.State,
-                Pips = view.Pips,
-                Captured = view.Captured,
-                Dragged = view.Dragged,
-                Reason = (byte)view.Reason,
-                Line = view.Line,
-                Target = view.Target,
-                FreeLeft = view.FreeLeft,
-            });
-        }
-
-        private void ReceiveIntent(INetworkPlayer sender, AlexIntent message)
-        {
-            if (message.Protocol != ProtocolVersion || message.Action != Cut || !sender.IsAuthenticated ||
-                !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-            Aircraft aircraft = player.Aircraft;
-            if (aircraft == null || aircraft.disabled) return;
-            if (!throttle.Allow(aircraft.persistentID.Id, Time.unscaledTime, IntentInterval)) return;
-            AlexService.Cut(aircraft, KiteCut.Pilot);
-        }
-
-        private void ReceiveState(INetworkPlayer sender, AlexState message)
-        {
-            if (message.Protocol != ProtocolVersion || GameAccess.IsServer() || message.State > (byte)KiteState.Gone) return;
-            if ((KiteState)message.State == KiteState.Gone)
-            {
-                AlexBoard.Views.Remove(message.Decoy);
-                return;
-            }
-            AlexBoard.Views[message.Decoy] = new AlexView
-            {
-                Decoy = message.Decoy,
-                Host = message.Host,
-                State = (KiteState)message.State,
-                Pips = message.Pips,
-                Captured = message.Captured,
-                Dragged = message.Dragged,
-                Reason = (KiteCut)message.Reason,
-                Line = message.Line,
-                Target = message.Target,
-                FreeLeft = message.FreeLeft,
-                Stamp = Time.unscaledTime,
-            };
-        }
-
-        private void OnDestroy()
-        {
-            ServerHandlers.Release();
-            ClientHandlers.Release();
-            AlexBoard.Changed = null;
+            if (message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+            if (UnitRegistry.TryGetUnit(new PersistentID { Id = message.Owner }, out Unit unit) && unit is Aircraft owner)
+                AlexService.Mirror(owner, message.Pod, message.Cell);
         }
     }
 }

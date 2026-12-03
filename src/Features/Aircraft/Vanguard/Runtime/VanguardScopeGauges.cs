@@ -20,12 +20,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             ScopeGauges.Register("lance", ReadLance);
             ScopeGauges.Register("remora", ReadRemora);
+            ScopeGauges.Register("vanguard-power", ReadPower);
         }
 
         public void Unregister()
         {
             ScopeGauges.Unregister("lance", ReadLance);
             ScopeGauges.Unregister("remora", ReadRemora);
+            ScopeGauges.Unregister("vanguard-power", ReadPower);
         }
 
         private static bool Local(out Aircraft me) => GameManager.GetLocalAircraft(out me) && me != null && !me.disabled;
@@ -60,13 +62,15 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             gauge = default;
             if (!Local(out Aircraft me)) return false;
             Stations(me);
-            if (lance == null) return false;
+            WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
+            WeaponStation station = selected?.WeaponInfo != null && selected.WeaponInfo.name.Contains(VanguardKeys.LanceInfo) ? selected : lance;
+            if (station == null) return false;
             LanceService.TryState(me, out float value, out bool charging, out bool recharging);
-            bool empty = lance.Ammo <= 0;
+            bool empty = station.Ammo <= 0;
             gauge = new GaugeSpec
             {
                 Id = "lance", Label = "LANCE", Kind = GaugeKind.Arc, Value = empty ? 0f : Mathf.Clamp01(value), Text = empty ? "EMPTY" : charging && value >= 1f ? "FIRE" : Percent(value),
-                Sub = Rounds(lance.Ammo, lanceRounds, " RDS"), Tone = empty ? ScopeTone.Amber : recharging ? ScopeTone.Dim : ScopeTone.Ink, Ready = !empty && charging && value >= 1f, Rank = 60,
+                Sub = Rounds(station.Ammo, lanceRounds, " RDS"), Tone = empty ? ScopeTone.Amber : recharging ? ScopeTone.Dim : ScopeTone.Ink, Ready = !empty && charging && value >= 1f, Rank = 60,
             };
             return true;
         }
@@ -78,6 +82,26 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (ready <= 0) return false;
             if (ready != droneKey) { droneKey = ready; droneSub = ready + " UP"; }
             gauge = new GaugeSpec { Id = "remora", Label = "REMORA", Kind = GaugeKind.Mode, Text = drones.Striking ? "STRIKE" : "SCREEN", Sub = droneSub, Value = 0f, Tone = ScopeTone.Ink, Rank = 48 };
+            return true;
+        }
+
+        private bool ReadPower(out GaugeSpec gauge)
+        {
+            gauge = default;
+            if (!Local(out Aircraft me)) return false;
+            PowerSupply supply = me.GetPowerSupply();
+            if (supply == null) return false;
+            WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
+            bool sunspear = selected?.WeaponInfo != null && selected.WeaponInfo.name == SunspearProfile.Info;
+            int pods = StormcellPod.Fitted(supply);
+            if (!sunspear && pods == 0) return false;
+            float charge = Mathf.Clamp01(supply.GetCharge());
+            gauge = new GaugeSpec
+            {
+                Id = "vanguard-power", Label = sunspear ? "SUNSPEAR" : "STORMCELL", Kind = GaugeKind.Arc,
+                Value = charge, Text = Percent(charge), Sub = pods == 0 ? "AIRFRAME PWR" : "BOOSTED RESERVE",
+                Tone = charge < 0.25f ? ScopeTone.Amber : ScopeTone.Ink, Rank = sunspear ? 65 : 45
+            };
             return true;
         }
     }

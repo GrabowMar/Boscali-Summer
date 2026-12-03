@@ -102,11 +102,11 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
             var lightGo = new GameObject("CargoBayFloodlight");
             lightGo.transform.SetParent(body, false);
-            lightGo.transform.localPosition = new Vector3(0f, 1.3f, 1.2f);
+            lightGo.transform.localPosition = new Vector3(0f, 1.54f, 0.44f);
             bayLight = lightGo.AddComponent<Light>();
             bayLight.type = LightType.Point;
-            bayLight.color = new Color(1f, 0.88f, 0.65f);
-            bayLight.range = 14f;
+            bayLight.color = new Color(1f, 0.91f, 0.74f);
+            bayLight.range = 5f;
             bayLight.intensity = 0f;
             bayLight.shadows = LightShadows.None;
             bayLight.enabled = false;
@@ -265,7 +265,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (bayLight != null)
             {
                 float sink = phase == HamilcarPhase.Husk ? Mathf.InverseLerp(VanguardFlight.HamilcarHusk - HuskSinkSeconds, VanguardFlight.HamilcarHusk, phaseAge) : 0f;
-                float intensity = 2.6f * pose.Visor * (1f - sink);
+                float intensity = 3.4f * pose.Visor * (1f - sink);
                 bayLight.enabled = intensity > 0.02f;
                 if (bayLight.enabled) bayLight.intensity = intensity;
             }

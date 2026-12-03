@@ -26,6 +26,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
             internal Matrix4x4 Local;
             internal int Layer;
             internal MaterialPropertyBlock Block;
+            internal bool HasBlock;
         }
 
         private sealed class Slot
@@ -70,15 +71,18 @@ namespace BoscaliSummer.Features.Effects.Buildings
             Matrix4x4 toOrigin = Datum.origin.worldToLocalMatrix;
             Bounds bounds = default;
             bool any = false;
-            LODGroup lods = building.GetComponentInChildren<LODGroup>();
+            LODGroup lods = building.GetComponent<LODGroup>();
             if (lods != null)
             {
                 LOD[] levels = lods.GetLODs();
-                if (levels.Length > 0)
+                if (levels != null && levels.Length > 0)
                 {
                     Renderer[] chosen = levels[distance < ShadowMetres ? 0 : levels.Length - 1].renderers;
-                    foreach (Renderer renderer in chosen)
-                        if (renderer is MeshRenderer mesh) Add(slot, mesh, toOrigin, ref bounds, ref any);
+                    if (chosen != null)
+                    {
+                        foreach (Renderer renderer in chosen)
+                            if (renderer is MeshRenderer mesh) Add(slot, mesh, toOrigin, ref bounds, ref any);
+                    }
                 }
             }
             if (slot.Count == 0)
@@ -137,10 +141,10 @@ namespace BoscaliSummer.Features.Effects.Buildings
             part.Materials = materials;
             part.Local = toOrigin * renderer.localToWorldMatrix;
             part.Layer = renderer.gameObject.layer;
-            part.Block = null;
-            if (renderer.HasPropertyBlock())
+            part.HasBlock = renderer.HasPropertyBlock();
+            if (part.HasBlock)
             {
-                part.Block = new MaterialPropertyBlock();
+                if (part.Block == null) part.Block = new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(part.Block);
             }
             Bounds world = renderer.bounds;
@@ -297,7 +301,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
                     {
                         Material material = part.Materials[Mathf.Min(s, last)];
                         if (material != null)
-                            Graphics.DrawMesh(part.Mesh, matrix, material, part.Layer, null, s, part.Block, shadows, true);
+                            Graphics.DrawMesh(part.Mesh, matrix, material, part.Layer, null, s,
+                                part.HasBlock ? part.Block : null, shadows, true);
                     }
                 }
             }
@@ -306,7 +311,12 @@ namespace BoscaliSummer.Features.Effects.Buildings
         private static void Free(Slot slot)
         {
             slot.Busy = false;
-            for (int i = 0; i < slot.Count; i++) slot.Parts[i] = default;
+            for (int i = 0; i < slot.Count; i++)
+            {
+                slot.Parts[i].Mesh = null;
+                slot.Parts[i].Materials = null;
+                slot.Parts[i].HasBlock = false;
+            }
             slot.Count = 0;
         }
 

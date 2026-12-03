@@ -17,6 +17,10 @@ macro_res = 4096
 normal_res = 4096
 modes = ["naval", "war"]
 
+[military]
+count = 3
+types = ["forward_outpost", "logistics_depot", "coastal_fort"]
+
 [preset.height]
 floor = -150
 span = 1600

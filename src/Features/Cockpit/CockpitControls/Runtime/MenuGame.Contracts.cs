@@ -180,6 +180,11 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "view/mslnext": return () => Service<IMissileView>()?.Next();
                 case "view/mslprev": return () => Service<IMissileView>()?.Prev();
                 case "view/mslexit": return () => Service<IMissileView>()?.Exit();
+                case "view/drone-command/targeted-assault": return DroneOrder(DroneTacticalOrder.TargetedAssault);
+                case "view/drone-command/dispersed-assault": return DroneOrder(DroneTacticalOrder.DispersedAssault);
+                case "view/drone-command/ground-strike": return DroneOrder(DroneTacticalOrder.GroundStrike);
+                case "view/drone-command/cover": return DroneOrder(DroneTacticalOrder.Cover);
+                case "view/drone-command/radar-decoy": return DroneOrder(DroneTacticalOrder.RadarDecoy);
                 case "hud/board": return OnBoard(board => board.Enabled = !board.Enabled);
                 case "hud/scope": return OnBoard(board => CycleScope(board));
                 case "hud/sway": return OnBoard(board => board.Sway = !board.Sway);
@@ -213,6 +218,8 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
 
         private static Action OnBoard(Action<ITacBoardSettings> run) =>
             () => { ITacBoardSettings board = Service<ITacBoardSettings>(); if (board != null) run(board); };
+
+        private static Action DroneOrder(DroneTacticalOrder order) => () => Service<IDroneCommand>()?.IssueTacticalOrder(order);
 
         private static void StrikeOrScreen()
         {

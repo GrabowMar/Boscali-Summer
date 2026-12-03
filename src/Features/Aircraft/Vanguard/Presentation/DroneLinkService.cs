@@ -100,6 +100,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         public bool Striking => net != null && net.Striking;
         public bool CanStrike => net != null && net.CanStrike;
         public bool RamMode => net != null && net.RamMode;
+        public bool HasTacticalDrones => net != null && net.HasTacticalDrones;
+        public string TacticalOrderBlock(DroneTacticalOrder order) => net != null ? net.TacticalOrderBlock(order) : "DRONE LINK UNAVAILABLE";
+        public void IssueTacticalOrder(DroneTacticalOrder order) { if (net != null) net.IssueTacticalOrder(order); }
         public int Ready
         {
             get

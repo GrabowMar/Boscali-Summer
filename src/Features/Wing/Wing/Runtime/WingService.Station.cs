@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 using UnityEngine;
 using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Pure;
@@ -9,8 +7,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal sealed partial class WingService
     {
-        private readonly Dictionary<WingMember, ClosureSample> stationPrev = new Dictionary<WingMember, ClosureSample>();
-
         internal void Station(WingMember m, bool formation, out byte err10, out sbyte closure, out byte phase)
         {
             err10 = 0;
@@ -19,30 +15,24 @@ namespace BoscaliSummer.Features.Wing.Runtime
             WingFrame f = formation ? FrameOf(m) : null;
             if (f == null || m.Brain.Slot < 0 || m.Brain.Slot >= f.Count)
             {
-                stationPrev.Remove(m);
+                m.StationFrame = null;
+                m.StationClosure = default;
                 return;
             }
-            float err = (f.Slots[m.Brain.Slot].Ref.Pos - m.Last.Pos).Length;
-            stationPrev.TryGetValue(m, out ClosureSample sample);
-            float c = StationMath.Sample(ref sample, err, Time.unscaledTime);
-            stationPrev[m] = sample;
+            int slot = m.Brain.Slot;
+            if (m.StationFrame != f || m.StationRevision != f.Revision || m.StationSlot != slot)
+            {
+                m.StationClosure = default;
+                m.StationFrame = f;
+                m.StationRevision = f.Revision;
+                m.StationSlot = slot;
+            }
+            float err = (f.Slots[slot].Ref.Pos - m.Last.Pos).Length;
+            float c = StationMath.Sample(ref m.StationClosure, err, Time.time);
             err10 = StationMath.QuantiseError(err);
             closure = StationMath.QuantiseClosure(c);
             phase = (byte)StationMath.Phase(m.Brain.LastRejoin.Sigma, m.Brain.LastRejoin.FallingBehind, err);
         }
 
-        internal void PruneStation()
-        {
-            if (stationPrev.Count <= Members.Count) return;
-            var gone = new List<WingMember>();
-            foreach (WingMember k in stationPrev.Keys) if (!Members.Contains(k)) gone.Add(k);
-            foreach (WingMember k in gone) stationPrev.Remove(k);
-        }
-
-        private void ResetStation()
-        {
-            stationPrev.Clear();
-            Presentation.WingAcks.Feed.Clear();
-        }
     }
 }

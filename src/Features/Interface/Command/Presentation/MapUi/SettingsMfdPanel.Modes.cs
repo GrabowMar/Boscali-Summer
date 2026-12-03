@@ -36,8 +36,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     (AvIcon.DeviceFloppy, "SAVES"));
                 TabHelp.Apply(tabs,
                     "How every MFD panel looks: colour scheme, screen finish, panel motion and sound, and which screens the bezel offers.",
-                    "Map console layout, terrain, contacts, mouse handling, backdrop and the news ticker.",
-                    "Keys, the TAC BOARD, the visor terrain ghost, flight aids, comms notices and the radial target presets.",
+                    "Map display, mouse controls and the in-flight quick map.",
+                    "TAC BOARD, visor overlays, flight aids, comms and cockpit controls.",
                     "What you feel and see: head motion, shakes, glare, pilot body, cockpit sound, sky, rain, sea, world effects and colour grade. Compat mod links close the page.",
                     "One-click quality presets, client work budgets and maintenance. Factory reset requires a game restart.",
                     "Save the battle as it stands and load it later. Single player only.");

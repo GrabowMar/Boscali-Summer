@@ -251,7 +251,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if (n >= into.Length || m.Released || !m.Alive) continue;
                 into[n++] = SnapshotOf(m);
             }
-            PruneStation();
             return n;
         }
 

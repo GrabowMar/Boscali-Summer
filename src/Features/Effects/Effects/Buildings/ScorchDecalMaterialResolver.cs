@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Diagnostics;
@@ -19,14 +20,16 @@ namespace BoscaliSummer.Features.Effects.Buildings
         internal static Material Resolve()
         {
             if (resolved != null) return resolved;
-            if (searchedThisScene) return null;
+            if (searchedThisScene || Datum.origin == null) return null;
             while (!Step(int.MaxValue)) { }
             return resolved;
         }
 
         internal static bool Step(int budget = MaterialsPerStep)
         {
-            if (resolved != null || searchedThisScene) return true;
+            if (resolved != null) return true;
+            if (Datum.origin == null) return false;
+            if (searchedThisScene) return true;
             if (scan == null)
             {
                 scan = Resources.FindObjectsOfTypeAll<Material>();
@@ -71,20 +74,30 @@ namespace BoscaliSummer.Features.Effects.Buildings
         {
             scan = null;
             best = null;
+            bestScore = 0;
             if (resolved == null) searchedThisScene = false;
         }
 
         private static void Score(Material candidate, ref int bestScore, ref Material best)
         {
             if (candidate == null || candidate.shader == null) return;
-            string shader = candidate.shader.name.ToLowerInvariant();
-            string name = candidate.name.ToLowerInvariant();
+            string shader = candidate.shader.name;
+            bool isDecalShader = candidate.FindPass("DBufferProjector") >= 0 ||
+                                 shader.IndexOf("scorchmark", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 shader.IndexOf("decal", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!isDecalShader) return;
+
+            string name = candidate.name;
             int score = 0;
-            if (shader.Contains("scorchmark")) score += 400;
-            if (name.Contains("scorch")) score += 200;
-            if (name.Contains("soot") || name.Contains("burn") || name.Contains("char")) score += 120;
-            if (name.Contains("crater") || shader.Contains("crater")) score -= 300;
-            if (shader.Contains("shockwave") || name.Contains("shockwave")) score -= 300;
+            if (shader.IndexOf("scorchmark", StringComparison.OrdinalIgnoreCase) >= 0) score += 400;
+            if (name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) >= 0) score += 200;
+            if (name.IndexOf("soot", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("burn", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("char", StringComparison.OrdinalIgnoreCase) >= 0) score += 120;
+            if (name.IndexOf("crater", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                shader.IndexOf("crater", StringComparison.OrdinalIgnoreCase) >= 0) score -= 300;
+            if (shader.IndexOf("shockwave", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("shockwave", StringComparison.OrdinalIgnoreCase) >= 0) score -= 300;
             if (score <= bestScore) return;
             bestScore = score;
             best = candidate;

@@ -15,6 +15,8 @@ namespace BoscaliSummer.Features.Effects
         private static readonly Type[] Patches =
         {
             typeof(BuildingHitPatch),
+            typeof(UnitBuildingHitPatch),
+            typeof(UnitBuildingDestructPatch),
             typeof(BuildingDestructPatch),
             typeof(BuildingDestructPatch.ReplayScope),
             typeof(BulletHitMarkPatch),

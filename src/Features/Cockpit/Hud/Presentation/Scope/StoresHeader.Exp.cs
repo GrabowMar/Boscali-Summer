@@ -25,12 +25,12 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope
             CmStation c = d.Cm[i];
             bool selected = c.Selected, jammer = c.Chargeable;
             bool call = StoresMath.Called(c, d.Call), firing = !jammer && i < cmUntil.Length && now < cmUntil[i];
-            bool empty = !jammer && c.Ammo <= 0, hot = selected || call;
+            bool empty = !jammer && c.Ammo <= 0;
             float mid = tx + (tw - StoresLayout.TileSelInset) / 2f, cy = y + StoresLayout.TileIconY, ny = y + StoresLayout.TileNumY, gx = mid;
-            if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Hi, flashOn ? 1f : 0.4f);
+            if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Red, flashOn ? 1f : 0.4f);
             if (selected) g.Line(tx, y + ScopeLayout.RuleY, tx + tw - StoresLayout.TileSelInset, y + ScopeLayout.RuleY, Hi, 1f, StoresLayout.SelRuleW);
 
-            ScopeTone glyph = empty ? Faint : hot ? Hi : Dim;
+            ScopeTone glyph = empty ? Faint : selected ? Hi : Dim;
             float gs = tw < 60f ? StoresLayout.TileGlyphTight : StoresLayout.TileGlyphScale, nw = tw - StoresLayout.TileSelInset - 2f;
             bool breathing = false;
             if (jammer)
@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope
 
             string name = jammer ? (c.Active ? "ON" : "JAM") : c.Tag == "AEG" ? "AEGIS" : HudCm.Word(c);
             if (firing) g.Text(ScopeStr.Cat("-", cmFired[i]), mid, y + ScopeLayout.R3, Hi, HudType.Label, ScopeAlign.Center, true);
-            else g.Text(name, mid, y + ScopeLayout.R3, hot || breathing ? Hi : Dim, HudType.Label, ScopeAlign.Center, hot || breathing);
+            else g.Text(name, mid, y + ScopeLayout.R3, selected || breathing ? Hi : Dim, HudType.Label, ScopeAlign.Center, selected || breathing);
             return call || firing || breathing;
         }
 

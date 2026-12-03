@@ -35,10 +35,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             go.name = "BoscaliSummer.Soldier";
 
             if (go.TryGetComponent<Rigidbody>(out var cloneRb))
-            {
-                cloneRb.isKinematic = true;
-                cloneRb.detectCollisions = false;
-            }
+                UnityEngine.Object.Destroy(cloneRb);
             go.transform.SetParent(parent, true);
 
             ConfigureAnimator(go);
@@ -70,15 +67,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             }
 
             if (go.TryGetComponent<Rigidbody>(out var rb))
-            {
-                rb.isKinematic = true;
-                rb.detectCollisions = false;
-            }
+                UnityEngine.Object.DestroyImmediate(rb);
 
             Collider[] cols = go.GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < cols.Length; i++)
+            for (int i = cols.Length - 1; i >= 0; i--)
             {
-                if (cols[i] != null) cols[i].enabled = false;
+                if (cols[i] != null) UnityEngine.Object.DestroyImmediate(cols[i]);
             }
 
             Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
@@ -90,12 +84,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     string rName = r.name.ToLowerInvariant();
                     if (rName.Contains("seat") || rName.Contains("bench") || rName.Contains("chair"))
                     {
-                        UnityEngine.Object.Destroy(r.gameObject);
+                        UnityEngine.Object.DestroyImmediate(r.gameObject);
                         continue;
                     }
 
                     r.enabled = true;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
                     if (r.sharedMaterial == null || r.sharedMaterial.shader == null ||
                         r.sharedMaterial.shader.name.Contains("InternalError", StringComparison.OrdinalIgnoreCase))
@@ -113,8 +107,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             {
                 anim.enabled = true;
                 anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
-                foreach (var p in anim.parameters)
+                AnimatorControllerParameter[] parameters = anim.parameters;
+                for (int i = 0; i < parameters.Length; i++)
                 {
+                    var p = parameters[i];
+                    if (p.type != AnimatorControllerParameterType.Bool) continue;
                     if (p.name.Contains("land", StringComparison.OrdinalIgnoreCase) ||
                         p.name.Contains("ground", StringComparison.OrdinalIgnoreCase))
                     {

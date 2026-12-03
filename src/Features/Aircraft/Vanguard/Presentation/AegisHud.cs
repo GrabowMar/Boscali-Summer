@@ -2,6 +2,7 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Networking;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Presentation
 {
@@ -15,10 +16,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
             var (tone, title, detail) = cue switch
             {
-                AegisCue.Intercept => (HudTone.Info, "AEGIS AWAY", rangeM > 0f ? AegisSnap.Km(rangeM) + " km" : null),
+                AegisCue.Intercept => (HudTone.Info, "AEGIS AWAY", LaunchDetail(me, rangeM)),
                 AegisCue.Destroyed => (HudTone.Info, "AEGIS INTERCEPT", "MISSILE DESTROYED"),
-                AegisCue.NoThreat => (HudTone.Caution, "AEGIS NO THREAT", null),
-                AegisCue.Empty => (HudTone.Caution, "AEGIS EMPTY", null),
+                AegisCue.NoThreat => (HudTone.Caution, "AEGIS NO THREAT", "HOLD FOR INBOUND"),
+                AegisCue.Empty => (HudTone.Caution, "AEGIS EMPTY", "SWITCH COUNTERMEASURES"),
                 AegisCue.SnapHit => (HudTone.Info, "AEGIS HIT", null),
                 _ => (HudTone.Info, null, null),
             };
@@ -27,6 +28,12 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 board.Notice(Channel, tone, title, detail);
             else if (SceneSingleton<AircraftActionsReport>.i != null)
                 SceneSingleton<AircraftActionsReport>.i.ReportText(detail == null ? title : title + " · " + detail, 3f);
+        }
+
+        private static string LaunchDetail(Aircraft aircraft, float rangeM)
+        {
+            string left = AegisTrigger.TotalAmmo(aircraft) + " CELLS LEFT";
+            return rangeM > 0f ? AegisSnap.Km(rangeM) + " km · " + left : left;
         }
     }
 }

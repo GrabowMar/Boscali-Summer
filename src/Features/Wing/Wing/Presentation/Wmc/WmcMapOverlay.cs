@@ -5,7 +5,6 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Orders;
 using BoscaliSummer.Features.Wing.Domain.Plans;
 using BoscaliSummer.Features.Wing.Domain.Tasks;
@@ -68,7 +67,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             if (layer != map.iconLayer.transform) Rebind(map);
             if (Time.unscaledTime >= nextRefresh)
             {
-                nextRefresh = Time.unscaledTime + WingFidelity.Interval(0.2f);
+                nextRefresh = Time.unscaledTime + 0.2f;
                 Collect(c, wmcVisible);
                 Draw(map);
             }

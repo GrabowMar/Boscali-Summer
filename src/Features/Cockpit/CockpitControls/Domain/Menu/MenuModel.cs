@@ -204,8 +204,15 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             {
                 MenuRow twin = Find(freshRows, rows[i].Id);
                 if (twin != null) rows[i].CopyLiveFrom(twin);
-                else rows[i].Gone = true;
+                else rows[i].MarkGone();
             }
+        }
+
+        private void MarkGone()
+        {
+            Gone = true;
+            if (Children != null)
+                foreach (MenuRow child in Children) child.MarkGone();
         }
 
         internal static MenuRow Find(List<MenuRow> rows, string id)

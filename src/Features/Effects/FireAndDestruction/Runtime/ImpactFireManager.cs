@@ -65,9 +65,9 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
         private readonly Dictionary<long, float> cellCooldowns = new Dictionary<long, float>();
         private readonly Dictionary<int, float> vehicleCooldowns = new Dictionary<int, float>();
         private readonly List<long> expiredCooldownCells = new List<long>(128);
-        private readonly Collider[] colliderBuffer = new Collider[32];
+        private readonly Collider[] colliderBuffer = new Collider[256];
         private readonly RaycastHit[] roofHitBuffer = new RaycastHit[24];
-        private readonly ForestIndex forestIndex = new ForestIndex();
+        private ForestIndex forestIndex => ForestIndex.Shared;
         private Coroutine indexRoutine;
         private ServiceRegistry services;
         private float nextTick;
@@ -77,18 +77,16 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
         private readonly Dictionary<long, float> forestCooldowns = new Dictionary<long, float>(256);
         private const int MaximumForestHistory = 4096;
 
-        private FireAndDestructionSettings injectedFire;
-        private DiagnosticSettings injectedDiagnostics;
-        private FireAndDestructionSettings Fire => injectedFire ?? Plugin.Settings.FireAndDestruction;
-        private DiagnosticSettings Diagnostics => injectedDiagnostics ?? Plugin.Settings.Diagnostics;
+        private FireAndDestructionSettings Fire;
+        private DiagnosticSettings Diagnostics;
 
         private void Awake() => Instance = this;
 
         internal void Configure(ServiceRegistry serviceRegistry, FireAndDestructionSettings fire, DiagnosticSettings diagnostics)
         {
             services = serviceRegistry;
-            injectedFire = fire;
-            injectedDiagnostics = diagnostics;
+            Fire = fire;
+            Diagnostics = diagnostics;
         }
 
         private void OnDestroy()
@@ -117,7 +115,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 
         public void SubmitImpact(GlobalPosition position, bool explosive, int salt)
         {
-            if (!Fire.FiresEnabled.Value || !GameAccess.IsServer() || impacts.Count >= MaximumImpacts) return;
+            if (Fire == null || !Fire.FiresEnabled.Value || !GameAccess.IsServer() || impacts.Count >= MaximumImpacts) return;
             impacts.Enqueue(new ImpactEvent
             {
                 Position = position,
@@ -128,7 +126,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 
         bool IFireStarter.Ignite(GlobalPosition at)
         {
-            if (!Fire.FiresEnabled.Value || !GameAccess.IsServer() || fires.Count >= Fire.MaxActiveFires) return false;
+            if (Fire == null || !Fire.FiresEnabled.Value || !GameAccess.IsServer() || fires.Count >= Fire.MaxActiveFires) return false;
             Vector3 local = at.ToLocalPosition();
             var origin = new Vector3(local.x, Mathf.Max(local.y, Datum.LocalSeaY) + 3000f, local.z);
             if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 8000f, PhysicsLayers.StaticsMask)) local = hit.point;
@@ -143,7 +141,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 
         internal void SubmitVehicleExplosion(GlobalPosition position, int instanceId)
         {
-            if (!Fire.FiresEnabled.Value || !GameAccess.IsServer() || vehicleExplosions.Count >= 32) return;
+            if (Fire == null || !Fire.FiresEnabled.Value || !GameAccess.IsServer() || vehicleExplosions.Count >= 32) return;
             float now = Time.timeSinceLevelLoad;
             if (vehicleCooldowns.TryGetValue(instanceId, out float retryAt) && now < retryAt) return;
             if (vehicleCooldowns.Count >= 128) vehicleCooldowns.Clear();
@@ -175,7 +173,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
         {
             yield return null;
             yield return null;
-            yield return forestIndex.Rebuild(Fire.ForestCellSize);
+            if (Fire != null) yield return ForestIndex.EnsureShared(Fire.ForestCellSize);
         }
 
         private void Update()
@@ -261,7 +259,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
             if (local.y < Datum.LocalSeaY + 0.5f) return;
 
             const float radius = 78f;
-            int count = Physics.OverlapSphereNonAlloc(local, radius, colliderBuffer);
+            int count = Physics.OverlapSphereNonAlloc(local, radius, colliderBuffer, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
             Building nearestNetwork = null;
             MapBuilding nearestMap = null;
             float nearestSq = float.MaxValue;
@@ -336,7 +334,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
             PruneCellCooldowns(now);
             cellCooldowns[cell] = now + Fire.FireCellCooldown;
             Ignite(anchor, now, forest, 0, true, nearestNetwork, nearestMap);
-            if (Diagnostics.VerboseLogging.Value)
+            if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                 Plugin.Logger.LogInfo(forest
                     ? $"Vehicle destruction ignited nearby forest at {anchor}."
                     : $"Vehicle destruction ignited nearby building at {anchor}.");
@@ -378,7 +376,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
                         if (forest)
                         {
                             forestCooldowns[forestKey] = fires[i].Expires + Fire.FireLifetime;
-                            if (Diagnostics.VerboseLogging.Value)
+                            if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                                 Plugin.Logger.LogInfo($"Merged forest ignition into fire front at {fires[i].Position}; " +
                                     $"cell={forestKey}.");
                         }
@@ -431,7 +429,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
                 forestCooldowns[forestKey] = site.Expires + Fire.FireLifetime;
             }
             Announce(position, Fire.FireLifetime, forest);
-            if (Diagnostics.VerboseLogging.Value) Plugin.Logger.LogInfo("Ignited fire at " + position);
+            if (Diagnostics != null && Diagnostics.VerboseLogging.Value) Plugin.Logger.LogInfo("Ignited fire at " + position);
         }
 
         private void Announce(GlobalPosition position, float remainingLifetime, bool forest)
@@ -578,7 +576,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
             Vector3 origin = new Vector3(local.x, bounds.max.y + 8f, local.z);
             int hitCount = Physics.RaycastNonAlloc(
                 origin, Vector3.down, roofHitBuffer, bounds.size.y + 24f,
-                ~0, QueryTriggerInteraction.Ignore);
+                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hitCount; i++)
             {
                 Collider collider = roofHitBuffer[i].collider;
@@ -587,33 +585,35 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
                 if (hitTransform != shell.transform && !hitTransform.IsChildOf(shell.transform)) continue;
                 if (roofHitBuffer[i].point.y > roofY) roofY = roofHitBuffer[i].point.y;
             }
-            local.y = (float.IsNegativeInfinity(roofY) ? bounds.max.y : roofY) + 0.06f;
+            // For multi-house MapBuilding blocks, the hit point might sit in an empty yard; keep hit y if no building collider sits there.
+            if (float.IsNegativeInfinity(roofY)) return position;
+            local.y = roofY + 0.06f;
             return local.ToGlobalPosition();
         }
 
         private void DemolishBurnedBuilding(FireSite site)
         {
-            if (!Fire.DemolishUnoccupiedBuildings.Value || !GameAccess.IsServer()) return;
+            if (Fire == null || !Fire.DemolishUnoccupiedBuildings.Value || !GameAccess.IsServer()) return;
 
             Vector2 ruinExtents = BuildingFootprint.HalfExtents(
                 site.BurningBuilding, site.BurningMapBuilding);
             GlobalPosition ruinAnchor = GetRuinAnchor(
                 site.Position, site.BurningBuilding, site.BurningMapBuilding);
-            bool demolished = false;
+            bool demolishedNetwork = false;
 
             Building building = site.BurningBuilding;
             if (building != null && !building.disabled)
             {
                 if (building.NetworkHQ != null)
                 {
-                    if (Diagnostics.VerboseLogging.Value)
+                    if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                         Plugin.Logger.LogInfo("Fire burned out in occupied building; preserving " + building.unitName + ".");
                 }
                 else
                 {
                     building.Networkdisabled = true;
-                    demolished = true;
-                    if (Diagnostics.VerboseLogging.Value)
+                    demolishedNetwork = true;
+                    if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                         Plugin.Logger.LogInfo("Fire burned out; demolished unoccupied building " + building.unitName + ".");
                 }
             }
@@ -625,13 +625,13 @@ namespace BoscaliSummer.Features.FireAndDestruction.Runtime
                 occupancy.IsOccupied(mapBuilding.gameObject);
             if (mapBuilding != null && mapBuilding.gameObject && !occupied)
             {
+                // HostBuildingDestructPatch records MapBuilding ruins on Destruct(); avoid double-recording here.
                 mapBuilding.TakeDamage(0f, 0f, 0f, 0f, 100000f, PersistentID.None);
-                demolished = true;
-                if (Diagnostics.VerboseLogging.Value)
+                if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                     Plugin.Logger.LogInfo("Fire burned out; demolished unoccupied map building " + mapBuilding.name + ".");
             }
 
-            if (demolished && RuinLedger.Instance != null)
+            if (demolishedNetwork && RuinLedger.Instance != null)
                 RuinLedger.Instance.Record(ruinAnchor, ruinExtents, true);
         }
 

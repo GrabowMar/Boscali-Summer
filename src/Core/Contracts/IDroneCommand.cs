@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Contracts
 {
+    internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy }
+
     internal interface IDroneCommand
     {
         bool Striking { get; }
@@ -11,6 +13,9 @@ namespace BoscaliSummer.Core.Contracts
         void Screen();
         bool RamMode { get; }
         void ToggleRamMode();
+        bool HasTacticalDrones { get; }
+        string TacticalOrderBlock(DroneTacticalOrder order);
+        void IssueTacticalOrder(DroneTacticalOrder order);
 
         int Linkable { get; }
         int LinkedIndex { get; }

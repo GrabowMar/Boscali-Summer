@@ -5,7 +5,6 @@ using KeyCode = UnityEngine.KeyCode;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Combat;
 using BoscaliSummer.Features.Wing.Domain.Economy;
 using BoscaliSummer.Features.Wing.Domain.Formation;
@@ -27,7 +26,6 @@ namespace BoscaliSummer.Features.Wing.Configuration
 
         internal static string RecordsRoot => SimRun ? Path.Combine(DataRoot, "sim") : DataRoot;
 
-        public ConfigEntry<WingMode> Mode { get; }
         public ConfigEntry<string> DefaultFormation { get; }
         public ConfigEntry<SpacingPreset> DefaultSpacing { get; }
         public ConfigEntry<int> MaxWingmen { get; }
@@ -98,11 +96,6 @@ namespace BoscaliSummer.Features.Wing.Configuration
             c.Bind("Meta", "SchemaVersion", SchemaVersion, new ConfigDescription(
                 "Settings schema written by Wing Command. Do not edit.", null,
                 new ConfigurationManagerAttributes { Browsable = false }));
-
-            Mode = c.Bind("AI", "Mode", WingMode.Smart, new ConfigDescription(
-                "Smart runs the full AI. Performance halves guidance rate and decision cadence for AI-led " +
-                "wings (player-led formations always run at full rate). Applies at the next mission start.",
-                null, new ConfigurationManagerAttributes { Order = 100 }));
 
             DefaultFormation = c.Bind("Wing", "DefaultFormation", "finger-four-right", new ConfigDescription(
                 "Formation a new wing flies: an id from formations.json (for example finger-four-right, combat-spread).",

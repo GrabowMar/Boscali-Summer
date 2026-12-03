@@ -10,18 +10,28 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
     internal sealed class WarzoneDressingService : MonoBehaviour, ISceneService
     {
-        private const float RebuildInterval = 30f;
-        private const float SnapHeight = 50f;
-        private const float SnapDistance = 100f;
+        private const float RebuildInterval = 3f;
+        private const float SnapHeight = 12f;
+        private const float SnapDistance = 260f;
         private const int ScanCap = 96;
 
         private float nextRebuild;
         private int membershipHash;
         private GameObject root;
-        private readonly List<Mesh> meshes = new List<Mesh>(4);
+        private readonly List<Mesh> meshes = new List<Mesh>(16);
         private readonly List<Building> scratch = new List<Building>(ScanCap);
-        private static Material charMaterial;
+        private readonly Dictionary<int, ZoneBatch> zoneBatches = new Dictionary<int, ZoneBatch>(16);
+        private static Material sandMaterial, concreteMaterial, charMaterial;
         private UrbanCombatSettings urban;
+
+        private sealed class ZoneBatch
+        {
+            public Vector3 OriginLocal;
+            public int Count;
+            public readonly MeshSoup Sand = new MeshSoup();
+            public readonly MeshSoup Concrete = new MeshSoup();
+            public readonly MeshSoup Charred = new MeshSoup();
+        }
 
         internal void Configure(UrbanCombatSettings settings) => urban = settings;
 
@@ -32,11 +42,22 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             membershipHash = 0;
         }
 
-        private void OnDestroy() => Clear();
+        private void OnDestroy()
+        {
+            Clear();
+            DestroyMaterial(ref sandMaterial);
+            DestroyMaterial(ref concreteMaterial);
+            DestroyMaterial(ref charMaterial);
+        }
+
+        private static void DestroyMaterial(ref Material mat)
+        {
+            if (mat != null) { Destroy(mat); mat = null; }
+        }
 
         private void Update()
         {
-            if (Application.isBatchMode) return;
+            if (Application.isBatchMode || Datum.origin == null) return;
             if (Time.unscaledTime < nextRebuild) return;
             nextRebuild = Time.unscaledTime + RebuildInterval;
             Rebuild();
@@ -65,34 +86,71 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
         private void Build(int clusters)
         {
-            var sand = new MeshSoup();
-            var concrete = new MeshSoup();
-            var charred = new MeshSoup();
+            zoneBatches.Clear();
             for (int i = 0; i < clusters; i++)
             {
                 Building defense = scratch[i];
                 if (defense == null) continue;
                 WarzoneDressingMath.ClusterLayout(defense.NetworkUniqueName, out float angle, out float radius, out int variant);
-                Vector3 anchor = defense.transform.position + new Vector3(
-                    (float)Math.Cos(angle) * radius, 0f, (float)Math.Sin(angle) * radius);
-                if (!Physics.Raycast(anchor + Vector3.up * SnapHeight, Vector3.down,
+
+                float buildingClearance = EstimateBuildingRadius(defense.NetworkUniqueName);
+                float offsetRadius = buildingClearance + radius;
+                Vector3 defensePos = defense.transform.position;
+                Vector3 anchor = defensePos + new Vector3(
+                    (float)Math.Cos(angle) * offsetRadius, 0f, (float)Math.Sin(angle) * offsetRadius);
+                if (!Physics.Raycast(new Vector3(anchor.x, defensePos.y + SnapHeight, anchor.z), Vector3.down,
                     out RaycastHit hit, SnapDistance, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
                     continue;
-                Vector3 ground = hit.point;
+                if (hit.normal.y < 0.85f || hit.point.y <= Datum.LocalSeaY + 0.5f) continue;
+                if (hit.collider != null && hit.collider.GetComponentInParent<MapBuilding>() != null) continue;
+
+                int zoneKey = defense.Networkairbase != null ? defense.Networkairbase.GetInstanceID() : 0;
+                if (!zoneBatches.TryGetValue(zoneKey, out ZoneBatch batch))
+                {
+                    Vector3 zoneCenter = defense.Networkairbase != null
+                        ? (defense.Networkairbase.center != null ? defense.Networkairbase.center.position : defense.Networkairbase.transform.position)
+                        : hit.point;
+                    batch = new ZoneBatch { OriginLocal = zoneCenter };
+                    zoneBatches[zoneKey] = batch;
+                }
+
+                Vector3 groundLocal = hit.point - batch.OriginLocal;
                 float yaw = -angle;
                 if (variant == WarzoneDressingMath.VariantBurntCar)
-                    EmitBurntCar(ground, yaw, charred, sand);
+                    EmitBurntCar(groundLocal, yaw, batch.Charred, batch.Sand);
                 else if (variant == WarzoneDressingMath.VariantChicane)
-                    EmitChicane(ground, yaw, concrete, sand);
+                    EmitChicane(groundLocal, yaw, batch.Concrete, batch.Sand);
                 else
-                    EmitBarricade(ground, yaw, sand, concrete);
+                    EmitBarricade(groundLocal, yaw, batch.Sand, batch.Concrete);
+                batch.Count++;
             }
 
+            if (zoneBatches.Count == 0) return;
             root = new GameObject("BoscaliSummer.WarzoneDressing");
-            root.transform.SetParent(Datum.origin, true);
-            EmitMesh(sand, MaterialProvider.GetSandbagMaterial(), "Sand", root.transform);
-            EmitMesh(concrete, MaterialProvider.GetConcreteMaterial(), "Concrete", root.transform);
-            EmitMesh(charred, CharMaterial(), "Char", root.transform);
+            root.transform.SetParent(Datum.origin, false);
+            Material sandMat = SandMaterial();
+            Material concreteMat = ConcreteMaterial();
+            Material charMat = CharMaterial();
+
+            foreach (KeyValuePair<int, ZoneBatch> pair in zoneBatches)
+            {
+                ZoneBatch batch = pair.Value;
+                if (batch.Count == 0) continue;
+                var zoneGo = new GameObject("Zone_" + pair.Key);
+                zoneGo.transform.SetParent(root.transform, false);
+                zoneGo.transform.position = batch.OriginLocal;
+                EmitMesh(batch.Sand, sandMat, "Sand", zoneGo.transform);
+                EmitMesh(batch.Concrete, concreteMat, "Concrete", zoneGo.transform);
+                EmitMesh(batch.Charred, charMat, "Char", zoneGo.transform);
+            }
+            zoneBatches.Clear();
+        }
+
+        private static float EstimateBuildingRadius(string markerName)
+        {
+            if (GarrisonMarkerInfo.TryParse(markerName, out float minX, out float maxX, out float minZ, out float maxZ))
+                return Mathf.Clamp(Mathf.Max(maxX - minX, maxZ - minZ) * 0.55f, 4f, 48f);
+            return 6f;
         }
 
         private void EmitMesh(MeshSoup soup, Material material, string name, Transform parent)
@@ -100,6 +158,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             if (soup.Count == 0 || material == null) return;
             Mesh mesh = soup.ToMesh();
             mesh.name = "BoscaliSummer.WarzoneDressing." + name;
+            mesh.UploadMeshData(true);
             meshes.Add(mesh);
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -135,25 +194,45 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         {
             Vector3 dir = new Vector3((float)Math.Cos(yaw), 0f, (float)Math.Sin(yaw));
             Vector3 side = new Vector3(-dir.z, 0f, dir.x);
-            charred.AddBox(ground + Vector3.up * 0.62f, new Vector3(4.3f, 0.85f, 1.8f), yaw);
-            charred.AddBox(ground - dir * 0.35f + Vector3.up * 1.3f, new Vector3(2f, 0.6f, 1.6f), yaw);
+            charred.AddBox(ground + Vector3.up * 0.56f, new Vector3(4.2f, 0.72f, 1.78f), yaw);
+            charred.AddBox(ground - dir * 0.25f + Vector3.up * 1.15f, new Vector3(2.1f, 0.55f, 1.56f), yaw);
+            charred.AddBox(ground + dir * 1.35f + side * 0.85f + Vector3.up * 0.28f, new Vector3(0.62f, 0.55f, 0.24f), yaw);
+            charred.AddBox(ground + dir * 1.35f - side * 0.85f + Vector3.up * 0.28f, new Vector3(0.62f, 0.55f, 0.24f), yaw);
+            charred.AddBox(ground - dir * 1.35f + side * 0.85f + Vector3.up * 0.28f, new Vector3(0.62f, 0.55f, 0.24f), yaw);
+            charred.AddBox(ground - dir * 1.35f - side * 0.85f + Vector3.up * 0.28f, new Vector3(0.62f, 0.55f, 0.24f), yaw);
             sand.AddBox(ground + side * 3f + Vector3.up * 0.4f, new Vector3(1.4f, 0.8f, 0.5f), yaw + 0.2f);
             sand.AddBox(ground - side * 3f + Vector3.up * 0.4f, new Vector3(1.4f, 0.8f, 0.5f), yaw - 0.2f);
         }
 
-        private static Material CharMaterial()
+        private static Material CreateLitMaterial(ref Material slot, Color color, string name)
         {
-            if (charMaterial != null) return charMaterial;
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (slot != null) return slot;
+            Shader shader = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null
+                ? Shader.Find("Universal Render Pipeline/Lit")
+                : null;
+            if (shader == null) shader = Shader.Find("Standard");
             if (shader == null) return null;
-            charMaterial = new Material(shader)
+            slot = new Material(shader)
             {
-                color = new Color(0.16f, 0.14f, 0.13f, 1f)
+                name = name,
+                color = color,
+                enableInstancing = true,
+                hideFlags = HideFlags.HideAndDontSave
             };
-            charMaterial.SetFloat("_Metallic", 0f);
-            charMaterial.SetFloat("_Smoothness", 0f);
-            return charMaterial;
+            if (slot.HasProperty("_Metallic")) slot.SetFloat("_Metallic", 0f);
+            if (slot.HasProperty("_Smoothness")) slot.SetFloat("_Smoothness", 0.05f);
+            if (slot.HasProperty("_Glossiness")) slot.SetFloat("_Glossiness", 0.05f);
+            return slot;
         }
+
+        private static Material SandMaterial() =>
+            CreateLitMaterial(ref sandMaterial, new Color(0.50f, 0.44f, 0.31f, 1f), "BoscaliSummer.DressingSand");
+
+        private static Material ConcreteMaterial() =>
+            CreateLitMaterial(ref concreteMaterial, new Color(0.46f, 0.46f, 0.44f, 1f), "BoscaliSummer.DressingConcrete");
+
+        private static Material CharMaterial() =>
+            CreateLitMaterial(ref charMaterial, new Color(0.16f, 0.14f, 0.13f, 1f), "BoscaliSummer.DressingChar");
 
         private void Clear()
         {
@@ -209,7 +288,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 vertices.Add(Corner(center, hx, hy, hz, cos, sin, bx, by, bz));
                 vertices.Add(Corner(center, hx, hy, hz, cos, sin, cx, cy, cz));
                 vertices.Add(Corner(center, hx, hy, hz, cos, sin, dx, dy, dz));
-                Vector3 normal = new Vector3(nx * cos + nz * sin, ny, -nx * sin + nz * cos);
+                Vector3 normal = new Vector3(nx * cos - nz * sin, ny, nx * sin + nz * cos);
                 normals.Add(normal);
                 normals.Add(normal);
                 normals.Add(normal);
@@ -231,7 +310,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             {
                 float lx = sx * hx;
                 float lz = sz * hz;
-                return center + new Vector3(lx * cos + lz * sin, sy * hy, -lx * sin + lz * cos);
+                WarzoneDressingMath.RotateXZ(lx, lz, cos, sin, out float wx, out float wz);
+                return center + new Vector3(wx, sy * hy, wz);
             }
         }
     }

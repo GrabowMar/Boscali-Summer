@@ -303,6 +303,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void ScanForReceiver(Kit kit, float now, bool scan)
         {
+            if (kit.OverSpeed || now < kit.HotUntil)
+            {
+                kit.InZone.Clear();
+                kit.Caller = null;
+                return;
+            }
             Aircraft tanker = kit.Tanker;
             IReadOnlyList<Aircraft> all = UnitRegistry.allAircraft;
             Aircraft best = null, caller = null;

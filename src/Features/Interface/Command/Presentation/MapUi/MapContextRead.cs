@@ -61,6 +61,20 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 rows.Add(new MapMenuRow { Key = "FROM LZ", Value = MfdMapInteractions.LegText(lz, ground),
                     Tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly) });
 
+            if (ModuleServices.TryGet(out IUrbanSiegeView urban) &&
+                urban.TryGetZoneAt(ground, hq, out UrbanZoneSummary u) && (u.UrbanTier >= 1 || u.IntactStrongpoints > 0))
+            {
+                string tierWord = u.UrbanTier >= 3 ? "METRO" : u.UrbanTier == 2 ? "CITY" : u.UrbanTier == 1 ? "TOWN" : "ZONE";
+                string val = tierWord + " · " + u.IntactStrongpoints + "/" + Mathf.Max(u.InitialStrongpoints, u.IntactStrongpoints) +
+                             " SP · FLOOR " + Mathf.RoundToInt(u.SiegeFloor * 100f) + "%";
+                rows.Add(new MapMenuRow
+                {
+                    Key = "URBAN",
+                    Value = val,
+                    Tone = u.IsHostile ? AvStyleHost.FuiColor("caution", AvTheme.Warning) : ready
+                });
+            }
+
             if (hq == null || !ModuleServices.TryGet(out IThreatPicture picture)) return tone;
             if (!picture.IsReady(observer))
             {

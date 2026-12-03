@@ -235,6 +235,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void HamilcarEnter(HamilcarPhase next, Vector3 here)
         {
+            if (next == HamilcarPhase.Husk && !HamilcarUnload()) next = HamilcarPhase.Lost;
             hamilcarPhase = next;
             hamilcarPhaseAt = missile.timeSinceSpawn;
             GlobalPosition pos = here.ToGlobalPosition();
@@ -253,9 +254,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 case HamilcarPhase.Unload:
                     hamilcarRest = new Vector3(here.x, hamilcarGround.y + HamilcarProfile.RestHeight, here.z).ToGlobalPosition();
                     hamilcarRestRot = missile.rb.rotation;
-                    break;
-                case HamilcarPhase.Husk:
-                    HamilcarUnload();
                     break;
                 case HamilcarPhase.Lost:
                     Detonate();
@@ -311,25 +309,26 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             HamilcarPush(rb, Vector3.zero);
         }
 
-        private void HamilcarUnload()
+        private bool HamilcarUnload()
         {
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-            if (spawner == null || !Encyclopedia.Lookup.TryGetValue(HamilcarCargo, out UnitDefinition cargo)) return;
-            Vector3 forward = hamilcarRestRot * Vector3.forward;
-            Quaternion rotation = Quaternion.LookRotation(new Vector3(forward.x, 0f, forward.z));
+            if (spawner == null || !Encyclopedia.Lookup.TryGetValue(HamilcarCargo, out UnitDefinition cargo)) return false;
+            Vector3 forward = Vector3.ProjectOnPlane(hamilcarRestRot * Vector3.forward, Vector3.up).normalized;
+            if (forward == Vector3.zero) forward = hamilcarHeading;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Quaternion rotation = Quaternion.LookRotation(forward);
             Vector3 desired = hamilcarRest.ToLocalPosition() + forward * (hamilcarSeat + HamilcarProfile.RollOff);
-            if (!GroundPlacement.TryPlace(cargo, desired, rotation, out Vector3 point))
+            if (!GroundPlacement.TryPlace(cargo, desired, rotation, out Vector3 point) &&
+                !GroundPlacement.TryPlace(cargo, desired + forward * 3f, rotation, out point) &&
+                !GroundPlacement.TryPlace(cargo, desired + right * 3f, rotation, out point) &&
+                !GroundPlacement.TryPlace(cargo, desired - right * 3f, rotation, out point))
             {
-                if (!HamilcarGround(desired, out point, out _))
-                {
-                    Plugin.Logger?.LogWarning("[Vanguard] HAMILCAR stopped with water off the nose - the Hexhound is lost");
-                    return;
-                }
-                point.y += cargo.spawnOffset.y + 0.2f;
+                Plugin.Logger?.LogWarning("[Vanguard] HAMILCAR found no clear ground at the ramp");
+                return false;
             }
             bool hold = HamilcarHold || (launcher != null && launcher is Aircraft aircraft && aircraft.Player != null);
-            spawner.SpawnVehicle(cargo.unitPrefab, point.ToGlobalPosition(), rotation, Vector3.zero, missile.NetworkHQ,
-                "HAMILCAR_UGV_" + (++hamilcarSerial), 1f, hold, null);
+            return spawner.SpawnVehicle(cargo.unitPrefab, point.ToGlobalPosition(), rotation, Vector3.zero, missile.NetworkHQ,
+                "HAMILCAR_UGV_" + (++hamilcarSerial), 1f, hold, null) != null;
         }
 
         private void HamilcarRemove()

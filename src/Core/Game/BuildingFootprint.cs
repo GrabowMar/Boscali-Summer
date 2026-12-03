@@ -7,23 +7,26 @@ namespace BoscaliSummer.Core.Game
     internal static class BuildingFootprint
     {
         private static readonly List<Renderer> visibleRendererBuffer = new List<Renderer>(32);
+        private static readonly List<Renderer> measureRendererBuffer = new List<Renderer>(32);
 
         public static void Measure(MapBuilding building, float? streetLevel,
             out GlobalPosition ruin, out Vector2 halfExtents, out Vector3 scar)
         {
             ruin = building.transform.GlobalPosition();
             halfExtents = new Vector2(8f, 8f);
-            Renderer[] renderers = building.GetComponentsInChildren<Renderer>(false);
+            measureRendererBuffer.Clear();
+            building.GetComponentsInChildren(false, measureRendererBuffer);
             Bounds bounds = default;
             bool found = false;
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; i < measureRendererBuffer.Count; i++)
             {
-                Renderer renderer = renderers[i];
+                Renderer renderer = measureRendererBuffer[i];
                 if (renderer == null || renderer is ParticleSystemRenderer ||
                     !renderer.gameObject.activeInHierarchy) continue;
                 if (!found) { bounds = renderer.bounds; found = true; }
                 else bounds.Encapsulate(renderer.bounds);
             }
+            measureRendererBuffer.Clear();
             if (found)
             {
                 halfExtents = new Vector2(Mathf.Max(3f, bounds.extents.x), Mathf.Max(3f, bounds.extents.z));

@@ -68,6 +68,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static void Unfit(PowerSupply supply, float extra)
         {
             supply.ModifyCapacitance(-extra);
+            supply.charge = Mathf.Min(supply.charge, supply.maxCharge);
             if (Boosts.TryGetValue(supply, out RateBoost boost) && --boost.Pods <= 0)
             {
                 supply.chargePerRPM = boost.Original;
@@ -75,6 +76,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             supply.enabled = true;
         }
+
+        internal static int Fitted(PowerSupply supply) =>
+            supply != null && Boosts.TryGetValue(supply, out RateBoost boost) ? boost.Pods : 0;
 
         private static void PruneDestroyed()
         {
@@ -89,30 +93,55 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private PowerSupply supply;
         private float extra;
         private Aircraft carrier;
+        private UnitPart mountedPart;
         private Transform rotor;
 
         public override void AttachToHardpoint(Aircraft aircraft, Hardpoint hardpoint, WeaponMount weaponMount)
         {
+            if (mountedPart != null) mountedPart.onPartDetached -= OnPartDetached;
             base.AttachToHardpoint(aircraft, hardpoint, weaponMount);
             carrier = aircraft;
+            mountedPart = hardpoint.part;
+            if (mountedPart != null) mountedPart.onPartDetached += OnPartDetached;
             if (rotor == null) rotor = StoreArt.Joint(transform, "Rotor");
-            if (supply != null) return;
-            supply = aircraft.GetPowerSupply();
-            if (supply != null) extra = StormcellPod.Fit(supply);
+            if (isActiveAndEnabled) BindSupply();
         }
 
         public override float GetMass() => 0f;
 
         private void Update()
         {
-            if (rotor != null && carrier != null)
+            if (rotor != null && carrier != null && !carrier.disabled)
                 rotor.Rotate(transform.forward, Mathf.Min(carrier.speed * 30f, 4300f) * Time.deltaTime, Space.World);
         }
 
+        private void OnEnable() => BindSupply();
+
+        private void BindSupply()
+        {
+            bool attached = mountedPart == null || !mountedPart.IsDetached();
+            PowerSupply next = carrier != null && !carrier.disabled && attached ? carrier.GetPowerSupply() : null;
+            if (next == supply) return;
+            ReleaseSupply();
+            supply = next;
+            if (supply != null) extra = StormcellPod.Fit(supply);
+        }
+
+        private void OnDisable() => ReleaseSupply();
+
+        private void OnPartDetached(UnitPart _) => ReleaseSupply();
+
         private void OnDestroy()
+        {
+            if (mountedPart != null) mountedPart.onPartDetached -= OnPartDetached;
+            ReleaseSupply();
+        }
+
+        private void ReleaseSupply()
         {
             if (supply != null) StormcellPod.Unfit(supply, extra);
             supply = null;
+            extra = 0f;
         }
     }
 }

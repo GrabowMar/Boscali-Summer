@@ -54,7 +54,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
     {
         private const string Prefix = "BoscaliSummer.Maps.", Sidecar = ".map.json";
         private const long MaxBundleBytes = 1076L * 1024 * 1024;
-        private const int MaxSidecarBytes = 4 * 1024 * 1024;
+        private const int MaxSidecarBytes = 32 * 1024 * 1024;   // a map.json with city-block plot meshes runs past 4 MiB (ashkara 4.4)
         private static List<MapEntry> entries;
         internal static BepInEx.Logging.ManualLogSource Log;
 
@@ -283,7 +283,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
         {
             byte[] bytes = EmbeddedResources.ReadAll(assembly, resource, MaxSidecarBytes);
             MapManifest manifest = bytes != null ? MapManifest.Parse(Encoding.UTF8.GetString(bytes)) : null;
-            string problem = manifest == null ? "it is empty" : manifest.Problem() ??
+            string problem = manifest == null ? "it is empty or over " + MaxSidecarBytes / (1024 * 1024) + " MiB" : manifest.Problem() ??
                 (string.IsNullOrEmpty(manifest.bundleHash) ? "it has no bundleHash (the bake did not write it)" : null);
             if (problem != null)
             {

@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using UnityEngine;
 
@@ -20,6 +21,10 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public const float GunRange = 900f;
         public const float RetireHeight = 35f;
         public const float Endurance = 210f;
+        public const float SurveyRadius = 3800f;
+        public const float SurveyInterval = 1.5f;
+        public const int SurveyCap = 24;
+        public const float DesignationRange = 2200f;
         public const float ShotInterval = .2f;
         public const float BurstPeriod = 3f;
         public const float BurstLength = 1f;
@@ -39,7 +44,15 @@ namespace BoscaliSummer.Features.Vanguard.Domain
 
         public static bool CanFire(float distance,float heightBelow,float speed,float alignment) =>
             distance > 20f && distance <= GunRange && heightBelow > 30f && speed >= 45f && speed <= 150f && alignment >= .998f;
-        public static bool Retire(int rounds,float onStation) => rounds <= 0 || onStation >= Endurance;
+        public static bool Retire(float onStation) => onStation >= Endurance;
+        public static bool MaySurvey(float flatRangeSquared, bool vehicle, bool ship) =>
+            (vehicle || ship) && flatRangeSquared <= SurveyRadius * SurveyRadius;
+
+        public static bool RetiredMount(string key) => key != null &&
+            (key == VanguardKeys.Glaive2A || key.StartsWith(VanguardKeys.Glaive2A + "_", StringComparison.Ordinal));
+
+        public static string SpectreMount(string retired) =>
+            RetiredMount(retired) ? VanguardKeys.Glaive2S + retired.Substring(VanguardKeys.Glaive2A.Length) : null;
         public static bool Crashing(float agl,float age) => age > 5f && agl <= RetireHeight;
         public static float Throttle(float speed) => Mathf.Clamp(.4f+(CruiseSpeed-speed)*.025f,0f,1f);
         public static float Bank(GlaivePhase phase) => phase == GlaivePhase.Orbit ? OrbitBank : 0f;

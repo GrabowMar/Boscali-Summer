@@ -151,19 +151,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 "How fast a held-button drag turns and tilts the relief.", relief, needRelief);
             EntryRing(flow, mouse, page, "ZOOM STEP", settings.MapZoomStep, .25f, 3f, .25f, v => AvNum.Fixed(v, 2) + "x",
                 "How far one notch of the mouse wheel zooms the relief.", relief, needRelief);
-        }
 
-        private void BuildHudPage(AvFlow flow, int page)
-        {
-            BuildTacBoardRows(flow, page);
-            BuildBoardRows(flow, page, CHud);
-            flow.Section(AvIcon.Map2, "VISOR & TARGETING", null);
-            var level = flow.Add(new SetRingRow(flow.Content));
-            PercentRing(flow, level, page, "TERRAIN GHOST", settings.TerrainGhost, 0f, 1f, .05f,
-                "A faint wire relief of the ground around and below you, over the view. 0% turns it off.");
-            ToggleCell(flow, page, "RADIAL PRESETS",
-                "Offer the TGT quick slots as a page in the native cockpit radial menu.",
-                () => settings.TargetPresetWheel.Value, v => settings.TargetPresetWheel.Value = v);
             flow.Section(AvIcon.Map2, "QUICK MAP", "MAP HOLD KEY IN FLIGHT");
             var qm = flow.Add(new SetRingRow(flow.Content));
             PercentRing(flow, qm, page, "QUICK MAP SIZE", settings.QuickMapSize, .5f, .9f, .04f,
@@ -176,7 +164,39 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             ToggleCell(flow, page, "QUICK MAP OVERLAYS",
                 "Show airbases and the tactical frontline/control overlay on the quick map.",
                 () => settings.QuickMapOverlays.Value, v => settings.QuickMapOverlays.Value = v);
-            BuildKeyRows(flow);
+        }
+
+        private void BuildHudPage(AvFlow flow, int page)
+        {
+            string[] names = { "BOARD", "VISOR", "FLIGHT AIDS", "CONTROLS" };
+            var cards = new AvCard[names.Length];
+            int selected = 0;
+            flow.Add(AvSegmented.Strip(flow.Content, names, () => selected, index =>
+            {
+                cards[selected].SetShown(false);
+                selected = index;
+                cards[selected].SetShown(true);
+            }));
+            for (int i = 0; i < cards.Length; i++)
+            {
+                cards[i] = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner));
+                cards[i].SetShown(i == selected);
+            }
+
+            BuildTacBoardRows(cards[0].Flow, cards[1].Flow, page);
+            AvFlow visor = cards[1].Flow;
+            visor.Section(AvIcon.Map2, "TERRAIN", null);
+            var level = visor.Add(new SetRingRow(visor.Content));
+            PercentRing(visor, level, page, "TERRAIN GHOST", settings.TerrainGhost, 0f, 1f, .05f,
+                "Show a faint wireframe of nearby terrain. Set to 0% to hide it.");
+
+            BuildBoardRows(cards[2].Flow, page, CHud, section => section != "CONTROLLER");
+            AvFlow controls = cards[3].Flow;
+            BuildBoardRows(controls, page, CHud, section => section == "CONTROLLER");
+            controls.Section(AvIcon.Target, "COCKPIT MENU", null);
+            ToggleCell(controls, page, "RADIAL PRESETS", "Show target preset slots in the cockpit radial menu.",
+                () => settings.TargetPresetWheel.Value, v => settings.TargetPresetWheel.Value = v);
+            BuildKeyRows(controls);
         }
 
         private void BuildVisualsPage(AvFlow flow, int page)

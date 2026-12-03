@@ -177,6 +177,15 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 w.DroneCanSwitchWeapon = drones.PilotCanSwitchWeapon; w.DroneCanTarget = drones.PilotCanTarget; w.DroneChase = drones.PilotChase;
                 w.DroneLookWord = MenuText.Upper(drones.LookWord, 16);
                 w.DroneZoomWord = MenuText.Upper(drones.ZoomWord, 16);
+                if (drones.HasTacticalDrones && !w.DronePiloting)
+                {
+                    w.TargetedAssaultBlock = drones.TacticalOrderBlock(DroneTacticalOrder.TargetedAssault);
+                    w.DispersedAssaultBlock = drones.TacticalOrderBlock(DroneTacticalOrder.DispersedAssault);
+                    w.GroundStrikeBlock = drones.TacticalOrderBlock(DroneTacticalOrder.GroundStrike);
+                    w.CoverBlock = drones.TacticalOrderBlock(DroneTacticalOrder.Cover);
+                    w.RadarDecoyBlock = drones.TacticalOrderBlock(DroneTacticalOrder.RadarDecoy);
+                    w.HasTacticalDrones = true;
+                }
             }
             ChaffDispenser chaff = ChaffDispenser.Instance;
             if (chaff != null && chaff.Fitted) { w.HasChaff = true; w.Chaff = chaff.Ammo; w.ChaffMax = chaff.MaxAmmo; }

@@ -26,7 +26,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             {
                 case WingDiagnosticEvent.PluginReady: return "Plugin ready";
                 case WingDiagnosticEvent.PatchesInstalled: return $"Harmony patches installed: count={Value}";
-                case WingDiagnosticEvent.MissionStarted: return $"Mission started: performanceMode={Value != 0}";
+                case WingDiagnosticEvent.MissionStarted: return "Mission started";
                 case WingDiagnosticEvent.WingReset: return $"Wing reset: previousMemberCount={Value}";
                 case WingDiagnosticEvent.VerboseLoggingChanged: return $"Verbose logging enabled={Value != 0}";
                 default: return "Unknown mod diagnostic";
