@@ -12,8 +12,8 @@ namespace BoscaliSummer.Features.Nightjar
     {
         private const string Resource = "BoscaliSummer.Nightjar.Mesh";
 
-        // The native skin and its LODs are hidden individually. The donor still
-        // owns the animated undercarriage, bay doors, crew station and engine FX.
+        // The native skin and its LODs are hidden individually. Keep the donor's
+        // pilots, unaffected undercarriage detail and effects.
         private static bool KeepNative(Renderer renderer, HashSet<Renderer> cockpit)
         {
             if (!(renderer is MeshRenderer) || cockpit.Contains(renderer)) return true;
@@ -21,12 +21,9 @@ namespace BoscaliSummer.Features.Nightjar
             return name == "ladder" || name == "chocks" || name == "EjectionSeat" ||
                 name == "joystick" || name == "throttle" || name == "tacScreen" ||
                 name == "warningLights" || name == "gunMuzzle" ||
-                name.StartsWith("wheel_", StringComparison.Ordinal) ||
-                name.StartsWith("gear_", StringComparison.Ordinal) ||
-                name.StartsWith("gearDoor_", StringComparison.Ordinal) ||
+                name.StartsWith("gear_arm_", StringComparison.Ordinal) ||
+                name.StartsWith("gear_", StringComparison.Ordinal) && name.EndsWith("_arm", StringComparison.Ordinal) ||
                 name.StartsWith("gearLight_", StringComparison.Ordinal) ||
-                name.StartsWith("sideBayDoor_", StringComparison.Ordinal) ||
-                name.StartsWith("weaponDoor_", StringComparison.Ordinal) ||
                 name.StartsWith("flareDoor_", StringComparison.Ordinal) ||
                 name.StartsWith("pylon_", StringComparison.Ordinal) ||
                 name.StartsWith("thrustTransform_", StringComparison.Ordinal) ||
@@ -64,10 +61,11 @@ namespace BoscaliSummer.Features.Nightjar
             nodes.Add(booster.name, booster);
 
             InstallControlPivots(root, nodes);
-            NightjarMovingVisuals.Install(aircraft);
             Bounds cleanBounds = default;
+            bool hasCleanBounds = false;
             var near = new List<Renderer>();
             var far = new List<Renderer>();
+            var damage = new List<NightjarDamage.Panel>();
             var assets = root.gameObject.AddComponent<NightjarVisualAssets>();
             var meshes = new List<Mesh>();
             using Stream bytes = typeof(NightjarVisuals).Assembly.GetManifestResourceStream(Resource);
@@ -78,38 +76,66 @@ namespace BoscaliSummer.Features.Nightjar
             for (int i = 0; i < outletCount; i++)
             {
                 string name = reader.ReadString();
+                Vector3 position = ReadVector(reader), scale = ReadVector(reader);
+                if (name.StartsWith("NightjarHinge_", StringComparison.Ordinal))
+                {
+                    NightjarMechanism.Install(name, position, scale.x, root, nodes);
+                    continue;
+                }
                 Transform exit = Child(name, name.StartsWith("Nozzle_", StringComparison.Ordinal) ? booster : root);
-                exit.localPosition = ReadVector(reader);
-                exit.localScale = ReadVector(reader);
+                exit.localPosition = position;
+                exit.localScale = scale;
                 nodes.Add(name, exit);
             }
             AlignJetEffects(aircraft, nodes);
             int materialCount = reader.ReadInt32();
             var materials = new Material[materialCount];
-            Texture2D coating = NightjarCoating.Load();
+            var finPaintMaterials = new bool[materialCount];
+            Texture2D coating = NightjarCoating.Load(out bool exteriorAtlas, out bool bakedAlbedo);
             assets.Bind(meshes, materials, coating);
+            bool useAtlasEffects = exteriorAtlas && !GameManager.IsHeadless;
+            Texture2D coatingNormal = useAtlasEffects ? assets.LoadCoatingNormal() : null;
+            Texture2D finNormal = useAtlasEffects ? assets.LoadFinNormal() : null;
+            var normalMaterials = coatingNormal != null || finNormal != null ? new bool[materialCount] : null;
+            Texture2D heatMask = useAtlasEffects ? assets.LoadHeatMask() : null;
+            var heatMaterials = heatMask != null ? new bool[materialCount] : null;
+            var heatedSurfaces = heatMask != null ? new List<Renderer>() : null;
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
             if (shader == null) throw new InvalidOperationException("No lit shader available for Nightjar.");
             for (int i = 0; i < materials.Length; i++)
             {
                 string materialName = reader.ReadString();
+                bool finPaint = materialName == NightjarCoating.FinPaintMaterial;
+                finPaintMaterials[i] = finPaint;
                 var material = new Material(shader) { name = "Nightjar " + materialName };
                 materials[i] = material;
-                Color tint = new Color(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()).gamma;
+                bool coated = NightjarCoating.UsesCoating(materialName);
+                float coatingScale = bakedAlbedo && coated ? 1f / NightjarCoating.BakedBaseReflectance : 1f;
+                Color tint = new Color(reader.ReadSingle() * coatingScale, reader.ReadSingle() * coatingScale,
+                    reader.ReadSingle() * coatingScale).gamma;
                 material.color = tint;
                 material.SetFloat("_Metallic", reader.ReadSingle());
                 float smoothness = 1f - reader.ReadSingle();
                 material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", smoothness);
-                NightjarCoating.Apply(material, materialName, coating, smoothness);
+                if (finPaint || coated)
+                    NightjarCoating.Apply(material, finPaint ? assets.GetFinPaint() : coating, smoothness);
+                if (normalMaterials != null)
+                    normalMaterials[i] = finPaint
+                        ? NightjarCoating.ApplyFinNormal(material, finNormal)
+                        : NightjarCoating.ApplyNormal(material, materialName, coatingNormal);
+                if (coated && heatMaterials != null)
+                    heatMaterials[i] = NightjarHeat.ApplyMask(material, heatMask);
             }
 
             int count = reader.ReadInt32();
             for (int i = 0; i < count; i++)
             {
-                string parent = reader.ReadString();
+                bool damaged = NightjarDamage.Decode(reader.ReadString(), out string parent, out string condition);
                 bool detail = reader.ReadBoolean();
-                Material material = materials[reader.ReadByte()];
+                int materialIndex = reader.ReadByte();
+                Material material = materials[materialIndex];
+                bool finPaint = finPaintMaterials[materialIndex];
                 int vertexCount = reader.ReadInt32(), indexCount = reader.ReadInt32();
                 var vertices = new Vector3[vertexCount];
                 var normals = new Vector3[vertexCount];
@@ -117,7 +143,7 @@ namespace BoscaliSummer.Features.Nightjar
                 for (int v = 0; v < vertexCount; v++)
                 {
                     vertices[v] = ReadVector(reader);
-                    coordinates[v] = NightjarCoating.Project(vertices[v]);
+                    coordinates[v] = NightjarCoating.Project(vertices[v], finPaint, exteriorAtlas);
                     normals[v] = ReadVector(reader);
                 }
                 var indices = new int[indexCount];
@@ -125,22 +151,37 @@ namespace BoscaliSummer.Features.Nightjar
                 var mesh = new Mesh { name = "Nightjar " + parent, vertices = vertices, normals = normals, uv = coordinates, triangles = indices };
                 meshes.Add(mesh);
                 mesh.RecalculateBounds();
+                if (normalMaterials != null && normalMaterials[materialIndex]) mesh.RecalculateTangents();
                 // Vertices arrive in aircraft space. Reparent preserving this rest
                 // pose so hinges, damage detachments and the seat hood carry them.
-                Transform fitting = Child("Nightjar " + parent + " " + material.name, root);
+                Transform fitting = Child((damaged ? "Nightjar damage " : "Nightjar ") + parent + " " + material.name, root);
                 fitting.SetParent(nodes[parent], true);
                 fitting.gameObject.layer = nodes[parent].gameObject.layer;
                 fitting.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
                 MeshRenderer renderer = fitting.gameObject.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
                 if (parent == booster.name) continue;
-                if (near.Count == 0) cleanBounds = mesh.bounds;
-                else cleanBounds.Encapsulate(mesh.bounds);
+                if (!damaged && heatMaterials != null && heatMaterials[materialIndex]) heatedSurfaces.Add(renderer);
+                if (damaged)
+                {
+                    fitting.gameObject.SetActive(false);
+                    damage.Add(NightjarDamage.Prepare(renderer, nodes[parent], condition, nodes));
+                    if (detail) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                else if (!parent.StartsWith("wheel_", StringComparison.Ordinal) && !parent.StartsWith("gear_", StringComparison.Ordinal))
+                {
+                    if (hasCleanBounds) cleanBounds.Encapsulate(mesh.bounds);
+                    else cleanBounds = mesh.bounds;
+                    hasCleanBounds = true;
+                }
                 near.Add(renderer);
                 if (!detail) far.Add(renderer);
                 if (parent == "cockpit" || parent == "canopyHinge") exteriorView.Add(renderer);
             }
+            NightjarMovingVisuals.Install(aircraft);
             aircraft.exteriorRenderers = exteriorView.ToArray();
+            NightjarDamage.Install(aircraft, damage);
+            if (heatedSurfaces != null && heatedSurfaces.Count > 0) NightjarHeat.Install(root.gameObject, heatedSurfaces.ToArray());
             booster.gameObject.SetActive(false);
 
             // Keep the native LODGroups for working details. The separately
@@ -188,31 +229,46 @@ namespace BoscaliSummer.Features.Nightjar
                 Transform thrust = nozzle.thrustTransform;
                 if (thrust == null || nozzle.afterburners == null) continue;
                 string side = aircraft.transform.InverseTransformPoint(thrust.position).x < 0f ? "L" : "R";
-                Vector3 outlet = nodes["JetExit_" + side].position;
-                Vector3 displacement = outlet - thrust.position;
+                Transform aperture = nodes["JetExit_" + side];
+                Vector3 displacement = aperture.position - thrust.position;
+                // The authored opening carries the new width and height in its scale.
+                // Fit the stock emission that was seated in the original Nightjar slot.
+                Vector3 fit = new Vector3(aperture.localScale.x / 1.155f, aperture.localScale.y / .218f, 1f);
+                var replacements = new Dictionary<Renderer, MeshRenderer>();
                 foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
                 {
-                    if (stage == null || stage.flameRenderer == null ||
-                        !stage.flameRenderer.TryGetComponent(out MeshFilter filter)) continue;
-                    // The force application lives on the donor transform. Give the flame its
-                    // own renderer there, displaced to the authored exit; leave the force alone.
-                    MeshRenderer original = stage.flameRenderer as MeshRenderer;
-                    if (original == null) continue;
-                    Transform pivot = Child("Nightjar jet flame", original.transform);
-                    pivot.position += displacement;
-                    pivot.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
-                    MeshRenderer flame = pivot.gameObject.AddComponent<MeshRenderer>();
-                    flame.sharedMaterials = original.sharedMaterials;
-                    flame.shadowCastingMode = original.shadowCastingMode;
-                    flame.receiveShadows = original.receiveShadows;
-                    flame.enabled = original.enabled;
-                    original.forceRenderingOff = true;
-                    stage.flameRenderer = flame;
-                    if (stage.nozzleGlowRenderer != null && stage.nozzleGlowRenderer.transform != thrust)
+                    if (stage == null) continue;
+                    if (FitEmission(stage.flameRenderer, "Nightjar jet flame") is MeshRenderer flame)
+                        stage.flameRenderer = flame;
+                    if (FitEmission(stage.nozzleGlowRenderer, "Nightjar nozzle glow") is MeshRenderer glow)
+                        stage.nozzleGlowRenderer = glow;
+                    else if (stage.nozzleGlowRenderer != null && stage.nozzleGlowRenderer.transform != thrust)
                         stage.nozzleGlowRenderer.transform.position += displacement;
                 }
                 if (nozzle.heatHaze.system != null && nozzle.heatHaze.system.transform != thrust)
                     nozzle.heatHaze.system.transform.position += displacement;
+
+                MeshRenderer FitEmission(Renderer source, string name)
+                {
+                    if (source is not MeshRenderer original || !original.TryGetComponent(out MeshFilter filter)) return null;
+                    if (replacements.TryGetValue(original, out MeshRenderer cached)) return cached;
+                    // Set the cross-section in aircraft coordinates and keep the emitter under
+                    // the native nozzle so its motion and damage visibility still carry the art.
+                    Transform frame = Child("Nightjar jet aperture", original.transform);
+                    frame.SetPositionAndRotation(aperture.position, aircraft.transform.rotation);
+                    Transform visual = Child(name, frame);
+                    visual.SetPositionAndRotation(original.transform.position + displacement, original.transform.rotation);
+                    frame.localScale = fit;
+                    visual.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                    MeshRenderer renderer = visual.gameObject.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterials = original.sharedMaterials;
+                    renderer.shadowCastingMode = original.shadowCastingMode;
+                    renderer.receiveShadows = original.receiveShadows;
+                    renderer.enabled = original.enabled;
+                    original.forceRenderingOff = true;
+                    replacements.Add(original, renderer);
+                    return renderer;
+                }
             }
         }
         private static Transform Child(string name, Transform parent)
@@ -234,12 +290,29 @@ namespace BoscaliSummer.Features.Nightjar
         private List<Mesh> meshes;
         private Material[] materials;
         private Texture2D coating;
+        private Texture2D finPaint;
+        private Texture2D finNormal;
+        private Texture2D heatMask;
+        private Texture2D coatingNormal;
+
         internal void Bind(List<Mesh> meshList, Material[] materialList, Texture2D coatingTexture)
         {
             meshes = meshList;
             materials = materialList;
             coating = coatingTexture;
         }
+
+        internal Texture2D GetFinPaint()
+        {
+            if (finPaint == null) finPaint = NightjarCoating.LoadFinPaint();
+            return finPaint;
+        }
+
+        internal Texture2D LoadFinNormal() => finNormal = NightjarCoating.LoadFinNormal(GetFinPaint());
+
+        internal Texture2D LoadHeatMask() => heatMask = NightjarCoating.LoadHeatMask();
+
+        internal Texture2D LoadCoatingNormal() => coatingNormal = NightjarCoating.LoadNormal(coating);
 
         internal void Release()
         {
@@ -248,7 +321,15 @@ namespace BoscaliSummer.Features.Nightjar
             if (materials != null)
                 foreach (Material material in materials) if (material != null) Object.Destroy(material);
             if (coating != null) Object.Destroy(coating);
+            if (finPaint != null) Object.Destroy(finPaint);
+            if (finNormal != null) Object.Destroy(finNormal);
+            if (heatMask != null) Object.Destroy(heatMask);
+            if (coatingNormal != null) Object.Destroy(coatingNormal);
             coating = null;
+            finPaint = null;
+            finNormal = null;
+            heatMask = null;
+            coatingNormal = null;
             meshes = null;
             materials = null;
         }

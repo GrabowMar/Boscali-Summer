@@ -44,9 +44,13 @@ namespace BoscaliSummer.Features.Nightjar
             visibility.crew = aircraft.GetComponentsInChildren<Pilot>(true)
                 .Select(p => (Renderer)p.skinnedMeshRenderer).Where(r => r != null).Distinct().ToArray();
             visibility.ejectionSeat = renderers.Where(r => r.name == "EjectionSeat").ToArray();
-            visibility.gear = renderers.Where(r => r is MeshRenderer && (
-                r.name.StartsWith("wheel_", StringComparison.Ordinal) || r.name.StartsWith("gear_", StringComparison.Ordinal) ||
-                r.name.StartsWith("gearDoor_", StringComparison.Ordinal) || r.name.StartsWith("gearLight_", StringComparison.Ordinal))).ToArray();
+            visibility.gear = renderers.OfType<MeshRenderer>().Where(r =>
+                r.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null && (
+                r.name.StartsWith("Nightjar wheel_", StringComparison.Ordinal) ||
+                r.name.StartsWith("Nightjar gear_", StringComparison.Ordinal) ||
+                r.name.StartsWith("gear_arm_", StringComparison.Ordinal) ||
+                r.name.StartsWith("gear_", StringComparison.Ordinal) && r.name.EndsWith("_arm", StringComparison.Ordinal) ||
+                r.name.StartsWith("gearLight_", StringComparison.Ordinal))).Cast<Renderer>().ToArray();
         }
 
         private void LateUpdate()
