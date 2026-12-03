@@ -25,9 +25,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public TabPad(AvFlow p, SpacePage s)
         {
             this.s = s;
-            head = p.Section(AvIcon.Building, "LAUNCH PAD");
+            head = p.Section(AvIcon.Building, "LAUNCH COMPLEX");
             info = p.Add(new AvRow(p.Content));
-            place = p.Buttons(OpsKit.Spec("AUTO PAD", Auto, AvButtonStyle.Primary), OpsKit.Spec("PICK PAD", () => s.Arm(SpacePick.Pad, "LAUNCH PAD SITE", "RIGHT-CLICK: PAD SITE · ESC CANCELS")));
+            place = p.Buttons(OpsKit.Spec("AUTO SITE", Auto, AvButtonStyle.Primary), OpsKit.Spec("PICK SITE", () => s.Arm(SpacePick.Pad, "LAUNCH PAD SITE", "RIGHT-CLICK: PAD SITE · ESC CANCELS")));
+            foreach (AvControl button in place.Controls) button.Accent = SpacePage.SelectionInk;
             place.Controls[0].Help = "Let the host place the pad behind a held airbase.";
             place.Controls[1].Help = "Right-click the map within 8 km of a held airbase and 10 km from your pads. Press again or Esc to cancel.";
             gauge = p.Add(new AvGauge(p.Content, "BUILD"));
@@ -96,7 +97,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             head.SetCaption(next >= 0 ? SpaceProgression.PadName(next) : "");
             string price = next < 0 ? "" : Mathf.RoundToInt(f.PadPrice(next, v.CostScale)) + " · " + FrontRules.Clock(SpaceProgression.PadSeconds(next));
             // A refused spot re-arms the pick: show why until the next pick, Esc, AUTO PAD or leaving the tab.
-            string sub = s.PadMiss.Length > 0 ? s.PadMiss : s.PickingPad ? PickHint : refusal.Length > 0 ? refusal : "BUILD NEAR A HELD AIRBASE · EACH PAD CARRIES " + f.SatsPerPad + " SATELLITES";
+            string sub = s.PadMiss.Length > 0 ? s.PadMiss : s.PickingPad ? PickHint : refusal.Length > 0 ? refusal :
+                SpaceProgression.PadFacilities(next) + " · " + f.SatsPerPad + " SATELLITE SLOTS";
             info.Set(next >= 0 ? SpaceProgression.PadName(next) + " · " + price : "NO PAD SLOT", sub, "",
                 s.PadMiss.Length > 0 ? AvState.Danger : s.PickingPad ? AvState.Caution : refusal.Length > 0 ? AvState.Inert : AvState.Info);
             OpsKit.Enable(place.Controls[0], refusal.Length == 0);

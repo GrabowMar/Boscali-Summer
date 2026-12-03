@@ -21,11 +21,17 @@ namespace BoscaliSummer.Features.Support
             typeof(Patches.SupportMissileDetonatePatch),
             typeof(Patches.SupportMissileAuthorityPatch),
             typeof(Patches.SupportMissileDescentPatch),
+            typeof(Patches.OrbitalLaunchMotionPatch),
+            typeof(Patches.OrbitalLaunchInterceptPatch),
+            typeof(Patches.OrbitalLaunchDisarmPatch),
+            typeof(Patches.OrbitalLaunchSnapshotPatch),
+            typeof(Patches.SpaceHeliFobClientPatch),
             typeof(Patches.CyberLaunchMountPatch),
             typeof(Patches.CyberLaunchFirePatch),
             typeof(Patches.CyberDetectScopePatch),
             typeof(Patches.CyberShareBlockPatch),
-            typeof(Patches.AsatStorePatches)
+            typeof(Patches.AsatStorePatches),
+            typeof(Patches.LaunchPadArtPatch)
         };
 
         public void Install(ModuleContext context)

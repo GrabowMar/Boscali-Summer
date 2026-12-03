@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private readonly SpacePage s;
         private readonly AvSection head;
-        private readonly AvRow[] rows = new AvRow[SpaceProgression.MaxPads];
+        private readonly SpaceContactRow[] rows = new SpaceContactRow[SpaceProgression.MaxPads];
         private readonly AvButtons[] acts = new AvButtons[SpaceProgression.MaxPads];
         private readonly ushort[] rowIds = new ushort[SpaceProgression.MaxPads];
         private readonly AvRow buildRow;
@@ -29,13 +29,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             for (int i = 0; i < rows.Length; i++)
             {
                 int pad = i;
-                rows[i] = p.Add(new AvRow(p.Content, () => s.SelectPad(pad)));
+                rows[i] = p.Add(new SpaceContactRow(p.Content, AvIcon.Antenna, () => s.SelectPad(pad)));
                 rows[i].Help = "Select this pad: the map highlights it and its links.";
                 acts[i] = p.Buttons(OpsKit.Spec("AUTO", () => AutoRebuild(pad)), OpsKit.Spec("REBUILD", () => Press(pad)));
                 acts[i].Controls[0].Help = "AUTO-REBUILD: queue the rebuild by itself as soon as it is allowed and funded.";
             }
             buildRow = p.Add(new AvRow(p.Content));
-            build = p.Buttons(OpsKit.Spec("BUILD PAD", () => s.Arm(SpacePick.Pad, "LAUNCH PAD SITE", "RIGHT-CLICK: PAD SITE · ESC CANCELS")));
+            build = p.Buttons(OpsKit.Spec("BUILD PAD", () => s.Arm(SpacePick.Pad, "LAUNCH PAD SITE", "RIGHT-CLICK: PAD SITE · ESC CANCELS"),
+                AvButtonStyle.Primary, AvIcon.Building));
             build.Controls[0].Help = "Right-click the map within 8 km of a held airbase and 10 km from your pads. Press again or Esc to cancel.";
         }
 
@@ -87,15 +88,17 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 FleetPad pad = f.Pad(p);
                 string place = Place(v, p);
                 bool queued = s.QueueOf(ProgrammeId.UplinkSite, p, out FrontQueueView q) && st == PadState.Building;
-                string detail = SpaceTabText.PadText(f, p, now) + (queued ? " · " + (q.Building ? "READY IN " + FrontRules.Clock(q.BuildLeft) : "FUNDED " + Mathf.RoundToInt(q.Progress * 100f) + " %") : "")
-                    + " · AUTO-REBUILD " + (pad.AutoRebuild ? "ON" : "OFF");
+                string detail = SpaceProgression.PadFacilities(p) + " · " + SpaceTabText.PadText(f, p, now);
+                if (queued)
+                    detail += q.Building ? " · READY IN " + FrontRules.Clock(q.BuildLeft)
+                        : " · FUNDED " + Mathf.RoundToInt(q.Progress * 100f) + "%";
                 AvState tone = st == PadState.Live ? AvState.Ready : st == PadState.Damaged || st == PadState.Building ? AvState.Caution : AvState.Danger;
-                rows[p].Set(SpaceProgression.PadName(p) + (place.Length > 0 ? " · " + place : "") + (s.Desk.Pad == p ? " [SEL]" : ""), detail, st.ToString().ToUpperInvariant(), tone);
-                rows[p].Armed = s.Desk.Pad == p;
+                rows[p].Set(SpaceProgression.PadName(p) + (place.Length > 0 ? " · " + place : ""),
+                    detail, st.ToString().ToUpperInvariant(), tone, s.Desk.Pad == p);
 
                 AvControl auto = acts[p].Controls[0], act = acts[p].Controls[1];
                 auto.Latched = pad.AutoRebuild;
-                OpsKit.Label(auto, pad.AutoRebuild ? "AUTO ON" : "AUTO OFF");
+                OpsKit.Label(auto, pad.AutoRebuild ? "AUTO-REBUILD ON" : "AUTO-REBUILD OFF");
                 int ap = queued ? FrontPanels.ChipAp(q) : 0;
                 rowIds[p] = queued ? q.Row : (ushort)0;
                 string rebuild = SpaceTabText.RebuildText(f, p, now, v.CostScale);
@@ -113,6 +116,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             buildRow.Set(SpaceProgression.PadName(next), s.PadMiss.Length > 0 ? s.PadMiss : TabPad.PickHint, "", s.PadMiss.Length > 0 ? AvState.Danger : AvState.Caution);
             AvControl b = build.Controls[0];
             OpsKit.Label(b, "BUILD " + SpaceProgression.PadName(next) + " · " + Mathf.RoundToInt(f.PadPrice(next, v.CostScale)));
+            b.Help = SpaceProgression.PadFacilities(next);
             b.Latched = s.PickingPad;
         }
 

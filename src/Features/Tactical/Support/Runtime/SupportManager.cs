@@ -311,7 +311,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (sof != null) sof.ResetForScene();
             if (ops != null) ops.ResetForScene();
             Visuals.OpsFlightVisuals.Reset();
-            Visuals.FrontEffectVisuals.Reset();
             Visuals.SatelliteLaunchVisuals.Reset();
             Visuals.AreaFx.Reset();
             Visuals.StagedBlastFx.Reset();

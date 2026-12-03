@@ -279,7 +279,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 case SupportActionId.SatCamera: return "OPTICAL bird images the aim.";
                 case SupportActionId.Prsm: return "Ballistic missile strike on the aim.";
                 case SupportActionId.Cruise: return "Salvo of guided cruise missiles.";
-                case SupportActionId.Artillery: return "Kinetic rod from the KINETIC bird.";
+                case SupportActionId.Artillery: return "Kinetic rod with terminal laser guidance. 40% hit chance without a laser.";
                 case SupportActionId.Overwatch: return "Radar follows movers near the aim.";
                 case SupportActionId.Starfall: return "3 to 5 small rods in a line.";
                 case SupportActionId.Siphon: return "Takes funds from enemy budgets.";

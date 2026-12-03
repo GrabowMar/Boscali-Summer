@@ -56,7 +56,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
             actions.Add(new SupportActionDefinition(
                 SupportActionId.Artillery, "ORBITAL ROD",
-                "KINETIC bird releases one physical rod through a live uplink.",
+                "KINETIC bird releases one rod through a live uplink. Keep a friendly laser on the target during descent. 40% hit chance without a laser.",
                 settings.ArtilleryEnabled, new ArtilleryAction(),
                 SpaceBirdRequirement.Kinetic, BirdTask.Rod, 14f, true));
 

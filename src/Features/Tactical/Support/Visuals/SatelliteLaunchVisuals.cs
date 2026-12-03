@@ -18,8 +18,6 @@ namespace BoscaliSummer.Features.Support.Visuals
         public static void Play(Vector3 launchPoint, float duration, OpsFlightKind kind = OpsFlightKind.OrbitalLaunch)
         {
             if (GameManager.IsHeadless || Datum.origin == null || !float.IsFinite(duration)) return;
-            VLSBooster source = GameAccess.VlsBoosterOrNull();
-            if (source == null) return;
             active.RemoveAll(effect => effect == null);
 
             var go = new GameObject(kind == OpsFlightKind.GroundAsat ? "BoscaliAsatLaunch" : "BoscaliSatelliteLaunch");
@@ -36,12 +34,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 rocket.transform.localScale = Vector3.one * scale;
             }
 
-            GameObject plume = Object.Instantiate(source.gameObject, go.transform);
-            foreach (MonoBehaviour part in plume.GetComponentsInChildren<MonoBehaviour>(true))
-                if (part != null && !(part is TrailEmitter)) Object.DestroyImmediate(part);
-            foreach (Collider collider in plume.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(collider);
-            if (plume.TryGetComponent(out MeshRenderer casing)) Object.DestroyImmediate(casing);
-            plume.transform.SetLocalPositionAndRotation(new Vector3(0f, 0f, -4f), Quaternion.Inverse(source.transform.root.rotation) * source.transform.rotation);
+            CreatePlume(go.transform, new Vector3(0f, 0f, -4f));
             Rigidbody body = go.AddComponent<Rigidbody>();
             body.useGravity = false;
             body.detectCollisions = false;
@@ -50,6 +43,19 @@ namespace BoscaliSummer.Features.Support.Visuals
             SatelliteLaunchEffect effect = go.AddComponent<SatelliteLaunchEffect>();
             go.SetActive(true);
             effect.Begin(body, Mathf.Clamp(duration, 3f, 90f), kind, rocket != null ? rocket.transform : null);
+        }
+
+        // The parent is inactive while the donor's gameplay components are removed.
+        internal static void CreatePlume(Transform parent, Vector3 offset)
+        {
+            VLSBooster source = GameAccess.VlsBoosterOrNull();
+            if (source == null) return;
+            GameObject plume = Object.Instantiate(source.gameObject, parent);
+            foreach (MonoBehaviour part in plume.GetComponentsInChildren<MonoBehaviour>(true))
+                if (part != null && !(part is TrailEmitter)) Object.DestroyImmediate(part);
+            foreach (Collider collider in plume.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(collider);
+            if (plume.TryGetComponent(out MeshRenderer casing)) Object.DestroyImmediate(casing);
+            plume.transform.SetLocalPositionAndRotation(offset, Quaternion.Inverse(source.transform.root.rotation) * source.transform.rotation);
         }
     }
 

@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation.Str;
 using BoscaliSummer.Features.Command.Runtime;
@@ -64,6 +65,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private int garrisonCount;
 
         private RectTransform root, tagLayer;
+        private CanvasGroup worldInk;
         private AvVector ink, pulse;
         private StrMapChrome chrome;
         private StrMapCard card;
@@ -119,6 +121,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             chrome.RefreshLayout();
             bool worldOn = layers != StrLayers.None;
             if (root.gameObject.activeSelf != worldOn) root.gameObject.SetActive(worldOn);
+            float opacity = MfdPages.HasForegroundMapLayer ? 0.26f : 1f;
+            if (worldInk.alpha != opacity) worldInk.alpha = opacity;
 
             bool planChanged = !ReferenceEquals(vm, planModel) || vm.Revision != planRevision || layers != planLayers || vm.SelectedId != planSelected || vm.HoverId != planHover;
             long t0 = Stopwatch.GetTimestamp();
@@ -187,6 +191,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             RectTransform image = (RectTransform)map.mapImage.transform, viewport = map.mapBackground.rectTransform;
             root = Stretched("BoscaliStr.MapOverlay", image, image.pivot);
+            worldInk = root.gameObject.AddComponent<CanvasGroup>();
             ink = AvVector.Create(root, "Ink", InkCapacity);
             Pivot(ink.rectTransform, image.pivot);
             pulse = AvVector.Create(root, "Pulse", PulseCapacity);
@@ -241,7 +246,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Remove(root);
             if (chrome != null) { Remove(chrome.Plate); Remove(chrome.Legend); }
             if (card != null) Remove(card.Root);
-            root = tagLayer = null; ink = pulse = null; chrome = null; card = null;
+            root = tagLayer = null; worldInk = null; ink = pulse = null; chrome = null; card = null;
             tags.Clear();
             Controls.Clear();
             Plan.PrimCount = Plan.TagCount = Plan.LegendCount = 0;

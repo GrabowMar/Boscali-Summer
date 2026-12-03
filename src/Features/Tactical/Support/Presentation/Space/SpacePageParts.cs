@@ -11,13 +11,16 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
-    // The OPS panel SPACE tab (design §4): header, S1 pad, launch wizard, fleet, pads, hostile space. This class owns the
-    // selection, the map picks and the second-press confirms; the Tab* parts paint and call back into it.
+    // The SPACE tab owns section navigation, selection, map picks and second-press confirms.
     // Map picks go through SupportManager.ArmLocalPick (right-click completes, Esc cancels); nothing is armed until a button
     // asks, so the map's own right-click (Command menu, wing orders) stays free.
     internal sealed class SpacePage
     {
         private const float ConfirmSeconds = 5f;
+        internal static readonly Color32 SelectionInk = new Color32(242, 183, 92, 255);
+        internal static readonly Color32 PaperInk = new Color32(238, 232, 218, 255);
+
+        private enum Section { Fleet, Launch, Tracks }
 
         internal readonly SupportManager Manager;
         internal readonly FrontController Fronts;
@@ -27,6 +30,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly Action<SupportActionId, GlobalPosition> perkAt;
         private readonly Action refresh, releaseMap;
 
+        private readonly AvFlow body;
+        private readonly SpaceConsoleBand band;
+        private readonly AvCard[] sections;
         private readonly OrbitScope scope;
         private readonly TabHeader header;
         private readonly TabPad pad;
@@ -39,18 +45,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private bool perkPick;
         private int seenSlot = -1;
         private SpaceStage seenStage;
+        private Section section = Section.Launch;
+        private bool sectionChosen;
         private float failedUntil;
         private string confirmKey = "";
         private float confirmUntil;
-        private RectTransform scrollTo;
-        private int scrollFrames;
+        private Func<RectTransform> scrollTo;
 
         internal FrontRoomView View { get; private set; }
         internal SpaceFleet F => View.Slots;
         internal OpsStateData Ops => View.Ops;
         internal float Now => View.Now;
         internal SpaceStage Stage { get; private set; }
-        internal int StepIndex { get; private set; }
+        internal bool LaunchVisible => section == Section.Launch;
         internal bool Linked => View != null && View.Ops != null;
         internal SpacePick Armed => armed;
         internal bool PickingPad => armed == SpacePick.Pad;
@@ -58,19 +65,29 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         /// <summary>Last refused pad spot (shown under the pad buttons until the next pick).</summary>
         internal string PadMiss = "";
 
-        public SpacePage(AvFlow p, SupportManager manager, FrontController fronts, SpaceDesk desk, SpaceDownlink downlink,
+        public SpacePage(AvConsole console, SupportManager manager, FrontController fronts, SpaceDesk desk, SpaceDownlink downlink,
             Action<SupportActionId> perk, Action<SupportActionId, GlobalPosition> perkAt, Action refresh, Action releaseMap)
         {
             Manager = manager; Fronts = fronts; Desk = desk; Downlink = downlink;
             this.perk = perk; this.perkAt = perkAt; this.refresh = refresh; this.releaseMap = releaseMap;
-            scope = p.Add(new OrbitScope(p.Content));
+            body = console.Page(2);
+            band = new SpaceConsoleBand(console.Root, i => OpenSection((Section)i, true));
+            console.PageBand(2, band);
+            header = new TabHeader(body, this);
+            sections = new AvCard[3];
+            for (int i = 0; i < sections.Length; i++)
+                sections[i] = body.Add(new AvCard(body.Content, body.Ticker, body.Inner, brackets: false));
+            AvFlow fleetFlow = sections[(int)Section.Fleet].Flow;
+            AvFlow launchFlow = sections[(int)Section.Launch].Flow;
+            AvFlow tracksFlow = sections[(int)Section.Tracks].Flow;
+            scope = tracksFlow.Add(new OrbitScope(tracksFlow.Content));
             scope.Set(this);
-            header = new TabHeader(p, this);
-            pad = new TabPad(p, this);
-            wizard = new TabWizard(p, this);
-            fleet = new TabFleet(p, this);
-            hostile = new TabHostile(p, this);
-            pads = new TabPads(p, this);
+            pad = new TabPad(launchFlow, this);
+            pads = new TabPads(launchFlow, this);
+            wizard = new TabWizard(launchFlow, this);
+            fleet = new TabFleet(fleetFlow, this);
+            hostile = new TabHostile(tracksFlow, this);
+            ShowSection();
         }
 
         internal void Refresh() => refresh?.Invoke();
@@ -112,15 +129,46 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             Refresh();
         }
 
-        // Map callbacks (via CallsPanel): select without toggling and scroll the card into view.
-        internal void FocusSlot(int slot) { SelectSlot(slot); ScrollTo(fleet.RectOf(slot)); }
-        internal void FocusPad(int p) { Touch(); Desk.Pad = p; Refresh(); ScrollTo(pads.RectOf(p)); }
-        internal void FocusHostile(int id) { SelectHostile(id); ScrollTo(hostile.RectOf(id)); }
-
-        private void ScrollTo(RectTransform rect)
+        // Map callbacks (via CallsPanel) show the destination section before revealing its selection.
+        internal void FocusSlot(int slot)
         {
-            scrollTo = rect;
-            scrollFrames = 2; // after the flow has placed the newly expanded card
+            OpenSection(Section.Fleet, true);
+            SelectSlot(slot);
+            scrollTo = () => fleet.RectOf(slot);
+        }
+
+        internal void FocusPad(int p)
+        {
+            OpenSection(Section.Launch, true);
+            Touch(); Desk.Pad = p; Refresh();
+            scrollTo = () => pads.RectOf(p);
+        }
+
+        internal void FocusHostile(int id)
+        {
+            OpenSection(Section.Tracks, true);
+            SelectHostile(id);
+            scrollTo = () => hostile.RectOf(id);
+        }
+
+        private void OpenSection(Section next, bool chosen)
+        {
+            sectionChosen |= chosen;
+            if (next == section) return;
+            EndPicks();
+            ClearConfirm();
+            PadMiss = "";
+            Desk.HasDraft = false;
+            section = next;
+            scrollTo = () => null;
+            ShowSection();
+            Refresh();
+        }
+
+        private void ShowSection()
+        {
+            for (int i = 0; i < sections.Length; i++) sections[i].SetShown(i == (int)section);
+            band.Select((int)section);
         }
 
         // ---- second-press confirms ---------------------------------------------------------------------------------------------
@@ -251,7 +299,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal void Tick()
         {
             if (Time.unscaledTime < failedUntil) return;
-            try { TickPicks(); scope.Tick(); }
+            try
+            {
+                TickPicks();
+                if (Desk.Active && section == Section.Tracks) scope.Tick();
+            }
             catch (Exception e)
             {
                 failedUntil = Time.unscaledTime + 2f;
@@ -261,7 +313,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private void TickPicks()
         {
-            if (scrollFrames > 0 && --scrollFrames == 0) Scroll(scrollTo);
             if (Desk.Slot != seenSlot) { Deselected(); seenSlot = Desk.Slot; Refresh(); }
             if (perkPick && armed == SpacePick.None && (Manager == null || !Manager.LocalPickArmed))
             {
@@ -285,19 +336,23 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             ClearConfirm();
             Desk.HasDraft = false;
             PadMiss = "";
+            scrollTo = null;
         }
 
-        private static void Scroll(RectTransform rect)
+        private void Scroll()
         {
-            if (rect == null || !rect.gameObject.activeInHierarchy) return;
-            ScrollRect sr = rect.GetComponentInParent<ScrollRect>();
-            if (sr == null || sr.content == null || sr.viewport == null) return;
+            if (scrollTo == null) return;
+            RectTransform rect = scrollTo();
+            scrollTo = null;
+            ScrollRect sr = body.Content.GetComponentInParent<ScrollRect>();
+            if (sr == null || sr.content != body.Content || sr.viewport == null) return;
+            body.Relayout();
             float top = 0f;
-            for (Transform t = rect; t != null && t != sr.content; t = t.parent)
+            for (Transform t = rect; t != null && t != body.Content; t = t.parent)
                 if (t is RectTransform r) top += -r.anchoredPosition.y;
-            float max = Mathf.Max(0f, sr.content.rect.height - sr.viewport.rect.height);
+            float max = Mathf.Max(0f, body.Content.rect.height - sr.viewport.rect.height);
             sr.StopMovement();
-            sr.content.anchoredPosition = new Vector2(sr.content.anchoredPosition.x, Mathf.Clamp(top - 8f, 0f, max));
+            body.Content.anchoredPosition = new Vector2(body.Content.anchoredPosition.x, Mathf.Clamp(top - 8f, 0f, max));
         }
 
         // ---- shared verbs --------------------------------------------------------------------------------------------------------
@@ -391,13 +446,17 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (Desk.Pad >= 0 && (!Linked || v.Slots.State(Desk.Pad) == PadState.None)) Desk.Pad = -1;
             for (int i = 0; i < SpaceDesk.Slots; i++) if (Linked && v.Slots.Sat(i).Phase == SatPhase.None) Desk.HasAim[i] = false;
 
+            if (!sectionChosen && Linked && armed == SpacePick.None && !perkPick)
+                OpenSection(v.Slots.FirstSat(SatPhase.Orbit) >= 0 ? Section.Fleet : Section.Launch, false);
+
+            band.Paint(v, Stage, Linked);
             wizard.Paint(v);
-            StepIndex = SpaceTabText.Step(Stage, v.Slots, wizard.DrivePicked, wizard.PayloadPicked);
             header.Paint(v, wizard.Ask(v));
             pad.Paint(v);
             fleet.Paint(v);
             pads.Paint(v);
             hostile.Paint(v);
+            Scroll();
         }
     }
 }

@@ -3,15 +3,12 @@ using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
-    // S2 launch wizard: DRIVE, PAYLOAD (refusals say why), PAD [AUTO] + chips, STATION [AUTO][PICK], summary, [LAUNCH · price]
-    // and the queued launch rows with [CHIP IN]. Folds to "+ ADD SATELLITE" once a satellite is in orbit; greyed in S1.
-    // No CANCEL on queued rows: the wire has no verb to cancel a front queue row.
+    // Launch configuration and queue, with placement controls and legible launch holds.
     internal sealed class TabWizard
     {
         private static readonly string[] DriveNames = { "LIGHT", "STANDARD", "HEAVY" }, PayloadNames = { "RADAR", "OPTICAL", "KINETIC" };
@@ -19,46 +16,38 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private static readonly string[] Roles = { "RECON PASS · OVERWATCH · NEXT PASS", "SAT CAMERA (DAY) · VIEW · NEXT PASS", "STARFALL · ORBITAL ROD" };
 
         private readonly SpacePage s;
-        private readonly AvSection head;
-        private readonly AvButtons add, launch;
-        private readonly AvRow locked, driveRow, payloadRow, summary;
-        private readonly AvMetric mCost, mOrbit, mDeltaV;
+        private readonly AvSection head, queueHead;
+        private readonly AvButtons launch;
+        private readonly AvRow driveRow, payloadRow, summary;
         private readonly AvSegmented drive, payload, pad, station;
         private readonly AvRow[] rows = new AvRow[FrontWire.MaxQueue];
         private readonly AvControl[] chips = new AvControl[FrontWire.MaxQueue];
         private readonly ushort[] rowIds = new ushort[FrontWire.MaxQueue];
         private int driveIndex, payloadIndex, padChoice;
-        private bool open;
-
-        internal bool DrivePicked { get; private set; }
-        internal bool PayloadPicked { get; private set; }
         private SatelliteBus Bus => SpaceTabText.Drives[driveIndex];
         private BirdKind Kind => SpaceTabText.Payloads[payloadIndex];
 
         public TabWizard(AvFlow p, SpacePage s)
         {
             this.s = s;
-            head = p.Section(AvIcon.Rocket, "LAUNCH");
-            add = p.Buttons(OpsKit.Spec("+ ADD SATELLITE", Toggle));
-            add.Controls[0].Help = "Open the launch wizard: drive, payload, pad and station.";
-            locked = p.Add(new AvRow(p.Content));
-            drive = p.Add(new AvSegmented(p.Content, "DRIVE", DriveNames, () => driveIndex, i => { s.Touch(); driveIndex = i; DrivePicked = true; s.Refresh(); }));
+            head = p.Section(AvIcon.Rocket, "FLIGHT PLAN");
+            drive = p.Add(new AvSegmented(p.Content, "DRIVE", DriveNames, () => driveIndex, i => { s.Touch(); driveIndex = i; s.Refresh(); }));
             drive.Options[0].Help = "LIGHT: +0, 600 m/s tank (3 dodges), moves ×1.4. RADAR or OPTICAL only.";
             drive.Options[1].Help = "STANDARD: +80, +20 s build, 1000 m/s (5 dodges). Any payload.";
             drive.Options[2].Help = "HEAVY: +200, +45 s build, 1500 m/s (7 dodges), moves ×0.8. Any payload.";
             driveRow = p.Add(new AvRow(p.Content));
-            payload = p.Add(new AvSegmented(p.Content, "PAYLOAD", PayloadNames, () => payloadIndex, i => { s.Touch(); payloadIndex = i; PayloadPicked = true; s.Refresh(); }));
+            payload = p.Add(new AvSegmented(p.Content, "PAYLOAD", PayloadNames, () => payloadIndex, i => { s.Touch(); payloadIndex = i; s.Refresh(); }));
             payloadRow = p.Add(new AvRow(p.Content));
-            pad = p.Add(new AvSegmented(p.Content, "PAD", PadNames, () => padChoice, i => { s.Touch(); padChoice = i; s.Refresh(); }));
+            pad = p.Add(new AvSegmented(p.Content, "LAUNCH PAD", PadNames, () => padChoice, i => { s.Touch(); padChoice = i; s.Refresh(); }));
             pad.Options[0].Help = "AUTO: the live, undamaged pad with most room.";
-            station = p.Add(new AvSegmented(p.Content, "STATION", new[] { "AUTO", "PICK" }, () => s.Desk.HasStation || s.Armed == SpacePick.Station ? 1 : 0, PickStation));
+            station = p.Add(new AvSegmented(p.Content, "INSERTION", new[] { "AUTO", "PICK" }, () => s.Desk.HasStation || s.Armed == SpacePick.Station ? 1 : 0, PickStation));
             station.Options[1].Help = "Right-click the map where the ground track should cross the theatre. Esc cancels.";
-            mCost = new AvMetric(p.Content, "LAUNCH COST", AvGaugeShape.Bar);
-            mOrbit = new AvMetric(p.Content, "TO ORBIT", AvGaugeShape.Bar);
-            mDeltaV = new AvMetric(p.Content, "DELTA-V TANK", AvGaugeShape.Bar);
-            p.Row(mCost, mOrbit, mDeltaV);
+            foreach (AvSegmented group in new[] { drive, payload, pad, station })
+                foreach (AvControl option in group.Options) option.Accent = SpacePage.SelectionInk;
             summary = p.Add(new AvRow(p.Content));
-            launch = p.Buttons(OpsKit.Spec("LAUNCH", Launch, AvButtonStyle.Primary));
+            launch = p.Buttons(OpsKit.Spec("QUEUE LAUNCH", Launch, AvButtonStyle.Primary, AvIcon.Rocket));
+            launch.Controls[0].Accent = SpacePage.SelectionInk;
+            queueHead = p.Section(AvIcon.Clock, "LAUNCH QUEUE");
             for (int i = 0; i < rows.Length; i++)
             {
                 int k = i;
@@ -67,8 +56,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 chips[i].Help = "Donate pilot allocation to this launch.";
             }
         }
-
-        private void Toggle() { s.Touch(); open = !open; s.Refresh(); }
 
         private void PickStation(int i)
         {
@@ -87,7 +74,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (s.Fronts.Queue(Front.Space, ProgrammeId.LaunchSatellite, GeoSpace.PackLaunch(Kind, Bus, padChoice), s.Desk.HasStation, s.Desk.StationU, s.Desk.StationV))
             {
                 s.Desk.HasStation = false;
-                if (s.F.FirstSat(SatPhase.Orbit) >= 0) open = false;
                 s.Refresh();
             }
         }
@@ -108,24 +94,17 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public void Paint(FrontRoomView v)
         {
             SpaceFleet f = v.Slots;
-            bool linked = s.Linked, live = linked && f.LivePads > 0, orbit = linked && f.FirstSat(SatPhase.Orbit) >= 0;
-            bool shown = live && (open || !orbit);
-            head.SetShown(linked);
-            add.SetShown(live && orbit);
-            add.Controls[0].Latched = open;
-            OpsKit.Label(add.Controls[0], open ? "− HIDE" : "+ ADD SATELLITE");
-            locked.SetShown(linked && !live);
-            if (linked && !live) locked.Set("DRIVE · PAYLOAD · LAUNCH", "UNLOCKS WITH A LIVE PAD", "", AvState.Inert);
+            bool linked = s.Linked, shown = linked && s.LaunchVisible && f.LivePads > 0;
+            head.SetShown(shown);
             drive.SetShown(shown); driveRow.SetShown(shown); payload.SetShown(shown); payloadRow.SetShown(shown);
             pad.SetShown(shown); station.SetShown(shown);
-            mCost.SetShown(shown); mOrbit.SetShown(shown); mDeltaV.SetShown(shown);
             summary.SetShown(shown); launch.SetShown(shown);
 
             // The map ghost follows the draft while the wizard is up.
             s.Desk.HasDraft = shown && s.Desk.Active;
             s.Desk.DraftKind = Kind; s.Desk.DraftBus = Bus; s.Desk.DraftPad = padChoice - 1;
             if (!shown && s.Armed == SpacePick.Station) s.EndPicks();
-            if (linked) head.SetCaption(FrontViews.IsWaiting(v.Row) ? "AWAITING HOST" : "FUNDS " + v.Row.Budget + " · +" + v.FundsRate + "/MIN · YOU " + v.Allocation + " AP");
+            if (shown) head.SetCaption("PILOT ALLOCATION " + v.Allocation + " AP");
             if (shown) PaintWizard(v, f);
             PaintRows(v, f, linked);
         }
@@ -167,18 +146,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
             string why2 = Refusal(v);
             float cost = SpaceProgression.Cost(Kind, Bus, v.CostScale);
-            float toOrbitSec = SpaceProgression.ToOrbitSeconds(Kind, Bus);
-            float fundShare = v.Row.Budget > 0 ? Mathf.Clamp01(v.Row.Budget / Mathf.Max(1f, cost)) : 0f;
-            mCost.Set(Mathf.RoundToInt(cost).ToString(), "FUNDS", fundShare, v.Row.Budget >= cost ? AvState.Ready : AvState.Caution);
-            mOrbit.Set(FrontRules.Clock(toOrbitSec), "ASCENT", Mathf.Clamp01(1f - toOrbitSec / 200f), AvState.Info);
-            mDeltaV.Set(((int)d.Tank).ToString(), "M/S · " + d.Dodges + " EVD", Mathf.Clamp01(d.Tank / 1500f), AvState.Ready);
             int serial = f.NextSerial(Kind);
             f.CanLaunch(Kind, Bus, padChoice, out int target);
             summary.Set(SpaceProgression.SatName(Kind, serial) + " · " + d.Name + " · " + (target >= 0 ? SpaceProgression.PadName(target) : PadNames[padChoice]),
                 (why2.Length > 0 ? why2 : Mathf.RoundToInt(cost) + " FUNDS · " + FrontRules.Clock(SpaceProgression.ToOrbitSeconds(Kind, Bus)) + " TO ORBIT") + " · STATION " + where,
                 why2.Length > 0 ? "HOLD" : "GO", why2.Length > 0 ? AvState.Caution : AvState.Ready);
             AvControl go = launch.Controls[0];
-            OpsKit.Label(go, "LAUNCH · " + Mathf.RoundToInt(cost));
+            OpsKit.Label(go, "QUEUE LAUNCH · " + Mathf.RoundToInt(cost) + " FUNDS");
             OpsKit.Enable(go, why2.Length == 0);
             go.Help = why2.Length > 0 ? why2 : "Queue " + SpaceProgression.SatName(Kind, serial) + " on the SPACE front: front funds pay it, then it builds and launches from its pad.";
         }
@@ -206,6 +180,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 n++;
             }
             for (int i = n; i < rows.Length; i++) rows[i].SetShown(false);
+            queueHead.SetShown(n > 0);
+            if (n > 0) queueHead.SetCaption(n + " QUEUED");
         }
     }
 }
