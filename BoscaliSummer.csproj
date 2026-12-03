@@ -126,6 +126,14 @@
     <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-screen-*.png" LogicalName="BoscaliSummer.Nightjar.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar.mesh.gz" LogicalName="BoscaliSummer.Nightjar.Mesh" />
     <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-coating.png" LogicalName="BoscaliSummer.Nightjar.Coating" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-coating-normal.png" LogicalName="BoscaliSummer.Nightjar.CoatingNormal"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-coating-normal.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-fin-paint.png" LogicalName="BoscaliSummer.Nightjar.FinPaint"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-fin-paint.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-fin-normal.png" LogicalName="BoscaliSummer.Nightjar.FinNormal"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-fin-normal.png')" />
+    <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-heat-mask.png" LogicalName="BoscaliSummer.Nightjar.HeatMask"
+                      Condition="Exists('src\Features\Aircraft\Nightjar\Assets\nightjar-heat-mask.png')" />
     <EmbeddedResource Include="src\Features\Aircraft\Nightjar\Assets\nightjar-icon.png" LogicalName="BoscaliSummer.Nightjar.MapIcon" />
   </ItemGroup>
   <ItemGroup Label="Skylark cockpit">

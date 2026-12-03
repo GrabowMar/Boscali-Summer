@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Nightjar
     {
         internal const string Key = "BS_Nightjar";
         internal const string DonorKey = "Multirole1";
+        internal const float UnboostedTopSpeed = 1450f;
         private const int PrefabHash = 0x42534E4A;
         internal static AircraftDefinition Definition { get; private set; }
         private static Encyclopedia catalogue;
@@ -115,16 +116,15 @@ namespace BoscaliSummer.Features.Nightjar
 
         private static void ConfigureFlight(Aircraft aircraft, AircraftDefinition donor)
         {
-            const float topSpeed = 1450f;
             AircraftParameters parameters = Definition.aircraftParameters;
             parameters.name = Key + "_Parameters";
             parameters.aircraftName = Definition.unitName;
             // Airfoil IDs are allocated by the native jobs system on the original airfoil instances.
             parameters.airfoils = donor.aircraftParameters.airfoils;
-            parameters.maxSpeed = topSpeed;
+            parameters.maxSpeed = UnboostedTopSpeed;
             parameters.liveries = new List<AircraftParameters.Livery> { new AircraftParameters.Livery {
                 name = "Midnight ceramic", assetReference = donor.aircraftParameters.liveries[0].assetReference } };
-            Definition.aircraftInfo.maxSpeed = topSpeed * 3.6f;
+            Definition.aircraftInfo.maxSpeed = UnboostedTopSpeed * 3.6f;
 
             // Ifrit has two native Turbojets. Their altitude curves multiply available thrust while maxSpeed
             // rolls thrust off at high true airspeed. Both still use the stock fuel, spool and engine damage paths.
@@ -133,7 +133,7 @@ namespace BoscaliSummer.Features.Nightjar
             foreach (Turbojet engine in engines)
             {
                 engine.maxThrust *= 1.12f;
-                engine.maxSpeed = topSpeed;
+                engine.maxSpeed = UnboostedTopSpeed;
                 engine.minDensity = 0.001f;
                 engine.altitudeThrust = new AnimationCurve(new Keyframe(0, 1f), new Keyframe(9000, 1f),
                     new Keyframe(20000, 1.85f), new Keyframe(26000, 1.3f), new Keyframe(NightjarIntakes.CutoffHeight, 0f));

@@ -43,7 +43,7 @@ namespace BoscaliSummer.Features.Nightjar
                     case "sideWeaponBay_L":
                     case "sideWeaponBay_R":
                         string side = anchor.name.EndsWith("L", StringComparison.Ordinal) ? "L" : "R";
-                        float inward = side == "L" ? .40f : -.40f;
+                        float inward = side == "L" ? .12f : -.12f;
                         leaves = new[] { "sideBayDoor_" + side, "sideBayDoor_" + side + side };
                         doorsOffset = new Vector3(inward, .99f, -.44f);
                         storeOffset = new Vector3(inward, 1.02f, -.44f);
@@ -86,10 +86,8 @@ namespace BoscaliSummer.Features.Nightjar
             bay.RefreshStores();
         }
 
-        // The shut Nightjar skin has its own exterior door outlines. Donor doors
-        // supply the moving interior and newly mounted stores can have large fins.
-        // Use the physical hinge angle so remote shots, hangar previews and reloads
-        // all follow the same state, including the native door-closing delay.
+        // Use the native hinge angle for store concealment, including in remote
+        // views, hangar previews and during the native door-closing delay.
         private void OnEnable() => RefreshStores();
         private void OnTransformChildrenChanged() => RefreshStores();
 
