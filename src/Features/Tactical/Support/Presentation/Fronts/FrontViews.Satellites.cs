@@ -84,18 +84,24 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 FrontQueueView qv = v.Queue[i];
                 var p = new PadView
                 {
-                    Slot = slot, Name = SiteName(slot), Building = true, Row = qv.Row, Progress = qv.Progress, BuildLeft = qv.BuildLeft, Links = "",
+                    Slot = slot, Tier = 1, Name = SiteName(slot), Building = !q.Upgrade, Upgrading = q.Upgrade, Up = q.Upgrade,
+                    Row = qv.Row, Progress = qv.Progress, BuildLeft = qv.BuildLeft, Links = "",
                     U = q.HasPoint ? c.Frame.U(q.X) : -1f, V = q.HasPoint ? c.Frame.V(q.Z) : -1f, Place = q.HasPoint ? PlaceOf(q.X, q.Z, c) : "AUTO PLACE",
                 };
+                if (q.Upgrade && sites != null)
+                {
+                    foreach (OpsSiteRow sr in sites)
+                        if (sr.Slot == slot) { p.Tier = sr.Tier; p.U = c.Frame.U(sr.X); p.V = c.Frame.V(sr.Z); p.Place = PlaceOf(sr.X, sr.Z, c); break; }
+                }
                 v.Pads.Add(p);
-                if (q.HasPoint) v.Ghosts.Add(new MapGhostView { U = p.U, V = p.V, Label = p.Name + " · " + p.Place + " · " + (qv.Building ? FrontPanels.Clocked("", qv.BuildLeft) : Pct(qv.Progress)) });
+                if (q.HasPoint && !q.Upgrade) v.Ghosts.Add(new MapGhostView { U = p.U, V = p.V, Label = p.Name + " · " + p.Place + " · " + (qv.Building ? FrontPanels.Clocked("", qv.BuildLeft) : Pct(qv.Progress)) });
             }
             for (int i = 0; sites != null && i < sites.Count; i++)
             {
                 OpsSiteRow s = sites[i];
                 if (s.Slot >= FrontRules.PadCap || (taken & (1 << s.Slot)) != 0) continue;
                 bool up = PadUp(s.State), building = PadBuilding(s.State), unplaced = s.State == SiteState.Building; // a first build has no host position yet
-                v.Pads.Add(new PadView { Slot = s.Slot, Name = SiteName(s.Slot), Up = up, Building = building, Lost = !up && !building,
+                v.Pads.Add(new PadView { Slot = s.Slot, Tier = Math.Max((byte)1, s.Tier), Name = SiteName(s.Slot), Up = up, Building = building, Upgrading = s.Upgrading, Lost = !up && !building,
                     U = unplaced ? -1f : c.Frame.U(s.X), V = unplaced ? -1f : c.Frame.V(s.Z), Place = unplaced ? "AUTO PLACE" : PlaceOf(s.X, s.Z, c), Links = "" });
             }
             v.Pads.Sort((a, b) => a.Slot.CompareTo(b.Slot));
@@ -108,7 +114,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 v.PadsUp++;
                 int load = 0;
                 for (int s = p.Slot * SpaceProgression.MaxSatsPerPad; s < (p.Slot + 1) * SpaceProgression.MaxSatsPerPad; s++) if ((used & (1 << s)) != 0) load++;
-                p.Links = "LINKS " + load + "/" + FrontRules.BirdsPerPad;
+                int cap = SpaceProgression.SatsForTier(p.Tier);
+                p.Links = "LINKS " + load + "/" + cap;
                 v.Pads[i] = p;
             }
         }

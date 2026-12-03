@@ -89,7 +89,7 @@ namespace BoscaliSummer.Features.Support.Networking
 
     internal sealed class SupportNet : MonoBehaviour
     {
-        internal const byte ProtocolVersion = 49;
+        internal const byte ProtocolVersion = 52;
 
         private const float QueryInterval = 0.4f;
         private const int MaximumQueries = 64;
@@ -216,7 +216,7 @@ namespace BoscaliSummer.Features.Support.Networking
             float tti = manager.TakeTti(request.RequestId);
             return new SupportResultMessage {
                 Protocol = ProtocolVersion, RequestId = request.RequestId, Action = request.Action,
-                Result = (byte)result, CooldownSeconds = action == SupportActionId.JtacUnlase ? 0f
+                Result = (byte)result, CooldownSeconds = SupportManager.IsFreeCall(action) ? 0f
                     : result == SupportResult.Accepted ? cooldown
                     : result == SupportResult.Cooldown ? manager.ServerCooldownRemaining(player, action) : 0f,
                 Radius = radius, X = target.x, Y = target.y, Z = target.z,

@@ -26,7 +26,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             public SpaceState State;
 
             public Unit[] Links;
-            public float[] Baseline;
+            public readonly Unit[] Sites = new Unit[Pads];
 
             public float[] SiteX, SiteZ;
             public Airbase[] Parent;
@@ -35,6 +35,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             public readonly float[] StationU = new float[Slots], StationV = new float[Slots], Paid = new float[Slots];
             public readonly bool[] HasStation = new bool[Slots];
             public readonly int[] Before = new int[Slots];
+            public readonly Missile[] Rockets = new Missile[Slots];
+            public readonly GlobalPosition[] LaunchOrigins = new GlobalPosition[Slots];
             public IReadOnlyList<Unit> View;
             public SpaceObservations Observations;
             public TaskedDesk Tasked;
@@ -81,6 +83,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             foreach (var pair in factions)
             {
                 pair.Value.Tasked?.Retire();
+                for (int slot = 0; slot < Slots; slot++) ClearSlot(pair.Value, slot);
                 pair.Value.State.Clear();
                 pair.Value.Observations?.Dispose();
             }
@@ -209,7 +212,20 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
             if (o != FrontOutcome.Ok) return;
             f.PendingCountdown &= ~(1 << slot);
-            Log(owner, Name(f.State.Fleet, slot) + " countdown on " + SpaceProgression.PadName(SpaceFleet.Home(slot)) + ".");
+            SpaceFleet fleet = f.State.Fleet;
+            FleetSat sat = fleet.Sat(slot);
+            int pad = SpaceFleet.Home(slot);
+            if (!spawner.TryLaunchOrigin(f.Sites[pad], sat.Bay, out GlobalPosition origin) ||
+                !OrbitalLaunchRocket.TrySpawn(owner, origin, sat.LiftOffAt, sat.OrbitAt, out f.Rockets[slot]))
+            {
+                Log(owner, Name(fleet, slot) + " launch vehicle unavailable.");
+                if (f.Paid[slot] > 0f && Fronts != null) Fronts.RefundSpace(owner, f.Paid[slot], "NO LAUNCH VEHICLE");
+                fleet.AbortLaunch(slot, now, turnaround: false);
+                ClearSlot(f, slot);
+                return;
+            }
+            f.LaunchOrigins[slot] = origin;
+            Log(owner, Name(fleet, slot) + " countdown on " + SpaceProgression.PadName(pad) + " bay " + (sat.Bay + 1) + ".");
         }
 
         internal FrontOutcome Rehome(FactionHQ owner, int slot, int pad, out int newSlot)
@@ -262,6 +278,9 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private static void ClearSlot(FactionSpace f, int slot)
         {
+            if (f.Rockets[slot] != null) OrbitalLaunchRocket.Remove(f.Rockets[slot]);
+            f.Rockets[slot] = null;
+            f.LaunchOrigins[slot] = default;
             f.PendingCountdown &= ~(1 << slot);
             f.Paid[slot] = 0f; f.HasStation[slot] = false;
         }
@@ -280,12 +299,24 @@ namespace BoscaliSummer.Features.Support.Runtime
         /// Picks the pad slot (0 = lowest empty, else lowest DOWN; 1..3 = PAD-n) and checks placement. A DOWN slot is rebuilt in place
         /// (half price) with no point or a point within reach of its old site.
         /// </summary>
-        internal FrontOutcome CheckPad(FactionHQ owner, int padChoice, bool hasPoint, float x, float z, out int pad, out bool rebuild)
+        internal FrontOutcome CheckPad(FactionHQ owner, int padChoice, bool hasPoint, float x, float z, out int pad, out bool rebuild) =>
+            CheckPad(owner, padChoice, hasPoint, x, z, out pad, out rebuild, out _);
+
+        internal FrontOutcome CheckPad(FactionHQ owner, int padChoice, bool hasPoint, float x, float z, out int pad, out bool rebuild, out bool upgrade)
         {
-            pad = -1; rebuild = false;
+            pad = -1; rebuild = false; upgrade = false;
             if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
             if (padChoice < 0 || padChoice > Pads) return FrontOutcome.NotAProgramme;
             SpaceFleet fleet = f.State.Fleet;
+            if (padChoice > 0 && fleet.Live(padChoice - 1))
+            {
+                pad = padChoice - 1;
+                if (fleet.Captured(pad)) return FrontOutcome.PadBusy;
+                if (fleet.Pad(pad).Upgrading) return FrontOutcome.AlreadyQueued;
+                if (fleet.PadTier(pad) >= SpaceProgression.MaxPadTier) return FrontOutcome.UplinksMax;
+                upgrade = true;
+                return FrontOutcome.None;
+            }
             pad = padChoice > 0 ? padChoice - 1 : fleet.NextPadSlot();
             if (padChoice == 0 && pad < 0) pad = fleet.FirstPad(PadState.Down);
             PadState state = pad >= 0 ? fleet.State(pad) : PadState.Building;
@@ -294,18 +325,20 @@ namespace BoscaliSummer.Features.Support.Runtime
             return Placement(owner, f, pad, hasPoint, x, z, out rebuild);
         }
 
-        internal FrontOutcome ReservePad(FactionHQ owner, int pad, bool rebuild)
+        internal FrontOutcome ReservePad(FactionHQ owner, int pad, bool rebuild, bool upgrade = false)
         {
             if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
             if (pad < 0 || pad >= Pads) return FrontOutcome.UplinksMax;
             SpaceFleet fleet = f.State.Fleet;
+            if (upgrade) return Done(fleet.UpgradePad(pad));
             return Done(fleet.State(pad) == PadState.Down ? fleet.Rebuild(pad, SupportManager.MissionNow()) : fleet.BuildPad(pad));
         }
 
-        internal void ReleasePad(FactionHQ owner, int pad)
+        internal void ReleasePad(FactionHQ owner, int pad, bool upgrade = false)
         {
-            if (owner != null && pad >= 0 && pad < Pads && factions.TryGetValue(owner, out FactionSpace f) && f.State.Fleet.State(pad) == PadState.Building)
-                f.State.Fleet.CancelPad(pad);
+            if (owner == null || pad < 0 || pad >= Pads || !factions.TryGetValue(owner, out FactionSpace f)) return;
+            if (upgrade) f.State.Fleet.CancelUpgrade(pad);
+            else if (f.State.Fleet.State(pad) == PadState.Building) f.State.Fleet.CancelPad(pad);
         }
 
         private FrontOutcome Placement(FactionHQ owner, FactionSpace f, int pad, bool hasPoint, float x, float z, out bool inPlace)
@@ -338,6 +371,55 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
+        /// <summary>In-place pad upgrade to next tier (T1->T2 or T2->T3); preserves homed satellites.</summary>
+        internal bool TryUpgradePad(FactionHQ owner, int pad, out FrontOutcome why)
+        {
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) { why = FrontOutcome.Unavailable; return false; }
+            SpaceFleet fleet = f.State.Fleet;
+            if (pad < 0 || pad >= Pads || !fleet.Live(pad)) { why = FrontOutcome.NoPad; fleet.CancelUpgrade(pad); return false; }
+            if (fleet.Captured(pad)) { why = FrontOutcome.PadBusy; fleet.CancelUpgrade(pad); return false; }
+            int curTier = fleet.PadTier(pad);
+            if (curTier >= SpaceProgression.MaxPadTier) { why = FrontOutcome.UplinksMax; fleet.CancelUpgrade(pad); return false; }
+            int nextTier = Math.Max(2, curTier + 1);
+            if (!spawner.TryUpgrade(owner, f.Sites[pad], pad, nextTier, f.Parent[pad]))
+            {
+                why = FrontOutcome.Unavailable;
+                fleet.CancelUpgrade(pad);
+                return false;
+            }
+            fleet.PadUpgraded(pad, SupportManager.MissionNow());
+            why = FrontOutcome.None;
+            Log(owner, SpaceProgression.PadName(pad) + " upgraded to TIER " + nextTier + ".");
+            return true;
+        }
+
+        internal FrontOutcome TryStartAsatBay(FactionHQ owner, int padChoice, float now, out int pad, out int bay,
+            out float liftOffAt, out float ascentEndAt, out GlobalPosition padOrigin, out Missile rocket)
+        {
+            pad = -1; bay = -1; liftOffAt = ascentEndAt = 0f; padOrigin = default; rocket = null;
+            if (owner == null || !factions.TryGetValue(owner, out FactionSpace f)) return FrontOutcome.Unavailable;
+            SpaceFleet fleet = f.State.Fleet;
+            FrontOutcome o = fleet.BeginAsatCountdown(padChoice, now, out pad, out bay, out liftOffAt, out ascentEndAt);
+            if (o != FrontOutcome.Ok) return o;
+            if (!spawner.TryLaunchOrigin(f.Sites[pad], bay, out padOrigin) ||
+                !OrbitalLaunchRocket.TrySpawn(owner, padOrigin, liftOffAt, ascentEndAt, out rocket, groundAsat: true))
+            {
+                fleet.AbortAsatBay(pad, bay, now, turnaround: false);
+                padOrigin = default; rocket = null;
+                return FrontOutcome.Unavailable;
+            }
+            return FrontOutcome.None;
+        }
+
+        internal bool AsatBayOperable(FactionHQ owner, int pad, int bay, float now) =>
+            owner != null && factions.TryGetValue(owner, out FactionSpace f) && f.State.Fleet.AsatBayOperable(pad, bay, now);
+
+        internal void FinishAsatBay(FactionHQ owner, int pad, int bay, float now, bool turnaround)
+        {
+            if (owner != null && factions.TryGetValue(owner, out FactionSpace f))
+                f.State.Fleet.AbortAsatBay(pad, bay, now, turnaround);
+        }
+
         /// <summary>The reserved row finished: spawn the site (in place for a rebuild), never on a ship.</summary>
         internal bool TryBuildPad(FactionHQ owner, int pad, bool hasPoint, float x, float z, out FrontOutcome why)
         {
@@ -349,7 +431,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             Airbase parent = null;
             if (why == FrontOutcome.None)
             {
-                spawner.DiscardGroup(f.Links[pad]);
+                spawner.DiscardGroup(f.Sites[pad]);
                 float diagonal = TheaterFrame.Resolve().magnitude;
                 if (inPlace) made = PadNear(owner, f, pad, parent = f.Parent[pad], f.SiteX[pad], f.SiteZ[pad], diagonal, spaced: false);
                 else if (hasPoint)
@@ -361,8 +443,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 if (made == null) why = FrontOutcome.NoSpot;
             }
             if (why != FrontOutcome.None) { fleet.CancelPad(pad); return false; }
-            f.Links[pad] = made;
-            f.Baseline[pad] = UplinkSpawner.Health(made);
+            f.Sites[pad] = f.Links[pad] = made;
             f.Parent[pad] = parent;
             Locate(f, pad);
             float now = SupportManager.MissionNow();
@@ -384,7 +465,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 if ((!spaced || Spaced(f, pad, p.X, p.Z)) && SupportTargeting.TryMapPoint(new GlobalPosition(p.X, 0f, p.Z), out Vector3 ground) &&
                     spawner.TryCreate(owner, pad, ground.ToGlobalPosition(), airbase, out Unit near)) return near;
             var spots = new List<Candidate>(36);
-            CollectAround(owner, airbase.center.position, airbase, diagonal, spots, 36, requireRear: false);
+            CollectAround(owner, pad, airbase.center.position, airbase, diagonal, spots, 36, requireRear: false);
             spots.Sort((a, b) => Sq(a.Anchor, x, z).CompareTo(Sq(b.Anchor, x, z)));
             foreach (Candidate spot in spots)
                 if ((!spaced || Spaced(f, pad, (float)spot.Anchor.x, (float)spot.Anchor.z)) && spawner.TryCreate(owner, pad, spot.Anchor, spot.Parent, out Unit made)) return made;
@@ -404,7 +485,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
                 {
                     if (++inspected > 128 || heldSites.Count >= MaximumBases) break;
-                    if (a == null || a.disabled || a.AttachedAirbase || a.CurrentHQ != owner || a.center == null) continue;
+                    if (a == null || a.disabled || a.AttachedAirbase || a.CurrentHQ != owner || a.center == null || spawner.IsFob(a)) continue;
                     GlobalPosition p = a.center.position.ToGlobalPosition();
                     heldBases.Add(new FrontPlacement.Base(heldSites.Count, (float)p.x, (float)p.z, true, false, true));
                     heldSites.Add(a);
@@ -428,7 +509,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             parent = null;
             var legal = new List<Candidate>(MaximumBases);
             for (int i = 0; i < heldSites.Count; i++)
-                if (heldSites[i] is Airbase airbase && TryAround(owner, airbase.center.position, airbase, diagonal, out Candidate spot) &&
+                if (heldSites[i] is Airbase airbase && TryAround(owner, pad, airbase.center.position, airbase, diagonal, out Candidate spot) &&
                     Spaced(f, pad, (float)spot.Anchor.x, (float)spot.Anchor.z)) legal.Add(spot);
             while (legal.Count > 0)
             {
@@ -450,8 +531,8 @@ namespace BoscaliSummer.Features.Support.Runtime
 #if !PUBLIC_RELEASE
         internal bool DebugKillPad(FactionHQ owner, int pad)
         {
-            if (owner == null || pad < 0 || pad >= Pads || !factions.TryGetValue(owner, out FactionSpace f) || f.Links[pad] == null) return false;
-            spawner.DiscardGroup(f.Links[pad]);
+            if (owner == null || pad < 0 || pad >= Pads || !factions.TryGetValue(owner, out FactionSpace f) || !f.State.Fleet.Live(pad)) return false;
+            spawner.DiscardGroup(f.Sites[pad]);
             return true;
         }
 
@@ -493,11 +574,25 @@ namespace BoscaliSummer.Features.Support.Runtime
                 FleetPad pad = fleet.Pad(p);
                 into.Sites.Add(new OpsSiteRow
                 {
-                    Slot = (byte)p, State = Site(ps, pad.Placed), X = f.SiteX[p], Z = f.SiteZ[p], Phase = pad.Phase, PhaseEnd = pad.PhaseEnd,
+                    Slot = (byte)p, Tier = (byte)fleet.PadTier(p), Upgrading = pad.Upgrading,
+                    State = Site(ps, pad.Placed), X = f.SiteX[p], Z = f.SiteZ[p], Phase = pad.Phase, PhaseEnd = pad.PhaseEnd,
                     Health = (byte)Mathf.RoundToInt(Mathf.Clamp01(pad.Health) * 100f), AutoRebuild = pad.AutoRebuild,
                     CoolingEnd = ps == PadState.Down ? pad.CoolingEnd : 0f
                 });
             }
+        }
+
+        internal bool TryGetAscent(FactionHQ owner, int slot, float now, out float x, out float z, out float end)
+        {
+            x = z = end = 0f;
+            if (owner == null || !SlotOk(slot) || !factions.TryGetValue(owner, out FactionSpace f)) return false;
+            FleetSat sat = f.State.Fleet.Sat(slot);
+            if (sat.Phase != SatPhase.Launching || now < sat.LiftOffAt || now >= sat.OrbitAt ||
+                OrbitalLaunchRocket.Lost(f.Rockets[slot])) return false;
+            x = (float)f.LaunchOrigins[slot].x;
+            z = (float)f.LaunchOrigins[slot].z;
+            end = sat.OrbitAt;
+            return true;
         }
 
         /// <summary>Enemy pads: exact during countdown and ascent (LAUNCH DETECTED), else a 2 km grid cell.</summary>
@@ -513,7 +608,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 bool exact = pad.Phase == PadPhase.Countdown || pad.Phase == PadPhase.Ascent;
                 into.Add(new OpsSiteRow
                 {
-                    Slot = (byte)p, State = Site(fleet.State(p), true), Phase = pad.Phase, Exact = exact,
+                    Slot = (byte)p, Tier = (byte)fleet.PadTier(p), State = Site(fleet.State(p), true), Phase = pad.Phase, Exact = exact,
                     X = exact ? f.SiteX[p] : Mathf.Round(f.SiteX[p] / EnemyFuzzMetres) * EnemyFuzzMetres,
                     Z = exact ? f.SiteZ[p] : Mathf.Round(f.SiteZ[p] / EnemyFuzzMetres) * EnemyFuzzMetres
                 });
@@ -864,7 +959,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         private FactionSpace Open(FactionHQ owner)
         {
             var links = new Unit[Pads];
-            var faction = new FactionSpace { State = new SpaceState(Pads), Links = links, Baseline = new float[Pads], SiteX = new float[Pads], SiteZ = new float[Pads],
+            var faction = new FactionSpace { State = new SpaceState(Pads), Links = links, SiteX = new float[Pads], SiteZ = new float[Pads],
                 Parent = new Airbase[Pads], View = Array.AsReadOnly(links), Observations = new SpaceObservations(owner) };
             faction.Tasked = manager != null ? manager.CreateTaskedDesk(this, owner, faction.Observations) : null;
             SeedGeo(owner, faction.State);
@@ -920,6 +1015,13 @@ namespace BoscaliSummer.Features.Support.Runtime
 
             for (int i = 0; i < Slots; i++)
             {
+                if (fleet.Sat(i).Phase == SatPhase.Launching && OrbitalLaunchRocket.Lost(f.Rockets[i]))
+                {
+                    Log(owner, Name(fleet, i) + " launch vehicle destroyed. Payload lost.");
+                    RodGuard.Tell(owner, Name(fleet, i) + " LAUNCH VEHICLE DESTROYED");
+                    fleet.AbortLaunch(i, now, turnaround: true);
+                    ClearSlot(f, i);
+                }
                 if ((f.PendingCountdown & (1 << i)) == 0) continue;
                 if (fleet.Sat(i).Phase != SatPhase.Queued) f.PendingCountdown &= ~(1 << i);
                 else TryCountdown(owner, f, i, now);
@@ -967,10 +1069,24 @@ namespace BoscaliSummer.Features.Support.Runtime
             for (int p = 0; p < Pads; p++)
             {
                 if (!fleet.Live(p)) continue;
-                Unit link = f.Links[p];
-                fleet.SetCaptured(p, f.Parent[p] != null && f.Parent[p].CurrentHQ != owner);
-                float health = UplinkSpawner.Down(link, owner) ? 0f : f.Baseline[p] > 0f ? Mathf.Clamp01(UplinkSpawner.Health(link) / f.Baseline[p]) : 0f;
+                bool captured = !Held(owner, f.Parent[p]);
+                fleet.SetCaptured(p, captured);
+                int bays = spawner.OperableBays(f.Sites[p], owner, fleet.LaunchBays(p), captured, out float health, out f.Links[p]);
+                fleet.SetUsableBays(p, bays);
                 float refund = fleet.SetPadHealth(p, health, now, CostScale);
+                if (fleet.Live(p))
+                {
+                    for (int slot = p * SpaceProgression.MaxSatsPerPad; slot < (p + 1) * SpaceProgression.MaxSatsPerPad; slot++)
+                    {
+                        FleetSat sat = fleet.Sat(slot);
+                        if (sat.Phase != SatPhase.Launching || now >= sat.LiftOffAt ||
+                            (!captured && (bays & (1 << sat.Bay)) != 0)) continue;
+                        Log(owner, Name(fleet, slot) + " launch scrubbed.");
+                        refund += f.Paid[slot] * SpaceProgression.ScrubRefund;
+                        fleet.AbortLaunch(slot, now, turnaround: false);
+                        ClearSlot(f, slot);
+                    }
+                }
                 if (refund > 0f && Fronts != null) Fronts.RefundSpace(owner, refund, "SCRUB");
                 if (!fleet.Live(p)) Log(owner, SpaceProgression.PadName(p) + " LOST.");
             }
@@ -1019,15 +1135,15 @@ namespace BoscaliSummer.Features.Support.Runtime
             return why;
         }
 
-        private bool TryAround(FactionHQ owner, Vector3 origin, Airbase parent, float diagonal, out Candidate candidate)
+        private bool TryAround(FactionHQ owner, int pad, Vector3 origin, Airbase parent, float diagonal, out Candidate candidate)
         {
             var found = new List<Candidate>(1);
-            CollectAround(owner, origin, parent, diagonal, found, 1, requireRear: true);
+            CollectAround(owner, pad, origin, parent, diagonal, found, 1, requireRear: true);
             candidate = found.Count > 0 ? found[0] : default;
             return found.Count > 0;
         }
 
-        private void CollectAround(FactionHQ owner, Vector3 origin, Airbase parent, float diagonal,
+        private void CollectAround(FactionHQ owner, int pad, Vector3 origin, Airbase parent, float diagonal,
             List<Candidate> candidates, int limit, bool requireRear)
         {
             float exclusion = Mathf.Clamp(500f * Mathf.Clamp(diagonal / 150000f, 0.4f, 2.5f), 250f, 1000f);
@@ -1040,7 +1156,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                     Vector3 desired = origin + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * (radius + ring * 240f);
                     float rear = 0f;
                     if ((requireRear && !RearScore(owner, desired, diagonal, out rear)) ||
-                        !spawner.TryPlan(desired.ToGlobalPosition(), parent, out _, out _)) continue;
+                        !spawner.CanPlace(pad, desired.ToGlobalPosition(), parent)) continue;
                     candidates.Add(new Candidate(desired.ToGlobalPosition(), parent, rear));
                 }
         }

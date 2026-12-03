@@ -100,16 +100,17 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         private bool Check(SupportActionId id)
         {
-            bool free = id == SupportActionId.JtacUnlase;
+            bool unlase = id == SupportActionId.JtacUnlase;
+            bool free = SupportManager.IsFreeCall(id);
             if (request.Pending || manager.RequestPending) { Say(CallWords.Refusal(CallRefusal.Busy), AvUiCue.Caution); return false; }
-            string locked = free ? "" : manager.LockReason(id);
+            string locked = unlase ? "" : manager.LockReason(id);
             if (locked.Length > 0) { Say(CallWords.Refusal(CallRefusal.Locked, unlock: locked), AvUiCue.Caution); return false; }
             if (!free && manager.LocalCooldownRemaining(id) > 0.5f)
             {
                 Say(CallWords.Refusal(CallRefusal.Cooldown, seconds: Mathf.CeilToInt(manager.LocalCooldownRemaining(id))), AvUiCue.Caution);
                 return false;
             }
-            int cost = manager.Quote(id).Cost;
+            int cost = free ? 0 : manager.Quote(id).Cost;
             if (!free && !manager.BypassRequirements && manager.LocalAllocation + 0.001f < cost) { Say(CallWords.Refusal(CallRefusal.LowCredit, need: cost), AvUiCue.Caution); return false; }
             return true;
         }
@@ -157,6 +158,29 @@ namespace BoscaliSummer.Features.Support.Presentation
         {
             if (arm.Armed != id) { Say("NEGATIVE: " + Label(id) + " NOT ARMED — ARM IT FIRST", AvUiCue.Caution); return; }
             Press(id);
+        }
+
+        public void FireDirect(SupportActionId id, GlobalPosition target)
+        {
+            if (manager == null) return;
+            float now = SupportManager.MissionNow();
+            if (request.Pending || manager.RequestPending) { Say(CallWords.Refusal(CallRefusal.Busy), AvUiCue.Caution); return; }
+            string locked = manager.LockReason(id);
+            if (!string.IsNullOrEmpty(locked)) { Say(locked, AvUiCue.Caution); return; }
+            bool free = SupportManager.IsFreeCall(id);
+            int cost = free ? 0 : manager.Quote(id).Cost;
+            if (!free)
+            {
+                CallQuote quote = manager.Quote(id);
+                if (!string.IsNullOrEmpty(quote.Reason)) { Say(quote.Reason, AvUiCue.Caution); return; }
+                cost = quote.Cost;
+            }
+            if (!free && cost > 0 && !manager.BypassRequirements && manager.LocalAllocation + 0.001f < cost)
+            {
+                Say(CallWords.Refusal(CallRefusal.LowCredit, need: cost), AvUiCue.Caution);
+                return;
+            }
+            Fire(id, target, now);
         }
 
         public void Disarm()

@@ -311,7 +311,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (sof != null) sof.ResetForScene();
             if (ops != null) ops.ResetForScene();
             Visuals.OpsFlightVisuals.Reset();
-            Visuals.FrontEffectVisuals.Reset();
             Visuals.SatelliteLaunchVisuals.Reset();
             Visuals.AreaFx.Reset();
             Visuals.StagedBlastFx.Reset();
@@ -568,6 +567,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             Status = "Support request cancelled.";
         }
 
+        internal static bool IsFreeCall(SupportActionId id) => id == SupportActionId.JtacUnlase || CallSheet.IsSatelliteNative(id);
+
         private void CancelArmed()
         {
             ArmedAction = null;
@@ -607,34 +608,35 @@ namespace BoscaliSummer.Features.Support.Runtime
                 return 0;
             }
 
-            float cost = Cost(def);
-            if (cost <= 0f && action != SupportActionId.JtacUnlase)
+            bool freeCost = IsFreeCall(action);
+            bool unlase = action == SupportActionId.JtacUnlase;
+            float cost = freeCost ? 0f : Cost(def);
+            if (cost <= 0f && !freeCost)
             {
                 Status = SupportWords.Refusal(SupportResult.CapabilityUnavailable);
                 return 0;
             }
 
-            bool free = action == SupportActionId.JtacUnlase;
-            if (free && !IsAuthorised(def))
+            if (unlase && !IsAuthorised(def))
             {
                 Status = CallWords.Refusal(CallRefusal.Unavailable);
                 return 0;
             }
 
-            if (!free && LocalCooldownRemaining(action) > 0.5f)
+            if (!freeCost && LocalCooldownRemaining(action) > 0.5f)
             {
                 Status = CallWords.Refusal(CallRefusal.Cooldown, seconds: Mathf.CeilToInt(LocalCooldownRemaining(action)));
                 return 0;
             }
 
-            string locked = free ? "" : LockReason(action);
+            string locked = unlase ? "" : LockReason(action);
             if (locked.Length > 0)
             {
                 Status = CallWords.Refusal(CallRefusal.Locked, unlock: locked);
                 return 0;
             }
 
-            if (!free && !BypassRequirements && LocalAllocation + 0.001f < cost)
+            if (!freeCost && !BypassRequirements && LocalAllocation + 0.001f < cost)
             {
                 Status = CallWords.Refusal(CallRefusal.LowCredit, need: Mathf.CeilToInt(cost));
                 return 0;
@@ -700,7 +702,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                     name + ": " + CallWordsFor(message));
             if (result == SupportResult.Accepted)
             {
-                if ((SupportActionId)message.Action != SupportActionId.JtacUnlase)
+                if (!IsFreeCall((SupportActionId)message.Action))
                     localCooldownUntil[(SupportActionId)message.Action] = DisableCooldowns ? 0f : MissionNow() + message.CooldownSeconds;
                 bool sweep = action != null &&
                     (action.Id == SupportActionId.Recon || action.Id == SupportActionId.ElintSweep ||
@@ -791,14 +793,15 @@ namespace BoscaliSummer.Features.Support.Runtime
                 if (!Covered(spaceState, action.RequiredBird, now, aimU, aimV)) return SupportResult.OutOfCoverage;
             }
 
-            bool free = action.Id == SupportActionId.JtacUnlase;
+            bool free = IsFreeCall(action.Id);
             if (!free && !DisableCooldowns && ledger.IsCoolingDown(playerId, (byte)action.Id, now, CooldownFor(player, action.Id)))
                 return SupportResult.Cooldown;
 
             float cost = free ? 0f : QuoteFor(action, player).Cost;
             CallRow row = default;
-            if (!free && (cost <= 0f || !CallSheet.TryGet(action.Id, out row))) return SupportResult.CapabilityUnavailable;
-            float power = free ? 1f : fronts.Power(player.HQ, row.Front);
+            bool hasRow = CallSheet.TryGet(action.Id, out row);
+            if (!free && (cost <= 0f || !hasRow)) return SupportResult.CapabilityUnavailable;
+            float power = action.Id == SupportActionId.JtacUnlase ? 1f : hasRow ? fronts.Power(player.HQ, row.Front) : 1f;
 
             SpaceActionTransaction transaction = null;
             if (action.SpaceTask.HasValue)
@@ -903,6 +906,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal CallQuote QuoteFor(SupportActionDefinition action, Player player)
         {
             if (player == null || !CallSheet.TryGet(action.Id, out CallRow row)) return new CallQuote(0, "");
+            if (CallSheet.IsSatelliteNative(action.Id)) return new CallQuote(0, "");
 
             bool degraded = action.RequiredBird != SpaceBirdRequirement.None &&
                 TryGetSpaceFamily(player.HQ, out SpaceFamilyState family) && family == SpaceFamilyState.Degraded;

@@ -300,7 +300,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             { SupportActionId.SatCamera, "OPTICAL BIRD IMAGES THE AIM IN DAYLIGHT, REVEALING UNITS IN ITS WINDOW · LIVE UPLINK" },
             { SupportActionId.Prsm, "ONE OFFBOARD BALLISTIC MISSILE ONTO THE AIM" },
             { SupportActionId.Cruise, "SALVO OF OFFBOARD CRUISE MISSILES ONTO THE AIM · COUNTS AGAINST THE FACTION CAP" },
-            { SupportActionId.Artillery, "KINETIC BIRD RELEASES ONE PHYSICAL ROD ONTO THE AIM · NEEDS A LIVE UPLINK" },
+            { SupportActionId.Artillery, "LASE THE TARGET DURING DESCENT · 40% HIT CHANCE WITHOUT LASER · NEEDS AN UPLINK" },
             { SupportActionId.ElintSweep, "STATION SIGINT LOCATES ENEMY GROUND RADARS THAT ARE EMITTING" },
             { SupportActionId.FlareMissile, "AIRBURST IR COUNTERMEASURE CLOUD AT THE AIM" },
             { SupportActionId.RadarBlind, "HOSTILE RADAR RANGE X0.4 WITHIN 1.5 KM OF THE AIM · 90 S" },

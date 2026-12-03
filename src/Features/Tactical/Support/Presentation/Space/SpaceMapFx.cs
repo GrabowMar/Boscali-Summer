@@ -3,7 +3,6 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
-using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
@@ -40,9 +39,46 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     Beams(b, px, t);
                     PadFx(b, px, t, live);
                     EnemyFx(b, factor, projection, px, t);
+                    KillRingFx(b, factor, projection, px, t);
+                    CursorReticleFx(b, factor, projection, px, t);
                 }
             }
             fx.Commit();
+        }
+
+        private void CursorReticleFx(AvQuadBuffer b, float factor, IMapProjection projection, float px, float t)
+        {
+            if (desk == null || (desk.Pick == SpacePick.None && (manager == null || !manager.LocalPickArmed))) return;
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            Vector2 mouse = Input.mousePosition;
+            if (map == null || !OverMap(map, mouse) || !Local(mouse, out Vector2 at)) return;
+            bool inRange = true;
+            int slot = desk.Slot;
+            if (slot >= 0 && slot < Slots && present[slot] && markShown[slot])
+            {
+                float rMetres = GeoSpace.Footprint(ops.Slots[slot].Kind, geo[slot].Bus) * width;
+                float rPx = Project(groundWX[slot] + rMetres, groundWZ[slot], factor, projection, out float ex, out float ey)
+                    ? Mathf.Max(8f * px, Mathf.Sqrt(Sq(ex - groundX[slot], ey - groundY[slot])))
+                    : rMetres * factor;
+                inRange = Sq(at.x - groundX[slot], at.y - groundY[slot]) <= rPx * rPx;
+            }
+            Rgba ink = (inRange ? Own : FocusInk).ToRgba().WithAlpha(0.9f);
+            float pulse = (12f + 2f * Mathf.Sin(t * 6f)) * px;
+            if (inRange) AvStrokes.Ring(b, at.x, at.y, pulse, 20, 1.4f * px, ink);
+            else AvStrokes.DashedRing(b, at.x, at.y, pulse, 16, 0.55f, 1.4f * px, ink);
+            AvStrokes.Cross(b, at.x, at.y, 7f * px, 1.1f * px, ink);
+        }
+
+        private void KillRingFx(AvQuadBuffer b, float factor, IMapProjection projection, float px, float t)
+        {
+            float age = t - killRingBorn;
+            if (age < 0f || age > 20f) return;
+            if (!Project(killRingX, killRingZ, factor, projection, out float kx, out float ky)) return;
+            float u = age / 20f;
+            float r = (12f + 26f * u) * px;
+            Rgba c = Foe.ToRgba().WithAlpha(1f - u);
+            AvStrokes.DashedRing(b, kx, ky, r, 16, 0.55f, 1.6f * px, c);
+            AvStrokes.Ring(b, kx, ky, 5f * px, 8, 1.2f * px, c.WithAlpha((1f - u) * 0.7f));
         }
 
         // ---- tether, ground shadow, nav light, selection reticle ----
@@ -50,23 +86,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private void Tether(AvQuadBuffer b, int i, float px, float t)
         {
             bool own = i < Slots;
-            Rgba ink = (darkMark[i] ? RoomInk.DarkSat : own ? Own : Foe).ToRgba();
+            Color c = darkMark[i] ? MutedInk : own ? Own : Foe;
+            Rgba ink = c.ToRgba();
             float gx = groundX[i], gy = groundY[i], x = markX[i], y = markY[i];
-            if (own) Grad(b, gx, gy, x, y - 8f * px, 1.2f * px, ink.WithAlpha(0.04f), ink.WithAlpha(0.55f));
+            if (own) Grad(b, gx, gy, x, y - 8f * px, 1.2f * px, ink.WithAlpha(0.08f), ink.WithAlpha(0.45f));
             else Dashed(b, gx, gy, x, y - 9f * px, 3f * px, 3f * px, 1f * px, ink.WithAlpha(0.35f));
             Ellipse(b, gx, gy, 6f * px, 2.4f * px, 1f * px, ink.WithAlpha(0.55f));
             AvStrokes.Fill(b, gx - 1f * px, gy - 1f * px, 2f * px, 2f * px, ink.WithAlpha(0.8f));
             bool selected = desk != null && (own ? desk.Slot == i : desk.Hostile != 0 && desk.Hostile == trackIds[i - Slots]);
-            if (own && !darkMark[i] && Mathf.Repeat(t + i * 0.37f, 1.6f) < 0.09f)
-            {
-                Rgba nav = RoomInk.Telemetry.ToRgba();
-                AvStrokes.Fill(b, x - 21f * px, y - 1.5f * px, 3f * px, 3f * px, nav);
-                AvStrokes.Fill(b, x + 18f * px, y - 1.5f * px, 3f * px, 3f * px, nav);
-            }
             if (!selected) return;
-            float spin = t * 60f;
-            for (int k = 0; k < 4; k++) AvStrokes.Arc(b, x, y, 26f * px, spin + k * 90f, spin + k * 90f + 42f, 6, 1.4f * px, ink.WithAlpha(0.9f));
-            for (int k = 0; k < 4; k++) AvStrokes.Arc(b, gx, gy, 10f * px, -spin + k * 90f, -spin + k * 90f + 30f, 4, 1.2f * px, ink.WithAlpha(0.7f));
+            Rgba selection = FocusInk.ToRgba();
+            float spin = t * 26f;
+            for (int k = 0; k < 4; k++)
+                AvStrokes.Arc(b, gx, gy, 10f * px, spin + k * 90f, spin + k * 90f + 36f, 4, 1.2f * px, selection.WithAlpha(0.7f));
         }
 
         // ---- sensor on the ground footprint: RADAR sweeps, OPTICAL scans out, KINETIC rotates its reticle ----
@@ -77,7 +109,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (row.RechargeEnd > live || row.BusyUntil > live) return; // only a ready payload works the ground
             float cx = groundWX[i], cz = groundWZ[i];
             float r = GeoSpace.Footprint(row.Kind, geo[i].Bus) * width;
-            Rgba ink = Own.ToRgba();
+            bool selected = active && desk.Slot == i;
+            Rgba ink = (selected ? FocusInk : Own).ToRgba();
+            float signal = selected ? 1f : 0.44f;
             switch (row.Kind)
             {
                 case BirdKind.Radar:
@@ -87,7 +121,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     {
                         float a = a0 - k * 0.07f;
                         if (Project(cx + Mathf.Cos(a) * r, cz + Mathf.Sin(a) * r, factor, projection, out float ex, out float ey))
-                            AvStrokes.Line(b, groundX[i], groundY[i], ex, ey, (k == 0 ? 1.6f : 1.1f) * px, ink.WithAlpha(0.55f * (1f - k / 7f)));
+                            AvStrokes.Line(b, groundX[i], groundY[i], ex, ey, (k == 0 ? 1.6f : 1.1f) * px, ink.WithAlpha(signal * 0.5f * (1f - k / 7f)));
                     }
                     break;
                 }
@@ -99,7 +133,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                         float a = a0 + k * Mathf.PI * 0.5f;
                         if (Project(cx + Mathf.Cos(a) * r, cz + Mathf.Sin(a) * r, factor, projection, out float ox, out float oy) &&
                             Project(cx + Mathf.Cos(a) * r * 0.8f, cz + Mathf.Sin(a) * r * 0.8f, factor, projection, out float ix, out float iy))
-                            AvStrokes.Line(b, ox, oy, ix, iy, 1.8f * px, AvInk.Hostile.ToRgba().WithAlpha(0.75f));
+                            AvStrokes.Line(b, ox, oy, ix, iy, 1.8f * px, ink.WithAlpha(signal * 0.75f));
                     }
                     break;
                 }
@@ -109,7 +143,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     SpaceMarks.Circle(cx, cz, r * f, sx, sz);
                     float lx = 0f, ly = 0f, fx0 = 0f, fy0 = 0f;
                     bool last = false, first = false;
-                    Rgba c = ink.WithAlpha(0.6f * (1f - f));
+                    Rgba c = ink.WithAlpha(signal * 0.5f * (1f - f));
                     for (int k = 0; k < SweepPoints; k++)
                     {
                         bool ok = Project(sx[k], sz[k], factor, projection, out float mx, out float my);
@@ -149,7 +183,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                         break;
                     default:                // grace: the link is going dark, it flickers
                         float flicker = 0.5f + 0.5f * Mathf.Sin(t * 13f + i);
-                        Dashed(b, ax, ay, bx, by, 2f * px, 5f * px, 1.1f * px, RoomInk.Telemetry.ToRgba().WithAlpha(a * flicker));
+                        Dashed(b, ax, ay, bx, by, 2f * px, 5f * px, 1.1f * px, FocusInk.ToRgba().WithAlpha(a * flicker));
                         break;
                 }
             }
@@ -178,11 +212,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     case PadPhase.Countdown:
                     {
                         float f = Mathf.Repeat(t, 1f);
-                        AvStrokes.Ring(b, x, y, (12f + 14f * f) * px, 24, 1.4f * px, RoomInk.Telemetry.ToRgba().WithAlpha(0.8f * (1f - f)));
+                        AvStrokes.Ring(b, x, y, (12f + 14f * f) * px, 24, 1.4f * px, FocusInk.ToRgba().WithAlpha(0.8f * (1f - f)));
                         break;
                     }
                     case PadPhase.Ascent:
-                        Ascent(b, x, y, px, t, 1f - Mathf.Clamp01((pads[p].PhaseEnd - live) / SpaceProgression.AscentSeconds), RoomInk.Telemetry.ToRgba());
+                        Ascent(b, x, y, px, t, 1f - Mathf.Clamp01((pads[p].PhaseEnd - live) / SpaceProgression.AscentSeconds), FocusInk.ToRgba());
                         break;
                     case PadPhase.Turnaround:
                     {

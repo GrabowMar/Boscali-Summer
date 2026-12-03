@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Features.Support.Domain.C2;
 using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
@@ -139,7 +140,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private int seenSel, seenPkt = SpaceFeedRules.ResolvePackets;
 
         public readonly FrontBox Box;
-        private readonly float pw, ph, cardX, cardY, cardW;
+        private readonly RectTransform bodyRoot, rightCol;
+        private float pw, ph, cardX, cardY, cardW;
         private readonly RectTransform pic, zoomer;
         private readonly Image back;
         private readonly RawImage wideMap, baseImg, fineImg, insetMap;
@@ -148,10 +150,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly Vector2[] boxAt = new Vector2[SpaceFeedView.MaxBrackets];
         private readonly AvControl[] birds = new AvControl[3], modes = new AvControl[3];
         private readonly DownlinkMode[] modeOf = new DownlinkMode[3];
-        private readonly AvControl send, markSpot, release;
+        private readonly AvControl send, markSpot, release, captureBtn;
+        private readonly Action<BirdKind> capturePass;
         private readonly TMP_Text zoomWord, refusal, acqWord, pktWord, linkWord, tl, tl2, tr, tr2, bl, bl2, br, br2, north, zTop, zBot, zCur, strikeWord,
-            lockHead, lockAge, lockWhat, lockThreat, lockStare, sendNote, words, linkVal, linkNote;
-        private readonly Rect inset;
+            lockHead, lockAge, lockWhat, lockThreat, lockStare, sendNote, words, linkHead, linkVal, linkNote;
+        private Rect inset;
+        private bool compact;
 
         private int phase = 3, shownPkt = -1, shownLink = -1, padsUp, barLink = -1, barPads = -1;
         private bool live, noBird, standbyDrawn, wasVisible, wideOk, zoomerFull = true;
@@ -173,19 +177,24 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private string grid = "";
         private float gridU = -1f, gridV = -1f;
 
-        // Layout: picture on the left, a Strip-wide control column on the right (bird tabs, modes, lock card, link card).
-        public DownlinkPane(RectTransform parent, FrontSkin skin, SpaceFeedController feed, Action<int> pickBird, float w, float h)
+        // Layout: compact PIP (picture below 3 callsign tabs) or Expanded (picture left + Strip-wide control column right).
+        public DownlinkPane(RectTransform parent, FrontSkin skin, SpaceFeedController feed, Action<int> pickBird, float w, float h, Action<BirdKind> capturePass = null)
         {
             this.feed = feed;
             this.pickBird = pickBird;
+            this.capturePass = capturePass;
             Box = new FrontBox(parent, skin, "Downlink", 0f, 0f, w, h, "DOWNLINK · SENSOR STATION", AvIcon.Camera, FrontLook.Console).Tagged("INCO");
 
             RectTransform b = AvLay.Child(Box.Rect, "Body");
+            bodyRoot = b;
             AvLay.Place(b, 0f, 0f, w, h);
+            rightCol = AvLay.Child(b, "RightColumn");
+            AvLay.Place(rightCol, 0f, 0f, w, h);
+
             pw = w - 24f - Strip;
             ph = h - 36f;
             float px = 8f, py = 28f, cx = w - 8f - Strip, cw = Strip;
-            panel = FrontVector.Add(b, "Panel");
+            panel = FrontVector.Add(rightCol, "Panel");
             AvLay.Place(panel.rectTransform, 0f, 0f, w, h);
 
             for (int k = 0; k < birds.Length; k++)
@@ -197,9 +206,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             for (int i = 0; i < modes.Length; i++)
             {
                 int slot = i;
-                modes[i] = Tool(b, "EO", AvIcon.None, cx + i * (mw + 6f), my, mw, 24f, () => Do(() => feed.SetMode(modeOf[slot])), "");
+                modes[i] = Tool(rightCol, "EO", AvIcon.None, cx + i * (mw + 6f), my, mw, 24f, () => Do(() => feed.SetMode(modeOf[slot])), "");
             }
-            zoomWord = FrontKit.Mono(b, "ZoomWord", cx + 2f, 148f, cw - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
+            zoomWord = FrontKit.Mono(rightCol, "ZoomWord", cx + 2f, 148f, cw - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
 
             pic = AvLay.Child(b, "Picture");
             AvLay.Place(pic, px, py, pw, ph);
@@ -236,36 +245,88 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             acqWord = FrontKit.Mono(pic, "Acquire", pw * 0.5f - 200f, 48f, 400f, 18f, 11.5f, TextAlignmentOptions.Midline, true, 2f);
             strikeWord = FrontKit.Mono(pic, "Strike", 0f, 72f, 10f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
             refusal = Wrap(pic, "Refusal", 20f, ph * 0.5f - 24f, pw - 40f, 48f, 11.5f, TextAlignmentOptions.Center);
+            captureBtn = Tool(pic, "CAPTURE PASS NOW", AvIcon.RadarDish, pw * 0.5f - 108f, ph * 0.5f + 26f, 216f, 28f,
+                () => Do(() => { if (last != null && last.Feed != null) this.capturePass?.Invoke(last.Feed.Source); }),
+                "Trigger an immediate 0-AP sensor pass at this satellite's ground nadir.");
+            captureBtn.SetStyle(AvButtonStyle.Primary);
+            captureBtn.Accent = RoomInk.Telemetry;
+            captureBtn.Rect.gameObject.SetActive(false);
+
             pktWord = FrontKit.Mono(pic, "Packets", 8f, ph - Bar + 2f, WellX - 12f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
             linkWord = FrontKit.Mono(pic, "LinkWord", pw - 166f, ph - Bar + 2f, 160f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
 
             cardX = cx; cardY = 170f; cardW = cw;
             float cy = cardY, tw = cw - 20f;
-            lockHead = FrontKit.Mono(b, "LockHead", cx + 10f, cy + 4f, cw * 0.5f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
-            lockAge = FrontKit.Mono(b, "LockAge", cx + cw * 0.4f, cy + 4f, cw * 0.6f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
-            lockWhat = Wrap(b, "LockWhat", cx + 10f, cy + 24f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
-            lockThreat = Wrap(b, "LockThreat", cx + 10f, cy + 52f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
-            lockStare = Wrap(b, "LockStare", cx + 10f, cy + 80f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
-            send = Tool(b, "SEND TO JOBS", AvIcon.Target, cx + 8f, cy + 110f, cw - 16f, 40f, () => Do(() => feed.SendToTasked()), "");
+            lockHead = FrontKit.Mono(rightCol, "LockHead", cx + 10f, cy + 4f, cw * 0.5f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
+            lockAge = FrontKit.Mono(rightCol, "LockAge", cx + cw * 0.4f, cy + 4f, cw * 0.6f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
+            lockWhat = Wrap(rightCol, "LockWhat", cx + 10f, cy + 24f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
+            lockThreat = Wrap(rightCol, "LockThreat", cx + 10f, cy + 52f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
+            lockStare = Wrap(rightCol, "LockStare", cx + 10f, cy + 80f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
+            send = Tool(rightCol, "SEND TO JOBS", AvIcon.Target, cx + 8f, cy + 110f, cw - 16f, 40f, () => Do(() => feed.SendToTasked()), "");
             send.SetStyle(AvButtonStyle.Danger);
-            sendNote = Wrap(b, "SendNote", cx + 10f, cy + 152f, tw, 26f, 10f, TextAlignmentOptions.Top);
+            sendNote = Wrap(rightCol, "SendNote", cx + 10f, cy + 152f, tw, 26f, 10f, TextAlignmentOptions.Top);
             float hw = (cw - 24f) * 0.5f;
-            markSpot = Tool(b, "MARK SPOT", AvIcon.MapPin, cx + 8f, cy + 180f, hw, 24f, () => Do(() => feed.Confirm()),
+            markSpot = Tool(rightCol, "MARK SPOT", AvIcon.MapPin, cx + 8f, cy + 180f, hw, 24f, () => Do(() => feed.Confirm()),
                 "MARK the locked target without posting it: it stays on every pilot's map as a fixed point after its reveal lapses.");
-            release = Tool(b, "RELEASE", AvIcon.LockOpen, cx + 16f + hw, cy + 180f, hw, 24f, () => Do(() => feed.SelectEntry(0)), "Drop the lock: the camera stops following it.");
-            words = Wrap(b, "Words", cx + 10f, cy + 208f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
+            release = Tool(rightCol, "RELEASE", AvIcon.LockOpen, cx + 16f + hw, cy + 180f, hw, 24f, () => Do(() => feed.SelectEntry(0)), "Drop the lock: the camera stops following it.");
+            words = Wrap(rightCol, "Words", cx + 10f, cy + 208f, tw, Row, 10.5f, TextAlignmentOptions.TopLeft);
             float ly = cy + CardH + 8f;
-            TMP_Text linkHead = FrontKit.Mono(b, "LinkHead", cx + 10f, ly + 4f, cw * 0.3f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
+            linkHead = FrontKit.Mono(rightCol, "LinkHead", cx + 10f, ly + 4f, 46f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
             linkHead.text = "LINK";
-            linkVal = FrontKit.Mono(b, "LinkVal", cx + cw * 0.25f, ly + 4f, cw * 0.75f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight, true);
-            linkNote = Wrap(b, "LinkNote", cx + 10f, ly + 38f, tw, Row, 10f, TextAlignmentOptions.TopLeft);
+            linkVal = FrontKit.Mono(rightCol, "LinkVal", cx + 60f, ly + 4f, cw - 70f, 18f, 10.5f, TextAlignmentOptions.MidlineRight, true);
+            linkNote = Wrap(rightCol, "LinkNote", cx + 10f, ly + 38f, tw, Row, 10f, TextAlignmentOptions.TopLeft);
 
             skin.Add(() =>
             {
                 back.color = Mc.PlateInk;
                 linkHead.color = Own; north.color = RoomInk.Engrave;
-                DrawPanel(Mathf.Max(1, shownLink));
+                if (!compact) DrawPanel(Mathf.Max(1, shownLink));
             });
+        }
+
+        public void SetLayout(bool compactMode, float w, float h)
+        {
+            compact = compactMode;
+            Box.Resize(w, h);
+            AvLay.Place(bodyRoot, 0f, 0f, w, h);
+            rightCol.gameObject.SetActive(!compact);
+            float cx = w - 8f - Strip, cw = Strip;
+            if (compact)
+            {
+                float tw = (w - 28f) / 3f;
+                for (int k = 0; k < birds.Length; k++)
+                    AvLay.Place(birds[k].Rect, 8f + k * (tw + 6f), 26f, tw, 22f);
+                pw = w - 16f;
+                ph = h - 58f;
+                AvLay.Place(pic, 8f, 50f, pw, ph);
+            }
+            else
+            {
+                AvLay.Place(rightCol, 0f, 0f, w, h);
+                AvLay.Place(panel.rectTransform, 0f, 0f, w, h);
+                for (int k = 0; k < birds.Length; k++)
+                    AvLay.Place(birds[k].Rect, cx, 28f + k * 30f, cw, 26f);
+                pw = w - 24f - Strip;
+                ph = h - 36f;
+                AvLay.Place(pic, 8f, 28f, pw, ph);
+            }
+            AvLay.Place(zoomer, 0f, 0f, pw, ph);
+            zoomerFull = false;
+            AvLay.Place(standby.rectTransform, 0f, 0f, pw, ph);
+            AvLay.Place(hud.rectTransform, 0f, 0f, pw, ph);
+            AvLay.Place(fx.rectTransform, 0f, 0f, pw, ph);
+            AvLay.Place(bar.rectTransform, 0f, 0f, pw, ph);
+            float iw = compact ? 92f : 132f, ih = Mathf.Round(iw * 0.62f);
+            inset = new Rect(pw - 10f - iw, ph - Bar - 46f - ih, iw, ih);
+            AvLay.Place(insetMap.rectTransform, inset.x, inset.y, inset.width, inset.height);
+            AvLay.Place(acqWord.rectTransform, pw * 0.5f - 200f, 48f, 400f, 18f);
+            AvLay.Place(refusal.rectTransform, 16f, ph * 0.5f - 32f, pw - 32f, 44f);
+            AvLay.Place(captureBtn.Rect, pw * 0.5f - 108f, ph * 0.5f + 20f, 216f, 28f);
+            AvLay.Place(pktWord.rectTransform, 8f, ph - Bar + 2f, WellX - 12f, 18f);
+            AvLay.Place(linkWord.rectTransform, pw - 166f, ph - Bar + 2f, 160f, 18f);
+            standbyDrawn = false;
+            shownLink = -1; barLink = -1; shownPkt = -1;
+            if (!compact) DrawPanel(Mathf.Max(1, shownLink));
         }
 
         public bool Visible => Box.Rect.gameObject.activeInHierarchy;
@@ -562,11 +623,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 sourceUp |= up && k == (int)f.Source;
                 OpsKit.Enable(birds[k], up);
                 birds[k].Latched = up && k == (int)f.Source;
-                string name = FrontViews.BirdCallsign(k);
-                Help(birds[k], up ? "Show " + name + "'s picture during a usable pass." : name + " is unavailable. Queue an insertion in LAUNCH.");
+                string slotName = ActiveCallsign(v, (BirdKind)k);
+                OpsKit.Label(birds[k], up ? slotName : FrontViews.BirdCallsign(k) + " · " + KindTag[k]);
+                Help(birds[k], up ? "Show " + slotName + "'s picture during a usable pass." : KindTag[k] + " has no orbited satellite. Queue one in 2 · LAUNCH.");
             }
             noBird = firstUp < 0;
-            who =FrontViews.BirdCallsign((int)f.Source);
+            who = ActiveCallsign(v, f.Source);
 
             DownlinkMode[] list = f.Source == BirdKind.Radar ? RadarModes : f.Source == BirdKind.Kinetic ? KineticModes : OpticalModes;
             for (int i = 0; i < modes.Length; i++)
@@ -586,8 +648,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             else Box.SetMeta(f.Status, f.StatusTone == AvState.Danger || f.StatusTone == AvState.Caution ? FrontKit.Tone(f.StatusTone) : AvInk.Dim);
 
             live = !noBird && HasPicture(f);
-            string why = noBird ? "NO PAYLOAD IN ORBIT · QUEUE AN INSERTION IN LAUNCH" : live ? "" : f.Refusal.Length > 0 ? f.Refusal : "NO PICTURE YET · STAND BY";
+            string why = noBird ? "NO PAYLOAD IN ORBIT · QUEUE AN INSERTION IN 2 · LAUNCH" : live ? "" : f.Refusal.Length > 0 ? f.Refusal : "NO PICTURE YET · STAND BY";
             FrontKit.Set(refusal, why, noBird ? Mc.Steel : FrontKit.Tone(AvState.Caution));
+            bool canCapture = !live && sourceUp && capturePass != null && (f.Source == BirdKind.Radar || f.Source == BirdKind.Optical);
+            if (captureBtn.Rect.gameObject.activeSelf != canCapture) captureBtn.Rect.gameObject.SetActive(canCapture);
+            if (canCapture)
+            {
+                bool payReady = KindPayloadReady(v, f.Source);
+                OpsKit.Label(captureBtn, f.Source == BirdKind.Radar ? "CAPTURE SAR PASS NOW" : "OPEN LIVE CAMERA NOW");
+                OpsKit.Enable(captureBtn, payReady);
+            }
             DrawStandby(!live);
             Crop(f);
             float zoom = easing ? zoomShown : f.Zoom;
@@ -911,11 +981,31 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             FrontKit.Set(words, f.Words ?? "", FrontKit.Tone(f.WordsTone));
         }
 
+        private static string ActiveCallsign(FrontRoomView v, BirdKind kind)
+        {
+            if (v != null && v.Ops != null)
+            {
+                int slot = v.Ops.KindSlot(kind, v.Now);
+                if (slot >= 0) return SpaceProgression.SatName(v.Ops.Slots[slot].Kind, v.Ops.Slots[slot].Serial);
+            }
+            return FrontViews.BirdCallsign((int)kind);
+        }
+
+        private static bool KindPayloadReady(FrontRoomView v, BirdKind kind)
+        {
+            if (v == null || v.Ops == null) return false;
+            int slot = v.Ops.KindSlot(kind, v.Now);
+            if (slot < 0) return false;
+            OpsSlotRow r = v.Ops.Slots[slot];
+            return r.RechargeEnd <= v.Now && r.BusyUntil <= v.Now;
+        }
+
         private void PaintLink(FrontRoomView v, SpaceFeedView f)
         {
+            if (compact) return;
             if (f.Link != shownLink) { shownLink = f.Link; DrawPanel(shownLink); }
-            FrontKit.Set(linkVal, "QUALITY " + f.Link + " / 5 · PADS " + v.PadsUp + " / " + FrontRules.PadCap + " UP", LinkInk(f.Link));
-            string note = f.Link >= 5 ? "2 PADS: FASTEST, SHARPEST PICTURE" : v.PadsUp >= 1 ? "1 PAD: SLOWER, BLOCKIER · 2ND PAD SHARPENS"
+            FrontKit.Set(linkVal, "Q " + f.Link + "/5 · PADS " + v.PadsUp + "/" + FrontRules.PadCap, LinkInk(f.Link));
+            string note = f.Link >= 5 ? "2+ PADS: FASTEST, SHARPEST PICTURE" : v.PadsUp >= 1 ? "1 PAD: SLOWER, BLOCKIER · T2/2ND PAD SHARPENS"
                 : "NO PAD: SLOWEST, BLOCKIEST PICTURE";
             FrontKit.Set(linkNote, note, Mc.Steel);
         }

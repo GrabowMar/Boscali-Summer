@@ -29,6 +29,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 
     internal sealed class FrontEvent
     {
+        public FrontEvent() { }
         public Front Front;
         public ProgrammeId Id;
 
@@ -41,7 +42,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public float X, Z;
         public ushort Row;
         public int Slot = -1;
-        public bool Priority;
+        public bool Priority, Upgrade;
     }
 
     internal sealed class FrontProgrammeEntry
@@ -54,7 +55,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         public bool HasPoint;
         public float X, Z;
         public int Slot = -1;
-        public bool Priority;
+        public bool Priority, Upgrade;
 
         public bool Waiting;
 
@@ -174,17 +175,18 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 
         /// <summary>A NaN cost or build uses FrontRules. A priority row (pad rebuild) skips QueueFull and goes in after the started head.</summary>
         public FrontOutcome Enqueue(Front f, ProgrammeId id, byte kind, bool hasPoint, float x, float z, byte owner, bool human, in FrontWorld w, float now, int targetTrack = 0,
-            int slot = -1, float cost = float.NaN, float build = float.NaN, bool priority = false)
+            int slot = -1, float cost = float.NaN, float build = float.NaN, bool priority = false, bool upgrade = false)
         {
-            FrontOutcome r = priority ? FrontLadder.Check(f, id, kind, w, Queued(f)) : RefusalCode(f, id, kind, w);
+            FrontOutcome r = priority || upgrade ? FrontLadder.Check(f, id, kind, w, Queued(f)) : RefusalCode(f, id, kind, w);
             if (r != FrontOutcome.None) return r;
             FrontSide s = sides[(int)f];
+            byte normalizedKind = id == ProgrammeId.LaunchSatellite || id == ProgrammeId.UplinkSite || id == ProgrammeId.Asat ? kind : (byte)0;
             var e = new FrontProgrammeEntry
             {
                 Id = id, Cost = float.IsFinite(cost) && cost > 0f ? cost : FrontRules.Cost(id, CostScale), Build = float.IsFinite(build) && build >= 0f ? build : FrontRules.BuildSeconds(id),
-                Row = nextRow, Kind = id == ProgrammeId.LaunchSatellite || id == ProgrammeId.UplinkSite ? kind : (byte)0, Owner = owner,
+                Row = nextRow, Kind = normalizedKind, Owner = owner,
                 HasPoint = hasPoint && float.IsFinite(x) && float.IsFinite(z), X = x, Z = z, TargetTrack = id == ProgrammeId.Asat ? targetTrack : 0,
-                Slot = slot, Priority = priority, Waiting = !FrontLadder.Ready(id, w)
+                Slot = slot, Priority = priority, Upgrade = upgrade, Waiting = !FrontLadder.Ready(id, w)
             };
             int at = s.Queue.Count;
             if (priority) { at = 0; while (at < s.Queue.Count && (s.Queue[at].Started || s.Queue[at].Priority)) at++; }
@@ -301,7 +303,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 {
                     FrontProgrammeEntry done = s.Queue[0];
                     s.Queue.RemoveAt(0);
-                    events.Add(new FrontEvent { Front = (Front)i, Id = done.Id, Cost = done.Cost, Kind = done.Kind, Owner = done.Owner, HasPoint = done.HasPoint, X = done.X, Z = done.Z, Row = done.Row, TargetTrack = done.TargetTrack, Slot = done.Slot, Priority = done.Priority });
+                    events.Add(new FrontEvent { Front = (Front)i, Id = done.Id, Cost = done.Cost, Kind = done.Kind, Owner = done.Owner, HasPoint = done.HasPoint, X = done.X, Z = done.Z, Row = done.Row, TargetTrack = done.TargetTrack, Slot = done.Slot, Priority = done.Priority, Upgrade = done.Upgrade });
                     Advance(now, w);
                 }
             }
@@ -426,7 +428,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                         Id = e.Id, Percent = (byte)(e.Started || e.Remaining <= 0.0001f ? 100 : Math.Clamp(Math.Floor(e.Funded / e.Cost * 100f), 0, 99)),
                         BuildLeft = (ushort)Math.Clamp(Math.Round(e.Started ? e.BuildEnd - now : e.Build), 0, ushort.MaxValue),
                         Row = e.Row, Kind = e.Kind, Owner = e.Owner, HasPoint = e.HasPoint, X = e.X, Z = e.Z, Waiting = e.Waiting, TargetTrack = e.TargetTrack,
-                        Slot = e.Slot, Priority = e.Priority
+                        Slot = e.Slot, Priority = e.Priority, Upgrade = e.Upgrade
                     });
                 r.Log.AddRange(s.Log);
             }

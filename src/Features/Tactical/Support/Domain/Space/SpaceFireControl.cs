@@ -13,6 +13,10 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public const float StandardCep = 120f, OpticalRadius = 25f, SarRadius = 30f;
 
         public const float MarkSnapRadius = 300f;
+        public const float UnguidedRodHitChance = .4f;
+        private const float UnguidedHitRadius = 100f;
+        // Keep a miss beyond the rod's 420 m blast radius, even with minor flight drift.
+        private const float UnguidedMissMin = 550f, UnguidedMissMax = 800f;
         private const float LargestUnitSample = .99999994f;
 
         public static bool TrySample(float x, float z, bool confirmedMark, bool sarOnly,
@@ -45,6 +49,23 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         public static bool TrySampleAim(in TaskedAim aim, float angleSample, float radiusSample, out SpaceImpact impact) =>
             TrySample(aim.X, aim.Z, aim.ConfirmedMark, aim.SarOnly, angleSample, radiusSample, out impact);
+
+        public static bool TrySampleUnguidedRod(in TaskedAim aim, float hitSample, float angleSample, float radiusSample, out SpaceImpact impact)
+        {
+            impact = default;
+            if (!SpaceRules.Coordinate(aim.X) || !SpaceRules.Coordinate(aim.Z) ||
+                !float.IsFinite(hitSample) || !float.IsFinite(angleSample) || !float.IsFinite(radiusSample)) return false;
+
+            bool hit = hitSample < UnguidedRodHitChance;
+            if (hit && aim.ConfirmedMark) return TrySampleAim(aim, angleSample, radiusSample, out impact);
+
+            double angle = UnitSample(angleSample) * 2d * Math.PI;
+            double spread = UnitSample(radiusSample);
+            double radius = hit ? UnguidedHitRadius * Math.Sqrt(spread)
+                : UnguidedMissMin + spread * (UnguidedMissMax - UnguidedMissMin);
+            impact = new SpaceImpact((float)(aim.X + Math.Cos(angle) * radius), (float)(aim.Z + Math.Sin(angle) * radius));
+            return true;
+        }
 
         public static bool TryNearestMark(System.Collections.Generic.IReadOnlyList<SpaceMark> marks, float x, float z, float now, out SpaceMark nearest)
         {

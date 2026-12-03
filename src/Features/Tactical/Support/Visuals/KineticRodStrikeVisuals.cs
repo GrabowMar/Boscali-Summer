@@ -20,6 +20,8 @@ namespace BoscaliSummer.Features.Support.Visuals
             SupportParticles.DestroyPool(trails, FreeTrails);
             for (int i = 0; i < craters.Count; i++) if (craters[i] != null) Object.Destroy(craters[i]);
             craters.Clear(); craterHead = 0;
+            for (int i = 0; i < spikes.Count; i++) if (spikes[i] != null) Object.Destroy(spikes[i]);
+            spikes.Clear(); spikeHead = 0;
         }
 
         public static void Track(Missile missile)
@@ -43,12 +45,34 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private const int MaxCraters = 12;
         private static readonly List<GameObject> craters = new List<GameObject>(MaxCraters * 2);
-        private static int craterHead;
+        private static readonly List<GameObject> spikes = new List<GameObject>(MaxCraters);
+        private static int craterHead, spikeHead;
 
         internal static void StampCrater(Vector3 ground, Vector3 normal, float scale)
         {
+            if (Datum.origin == null) return;
+            GameObject spike = null;
+            if (spikes.Count < MaxCraters)
+            {
+                spike = SpaceModelArt.Spawn("Rod_CraterSpike", Datum.origin, "BoscaliSummer.RodSpike", stripColliders: true);
+                if (spike != null) spikes.Add(spike);
+            }
+            else if (spikes.Count > 0)
+            {
+                spike = spikes[spikeHead];
+                spikeHead = (spikeHead + 1) % spikes.Count;
+            }
+            if (spike != null)
+            {
+                spike.SetActive(true);
+                float spikeScale = Mathf.Clamp(scale, 0.45f, 1.35f);
+                spike.transform.SetPositionAndRotation(ground - normal * 0.08f,
+                    Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.up));
+                spike.transform.localScale = Vector3.one * spikeScale;
+            }
+
             GameObject prefab = GameAssets.i != null ? GameAssets.i.scorchMarkDecal : null;
-            if (prefab == null || Datum.origin == null) return;
+            if (prefab == null) return;
             float roll = Random.Range(0f, 360f);
             Place(ground, normal, 120f * scale, roll);
             Place(ground, normal, 48f * scale, roll + 137f);
@@ -83,6 +107,7 @@ namespace BoscaliSummer.Features.Support.Visuals
         private string voiceId;
         private bool loopActive;
         private Renderer[] stock;
+        private GameObject rodMesh;
         private RodTrailFx trail;
         private Light head;
         private AudioSource audioSource;
@@ -93,6 +118,8 @@ namespace BoscaliSummer.Features.Support.Visuals
         {
             stock = GetComponentsInChildren<Renderer>();
             for (int i = 0; i < stock.Length; i++) stock[i].enabled = false;
+            rodMesh = SpaceModelArt.Spawn("Rod_Penetrator", transform, "RodPenetrator", stripColliders: true);
+            if (rodMesh != null) rodMesh.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(90f, 0f, 0f));
             trail = KineticRodStrikeVisuals.RentTrail();
             trail.Begin();
             var l = new GameObject("RodHeadLight");
@@ -111,6 +138,7 @@ namespace BoscaliSummer.Features.Support.Visuals
         {
             detonated = true;
             StopAudio();
+            if (rodMesh != null) rodMesh.SetActive(false);
             if (head != null) head.enabled = false;
             if (trail != null) { trail.End(); trail = null; }
         }
@@ -130,6 +158,7 @@ namespace BoscaliSummer.Features.Support.Visuals
         private void OnDestroy()
         {
             StopAudio();
+            if (rodMesh != null) Destroy(rodMesh);
             if (trail != null) { trail.End(); trail = null; }
             if (head != null) Destroy(head.gameObject);
         }

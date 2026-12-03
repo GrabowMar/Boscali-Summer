@@ -72,8 +72,8 @@ namespace BoscaliSummer.Features.Support.Configuration
                 "Reinforce a friendly controlled zone. Requires the Garrisons feature; the " +
                 "request is refused, and nothing is charged, when it cannot place defenders.");
             ArtilleryEnabled = config.Bind("Support", "RodFromGod", true,
-                "Orbital kinetic strike: one high-velocity projectile onto " +
-                "the mark. Uses the FireMissionDefinitionKey missile.");
+                "Orbital kinetic strike with terminal laser guidance and a 40% hit chance without a laser. " +
+                "Uses the FireMissionDefinitionKey missile.");
             PrsmEnabled = config.Bind("Support", "PrsmStrike", true,
                 "PRSM strike: one offboard ballistic missile onto the mark. Uses the PrsmDefinitionKey missile.");
             CruiseEnabled = config.Bind("Support", "CruiseStrike", true,

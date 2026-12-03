@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
@@ -8,20 +9,17 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
-    // SPACE tab top: ASAT INBOUND / PAD UNDER ATTACK / PAD LOST alerts, the step strip, capacity + status and the NEXT note.
+    // Critical alerts are visible from every SPACE section. Launch guidance stays with the launch controls.
     internal sealed class TabHeader
     {
         private const float AttackHoldSeconds = 20f;
-        private static readonly string[] StageWords = { "PAD", "BUILDING", "LAUNCH", "LAUNCHING", "OPERATE", "PADS FULL", "AT CAP", "PAD LOST" };
-
         private readonly SpacePage s;
         private readonly AvAlert asat, attack, lost;
         private readonly AvButtons asatActs, lostActs;
-        private readonly AvSegmented steps;
         private readonly AvRow status;
         private readonly AvNote next;
-        private readonly float[] health = new float[SpaceProgression.MaxPads], hitAt = { -1e9f, -1e9f, -1e9f }, padEta = new float[SpaceProgression.MaxPads];
-        private int step, lostPad = -1;
+        private readonly float[] health = new float[SpaceProgression.MaxPads], hitAt = { -1e9f, -1e9f, -1e9f };
+        private int lostPad = -1;
 
         public TabHeader(AvFlow p, SpacePage s)
         {
@@ -38,20 +36,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             lostActs = p.Buttons(OpsKit.Spec("RE-HOME", () => s.Rehome(s.Linked ? s.F.GraceSlot(s.Now) : -1)), OpsKit.Spec("REBUILD", () => s.Rebuild(lostPad)));
             lostActs.Controls[0].Help = "Move the satellite closest to going dark to a live pad with room (30 s handover, free).";
             lostActs.Controls[1].Help = "Rebuild the lost pad at its old spot: half price, 75 s, allowed 30 s after the loss.";
-            steps = p.Add(AvSegmented.Strip(p.Content, SpaceTabText.Steps, () => step, null));
-            foreach (AvControl c in steps.Options) c.Interactable = false;
             status = p.Add(new AvRow(p.Content));
-            status.Help = "Capacity per pad (each live pad carries up to 3 satellites), satellites up, dark ones and SPACE front funds.";
+            status.Set("AWAITING HOST", "SPACE OPERATIONS ARE NOT LINKED YET", "", AvState.Inert);
             next = p.Add(new AvNote(p.Content, AvTextRole.ProseSmall, true));
         }
 
         public void Paint(FrontRoomView v, in SpaceAsk ask)
         {
+            status.SetShown(!s.Linked);
+            bool guidance = s.Linked && (s.PadsVisible || s.LaunchVisible) && s.Stage != SpaceStage.Operate && s.Stage != SpaceStage.PadLost;
+            next.SetShown(guidance);
             if (!s.Linked)
             {
-                asat.Hide(); attack.Hide(); lost.Hide(); asatActs.SetShown(false); lostActs.SetShown(false); steps.SetShown(false);
-                status.Set("AWAITING HOST", "SPACE OPERATIONS ARE NOT LINKED YET", "", AvState.Inert);
-                next.Set("");
+                asat.Hide(); attack.Hide(); lost.Hide(); asatActs.SetShown(false); lostActs.SetShown(false);
                 return;
             }
             SpaceFleet f = v.Slots;
@@ -60,18 +57,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             PaintAttack(f, now);
             PaintLost(v, f, now);
 
-            step = s.StepIndex;
-            steps.SetShown(true);
-            steps.Refresh();
-
-            Array.Clear(padEta, 0, padEta.Length);
-            for (int p = 0; p < padEta.Length; p++) if (s.QueueOf(ProgrammeId.UplinkSite, p, out FrontQueueView q)) padEta[p] = SpacePage.Eta(q);
-            string capacity = SpaceProgression.CapacityText(f, now, padEta);
-            bool waiting = FrontViews.IsWaiting(v.Row);
-            AvState tone = s.Stage == SpaceStage.PadLost ? AvState.Danger : s.Stage == SpaceStage.Operate ? AvState.Ready : s.Stage == SpaceStage.Pad ? AvState.Caution : AvState.Info;
-            status.Set(capacity.Length > 0 ? capacity : "NO PADS", SpaceTabText.StatusText(f, now, waiting ? 0 : v.Row.Budget, v.FundsRate),
-                StageWords[(int)s.Stage], tone);
-            next.Set("NEXT: " + SpaceProgression.Next(f, now, ask), s.Stage == SpaceStage.PadLost ? AvState.Danger : AvState.Info);
+            if (guidance) next.Set("FLIGHT DIRECTOR · " + SpaceProgression.Next(f, now, ask), AvState.Info);
         }
 
         private void PaintAsat(FrontRoomView v, SpaceFleet f, float now)

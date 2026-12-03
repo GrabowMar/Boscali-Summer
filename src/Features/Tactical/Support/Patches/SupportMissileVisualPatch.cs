@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
+using NuclearOption.NetworkTransforms;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
@@ -16,7 +17,7 @@ namespace BoscaliSummer.Features.Support.Patches
         private static bool Prepare() => TargetMethod() != null;
 
         [HarmonyAfter("com.marci.boscalisummer.module.fire-and-destruction", "com.marci.boscalisummer.module.effects")]
-        private static void Prefix(
+        private static bool Prefix(
             Missile __instance,
             Unit relativeUnit,
             Vector3 pos,
@@ -24,9 +25,16 @@ namespace BoscaliSummer.Features.Support.Patches
         {
             try
             {
-                if (__instance == null || __instance.UniqueName == null) return;
+                if (__instance == null || __instance.UniqueName == null) return true;
 
                 string unique = __instance.UniqueName;
+                if (Runtime.OrbitalLaunchRocket.Is(__instance))
+                {
+                    armed = false;
+                    if (__instance.TryGetComponent(out Runtime.OrbitalLaunchRocket rocket)) rocket.Hide();
+                    // Shell donors apply a fragmentation burst even when their warhead is unarmed.
+                    return __instance.GetYield() > 200f;
+                }
                 Vector3 world = relativeUnit != null
                     ? relativeUnit.transform.TransformPoint(pos)
                     : pos + Datum.origin.position;
@@ -92,6 +100,7 @@ namespace BoscaliSummer.Features.Support.Patches
             {
                 PatchGuard.Report("Support.RpcDetonate", e);
             }
+            return true;
         }
     }
 
@@ -120,8 +129,78 @@ namespace BoscaliSummer.Features.Support.Patches
     {
         private static void Postfix(Missile __instance)
         {
-            if (__instance != null && __instance.UniqueName?.StartsWith("BoscaliSummer:Support:Rod:", StringComparison.Ordinal) == true)
+            if (__instance == null) return;
+            if (__instance.UniqueName?.StartsWith("BoscaliSummer:Support:Rod:", StringComparison.Ordinal) == true)
                 Visuals.KineticRodStrikeVisuals.Track(__instance);
+            if (Runtime.AsatAirStore.Is(__instance))
+                Runtime.AsatAirFlight.Attach(__instance);
+            if (Runtime.OrbitalLaunchRocket.Is(__instance))
+            {
+                try { Runtime.OrbitalLaunchRocket.Attach(__instance); }
+                catch (Exception e) { PatchGuard.Report("Support.OrbitalLaunch.Client", e); }
+            }
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class OrbitalLaunchMotionPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "FixedUpdate");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(Missile __instance)
+        {
+            if (!Runtime.OrbitalLaunchRocket.Is(__instance)) return true;
+            try
+            {
+                if (__instance.TryGetComponent(out Runtime.OrbitalLaunchRocket rocket)) rocket.Drive(__instance);
+            }
+            catch (Exception e) { PatchGuard.Report("Support.OrbitalLaunch.Motion", e); }
+            return false;
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class OrbitalLaunchInterceptPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "InterceptPriority");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(Missile __instance, ref float __result)
+        {
+            try
+            {
+                // Stock AI may ignore an untargeted missile. The ascending launcher is an objective in its own right.
+                if (Runtime.OrbitalLaunchRocket.Is(__instance) && __instance.speed > 5f) __result = 1f;
+            }
+            catch (Exception e) { PatchGuard.Report("Support.OrbitalLaunch.Intercept", e); }
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class OrbitalLaunchDisarmPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "Arm");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(Missile __instance)
+        {
+            try { return !Runtime.OrbitalLaunchRocket.Is(__instance); }
+            catch (Exception e) { PatchGuard.Report("Support.OrbitalLaunch.Disarm", e); return true; }
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class OrbitalLaunchSnapshotPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MissileNetworkTransform), "ApplySnapshot");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(MissileNetworkTransform __instance)
+        {
+            // Native missile orientation comes from velocity, which is zero through countdown.
+            try { Runtime.OrbitalLaunchRocket.KeepRemoteUpright(__instance.Missile); }
+            catch (Exception e) { PatchGuard.Report("Support.OrbitalLaunch.Snapshot", e); }
         }
     }
 }

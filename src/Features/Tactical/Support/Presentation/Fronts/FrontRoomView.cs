@@ -86,10 +86,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
     internal struct PadView
     {
-        public int Slot;
+        public int Slot, Tier;
 
         public string Name;
-        public bool Up, Building, Lost;
+        public bool Up, Building, Upgrading, Lost;
 
         public float U, V;
 

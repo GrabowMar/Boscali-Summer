@@ -445,7 +445,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             view.LookNote = aimNote;
             if (!aimed)
             {
-                view.Refusal = "NO CAMERA PRODUCT · BOOK A PASS IN OPERATE";
+                view.Refusal = "NO CAMERA PRODUCT · BOOK A PASS IN FLEET";
                 return;
             }
             EnsureImager();
@@ -548,7 +548,7 @@ namespace BoscaliSummer.Features.Support.Presentation
                 BeginSar(manager.RadarScanTarget, manager.RadarScanSerial, now, radarAt);
             if (sar == null || sar.Phase == SarPhase.Idle)
             {
-                view.Refusal = "NO RADAR PRODUCT · BOOK A PASS IN OPERATE";
+                view.Refusal = "NO RADAR PRODUCT · BOOK A PASS IN FLEET";
                 return;
             }
             sar.Visible = true;

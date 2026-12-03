@@ -3,16 +3,70 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed class UplinkSpawner
     {
-        private const int MaximumOwned = 64;
+        private const int MaximumOwned = 8 * 24;
         private readonly List<Unit> owned = new List<Unit>(MaximumOwned);
         private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
 
-        private readonly Dictionary<Unit, List<Unit>> groups = new Dictionary<Unit, List<Unit>>();
+        private sealed class PadGroup
+        {
+            public readonly List<Unit> Units = new List<Unit>();
+            public readonly Building[] Bays = new Building[SpaceProgression.MaxLaunchBays];
+            public readonly GlobalPosition[] Origins = new GlobalPosition[SpaceProgression.MaxLaunchBays];
+            public Airbase Fob;
+        }
+
+        private readonly struct SiteItem
+        {
+            public readonly string Key;
+            public readonly Vector3 Offset;
+            public readonly bool Building;
+            public readonly int Bay;
+            public readonly bool AtFob;
+
+            public SiteItem(string key, float x, float z, bool building = false, int bay = -1, bool atFob = false)
+            {
+                Key = key; Offset = new Vector3(x, 0f, z); Building = building; Bay = bay; AtFob = atFob;
+            }
+        }
+
+        private static readonly SiteItem[] Basic =
+        {
+            new SiteItem("gabionBunker1", 0f, 0f, building: true, bay: 0),
+            new SiteItem("SPAAG1", 36f, 0f)
+        };
+        private static readonly SiteItem[] Defended =
+        {
+            new SiteItem("RadarSAM1", -42f, -24f),
+            new SiteItem("RadarContainer1", 24f, -30f),
+            new SiteItem("SPAAG1", -40f, 34f)
+        };
+        private static readonly SiteItem[] ComplexExtras =
+        {
+            new SiteItem("gabionBunker1", 64f, 0f, building: true, bay: 1),
+            new SiteItem("RadarSAM1", 113f, -24f),
+            new SiteItem("SPAAG1", 112f, 36f),
+            new SiteItem("Emplacement1_MANPADS", -23f, 61f, building: true),
+            new SiteItem("Emplacement1_MANPADS", 95f, 61f, building: true),
+            new SiteItem("Helipad", 10f, 146f, building: true, atFob: true),
+            new SiteItem("Helipad", 54f, 146f, building: true, atFob: true),
+            new SiteItem("controlTower1", 32f, 110f, building: true, atFob: true),
+            new SiteItem("gabionBunker1", -7f, 111f, building: true, atFob: true),
+            new SiteItem("gabionBunker1", 71f, 111f, building: true, atFob: true),
+            new SiteItem("fuelTank1", -26f, 147f, building: true, atFob: true),
+            new SiteItem("ammunitionBunker", 94f, 149f, building: true, atFob: true)
+        };
+        private static readonly SiteItem[][] Layouts =
+        {
+            Basic, Combine(Basic, Defended), Combine(Combine(Basic, Defended), ComplexExtras)
+        };
+        private readonly Dictionary<Unit, PadGroup> groups = new Dictionary<Unit, PadGroup>();
         // Site vehicle -> its health when spawned (the pad baseline the rod cap is measured against).
         private readonly Dictionary<Unit, float> baselines = new Dictionary<Unit, float>();
         private int serial;
@@ -21,7 +75,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             if (unit == null) return false;
             if (owned.Contains(unit)) return true;
-            foreach (List<Unit> group in groups.Values) if (group.Contains(unit)) return true;
+            foreach (PadGroup group in groups.Values) if (group.Units.Contains(unit)) return true;
             return false;
         }
 
@@ -33,87 +87,229 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal void DiscardGroup(Unit site)
         {
-            if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out List<Unit> group)) return;
+            if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out PadGroup group)) return;
             groups.Remove(site);
-            baselines.Remove(site);
-            for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
+            RemoveGroup(group);
         }
 
-        private void PruneLost()
+        private void RemoveGroup(PadGroup group)
         {
-            foreach (var pair in groups)
-                if (pair.Key == null || pair.Key.disabled)
-                    for (int k = owned.Count - 1; k >= 0; k--) if (pair.Value.Contains(owned[k])) owned.RemoveAt(k);
+            foreach (Building bay in group.Bays)
+                if (!ReferenceEquals(bay, null)) baselines.Remove(bay);
+            for (int i = group.Units.Count - 1; i >= 0; i--) Remove(group.Units[i]);
+            SpaceHeliFob.Remove(group.Fob);
         }
 
-        internal bool TryPlan(GlobalPosition anchor, Airbase parent, out GlobalPosition[] positions,
-            out Quaternion rotation)
+        internal int OperableBays(Unit site, FactionHQ owner, int count, bool captured, out float health, out Unit link)
         {
-            positions = null;
-            rotation = Quaternion.identity;
-            if (!TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam,
-                out VehicleDefinition aaa)) return false;
-            Vector3 center = anchor.ToLocalPosition();
-            var definitions = new[] { site, sam, aaa, aaa };
-            var offsets = new[] { Vector3.zero, new Vector3(36f, 0f, 0f),
-                new Vector3(-36f, 0f, 28f), new Vector3(-36f, 0f, -28f) };
-            var planned = new GlobalPosition[4];
-            for (int i = 0; i < planned.Length; i++)
+            health = 0f;
+            link = null;
+            if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out PadGroup group)) return 0;
+            int mask = 0;
+            for (int bay = 0; bay < count; bay++)
             {
-                Vector3 desired = center + offsets[i];
-                if (!Legal(desired, parent) || !GroundPlacement.TryPlace(definitions[i], desired, rotation,
-                    out Vector3 point) || !Legal(point, parent)) return false;
-                planned[i] = point.ToGlobalPosition();
+                Building structure = group.Bays[bay];
+                if (Down(structure, owner) || !TryPadBaseline(structure, out float baseline)) continue;
+                if (link == null) link = structure;
+                mask |= 1 << bay;
+                health += Mathf.Clamp01(Health(structure) / baseline);
             }
-            positions = planned;
+            health /= count;
+            bool fobDown = mask == 0 || captured;
+            if (group.Fob != null && group.Fob.disabled != fobDown) group.Fob.SetDisabled(fobDown);
+            return mask;
+        }
+
+        internal bool TryLaunchOrigin(Unit site, int bay, out GlobalPosition origin)
+        {
+            origin = default;
+            if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out PadGroup group) ||
+                group.Bays[bay] == null) return false;
+            origin = group.Origins[bay];
             return true;
         }
 
-        public bool TryCreate(FactionHQ owner, int ordinal, GlobalPosition anchor, Airbase parent, out Unit uplink)
+        internal bool IsFob(Airbase airbase) => airbase != null &&
+            airbase.SavedAirbase.UniqueName.StartsWith(SpaceHeliFob.Prefix, StringComparison.Ordinal);
+
+        private static SiteItem[] Combine(SiteItem[] first, SiteItem[] second)
+        {
+            var combined = new SiteItem[first.Length + second.Length];
+            first.CopyTo(combined, 0);
+            second.CopyTo(combined, first.Length);
+            return combined;
+        }
+
+        internal bool CanPlace(int pad, GlobalPosition anchor, Airbase parent, int tier = 1) =>
+            TryPlan(Math.Clamp(tier, 1, SpaceProgression.MaxPadTier) - 1, anchor, parent, out _, out _, out _, out _, out _);
+
+        private static bool TryPlan(int layoutIndex, GlobalPosition anchor, Airbase parent, out SiteItem[] layout,
+            out UnitDefinition[] definitions, out GlobalPosition[] positions, out GlobalPosition[] origins, out GlobalPosition fob)
+        {
+            int tier = Math.Clamp(layoutIndex + 1, 1, SpaceProgression.MaxPadTier);
+            layout = Layouts[tier - 1];
+            definitions = new UnitDefinition[layout.Length];
+            positions = new GlobalPosition[layout.Length];
+            origins = new GlobalPosition[SpaceProgression.LaunchBaysForTier(tier)];
+            fob = default;
+            Vector3 center = anchor.ToLocalPosition();
+            for (int i = 0; i < layout.Length; i++)
+            {
+                SiteItem item = layout[i];
+                UnitDefinition definition = item.Building ? FindBuilding(item.Key) : Find(item.Key);
+                if (definition == null && item.Key == "RadarContainer1") definition = Find("RadarSAM1");
+                Vector3 desired = center + item.Offset;
+                if (!Legal(desired, parent) || !TryPlace(definition, desired, out Vector3 point) || !Legal(point, parent)) return false;
+                definitions[i] = definition;
+                positions[i] = point.ToGlobalPosition();
+                if (item.Bay < 0) continue;
+                Vector3 deck = point + LaunchPadArt.DeckOffset;
+                if (!TryFootprint(deck, new Vector3(8f, 1f, 8f), out Vector3 ground)) return false;
+                origins[item.Bay] = (ground + Vector3.up * LaunchPadArt.DeckHeight).ToGlobalPosition();
+            }
+            if (SpaceProgression.LaunchBaysForTier(tier) == 1) return true;
+            Vector3 fobCenter = center + new Vector3(32f, 0f, 146f);
+            if (!GroundPlacement.DryGround(fobCenter, out Vector3 fobGround)) return false;
+            fob = fobGround.ToGlobalPosition();
+            return true;
+        }
+
+        private static bool TryPlace(UnitDefinition definition, Vector3 desired, out Vector3 point)
+        {
+            point = default;
+            if (definition is not BuildingDefinition) return GroundPlacement.TryPlace(definition, desired, Quaternion.identity, out point);
+            Vector3 offset = definition.spawnOffset;
+            Vector3 half = new Vector3(Mathf.Max(3f, definition.width * 0.5f), Mathf.Max(0.5f, definition.height * 0.5f),
+                Mathf.Max(3f, definition.length * 0.5f));
+            if (!TryFootprint(desired + new Vector3(offset.x, 0f, offset.z), half, out Vector3 ground)) return false;
+            point = ground + Vector3.up * offset.y;
+            return true;
+        }
+
+        private static bool TryFootprint(Vector3 desired, Vector3 half, out Vector3 ground)
+        {
+            if (!GroundPlacement.DryGround(desired, out ground)) return false;
+            for (int corner = 0; corner < 4; corner++)
+            {
+                Vector3 probe = ground + new Vector3((corner & 1) == 0 ? -half.x : half.x, 0f, (corner & 2) == 0 ? -half.z : half.z);
+                if (!GroundPlacement.DryGround(probe, out Vector3 sample) || Mathf.Abs(sample.y - ground.y) > 1f) return false;
+            }
+            return !Physics.CheckBox(ground + Vector3.up * (half.y + 0.2f), half, Quaternion.identity,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        public bool TryCreate(FactionHQ owner, int pad, GlobalPosition anchor, Airbase parent, out Unit uplink, int tier = 1)
         {
             uplink = null;
-            PruneLost();
+            tier = Math.Clamp(tier, 1, SpaceProgression.MaxPadTier);
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-            if (owner == null || spawner == null || !spawner.IsServer || owned.Count > MaximumOwned - 4 ||
+            if (owner == null || spawner == null || !spawner.IsServer || owned.Count > MaximumOwned - Layouts[tier - 1].Length ||
                 (parent != null && (parent.disabled || parent.CurrentHQ != owner)) ||
-                !TryPlan(anchor, parent, out GlobalPosition[] positions, out Quaternion rotation) ||
-                !TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam, out VehicleDefinition aaa)) return false;
-            var definitions = new[] { site, sam, aaa, aaa };
-            var group = new List<Unit>(4);
+                !TryPlan(tier - 1, anchor, parent, out SiteItem[] layout, out UnitDefinition[] definitions,
+                    out GlobalPosition[] positions, out GlobalPosition[] origins, out GlobalPosition fob)) return false;
+            var group = new PadGroup();
             try
             {
+                if (SpaceProgression.LaunchBaysForTier(tier) > 1)
+                {
+                    int firstHelipad = Array.FindIndex(layout, item => item.Key == "Helipad");
+                    group.Fob = SpaceHeliFob.Create(spawner, owner, fob, positions[firstHelipad], positions[firstHelipad + 1], ++serial);
+                }
                 for (int i = 0; i < definitions.Length; i++)
                 {
-                    Vector3 raw = positions[i].ToLocalPosition() - rotation * definitions[i].spawnOffset;
-                    if (!GroundPlacement.TryPlace(definitions[i], raw, rotation, out Vector3 point) || !Legal(point, parent))
-                        throw new InvalidOperationException("Uplink footprint became occupied");
-                    Unit unit = spawner.SpawnVehicle(definitions[i].unitPrefab, point.ToGlobalPosition(), rotation,
-                        Vector3.zero, owner, SupportNaming.Prefix + (i == 0 ? "Uplink:" : "UplinkGuard:") + owner.name + ":" + ordinal + ":" + (++serial),
-                        1f, true, null);
+                    SiteItem item = layout[i];
+                    string prefix = item.Bay >= 0 ? LaunchPadArt.PadPrefix : SupportNaming.Prefix + "UplinkGuard:";
+                    string name = prefix + owner.name + ":" + pad + ":" + (++serial);
+                    Unit unit = item.Building
+                        ? spawner.SpawnBuilding(definitions[i].unitPrefab, positions[i], Quaternion.identity, owner,
+                            item.AtFob ? group.Fob : null, name, false, null)
+                        : spawner.SpawnVehicle(definitions[i].unitPrefab, positions[i], Quaternion.identity, Vector3.zero, owner, name, 1f, true, null);
                     if (unit == null) throw new InvalidOperationException("Native uplink group spawn refused");
                     owned.Add(unit);
-                    group.Add(unit);
+                    group.Units.Add(unit);
                     if (!unit.IsServer || unit.NetworkHQ != owner || unit.disabled || Health(unit) <= 0f)
                         throw new InvalidOperationException("Native uplink group is not operational");
+                    if (item.AtFob) group.Fob.AddBuilding((Building)unit, errorIfAlreadyMember: false);
                     if (unit is GroundVehicle vehicle) vehicle.SetHoldPosition(true);
-                    if (i == 0) uplink = unit;
+                    if (item.Bay < 0) continue;
+                    group.Bays[item.Bay] = (Building)unit;
+                    group.Origins[item.Bay] = origins[item.Bay];
+                    baselines[unit] = Health(unit);
+                    LaunchPadArt.Attach(group.Bays[item.Bay]);
+                    if (item.Bay == 0) uplink = unit;
                 }
                 groups[uplink] = group;
-                baselines[uplink] = Health(uplink);
                 return true;
             }
             catch (Exception e)
             {
                 Plugin.Logger?.LogWarning("[Support.Space] Site placement refused: " + e.Message);
-                for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
+                RemoveGroup(group);
                 uplink = null;
                 return false;
             }
         }
 
+        internal bool TryUpgrade(FactionHQ owner, Unit site, int pad, int newTier, Airbase parent)
+        {
+            Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+            if (owner == null || spawner == null || !spawner.IsServer || ReferenceEquals(site, null) ||
+                !groups.TryGetValue(site, out PadGroup group)) return false;
+            newTier = Math.Clamp(newTier, 2, SpaceProgression.MaxPadTier);
+            SiteItem[] extras = newTier == 2 ? Defended : ComplexExtras;
+            Vector3 anchor = site.transform.position;
+            if (newTier >= SpaceProgression.MaxPadTier && group.Fob == null)
+            {
+                Vector3 heli1Desired = anchor + new Vector3(10f, 0f, 146f);
+                Vector3 heli2Desired = anchor + new Vector3(54f, 0f, 146f);
+                Vector3 fobDesired = anchor + new Vector3(32f, 0f, 146f);
+                if (GroundPlacement.DryGround(fobDesired, out Vector3 fg) &&
+                    GroundPlacement.DryGround(heli1Desired, out Vector3 h1) &&
+                    GroundPlacement.DryGround(heli2Desired, out Vector3 h2))
+                {
+                    group.Fob = SpaceHeliFob.Create(spawner, owner, fg.ToGlobalPosition(), h1.ToGlobalPosition(), h2.ToGlobalPosition(), ++serial);
+                }
+            }
+            for (int i = 0; i < extras.Length && owned.Count < MaximumOwned; i++)
+            {
+                SiteItem item = extras[i];
+                if (item.AtFob && group.Fob == null) continue;
+                UnitDefinition definition = item.Building ? FindBuilding(item.Key) : Find(item.Key);
+                if (definition == null && item.Key == "RadarContainer1") definition = Find("RadarSAM1");
+                if (definition == null) continue;
+                Vector3 desired = anchor + item.Offset;
+                if (!TryPlace(definition, desired, out Vector3 point)) continue;
+                string prefix = item.Bay >= 0 ? LaunchPadArt.PadPrefix : SupportNaming.Prefix + "UplinkGuard:";
+                string name = prefix + owner.name + ":" + pad + ":" + (++serial);
+                try
+                {
+                    Unit unit = item.Building
+                        ? spawner.SpawnBuilding(definition.unitPrefab, point.ToGlobalPosition(), Quaternion.identity, owner,
+                            item.AtFob ? group.Fob : null, name, false, null)
+                        : spawner.SpawnVehicle(definition.unitPrefab, point.ToGlobalPosition(), Quaternion.identity, Vector3.zero, owner, name, 1f, true, null);
+                    if (unit == null) continue;
+                    owned.Add(unit);
+                    group.Units.Add(unit);
+                    if (item.AtFob && group.Fob != null) group.Fob.AddBuilding((Building)unit, errorIfAlreadyMember: false);
+                    if (unit is GroundVehicle vehicle) vehicle.SetHoldPosition(true);
+                    if (item.Bay >= 0 && item.Bay < SpaceProgression.MaxLaunchBays)
+                    {
+                        group.Bays[item.Bay] = (Building)unit;
+                        Vector3 deck = point + LaunchPadArt.DeckOffset;
+                        Vector3 ground = GroundPlacement.DryGround(deck, out Vector3 dg) ? dg : point;
+                        group.Origins[item.Bay] = (ground + Vector3.up * LaunchPadArt.DeckHeight).ToGlobalPosition();
+                        baselines[unit] = Health(unit);
+                        LaunchPadArt.Attach(group.Bays[item.Bay]);
+                    }
+                }
+                catch (Exception e) { Plugin.Logger?.LogDebug("[Support.Space] Upgrade extra skipped: " + e.Message); }
+            }
+            return true;
+        }
+
         public void ResetForScene()
         {
-            foreach (List<Unit> group in groups.Values) for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
+            foreach (PadGroup group in groups.Values) RemoveGroup(group);
             for (int i = owned.Count - 1; i >= 0; i--) Remove(owned[i]);
             groups.Clear();
             baselines.Clear();
@@ -195,13 +391,15 @@ namespace BoscaliSummer.Features.Support.Runtime
             return Health(unit) <= 0f;
         }
 
-        private static bool TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam, out VehicleDefinition aaa)
+        private static BuildingDefinition FindBuilding(string key)
         {
-            site = Find("RadarContainer1");
-            if (site == null) site = Find("RadarSAM1");
-            sam = Find("RadarSAM1");
-            aaa = Find("SPAAG1");
-            return site != null && sam != null && aaa != null;
+            var definitions = Encyclopedia.i != null ? Encyclopedia.i.buildings : null;
+            if (definitions == null) return null;
+            foreach (BuildingDefinition definition in definitions)
+                if (definition != null && definition.jsonKey == key && definition.unitPrefab != null &&
+                    definition.unitPrefab.GetComponent<Building>() != null && definition.IsAllowed(MissionManager.AllowEventContent))
+                    return definition;
+            return null;
         }
 
         internal static VehicleDefinition Find(string key)

@@ -21,10 +21,17 @@ namespace BoscaliSummer.Features.Support
             typeof(Patches.SupportMissileDetonatePatch),
             typeof(Patches.SupportMissileAuthorityPatch),
             typeof(Patches.SupportMissileDescentPatch),
+            typeof(Patches.OrbitalLaunchMotionPatch),
+            typeof(Patches.OrbitalLaunchInterceptPatch),
+            typeof(Patches.OrbitalLaunchDisarmPatch),
+            typeof(Patches.OrbitalLaunchSnapshotPatch),
+            typeof(Patches.SpaceHeliFobClientPatch),
             typeof(Patches.CyberLaunchMountPatch),
             typeof(Patches.CyberLaunchFirePatch),
             typeof(Patches.CyberDetectScopePatch),
-            typeof(Patches.CyberShareBlockPatch)
+            typeof(Patches.CyberShareBlockPatch),
+            typeof(Patches.AsatStorePatches),
+            typeof(Patches.LaunchPadArtPatch)
         };
 
         public void Install(ModuleContext context)
@@ -42,6 +49,7 @@ namespace BoscaliSummer.Features.Support
             SupportHudLine hudLine = context.AddSceneService<SupportHudLine>(56);
             Visuals.SatelliteSky satellite = context.AddSceneService<Visuals.SatelliteSky>(58);
             context.AddSceneService<Visuals.OpsCompoundVisuals>(63);
+            context.AddSceneService<Runtime.AsatAirStoreService>(64);
 
             CallsController calls = context.AddSceneService<CallsController>(54);
 
@@ -74,7 +82,7 @@ namespace BoscaliSummer.Features.Support
             FrontController fronts = context.AddSceneService<FrontController>(62);
             fronts.Configure(manager, calls, feed, desk);
             var downlink = context.AddSceneService<Presentation.Space.SpaceDownlink>(64);
-            downlink.Configure(manager, feed, desk, fronts.SpaceView);
+            downlink.Configure(manager, feed, desk, fronts.SpaceView, fronts.CaptureNow);
             context.AddSceneService<Presentation.Space.SpaceMapLayer>(65).Configure(manager, feed, desk, () => downlink.IsOpen);
             context.AddMfdPage(new CallsPanel(manager, calls, fronts, desk, downlink));
             var perkFan = new OpsPerkFan(manager, calls);

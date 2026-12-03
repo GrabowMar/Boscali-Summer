@@ -1,4 +1,6 @@
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Domain.C2;
 using BoscaliSummer.Features.Support.Domain.Calls;
@@ -63,6 +65,19 @@ namespace BoscaliSummer.Features.Support.Presentation
                 text = noticeText; detail = C2Words.HudStrip(noticeKind);
                 C2Tone strip = C2Words.HudStripTone(noticeKind);
                 tone = strip == C2Tone.Danger ? HudTone.Warning : strip == C2Tone.Warn ? HudTone.Caution : HudTone.Info;
+                return true;
+            }
+            if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null && AsatAirStore.AircraftCarriesAsat(ac) &&
+                manager.OpsMirror != null && manager.OpsMirror.Known && manager.OpsMirror.State.Active)
+            {
+                GlobalPosition gp = ac.GlobalPosition();
+                float pitchDeg = Mathf.Asin(Mathf.Clamp(ac.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                Vector2 span = TheaterFrame.Resolve();
+                AsatAirCue cue = AsatAirEnvelope.Evaluate(gp.y, Mathf.Abs(ac.speed), pitchDeg, gp.x, gp.z,
+                    manager.OpsMirror.State, SupportManager.MissionNow(), span.x, span.y);
+                text = cue.FormatHudLine();
+                detail = cue.InEnvelope ? "FIRE BORESIGHT · ZOOM CLIMB" : "CLIMB >8.5KM · >M1.0 · 20-75DEG";
+                tone = cue.InEnvelope ? HudTone.Info : HudTone.Caution;
                 return true;
             }
             return false;

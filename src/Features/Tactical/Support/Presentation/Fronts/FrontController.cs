@@ -418,8 +418,25 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             return Sent(front, manager.FrontQueue(front, id, kind, hasPoint, frame.X(u), frame.Z(v)), "NOT A " + FrontRules.Name(front) + " PROGRAMME", SpaceCommandKind.None, "QUEUE " + FrontWords.Programme(id, kind));
         }
 
-        public bool QueueAsat(int trackId) =>
-            trackId > 0 && Gate() && Sent(Front.Space, manager.FrontQueueAsat(trackId), "NO HOST LINK", SpaceCommandKind.None, "QUEUE ASAT");
+        public bool QueueAsat(int trackId, int padChoice = 0) =>
+            trackId > 0 && Gate() && Sent(Front.Space, manager.FrontQueueAsat(trackId, padChoice), "NO HOST LINK", SpaceCommandKind.None, "QUEUE ASAT");
+
+        internal void CaptureNow(BirdKind kind)
+        {
+            if (calls == null || manager == null || !manager.OpsMirror.Known) return;
+            OpsStateData ops = manager.OpsMirror.State;
+            float now = SupportManager.MissionNow();
+            int slot = ops.KindSlot(kind, now);
+            if (slot < 0) return;
+            SupportActionId id = kind == BirdKind.Radar ? SupportActionId.Recon
+                : kind == BirdKind.Optical ? SupportActionId.SatCamera : SupportActionId.Artillery;
+            ops.Geo[slot].Project(now, out float u, out float v);
+            MapFrame mf = Frame();
+            calls.FireDirect(id, new GlobalPosition(mf.X(u), 0f, mf.Z(v)));
+        }
+
+        internal bool AirIntercept(int trackId) =>
+            trackId > 0 && Gate() && Sent(Front.Space, manager.AirIntercept(trackId), "NO HOST LINK", SpaceCommandKind.None, "AIR INTERCEPT");
 
         public void Donate(Front front, ushort row, int amount)
         {

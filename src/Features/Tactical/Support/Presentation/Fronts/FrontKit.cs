@@ -121,8 +121,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private bool laidOut;
 
         public RectTransform Rect { get; }
-        public float Width { get; }
-        public float Height { get; }
+        public float Width { get; private set; }
+        public float Height { get; private set; }
 
         public FrontBox(RectTransform parent, FrontSkin skin, string name, float x, float y, float w, float h, string heading, AvIcon glyph = AvIcon.None,
             FrontLook look = FrontLook.Plain)
@@ -159,6 +159,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         }
 
         public void SetMeta(string text, Color tone) { metaTone = tone; FrontKit.Set(meta, text, tone); }
+
+        public void Resize(float w, float h)
+        {
+            Width = w; Height = h;
+            AvLay.Place(Rect, 0f, 0f, w, h);
+            AvLay.Place(frame.rectTransform, 0f, 0f, w, h);
+            AvLay.Place(band.rectTransform, 1f, 1f, w - 2f, FrontKit.HeaderH - 1f);
+            AvLay.Place(rule.rectTransform, 1f, FrontKit.HeaderH, w - 2f, look == FrontLook.Folder ? 2f : 1f);
+            if (dress != null) AvLay.Place(dress.rectTransform, 0f, 0f, w, h);
+            AvLay.Place(meta.rectTransform, w * 0.45f - 8f, 0f, w * 0.55f, FrontKit.HeaderH);
+            laidOut = false;
+            Restyle();
+        }
 
         public FrontBox Tagged(string text)
         {

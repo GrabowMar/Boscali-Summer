@@ -153,7 +153,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             FrontFeed.Want(key != 0);
             FrontFeed.Update(network);
             Visuals.OpsFlightVisuals.Tick(opsMirror, MissionNow());
-            Visuals.FrontEffectVisuals.Tick(opsMirror, MissionNow());
             float t = Time.unscaledTime;
             if (spaceMirror.NeedsFull && t >= nextResync)
             {

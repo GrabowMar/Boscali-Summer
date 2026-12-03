@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private readonly SpacePage s;
         private readonly AvSection head;
-        private readonly AvRow[] rows = new AvRow[SpaceProgression.MaxPads];
+        private readonly SpaceContactRow[] rows = new SpaceContactRow[SpaceProgression.MaxPads];
         private readonly AvButtons[] acts = new AvButtons[SpaceProgression.MaxPads];
         private readonly ushort[] rowIds = new ushort[SpaceProgression.MaxPads];
         private readonly AvRow buildRow;
@@ -29,14 +29,46 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             for (int i = 0; i < rows.Length; i++)
             {
                 int pad = i;
-                rows[i] = p.Add(new AvRow(p.Content, () => s.SelectPad(pad)));
+                rows[i] = p.Add(new SpaceContactRow(p.Content, AvIcon.Antenna, () => s.SelectPad(pad)));
                 rows[i].Help = "Select this pad: the map highlights it and its links.";
-                acts[i] = p.Buttons(OpsKit.Spec("AUTO", () => AutoRebuild(pad)), OpsKit.Spec("REBUILD", () => Press(pad)));
-                acts[i].Controls[0].Help = "AUTO-REBUILD: queue the rebuild by itself as soon as it is allowed and funded.";
+                acts[i] = p.Buttons(
+                    OpsKit.Spec("UPGRADE", () => UpgradePress(pad), AvButtonStyle.Primary),
+                    OpsKit.Spec("LAUNCH", () => s.OpenLaunchFromPad(pad)),
+                    OpsKit.Spec("AUTO", () => AutoRebuild(pad)),
+                    OpsKit.Spec("REBUILD", () => Press(pad)));
+                acts[i].Controls[0].Accent = SpacePage.SelectionInk;
+                acts[i].Controls[0].Help = "Upgrade this pad in-place to unlock more links, Heavy/Kinetic launches, and a 2nd bay.";
+                acts[i].Controls[1].Help = "Open 2 · LAUNCH with this pad pre-selected.";
+                acts[i].Controls[2].Help = "AUTO-REBUILD: queue the rebuild automatically when destroyed.";
             }
             buildRow = p.Add(new AvRow(p.Content));
-            build = p.Buttons(OpsKit.Spec("BUILD PAD", () => s.Arm(SpacePick.Pad, "LAUNCH PAD SITE", "RIGHT-CLICK: PAD SITE · ESC CANCELS")));
-            build.Controls[0].Help = "Right-click the map within 8 km of a held airbase and 10 km from your pads. Press again or Esc to cancel.";
+            build = p.Buttons(
+                OpsKit.Spec("AUTO SITE", AutoNext, AvButtonStyle.Primary, AvIcon.Building),
+                OpsKit.Spec("PICK SITE", () => s.Arm(SpacePick.Pad, "LAUNCH PAD SITE", "RIGHT-CLICK: PAD SITE · ESC CANCELS"), AvButtonStyle.Default, AvIcon.MapPin));
+            build.Controls[0].Accent = SpacePage.SelectionInk;
+            build.Controls[0].Help = "Automatically place the next launch complex behind a held airbase.";
+            build.Controls[1].Help = "Right-click the map within 8 km of a held airbase and 10 km from your pads. Press again or Esc to cancel.";
+        }
+
+        private void AutoNext()
+        {
+            s.Touch();
+            s.EndPicks();
+            s.PadMiss = "";
+            s.Fronts.Queue(Front.Space, ProgrammeId.UplinkSite, 0);
+        }
+
+        private void UpgradePress(int pad)
+        {
+            if (!s.Linked) return;
+            s.Touch();
+            FleetPad fp = s.F.Pad(pad);
+            if (fp.Upgrading)
+            {
+                if (rowIds[pad] > 0) FrontPanels.Donate(s.Fronts, Front.Space, s.View, rowIds[pad]);
+                return;
+            }
+            s.UpgradePad(pad);
         }
 
         private void AutoRebuild(int pad)
@@ -85,24 +117,61 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 acts[p].SetShown(shown);
                 if (!shown) continue;
                 FleetPad pad = f.Pad(p);
+                int tier = Mathf.Clamp(f.PadTier(p), 1, SpaceProgression.MaxPadTier);
                 string place = Place(v, p);
-                bool queued = s.QueueOf(ProgrammeId.UplinkSite, p, out FrontQueueView q) && st == PadState.Building;
-                string detail = SpaceTabText.PadText(f, p, now) + (queued ? " · " + (q.Building ? "READY IN " + FrontRules.Clock(q.BuildLeft) : "FUNDED " + Mathf.RoundToInt(q.Progress * 100f) + " %") : "")
-                    + " · AUTO-REBUILD " + (pad.AutoRebuild ? "ON" : "OFF");
-                AvState tone = st == PadState.Live ? AvState.Ready : st == PadState.Damaged || st == PadState.Building ? AvState.Caution : AvState.Danger;
-                rows[p].Set(SpaceProgression.PadName(p) + (place.Length > 0 ? " · " + place : "") + (s.Desk.Pad == p ? "  ◆" : ""), detail, st.ToString().ToUpperInvariant(), tone);
-                rows[p].Armed = s.Desk.Pad == p;
+                bool queued = s.QueueOf(ProgrammeId.UplinkSite, p, out FrontQueueView q) && (st == PadState.Building || pad.Upgrading);
+                string detail = SpaceProgression.TierFacilities(tier) + " · " + SpaceTabText.PadText(f, p, now);
+                if (queued)
+                    detail += q.Building ? (pad.Upgrading ? " · UPGRADING T" + (tier + 1) + " IN " : " · READY IN ") + FrontRules.Clock(q.BuildLeft)
+                        : (pad.Upgrading ? " · UPGRADE FUNDED " : " · FUNDED ") + Mathf.RoundToInt(q.Progress * 100f) + "%";
+                else if (st == PadState.Live && tier < SpaceProgression.MaxPadTier)
+                    detail += " · " + SpaceProgression.NextTierUnlocks(tier);
 
-                AvControl auto = acts[p].Controls[0], act = acts[p].Controls[1];
-                auto.Latched = pad.AutoRebuild;
-                OpsKit.Label(auto, pad.AutoRebuild ? "AUTO ON" : "AUTO OFF");
+                AvState tone = st == PadState.Live ? AvState.Ready : st == PadState.Damaged || st == PadState.Building ? AvState.Caution : AvState.Danger;
+                string badge = pad.Upgrading ? "T" + tier + "→T" + (tier + 1)
+                    : st == PadState.Live ? SpaceProgression.TierName(tier)
+                    : st.ToString().ToUpperInvariant();
+                rows[p].Set(SpaceProgression.PadName(p) + (place.Length > 0 ? " · " + place : ""), detail, badge, tone, s.Desk.Pad == p);
+
+                AvControl upg = acts[p].Controls[0], launch = acts[p].Controls[1], auto = acts[p].Controls[2], act = acts[p].Controls[3];
                 int ap = queued ? FrontPanels.ChipAp(q) : 0;
                 rowIds[p] = queued ? q.Row : (ushort)0;
+
+                bool showUpg = f.Live(p) && (pad.Upgrading || tier < SpaceProgression.MaxPadTier);
+                upg.gameObject.SetActive(showUpg);
+                if (showUpg)
+                {
+                    if (pad.Upgrading)
+                    {
+                        OpsKit.Label(upg, ap > 0 ? "CHIP " + ap : "UPGRADING…");
+                        OpsKit.Enable(upg, ap > 0 && v.Allocation >= ap);
+                        upg.Help = ap > 0 ? "Donate pilot allocation to speed up the tier upgrade." : "Upgrade is funded and under construction.";
+                    }
+                    else
+                    {
+                        int nextTier = tier + 1;
+                        int price = Mathf.RoundToInt(SpaceProgression.PadUpgradePrice(nextTier, v.CostScale));
+                        OpsKit.Label(upg, "UPGRADE T" + nextTier + " · " + price);
+                        OpsKit.Enable(upg, f.CanUpgradePad(p) && !FrontViews.IsWaiting(v.Row));
+                        upg.Help = SpaceProgression.NextTierUnlocks(tier);
+                    }
+                }
+
+                launch.gameObject.SetActive(f.Live(p));
+                OpsKit.Label(launch, "LAUNCH ->");
+                OpsKit.Enable(launch, f.Live(p) && !f.Captured(p));
+
+                auto.Latched = pad.AutoRebuild;
+                OpsKit.Label(auto, pad.AutoRebuild ? "AUTO ON" : "AUTO OFF");
                 string rebuild = SpaceTabText.RebuildText(f, p, now, v.CostScale);
-                act.gameObject.SetActive(rebuild.Length > 0 || ap > 0);
-                OpsKit.Label(act, ap > 0 ? "CHIP " + ap : rebuild);
-                OpsKit.Enable(act, ap > 0 ? v.Allocation >= ap : rebuild.StartsWith("REBUILD", System.StringComparison.Ordinal));
-                act.Help = ap > 0 ? "Donate pilot allocation to the pad build." : "Rebuild at the old spot: half price, 75 s, allowed 30 s after the loss.";
+                bool showAct = st != PadState.Live && (rebuild.Length > 0 || (st == PadState.Building && ap > 0));
+                act.gameObject.SetActive(showAct);
+                if (showAct)
+                {
+                    OpsKit.Label(act, ap > 0 ? "CHIP " + ap : rebuild);
+                    OpsKit.Enable(act, ap > 0 ? v.Allocation >= ap : rebuild.StartsWith("REBUILD", System.StringComparison.Ordinal));
+                    act.Help = ap > 0 ? "Donate pilot allocation to the pad build." : "Rebuild at the old spot: half price, 75 s, allowed 30 s after the loss.";
+                }
             }
 
             int next = on ? f.NextPadSlot() : -1;
@@ -111,9 +180,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             build.SetShown(more);
             if (!more) return;
             buildRow.Set(SpaceProgression.PadName(next), s.PadMiss.Length > 0 ? s.PadMiss : TabPad.PickHint, "", s.PadMiss.Length > 0 ? AvState.Danger : AvState.Caution);
-            AvControl b = build.Controls[0];
-            OpsKit.Label(b, "BUILD " + SpaceProgression.PadName(next) + " · " + Mathf.RoundToInt(f.PadPrice(next, v.CostScale)));
-            b.Latched = s.PickingPad;
+            int padPrice = Mathf.RoundToInt(f.PadPrice(next, v.CostScale));
+            OpsKit.Label(build.Controls[0], "AUTO " + SpaceProgression.PadName(next) + " · " + padPrice);
+            build.Controls[0].Help = SpaceProgression.TierFacilities(1);
+            OpsKit.Label(build.Controls[1], "PICK " + SpaceProgression.PadName(next) + " · " + padPrice);
+            build.Controls[1].Latched = s.PickingPad;
         }
 
         private static string Place(FrontRoomView v, int pad)

@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 {
     // The SPACE front on the in-game map (relief and flat). Own satellites and hostile sectors always; while the OPS SPACE tab
     // is shown (desk.Active) also, bottom to top: pad ring, own pads, enemy pads, link lines, ghosts, tracks + footprints,
-    // aims, hostile sectors, ASAT marks and the downlink look (SpaceMapDraw.cs). The pick banner rides the map's top edge.
+    // aims, hostile sectors, ASAT marks and the downlink look (SpaceMapDraw.cs). The plot frame stays fixed to the viewport.
     // Left-click selects (desk.FocusSlot/FocusHostile/FocusPad); dragging a satellite or its link line onto an own pad calls
     // desk.RehomeDrop. Right-click belongs to the tab (SupportManager.ArmLocalPick).
     [DefaultExecutionOrder(101)]
@@ -47,11 +47,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly float[] labelWidth = new float[Marks];
         private readonly bool[] markShown = new bool[Marks];
         private readonly float[] markX = new float[Marks], markY = new float[Marks];
-
-        private RectTransform banner;
-        private AvVector bannerPlate;
-        private TMP_Text bannerText;
-        private string bannerShown = "";
 
         // pulled data
         private OpsStateData ops;
@@ -87,8 +82,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private int dragSlot = -1, probeSlot = -1;
         private Vector2 pressAt;
 
-        private static Color Own => RoomInk.Ice;
-        private static Color Foe => AvInk.Hostile;
+        private static readonly Color Own = RoomInk.Rgb(0x61CFC6), Foe = RoomInk.Rgb(0xEB746F),
+            FocusInk = RoomInk.Rgb(0xF2B75C), PlotText = RoomInk.Rgb(0xDED8C9),
+            MutedInk = RoomInk.Rgb(0x9BA8A5), PlotPlate = RoomInk.Rgb(0x111921, 0.94f),
+            PlotRule = RoomInk.Rgb(0x73684F), CorridorInk = RoomInk.Rgb(0xB6A1D4);
 
 #if !PUBLIC_RELEASE
         internal SpaceDesk Desk => desk;
@@ -110,14 +107,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public void ResetForScene()
         {
             if (root != null) Destroy(root.gameObject);
-            if (banner != null) Destroy(banner.gameObject);
-            root = null; overlay = drag = fx = null; banner = null; bannerPlate = null; bannerText = null; bannerShown = "";
+            ResetPlot();
+            root = null; overlay = drag = fx = null;
             Array.Clear(marks, 0, Marks); Array.Clear(icons, 0, Marks); Array.Clear(labels, 0, Marks); Array.Clear(notes, 0, notes.Length);
             Array.Clear(present, 0, Marks); Array.Clear(markShown, 0, Marks); Array.Clear(trackIds, 0, Slots);
             Array.Clear(padRow, 0, Pads); Array.Clear(padShown, 0, Pads);
             ClearLabels();
             ops = null; enemyPadCount = baseCount = ghostCount = 0; alive = dark = launching = 0;
-            nextPull = 0f; dirty = true; pressed = dragging = false; dragSlot = -1;
+            nextPull = 0f; active = false; dirty = true; pressed = dragging = false; dragSlot = -1;
         }
 
         private void OnDestroy()
@@ -133,7 +130,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (manager == null || map == null || map.mapImage == null || !DynamicMap.mapMaximized || !Live())
             {
                 if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
-                if (banner != null && banner.gameObject.activeSelf) banner.gameObject.SetActive(false);
+                HidePlot();
                 EndDrag();
                 return;
             }
@@ -148,11 +145,21 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
             root.SetAsLastSibling();
             float factor = map.mapDisplayFactor, scale = Mathf.Abs(root.lossyScale.x);
-            if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(scale) || scale < .001f) { root.gameObject.SetActive(false); EndDrag(); return; }
+            if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(scale) || scale < .001f)
+            {
+                root.gameObject.SetActive(false);
+                HidePlot();
+                EndDrag();
+                return;
+            }
             scaleNow = scale;
             IMapProjection projection = ModuleServices.TryGet(out IMapProjection p) && p.IsActive ? p : null;
 
-            if (Time.unscaledTime >= nextPull) { nextPull = Time.unscaledTime + PullSeconds; Pull(); }
+            if (Time.unscaledTime >= nextPull || active != (desk != null && desk.Active))
+            {
+                nextPull = Time.unscaledTime + PullSeconds;
+                Pull();
+            }
             int revision = projection != null ? projection.Revision : 0;
             if (dirty || factor != builtFactor || revision != builtRevision || (projection != null) != builtProjected ||
                 Mathf.Abs(scale - builtScale) > builtScale * 0.02f)
@@ -162,7 +169,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
             PlaceMarks(factor, scale, projection);
             DrawFx(factor, scale, projection);
-            Banner(map);
+            DrawPlot(map, projection != null);
             Pointer(map);
         }
 
@@ -285,7 +292,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 m.sizeDelta = Vector2.zero;
                 icons[i] = AvVector.Create(m, "Icon", 64);
                 labels[i] = MapLabel(m, "Callsign", i < Slots ? Own : Foe);
-                labels[i].rectTransform.anchoredPosition = new Vector2(0f, -16f);
+                labels[i].alignment = TextAlignmentOptions.MidlineLeft;
+                labels[i].rectTransform.pivot = new Vector2(0f, .5f);
+                labels[i].rectTransform.anchoredPosition = new Vector2(27f, 0f);
                 marks[i] = m;
                 iconLook[i] = 255;      // forces the first icon draw
                 labelKey[i] = -1;
@@ -314,19 +323,21 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             iconLook[i] = want;
             AvQuadBuffer b = icons[i].Buffer;
             b.Clear();
-            Rgba ink = (unlit ? RoomInk.DarkSat : i < Slots ? Own : Foe).ToRgba();
-            float w = Mathf.Max(24f, labelWidth[i] + 10f);
-            // callsign plate under the label: dark slab, accent bar on the left
-            AvStrokes.Fill(b, -w * 0.5f, -30f, w, 14f, RoomInk.Plate.ToRgba().WithAlpha(0.72f));
-            AvStrokes.Fill(b, -w * 0.5f, -30f, 2f, 14f, ink);
-            if (i < Slots) Satellite(b, (BirdKind)kind, unlit, ink, 1.4f);
+            Color trackInk = unlit ? MutedInk : i < Slots ? Own : Foe;
+            Rgba ink = trackInk.ToRgba(), tagInk = (selected ? FocusInk : trackInk).ToRgba();
+            float labelEnd = 32f + labelWidth[i];
+            AvStrokes.Fill(b, 23f, -8f, labelEnd - 23f, 16f, PlotPlate.ToRgba());
+            AvStrokes.Line(b, 23f, -8f, labelEnd, -8f, 1f, tagInk.WithAlpha(selected ? 0.8f : 0.36f));
+            AvStrokes.Line(b, 15f, 0f, 21f, 0f, 1f, tagInk.WithAlpha(0.7f));
+            labels[i].color = selected ? FocusInk : unlit ? MutedInk : PlotText;
+
+            if (i < Slots) Satellite(b, (BirdKind)kind, unlit, ink, 1f);
             else
             {
-                AvStrokes.Diamond(b, 0f, 0f, 8f, 1.8f, ink);
-                AvStrokes.Line(b, -18f, 0f, -8f, 0f, 1.4f, ink.WithAlpha(0.7f));
-                AvStrokes.Line(b, 8f, 0f, 18f, 0f, 1.4f, ink.WithAlpha(0.7f));
+                AvStrokes.Diamond(b, 0f, 0f, 11f, 1.5f, ink);
+                AvStrokes.Cross(b, 0f, 0f, 3f, 1.1f, ink.WithAlpha(0.8f));
             }
-            if (selected) AvStrokes.Bracket(b, -23f, -13f, 46f, 26f, 6f, 1.6f, ink);
+            if (selected) AvStrokes.Bracket(b, -19f, -15f, 38f, 30f, 6f, 1.7f, tagInk);
             icons[i].Commit();
         }
 
@@ -387,50 +398,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             AvText.Set(labels[i], i < Slots ? SpaceProgression.SatName(ops.Slots[i].Kind, ops.Slots[i].Serial) : "TRK T" + key);
             labelWidth[i] = AvText.Width(labels[i]);
             iconLook[i] = 255; // the plate follows the label width
-        }
-
-        private void Banner(DynamicMap map)
-        {
-            string text = desk != null && desk.Active ? desk.Banner ?? "" : "";
-            RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
-            if (text.Length == 0 || viewport == null)
-            {
-                if (banner != null && banner.gameObject.activeSelf) banner.gameObject.SetActive(false);
-                return;
-            }
-            if (banner == null)
-            {
-                var go = new GameObject("Boscali Space Pick Banner", typeof(RectTransform));
-                banner = (RectTransform)go.transform;
-                CanvasGroup group = go.AddComponent<CanvasGroup>();
-                group.blocksRaycasts = false;
-                group.interactable = false;
-                bannerPlate = AvVector.Create(banner, "Plate", 8);
-                bannerText = AvText.Make(banner, "Text", AvTextRole.Label, "", TextAlignmentOptions.Center);
-                bannerText.rectTransform.anchorMin = bannerText.rectTransform.anchorMax = bannerText.rectTransform.pivot = new Vector2(.5f, .5f);
-                bannerText.rectTransform.sizeDelta = new Vector2(640f, 24f);
-                bannerText.color = RoomInk.Telemetry;
-                bannerText.raycastTarget = false;
-                bannerShown = "";
-            }
-            if (banner.parent != viewport)
-            {
-                banner.SetParent(viewport, false);
-                banner.anchorMin = banner.anchorMax = banner.pivot = new Vector2(.5f, 1f);
-                banner.anchoredPosition = new Vector2(0f, -10f);
-                banner.sizeDelta = new Vector2(640f, 26f);
-            }
-            if (!banner.gameObject.activeSelf) banner.gameObject.SetActive(true);
-            banner.SetAsLastSibling();
-            if (string.Equals(text, bannerShown, StringComparison.Ordinal)) return;
-            bannerShown = text;
-            AvText.Set(bannerText, text);
-            float w = Mathf.Min(640f, AvText.Width(bannerText) + 24f);
-            AvQuadBuffer b = bannerPlate.Buffer;
-            b.Clear();
-            AvStrokes.Fill(b, -w * 0.5f, -13f, w, 26f, RoomInk.Plate.ToRgba());
-            AvStrokes.Line(b, -w * 0.5f, -13f, w * 0.5f, -13f, 1.5f, RoomInk.Telemetry.ToRgba());
-            bannerPlate.Commit();
         }
 
         // ---- pointer: left-click selects, a drag from a satellite (icon or link line) onto an own pad re-homes it ----

@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Support.Configuration
                 .Toggle(2, settings.FortifyEnabled, "FORTIFY",
                     "Reinforce a friendly controlled zone. Refused, and nothing charged, when defenders cannot be placed.")
                 .Toggle(3, settings.ArtilleryEnabled, "ORBITAL ROD",
-                    "Orbital kinetic strike: one high-velocity projectile onto the mark.")
+                    "Orbital kinetic strike with terminal laser guidance. 40% hit chance without a laser.")
                 .Toggle(4, settings.EmpEnabled, "EMP SHOCK",
                     "High-altitude airburst: the prompt pulse upsets electronics, the geomagnetic phase jams radars across a wide area.")
                 .Toggle(5, settings.ElintEnabled, "ELINT SWEEP",

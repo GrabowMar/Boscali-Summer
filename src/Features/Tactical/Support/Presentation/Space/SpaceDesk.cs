@@ -1,5 +1,6 @@
 using System;
 using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
@@ -41,6 +42,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public Action<int> FocusHostile;    // map icon click: select hostile track id and open the SPACE tab
         public Action<int> FocusPad;        // map pad click: select own pad and open the SPACE tab
         public Action<int, int> RehomeDrop; // link line dragged from satellite slot onto own pad: (slot, pad)
+        public Action<SupportActionId> FireAbility;
+        public Action<int> OpenPip;
+        public Action<int> UpgradePad;
+        public Action<int> OpenLaunchFromPad;
+        public Action<int> InterceptTrack;
 
         public void Reset()
         {

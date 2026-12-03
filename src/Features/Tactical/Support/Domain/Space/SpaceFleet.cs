@@ -9,7 +9,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
     internal struct FleetPad
     {
-        public bool Placed, Building, AutoRebuild;
+        public bool Placed, Building, Upgrading, AutoRebuild;
+        public byte Tier;
         public float Health, PhaseEnd, LostAt;
         public PadPhase Phase;
 
@@ -21,10 +22,10 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public SatPhase Phase;
         public BirdKind Kind;
         public SatelliteBus Bus;
-        public int Serial, Rounds;
+        public int Serial, Rounds, Bay;
         public bool AutoEvade;
         // RechargeEnd is pushed back by the time spent DARK (recharge paused).
-        public float Fuel, RechargeEnd, BusyUntil, OrbitAt, DarkAt, HandoverUntil;
+        public float Fuel, RechargeEnd, BusyUntil, LiftOffAt, OrbitAt, DarkAt, HandoverUntil;
         // Orbit track and the runtime instance id; Move copies both with the rest of the struct.
         public GeoBird Geo;
         public int Instance;
@@ -43,7 +44,17 @@ namespace BoscaliSummer.Features.Support.Domain.Space
     internal sealed class SpaceFleet
     {
         private const int PerPad = SpaceProgression.MaxSatsPerPad;
+        private struct BayStatus
+        {
+            public PadPhase Phase;
+            public float Until;
+            public float AscentSeconds;
+            public float TurnaroundSeconds;
+        }
+
         private readonly FleetPad[] pads = new FleetPad[SpaceProgression.MaxPads];
+        private readonly BayStatus[,] bays = new BayStatus[SpaceProgression.MaxPads, SpaceProgression.MaxLaunchBays];
+        private readonly int[] usableBays = new int[SpaceProgression.MaxPads];
         private readonly FleetSat[] sats = new FleetSat[SpaceProgression.SlotCount];
         private readonly bool[] captured = new bool[SpaceProgression.MaxPads];
         private readonly float[] capturedAt = new float[SpaceProgression.MaxPads];
@@ -80,27 +91,61 @@ namespace BoscaliSummer.Features.Support.Domain.Space
 
         public bool Live(int pad) => State(pad) == PadState.Live || State(pad) == PadState.Damaged;
         public int LivePads { get { int n = 0; for (int p = 0; p < pads.Length; p++) if (Live(p)) n++; return n; } }
+        public int PadTier(int pad) => pad >= 0 && pad < pads.Length ? (pads[pad].Tier > 0 ? pads[pad].Tier : (pads[pad].Placed ? 1 : 0)) : 0;
+        public int HighestLiveTier { get { int best = 0; for (int p = 0; p < pads.Length; p++) if (Live(p)) best = Math.Max(best, PadTier(p)); return best; } }
+        public int LaunchBays(int pad) => SpaceProgression.LaunchBaysForTier(Math.Max(1, PadTier(pad)));
+        public int PadSatsCap(int pad) => Live(pad) ? SpaceProgression.SatsForTier(PadTier(pad), satsPerPad) : 0;
         public int Load(int pad) { int n = 0; for (int i = 0; i < PerPad; i++) if (sats[pad * PerPad + i].Phase != SatPhase.None) n++; return n; }
         // A captured pad cannot launch, so it takes no new work (AUTO, re-home and the auto re-home skip it too).
-        public int Room(int pad) => Live(pad) && !captured[pad] ? Math.Max(0, satsPerPad - Load(pad)) : 0;
+        public int Room(int pad) => Live(pad) && !captured[pad] ? Math.Max(0, PadSatsCap(pad) - Load(pad)) : 0;
         public int FreeRoom { get { int n = 0; for (int p = 0; p < pads.Length; p++) n += Room(p); return n; } }
-        public int Capacity => LivePads * satsPerPad;
+        public int Capacity { get { int n = 0; for (int p = 0; p < pads.Length; p++) n += PadSatsCap(p); return n; } }
         public int FirstPad(PadState state) { for (int p = 0; p < pads.Length; p++) if (State(p) == state) return p; return -1; }
 
         public int NextPadSlot() { for (int p = 0; p < padCap; p++) if (State(p) == PadState.None) return p; return -1; }
 
         public float PadPrice(int pad, float scale) => SpaceProgression.PadPrice(pad, !FirstPadUsed, scale);
 
-        /// <summary>Live pad with most room, undamaged first, lowest slot on ties; -1 when none has room.</summary>
-        public int AutoPad()
+        /// <summary>Live pad with most room, undamaged first, lowest slot on ties; -1 when none fits.</summary>
+        public int AutoPad(BirdKind kind = BirdKind.Optical, SatelliteBus bus = SatelliteBus.Balanced)
         {
+            bool needT2 = SpaceProgression.RequiresComplexTier2(kind, bus);
             int best = -1, bestScore = 0;
             for (int p = 0; p < pads.Length; p++)
             {
-                int score = Room(p) + (State(p) == PadState.Live ? 10 : 0);
-                if (Room(p) > 0 && score > bestScore) { best = p; bestScore = score; }
+                if (Room(p) <= 0 || (needT2 && PadTier(p) < 2)) continue;
+                int score = Room(p) + (State(p) == PadState.Live ? 10 : 0) + PadTier(p) * 2;
+                if (score > bestScore) { best = p; bestScore = score; }
             }
             return best;
+        }
+
+        public bool CanUpgradePad(int pad) => pad >= 0 && pad < padCap && Live(pad) && !captured[pad] && !pads[pad].Building && !pads[pad].Upgrading && PadTier(pad) < SpaceProgression.MaxPadTier;
+
+        public FrontOutcome UpgradePad(int pad)
+        {
+            if (pad < 0 || pad >= padCap || !Live(pad)) return FrontOutcome.NoPad;
+            if (captured[pad]) return FrontOutcome.PadBusy;
+            if (pads[pad].Upgrading) return FrontOutcome.AlreadyQueued;
+            if (PadTier(pad) >= SpaceProgression.MaxPadTier) return FrontOutcome.UplinksMax;
+            pads[pad].Upgrading = true;
+            return FrontOutcome.Ok;
+        }
+
+        public void CancelUpgrade(int pad) { if (pad >= 0 && pad < pads.Length) pads[pad].Upgrading = false; }
+
+        public bool PadUpgraded(int pad, float now)
+        {
+            if (pad < 0 || pad >= pads.Length || !Live(pad)) { CancelUpgrade(pad); return false; }
+            ref FleetPad p = ref pads[pad];
+            p.Upgrading = false;
+            int next = Math.Min(SpaceProgression.MaxPadTier, Math.Max(1, PadTier(pad)) + 1);
+            p.Tier = (byte)next;
+            p.Health = 1f;
+            usableBays[pad] = (1 << SpaceProgression.LaunchBaysForTier(next)) - 1;
+            UpdatePadPhase(pad);
+            for (int i = 0; i < PerPad; i++) Relink(pad * PerPad + i, now);
+            return true;
         }
 
         public FrontOutcome BuildPad(int pad)
@@ -125,11 +170,17 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         /// <summary>Build row cancelled: the slot returns to what it was (empty or DOWN).</summary>
         public void CancelPad(int pad) => pads[pad].Building = false;
 
-        /// <summary>Build or rebuild finished: the pad is live and relinks every satellite homed on it.</summary>
+        /// <summary>Build or rebuild finished: the pad is live at Tier 1 and relinks every satellite homed on it.</summary>
         public void PadBuilt(int pad, float now)
         {
             ref FleetPad p = ref pads[pad];
-            p.Building = false; p.Placed = true; p.Health = 1f; p.Phase = PadPhase.Idle;
+            p.Building = false; p.Upgrading = false; p.Placed = true; p.Health = 1f;
+            p.Tier = Math.Max((byte)1, p.Tier);
+            int bayCount = SpaceProgression.LaunchBaysForTier(p.Tier);
+            usableBays[pad] = (1 << bayCount) - 1;
+            for (int bay = 0; bay < bayCount; bay++)
+                if (bays[pad, bay].Phase != PadPhase.Ascent) bays[pad, bay] = default;
+            UpdatePadPhase(pad);
             captured[pad] = false;
             if (pad == 0) FirstPadUsed = true;
             for (int i = 0; i < PerPad; i++) Relink(pad * PerPad + i, now);
@@ -167,13 +218,19 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             for (int i = 0; i < PerPad; i++)
             {
                 ref FleetSat s = ref sats[pad * PerPad + i];
-                if (p.Phase == PadPhase.Countdown && s.Phase == SatPhase.Launching)
+                if (s.Phase == SatPhase.Launching && now < s.LiftOffAt)
                 {
                     refund += SpaceProgression.Cost(s.Kind, s.Bus, costScale) * SpaceProgression.ScrubRefund;
                     s = default;
                 }
             }
-            p.Health = 0f; p.Phase = PadPhase.Idle; p.LostAt = now;
+            p.Health = 0f; p.LostAt = now; p.Upgrading = false;
+            int bayCount = LaunchBays(pad);
+            p.Tier = 0;
+            usableBays[pad] = 0;
+            for (int bay = 0; bay < bayCount; bay++)
+                if (bays[pad, bay].Phase != PadPhase.Ascent) bays[pad, bay] = default;
+            UpdatePadPhase(pad);
 
             for (;;)
             {
@@ -247,6 +304,13 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             if (Occupied >= padCap * satsPerPad) return FrontOutcome.BirdsUp;
             if (Count(kind) >= Limit(kind)) return FrontOutcome.KindUp;
             if (kind == BirdKind.Kinetic && !SpaceProgression.Drive(bus).Kinetic) return FrontOutcome.DriverTooLight;
+            bool needT2 = SpaceProgression.RequiresComplexTier2(kind, bus);
+            if (needT2 && (padChoice > 0 ? PadTier(padChoice - 1) < 2 : HighestLiveTier < 2)) { pad = -1; return FrontOutcome.NeedsTier2Pad; }
+            if (padChoice == 0 && needT2)
+            {
+                pad = AutoPad(kind, bus);
+                if (pad < 0 || Room(pad) == 0) { pad = -1; return FrontOutcome.PadFull; }
+            }
             if (kind == BirdKind.Kinetic && !SensorUp()) return FrontOutcome.NeedsSensor;
             return FrontOutcome.Ok;
         }
@@ -275,13 +339,119 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             if (sats[slot].Kind == BirdKind.Kinetic && !SensorUp()) return FrontOutcome.NeedsSensor;
             int pad = Home(slot);
             if (!Live(pad)) return FrontOutcome.NoPad;
-            if (pads[pad].Phase != PadPhase.Idle || captured[pad]) return FrontOutcome.PadBusy;
-            pads[pad].Phase = PadPhase.Countdown;
-            pads[pad].PhaseEnd = now + (State(pad) == PadState.Damaged ? SpaceProgression.DamagedCountdownSeconds : SpaceProgression.CountdownSeconds);
+            if (captured[pad]) return FrontOutcome.PadBusy;
+            int tier = Math.Max(1, PadTier(pad));
+            int bay = 0;
+            int bayCount = SpaceProgression.LaunchBaysForTier(tier);
+            while (bay < bayCount && ((usableBays[pad] & (1 << bay)) == 0 || bays[pad, bay].Phase != PadPhase.Idle)) bay++;
+            if (bay == bayCount) return FrontOutcome.PadBusy;
+            float liftOff = now + SpaceProgression.CountdownForTier(tier, State(pad) == PadState.Damaged);
+            bays[pad, bay] = new BayStatus
+            {
+                Phase = PadPhase.Countdown, Until = liftOff,
+                AscentSeconds = SpaceProgression.AscentSeconds,
+                TurnaroundSeconds = SpaceProgression.TurnaroundForTier(tier)
+            };
             sats[slot].Phase = SatPhase.Launching;
-            sats[slot].OrbitAt = pads[pad].PhaseEnd + SpaceProgression.AscentSeconds;
+            sats[slot].Bay = bay;
+            sats[slot].LiftOffAt = liftOff;
+            sats[slot].OrbitAt = liftOff + SpaceProgression.AscentSeconds;
+            UpdatePadPhase(pad);
             return FrontOutcome.Ok;
         }
+
+        public bool BayIdle(int pad, int bay) => pad >= 0 && pad < pads.Length && bay >= 0 && bay < LaunchBays(pad) &&
+            Live(pad) && !captured[pad] && (usableBays[pad] & (1 << bay)) != 0 && bays[pad, bay].Phase == PadPhase.Idle;
+
+        public PadPhase BayPhase(int pad, int bay) => pad >= 0 && pad < pads.Length && bay >= 0 && bay < SpaceProgression.MaxLaunchBays ? bays[pad, bay].Phase : PadPhase.Idle;
+        public float BayUntil(int pad, int bay) => pad >= 0 && pad < pads.Length && bay >= 0 && bay < SpaceProgression.MaxLaunchBays ? bays[pad, bay].Until : 0f;
+
+        /// <summary>Reserves an idle pad bay for a Ground ASAT direct-ascent interceptor launch.</summary>
+        public FrontOutcome BeginAsatCountdown(int padChoice, float now, out int pad, out int bay, out float liftOffAt, out float ascentEndAt)
+        {
+            pad = -1; bay = -1; liftOffAt = ascentEndAt = 0f;
+            if (padChoice < 0 || padChoice > SpaceProgression.MaxPads) return FrontOutcome.BadAmount;
+            if (LivePads == 0 || (padChoice > 0 && !Live(padChoice - 1))) return FrontOutcome.NoPad;
+            if (padChoice > 0)
+            {
+                int p = padChoice - 1;
+                if (captured[p]) return FrontOutcome.PadBusy;
+                for (int b = 0; b < LaunchBays(p); b++)
+                    if (BayIdle(p, b)) { pad = p; bay = b; break; }
+            }
+            else
+            {
+                int bestTier = -1;
+                for (int p = 0; p < pads.Length; p++)
+                {
+                    if (!Live(p) || captured[p]) continue;
+                    int t = PadTier(p);
+                    if (t <= bestTier) continue;
+                    for (int b = 0; b < LaunchBays(p); b++)
+                        if (BayIdle(p, b)) { pad = p; bay = b; bestTier = t; break; }
+                }
+            }
+            if (pad < 0 || bay < 0) return FrontOutcome.PadBusy;
+            int tier = Math.Max(1, PadTier(pad));
+            liftOffAt = now + SpaceProgression.AsatCountdownForTier(tier, State(pad) == PadState.Damaged);
+            ascentEndAt = liftOffAt + SpaceProgression.AsatAscentSeconds;
+            bays[pad, bay] = new BayStatus
+            {
+                Phase = PadPhase.Countdown, Until = liftOffAt,
+                AscentSeconds = SpaceProgression.AsatAscentSeconds,
+                TurnaroundSeconds = SpaceProgression.TurnaroundForTier(tier)
+            };
+            UpdatePadPhase(pad);
+            return FrontOutcome.Ok;
+        }
+
+        public bool AsatBayOperable(int pad, int bay, float now) =>
+            pad >= 0 && pad < pads.Length && bay >= 0 && bay < SpaceProgression.MaxLaunchBays &&
+            Live(pad) && !captured[pad] && (usableBays[pad] & (1 << bay)) != 0;
+
+        public void AbortAsatBay(int pad, int bay, float now, bool turnaround)
+        {
+            if (pad < 0 || pad >= pads.Length || bay < 0 || bay >= SpaceProgression.MaxLaunchBays) return;
+            bays[pad, bay] = turnaround && Live(pad)
+                ? new BayStatus { Phase = PadPhase.Turnaround, Until = now + SpaceProgression.TurnaroundForTier(PadTier(pad)) }
+                : default;
+            UpdatePadPhase(pad);
+        }
+
+        public void SetUsableBays(int pad, int mask) => usableBays[pad] = mask;
+
+        public void AbortLaunch(int slot, float now, bool turnaround)
+        {
+            FleetSat sat = sats[slot];
+            if (sat.Phase != SatPhase.Launching) return;
+            int pad = Home(slot);
+            bays[pad, sat.Bay] = turnaround
+                ? new BayStatus { Phase = PadPhase.Turnaround, Until = now + SpaceProgression.TurnaroundForTier(PadTier(pad)) }
+                : default;
+            sats[slot] = default;
+            UpdatePadPhase(pad);
+        }
+
+        private void UpdatePadPhase(int pad)
+        {
+            ref FleetPad site = ref pads[pad];
+            site.Phase = PadPhase.Idle;
+            site.PhaseEnd = 0f;
+            int count = LaunchBays(pad);
+            for (int bay = 0; bay < count; bay++)
+            {
+                BayStatus candidate = bays[pad, bay];
+                // Surface the next launch event ahead of either bay's turnaround.
+                if (PhasePriority(candidate.Phase) < PhasePriority(site.Phase) ||
+                    (candidate.Phase == site.Phase && candidate.Until < site.PhaseEnd))
+                {
+                    site.Phase = candidate.Phase;
+                    site.PhaseEnd = candidate.Until;
+                }
+            }
+        }
+
+        private static int PhasePriority(PadPhase phase) => phase == PadPhase.Idle ? int.MaxValue : (int)phase;
 
         /// <summary>Move a queued row or an orbiting satellite (healthy, in grace or dark) to a live pad with room; 30 s handover in orbit.</summary>
         public FrontOutcome Rehome(int slot, int pad, float now, out int newSlot)
@@ -344,13 +514,20 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             lastTick = Math.Max(lastTick, now);
             for (int p = 0; p < pads.Length; p++)
             {
-                ref FleetPad pad = ref pads[p];
-                while (pad.Phase != PadPhase.Idle && now >= pad.PhaseEnd)
+                int bayCount = LaunchBays(p);
+                for (int bay = 0; bay < bayCount; bay++)
                 {
-                    if (pad.Phase == PadPhase.Countdown) { pad.Phase = PadPhase.Ascent; pad.PhaseEnd += SpaceProgression.AscentSeconds; }
-                    else if (pad.Phase == PadPhase.Ascent) { pad.Phase = PadPhase.Turnaround; pad.PhaseEnd += SpaceProgression.TurnaroundSeconds; }
-                    else pad.Phase = PadPhase.Idle;
+                    ref BayStatus status = ref bays[p, bay];
+                    while (status.Phase != PadPhase.Idle && now >= status.Until)
+                    {
+                        float ascent = status.AscentSeconds > 0f ? status.AscentSeconds : SpaceProgression.AscentSeconds;
+                        float turn = status.TurnaroundSeconds > 0f ? status.TurnaroundSeconds : SpaceProgression.TurnaroundForTier(PadTier(p));
+                        if (status.Phase == PadPhase.Countdown) { status.Phase = PadPhase.Ascent; status.Until += ascent; }
+                        else if (status.Phase == PadPhase.Ascent) { status.Phase = PadPhase.Turnaround; status.Until += turn; }
+                        else status = default;
+                    }
                 }
+                UpdatePadPhase(p);
             }
             int orbited = 0, dark = 0, linked = 0, cancelled = 0;
             for (int i = 0; i < sats.Length; i++)
