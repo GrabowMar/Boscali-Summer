@@ -64,8 +64,15 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 case "ExpandedMapUi": layoutPending = true; break;
                 case "GridRefreshInterval": overlayPending = true; break;
                 case "NewsTicker": tickerPending = true; break;
-                case "NewsTickerSpeed": break;
-                default: appearancePending = true; break;
+                case "DisplayEffects":
+                case "DisplayAutoLight":
+                case "DisplayGlass":
+                case "DisplayScanlines":
+                case "DisplayVignette":
+                case "DeckOpacity":
+                case "MapTerrainOpacity":
+                case "MapTrayOpacity":
+                    appearancePending = true; break;
             }
         }
 
@@ -143,6 +150,16 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private void Changed() => ApplyPending();
 
+        private void BatchSave(Action work)
+        {
+            if (configFile == null) { work(); return; }
+            bool save = configFile.SaveOnConfigSet;
+            configFile.SaveOnConfigSet = false;
+            try { work(); }
+            finally { configFile.SaveOnConfigSet = save; }
+            if (save) configFile.Save();
+        }
+
         private SetToggleBar ToggleCell(AvFlow flow, int page, string title, string help, Func<bool> get,
             Action<bool> set, Func<bool> enabled = null, Func<string> reason = null)
         {
@@ -171,12 +188,24 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Func<string> reason = null, Func<string> ringText = null)
         {
             SetRingCell cell = null;
+            bool init = false, lastAvail = false, lastDec = false, lastInc = false;
+            float lastLevel = -1f;
+            string lastText = null, lastShown = null, lastWhy = null;
             void Refresh()
             {
                 bool avail = enabled == null || enabled();
                 string text = get();
+                string shown = ringText != null ? ringText() : text;
+                float lvl = level01();
+                bool dec = decrease();
+                bool inc = increase();
                 string why = avail ? help : (reason != null ? reason() : help);
-                cell.Bind(ringText != null ? ringText() : text, level01(), avail, decrease(), increase(),
+                if (init && avail == lastAvail && dec == lastDec && inc == lastInc &&
+                    Mathf.Approximately(lvl, lastLevel) && text == lastText && shown == lastShown && why == lastWhy)
+                    return;
+                init = true; lastAvail = avail; lastDec = dec; lastInc = inc;
+                lastLevel = lvl; lastText = text; lastShown = shown; lastWhy = why;
+                cell.Bind(shown, lvl, avail, dec, inc,
                     avail ? help + " Now " + text + "." : why,
                     avail ? help + " Decrease. Now " + text + "." : why,
                     avail ? help + " Increase. Now " + text + "." : why);
@@ -225,13 +254,21 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 Echo(title + " — " + get());
                 Changed();
             }, AvButtonStyle.Quiet, AvIcon.Plus));
+            bool init = false, lastAvail = false, lastDec = false, lastInc = false;
+            string lastText = null, lastWhy = null;
             void Refresh()
             {
                 bool avail = enabled == null || enabled();
-                minus.Interactable = avail && decrease();
-                plus.Interactable = avail && increase();
+                bool dec = avail && decrease();
+                bool inc = avail && increase();
                 string text = avail || readOnlyValue ? get() : "--";
                 string why = avail ? help : (reason != null ? reason() : help);
+                if (init && avail == lastAvail && dec == lastDec && inc == lastInc && text == lastText && why == lastWhy)
+                    return;
+                init = true; lastAvail = avail; lastDec = dec; lastInc = inc; lastText = text; lastWhy = why;
+                minus.Interactable = dec;
+                plus.Interactable = inc;
+                row.Help = why;
                 minus.Help = avail ? help + " Previous / decrease. " + text : why;
                 plus.Help = avail ? help + " Next / increase. " + text : why;
                 row.Set(title, avail ? "" : why, text, AvState.Info);
@@ -245,6 +282,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         protected override void Clear()
         {
             maintenanceAction = MaintenanceAction.None;
+            savesArmed = null;
             maintenanceMessage = null;
             maintenanceState = AvState.Inert;
             refreshMaintenance = null;

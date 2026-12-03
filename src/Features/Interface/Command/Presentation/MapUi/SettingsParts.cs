@@ -19,6 +19,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private readonly Func<bool> get;
         private bool on, hover, interactable = true;
         private float width;
+        private AvHelpTip helpTip;
+        private string lastHelp;
+        private int styledKey = -1, styledGen = -1;
 
         public SetToggleBar(RectTransform parent, string titleText, Func<bool> get, Action<bool> set)
         {
@@ -44,7 +47,16 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Refresh();
         }
 
-        public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
+        public string Help
+        {
+            set
+            {
+                if (lastHelp == value) return;
+                lastHelp = value;
+                if (helpTip == null) helpTip = AvHelpTip.Attach(frame.gameObject, value);
+                else helpTip.Text = value;
+            }
+        }
 
         public bool Interactable
         {
@@ -83,6 +95,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         public override void Restyle()
         {
+            int key = (on ? 1 : 0) | (interactable ? 2 : 0) | (hover ? 4 : 0);
+            int gen = AvStyleHost.FuiGeneration;
+            if (key == styledKey && gen == styledGen) return;
+            styledKey = key;
+            styledGen = gen;
             string st = !interactable ? "disabled" : hover ? "hover" : null;
             AvStyle c = AvStyleHost.FuiStyle("cell", st);
             frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
@@ -106,6 +123,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private readonly AvControl minus, plus;
         private AvState state = AvState.Ready;
         private bool available = true;
+        private AvHelpTip frameTip;
+        private string lastHelp;
+        private float lastLevel = -1f;
+        private bool boundOnce, lastCanMinus, lastCanPlus;
 
         public SetRingCell(RectTransform parent, string titleText, Action onMinus, Action onPlus)
         {
@@ -133,18 +154,29 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             string text = ringText ?? "";
             if (value.text != text) value.text = text;
-            dial.Value = level01;
+            if (!boundOnce || !Mathf.Approximately(lastLevel, level01))
+            {
+                lastLevel = level01;
+                dial.Value = level01;
+            }
             if (isAvailable != available)
             {
                 available = isAvailable;
                 state = available ? AvState.Ready : AvState.Inert;
                 Restyle();
             }
-            minus.Interactable = isAvailable && canMinus;
-            plus.Interactable = isAvailable && canPlus;
-            AvHelpTip.Attach(frame.gameObject, help);
+            bool m = isAvailable && canMinus, p = isAvailable && canPlus;
+            if (!boundOnce || m != lastCanMinus) { lastCanMinus = m; minus.Interactable = m; }
+            if (!boundOnce || p != lastCanPlus) { lastCanPlus = p; plus.Interactable = p; }
+            if (!boundOnce || lastHelp != help)
+            {
+                lastHelp = help;
+                if (frameTip == null) frameTip = AvHelpTip.Attach(frame.gameObject, help);
+                else frameTip.Text = help;
+            }
             minus.Help = minusHelp;
             plus.Help = plusHelp;
+            boundOnce = true;
         }
 
         public override float Measure(float width) => H;

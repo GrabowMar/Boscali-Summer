@@ -11,9 +11,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
     {
         private static readonly string[] SectionOrder =
         {
-            "DYNAMIC OPERATIONS", "WORLD EVENTS", "TRENCHES", "URBAN COMBAT",
+            "DYNAMIC OPERATIONS", "WORLD EVENTS", "TRENCHES", "URBAN COMBAT", "THEATER OPS",
             "NATION", "HIGH COMMAND", "SUPPORT CALL-INS", "SQUAD AND ACES", "PROGRESSION", "COMMS",
-            "FIRE AND DESTRUCTION", "WEATHER"
+            "COMBAT", "FIRE AND DESTRUCTION", "WEATHER"
         };
 
         private static AvIcon SectionIcon(string section)
@@ -24,12 +24,14 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 case "WORLD EVENTS": return AvIcon.Flag;
                 case "TRENCHES": return AvIcon.Ruler2;
                 case "URBAN COMBAT": return AvIcon.Shield;
+                case "THEATER OPS": return AvIcon.ChartArrows;
                 case "HIGH COMMAND":
                 case "NATION": return AvIcon.Crown;
                 case "SUPPORT CALL-INS": return AvIcon.Radio;
                 case "SQUAD AND ACES": return AvIcon.UsersGroup;
                 case "PROGRESSION": return AvIcon.Star;
                 case "COMMS": return AvIcon.Antenna;
+                case "COMBAT": return AvIcon.Crosshair;
                 case "FIRE AND DESTRUCTION": return AvIcon.Flame;
                 case "WEATHER": return AvIcon.CloudRain;
                 default: return AvIcon.Settings;
@@ -63,6 +65,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 views[j + 1] = v;
             }
 
+            for (int i = 0; i < views.Count; i++) views[i].Refresh();
             flow.Ticker.Add(page, AvTickRate.Slow, () =>
             {
                 for (int i = 0; i < views.Count; i++) views[i].Refresh();
@@ -92,7 +95,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                         dials = null;
                         ServerToggleCell(flow, page, view, row);
                     }
-                    else if (TryPercent(row.ValueText, out _))
+                    else if (row.Level01 >= 0f && TryPercent(row.ValueText, out _))
                     {
                         if (dials == null || dialCount >= 3) { dials = flow.Add(new SetRingRow(flow.Content)); dialCount = 0; }
                         dialCount++;
@@ -102,7 +105,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     {
                         dials = null;
                         Stepper(flow, page, row.Label, () => row.ValueText,
-                            d => view.Step(row.Id, d),
+                            d => { view.Step(row.Id, d); view.Refresh(); },
                             () => RowInteractive(row) && row.CanDecrease,
                             () => RowInteractive(row) && row.CanIncrease,
                             row.Help, () => RowInteractive(row), () => RowReason(row), readOnlyValue: true);
@@ -118,6 +121,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 if (!RowInteractive(row)) return;
                 view.Toggle(row.Id);
+                view.Refresh();
                 Echo(row.Label + " \u2014 " + (row.Value ? "ON" : "OFF"));
                 Changed();
             }));
@@ -134,8 +138,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private void ServerLevelRing(AvFlow flow, SetRingRow dials, int page, IHostSettingsView view, HostSettingView row)
         {
             Ring(flow, dials, page, row.Label, () => row.ValueText,
-                () => TryPercent(row.ValueText, out float v) ? Mathf.Clamp01(v) : 0f,
-                d => view.Step(row.Id, d),
+                () => row.Level01 >= 0f ? Mathf.Clamp01(row.Level01) : TryPercent(row.ValueText, out float v) ? Mathf.Clamp01(v) : 0f,
+                d => { view.Step(row.Id, d); view.Refresh(); },
                 () => RowInteractive(row) && row.CanDecrease, () => RowInteractive(row) && row.CanIncrease,
                 row.Help, () => RowInteractive(row), () => RowReason(row));
         }

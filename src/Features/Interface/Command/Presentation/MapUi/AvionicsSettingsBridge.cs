@@ -31,6 +31,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             settings.PanelClock.SettingChanged += OnChanged;
             settings.PanelHoverHelp.SettingChanged += OnChanged;
             settings.DeckOpacity.SettingChanged += OnChanged;
+            settings.UiSoundVolume.SettingChanged += OnChanged;
             AvFxDriver.GlitchSource = ReadGlitch;
             AvAmbient.Status = ReadStatus;
             Apply();
@@ -58,6 +59,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             AvConsoleLook.Clock = settings.PanelClock.Value;
             AvConsoleLook.HoverHelp = settings.PanelHoverHelp.Value;
             AvConsoleLook.Opacity = settings.DeckOpacity.Value;
+            AvUiSound.Volume = settings.UiSoundVolume.Value;
             AvConsoleLook.Changed();
         }
 
@@ -107,6 +109,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             settings.PanelClock.SettingChanged -= OnChanged;
             settings.PanelHoverHelp.SettingChanged -= OnChanged;
             settings.DeckOpacity.SettingChanged -= OnChanged;
+            settings.UiSoundVolume.SettingChanged -= OnChanged;
             if (AvFxDriver.GlitchSource == (Func<float>)ReadGlitch) AvFxDriver.GlitchSource = null;
         }
     }

@@ -94,20 +94,21 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private void SetDisplayFinish(int index)
         {
-            settings.DisplayEffects.Value = true;
-            settings.DisplayAutoLight.Value = true;
-            settings.DisplayGlass.Value = FinishGlass[index];
-            settings.DisplayScanlines.Value = FinishScan[index];
-            settings.DisplayVignette.Value = FinishEdge[index];
-            settings.DisplayLife.Value = FinishLife[index];
+            BatchSave(() =>
+            {
+                settings.DisplayEffects.Value = true;
+                settings.DisplayGlass.Value = FinishGlass[index];
+                settings.DisplayScanlines.Value = FinishScan[index];
+                settings.DisplayVignette.Value = FinishEdge[index];
+                settings.DisplayLife.Value = FinishLife[index];
+            });
         }
 
         private int DisplayFinishIndex()
         {
             if (!settings.DisplayEffects.Value) return -1;
             for (int i = 0; i < 3; i++)
-                if ((i == 0 || settings.DisplayAutoLight.Value) &&
-                    Mathf.Approximately(settings.DisplayGlass.Value, FinishGlass[i]) &&
+                if (Mathf.Approximately(settings.DisplayGlass.Value, FinishGlass[i]) &&
                     Mathf.Approximately(settings.DisplayScanlines.Value, FinishScan[i]) &&
                     Mathf.Approximately(settings.DisplayVignette.Value, FinishEdge[i]) &&
                     Mathf.Approximately(settings.DisplayLife.Value, FinishLife[i])) return i;
@@ -150,19 +151,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 "How fast a held-button drag turns and tilts the relief.", relief, needRelief);
             EntryRing(flow, mouse, page, "ZOOM STEP", settings.MapZoomStep, .25f, 3f, .25f, v => AvNum.Fixed(v, 2) + "x",
                 "How far one notch of the mouse wheel zooms the relief.", relief, needRelief);
-        }
 
-        private void BuildHudPage(AvFlow flow, int page)
-        {
-            BuildTacBoardRows(flow, page);
-            BuildBoardRows(flow, page, CHud);
-            flow.Section(AvIcon.Map2, "VISOR & TARGETING", null);
-            var level = flow.Add(new SetRingRow(flow.Content));
-            PercentRing(flow, level, page, "TERRAIN GHOST", settings.TerrainGhost, 0f, 1f, .05f,
-                "A faint wire relief of the ground around and below you, over the view. 0% turns it off.");
-            ToggleCell(flow, page, "RADIAL PRESETS",
-                "Offer the TGT quick slots as a page in the native cockpit radial menu.",
-                () => settings.TargetPresetWheel.Value, v => settings.TargetPresetWheel.Value = v);
             flow.Section(AvIcon.Map2, "QUICK MAP", "MAP HOLD KEY IN FLIGHT");
             var qm = flow.Add(new SetRingRow(flow.Content));
             PercentRing(flow, qm, page, "QUICK MAP SIZE", settings.QuickMapSize, .5f, .9f, .04f,
@@ -175,23 +164,63 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             ToggleCell(flow, page, "QUICK MAP OVERLAYS",
                 "Show airbases and the tactical frontline/control overlay on the quick map.",
                 () => settings.QuickMapOverlays.Value, v => settings.QuickMapOverlays.Value = v);
-            BuildKeyRows(flow);
+        }
+
+        private void BuildHudPage(AvFlow flow, int page)
+        {
+            string[] names = { "BOARD", "VISOR", "FLIGHT AIDS", "CONTROLS" };
+            var cards = new AvCard[names.Length];
+            int selected = 0;
+            flow.Add(AvSegmented.Strip(flow.Content, names, () => selected, index =>
+            {
+                cards[selected].SetShown(false);
+                selected = index;
+                cards[selected].SetShown(true);
+            }));
+            for (int i = 0; i < cards.Length; i++)
+            {
+                cards[i] = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner));
+                cards[i].SetShown(i == selected);
+            }
+
+            BuildTacBoardRows(cards[0].Flow, cards[1].Flow, page);
+            AvFlow visor = cards[1].Flow;
+            visor.Section(AvIcon.Map2, "TERRAIN", null);
+            var level = visor.Add(new SetRingRow(visor.Content));
+            PercentRing(visor, level, page, "TERRAIN GHOST", settings.TerrainGhost, 0f, 1f, .05f,
+                "Show a faint wireframe of nearby terrain. Set to 0% to hide it.");
+
+            BuildBoardRows(cards[2].Flow, page, CHud, section => section != "CONTROLLER");
+            AvFlow controls = cards[3].Flow;
+            BuildBoardRows(controls, page, CHud, section => section == "CONTROLLER");
+            controls.Section(AvIcon.Target, "COCKPIT MENU", null);
+            ToggleCell(controls, page, "RADIAL PRESETS", "Show target preset slots in the cockpit radial menu.",
+                () => settings.TargetPresetWheel.Value, v => settings.TargetPresetWheel.Value = v);
+            BuildKeyRows(controls);
         }
 
         private void BuildVisualsPage(AvFlow flow, int page)
         {
-            bool any = false;
+            bool hasVisuals = false, hasCompat = false;
             if (clientSettings != null)
-                foreach (ClientSetting row in clientSettings.Rows) any |= ClientTabOf(row.Section) == CVisuals;
-            if (!any)
+                foreach (ClientSetting row in clientSettings.Rows)
+                {
+                    int tab = ClientTabOf(row.Section);
+                    if (tab == CVisuals) hasVisuals = true;
+                    else if (tab == CCompat && row.Gate != null && row.Gate() == null) hasCompat = true;
+                }
+            if (!hasVisuals && !hasCompat)
             {
                 flow.Section(AvIcon.Eye, "VISUALS", "UNAVAILABLE");
                 flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set("NOTHING INSTALLED FOR THIS PAGE");
                 return;
             }
-            BuildBoardRows(flow, page, CVisuals);
-            BoardResetButton(flow, CVisuals, "VISUALS");
-            BuildBoardRows(flow, page, CCompat);
+            if (hasVisuals)
+            {
+                BuildBoardRows(flow, page, CVisuals);
+                BoardResetButton(flow, CVisuals, "VISUALS");
+            }
+            if (hasCompat) BuildBoardRows(flow, page, CCompat);
         }
 
         private void BuildKeyRows(AvFlow flow)

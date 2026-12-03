@@ -50,7 +50,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return i < 0 ? CPerf : ClientSections[i].Tab;
         }
 
-        private void BuildBoardRows(AvFlow flow, int page, int tab)
+        private void BuildBoardRows(AvFlow flow, int page, int tab, System.Predicate<string> include = null)
         {
             IReadOnlyList<ClientSetting> rows = clientSettings?.Rows;
             if (rows == null) return;
@@ -62,6 +62,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             foreach (string section in sections)
             {
+                if (include != null && !include(section)) continue;
                 bool any = false;
                 foreach (ClientSetting row in rows) any |= row.Section == section && (tab != CCompat || row.Gate != null && row.Gate() == null);
                 if (!any) continue;
@@ -93,8 +94,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (clientSettings == null || clientSettings.Rows.Count == 0) return;
             AvControl reset = flow.Buttons(new AvControl.Spec("RESET " + what, () =>
             {
-                foreach (ClientSetting row in clientSettings.Rows)
-                    if (ClientTabOf(row.Section) == tab) row.Reset();
+                BatchSave(() =>
+                {
+                    foreach (ClientSetting row in clientSettings.Rows)
+                        if (ClientTabOf(row.Section) == tab) row.Reset();
+                });
                 Echo(what + " reset to defaults.");
                 Changed();
                 flow.Ticker.TickNow();

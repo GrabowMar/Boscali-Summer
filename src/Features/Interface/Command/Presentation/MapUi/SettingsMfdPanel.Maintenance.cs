@@ -102,6 +102,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private void CancelMaintenance()
         {
             maintenanceAction = MaintenanceAction.None;
+            savesArmed = null;   // the same leave-the-page moments drop a half-confirmed LOAD or delete
             refreshMaintenance?.Invoke();
         }
     }

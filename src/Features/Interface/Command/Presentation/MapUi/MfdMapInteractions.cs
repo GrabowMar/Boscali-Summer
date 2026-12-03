@@ -373,6 +373,13 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 Add(goTo != null ? "GO TO UNIT" : "GO TO PLACE", AvIcon.Camera, () => GoTo(goTo, ground), true);
             }
 
+            if (ZoneOffered)
+            {
+                bool zoned = TryZone(out _);
+                Add(zoned ? "MOVE LZ" : "LANDING ZONE", AvIcon.Parachute, () => SetLandingZone(ground), true);
+                if (zoned) Add("CLEAR LZ", AvIcon.Eraser, ClearLandingZone, true);
+            }
+
             Color tone = MapContextRead.Fill(map, ground, mark, rows);
             string title, kind;
             if (droneIndex >= 0)
@@ -466,7 +473,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static GlobalPosition? Mark => mark;
         internal static GlobalPosition? Cursor => cursor;
 
-        internal static bool ZoneOffered => ModuleServices.TryGet(out ILandingZone _) && GameManager.GetLocalAircraft(out Aircraft _);
+        internal static bool ZoneOffered => ModuleServices.TryGet(out ILandingZone _);
 
         internal static bool Zoned => TryZone(out _);
 
@@ -520,6 +527,12 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             if (ModuleServices.TryGet(out ILandingZone zone)) zone.SetLocal(point);
             Echo("LANDING ZONE SET · PARATROOPERS AND GLIDERS AIM THERE");
+        }
+
+        private static void ClearLandingZone()
+        {
+            if (ModuleServices.TryGet(out ILandingZone zone)) zone.ClearLocal();
+            Echo("LANDING ZONE CLEARED");
         }
 
         private static void SetMark(GlobalPosition point)

@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private AvConsole BuildConsole(RectTransform body, float height, bool server)
         {
-            AvConsole c = AvConsole.Build(body, "SET", "SETTINGS", server ? 1 : 5, AvTokens.PanelWidth, height);
+            AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", "SETTINGS", server ? 1 : 6, AvTokens.PanelWidth, height);
 
             var mode = new ModeSwitch(c.Root, SwitchMode);
             c.HeaderBand(mode);
@@ -32,18 +32,21 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     (AvIcon.Map2, "MAP"),
                     (AvIcon.Target, "HUD"),
                     (AvIcon.Eye, "VISUALS"),
-                    (AvIcon.Gauge, "PERF"));
+                    (AvIcon.Gauge, "PERF"),
+                    (AvIcon.DeviceFloppy, "SAVES"));
                 TabHelp.Apply(tabs,
                     "How every MFD panel looks: colour scheme, screen finish, panel motion and sound, and which screens the bezel offers.",
-                    "Map console layout, terrain, contacts, mouse handling, backdrop and the news ticker.",
-                    "Keys, the TAC BOARD, the visor terrain ghost, flight aids, comms notices and the radial target presets.",
+                    "Map display, mouse controls and the in-flight quick map.",
+                    "TAC BOARD, visor overlays, flight aids, comms and cockpit controls.",
                     "What you feel and see: head motion, shakes, glare, pilot body, cockpit sound, sky, rain, sea, world effects and colour grade. Compat mod links close the page.",
-                    "One-click quality presets, client work budgets and maintenance. Factory reset requires a game restart.");
+                    "One-click quality presets, client work budgets and maintenance. Factory reset requires a game restart.",
+                    "Save the battle as it stands and load it later. Single player only.");
                 BuildPanelsPage(c.Page(CPanels), CPanels);
                 BuildMapPage(c.Page(CMap), CMap);
                 BuildHudPage(c.Page(CHud), CHud);
                 BuildVisualsPage(c.Page(CVisuals), CVisuals);
                 BuildPerformancePage(c.Page(CPerf), CPerf);
+                BuildSavesPage(c.Page(PSaves), PSaves);
             }
 
             ApplyOrders(c, server);
