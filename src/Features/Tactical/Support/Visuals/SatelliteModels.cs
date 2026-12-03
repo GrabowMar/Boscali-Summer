@@ -136,7 +136,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             return t;
         }
 
-        private sealed class Kit
+        internal sealed class Kit
         {
             private readonly List<Vector3> verts = new List<Vector3>();
             private readonly List<Vector3> normals = new List<Vector3>();

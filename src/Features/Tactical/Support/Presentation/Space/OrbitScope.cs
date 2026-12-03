@@ -11,12 +11,12 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
-    // SPACE tab top: the theatre seen edge-on, west to east. Earth's limb, the three orbit shells (VIS 470, RADAR 610,
+    // Tracks view: the theatre seen edge-on, west to east. Earth's limb, the three orbit shells (VIS 470, RADAR 610,
     // KINETIC 760 km), our pads on the ground, our satellites on their shell above the spot they look down on, uplink
     // beams, launches climbing, hostile tracks in red and a scan sweep. Purely a picture: the map is where you act.
     internal sealed class OrbitScope : AvPart
     {
-        private const float Height = 188f, Margin = 14f, GroundY = 34f, ShellPerKm = 0.135f, Curve = 2.6f; // edge sag ~20 px
+        private const float Height = 150f, Margin = 14f, GroundY = 26f, ShellPerKm = 0.112f, Curve = 2.6f;
         private const int Labels = 18, LimbSegments = 40;
         private static readonly float[] Shells = { 470f, 610f, 760f };
         private static readonly string[] ShellNames = { "VIS 470", "RAD 610", "KIN 760" };
@@ -41,7 +41,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
             title = Text(Rect, "Title", TextAlignmentOptions.TopLeft);
             status = Text(Rect, "Status", TextAlignmentOptions.TopRight);
-            AvText.Set(title, "JSPOC ORBITAL TRACK // LEO-GEO");
+            AvText.Set(title, "ORBIT SCOPE · EDGE-ON");
+            title.color = SpacePage.PaperInk;
         }
 
         private static TMP_Text Text(RectTransform parent, string name, TextAlignmentOptions align)
@@ -78,7 +79,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             return Cy + Mathf.Sqrt(Mathf.Max(0f, r * r - dx * dx));
         }
 
-        // Every frame while the SPACE tab is up.
+        // Every frame while the Tracks view is visible.
         internal void Tick()
         {
             if (Rect == null || !Rect.gameObject.activeInHierarchy) return;
@@ -99,20 +100,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 Status(page.F, page.Ops, now);
             }
             else AvText.Set(status, "NO DOWNLINK");
-            Sweep(b, t);
             for (int i = labelCount; i < Labels; i++) if (labels[i].gameObject.activeSelf) labels[i].gameObject.SetActive(false);
             vectors.Commit();
         }
 
         private void Frame(AvQuadBuffer b)
         {
-            AvStrokes.Fill(b, 0f, 0f, w, Height, RoomInk.Crt.ToRgba());
-            AvStrokes.Fill(b, 0f, Height - 20f, w, 20f, RoomInk.CrtBar.ToRgba());
+            AvStrokes.Fill(b, 0f, 0f, w, Height, new Rgba(0.047f, 0.076f, 0.1f, 1f));
+            AvStrokes.Fill(b, 0f, Height - 20f, w, 20f, new Rgba(0.083f, 0.116f, 0.14f, 1f));
             Rgba edge = RoomInk.Bezel.ToRgba();
             AvStrokes.Line(b, 0f, Height - 0.5f, w, Height - 0.5f, 1f, edge.WithAlpha(0.55f));
             AvStrokes.Line(b, 0f, Height - 20f, w, Height - 20f, 1f, edge.WithAlpha(0.35f));
             AvStrokes.Line(b, 0f, 0.5f, w, 0.5f, 1f, edge.WithAlpha(0.55f));
-            AvStrokes.Bracket(b, 2f, 2f, w - 4f, Height - 4f, 10f, 1.6f, edge);
+            AvStrokes.Bracket(b, 2f, 2f, w - 4f, Height - 4f, 8f, 1f, ((Color)SpacePage.SelectionInk).ToRgba());
 
             // Subtle orbital background starfield and coordinate ruler ticks.
             Rgba star = RoomInk.Steel.ToRgba();
@@ -158,16 +158,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 }
                 Label(w - 34f, YOn(w - 34f, Shells[s]) + 2f, ShellNames[s], RoomInk.PhosphorDim);
             }
-        }
-
-        private void Sweep(AvQuadBuffer b, float t)
-        {
-            float f = Mathf.Repeat(t / 4.5f, 1f), x = Margin + f * (w - 2f * Margin);
-            Rgba ink = RoomInk.Phosphor.ToRgba();
-            float tail = Mathf.Max(Margin, x - 28f);
-            b.Add(tail, GroundY - 8f, x, GroundY - 8f, x, Height - 22f, tail, Height - 22f,
-                ink.WithAlpha(0f), ink.WithAlpha(0.06f), ink.WithAlpha(0.06f), ink.WithAlpha(0f));
-            AvStrokes.Line(b, x, GroundY - 8f, x, Height - 22f, 1f, ink.WithAlpha(0.45f));
         }
 
         // ---- pads ----

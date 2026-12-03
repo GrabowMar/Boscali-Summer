@@ -209,7 +209,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         }
 
         /// <summary>Every pad slot used and one DOWN: the fix is its REBUILD row, not a new pad or a deorbit.</summary>
-        public static string RebuildFirst(SpaceFleet f) => SpaceProgression.PadName(SpaceProgression.RebuildPad(f)) + " DOWN · REBUILD IT IN PADS";
+        public static string RebuildFirst(SpaceFleet f) => SpaceProgression.PadName(SpaceProgression.RebuildPad(f)) + " DOWN · REBUILD IT IN LAUNCH";
 
         private static string OrbitFull(SpaceFleet f) => "ORBIT FULL " + f.Occupied + "/" + f.PadCap * f.SatsPerPad + " · DEORBIT ONE TO REPLACE";
 

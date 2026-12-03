@@ -1,24 +1,25 @@
+using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Features.Support.Presentation.Ops;
 using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Space
 {
-    // S4 FLEET: one card per satellite (orbit or launching), grouped by home pad, dark ones last. Collapsed: chip + name row.
-    // Expanded (the selected slot): payload actions, [NEXT PASS][AIM] with their lock, [MOVE][DODGE][RE-HOME][DEORBIT], AUTO-EVADE, NEXT PASS, [VIEW].
+    // The roster selects the spacecraft displayed in the dossier. Dark spacecraft stay at the end of the roster.
     internal sealed class TabFleet
     {
-        private sealed class Card
+        private sealed class Dossier
         {
             public AvCard Box;
-            public AvChip Chip;
-            public AvRow Head;
+            public SpaceContactRow Head;
             public AvGauge FuelGauge, PayGauge;
             public AvNote Ephemeris, ActLock, VerbLock;
             public AvButtons Acts, QuickTask, Verbs, Toggles;
@@ -30,29 +31,47 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private const int MaxPerks = 2;
         private readonly SpacePage s;
-        private readonly AvSection head;
-        private readonly Card[] cards = new Card[SpaceProgression.SlotCount];
+        private readonly AvSection selectionHead, rosterHead;
+        private readonly AvNote empty;
+        private readonly Dossier dossier;
+        private readonly SpaceContactRow[] rows = new SpaceContactRow[SpaceProgression.SlotCount];
         private readonly List<int> order = new List<int>(SpaceProgression.SlotCount);
 
         public TabFleet(AvFlow p, SpacePage s)
         {
             this.s = s;
-            head = p.Section(AvIcon.Satellite, "CONSTELLATION");
-            for (int i = 0; i < cards.Length; i++) cards[i] = Build(p);
+            selectionHead = p.Section(AvIcon.Crosshair, "SELECTED SPACECRAFT");
+            dossier = Build(p);
+            rosterHead = p.Section(AvIcon.Satellite, "FLEET ROSTER");
+            empty = p.Add(new AvNote(p.Content, "Use Launch to queue a spacecraft."));
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int row = i;
+                rows[i] = p.Add(new SpaceContactRow(p.Content, AvIcon.Satellite, () =>
+                {
+                    if (row >= order.Count) return;
+                    int slot = order[row];
+                    if (slot == s.Desk.Slot) s.ToggleSlot(slot);
+                    else s.FocusSlot(slot);
+                }));
+                rows[i].Help = "Select this spacecraft: the map shows its track, footprint, aim and link to its home pad.";
+            }
         }
 
-        private Card Build(AvFlow p)
+        private Dossier Build(AvFlow p)
         {
-            var c = new Card();
-            c.Box = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, null, true, "raised"));
+            var c = new Dossier();
+            c.Box = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, brackets: false));
             AvFlow f = c.Box.Flow;
-            c.Chip = f.Add(new AvChip(f.Content));
-            c.Head = f.Add(new AvRow(f.Content, () => { if (c.Slot >= 0) s.ToggleSlot(c.Slot); }));
-            c.Head.Help = "Select this satellite: the map shows its track, footprint, aim and link to its home pad.";
+            c.Head = f.Add(new SpaceContactRow(f.Content, AvIcon.Satellite, prominent: true));
             c.FuelGauge = new AvGauge(f.Content, "STATION FUEL");
-            c.PayGauge = new AvGauge(f.Content, "PAYLOAD / BUS");
+            c.PayGauge = new AvGauge(f.Content, "PAYLOAD STATUS");
             f.Row(c.FuelGauge, c.PayGauge);
             c.Ephemeris = f.Add(new AvNote(f.Content, AvTextRole.Micro, true));
+            c.Toggles = f.Buttons(OpsKit.Spec("AUTO-EVADE", () => Evade(c)),
+                OpsKit.Spec("DOWNLINK", () => View(c), AvButtonStyle.Primary, AvIcon.Camera));
+            c.Toggles.Controls[0].Help = "The host dodges at T-20 s if nobody did (same fuel as DODGE).";
+            c.Toggles.Controls[1].Help = "Open this satellite's DOWNLINK over the map.";
             c.Acts = f.Buttons(OpsKit.Spec("ACTION", () => Perk(c, 0), AvButtonStyle.Primary), OpsKit.Spec("ACTION", () => Perk(c, 1), AvButtonStyle.Primary),
                 OpsKit.Spec("NEXT PASS", () => NextPass(c)), OpsKit.Spec("AIM", () => s.Aim(c.Slot)));
             c.Acts.Controls[2].Help = "Collect automatically at the next pass peak over this satellite's aim (costs its recharge).";
@@ -67,27 +86,25 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             c.Verbs.Controls[2].Help = "Move the satellite's home to a live pad with room: 30 s handover, free.";
             c.Verbs.Controls[3].Help = "Burn up in 10 s and free the place. Press twice. Locked while dark or an enemy ASAT is up.";
             c.VerbLock = f.Add(new AvNote(f.Content));
-            c.Toggles = f.Buttons(OpsKit.Spec("AUTO-EVADE", () => Evade(c)), OpsKit.Spec("VIEW", () => View(c)));
-            c.Toggles.Controls[0].Help = "The host dodges at T-20 s if nobody did (same fuel as DODGE).";
-            c.Toggles.Controls[1].Help = "Open this satellite's DOWNLINK over the map.";
             return c;
         }
 
         internal RectTransform RectOf(int slot)
         {
-            foreach (Card c in cards) if (c.Slot == slot && c.Box.Shown) return c.Box.Rect;
-            return null;
+            int row = order.IndexOf(slot);
+            if (row < 0) return null;
+            return s.Desk.Slot == slot ? dossier.Box.Rect : rows[row].Rect;
         }
 
         // ---- verbs ----
 
-        private void Perk(Card c, int i)
+        private void Perk(Dossier c, int i)
         {
             if (c.Slot < 0 || i >= MaxPerks) return;
             s.FirePerk(c.Perks[i]);
         }
 
-        private void NextPass(Card c)
+        private void NextPass(Dossier c)
         {
             int slot = c.Slot;
             if (!s.Linked || slot < 0) return;
@@ -97,7 +114,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             s.Fronts.NextPass(slot, s.Desk.AimU[slot], s.Desk.AimV[slot]);
         }
 
-        private void Move(Card c)
+        private void Move(Dossier c)
         {
             int slot = c.Slot;
             if (!s.Linked || slot < 0 || SpaceTabText.MoveLock(s.F, slot, s.Now).Length > 0) return;
@@ -114,7 +131,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private GeoSpace.Refusal PlanMove(int slot, out GeoBird after) =>
             GeoSpace.PlanBurn(s.F.Sat(slot).Geo, s.Now, s.Desk.MoveU, s.Desk.MoveV, out after);
 
-        private void Deorbit(Card c)
+        private void Deorbit(Dossier c)
         {
             int slot = c.Slot;
             s.Touch();
@@ -122,7 +139,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             if (s.Confirm("DEORBIT" + slot)) s.Fronts.Deorbit(slot);
         }
 
-        private void Evade(Card c)
+        private void Evade(Dossier c)
         {
             int slot = c.Slot;
             s.Touch();
@@ -130,7 +147,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             s.Fronts.SetAutoEvade(slot, !s.F.Sat(slot).AutoEvade);
         }
 
-        private void View(Card c)
+        private void View(Dossier c)
         {
             s.Touch();
             if (c.Slot >= 0 && s.Downlink != null) s.Downlink.Open(c.Slot);
@@ -157,15 +174,28 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     order.Add(i);
                     if (ph == SatPhase.Orbit) { up++; if (isDark) dark++; }
                 }
-            head.SetShown(order.Count > 0);
-            head.SetCaption(up + " UP" + (dark > 0 ? " · " + dark + " DARK" : "") + " · " + SpaceProgression.CapacityText(f, now));
-            for (int i = 0; i < cards.Length; i++)
+            dossier.Slot = order.Contains(s.Desk.Slot) ? s.Desk.Slot : -1;
+            bool selected = dossier.Slot >= 0;
+            selectionHead.SetShown(selected);
+            dossier.Box.SetShown(selected);
+            if (selected) PaintDossier(v, dossier);
+
+            rosterHead.SetShown(s.Linked);
+            rosterHead.SetCaption(up + " IN ORBIT" + (dark > 0 ? " · " + dark + " DARK" : ""));
+            empty.SetShown(s.Linked && order.Count == 0);
+            for (int i = 0; i < rows.Length; i++)
             {
-                Card c = cards[i];
                 bool shown = i < order.Count;
-                c.Box.SetShown(shown);
-                c.Slot = shown ? order[i] : -1;
-                if (shown) PaintCard(v, c);
+                rows[i].SetShown(shown);
+                if (!shown) continue;
+                int slot = order[i];
+                FleetSat sat = f.Sat(slot);
+                SatChip chip = SpaceTabText.Chip(f, slot, now, v.Ops.IncomingBird == slot && !v.Ops.IncomingClear);
+                string telemetry = sat.Phase == SatPhase.Orbit
+                    ? " · " + Mathf.RoundToInt(sat.Geo.AltitudeKm) + " KM · FUEL " + Mathf.RoundToInt(sat.Fuel) + "%"
+                    : "";
+                rows[i].Set(SpaceTabText.Name(f, slot), SpaceProgression.Payload(sat.Kind).Name + telemetry,
+                    SpaceTabText.ChipText(f, slot, now, chip), Tone(chip), slot == dossier.Slot);
             }
         }
 
@@ -173,7 +203,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             chip == SatChip.Ready ? AvState.Ready : chip == SatChip.Asat || chip == SatChip.Dark || chip == SatChip.DarkIn || chip == SatChip.Stranded ? AvState.Danger
             : chip == SatChip.Launching || chip == SatChip.Queued ? AvState.Info : AvState.Caution;
 
-        private void PaintCard(FrontRoomView v, Card c)
+        private void PaintDossier(FrontRoomView v, Dossier c)
         {
             SpaceFleet f = v.Slots;
             float now = v.Now;
@@ -181,19 +211,22 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             FleetSat sat = f.Sat(slot);
             bool asat = v.Ops.IncomingBird == slot && !v.Ops.IncomingClear;
             SatChip chip = SpaceTabText.Chip(f, slot, now, asat);
-            c.Chip.Set(SpaceTabText.ChipText(f, slot, now, chip), Tone(chip));
-            bool selected = s.Desk.Slot == slot, orbit = sat.Phase == SatPhase.Orbit;
+            bool orbit = sat.Phase == SatPhase.Orbit;
             string aim = s.Desk.HasAim[slot] ? " · AIM SET" : "";
             string pass = v.Ops.Slots[slot].Pass.Status == OrbitCollection.Queued ? " · NEXT PASS BOOKED" : "";
-            c.Head.Set(SpaceTabText.Name(f, slot) + " · " + SpaceProgression.Drive(sat.Bus).Name + (selected ? " [SEL]" : ""),
-                SpaceProgression.PadName(SpaceFleet.Home(slot)) + (orbit ? " · FUEL " + Mathf.RoundToInt(sat.Fuel) + " %" : "") + aim + pass,
-                orbit && !SpaceProgression.Payload(sat.Kind).Unlimited ? sat.Rounds + " RND" : "", Tone(chip));
-            c.Head.Armed = selected;
+            c.Head.Set(SpaceTabText.Name(f, slot),
+                SpaceProgression.Payload(sat.Kind).Name + " · " + SpaceProgression.Drive(sat.Bus).Name + " · " +
+                SpaceProgression.PadName(SpaceFleet.Home(slot)) + aim + pass,
+                SpaceTabText.ChipText(f, slot, now, chip), Tone(chip));
 
-            bool open = selected && orbit;
-            c.FuelGauge.SetShown(open); c.PayGauge.SetShown(open); c.Ephemeris.SetShown(open);
-            c.Acts.SetShown(open); c.ActLock.SetShown(open); c.Verbs.SetShown(open); c.VerbLock.SetShown(open); c.Toggles.SetShown(open);
-            if (!open) { c.QuickTask.SetShown(false); return; }
+            c.FuelGauge.SetShown(orbit); c.PayGauge.SetShown(orbit); c.Ephemeris.SetShown(orbit);
+            c.Acts.SetShown(orbit); c.ActLock.SetShown(orbit); c.Verbs.SetShown(orbit); c.Toggles.SetShown(orbit);
+            if (!orbit)
+            {
+                c.QuickTask.SetShown(false);
+                c.VerbLock.SetShown(false);
+                return;
+            }
 
             PayloadStats ps = SpaceProgression.Payload(sat.Kind);
             DriveStats ds = SpaceProgression.Drive(sat.Bus);
@@ -216,13 +249,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             PaintVerbs(v, c, sat, asat);
         }
 
-        private void TaskAtAim(Card c)
+        private void TaskAtAim(Dossier c)
         {
             if (!c.QuickReady || c.Slot < 0 || !s.Desk.HasAim[c.Slot]) return;
             s.FirePerkAtAim(c.QuickPerk, s.Desk.AimU[c.Slot], s.Desk.AimV[c.Slot]);
         }
 
-        private void PaintActions(FrontRoomView v, Card c, in FleetSat sat)
+        private void PaintActions(FrontRoomView v, Dossier c, in FleetSat sat)
         {
             int slot = c.Slot, n = 0;
             string lockText = SpaceTabText.ActionLock(v.Slots, slot, v.Now), perkWhy = "";
@@ -276,7 +309,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             c.ActLock.Set(lockText.Length > 0 ? lockText : perkWhy.Length > 0 ? perkWhy : hint, lockText.Length > 0 || perkWhy.Length > 0 ? AvState.Caution : AvState.Info);
         }
 
-        private void PaintVerbs(FrontRoomView v, Card c, in FleetSat sat, bool asat)
+        private void PaintVerbs(FrontRoomView v, Dossier c, in FleetSat sat, bool asat)
         {
             SpaceFleet f = v.Slots;
             float now = v.Now;
@@ -309,7 +342,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             else if (s.Confirming("DODGE" + slot)) line = "PRESS DODGE AGAIN: 200 M/S, PASS ±24 S";
             else if (s.Armed == SpacePick.Rehome && s.Desk.Slot == slot) line = "RIGHT-CLICK A LIVE PAD WITH ROOM · ESC CANCELS";
             else line = First("MOVE", move, "DODGE", dodge, "RE-HOME", rehome, "DEORBIT", deorbit);
-            c.VerbLock.Set(line, line.Length == 0 ? AvState.Inert : moving || line.StartsWith("PRESS") ? AvState.Caution : AvState.Info);
+            c.VerbLock.SetShown(line.Length > 0);
+            c.VerbLock.Set(line, moving || line.StartsWith("PRESS", StringComparison.Ordinal) ? AvState.Caution : AvState.Info);
 
             AvControl ev = c.Toggles.Controls[0], view = c.Toggles.Controls[1];
             ev.Latched = sat.AutoEvade;
@@ -322,5 +356,100 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private static string First(string a, string aw, string b, string bw, string c, string cw, string d, string dw) =>
             aw.Length > 0 ? a + ": " + aw : bw.Length > 0 ? b + ": " + bw : cw.Length > 0 ? c + ": " + cw : dw.Length > 0 ? d + ": " + dw : "";
+    }
+
+    internal sealed class SpaceContactRow : AvPart
+    {
+        private static readonly Color Plate = new Color32(14, 24, 31, 255);
+        private static readonly Color Divider = new Color32(43, 61, 69, 255);
+        private static readonly Color Quiet = new Color32(161, 179, 183, 255);
+        private static readonly Color Friendly = new Color32(97, 207, 198, 255);
+        private static readonly Color Hostile = new Color32(235, 116, 111, 255);
+        private const float Inset = 10f, LineGap = 2f, Vertical = 6f;
+
+        private readonly AvFrame frame;
+        private readonly TMP_Text icon, title, detail, status;
+        private readonly float iconSize, textLeft;
+        private AvState tone = AvState.Info;
+        private bool selected, hovered;
+
+        public SpaceContactRow(RectTransform parent, AvIcon glyph, Action click = null, bool prominent = false)
+        {
+            Rect = AvLay.Child(parent, "Space contact");
+            frame = AvFrame.Add(Rect, "Plate", default(AvChamfer));
+            AvLay.Fill(frame.rectTransform);
+            iconSize = prominent ? 25f : 15f;
+            textLeft = 2f * Inset + iconSize;
+            icon = AvIcons.Make(Rect, glyph, iconSize, Friendly);
+            title = AvText.Make(Rect, "Contact", prominent ? AvTextRole.Headline : AvTextRole.Head);
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            detail = AvText.Make(Rect, "Details", AvTextRole.ProseSmall, align: TextAlignmentOptions.TopLeft, wrap: true);
+            status = AvText.Make(Rect, "State", AvTextRole.DataSmall, align: TextAlignmentOptions.MidlineRight);
+            status.overflowMode = TextOverflowModes.Ellipsis;
+            if (click != null)
+            {
+                AvHit hit = AvHit.On(frame);
+                hit.Click = _ => click();
+                hit.Hover = value => { hovered = value; Restyle(); };
+            }
+            Restyle();
+        }
+
+        public string Help
+        {
+            set
+            {
+                frame.raycastTarget = true;
+                AvHelpTip.Attach(frame.gameObject, value, title);
+            }
+        }
+
+        public void Set(string name, string telemetry, string state, AvState stateTone, bool focused = false)
+        {
+            AvText.Set(title, name);
+            if (AvText.Set(detail, telemetry)) Changed();
+            AvText.Set(status, state);
+            if (tone == stateTone && selected == focused) return;
+            tone = stateTone;
+            selected = focused;
+            Restyle();
+        }
+
+        private float DetailWidth(float width) => Mathf.Max(1f, width - textLeft - Inset);
+        private float HeaderHeight => Mathf.Max(iconSize, AvText.Height(title, 1000f));
+        private float DetailHeight(float width) =>
+            detail.text.Length == 0 ? 0f : LineGap + AvText.Height(detail, DetailWidth(width));
+
+        public override float Measure(float width) => 2f * Vertical + HeaderHeight + DetailHeight(width);
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            float header = HeaderHeight;
+            float headerWidth = DetailWidth(slot.W);
+            float statusWidth = Mathf.Min(128f, 0.42f * headerWidth);
+            AvLay.Place(icon.rectTransform, Inset, Vertical + (header - iconSize) * 0.5f, iconSize, iconSize);
+            AvLay.Place(title.rectTransform, textLeft, Vertical, Mathf.Max(1f, headerWidth - statusWidth - Inset), header);
+            AvLay.Place(status.rectTransform, slot.W - Inset - statusWidth, Vertical, statusWidth, header);
+            AvLay.Place(detail.rectTransform, textLeft, Vertical + header + LineGap, headerWidth, DetailHeight(slot.W));
+        }
+
+        public override void Restyle()
+        {
+            Color signal = tone switch
+            {
+                AvState.Danger => Hostile,
+                AvState.Caution => SpacePage.SelectionInk,
+                AvState.Inert => Quiet,
+                _ => Friendly
+            };
+            Color focus = SpacePage.SelectionInk;
+            Color fill = selected ? Color.Lerp(Plate, focus, 0.12f) : hovered ? Color.Lerp(Plate, Friendly, 0.09f) : Plate;
+            frame.Paint(fill, selected ? focus : hovered ? Quiet : Divider);
+            icon.color = selected ? focus : signal;
+            title.color = SpacePage.PaperInk;
+            detail.color = Quiet;
+            status.color = signal;
+        }
     }
 }

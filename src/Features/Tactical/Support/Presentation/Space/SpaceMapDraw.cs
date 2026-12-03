@@ -4,7 +4,6 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
-using BoscaliSummer.Features.Support.Presentation.Fronts;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
@@ -45,7 +44,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 m.anchorMin = m.anchorMax = m.pivot = new Vector2(.5f, .5f);
                 m.sizeDelta = Vector2.zero;
                 notePlates[i] = AvVector.Create(m, "Plate", 8);
-                notes[i] = MapLabel(m, "Text", RoomInk.Telemetry);
+                notes[i] = MapLabel(m, "Text", FocusInk);
                 m.gameObject.SetActive(false);
             }
             ClearLabels();
@@ -88,10 +87,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 AvQuadBuffer pb = notePlates[i].Buffer;
                 pb.Clear();
                 Rgba accent = noteInk[i].ToRgba();
-                AvStrokes.Fill(pb, left, -15.5f, w, 16f, RoomInk.TagPlate.ToRgba());
-                AvStrokes.Fill(pb, left, -15.5f, 2.2f, 16f, accent);
-                AvStrokes.Line(pb, left, -15.5f, left + w, -15.5f, 1f, accent.WithAlpha(0.35f));
-                AvStrokes.Line(pb, left, 0.5f, left + w, 0.5f, 0.8f, RoomInk.Bezel.ToRgba().WithAlpha(0.45f));
+                AvStrokes.Fill(pb, left, -15.5f, w, 16f, PlotPlate.ToRgba());
+                AvStrokes.Line(pb, left, -15.5f, left + w, -15.5f, 1f, accent.WithAlpha(0.6f));
+                AvStrokes.Line(pb, left, -15.5f, left, -10.5f, 1f, accent);
                 notePlates[i].Commit();
             }
             for (int i = noteCount; i < MaxLabels; i++)
@@ -129,27 +127,27 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 Aims(b, factor, projection, px);
                 Hostiles(b, factor, projection, px);
                 Asat(b, factor, projection, px);
-                if (look) DrawLook(b, factor, projection, px, RoomInk.Telemetry.ToRgba());
+                if (look) DrawLook(b, factor, projection, px, FocusInk.ToRgba());
             }
             HideUnusedNotes();
             overlay.Commit();
         }
 
-        // ---- pad ring: green round held airbases (where a pad may go), red round own pads (keep-out) ----
+        // ---- pad placement: teal around held airbases, red around existing pads ----
 
         private void PadRing(AvQuadBuffer b, float factor, IMapProjection projection, float px)
         {
-            Rgba ok = RoomInk.PadRing.ToRgba().WithAlpha(0.7f), no = RoomInk.KeepOut.ToRgba().WithAlpha(0.7f);
+            Rgba ok = Own.ToRgba().WithAlpha(0.62f), no = Foe.ToRgba().WithAlpha(0.62f);
             for (int i = 0; i < baseCount; i++)
             {
                 SpaceMarks.Circle(baseX[i], baseZ[i], SpaceMarks.PadRingMetres, rx, rz);
-                PolyRing(b, factor, projection, 1.6f * px, ok);
+                PolyRing(b, factor, projection, 1.25f * px, ok);
             }
             for (int p = 0; p < Pads; p++)
             {
                 if ((padsPlaced & (1 << p)) == 0) continue;
                 SpaceMarks.Circle(pads[p].X, pads[p].Z, SpaceMarks.KeepOutMetres, rx, rz);
-                PolyRing(b, factor, projection, 1.6f * px, no);
+                PolyRing(b, factor, projection, 1.25f * px, no);
             }
         }
 
@@ -163,10 +161,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 padShown[p] = true; padMx[p] = mx; padMy[p] = my;
                 OpsSiteRow s = pads[p];
                 bool down = s.State == SiteState.Down, rebuilding = s.State == SiteState.Rebuilding;
-                Rgba ink = (down || rebuilding ? RoomInk.DarkSat : Own).ToRgba();
-                if (desk.Pad == p) AvStrokes.Bracket(b, mx - 16f * px, my - 14f * px, 32f * px, 34f * px, 6f * px, 1.8f * px, AvInk.Select.ToRgba());
+                Rgba ink = (down || rebuilding ? MutedInk : Own).ToRgba();
+                if (desk.Pad == p) AvStrokes.Bracket(b, mx - 16f * px, my - 14f * px, 32f * px, 31f * px, 6f * px, 1.7f * px, FocusInk.ToRgba());
                 LaunchComplex(b, mx, my, px, ink, s.Phase == PadPhase.Countdown && !down && !rebuilding, down);
-                if (rebuilding || padShare[p] > 0f) Pie(b, mx, my + 26f * px, 6f * px, padShare[p], px, RoomInk.Telemetry.ToRgba());
+                if (rebuilding || padShare[p] > 0f) Pie(b, mx, my + 26f * px, 6f * px, padShare[p], px, FocusInk.ToRgba());
                 for (int k = 0; k < SpaceMarks.PerPad; k++)
                     Pip(b, mx + (k - 1) * 9f * px, my - 10f * px, px, SpaceMarks.Pip(p * SpaceMarks.PerPad + k, alive, dark, launching));
                 if (!down && !rebuilding)
@@ -182,10 +180,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             for (int g = 0; g < ghostCount; g++)
             {
                 if (!Project(ghostX[g], ghostZ[g], factor, projection, out float mx, out float my)) continue;
-                Rgba ink = RoomInk.Telemetry.ToRgba();
+                Rgba ink = FocusInk.ToRgba();
                 AvStrokes.DashedRing(b, mx, my, 10f * px, 10, 0.55f, 1.4f * px, ink);
                 Pie(b, mx, my, 6f * px, ghostShare[g], px, ink);
-                if (Note(mx, my, -14f, px, RoomInk.Telemetry, PadTag, 1000 + ghostPad[g] * 1000 + Mathf.RoundToInt(ghostShare[g] * 100f), out TMP_Text t))
+                if (Note(mx, my, -14f, px, FocusInk, PadTag, 1000 + ghostPad[g] * 1000 + Mathf.RoundToInt(ghostShare[g] * 100f), out TMP_Text t))
                     AvText.Set(t, SpaceProgression.PadName(ghostPad[g]) + " " + Mathf.RoundToInt(ghostShare[g] * 100f) + "%");
             }
         }
@@ -196,7 +194,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             int phase = s.State == SiteState.Down ? (left > 0f ? 5 : 4) : s.State == SiteState.Rebuilding ? 6 : (int)s.Phase;
             int secs = phase == 4 || phase == 6 || phase == (int)PadPhase.Idle ? 0 : Secs(left);
             int key = (p << 28) | (phase << 24) | secs;
-            Color ink = phase >= 4 ? RoomInk.DarkSat : phase == (int)PadPhase.Idle ? Own : RoomInk.Telemetry;
+            Color ink = phase >= 4 ? MutedInk : phase == (int)PadPhase.Idle ? Own : FocusInk;
             if (!Note(mx, my, -21f, px, ink, PadTag, key, out TMP_Text t)) return;
             string name = SpaceProgression.PadName(p), clock = FrontRules.Clock(secs);
             AvText.Set(t, phase switch
@@ -211,25 +209,20 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             });
         }
 
-        // Launch complex seen from the side: hardstand, service tower with braces and swing arm, the vehicle while it is
-        // on the stand (countdown), a cross over a lost pad.
+        // Launch pad symbol adds a vehicle stem during countdown and a cross when the site is down.
         private static void LaunchComplex(AvQuadBuffer b, float x, float y, float px, Rgba ink, bool vehicle, bool down)
         {
-            AvStrokes.Fill(b, x - 11f * px, y - 4f * px, 22f * px, 3f * px, ink.WithAlpha(0.3f));
-            AvStrokes.Line(b, x - 11f * px, y - 1f * px, x + 11f * px, y - 1f * px, 1.4f * px, ink);
-            float tx = x + 6f * px, top = y + 18f * px;
-            AvStrokes.Line(b, tx, y - 1f * px, tx, top, 1.4f * px, ink);
-            AvStrokes.Line(b, tx + 3f * px, y - 1f * px, tx + 3f * px, top, 1f * px, ink.WithAlpha(0.7f));
-            for (float k = 2f; k < 18f; k += 4f)
-                AvStrokes.Line(b, tx, y + k * px, tx + 3f * px, y + (k + 4f) * px, 0.8f * px, ink.WithAlpha(0.6f));
-            AvStrokes.Line(b, tx, y + 13f * px, x + 1.5f * px, y + 13f * px, 1f * px, ink);
+            AvStrokes.Line(b, x - 10f * px, y - 4f * px, x + 10f * px, y - 4f * px, 1.4f * px, ink);
+            AvStrokes.Line(b, x - 7f * px, y - 1f * px, x, y + 9f * px, 1.6f * px, ink);
+            AvStrokes.Line(b, x, y + 9f * px, x + 7f * px, y - 1f * px, 1.6f * px, ink);
             if (vehicle)
             {
-                AvStrokes.Fill(b, x - 1.5f * px, y, 3f * px, 14f * px, ink);
-                AvStrokes.Chevron(b, x, y + 15f * px, 3f * px, 90f, 1.2f * px, ink);
+                Rgba ready = FocusInk.ToRgba();
+                AvStrokes.Line(b, x, y - 1f * px, x, y + 13f * px, 1.6f * px, ready);
+                AvStrokes.Chevron(b, x, y + 15f * px, 3f * px, 90f, 1.3f * px, ready);
             }
             if (!down) return;
-            Rgba red = AvInk.Hostile.ToRgba();
+            Rgba red = Foe.ToRgba();
             AvStrokes.Line(b, x - 9f * px, y - 3f * px, x + 9f * px, y + 15f * px, 1.8f * px, red);
             AvStrokes.Line(b, x - 9f * px, y + 15f * px, x + 9f * px, y - 3f * px, 1.8f * px, red);
         }
@@ -237,7 +230,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private static void Pip(AvQuadBuffer b, float x, float y, float px, PadPip pip)
         {
             float r = 3.2f * px;
-            Rgba ink = (pip == PadPip.Dark ? RoomInk.DarkSat : Own).ToRgba();
+            Rgba ink = (pip == PadPip.Dark ? MutedInk : Own).ToRgba();
             AvStrokes.Ring(b, x, y, r, 10, 1.1f * px, ink);
             if (pip == PadPip.Orbit || pip == PadPip.Dark) AvStrokes.Arc(b, x, y, r * 0.5f, 0f, 360f, 10, r, ink);
             else if (pip == PadPip.Launching) AvStrokes.Arc(b, x, y, r * 0.5f, 90f, 270f, 5, r, ink);
@@ -257,7 +250,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             for (int i = 0; i < enemyPadCount; i++)
             {
                 OpsSiteRow s = enemyPads[i];
-                Rgba ink = (s.State == SiteState.Down ? RoomInk.DarkSat : Foe).ToRgba();
+                Rgba ink = (s.State == SiteState.Down ? MutedInk : Foe).ToRgba();
                 if (!s.Exact)
                 {
                     SpaceMarks.Circle(s.X, s.Z, SpaceMarks.EnemyFuzzMetres * 0.71f, rx, rz);
@@ -268,7 +261,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 AvStrokes.Diamond(b, mx, my, 3.5f * px, 1.2f * px, ink);
                 bool launch = s.Phase == PadPhase.Countdown || s.Phase == PadPhase.Ascent;
                 int state = launch ? 1 : s.State == SiteState.Down ? 2 : s.State == SiteState.Damaged ? 3 : 0;
-                if (Note(mx, my, -12f, px, launch ? Foe : AvInk.Dim, EnemyTag, (i << 4) | state, out TMP_Text t))
+                if (Note(mx, my, -12f, px, launch ? Foe : MutedInk, EnemyTag, (i << 4) | state, out TMP_Text t))
                     AvText.Set(t, state switch { 1 => "LAUNCH DETECTED", 2 => "PAD DOWN", 3 => "PAD DAMAGED", _ => "PAD" });
             }
         }
@@ -277,7 +270,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
         private void Ghosts(AvQuadBuffer b, float factor, IMapProjection projection, float px)
         {
-            Rgba ink = RoomInk.Telemetry.ToRgba();
+            Rgba ink = FocusInk.ToRgba();
             if (desk.HasDraft && DraftNode(out float du, out float dv))
             {
                 GeoBird g = SpaceMarks.DraftOrbit(desk.DraftKind, desk.DraftBus, du, dv, now);
@@ -299,7 +292,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             AvStrokes.Ring(b, qx, qy, 9f * px, 20, 1.6f * px, why == GeoSpace.Refusal.None ? ink : Foe.ToRgba());
             AvStrokes.Cross(b, qx, qy, 13f * px, 1f * px, ink);
             int key = why == GeoSpace.Refusal.None ? (Mathf.Max(1, Mathf.CeilToInt(pct)) << 16) | Secs(secs) : -(int)why - 1;
-            if (Note(qx, qy, -14f, px, why == GeoSpace.Refusal.None ? RoomInk.Telemetry : Foe, MoveTag, key, out TMP_Text t))
+            if (Note(qx, qy, -14f, px, why == GeoSpace.Refusal.None ? FocusInk : Foe, MoveTag, key, out TMP_Text t))
                 AvText.Set(t, why == GeoSpace.Refusal.None ? SpaceMarks.MoveLabel(pct, secs) : SpaceMarks.MoveRefusal(why));
         }
 
@@ -324,10 +317,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 if (!present[k] || !geo[k].Orbital) continue;
                 bool selected = desk.Slot == k, unlit = darkMark[k];
                 OpsSlotRow row = ops.Slots[k];
-                Rgba ink = (unlit ? RoomInk.DarkSat : RoomInk.ForKind(row.Kind)).ToRgba();
-                Track(b, geo[k], factor, projection, 1f * px, ink.WithAlpha(selected ? 0.45f : 0.22f), ink.WithAlpha(0.1f), dashed: true);
+                Rgba ink = (unlit ? MutedInk : selected ? FocusInk : Own).ToRgba();
+                Track(b, geo[k], factor, projection, 0.9f * px, ink.WithAlpha(selected ? 0.58f : 0.27f), ink.WithAlpha(0.12f), dashed: true);
                 float lift = LiftOf(geo[k]) * px;
-                Ribbon(b, geo[k], factor, projection, lift, (selected ? 1.6f : 1f) * px, ink.WithAlpha(selected ? 0.92f : 0.48f), px);
+                Ribbon(b, geo[k], factor, projection, lift, selected, ink, px);
 
                 // +30s and +60s forward orbital prediction ticks along the active track.
                 for (int step = 1; step <= 2; step++)
@@ -336,7 +329,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     if (!Project(pu, pz, factor, projection, out float pmx, out float pmy)) continue;
                     pmy += lift;
                     float tick = (step == 1 ? 3.5f : 2.5f) * px;
-                    AvStrokes.Diamond(b, pmx, pmy, tick, 1.1f * px, ink.WithAlpha(step == 1 ? 0.72f : 0.48f));
+                    AvStrokes.Diamond(b, pmx, pmy, tick, 1.1f * px, ink.WithAlpha(selected ? 0.85f : 0.34f));
                 }
 
                 if (!unlit && SpaceMarks.SubPoint(geo[k], now, width, height, out float sx, out float sz) &&
@@ -344,13 +337,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 {
                     bool ready = row.RechargeEnd <= now && row.BusyUntil <= now;
                     SpaceMarks.Ring(sx, sz, row.Kind, geo[k].Bus, width, rx, rz);
-                    Fan(b, cx, cy, factor, projection, ink.WithAlpha(0.02f), ink.WithAlpha(ready ? (selected ? 0.22f : 0.12f) : 0.05f));
-                    PolyRing(b, factor, projection, (ready ? 1.5f : 1f) * px, ink.WithAlpha(ready ? (selected ? 0.9f : 0.6f) : 0.2f));
+                    if (selected && ready) Fan(b, cx, cy, factor, projection, ink.WithAlpha(0.015f), ink.WithAlpha(0.1f));
+                    PolyRing(b, factor, projection, (selected ? 1.5f : 1f) * px, ink.WithAlpha(ready ? (selected ? 0.85f : 0.43f) : 0.2f));
                 }
                 OrbitCollection c = row.Pass;
                 if (c.Status == OrbitCollection.Queued && c.At >= now &&
                     Project(SpaceMarks.X(c.U, width), SpaceMarks.Z(c.V, height), factor, projection, out float mx, out float my))
-                    AvStrokes.Diamond(b, mx, my, 7f * px, 1.6f * px, RoomInk.Telemetry.ToRgba());
+                    AvStrokes.Diamond(b, mx, my, 7f * px, 1.6f * px, FocusInk.ToRgba());
             }
         }
 
@@ -363,12 +356,12 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 if (!desk.HasAim[k] || (alive & (1 << k)) == 0) continue;
                 if (!Project(SpaceMarks.X(desk.AimU[k], width), SpaceMarks.Z(desk.AimV[k], height), factor, projection, out float ax, out float ay)) continue;
                 bool selected = desk.Slot == k;
-                Rgba ink = RoomInk.Telemetry.ToRgba().WithAlpha(selected ? 1f : 0.5f);
+                Rgba ink = FocusInk.ToRgba().WithAlpha(selected ? 1f : 0.5f);
                 AvStrokes.DashedRing(b, ax, ay, 14f * px, 12, 0.6f, 1.6f * px, ink);
                 AvStrokes.Cross(b, ax, ay, 4f * px, 1.2f * px, ink);
                 bool has = geo[k].NextPass(now, desk.AimU[k], desk.AimV[k], SpaceProgression.Footprint(ops.Slots[k].Kind), out OrbitPass pass);
                 int key = (k << 24) | (!has ? 0xFFFFFF : pass.StartAt <= now ? 0xFFFFFE : Secs(pass.StartAt - now));
-                if (Note(ax, ay, -16f, px, selected ? RoomInk.Telemetry : AvInk.Dim, AimTag, key, out TMP_Text t))
+                if (Note(ax, ay, -16f, px, selected ? FocusInk : MutedInk, AimTag, key, out TMP_Text t))
                     AvText.Set(t, SpaceMarks.PassLabel(has, pass, now));
             }
         }
@@ -382,13 +375,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             {
                 if (!present[Slots + i]) continue;
                 bool selected = desk.Hostile != 0 && desk.Hostile == trackIds[i];
-                Rgba ink = (darkMark[Slots + i] ? RoomInk.DarkSat : Foe).ToRgba().WithAlpha(selected ? 0.9f : 0.35f);
+                Rgba ink = (darkMark[Slots + i] ? MutedInk : Foe).ToRgba().WithAlpha(selected ? 0.9f : 0.35f);
                 float u = geo[Slots + i].ToU, v = geo[Slots + i].ToV;
                 if (!Project(SpaceMarks.X(u - half, width), SpaceMarks.Z(v - half, height), factor, projection, out float ax, out float ay) ||
                     !Project(SpaceMarks.X(u + half, width), SpaceMarks.Z(v - half, height), factor, projection, out float bx, out float by) ||
                     !Project(SpaceMarks.X(u + half, width), SpaceMarks.Z(v + half, height), factor, projection, out float cx, out float cy) ||
                     !Project(SpaceMarks.X(u - half, width), SpaceMarks.Z(v + half, height), factor, projection, out float dx, out float dy)) continue;
-                Rgba wash = ink.WithAlpha(0.06f);
+                Rgba wash = ink.WithAlpha(selected ? 0.075f : 0.025f);
                 b.Add(ax, ay, bx, by, cx, cy, dx, dy, wash, wash, wash, wash);
                 float dash = 6f * px, gap = 5f * px, w = (selected ? 1.5f : 1f) * px;
                 Dashed(b, ax, ay, bx, by, dash, gap, w, ink);
@@ -397,10 +390,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 Dashed(b, dx, dy, ax, ay, dash, gap, w, ink);
                 if (selected)
                 {
+                    SectorCorner(b, ax, ay, bx, by, dx, dy, px, ink);
+                    SectorCorner(b, bx, by, cx, cy, ax, ay, px, ink);
+                    SectorCorner(b, cx, cy, dx, dy, bx, by, px, ink);
+                    SectorCorner(b, dx, dy, ax, ay, cx, cy, px, ink);
                     // 55 km Air-Launched ASAT (ASAT-79 Apogee) engagement corridor ring.
                     float hx = SpaceMarks.X(u, width), hz = SpaceMarks.Z(v, height);
                     SpaceMarks.Circle(hx, hz, AsatAirEnvelope.MaxRangeM, rx, rz);
-                    Rgba corr = RoomInk.CorridorInk.ToRgba().WithAlpha(0.72f);
+                    Rgba corr = CorridorInk.ToRgba().WithAlpha(0.72f);
                     for (int k = 0; k < RingPoints; k += 2)
                     {
                         int k2 = (k + 1) % RingPoints;
@@ -410,6 +407,15 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     }
                 }
             }
+        }
+
+        private static void SectorCorner(AvQuadBuffer b, float x, float y, float ax, float ay, float bx, float by, float px, Rgba ink)
+        {
+            var origin = new Vector2(x, y);
+            Vector2 a = Vector2.ClampMagnitude(new Vector2(ax, ay) - origin, 16f * px);
+            Vector2 c = Vector2.ClampMagnitude(new Vector2(bx, by) - origin, 16f * px);
+            AvStrokes.Line(b, x + a.x, y + a.y, x, y, 2f * px, ink);
+            AvStrokes.Line(b, x, y, x + c.x, y + c.y, 2f * px, ink);
         }
 
         // ---- ASAT: conjunction X over our threatened satellite, launcher countdown, parabolic flight arcs, kill pings ----
@@ -459,7 +465,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 for (int i = 0; i < Slots && !at; i++)
                     if (trackIds[i] == ops.OutgoingTrackId && markShown[Slots + i]) { mx = markX[Slots + i]; my = markY[Slots + i]; at = true; }
                 int mode = ops.OutgoingLaunched ? 1 : 0;
-                if (at && Note(mx, my, 22f, px, RoomInk.Telemetry, LauncherTag, (mode << 24) | Secs(left), out TMP_Text t))
+                if (at && Note(mx, my, 22f, px, FocusInk, LauncherTag, (mode << 24) | Secs(left), out TMP_Text t))
                     AvText.Set(t, (mode == 1 ? "INTERCEPT " : "ASAT T-") + FrontRules.Clock(left));
             }
             for (int i = 0; i < ops.Flights.Count; i++)
@@ -486,9 +492,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     ty = sy + 85f * px;
                 }
 
-                Rgba arcInk = (f.Kind == OpsFlightKind.GroundAsat ? RoomInk.AsatInk
-                    : f.Kind == OpsFlightKind.AirAsat ? RoomInk.CorridorInk
-                    : RoomInk.Ice).ToRgba();
+                Rgba arcInk = (f.Kind == OpsFlightKind.GroundAsat ? Foe
+                    : f.Kind == OpsFlightKind.AirAsat ? CorridorInk
+                    : Own).ToRgba();
                 const int Segs = 10;
                 float lx = sx, ly = sy;
                 for (int k = 1; k <= Segs; k++)
@@ -509,7 +515,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         }
 
         // The orbit itself, lifted to the bird's height: brightest at the bird, fading both ways, chevrons ahead of it.
-        private void Ribbon(AvQuadBuffer b, in GeoBird g, float factor, IMapProjection projection, float lift, float w, Rgba ink, float px)
+        private void Ribbon(AvQuadBuffer b, in GeoBird g, float factor, IMapProjection projection, float lift, bool selected, Rgba ink, float px)
         {
             int n = SpaceMarks.Track(g, now, width, height, tx, tz, tLink), at = SpaceMarks.PastSamples;
             float pmx = 0f, pmy = 0f;
@@ -521,9 +527,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 if (ok && prevOk && tLink[i])
                 {
                     float d = i <= at ? (at - i) / (float)Mathf.Max(1, at) : (i - at) / (float)Mathf.Max(1, n - 1 - at);
-                    float a = ink.A * Mathf.Max(0.08f, (1f - d) * (1f - d));
-                    AvStrokes.Line(b, pmx, pmy, mx, my, w, ink.WithAlpha(a), 0.8f * px);
-                    if (i > at && (i - at) % 10 == 0)
+                    float a = (selected ? 0.96f : 0.44f) * Mathf.Max(0.12f, (1f - d) * (1f - d));
+                    if (i > at || (i & 1) == 0)
+                        AvStrokes.Line(b, pmx, pmy, mx, my, (selected ? 1.7f : 1f) * px, ink.WithAlpha(a), selected ? 0.7f * px : 0f);
+                    if (selected && i > at && (i - at) % 10 == 0)
                         AvStrokes.Chevron(b, mx, my, 6f * px, Mathf.Atan2(my - pmy, mx - pmx) * Mathf.Rad2Deg, 1.2f * px, ink.WithAlpha(a));
                 }
                 pmx = mx; pmy = my; prevOk = ok;

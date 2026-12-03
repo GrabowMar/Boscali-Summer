@@ -39,8 +39,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             public int AsatsUsed;
             public readonly int[] TrackIds = new int[SpaceProgression.SlotCount];
             public readonly int[] TrackInstances = new int[SpaceProgression.SlotCount];
-            public readonly int[] PadFlightIds = new int[OpsWire.MaxSites];
-            public readonly float[] PadFlightEnds = new float[OpsWire.MaxSites];
+            public readonly int[] PadFlightIds = new int[SpaceProgression.SlotCount];
+            public readonly float[] PadFlightEnds = new float[SpaceProgression.SlotCount];
             public SpaceState TrackedState;
         }
 
@@ -456,22 +456,20 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (space == null) return;
             foreach (FactionOps side in factions.Values)
             {
-                if (!space.TryGetFleet(side.Owner, out SpaceFleet fleet)) continue;
-                for (int p = 0; p < OpsWire.MaxSites; p++)
+                for (int slot = 0; slot < side.PadFlightIds.Length; slot++)
                 {
-                    FleetPad pad = fleet.Pad(p);
-                    if (pad.Placed && pad.Phase == PadPhase.Ascent && pad.PhaseEnd > now)
+                    if (space.TryGetAscent(side.Owner, slot, now, out _, out _, out float end))
                     {
-                        if (side.PadFlightIds[p] == 0 || pad.PhaseEnd > side.PadFlightEnds[p] + 0.5f)
+                        if (side.PadFlightIds[slot] == 0 || end != side.PadFlightEnds[slot])
                         {
-                            side.PadFlightIds[p] = ++flightSerial;
-                            side.PadFlightEnds[p] = pad.PhaseEnd;
+                            side.PadFlightIds[slot] = ++flightSerial;
+                            side.PadFlightEnds[slot] = end;
                         }
                     }
                     else
                     {
-                        side.PadFlightIds[p] = 0;
-                        side.PadFlightEnds[p] = 0f;
+                        side.PadFlightIds[slot] = 0;
+                        side.PadFlightEnds[slot] = 0f;
                     }
                 }
             }
@@ -597,11 +595,11 @@ namespace BoscaliSummer.Features.Support.Runtime
         private void AddPadAscentFlights(FactionHQ hq, FactionOps side, bool own, float now, OpsStateData into)
         {
             if (hq == null || side == null || space == null) return;
-            for (int p = 0; p < OpsWire.MaxSites && into.Flights.Count < OpsWire.MaxFlights; p++)
+            for (int slot = 0; slot < side.PadFlightIds.Length && into.Flights.Count < OpsWire.MaxFlights; slot++)
             {
-                int id = side.PadFlightIds[p];
-                float end = side.PadFlightEnds[p];
-                if (id <= 0 || end <= now + 0.5f || !space.TryPadAscentPoint(hq, p, out float px, out float pz)) continue;
+                int id = side.PadFlightIds[slot];
+                if (id <= 0 || !space.TryGetAscent(hq, slot, now, out float px, out float pz, out float end) ||
+                    end != side.PadFlightEnds[slot] || end <= now + 0.5f) continue;
                 if (into.Flights.Exists(r => r.Id == id)) continue;
                 into.Flights.Add(new OpsFlightRow
                 {
@@ -610,7 +608,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                     X = own ? px : Mathf.Round(px / 5000f) * 5000f,
                     Z = own ? pz : Mathf.Round(pz / 5000f) * 5000f,
                     EndsAt = end,
-                    Seconds = 40
+                    Seconds = (byte)SpaceProgression.AscentSeconds
                 });
             }
         }

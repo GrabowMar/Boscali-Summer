@@ -55,6 +55,9 @@ namespace BoscaliSummer.Features.Support.Presentation
         private static string Count(string[] words, int n) => words[Math.Max(0, Math.Min(n, words.Length - 1))];
         private OpsTab tab = OpsTab.Fronts;
 
+        public override bool ForegroundsMapLayer => desk != null && desk.Active &&
+            manager != null && manager.OpsMirror.Known && manager.OpsMirror.State.Active;
+
         private SupportActionId? inspectedPerk, lastArmed;
 
         private float failedUntil;
@@ -222,14 +225,14 @@ namespace BoscaliSummer.Features.Support.Presentation
                     if (r.Front == front) perkRows[r.Id] = p1.Add(new PerkRowPart(p1.Content, InspectPerk, r.Id));
             }
 
-            space = new SpacePage(console.Page(2), manager, fronts, desk ?? new SpaceDesk(), downlink,
+            space = new SpacePage(console, manager, fronts, desk ?? new SpaceDesk(), downlink,
                 id => { if (calls != null) calls.Press(id); },
                 (id, target) => { if (calls != null) calls.FireDirect(id, target); },
                 RefreshSoon, ReleaseMap);
 
             console.Orders(0, "OPEN a front: CYBER and SOF open their window, SPACE opens the SPACE tab.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
-            console.Orders(2, "Follow NEXT. Select a satellite card: press AIM, right-click the map to aim it, then fire its action, MOVE, DODGE or RE-HOME it. Esc cancels a pick.");
+            console.Orders(2, "LAUNCH builds pads and spacecraft. FLEET controls your craft. TRACKS shows orbit and hostile contacts. Right-click for an armed map pick. Esc cancels.");
         }
 
         private void ReleaseMap()
@@ -269,6 +272,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             var next = (OpsTab)(page + 1);
             if (tab == OpsTab.Space && next != OpsTab.Space) space?.Leave();
             tab = next;
+            Console.SetTitle(tab == OpsTab.Space ? "ORBITAL CONTROL" : null);
             RefreshSoon();
             if (strip != null) strip.Rect.gameObject.SetActive(tab == OpsTab.Perks);
         }
@@ -307,7 +311,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (fronts == null || space == null || Console == null) return;
             space.Paint(fronts.SpaceView());
             fronts.Words(Front.Space, out string words, out AvState tone);
-            Console.Footer.Set(words.Length > 0 ? words : "SPACE · FOLLOW NEXT", words.Length > 0 ? tone : AvState.Inert);
+            Console.Footer.Set(words.Length > 0 ? words : "SPACE · OPERATIONS NET", words.Length > 0 ? tone : AvState.Inert);
         }
 
         // FRONTS card SPACE line: stage + capacity and NEXT from the same client fleet mirror as the SPACE tab.

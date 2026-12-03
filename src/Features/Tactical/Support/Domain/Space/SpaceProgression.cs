@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
     /// <summary>The single SPACE stats table (design §3) and the stage/NEXT text (design §2). Pure.</summary>
     internal static class SpaceProgression
     {
-        public const int MaxPads = 3, MaxSatsPerPad = 3, SlotCount = MaxPads * MaxSatsPerPad, MaxKinetic = 2;
+        public const int MaxPads = 3, MaxLaunchBays = 2, MaxSatsPerPad = 3, SlotCount = MaxPads * MaxSatsPerPad, MaxKinetic = 2;
         public const float FirstPadPrice = 150f, RebuildShare = 0.5f, RebuildSeconds = 75f, RebuildCooling = 30f,
             CountdownSeconds = 30f, DamagedCountdownSeconds = 45f, AscentSeconds = 40f, TurnaroundSeconds = 60f,
             HandoverSeconds = 30f, ScrubRefund = 0.5f, RowWaitSeconds = 300f, DeorbitSeconds = 10f, DodgeDeltaV = 200f,
@@ -92,6 +92,14 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public static float RehomeRank(BirdKind kind, float fuel) => (Sensor(kind) ? 1000f : 0f) + fuel;
 
         public static string PadName(int pad) => "PAD-" + (pad + 1);
+        public static int PadRank(int pad) => pad + 1;
+        public static int LaunchBays(int pad) => PadRank(pad) == MaxPads ? MaxLaunchBays : 1;
+        public static string PadFacilities(int pad) => PadRank(pad) switch
+        {
+            1 => "RANK 1 · 1 LAUNCH BAY",
+            2 => "RANK 2 · 1 LAUNCH BAY · AIR DEFENSE",
+            _ => "RANK 3 · 2 LAUNCH BAYS · HELI FOB · HEAVY AIR DEFENSE"
+        };
         public static string SatName(BirdKind kind, int serial) => Payload(kind).Name + "-" + serial;
 
         private static float Scaled(float value, float scale) => Math.Max(1f, (float)Math.Round(value * FrontRules.Sane(scale)));
@@ -148,7 +156,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                     int p = RebuildPad(f);
                     float cool = f.Pad(p).CoolingEnd - now;
                     return cool > 0f ? PadName(p) + " can be rebuilt in " + FrontRules.Clock(cool) + "."
-                        : "Rebuild " + PadName(p) + " (" + RebuildPrice(p, ask.CostScale) + " funds) in PADS.";
+                        : "Rebuild " + PadName(p) + " (" + RebuildPrice(p, ask.CostScale) + " funds) in LAUNCH.";
                 }
                 case SpaceStage.Pad:
                     return f.FirstPadUsed ? "Build a launch pad near a held airbase." : "Build your first launch pad near a held airbase.";

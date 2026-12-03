@@ -19,6 +19,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
             public SpaceActionTransaction SpaceTask;
             public TaskedLaunchJob Tasked;
             public GlobalPosition Impact;
+            public GlobalPosition? GuidanceAim;
             public string Name, Guide;
             public int Scene;
             public bool Warned;
@@ -63,11 +64,10 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                 }
             }
 
-            SpaceImpact impact;
-            bool sampled = tasked != null
-                ? SpaceFireControl.TrySampleAim(tasked.Aim, Random.value, Random.value, out impact)
-                : SpaceFireControl.TrySample(context.Target.x, context.Target.z, context.MarkSnapped, context.MarkSar, Random.value, Random.value, out impact);
-            if (!sampled) return SupportResult.InvalidTarget;
+            TaskedAim aim = tasked != null ? tasked.Aim
+                : new TaskedAim(context.Target.x, context.Target.z, context.MarkSnapped, context.MarkSar);
+            if (!SpaceFireControl.TrySampleUnguidedRod(aim, Random.value, Random.value, Random.value, out SpaceImpact impact))
+                return SupportResult.InvalidTarget;
             if (!SupportTargeting.TryMapPoint(new GlobalPosition(impact.X, context.Target.y, impact.Z), out Vector3 landing))
                 return SupportResult.InvalidTarget;
             GlobalPosition impactPoint = landing.ToGlobalPosition();
@@ -78,7 +78,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
             var shot = new Shot
             {
                 Host = context.Host, Logger = context.Logger, Owner = context.Owner, Definition = definition,
-                SpaceTask = context.SpaceTask, Tasked = tasked, Impact = impactPoint, Scene = scene
+                SpaceTask = context.SpaceTask, Tasked = tasked, Impact = impactPoint, GuidanceAim = ground.ToGlobalPosition(), Scene = scene
             };
             bool poolOwned = true;
             try
@@ -90,7 +90,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                 if (context.SpaceTask == null || !context.SpaceTask.CanLaunch) return SupportResult.UplinkDown;
                 if (tasked != null && !tasked.CanLaunch) return TaskedRefusal(tasked);
 
-                if (RodGuard.FriendlyNear(context.Owner, impactPoint))
+                if (FriendlyNear(shot))
                 {
                     context.Logger.LogInfo("[Support] Rod from God refused: a friendly player is inside the standoff.");
                     return SupportResult.FriendlyNear;
@@ -156,7 +156,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                 if (shot.Host.SceneGeneration != shot.Scene) return SupportResult.SpawnFailed;
                 if (!shot.Continuation && (shot.SpaceTask == null || !shot.SpaceTask.CanLaunch)) return SupportResult.UplinkDown;
                 if (shot.Tasked != null && !shot.Tasked.CanLaunch) return TaskedRefusal(shot.Tasked);
-                if (RodGuard.FriendlyNear(shot.Owner, shot.Impact))
+                if (FriendlyNear(shot))
                 {
                     shot.Logger.LogInfo("[Support] Rod from God cancelled before release: a friendly player entered the standoff.");
                     return SupportResult.FriendlyNear;
@@ -230,7 +230,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                         nextCheck = now + DwellCheckSeconds;
                         if (shot.Host.SceneGeneration != shot.Scene || job.Final) abort = true;
                         else if (!job.CanLaunch) { result = TaskedRefusal(job); abort = true; }
-                        else if (RodGuard.FriendlyNear(shot.Owner, shot.Impact)) { result = SupportResult.FriendlyNear; abort = true; }
+                        else if (FriendlyNear(shot)) { result = SupportResult.FriendlyNear; abort = true; }
                     }
                     if (!abort) yield return null;
                 }
@@ -259,13 +259,23 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
             catch (System.Exception e) { shot.Logger.LogWarning("[Support] Rod dwell cleanup failed: " + e.Message); }
         }
 
+        private static bool FriendlyNear(Shot shot) => RodGuard.FriendlyNear(shot.Owner, shot.Impact) ||
+            (shot.GuidanceAim is GlobalPosition aim && RodGuard.FriendlyNear(shot.Owner, aim));
+
         private static IEnumerator Flight(Shot shot, Missile missile, Spawner spawner)
         {
             try
             {
                 float launched = SupportManager.MissionNow();
                 float deadline = launched + 30f;
-                while (SupportManager.MissionNow() < deadline && missile != null && !missile.disabled) yield return null;
+                RodTerminalGuidance guidance = shot.GuidanceAim is GlobalPosition aim && missile.rb != null
+                    ? new RodTerminalGuidance(missile, shot.Owner, aim, shot.Impact) : null;
+                var fixedStep = guidance != null ? new WaitForFixedUpdate() : null;
+                while (SupportManager.MissionNow() < deadline && missile != null && !missile.disabled)
+                {
+                    if (shot.Host.SceneGeneration == shot.Scene) guidance?.Update(SupportManager.MissionNow());
+                    yield return fixedStep;
+                }
                 bool ended = missile == null || missile.disabled;
                 if (!ended)
                 {
