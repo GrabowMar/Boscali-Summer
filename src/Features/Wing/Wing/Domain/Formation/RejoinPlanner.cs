@@ -30,6 +30,13 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
 
         public float LaneStepM = LaneStep;
 
+        public void Reset()
+        {
+            primed = behind = above = onLane = false;
+            sigmaPre = sigmaSlot = waited = 0f;
+            behindTimer = default;
+        }
+
         public RejoinOutput Step(in AircraftState s, in SlotTarget slot, in LeaderEstimate leader, int lane,
             float spacing, float availableSpeed, bool staggerClear, float dt, float stack = 0f)
         {
@@ -54,7 +61,6 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
             float offLane = Math.Abs(s.Pos.Y - (baseY - laneDepth));
             if (offLane < LaneCapture) onLane = true;
             else if (offLane > LaneRelease) onLane = false;
-            RefState rendezvous = behind ? target : Rendezvous(s, pre, leader, baseY - laneDepth, availableSpeed, onLane);
 
             float dSlot = (target.Pos - s.Pos).Length;
             float d = Math.Min(LaneAwareDistance(s.Pos, pre.Pos, baseY - laneDepth), dSlot);
@@ -74,9 +80,22 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
             sigmaPre = Filter(sigmaPre, rawPre, dt);
             sigmaSlot = Filter(sigmaSlot, rawSlot, dt);
 
+            // Once the slot is captured the outer rendezvous has no weight.
+            RefState reference = target;
+            if (sigmaSlot < 0.99999f)
+            {
+                RefState approach = pre;
+                if (sigmaPre < 0.99999f)
+                {
+                    RefState rendezvous = behind ? target : Rendezvous(s, pre, leader, baseY - laneDepth, availableSpeed, onLane);
+                    approach = Blend(rendezvous, pre, sigmaPre);
+                }
+                reference = Blend(approach, target, sigmaSlot);
+            }
+
             return new RejoinOutput
             {
-                Ref = Blend(Blend(rendezvous, pre, sigmaPre), target, sigmaSlot),
+                Ref = reference,
                 Sigma = sigmaPre * sigmaSlot,
                 FallingBehind = behind,
                 FallingBehindStarted = behind && !wasBehind,

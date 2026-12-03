@@ -7,25 +7,22 @@ namespace BoscaliSummer.Features.Wing.Domain.Tasks
 {
     internal sealed class WingPlanner
     {
-        public static float DecisionPeriod = 0.5f, ArriveRadius = 800f, CruiseFraction = 0.85f, MinSpeedMargin = 0.1f;
-
-        public static float SettleArriveRadius = 150f;
-        public static float LeadClearance = 150f, MaxAltitude = 15000f;
         public const int MaxPoints = 16;
-
-        private int direction = 1;
-        private Vec3 legFrom;
-        private float since, sinceDecision, orbitUntil, startAltitude;
-        private bool orbitingPoint;
-        private ArrivalAction arrived;
-
-        public WingTask Current { get; private set; }
-        public TaskLead Lead { get; private set; }
-        public bool Active => Current != null;
-
-        public int Leg { get; private set; } = -1;
+        public static float ArriveRadius = 800f, SettleArriveRadius = 150f;
+        public static float CruiseFraction = 0.85f, MinSpeedMargin = 0.1f, LeadClearance = 150f, MaxAltitude = 15000f;
 
         public readonly int Element;
+        public WingTask Current { get; private set; }
+        public TaskLead Lead { get; private set; }
+        public int Leg { get; private set; } = -1;
+        public bool Active => Current != null;
+
+        private int direction;
+        private Vec3 legStart;
+        private float defaultAltitude, finishAt;
+        private float? resumeRouteAt;
+        private ArrivalAction arrival;
+        private bool awaitingDeparture;
 
         public WingPlanner(int element = 0) => Element = element;
 
@@ -34,232 +31,238 @@ namespace BoscaliSummer.Features.Wing.Domain.Tasks
             Current = null;
             Lead = null;
             Leg = -1;
-            orbitingPoint = false;
-            arrived = ArrivalAction.None;
+            resumeRouteAt = null;
+            arrival = ArrivalAction.None;
+            awaitingDeparture = false;
         }
 
-        public AnchorSample Sample() => Lead.Sample();
+        public AnchorSample Sample() => awaitingDeparture ? default : Lead?.Sample() ?? default;
 
         public OrderResult Apply(WingTask task, in WingSnapshot wing, float time, WingEventRing events, TransitionReason reason)
         {
-            if (task == null || task.Kind == TaskKind.Form)
+            bool form = task == null || task.Kind == TaskKind.Form;
+            if (!form)
             {
-                if (Current != null) Log(events, time, WingEventKind.TaskCancelled, reason, Current.Kind);
+                string refusal = Validate(task, wing);
+                if (refusal != null) return OrderResult.Refused(refusal);
+            }
+            if (Active) Log(events, time, WingEventKind.TaskCancelled, reason);
+            if (form)
+            {
                 Reset();
                 return OrderResult.Ok;
             }
-            string why = Validate(task, wing);
-            if (why != null) return OrderResult.Refused(why);
-            if (Current != null) Log(events, time, WingEventKind.TaskCancelled, reason, Current.Kind);
-            if (Lead == null) Lead = NewLead(wing);
-            else if (Lead.CanHover != wing.AllRotary)
-                Lead = new TaskLead(Lead.Position, Lead.Velocity, wing.AllRotary, Vec3.FromHeading(Lead.HeadingDeg), Lead.BankDeg);
-            Current = task;
-            Leg = task.Kind == TaskKind.Move || task.Kind == TaskKind.Route || task.Kind == TaskKind.Patrol ? 0 : -1;
-            direction = 1;
-            legFrom = Lead.Position;
-            since = sinceDecision = 0f;
-            orbitingPoint = false;
-            arrived = ArrivalAction.None;
-            startAltitude = wing.WingAirborne ? wing.Centroid.Y : Lead.Position.Y;
-            Log(events, time, WingEventKind.TaskStarted, reason, task.Kind);
+
+            // Map drafts and saved plans can be edited while their accepted route is flying.
+            Start(task.Copy(), wing, time, events, reason);
             return OrderResult.Ok;
         }
 
-        private static TaskLead NewLead(in WingSnapshot wing)
+        private void Start(WingTask task, in WingSnapshot wing, float time, WingEventRing events, TransitionReason reason)
         {
-            bool fromAnchor = wing.AnchorPresent && wing.AnchorAirborne;
-            Vec3 pos = fromAnchor ? wing.AnchorPos : wing.Centroid, vel = fromAnchor ? wing.AnchorVel : wing.MeanVel;
-            Vec3 fwd = fromAnchor ? wing.AnchorFwd : wing.MeanVel.Horizontal;
-            float min = Floor(wing), cruise = wing.CruiseSpeed > 0f ? Math.Max(min, wing.CruiseSpeed) : Math.Max(min, vel.Length);
-            float speed = Scalar.Clamp(vel.Length, min, cruise);
-            Vec3 dir = vel.SqrLength > 1f ? vel.Normalized : fwd.Horizontal.SqrLength > 1e-4f ? fwd.Horizontal.Normalized : Vec3.Forward;
-            return new TaskLead(pos, dir * speed, wing.AllRotary, fwd, fromAnchor ? wing.AnchorBankDeg : 0f);
+            bool previouslyGrounded = awaitingDeparture;
+            awaitingDeparture = !wing.WingAirborne;
+            if (awaitingDeparture)
+                Lead = new TaskLead(wing.Centroid, Vec3.Zero, wing.AllRotary);
+            else if (Lead == null || previouslyGrounded)
+                Lead = CreateLead(wing, allowAnchor: !previouslyGrounded);
+            else if (Lead.CanHover != wing.AllRotary)
+                Lead = new TaskLead(Lead.Position, Lead.Velocity, wing.AllRotary, Vec3.FromHeading(Lead.HeadingDeg), Lead.BankDeg);
+
+            Current = task;
+            Leg = IsRoute(task.Kind) ? 0 : -1;
+            direction = 1;
+            SetOrigin(wing, time);
+            resumeRouteAt = null;
+            arrival = ArrivalAction.None;
+            Log(events, time, WingEventKind.TaskStarted, reason);
         }
 
-        private static float Floor(in WingSnapshot wing) =>
-            wing.AllRotary ? 0f : (RolePolicy.RecoverFactor + MinSpeedMargin) * wing.MinSpeed;
-
-        internal static string Validate(WingTask t, in WingSnapshot w)
+        private void SetOrigin(in WingSnapshot wing, float time)
         {
-            if (w.Members - w.Recovering <= 0) return "no wingman to give it to";
-            int count = t.Points != null ? t.Points.Length : 0;
-            if (t.Kind == TaskKind.Patrol && count < 2) return "a patrol needs two points";
-            if (count < 1) return "it needs one point";
-            bool many = t.Kind == TaskKind.Route || t.Kind == TaskKind.Patrol;
-            if (count > (many ? MaxPoints : 1)) return many ? $"at most {MaxPoints} points" : "it takes one point";
-            foreach (Waypoint p in t.Points)
+            legStart = Lead.Position;
+            defaultAltitude = wing.Centroid.Y;
+            finishAt = Current.Seconds > 0f ? time + Current.Seconds : float.PositiveInfinity;
+        }
+
+        private static bool IsRoute(TaskKind kind) => kind == TaskKind.Move || kind == TaskKind.Route || kind == TaskKind.Patrol;
+
+        internal static string Validate(WingTask task, in WingSnapshot wing)
+        {
+            if (task == null || task.Kind == TaskKind.Form) return null;
+            if (wing.Members <= wing.Recovering) return "no wingman to give it to";
+            if (task.Kind > TaskKind.Hold || task.Then > FollowOn.Form) return "unknown task";
+            int count = task.Points?.Length ?? 0;
+            if (task.Kind == TaskKind.Patrol && count < 2) return "a patrol needs two points";
+            if (count == 0) return "it needs one point";
+            bool multiple = task.Kind == TaskKind.Route || task.Kind == TaskKind.Patrol;
+            if (count > (multiple ? MaxPoints : 1)) return multiple ? $"at most {MaxPoints} points" : "it takes one point";
+            if (!OptionalRange(task.Altitude, MaxAltitude)) return "the altitude is out of range";
+            if (!OptionalRange(task.Speed, float.MaxValue)) return "the speed is out of range";
+            if (!Scalar.IsFinite(task.HeadingDeg) || !Duration(task.Seconds)) return "invalid heading or duration";
+
+            foreach (Waypoint p in task.Points)
             {
                 if (!Scalar.IsFinite(p.X) || !Scalar.IsFinite(p.Z)) return "a point is not a number";
-                if (w.MapHalfX > 0f && (Math.Abs(p.X) > w.MapHalfX || Math.Abs(p.Z) > w.MapHalfZ)) return "a point is off the map";
-                if (!float.IsNaN(p.Altitude) && (p.Altitude < 0f || p.Altitude > MaxAltitude)) return "a point's altitude is out of range";
+                if ((wing.MapHalfX > 0f && Math.Abs(p.X) > wing.MapHalfX) ||
+                    (wing.MapHalfZ > 0f && Math.Abs(p.Z) > wing.MapHalfZ)) return "a point is off the map";
+                if (!OptionalRange(p.Altitude, MaxAltitude)) return "a point's altitude is out of range";
+                if (!OptionalRange(p.Speed, float.MaxValue)) return "a point's speed is out of range";
+                if (p.Action > ArrivalAction.Cargo || !Duration(p.Seconds)) return "invalid waypoint action or duration";
             }
-            if (!float.IsNaN(t.Altitude) && (t.Altitude < 0f || t.Altitude > MaxAltitude)) return "the altitude is out of range";
             return null;
         }
 
+        private static bool OptionalRange(float value, float maximum) => float.IsNaN(value) || (value >= 0f && value <= maximum);
+        private static bool Duration(float value) => Scalar.IsFinite(value) && value >= 0f;
+
         public ArrivalAction TakeArrival()
         {
-            ArrivalAction a = arrived;
-            arrived = ArrivalAction.None;
-            return a;
+            var action = arrival;
+            arrival = ArrivalAction.None;
+            return action;
         }
 
         public bool Skip(in WingSnapshot wing, float time, WingEventRing events)
         {
-            if (Current == null || Leg < 0) return false;
-            orbitingPoint = false;
+            if (Leg < 0) return false;
             Advance(wing, time, events);
             return true;
         }
 
         public void Step(in WingSnapshot wing, float time, float dt, WingEventRing events)
         {
-            if (Current == null) return;
-            since += dt;
-            sinceDecision += dt;
-            if (sinceDecision >= DecisionPeriod - 1e-6f)
+            if (!Active) return;
+            if (wing.Members <= wing.Recovering)
             {
-                sinceDecision = 0f;
-                Decide(wing, time, events);
-                if (Current == null) return;
-            }
-            Fly(wing, dt);
-        }
-
-        private void Decide(in WingSnapshot wing, float time, WingEventRing events)
-        {
-            if (wing.Members - wing.Recovering <= 0)
-            {
-                Log(events, time, WingEventKind.TaskFailed, TransitionReason.NoWing, Current.Kind);
+                Log(events, time, WingEventKind.TaskFailed, TransitionReason.NoWing);
                 Reset();
                 return;
             }
-            switch (Current.Kind)
+            if (dt <= 0f || !Scalar.IsFinite(dt)) return;
+            if (awaitingDeparture)
             {
-                case TaskKind.Move:
-                case TaskKind.Route:
-                case TaskKind.Patrol:
-                    if (orbitingPoint)
-                    {
-                        if (time >= orbitUntil)
-                        {
-                            orbitingPoint = false;
-                            Advance(wing, time, events);
-                        }
-                        return;
-                    }
-                    Waypoint p = Current.Points[Leg];
-                    bool settle = p.Action == ArrivalAction.Land || p.Action == ArrivalAction.Cargo;
-                    if (!Reached(Point(p), settle ? SettleArriveRadius : ArriveRadius)) return;
-                    Log(events, time, WingEventKind.WaypointReached, TransitionReason.None, Current.Kind);
-                    if (p.Action == ArrivalAction.Land || p.Action == ArrivalAction.Cargo)
-                    {
-                        Advance(wing, time, events);
-                        arrived = p.Action;
-                        return;
-                    }
-                    if (p.Action == ArrivalAction.Orbit && p.Seconds > 0f)
-                    {
-                        orbitingPoint = true;
-                        orbitUntil = time + p.Seconds;
-                        return;
-                    }
-                    Advance(wing, time, events);
-                    return;
-                default:
-                    if (Current.Seconds > 0f && since >= Current.Seconds) Complete(wing, time, events);
-                    return;
+                if (!wing.WingAirborne) return;
+                // The element may have taxied a long way since accepting the order.
+                // Start its clock and path from the aircraft that actually departed.
+                Lead = CreateLead(wing, allowAnchor: false);
+                SetOrigin(wing, time);
+                awaitingDeparture = false;
+            }
+
+            if (Leg < 0 && time >= finishAt)
+            {
+                Complete(wing, time, events);
+                return;
+            }
+            if (resumeRouteAt.HasValue && time >= resumeRouteAt.Value)
+            {
+                Advance(wing, time, events);
+                return;
+            }
+
+            Waypoint waypoint = Current.Points[Leg < 0 ? 0 : Leg];
+            Vec3 to = new Vec3(waypoint.X, Lead.Position.Y, waypoint.Z);
+            float altitude = !float.IsNaN(waypoint.Altitude) ? waypoint.Altitude : Current.Altitude;
+            if (float.IsNaN(altitude)) altitude = defaultAltitude;
+            if (!float.IsNaN(wing.FloorY)) altitude = Math.Max(altitude, wing.FloorY + LeadClearance);
+            float cruise = wing.CruiseSpeed > 0f ? wing.CruiseSpeed : Math.Max(Lead.Speed, 1f);
+            float minimum = MinimumSpeed(wing);
+            float requested = !float.IsNaN(waypoint.Speed) ? waypoint.Speed : Current.Speed;
+            float speed = Scalar.Clamp(float.IsNaN(requested) ? CruiseFraction * cruise : requested, minimum, Math.Max(minimum, cruise));
+
+            if (Leg < 0 || resumeRouteAt.HasValue)
+            {
+                if (Current.Kind == TaskKind.Hold && Lead.CanHover) Lead.FlyHover(to, Current.HeadingDeg, altitude, speed, dt);
+                else Lead.FlyOrbit(to, TaskLead.OrbitRadius(speed), Current.Left, altitude, speed, dt);
+                return;
+            }
+
+            Vec3 before = Lead.Position;
+            bool settling = waypoint.Action == ArrivalAction.Land || waypoint.Action == ArrivalAction.Cargo;
+            if (settling && Lead.CanHover) Lead.FlyHover(to, Current.HeadingDeg, altitude, speed, dt);
+            else
+            {
+                // A wide turn can pass the end of a leg without entering the waypoint.
+                if (Vec3.Dot((to - before).Horizontal, (to - legStart).Horizontal) < 0f) legStart = before;
+                Lead.FlyLeg(legStart, to, altitude, speed, dt);
+            }
+            float radius = settling ? SettleArriveRadius : ArriveRadius;
+            if (!PassedWithin(before, Lead.Position, to, radius)) return;
+
+            Log(events, time, WingEventKind.WaypointReached, TransitionReason.None);
+            if (waypoint.Action == ArrivalAction.Orbit && waypoint.Seconds > 0f)
+                resumeRouteAt = time + waypoint.Seconds;
+            else
+            {
+                Advance(wing, time, events);
+                if (waypoint.Action == ArrivalAction.Land || waypoint.Action == ArrivalAction.Cargo) arrival = waypoint.Action;
             }
         }
 
-        private bool Reached(Vec3 point, float radius)
+        internal static bool PassedWithin(Vec3 from, Vec3 to, Vec3 waypoint, float radius)
         {
-            if ((Lead.Position - point).Horizontal.Length < radius) return true;
-            Vec3 leg = (point - legFrom).Horizontal;
-            float length = leg.Length;
-            return length > 1f && Vec3.Dot((Lead.Position - legFrom).Horizontal, leg * (1f / length)) >= length;
+            Vec3 travel = (to - from).Horizontal;
+            Vec3 offset = (waypoint - from).Horizontal;
+            float lengthSquared = travel.SqrLength;
+            float t = lengthSquared > 0f ? Scalar.Clamp01(Vec3.Dot(offset, travel) / lengthSquared) : 0f;
+            return (offset - travel * t).SqrLength <= radius * radius;
         }
 
         private void Advance(in WingSnapshot wing, float time, WingEventRing events)
         {
-            int n = Current.Points.Length;
-            legFrom = Point(Current.Points[Leg]);
-            if (Current.Kind == TaskKind.Patrol)
+            resumeRouteAt = null;
+            Waypoint previous = Current.Points[Leg];
+            legStart = new Vec3(previous.X, Lead.Position.Y, previous.Z);
+            int next = Leg + direction;
+            int count = Current.Points.Length;
+            if (next >= 0 && next < count) Leg = next;
+            else if (Current.Kind != TaskKind.Patrol) Complete(wing, time, events);
+            else if (Current.Loop) Leg = 0;
+            else
             {
-                if (Current.Loop) Leg = (Leg + 1) % n;
-                else
-                {
-                    if (Leg + direction < 0 || Leg + direction >= n) direction = -direction;
-                    Leg += direction;
-                }
-                return;
+                direction = -direction;
+                Leg += direction;
             }
-            if (Leg + 1 < n) Leg++;
-            else Complete(wing, time, events);
         }
 
         private void Complete(in WingSnapshot wing, float time, WingEventRing events)
         {
             WingTask done = Current;
-            Log(events, time, WingEventKind.TaskCompleted, TransitionReason.None, done.Kind);
-            FollowOn then = done.Then != FollowOn.Default ? done.Then
-                : done.Kind == TaskKind.Move || done.Kind == TaskKind.Route ? FollowOn.Orbit : FollowOn.Form;
-            Current = null;
-            if (then == FollowOn.Orbit)
+            Log(events, time, WingEventKind.TaskCompleted, TransitionReason.None);
+            bool orbit = done.Then == FollowOn.Orbit ||
+                (done.Then == FollowOn.Default && (done.Kind == TaskKind.Move || done.Kind == TaskKind.Route));
+            if (!orbit)
             {
-                WingTask orbit = WingTask.Orbit(done.Points[done.Points.Length - 1]);
-                orbit.Scout = done.Scout;
-                orbit.Altitude = done.Altitude;
-                orbit.Speed = done.Speed;
-                Apply(orbit, wing, time, events, TransitionReason.FollowOn);
+                Reset();
                 return;
             }
-            Reset();
+            var next = WingTask.Orbit(done.Points[done.Points.Length - 1]);
+            next.Altitude = done.Altitude;
+            next.Speed = done.Speed;
+            next.Left = done.Left;
+            next.Scout = done.Scout;
+            Start(next, wing, time, events, TransitionReason.FollowOn);
         }
 
-        private void Fly(in WingSnapshot wing, float dt)
+        private static float MinimumSpeed(in WingSnapshot wing) =>
+            wing.AllRotary ? 0f : (RolePolicy.RecoverFactor + MinSpeedMargin) * wing.MinSpeed;
+
+        private static TaskLead CreateLead(in WingSnapshot wing, bool allowAnchor)
         {
-            switch (Current.Kind)
-            {
-                case TaskKind.Move:
-                case TaskKind.Route:
-                case TaskKind.Patrol:
-                {
-                    Waypoint p = Current.Points[Leg];
-                    float speed = TaskSpeed(wing, p.Speed);
-                    if (orbitingPoint) Lead.FlyOrbit(Point(p), TaskLead.OrbitRadius(speed), Current.Left, Altitude(p, wing), speed, dt);
-                    else Lead.FlyLeg(legFrom, Point(p), Altitude(p, wing), speed, dt);
-                    return;
-                }
-                default:
-                {
-                    Waypoint p = Current.Points[0];
-                    float speed = TaskSpeed(wing, p.Speed);
-                    if (Current.Kind == TaskKind.Hold && Lead.CanHover) Lead.FlyHover(Point(p), Current.HeadingDeg, Altitude(p, wing), speed, dt);
-                    else Lead.FlyOrbit(Point(p), TaskLead.OrbitRadius(speed), Current.Left, Altitude(p, wing), speed, dt);
-                    return;
-                }
-            }
+            bool useAnchor = allowAnchor && wing.AnchorPresent && wing.AnchorAirborne;
+            Vec3 velocity = useAnchor ? wing.AnchorVel : wing.MeanVel;
+            Vec3 forward = useAnchor ? wing.AnchorFwd : wing.MeanVel.Horizontal;
+            float minimum = MinimumSpeed(wing);
+            float cruise = wing.CruiseSpeed > 0f ? wing.CruiseSpeed : velocity.Length;
+            float speed = Scalar.Clamp(velocity.Length, minimum, Math.Max(minimum, cruise));
+            Vec3 direction = velocity.SqrLength > 1f ? velocity.Normalized : forward.Horizontal.Normalized;
+            if (direction.SqrLength < 0.01f) direction = Vec3.Forward;
+            return new TaskLead(useAnchor ? wing.AnchorPos : wing.Centroid, direction * speed, wing.AllRotary, forward,
+                useAnchor ? wing.AnchorBankDeg : 0f);
         }
 
-        private float TaskSpeed(in WingSnapshot wing, float pointSpeed)
-        {
-            float cruise = wing.CruiseSpeed > 0f ? wing.CruiseSpeed : Math.Max(Lead.Speed, 1f);
-            float min = Floor(wing);
-            float wanted = !float.IsNaN(pointSpeed) ? pointSpeed : !float.IsNaN(Current.Speed) ? Current.Speed : CruiseFraction * cruise;
-            return Scalar.Clamp(wanted, min, Math.Max(min, cruise));
-        }
-
-        private float Altitude(in Waypoint p, in WingSnapshot wing)
-        {
-            float y = !float.IsNaN(p.Altitude) ? p.Altitude : !float.IsNaN(Current.Altitude) ? Current.Altitude : startAltitude;
-            return float.IsNaN(wing.FloorY) ? y : Math.Max(y, wing.FloorY + LeadClearance);
-        }
-
-        private Vec3 Point(in Waypoint p) => new Vec3(p.X, Lead.Position.Y, p.Z);
-
-        private void Log(WingEventRing events, float time, WingEventKind kind, TransitionReason reason, TaskKind task) =>
-            events?.Push(new WingEvent { Time = time, Member = -1, Kind = kind, Reason = reason, Task = task, Element = (byte)Element });
+        private void Log(WingEventRing events, float time, WingEventKind kind, TransitionReason reason) =>
+            events?.Push(new WingEvent { Time = time, Member = -1, Kind = kind, Reason = reason, Task = Current.Kind, Element = (byte)Element });
     }
 }

@@ -1,24 +1,24 @@
 using System.Collections.Generic;
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal static class WingLedger
     {
-        private static readonly Dictionary<PersistentID, float> paid = new Dictionary<PersistentID, float>();
-
-        private static readonly HashSet<PersistentID> sandboxed = new HashSet<PersistentID>();
+        private static readonly Dictionary<PersistentID, Charge> paid = new Dictionary<PersistentID, Charge>();
 
         public static float Charged { get; private set; }
         public static float Refunded { get; private set; }
 
-        internal struct Charge
+        internal sealed class Charge
         {
             public CallQuote Quote;
             public FactionHQ Hq;
             public AircraftDefinition Definition;
-
+            public Player Payer;
+            public readonly LaunchCancellation Cancellation = new LaunchCancellation();
             public bool ViaHangar;
 
             public bool Sandbox;
@@ -27,7 +27,6 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
         public static void Reset()
         {
             paid.Clear();
-            sandboxed.Clear();
             Charged = Refunded = 0f;
         }
 
@@ -40,55 +39,97 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
 
         public static Charge Take(CallQuote quote, FactionHQ hq, AircraftDefinition definition, bool viaHangar, bool sandbox = false)
         {
+            var charge = new Charge { Quote = quote, Hq = hq, Definition = definition, ViaHangar = viaHangar, Sandbox = sandbox };
             if (quote.Charge > 0f && GameManager.GetLocalPlayer(out Player player) && player != null)
             {
                 player.AddAllocation(-quote.Charge);
+                charge.Payer = player;
                 Charged += quote.Charge;
             }
             if (quote.TakeStock && hq != null) hq.ModifyUnitSupply(definition, -1);
-            return new Charge { Quote = quote, Hq = hq, Definition = definition, ViaHangar = viaHangar, Sandbox = sandbox };
+            return charge;
         }
 
-        public static void Refund(Charge charge, Aircraft aircraft)
+        public static LaunchAirframe StateOf(Charge charge, Aircraft aircraft)
         {
-            bool spawned = (object)aircraft != null;
-            RefundPlan plan = CallCost.Refund(spawned, spawned && (aircraft == null || aircraft.disabled), charge.ViaHangar, charge.Quote.TakeStock,
-                charge.Sandbox);
-            if (plan.Allocation && charge.Quote.Charge > 0f && GameManager.GetLocalPlayer(out Player player) && player != null)
-            {
-                player.AddAllocation(charge.Quote.Charge);
-                Refunded += charge.Quote.Charge;
-            }
+            if (ReferenceEquals(aircraft, null)) return LaunchAirframe.Missing;
+            if (aircraft == null) return LaunchAirframe.Lost;
+            if (charge.Hq == null || aircraft.NetworkHQ != charge.Hq || aircraft.definition != charge.Definition ||
+                !aircraft.IsServer || aircraft.Player != null) return LaunchAirframe.Transferred;
+            if (aircraft.unitState == Unit.UnitState.Returned) return LaunchAirframe.Returned;
+            if (aircraft.disabled || aircraft.HasEjected()) return LaunchAirframe.Lost;
+            Pilot p = AircraftReadout.PrimaryPilot(aircraft);
+            return !aircraft.LocalSim || WingService.Instance?.IsMember(aircraft) == true ||
+                (p != null && (p.playerControlled || p.playerState != null && ReferenceEquals(p.currentState, p.playerState)))
+                ? LaunchAirframe.Transferred : LaunchAirframe.Owned;
+        }
+
+        public static void Refund(Charge charge, Aircraft aircraft, bool mayStillSpawn)
+        {
+            if (!GameAccess.IsServer()) return;
+            LaunchAirframe state = StateOf(charge, aircraft);
+            RefundPlan plan = charge.Cancellation.Cancel(state, mayStillSpawn, !charge.Sandbox && (charge.ViaHangar || charge.Quote.TakeStock));
+            ApplyRefund(charge, aircraft, plan);
+        }
+
+        public static void LateDelivery(Charge charge, Aircraft aircraft)
+        {
+            if (!GameAccess.IsServer()) return;
+            ApplyRefund(charge, aircraft, charge.Cancellation.ArrivedAfterCancellation(StateOf(charge, aircraft)));
+        }
+
+        internal static void HangarClosed(Charge charge)
+        {
+            if (charge != null && GameAccess.IsServer()) ApplyRefund(charge, null, charge.Cancellation.ClosedWithoutDelivery());
+        }
+
+        private static void ApplyRefund(Charge charge, Aircraft aircraft, RefundPlan plan)
+        {
+            if (plan.Allocation) RefundAllocation(charge);
             if (plan.StockByHand != 0 && charge.Hq != null) charge.Hq.ModifyUnitSupply(charge.Definition, plan.StockByHand);
-            if (plan.ReturnAircraft) aircraft.ReturnToInventory();
+            if (!plan.ReturnAircraft) return;
+            MarkSandbox(aircraft, charge);
+            aircraft.ReturnToInventory();
+        }
+
+        private static void RefundAllocation(Charge charge)
+        {
+            if (charge.Payer == null || !charge.Payer.IsServer) return;
+            charge.Payer.AddAllocation(charge.Quote.Charge);
+            charge.Payer = null;
+            Refunded += charge.Quote.Charge;
         }
 
         public static void Joined(Aircraft aircraft, Charge charge)
         {
-            if (aircraft != null && charge.Quote.Charge > 0f) paid[aircraft.persistentID] = charge.Quote.Charge;
-            if (aircraft != null && charge.Sandbox) sandboxed.Add(aircraft.persistentID);
+            if (aircraft != null && charge.Payer != null) paid[aircraft.persistentID] = charge;
+            MarkSandbox(aircraft, charge);
+        }
+
+        public static void MarkSandbox(Aircraft aircraft, Charge charge)
+        {
+            if (charge.Sandbox && aircraft != null && aircraft.NetworkHQ == charge.Hq && aircraft.definition == charge.Definition)
+                SandboxAirframe.Mark(aircraft);
         }
 
         public static void Returned(Aircraft aircraft)
         {
             if (aircraft == null) return;
-            if (sandboxed.Remove(aircraft.persistentID) && aircraft.NetworkHQ != null && aircraft.definition != null)
-                aircraft.NetworkHQ.ModifyUnitSupply(aircraft.definition, CallCost.HomeStock(sandbox: true));
-            if (!paid.TryGetValue(aircraft.persistentID, out float cost)) return;
+            if (!paid.TryGetValue(aircraft.persistentID, out Charge charge)) return;
             paid.Remove(aircraft.persistentID);
-            if (GameManager.GetLocalPlayer(out Player player) && player != null)
-            {
-                player.AddAllocation(cost);
-                Refunded += cost;
-            }
-            WingLog.Logger.LogInfo($"[Economy] {aircraft.definition.unitName} home: {CallCost.Money(cost)} back");
+            RefundAllocation(charge);
+            WingLog.Logger.LogInfo($"[Economy] {aircraft.definition.unitName} home: {CallCost.Money(charge.Quote.Charge)} back");
         }
 
         public static void Forget(Aircraft aircraft)
         {
             if (aircraft == null) return;
-            paid.Remove(aircraft.persistentID);
-            sandboxed.Remove(aircraft.persistentID);
+            Forget(aircraft.persistentID);
+        }
+
+        public static void Forget(PersistentID id)
+        {
+            paid.Remove(id);
         }
     }
 }

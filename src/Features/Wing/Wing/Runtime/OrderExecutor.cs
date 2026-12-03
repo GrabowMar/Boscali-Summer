@@ -21,6 +21,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public static OrderResult Execute(WingOrder o)
         {
+            string invalid = OrderValidator.Check(o);
+            if (invalid != null) return OrderResult.Refused("Wing cannot: " + invalid);
             int lanes = o.Source == OrderSource.Player && PlanRules.Holds(o.Kind) ? WingPlans.Instance?.Reaches(o.Scope) ?? 0 : 0;
 
             if (lanes != 0 && (o.Kind == OrderKind.EscortMe || o.Kind == OrderKind.EscortTarget))
@@ -32,8 +34,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private static OrderResult Apply(WingOrder o)
         {
-            string invalid = OrderValidator.Check(o);
-            if (invalid != null) return OrderResult.Refused("Wing cannot: " + invalid);
             WingService w = WingService.Instance;
             if (w?.Selection == null) return OrderResult.Refused("Wing Command is not ready");
             if (o.Kind == OrderKind.Task) return Task(w, o);
@@ -61,6 +61,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private static OrderResult Task(WingService w, WingOrder o)
         {
+            if (o.Task.Kind == TaskKind.Form)
+            {
+                string missing = w.Roster.Check(o.Scope);
+                return missing == null ? FormUp(w, o.Scope, o.Reason) : OrderResult.Refused("Wing cannot: " + missing);
+            }
             if (Settles(o.Task, out bool cargo) && !w.CanSettle(Who(w, o.Scope), cargo, out string why))
                 return OrderResult.Refused("Cannot land there: " + why);
             ScopeTarget t = w.Roster.Resolve(o.Scope);
@@ -71,12 +76,20 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if (refusal != null) return OrderResult.Refused("Wing cannot: " + refusal);
                 MergeAll(w, o.Reason);
             }
-            else if (t.Detached) w.CarrySettings(t.From, t.Element);
             OrderResult r = w.OrderElement(t.Element, o.Task, o.Reason);
             if (!r.Accepted)
             {
-                if (t.Detached) w.Roster.UndoDetach();
+                if (t.Detached)
+                {
+                    w.Roster.UndoDetach();
+                    w.CloseEmptyElements(o.Reason);
+                }
                 return OrderResult.Refused("Wing cannot: " + r.Reason);
+            }
+            if (t.Detached)
+            {
+                w.CarrySettings(t.From, t.Element);
+                w.CloseEmptyElements(o.Reason);
             }
 
             if (o.Task != null && o.Task.Kind != TaskKind.Form) w.TakeOff(m => w.ElementOf(m) == t.Element && m.Job == null);
@@ -129,13 +142,9 @@ namespace BoscaliSummer.Features.Wing.Runtime
             int home = w.CallOffRecovery(chosen.Contains);
             if (home >= chosen.Count) return OrderResult.Refused(home == 1 ? "Going home" : $"{home} going home");
 
-            for (int e = 1; e < ElementRoster.MaxElements; e++)
-                foreach (WingMember m in chosen)
-                    if (w.ElementOf(m) == e)
-                    {
-                        w.MergeElement(e, reason);
-                        break;
-                    }
+            // A recall addressed to one wingman leaves its element mates on task.
+            foreach (WingMember member in chosen) w.Roster.Rejoin(member.AircraftId.Id);
+            w.CloseEmptyElements(reason);
             if (scope.Kind == ScopeKind.Element && scope.Element == 0 && w.Planner.Active) w.OrderElement(0, WingTask.Form(), reason);
             Func<WingMember, bool> these = chosen.Contains;
             w.Disengage(these);
@@ -580,7 +589,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     return m => w.ElementOf(m) == e;
                 case ScopeKind.Members:
                     uint[] named = scope.Members;
-                    return m => (object)m.Aircraft != null && Array.IndexOf(named, m.Aircraft.persistentID.Id) >= 0;
+                    return m => Array.IndexOf(named, m.AircraftId.Id) >= 0;
                 default:
                     return null;
             }

@@ -12,11 +12,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
         private static void Prefix(Pilot __instance, ref PilotBaseState state)
         {
             WingService wing = WingService.Instance;
-            if (wing == null || __instance == null || __instance.dead) return;
+            if (wing == null || __instance == null || wing.Members.Count == 0) return;
             PilotBaseState asked = state;
 
             try
             {
+                WingMember member = wing.MemberOf(__instance.aircraft);
+                if (member == null || member.Released || !ReferenceEquals(member.Pilot, __instance) ||
+                    ReferenceEquals(state, __instance.playerState) || !member.CanControl) return;
                 PilotBaseState ours = wing.LeaveNativeLanding(__instance, state) ?? wing.LeaveNativeCombat(__instance, state);
                 if (ours != null && !ReferenceEquals(ours, state))
                 {

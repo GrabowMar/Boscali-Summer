@@ -14,6 +14,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
         private Vec3 current;
 
         public float Head { get; private set; }
+        public float Start => count == 0 ? 0f : arcs[Index(0)];
 
         public void Clear()
         {

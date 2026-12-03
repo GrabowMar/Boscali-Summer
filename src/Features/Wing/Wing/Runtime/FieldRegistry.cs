@@ -122,7 +122,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             return samples;
         }
 
-        public static void Clear()
+        public static void ReleaseRunways()
         {
             foreach (Entry e in fields)
                 if (e.Airbase != null)
@@ -130,6 +130,12 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     Airbase.Runway runway = RunwayOf(e);
                     if (runway != null) Dequeue(e, runway);
                 }
+            sinceRefresh = RefreshSeconds;
+        }
+
+        public static void Clear()
+        {
+            ReleaseRunways();
             fields.Clear();
         }
 

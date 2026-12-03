@@ -40,6 +40,13 @@ namespace BoscaliSummer.Features.Wing.Domain.Tasks
         public Waypoint Center;
         public float GuardRadius;
 
+        internal WingTask Copy()
+        {
+            var task = (WingTask)MemberwiseClone();
+            task.Points = (Waypoint[])Points.Clone();
+            return task;
+        }
+
         public static WingTask Form() => new WingTask { Kind = TaskKind.Form };
         public static WingTask Move(Waypoint to) => new WingTask { Kind = TaskKind.Move, Points = new[] { to } };
         public static WingTask Route(params Waypoint[] points) => new WingTask { Kind = TaskKind.Route, Points = points };

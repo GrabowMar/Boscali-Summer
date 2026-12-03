@@ -141,7 +141,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     n++;
                 }
                 used = n;
-                wing.PruneStation();
             }
             FormationSelection selection = wing.Selection;
             if (selection != null)

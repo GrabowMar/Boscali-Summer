@@ -49,7 +49,12 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
 
         public LeaderEstimate Estimate;
 
-        public void Reset() => primed = false;
+        public void Reset()
+        {
+            primed = false;
+            track = Vec3.Forward;
+            Estimate = default;
+        }
 
         public LeaderEstimate Update(in AnchorSample s, float dt, float latency = 0f)
         {

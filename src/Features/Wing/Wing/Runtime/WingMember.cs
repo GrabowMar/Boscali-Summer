@@ -1,15 +1,19 @@
 using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Flight.Limits;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Combat;
 using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Formation;
 using BoscaliSummer.Features.Wing.Domain.Personnel;
+using BoscaliSummer.Features.Wing.Domain.Pure;
 namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal sealed class WingMember
     {
         public readonly Aircraft Aircraft;
+        public readonly PersistentID AircraftId;
         public readonly Pilot Pilot;
         public readonly FormationPilot Brain;
 
@@ -81,6 +85,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public int Id;
         public AircraftState Last;
+        public double SampledAt = double.NaN, DrivenAt = double.NaN;
+        public float NextConditionSample;
+        public ClosureSample StationClosure;
+        public WingFrame StationFrame;
+        public int StationRevision, StationSlot;
         public float NearFloorY = float.NaN;
         public float NoFbwSeconds;
         public bool Released;
@@ -96,6 +105,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public WingMember(Aircraft aircraft, int slot, AirframeProfile profile)
         {
             Aircraft = aircraft;
+            AircraftId = aircraft.persistentID;
             Pilot = aircraft.pilots[0];
             Brain = new FormationPilot(slot, profile.Class);
             Profile = profile;
@@ -109,6 +119,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public bool Sendable => !Released && Alive && !OnGround && Recovery == null && Settle == null;
 
         public bool Alive => Aircraft != null && !Aircraft.disabled && !Aircraft.HasEjected() && Pilot != null && !Pilot.dead && !Pilot.ejected;
+
+        public bool CanControl => CanControlPilot(Aircraft, Pilot);
+
+        internal static bool CanControlPilot(Aircraft aircraft, Pilot pilot) =>
+            aircraft != null && !aircraft.disabled && aircraft.IsServer && aircraft.LocalSim && aircraft.Player == null &&
+            pilot != null && !pilot.dead && !pilot.ejected && !pilot.playerControlled &&
+            ReferenceEquals(AircraftReadout.PrimaryPilot(aircraft), pilot) && ReferenceEquals(pilot.aircraft, aircraft) &&
+            !ReferenceEquals(pilot.currentState, pilot.playerState);
     }
 
     internal sealed class FaultGuard

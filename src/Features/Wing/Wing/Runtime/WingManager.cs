@@ -1,186 +1,95 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Patches;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
-using BoscaliSummer.Features.Wing.Runtime.Chatter;
-
-
-#pragma warning disable IDE0051
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
 namespace BoscaliSummer.Features.Wing.Runtime
 {
-    internal interface IWingService
-    {
-        string Name { get; }
-        void Activate();
-        void Deactivate();
-        void Tick(float dt);
-        void FixedTick(float dt);
-    }
-
     [DefaultExecutionOrder(10000)]
     internal sealed class WingManager : MonoBehaviour, ISceneService
     {
-        private readonly List<IWingService> services = new List<IWingService>();
-        private readonly HashSet<IWingService> faulted = new HashSet<IWingService>();
-        private WingConfig settings;
-        private bool active;
-        private bool patchCheckDone;
-
+        internal readonly WingMission Mission = new WingMission(Report);
         internal static WingManager Instance { get; private set; }
+        private WingConfig settings;
 
-        internal static bool InPlayableState
-        {
-            get
-            {
-                GameState s = GameManager.gameState;
-                return s == GameState.SinglePlayer || s == GameState.Multiplayer;
-            }
-        }
+        internal static bool InPlayableState =>
+            GameManager.gameState == GameState.SinglePlayer || GameManager.gameState == GameState.Multiplayer;
 
-        internal void Configure(WingConfig wingSettings)
+        internal void Configure(WingConfig config)
         {
-            settings = wingSettings;
-            if (settings != null)
-                settings.VerboseLogging.SettingChanged += OnLoggingChanged;
-        }
-
-        internal void Register(IWingService service)
-        {
-            services.Add(service);
-            if (active) Run(service, Phase.Activate, 0f);
-        }
-
-        public void ResetForScene()
-        {
-            faulted.Clear();
-            if (active) EndMission();
+            settings = config;
+            settings.VerboseLogging.SettingChanged += OnLoggingChanged;
         }
 
         private void Awake() => Instance = this;
 
-        private void OnDestroy()
-        {
-            ResetForScene();
-            if (settings != null)
-                settings.VerboseLogging.SettingChanged -= OnLoggingChanged;
-            settings = null;
-            if (ReferenceEquals(Instance, this))
-            {
-                WingNet.Release();
-                ReleaseServiceInstances();
-                Instance = null;
-            }
-        }
+        // Start runs after installation has registered the module's Harmony patches.
+        private void Start() => PatchManifest.Verify();
 
-        private void ReleaseServiceInstances()
-        {
-            for (int i = 0; i < services.Count; i++)
-            {
-                switch (services[i])
-                {
-                    case WingService s: s.ReleaseInstance(); break;
-                    case WingPlans s: s.ReleaseInstance(); break;
-                    case WingChatter s: s.ReleaseInstance(); break;
-                    case SpawnService s: s.ReleaseInstance(); break;
-                    case WmcPanel s: s.ReleaseInstance(); break;
-                }
-            }
-        }
+        private static void Report(string message, Exception e) => WingLog.Logger.LogError($"[Wing] {message}: {e}");
 
-        private void OnLoggingChanged(object sender, EventArgs e)
-        {
+        private void OnLoggingChanged(object sender, EventArgs e) =>
             WingLog.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.VerboseLoggingChanged,
-                settings != null && settings.VerboseLogging.Value ? 1 : 0));
+                settings.VerboseLogging.Value ? 1 : 0));
+
+        private static WingMissionRole CurrentRole()
+        {
+            switch (GameManager.gameState)
+            {
+                case GameState.SinglePlayer: return WingMissionRole.Host;
+                case GameState.Multiplayer: return GameAccess.IsServer() ? WingMissionRole.Host : WingMissionRole.Client;
+                default: return WingMissionRole.Inactive;
+            }
         }
 
         private void Update()
         {
-            if (!patchCheckDone)
-            {
-                patchCheckDone = true;
-                PatchManifest.Verify();
-            }
-
-            try
-            {
-                WingNet.Tick(Time.unscaledDeltaTime);
-            }
-            catch (Exception e)
-            {
-                WingNet.Fail(e);
-            }
-            bool playable = InPlayableState;
-            if (playable != active)
-            {
-                if (playable) BeginMission();
-                else EndMission();
-            }
-            if (!active) return;
-
-            WingFrameGate.NoteFrame(Time.unscaledDeltaTime);
-            float dt = Time.deltaTime;
-            for (int i = 0; i < services.Count; i++) Run(services[i], Phase.Tick, dt);
-        }
-
-        private void LateUpdate()
-        {
-            WmcPanel panel = WmcPanel.Instance;
-            if (active && panel != null && !faulted.Contains(panel)) panel.Overlay.LateTick();
+            try { WingNet.Tick(Time.unscaledDeltaTime); }
+            catch (Exception e) { WingNet.Fail(e); }
+            ChangeRole(CurrentRole());
+            Mission.Tick(Time.deltaTime);
         }
 
         private void FixedUpdate()
         {
-            if (!active) return;
-            float dt = Time.fixedDeltaTime;
-            for (int i = 0; i < services.Count; i++) Run(services[i], Phase.FixedTick, dt);
+            // Physics can precede the first rendered frame after a mission load or disconnect.
+            ChangeRole(CurrentRole());
+            Mission.FixedTick(Time.fixedDeltaTime);
         }
 
-        private void BeginMission()
-        {
-            active = true;
-            faulted.Clear();
+        private void LateUpdate() => Mission.LateTick();
 
-            WingFidelity.Begin(WingSettings.Instance.Mode.Value);
-            WingLog.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.MissionStarted,
-                WingFidelity.Mode == WingMode.Performance ? 1 : 0));
-            for (int i = 0; i < services.Count; i++) Run(services[i], Phase.Activate, 0f);
+        public void ResetForScene() => ChangeRole(WingMissionRole.Inactive);
+
+        private void ChangeRole(WingMissionRole next)
+        {
+            WingMissionRole previous = Mission.Role;
+            if (next == previous) return;
+            int members = WingService.Instance?.Members.Count ?? 0;
+            if (previous == WingMissionRole.Host) StopAllCoroutines();
+            Mission.ChangeRole(next);
+            if (next == WingMissionRole.Inactive)
+                WingLog.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.WingReset, members));
+            else if (previous == WingMissionRole.Inactive)
+                WingLog.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.MissionStarted, 0));
         }
 
-        private void EndMission()
+        private void OnDestroy()
         {
-            for (int i = services.Count - 1; i >= 0; i--) Run(services[i], Phase.Deactivate, 0f);
-            active = false;
-            WingLog.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.WingReset, 0));
-        }
-
-        private enum Phase { Activate, Deactivate, Tick, FixedTick }
-
-        private void Run(IWingService service, Phase phase, float dt)
-        {
-            if (phase != Phase.Deactivate && faulted.Contains(service)) return;
-            try
+            ResetForScene();
+            Mission.Release();
+            if (settings != null) settings.VerboseLogging.SettingChanged -= OnLoggingChanged;
+            settings = null;
+            if (ReferenceEquals(Instance, this))
             {
-                switch (phase)
-                {
-                    case Phase.Activate: service.Activate(); break;
-                    case Phase.Deactivate: service.Deactivate(); break;
-                    case Phase.Tick: service.Tick(dt); break;
-                    case Phase.FixedTick: service.FixedTick(dt); break;
-                }
-            }
-            catch (Exception e)
-            {
-                faulted.Add(service);
-                WingLog.Logger.LogError($"[Runtime] service '{service.Name}' failed in {phase} and is disabled " +
-                    $"until the next mission: {e}");
-                // Let a disabled service undo what it published (e.g. radio conditions) instead of leaving it stuck.
-                if (phase != Phase.Deactivate) try { service.Deactivate(); } catch (Exception) { }
+                Instance = null;
+                WingSettings.Instance = null;
+                WingSavedPilots.Me = null;
+                WingNet.Release();
             }
         }
     }
