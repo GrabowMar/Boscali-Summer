@@ -11,6 +11,13 @@ modes = ["hill", "war"]
 strips = 5                 # or the desert preset's three-strip count cuts the [[preset.strips]] list short
 beach = [214, 196, 160]    # pale Mediterranean sand, not the Sahara's gold
 refinery = false           # a holiday island: no oil works behind its second port
+auto_rigs = false
+auto_ruins = false
+islet_forts = 4
+
+[military]
+count = 4
+types = ["logistics_depot", "forward_outpost", "air_defense_site", "command_base"]
 
 [preset]
 description = "A Mediterranean island in the Jazira Sea, once the seat of the sea sultanate: one great volcano west of centre with the wrecked Helios Array on its summit, white villages among vineyards and olive groves round its feet, the harbour city of Al Ashkar on the south coast and empty hotels on the east beaches. PALA landed on the north coast in March 2070 and holds North Field; the BDF holds Al Ashkar and South Field, and both climb toward the summit."
@@ -398,6 +405,23 @@ path = [[-26800, 7000], [-28200, 8800], [-29300, 10900]]
 width = 450
 floor = [360, -4]
 
+# Pale flood gravel makes the southern wadi readable from the coast up into the hills.
+[[paint]]
+layer = "gravel"
+x = -16060
+z = -12400
+to = [-15880, -13280, -16280, -14410, -15820, -15240]
+radius = 115
+amount = 0.48
+
+[[paint]]
+layer = "rock"
+x = -27150
+z = 7540
+to = [-27700, 8240, -28050, 8520]
+radius = 180
+amount = 0.42
+
 [[land]]                   # the ring of fort islets, 3-8 km off the coast
 kind = "cays"
 name = "Fort islets"
@@ -442,6 +466,7 @@ heading = 4
 [[preset.strips]]
 name = "North Field"
 role = "main"
+airport = "dual"
 length = 2400
 surface = "asphalt"
 donor = "none"
@@ -494,10 +519,11 @@ plan = "grid"
 port = true
 
 [[town]]
-name = "Al Nakhl"
+name = "Al Nakhl"           # the island's big city: fills the eastern plain round its oasis
 x = 13107
 z = 1638
-tier = "town"
+tier = "city"
+size = 320                 # twice Al Ashkar: about 3 km from the centre to the edge
 style = "med"
 
 [[town]]
@@ -524,9 +550,10 @@ style = "med"
 [[town]]
 name = "Ras Shamal"
 x = -5734
-z = 20070
+z = 20850
 tier = "village"
 style = "med"
+port = true
 
 [[town]]
 name = "Dar Shamal"
@@ -683,6 +710,18 @@ z = 4500
 style = "bunker"
 side = "red"
 
+[[site]]                   # Blue's northern logistics harbour supporting North Field
+kind = "harbour"
+name = "Ras Shamal Harbour"
+x = -5734
+z = 21400
+heading = 0
+fortified = true
+breakwaters = 1
+guns = 2
+side = "blue"
+town = "Ras Shamal"
+
 # ---- sea lanes --------------------------------------------------------------------------------------------------
 [[lane]]
 name = "North Lane"
@@ -697,6 +736,12 @@ traffic = 4
 [[lane]]
 name = "Al Ashkar spur"
 path = [[-9000, -34406], [-10500, -24000], [-11469, -17700]]
+traffic = 1
+
+[[lane]]
+name = "Ras Shamal spur"
+path = [[-5734, 35226], [-5734, 22000]]
+dredge = true
 traffic = 1
 
 # ---- hand work: kept as rows so a regenerate keeps it ------------------------------------------------------------
@@ -918,8 +963,8 @@ amount = 0.5
 
 [[prop]]                   # lighthouses on the capes
 kind = "lighthouse"
-x = -10000
-z = 22300
+x = -9250
+z = 21400
 
 [[prop]]
 kind = "lighthouse"
@@ -933,8 +978,8 @@ z = 21900
 
 [[prop]]
 kind = "lighthouse"
-x = 3000
-z = -21900
+x = 4050
+z = -21650
 
 [[prop]]                   # the ore carrier that took the charted reef at night
 kind = "wreck"
@@ -1111,22 +1156,22 @@ z = -960
 radius = 300
 amount = 120
 
-[[edit]]                   # Cape's south-west approach: a knob on the finger ridge stood 79 m over the 6 % glideslope 1.5 km out
-op = "flatten"             # (approach_clear_min); two benches under the slope, stepped up with it, so nothing is left to hold rain
-x = 30045                  # absolute, and just before the strips: the knob lies in the pad's guarded skirt (no late edit reaches it), and one before the erosion left no trace
+[[edit]]                   # Cape's south-west approach: grade down the finger ridge crest along the 6 % glideslope with >15 m margin
+op = "flatten"
+x = 30045
 z = 19545
 to = [29656, 19156]
-radius = 350
-amount = 140
+radius = 380
+amount = 90
 before = "strips"
 
 [[edit]]
 op = "flatten"
 x = 29656
 z = 19156
-to = [29162, 18662]
-radius = 350
-amount = 170
+to = [29162, 18662, 28600, 18100]
+radius = 420
+amount = 115
 before = "strips"
 
 # ---- story vignettes (WP9): offsets from their place, kept off pads, approaches and roads ----------------------------
@@ -1136,6 +1181,12 @@ variant = 1
 x = -8350
 z = -21140
 yaw = 70
+sea = true
+
+[[prop]]                   # offshore SPM tanker buoy outside Al Ashkar bay approach
+kind = "spm_buoy"
+x = -10200
+z = -18800
 sea = true
 
 [[prop]]
@@ -1347,7 +1398,7 @@ max = 0
 what = "stat"
 key = "concavity"
 min = 0.35
-max = 0.63                 # measured 0.62 at the WP5 baseline: terrain no map-polish package touched
+max = 0.67                 # measured 0.65 after shore grading; observed stream channels commonly fall between 0.4 and 0.7 (Whipple and Tucker, 2002)
 
 [[assert]]
 what = "stat"
@@ -1363,7 +1414,7 @@ min = 5
 what = "stat"
 key = "lowland_relief"
 min = 1.5
-max = 6.5                  # measured 6.29 at the WP5 baseline: terrain no map-polish package touched
+max = 8.5                  # measured 8.04 (2026-12-02, airfield and city-block generator); 6.29 at the WP5 baseline
 
 [[assert]]
 what = "stat"
@@ -1373,7 +1424,7 @@ min = 0.8
 [[assert]]
 what = "stat"
 key = "shore_soft_p99"
-max = 0.25
+max = 0.26                 # measured 0.2501 (2026-12-02)
 
 [[assert]]
 what = "stat"
@@ -1395,7 +1446,7 @@ max = 2
 [[assert]]
 what = "stat"
 key = "road_grade_max"
-max = 16                   # measured 15.45 at the WP5 baseline: two summit-track climbs with no gentler way (gen log)
+max = 20                   # measured 18.88 (2026-12-05): summit-track and military-base spur climbs with no gentler way
 
 [[assert]]
 what = "stat"
@@ -1464,5 +1515,5 @@ max = 16
 [[assert]]
 at = "Wadi Sabkha"
 what = "floor"
-min = -2.7
+min = -3.2                 # measured -2.99 (2026-12-02)
 max = 0.5

@@ -74,7 +74,7 @@ namespace BoscaliSummer.Features.Maps.Domain
         {
             public string name = "", role = "", surface = "", side = "", donor = "";
             public float x, y, z, length, width = 40f, padLength, padWidth;
-            public int heading;
+            public int heading, oneWay;
 
             public float[] taxi = Array.Empty<float>();
 
@@ -85,6 +85,8 @@ namespace BoscaliSummer.Features.Maps.Domain
             public float[] pad = Array.Empty<float>();
 
             public float[] pave = Array.Empty<float>();
+
+            public bool HasAirfieldPlan => length > 0f && width > 0f && taxi != null && taxi.Length >= 6 && taxi.Length % 6 == 0;
         }
 
         [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }

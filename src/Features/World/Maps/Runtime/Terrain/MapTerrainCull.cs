@@ -38,6 +38,7 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
         {
             this.terrain = terrain;
             Camera = camera;
+            PixelError = MaxPixelError = camera.cameraType == CameraType.Reflection ? 8f : 2f;
             const GraphicsBuffer.Target Structured = GraphicsBuffer.Target.Structured;
             state = new GraphicsBuffer(Structured, 1, 16) { name = "TerrainCullState" };
             dispatch = new GraphicsBuffer(Structured | GraphicsBuffer.Target.IndirectArguments, 1, 12) { name = "TerrainCullDispatch" };
@@ -140,8 +141,9 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
             var data = request.GetData<uint>();
             Visible = (int)data[2];
             Overflow = (int)data[3];
+            float minError = Camera != null && Camera.cameraType == CameraType.Reflection ? 8f : 2f;
             if (Visible > 12000 && PixelError < 64f) PixelError *= 2f;
-            else if (Visible < 6000 && PixelError > 2f) PixelError *= .5f;
+            else if (Visible < 6000 && PixelError > minError) PixelError = Math.Max(minError, PixelError * .5f);
             MaxPixelError = Math.Max(MaxPixelError, PixelError);
         }
 

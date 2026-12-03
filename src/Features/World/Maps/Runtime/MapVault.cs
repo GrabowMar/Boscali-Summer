@@ -52,16 +52,4 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return "vault probe: " + points + " points, " + under + " under terrain, " + blocked + " blocked";
         }
     }
-
-    /// <summary>The sim hook for <see cref="MapVault.Probe"/> (a scenario's "call" op): logs the probe line and fails
-    /// the call when a point is under terrain or blocked, or the map has no vault.</summary>
-    public static class MapVaultProbe
-    {
-        public static Dictionary<string, object> Run(Dictionary<string, object> args)
-        {
-            string said = MapVault.Probe();
-            MapCatalog.Log?.LogInfo("[Maps] " + said);
-            return new Dictionary<string, object> { ["ok"] = said.EndsWith(" 0 under terrain, 0 blocked", StringComparison.Ordinal), ["probe"] = said };
-        }
-    }
 }

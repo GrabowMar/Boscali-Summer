@@ -154,10 +154,13 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
             get
             {
                 if (mode == null && Chainloader.PluginInfos.TryGetValue(BoscaliSummer.Core.Plugin.PluginGuid, out PluginInfo plugin) && plugin.Instance != null)
+                {
                     mode = plugin.Instance.Config.Bind("Maps", "Terrain", "auto", new ConfigDescription(
                         "How the ground of the mod's maps is drawn: auto (the GPU terrain when this machine runs it), gpu (always; an error " +
                         "is logged when it cannot), mesh (the coarse fallback mesh, for bug reports). Collision is the same in every mode.",
                         new AcceptableValueList<string>("auto", "gpu", "mesh")));
+                    BoscaliSummer.Core.Config.ConfigMenu.HideLazy(mode);
+                }
                 return mode != null ? mode.Value : "auto";
             }
         }
@@ -267,7 +270,8 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
 
         private void OnBeginCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (Nodes == null || camera.cameraType != CameraType.Game || (camera.cullingMask & (1 << PhysicsLayers.Statics)) == 0) return;
+            bool wanted = camera.cameraType == CameraType.Game || camera.cameraType == CameraType.Reflection;
+            if (Nodes == null || !wanted || (camera.cullingMask & (1 << PhysicsLayers.Statics)) == 0) return;
             Stopwatch clock = Stopwatch.StartNew();
             try
             {

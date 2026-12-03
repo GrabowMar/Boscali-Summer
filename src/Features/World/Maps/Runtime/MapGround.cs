@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BepInEx;
-using BepInEx.Bootstrap;
-using BepInEx.Configuration;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -17,6 +14,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
     internal static class MapGround
     {
         internal const string Sample = "_SampleTexture2D_", SampleEnd = "_Texture_1_Texture2D";
+        private const string FieldCover = "_splat_fields";
         private const string BreakupTerrain = "Vector1_8215e5f818784b058d0f93c84222a604", BreakupNormal = "_normalBreakup",
             BreakupSplat = "Vector1_1d51f5d8cc7b4687b932a5b404890ae6";
         internal const string FieldsAngle = "3bd9a1d970ff4fbc9888fa54a498dd5f";
@@ -24,7 +22,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
         private static readonly (string texture, string property, int fallback)[] Layers =
         {
             ("macro_normal", "_macro_normal", 2), ("macro_ao", "_macro_ao", 1), ("splat_grass", "_splat_grass", 0),
-            ("splat_rock", "_splat_rock", 0), ("splat_lush", "_splat_lush", 0), ("splat_extra", "_splat_fields", 0),
+            ("splat_rock", "_splat_rock", 0), ("splat_lush", "_splat_lush", 0), ("splat_extra", FieldCover, 0),
         };
 
         internal static readonly Dictionary<string, (string[] albedo, string[] normal)> SkinSlots = new Dictionary<string, (string[], string[])>
@@ -40,18 +38,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         private static readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
         private static bool listed;
-        private static ConfigEntry<bool> customTrees;
-
-        private static bool CustomTreeMeshes
-        {
-            get
-            {
-                if (customTrees == null && Chainloader.PluginInfos.TryGetValue(Plugin.PluginGuid, out PluginInfo plugin) && plugin.Instance != null)
-                    customTrees = plugin.Instance.Config.Bind("Maps", "CustomTreeMeshes", true,
-                        "Forests of the mod's own maps use the map kit's tree meshes (conifer clumps). Off: the game's own tree everywhere.");
-                return customTrees == null || customTrees.Value;
-            }
-        }
 
         public static bool Dress(Transform terrain, MapEntry entry, MapSettingsManager manager)
         {
@@ -84,10 +70,16 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 Plugin.Logger?.LogInfo("[Maps] Terrain material scalars: " + string.Join(", ", scalars) + "; keywords: " + string.Join(",", donor.shaderKeywords) + ".");
             }
             if (Has(material, "_macro_basecolor")) material.SetTexture("_macro_basecolor", colour);
+            bool hasFieldSkin = false;
+            foreach (KeyValuePair<string, string> skin in manifest.skins ?? new Dictionary<string, string>())
+                if (Skin(material, entry, skin.Key, skin.Value) && skin.Key == "fields") hasFieldSkin = true;
+
             foreach ((string texture, string property, int fallback) in Layers)
             {
                 if (!Has(material, property)) continue;
-                var layer = entry.Bundle.LoadAsset<Texture2D>(texture);
+                // Generated field boundaries are already painted into the macro.
+                // The stock field texture repeats an aerial patchwork inside each parcel.
+                var layer = property != FieldCover || hasFieldSkin ? entry.Bundle.LoadAsset<Texture2D>(texture) : null;
                 material.SetTexture(property, layer != null ? layer : fallback == 2 ? Texture2D.normalTexture : fallback == 1 ? Texture2D.whiteTexture : Texture2D.blackTexture);
             }
             if (manifest.detailScale > 0f && Has(material, "_detail_scale"))
@@ -100,8 +92,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
             SetBreakup(material, BreakupTerrain, breakup.terrain);
             SetBreakup(material, BreakupNormal, breakup.normal);
             SetBreakup(material, BreakupSplat, breakup.splat);
-            foreach (KeyValuePair<string, string> skin in manifest.skins ?? new Dictionary<string, string>())
-                Skin(material, entry, skin.Key, skin.Value);
             if (SkinSlots.TryGetValue("sand", out (string[] albedo, string[] normal) sandIds) && reported.Add("readback"))
                 foreach (string id in sandIds.albedo)
                 {
@@ -118,20 +108,20 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return true;
         }
 
-        private static void Skin(Material material, MapEntry entry, string slot, string name)
+        private static bool Skin(Material material, MapEntry entry, string slot, string name)
         {
-            if (string.IsNullOrEmpty(name)) return;
+            if (string.IsNullOrEmpty(name)) return false;
             if (!SkinSlots.TryGetValue(slot, out (string[] albedo, string[] normal) ids))
             {
                 if (reported.Add("slot " + slot)) Plugin.Logger?.LogWarning("[Maps] Ground skin slot '" + slot + "' is not one this build knows; skipped.");
-                return;
+                return false;
             }
             var albedo = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_b");
             var normal = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_n");
             if (albedo == null)
             {
-                Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + " has no skin_" + name + "_b; the " + slot + " ground keeps the game's texture.");
-                return;
+                Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + " has no skin_" + name + "_b for the " + slot + " ground slot.");
+                return false;
             }
             foreach (string id in ids.albedo)
                 if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, albedo);
@@ -139,6 +129,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, normal != null ? normal : Texture2D.normalTexture);
 
             if (slot == "fields" && Has(material, Sample + FieldsAngle + SampleEnd)) material.SetTexture(Sample + FieldsAngle + SampleEnd, Texture2D.grayTexture);
+            return true;
         }
 
         private static void SetBreakup(Material material, string property, float value)
@@ -231,6 +222,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
             var mask = entry.Bundle.LoadAsset<Texture2D>("grass_mask");
             MapManifest.Grass cover = manifest.grass ?? new MapManifest.Grass();
+            bool tropical = manifest.biome == "tropical";
+            float density = Mathf.Max(0f, cover.density) * (tropical ? .72f : 1f);
             foreach (GrassRenderer grass in holder.GetComponentsInChildren<GrassRenderer>(true))
             {
                 grass.detailRenderer = detail;
@@ -239,86 +232,75 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 GrassRenderer.GrassConfig[] blades = grass.config ?? Array.Empty<GrassRenderer.GrassConfig>();
                 for (int i = 0; i < blades.Length; i++)
                 {
-                    blades[i].LushMultiplier *= Mathf.Max(0f, cover.density);
+                    blades[i].LushMultiplier *= density;
                     if (cover.tints != null && i < cover.tints.Length) blades[i].BaseColor = MapCatalog.Rgb(cover.tints[i], blades[i].BaseColor);
+                    if (tropical)
+                    {
+                        // Shorter, cooler understory keeps the donor's upright ribbons from dominating clearings.
+                        blades[i].BaseColor *= new Color(.65f, .84f, .83f, 1f);
+                        blades[i].Y_Scale *= .72f;
+                    }
                 }
             }
-            int planted = Forests(entry, detail, out int species);
+            int planted = Forests(entry, detail, out int batches, out int visibleSlots, out int allSlots);
 
             foreach (GameObject copy in copies) copy.transform.SetParent(instance.transform, false);
             Object.Destroy(holder);
-            Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " has the game's grass and " + planted + " forest trees of " + species + " species.");
+            Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} has the game's grass and {planted} forest clumps in {batches} native batches.");
+            if (batches > 0) Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} forest visible buffer slots: {visibleSlots:N0} of {allSlots:N0} at maximum tree range.");
         }
 
-        private static int Forests(MapEntry entry, DetailRenderer detail, out int species)
+        private static int Forests(MapEntry entry, DetailRenderer detail, out int batches, out int visibleSlots, out int allSlots)
         {
             TreeRenderer[] donors = detail.treeRenderers ?? Array.Empty<TreeRenderer>();
-            TreeRenderer first = donors.FirstOrDefault(t => t != null);
+            TreeRenderer first = donors.FirstOrDefault(t => t != null && t.mesh != null && t.material != null);
             var kept = new List<TreeRenderer>();
-            int planted = 0;
+            int planted = 0, visible = 0, source = 0;
             if (first != null)
             {
-                Mesh donorMesh = first.mesh;
-                Material donorMaterial = first.material;
-                float donorRadius = first.meshRadius;
                 var lush = entry.Bundle.LoadAsset<Texture2D>("splat_lush");
-                bool custom = CustomTreeMeshes;
                 MapManifest.Forest[] forests = entry.Manifest.forests ?? Array.Empty<MapManifest.Forest>();
-                for (int i = 0; i < forests.Length; i++)
+                AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_native"), first.AltitudeRange, lush);
+                if (kept.Count == 0)
                 {
-                    MapManifest.Forest forest = forests[i];
-                    TextAsset positions = forest != null ? entry.Bundle.LoadAsset<TextAsset>("forest_" + i) : null;
-                    int bytes = positions != null ? positions.bytes.Length : 0;
-                    if (bytes < 12 || bytes % 12 != 0 || donorMaterial == null) continue;
-                    TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
-                    tree.PositionData = positions;
-
-                    tree.VisibleBufferSizePercent = 1f;
-                    if (lush != null) tree.LushMap = lush;
-                    tree.AltitudeRange = new MinMax(forest.altitudeMin, forest.altitudeMax);
-
-                    KitManifest.Kind kind = custom && !string.IsNullOrEmpty(forest.mesh) ? MapKitCatalog.Manifest.Find(forest.mesh) : null;
-                    GameObject shape = kind != null ? MapKitCatalog.Prototype(kind.name, 0) : null;
-                    MeshFilter filter = shape != null ? shape.GetComponentInChildren<MeshFilter>(true) : null;
-                    Mesh mesh = filter != null ? filter.sharedMesh : null;
-                    if (mesh == null && custom && !string.IsNullOrEmpty(forest.mesh) && reported.Add("tree " + forest.mesh))
-                        Plugin.Logger?.LogWarning("[Maps] The scenery kit has no tree mesh '" + forest.mesh + "'; that forest uses the game's own tree.");
-                    tree.mesh = mesh != null ? mesh : donorMesh;
-
-                    tree.meshRadius = mesh != null ? kind.radius * Mathf.Max(1f, forest.scaleMax) : donorRadius;
-                    tree.material = TreeMaterial(entry, i, forest, donorMaterial, mesh != null);
-                    kept.Add(tree);
-                    planted += bytes / 12;
+                    // Existing workshop bundles can still supply one position asset per forest.
+                    for (int i = 0; i < forests.Length; i++)
+                    {
+                        MapManifest.Forest forest = forests[i];
+                        if (forest == null) continue;
+                        AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_" + i), new MinMax(forest.altitudeMin, forest.altitudeMax), lush);
+                    }
                 }
             }
             foreach (TreeRenderer spare in donors)
                 if (spare != null && !kept.Contains(spare)) Object.Destroy(spare);
             detail.treeRenderers = kept.ToArray();
-            species = kept.Count;
+            batches = kept.Count;
+            visibleSlots = visible;
+            allSlots = source;
             return planted;
-        }
 
-        private static Material TreeMaterial(MapEntry entry, int index, MapManifest.Forest forest, Material donor, bool custom)
-        {
-            int key = index * 2 + (custom ? 1 : 0);
-            if (entry.TreeMaterials.TryGetValue(key, out Material made) && made != null) return made;
-            made = new Material(donor) { name = "BoscaliMapTree_" + index, hideFlags = HideFlags.DontUnloadUnusedAsset };
-            entry.Owned.Add(made);
-            entry.TreeMaterials[key] = made;
-            if (forest.tint != null && Has(made, "_BaseColor")) made.SetColor("_BaseColor", MapCatalog.Rgb(forest.tint, Color.white));
-            if (!custom) return made;
-            var albedo = MapKitCatalog.Asset<Texture2D>(forest.texture);
-            if (albedo != null)
+            void AddForest(TextAsset positions, MinMax altitude, Texture2D lush)
             {
-                var normal = MapKitCatalog.Asset<Texture2D>(forest.texture + "_n");
-                if (normal == null) normal = MapKitCatalog.Asset<Texture2D>("tree_conifer_n");
-                if (Has(made, "_BaseMap")) made.SetTexture("_BaseMap", albedo);
-                if (Has(made, "_BumpMap")) made.SetTexture("_BumpMap", normal != null ? normal : Texture2D.normalTexture);
+                if (positions == null) return;
+                byte[] data = positions.bytes;
+                int count = data.Length / ForestVisibilityBudget.PositionBytes;
+                if (count == 0 || data.Length % ForestVisibilityBudget.PositionBytes != 0) return;
+                TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
+                tree.PositionData = positions;
+                tree.AltitudeRange = altitude;
+                if (lush != null) tree.LushMap = lush;
+
+                float reach = tree.viewRadius > 0f ? tree.viewRadius * DetailSettings.TreeRangeMultiplierMax + tree.meshRadius + 1f : 0f;
+                int capacity = ForestVisibilityBudget.VisibleCapacity(data, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
+                int sourceSlots = Mathf.Max(1024, count);
+                // The native renderer converts back to an integer. Leave a slot for float roundoff.
+                tree.VisibleBufferSizePercent = Mathf.Min(1f, (capacity + 1f) / sourceSlots);
+                visible += Mathf.Max(1024, Mathf.CeilToInt(sourceSlots * tree.VisibleBufferSizePercent));
+                source += sourceSlots;
+                planted += count;
+                kept.Add(tree);
             }
-            if (forest.lushColor != null && Has(made, "_ColorLush")) made.SetColor("_ColorLush", MapCatalog.Rgb(forest.lushColor, Color.white));
-            if (forest.altitudeColor != null && Has(made, "_ColorAltitude")) made.SetColor("_ColorAltitude", MapCatalog.Rgb(forest.altitudeColor, Color.white));
-            if (forest.scaleMax > 0f && Has(made, "_ScaleMinMax")) made.SetVector("_ScaleMinMax", new Vector4(forest.scaleMin, forest.scaleMax, 0f, 0f));
-            return made;
         }
 
         private static TreeRenderer Copy(TreeRenderer first)

@@ -11,9 +11,12 @@ namespace BoscaliSummer.Features.Maps
     internal sealed class MapsModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("maps", "Custom maps");
-        public Type[] PatchTypes => new[] { typeof(MapLoaderListPatch), typeof(MapEnablePatch), typeof(NewMissionTilesPatch), typeof(MapLaunchPatch), typeof(MapGroundPatch), typeof(MapForeignAirbasePatch), typeof(MapAirfieldGroundPatch), typeof(MapAirfieldGroundClientPatch), typeof(MapTaxiTiltPatch),typeof(MapGridPatch), typeof(MapLoadTimePatch), typeof(Runtime.Terrain.MapTerrainHeightBake.BakePatch) };
+        public Type[] PatchTypes => new[] { typeof(MapLoaderListPatch), typeof(MapEnablePatch), typeof(NewMissionTilesPatch), typeof(MapLaunchPatch), typeof(MapGroundPatch), typeof(MapForeignAirbasePatch), typeof(MapAirfieldGroundPatch), typeof(MapAirfieldGroundClientPatch), typeof(MapTaxiTiltPatch), typeof(MapTaxiRunwayExitPatch), typeof(MapGridPatch), typeof(MapLoadTimePatch), typeof(Runtime.Terrain.MapTerrainHeightBake.BakePatch) };
 
-        private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash;
+        // Generated airfields changed the order and meaning of the network map objects.
+        private const int MapLayoutVersion = 2;
+
+        private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash + "." + MapLayoutVersion;
 
         public void Install(ModuleContext context)
         {
