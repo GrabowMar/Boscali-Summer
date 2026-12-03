@@ -50,25 +50,24 @@ namespace BoscaliSummer.Features.Vanguard.Patches
             try
             {
                 if (!(AircraftReadout.Stations(__instance) is IList stations) || stations.Count <= 1) return;
-                int aegisIndex = -1;
-                for (int i = 0; i < stations.Count; i++)
-                {
-                    if (AircraftReadout.StationName(stations[i]) == AegisIntercept.DisplayName)
-                    {
-                        aegisIndex = i;
-                        break;
-                    }
-                }
-                if (aegisIndex >= 0 && aegisIndex < stations.Count - 1)
-                {
-                    object aegisStation = stations[aegisIndex];
-                    stations.RemoveAt(aegisIndex);
-                    stations.Add(aegisStation);
-                }
+                MoveAfterStock(stations, AegisIntercept.DisplayName);
+                MoveAfterStock(stations, AlexScreenProfile.DisplayName);
             }
             catch (Exception error)
             {
                 PatchGuard.Report("Vanguard.AegisCmOrder", error);
+            }
+        }
+
+        private static void MoveAfterStock(IList stations, string name)
+        {
+            for (int i = 0; i < stations.Count - 1; i++)
+            {
+                if (AircraftReadout.StationName(stations[i]) != name) continue;
+                object station = stations[i];
+                stations.RemoveAt(i);
+                stations.Add(station);
+                return;
             }
         }
     }
@@ -81,14 +80,15 @@ namespace BoscaliSummer.Features.Vanguard.Patches
 
         private static void Postfix(CountermeasureManager __instance, Countermeasure countermeasure)
         {
-            if (!(countermeasure is AegisCountermeasure)) return;
+            if (!(countermeasure is AegisCountermeasure) && !(countermeasure is AlexCountermeasure)) return;
             try
             {
                 if (!(AircraftReadout.Stations(__instance) is IList stations) || __instance.activeIndex == byte.MaxValue) return;
                 bool selectionRemoved = __instance.activeIndex >= stations.Count;
                 if (selectionRemoved)
                     __instance.activeIndex = stations.Count > 0 ? (byte)0 : byte.MaxValue;
-                if (selectionRemoved || AircraftReadout.StationName(stations[__instance.activeIndex]) == AegisIntercept.DisplayName)
+                if (selectionRemoved || AircraftReadout.StationName(stations[__instance.activeIndex]) == AegisIntercept.DisplayName ||
+                    AircraftReadout.StationName(stations[__instance.activeIndex]) == AlexScreenProfile.DisplayName)
                     AegisCombatHudPatch.RefreshSelection(__instance, requirePod: false);
             }
             catch (Exception error)
@@ -127,19 +127,20 @@ namespace BoscaliSummer.Features.Vanguard.Patches
             {
                 if (__instance == null || !PlayerSettings.hudWeapons || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
                 Countermeasure active = AircraftReadout.ActiveCountermeasure(___aircraft);
-                if (!(active is AegisCountermeasure aegis))
+                if (!(active is AegisCountermeasure) && !(active is AlexCountermeasure))
                 {
-                    if (active != null && ___counterName.text == AegisIntercept.DisplayName) ___counterImage.enabled = true;
+                    if (active != null && (___counterName.text == AegisIntercept.DisplayName ||
+                        ___counterName.text == AlexScreenProfile.DisplayName)) ___counterImage.enabled = true;
                     return true;
                 }
 
-                int ammo = AegisTrigger.TotalAmmo(___aircraft);
+                int ammo = active is AlexCountermeasure ? AlexService.TotalAmmo(___aircraft) : AegisTrigger.TotalAmmo(___aircraft);
                 Color color = ammo > 0 ? Color.green : Color.grey;
                 if (!__instance.gameObject.activeSelf) __instance.gameObject.SetActive(true);
-                ___counterImage.enabled = aegis.displayImage != null;
-                ___counterImage.sprite = aegis.displayImage;
+                ___counterImage.enabled = active.displayImage != null;
+                ___counterImage.sprite = active.displayImage;
                 ___counterImage.color = color;
-                ___counterName.text = aegis.displayName;
+                ___counterName.text = active.displayName;
                 ___counterName.color = color;
                 ___counterAmmo.text = ammo.ToString();
                 ___counterAmmo.color = color;
@@ -180,7 +181,8 @@ namespace BoscaliSummer.Features.Vanguard.Patches
         {
             try
             {
-                if (___countermeasureName != null && ___countermeasureName.text == AegisIntercept.DisplayName && ___countermeasureAmmo != null)
+                if (___countermeasureName != null && ___countermeasureAmmo != null &&
+                    (___countermeasureName.text == AegisIntercept.DisplayName || ___countermeasureName.text == AlexScreenProfile.DisplayName))
                     ___countermeasureAmmo.enabled = true;
             }
             catch (Exception error)

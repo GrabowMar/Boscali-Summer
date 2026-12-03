@@ -19,6 +19,10 @@ strips = 5
 modes = ["war", "fuzzball", "heavyweight"]
 airfield_sides = { "Camp Tifa" = "blue", "Fort Tassara" = "red" }
 
+[military]
+count = 6
+types = ["command_base", "logistics_depot", "air_defense_site", "forward_outpost"]
+
 [preset]
 description = "North Tassara, coast to erg: a steep settled coastal range over a sandy bay, the high steppe and its chott, then the Sahara. The Tassara range walls Camp Tifa in the seif erg off from Bir Anzar under the hamada; the army holds Fort Tassara on the steppe, the oil of Hassi Anzar runs north through Rask gorge to the sea."
 superweapon = ""

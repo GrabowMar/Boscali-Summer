@@ -129,6 +129,8 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public int Chaff, ChaffMax;
 
         public bool HasDrones, OwnDrones, OwnRemora, DronesStriking, DronesCanStrike;
+        public bool HasTacticalDrones;
+        public string TargetedAssaultBlock, DispersedAssaultBlock, GroundStrikeBlock, CoverBlock, RadarDecoyBlock;
 
         public List<string> DroneNames = new List<string>(), DroneStates = new List<string>();
         public int DroneLinked = -1;

@@ -16,6 +16,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         private static readonly Color Cyan = new Color(0.25f, 0.85f, 1f);
         private static readonly Color Orange = new Color(1f, 0.45f, 0.1f);
+        private static readonly Color FaultColor = new Color(0.95f, 0.16f, 0.08f);
         private static AudioClip whineClip;
 
         private LancePod pod;
@@ -24,6 +25,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private readonly Renderer[][] strips = new Renderer[LancePose.Strips][];
         private readonly float[] pushed = new float[LancePose.Strips];
         private float pushedBlend = -1f;
+        private bool pushedFault;
         private MaterialPropertyBlock block;
         private bool idle = true;
         private Light flash;
@@ -138,17 +140,22 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             block ??= new MaterialPropertyBlock();
             float blend = LancePose.HeatBlend(look.Heat);
 
-            bool blendMoved = Mathf.Abs(blend - pushedBlend) >= 0.02f;
-            Color tint = Color.Lerp(Cyan, Orange, blend);
+            bool blendMoved = Mathf.Abs(blend - pushedBlend) >= 0.02f || pushedFault != look.Fault;
+            Color tint = look.Fault ? FaultColor : Color.Lerp(Cyan, Orange, blend);
             for (int i = 0; i < strips.Length; i++)
             {
                 float value = Mathf.Max(LancePose.StripIntensity(i, look.Charge, look.Charging, now, look.SinceShot, look.LastPower, look.Recharge01), 0.3f);
                 if (Mathf.Abs(value - pushed[i]) < 0.02f && !blendMoved) continue;
                 pushed[i] = value;
                 block.SetColor(EmissionColor, tint * value);
-                foreach (Renderer r in strips[i]) r.SetPropertyBlock(block);
+                foreach (Renderer r in strips[i])
+                    if (r != null) r.SetPropertyBlock(block);
             }
-            if (blendMoved) pushedBlend = blend;
+            if (blendMoved)
+            {
+                pushedBlend = blend;
+                pushedFault = look.Fault;
+            }
         }
 
         private void PushFlash(float now)
@@ -219,7 +226,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             for (int i = 0; i < strips.Length; i++)
             {
                 pushed[i] = 0f;
-                foreach (Renderer r in strips[i]) r.SetPropertyBlock(null);
+                foreach (Renderer r in strips[i])
+                    if (r != null) r.SetPropertyBlock(null);
             }
             if (barrel != null) barrel.localPosition = barrelRest;
             if (flash != null) flash.enabled = false;

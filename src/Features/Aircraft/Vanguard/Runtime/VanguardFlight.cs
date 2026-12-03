@@ -48,7 +48,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             manta = RemoraBoard.IsManta(missile);
             if (manta) flareBursts = MantaRules.FlareBursts;
             if (role == VanguardRole.Interceptor) InitAegis();
-            if (role == VanguardRole.Towed) KiteInit();
             fallbackAim = aimpoint;
             launchPos = missile.GlobalPosition();
             cruiseAltitude = Mathf.Max(launchPos.y, 300f);
@@ -70,13 +69,21 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public void Tick()
         {
-            if (missile.disabled) return;
+            if (missile.disabled || role == VanguardRole.Screen) return;
             if (!fins && missile.timeSinceSpawn > 0.3f)
             {
                 missile.DeployFins();
                 fins = true;
             }
-            if (DronePilot.IsPiloting(missile))
+            if (role == VanguardRole.Jammer)
+            {
+                TickShadow();
+                return;
+            }
+            bool pilotInControl = DronePilot.IsPiloting(missile);
+            if (copiedRadarSignature && (pilotInControl || launcher == null || launcher.disabled ||
+                DroneOrders.Tactical(missile, out _) != DroneTacticalOrder.RadarDecoy)) RestoreDroneRadarSignature();
+            if (pilotInControl)
             {
                 if (!piloted)
                 {
@@ -118,7 +125,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 TickHamilcar();
                 return;
             }
-            if (role == VanguardRole.Towed) HoldTow();
             if (role == VanguardRole.Interceptor)
             {
                 if (missile.timeSinceSpawn >= AegisEnvelope.DropClearSeconds && missile.timeSinceSpawn < DropPhase) SlewDuringDrop();
@@ -150,12 +156,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (missile.disabled) return;
             missile.UpdateRadarAlt();
+            if (role == VanguardRole.Screen || role == VanguardRole.Jammer) return;
             float age = missile.timeSinceSpawn;
             if (!missile.IsTangible() && age > (role == VanguardRole.Scout ? KestrelProfile.ClearSeconds : role == VanguardRole.Lander ? 2.5f : 1.5f)) missile.SetTangible(true);
             if (role == VanguardRole.Scout) return;
             float minimumSpeed = role == VanguardRole.Sentinel ? 0f : role == VanguardRole.Lander ? HamilcarMinSpeed()
                 : VanguardKeys.IsGunDrone(role) || role == VanguardRole.Drone ? 25f : 60f;
-            if (age > Lifetime() || (age > 10f && missile.speed < minimumSpeed && role != VanguardRole.Towed && !underwater)) Detonate();
+            if (age > Lifetime() || (age > 10f && missile.speed < minimumSpeed && !underwater)) Detonate();
         }
 
         private float Lifetime()
@@ -168,10 +175,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 case VanguardRole.Torpedo: return OrcaLifetime();
                 case VanguardRole.Sentinel:
                 case VanguardRole.Gunship: return 420f;
-                case VanguardRole.Towed: return 300f;
                 case VanguardRole.Glider: return 900f;
                 case VanguardRole.Lander: return HamilcarLifetime();
-                case VanguardRole.Jammer: return MaldjShadow.Lifetime;
                 default: return 600f;
             }
         }
@@ -183,7 +188,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 case VanguardRole.Glider: PlanHawcx(pos, age); break;
                 case VanguardRole.Decoy: PlanBait(pos); break;
-                case VanguardRole.Jammer: PlanJammer(pos); break;
                 case VanguardRole.Drone: PlanDrone(pos); break;
                 case VanguardRole.Interceptor: PlanIntercept(pos); break;
                 case VanguardRole.Torpedo: PlanTorpedo(pos); break;
@@ -226,8 +230,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (role == VanguardRole.Decoy) { CountDrawn(); return; }
             if (role == VanguardRole.Drone)
             { SeduceThreats(); PopFlares(); PopJam(); DroneSense(); }
-            if (role == VanguardRole.Jammer) JamNoise();
-            if (role == VanguardRole.Towed) SeduceTowed();
         }
 
         private void SeduceThreats()

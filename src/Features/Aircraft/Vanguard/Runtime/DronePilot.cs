@@ -148,10 +148,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             nextLock = Time.unscaledTime + 0.2f;
             VanguardFlight.PilotTargets(Current, lockCandidates);
             if (held != null && !lockCandidates.Contains(held)) held = null;
-            Unit pick = held != null ? held : lockCandidates.Count > 0 ? lockCandidates[0] : null;
             GlobalPosition point = default;
-            bool known = pick != null && Current.NetworkHQ.TryGetKnownPosition(pick, out point);
-            LockReady = known && VanguardFlight.InPilotCone(Current, point);
+            Unit pick = held != null ? held : VanguardFlight.PickPilotLock(Current, lockCandidates, out point);
+            bool known = pick != null && (held == null || VanguardFlight.Lockable(Current, pick, out point));
+            LockReady = known && VanguardFlight.InPilotCone(Current, pick, point);
             // Automatic only offers what can be fired at now; a held target stays marked so the pilot can turn onto it.
             Lock = known && (held != null || LockReady) ? pick : null;
             LockPoint = point;

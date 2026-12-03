@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Core.Net;
@@ -22,13 +23,16 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private Quaternion visualRest,yawRest,pitchRest,propellerRest,wingLRest,wingRRest;
         private Vector2 rest;
         private BulletSim bullets;
-        private Unit objectiveUnit,target,engaged,lastOrder;
+        private Unit objectiveUnit, target, lastOrder, lased;
+        private FactionHQ markedBy;
+        private readonly List<Unit> groundContacts = new List<Unit>();
         private GlobalPosition objective,centre;
         private Vector3 departureDirection;
-        private float enteredOrbit,departedAt,nextPlan,nextShot,nextSnapshot;
+        private float enteredOrbit,departedAt,nextPlan,nextShot,nextSnapshot,nextSurvey;
         private float yawAngle,pitchAngle,desiredYaw,desiredPitch,bank;
         private uint shots,seenShots;
         private bool hasSnapshot,configured;
+        private int spotted, surveyCursor;
         private ParticleSystem[] flashes;
         private string hudKey;
         private float nextHud;
@@ -88,6 +92,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             drone.flashes=gun.muzzleParticles;
             if (drone.flashes != null) foreach (var flash in drone.flashes)
                 if (flash != null) flash.transform.localScale*=.35f;
+            missile.onDisableUnit += drone.ReleaseDesignation;
             Active.Add(drone);
             return drone;
         }
@@ -96,10 +101,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (!missile.IsServer || configured) return;
             configured=true; objective=centre=aim;
-            objectiveUnit=GroundHostile(requested) ? requested : null;
+            lastOrder = Order();
+            objectiveUnit = GroundHostile(lastOrder) ? lastOrder : GroundHostile(requested) ? requested : null;
 
             if (objectiveUnit != null) objective=centre=objectiveUnit.GlobalPosition();
-            lastOrder=Order();
+            else if (LandingZones.TryGet(missile.owner, out GlobalPosition mark)) objective = centre = mark;
             Phase=GlaivePhase.Launch;
         }
 
@@ -109,7 +115,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             float age=missile.timeSinceSpawn;
             if (Time.time >= nextPlan) { nextPlan=Time.time+PlanSeconds; Plan(age); if (missile.disabled) return; Aim(); }
             Pose(Time.fixedDeltaTime,true);
-            if (Phase == GlaivePhase.Orbit && Time.time >= nextShot && GlaiveProfile.Burst(Time.time-enteredOrbit)) TryFire();
+            if (Phase == GlaivePhase.Orbit)
+            {
+                if (Time.time >= nextSurvey) Survey();
+                if (RoundsLeft > 0 && Time.time >= nextShot && GlaiveProfile.Burst(Time.time-enteredOrbit)) TryFire();
+            }
             if (Time.time >= nextSnapshot) { nextSnapshot=Time.time+.2f; Publish(); }
         }
 
@@ -118,10 +128,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             GlobalPosition here=missile.GlobalPosition();
             missile.UpdateRadarAlt();
             if (GlaiveProfile.Crashing(missile.radarAlt,age)) { missile.Detonate(Vector3.up,false,false); return; }
-            if (engaged != null && engaged.disabled) { engaged=null; }
             Designate();
             if (TryPosition(objectiveUnit,out GlobalPosition seen)) objective=seen;
-            if (Phase == GlaivePhase.Orbit && GlaiveProfile.Retire(RoundsLeft,Time.time-enteredOrbit)) Depart();
+            if (Phase == GlaivePhase.Orbit && GlaiveProfile.Retire(Time.time-enteredOrbit)) Depart();
             if (Phase == GlaivePhase.Depart)
             {
                 GlobalPosition exit=here+departureDirection*1400f; exit.y=here.y+100f;
@@ -161,6 +170,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void Depart()
         {
             Phase=GlaivePhase.Depart; departedAt=Time.time; Slide=0f;
+            ReleaseDesignation(missile);
+            spotted = 0;
             departureDirection=Vector3.ProjectOnPlane(missile.transform.forward,Vector3.up).normalized;
         }
 
@@ -179,9 +190,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Unit order=Order();
             if (order == lastOrder) return;
             lastOrder=order;
-            if (order == objectiveUnit || !GroundHostile(order)) return;
-            objectiveUnit=order;
-            objective=order.GlobalPosition();
+            objectiveUnit = GroundHostile(order) ? order : null;
+            if (objectiveUnit != null) objective = objectiveUnit.GlobalPosition();
         }
 
         private bool Hostile(Unit unit) => unit != null && unit.definition != null && !unit.disabled &&
@@ -206,10 +216,70 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return true;
         }
 
-        private Unit Nearest()
+        private bool ClearAimpoint(Unit unit, out GlobalPosition aim)
         {
-            return missile.NetworkHQ != null && missile.NetworkHQ.TryGetNearestGroundEnemy(centre,out TrackingInfo track) &&
-                track.TryGetUnit(out Unit candidate) && TryAimpoint(candidate,out _) ? candidate : null;
+            if (!TryAimpoint(unit, out aim)) return false;
+            Vector3 from = muzzle.position;
+            Vector3 to = aim.ToLocalPosition();
+            Vector3 line = (to - from).normalized;
+            return !Physics.Linecast(from + line * .15f, to - line * .4f, (int)PhysicsLayers.StaticsMask);
+        }
+
+        private void Survey()
+        {
+            FactionHQ faction = missile.NetworkHQ;
+            spotted = 0;
+            nextSurvey = Time.time + GlaiveProfile.SurveyInterval;
+            if (faction == null) return;
+            Vector3 eyePoint = missile.transform.position;
+            BattlefieldGrid.GetUnitsInRangeNonAlloc(centre, GlaiveProfile.SurveyRadius, groundContacts);
+            int count = groundContacts.Count;
+            int scanned = 0;
+            for (; scanned < count && spotted < GlaiveProfile.SurveyCap; scanned++)
+            {
+                Unit candidate = groundContacts[(surveyCursor + scanned) % count];
+                if (!GroundHostile(candidate)) continue;
+                Vector3 offset = candidate.GlobalPosition() - centre;
+                float flatRange = offset.x * offset.x + offset.z * offset.z;
+                if (!GlaiveProfile.MaySurvey(flatRange, candidate is GroundVehicle, candidate is Ship) ||
+                    !candidate.LineOfSight(eyePoint, 1000f)) continue;
+                faction.RpcUpdateTrackingInfo(candidate.persistentID);
+                spotted++;
+            }
+            surveyCursor = count > 0 ? (surveyCursor + scanned) % count : 0;
+        }
+
+        private void UpdateDesignation()
+        {
+            Unit candidate = objectiveUnit;
+            FactionHQ faction = missile.NetworkHQ;
+            GlobalPosition here = missile.GlobalPosition();
+            if (Phase != GlaivePhase.Orbit || faction == null || !GroundHostile(candidate) ||
+                !FastMath.InRange(here, candidate.GlobalPosition(), GlaiveProfile.DesignationRange) ||
+                !candidate.LineOfSight(missile.transform.position, 1000f)) candidate = null;
+            SetDesignation(candidate, faction);
+        }
+
+        private void SetDesignation(Unit candidate, FactionHQ faction)
+        {
+            if (ReferenceEquals(candidate, lased) && (candidate == null || faction == markedBy)) return;
+            ReleaseDesignation(missile);
+            if (candidate == null || faction == null) return;
+            lased = candidate;
+            markedBy = faction;
+            markedBy.UpdateLasedState(lased, true);
+            lased.onDisableUnit += ReleaseDesignation;
+        }
+
+        private void ReleaseDesignation(Unit _)
+        {
+            if (!ReferenceEquals(lased, null))
+            {
+                lased.onDisableUnit -= ReleaseDesignation;
+                if (markedBy != null) markedBy.UpdateLasedState(lased, false);
+            }
+            lased = null;
+            markedBy = null;
         }
 
         private Vector3 Solution(Vector3 to)
@@ -223,11 +293,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void Aim()
         {
+            UpdateDesignation();
             if (Phase != GlaivePhase.Orbit) { desiredYaw=rest.x; desiredPitch=rest.y; return; }
-            if (TryAimpoint(objectiveUnit,out _)) target=objectiveUnit;
-            else if (!TryAimpoint(target,out _)) target=Nearest();
             GlobalPosition from=muzzle.position.ToGlobalPosition();
-            Vector3 dir=target != null && TryAimpoint(target,out GlobalPosition aim) ? Solution(aim-from) : (centre-from).normalized;
+            target = objectiveUnit;
+            Vector3 dir = ClearAimpoint(target, out GlobalPosition aim) ? Solution(aim - from) : (centre - from).normalized;
             Vector2 angles=GlaiveProfile.ClampGun(GlaiveProfile.GunAngles(Quaternion.Inverse(Frame())*dir));
             desiredYaw=angles.x; desiredPitch=angles.y;
         }
@@ -235,15 +305,16 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void TryFire()
         {
             nextShot=Time.time+.1f;
-            if (!TryAimpoint(target,out GlobalPosition aim)) return;
+            if (!ClearAimpoint(target, out GlobalPosition aim)) return;
             Vector3 to=aim-muzzle.position.ToGlobalPosition();
             if (!GlaiveProfile.CanFire(to.magnitude,-to.y,missile.speed,Vector3.Dot(muzzle.forward,Solution(to)))) return;
-            if (Physics.Linecast(muzzle.position+to.normalized*.15f,aim.ToLocalPosition()-to.normalized*.4f,(int)PhysicsLayers.StaticsMask)) return;
             FireRound(target);
         }
 
         internal void TickPiloted(bool trigger)
         {
+            ReleaseDesignation(missile);
+            spotted = 0;
             Vector2 pilotAim = GlaiveProfile.ClampGun(rest);
             desiredYaw = pilotAim.x;
             desiredPitch = pilotAim.y;
@@ -254,7 +325,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void FireRound(Unit aim)
         {
-            Fire(aim); shots++; gun.ammo=RoundsLeft; engaged=aim;
+            Fire(aim); shots++; gun.ammo=RoundsLeft;
             missile.rb.AddForceAtPosition(-muzzle.forward*GlaiveProfile.RecoilImpulse,muzzle.position,ForceMode.Impulse);
             nextShot=Time.time+GlaiveProfile.ShotInterval;
         }
@@ -291,7 +362,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
 
         private void Publish() => NetFeed.Broadcast(new GlaiveState
-        { Protocol=GlaiveNet.ProtocolVersion,MissileId=missile.persistentID.Id,Phase=(byte)Phase,Yaw=yawAngle,Pitch=pitchAngle,Shots=shots,Slide=Slide });
+        {
+            Protocol = GlaiveNet.ProtocolVersion, MissileId = missile.persistentID.Id, Phase = (byte)Phase,
+            Yaw = yawAngle, Pitch = pitchAngle, Shots = shots, Slide = Slide,
+            Spotted = (byte)spotted, LasedId = lased != null ? lased.persistentID.Id : 0u
+        });
 
         public void Receive(GlaiveState state)
         {
@@ -299,6 +374,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 !float.IsFinite(state.Pitch) || !float.IsFinite(state.Slide)) return;
             Phase=(GlaivePhase)state.Phase; Slide=Mathf.Clamp(state.Slide,0f,50000f);
             desiredYaw=Mathf.Clamp(state.Yaw,-180f,180f); desiredPitch=Mathf.Clamp(state.Pitch,-90f,90f);
+            spotted = Mathf.Min(state.Spotted, GlaiveProfile.SurveyCap);
+            Unit mark = Phase == GlaivePhase.Orbit && state.LasedId != 0 &&
+                UnitRegistry.TryGetUnit(new PersistentID { Id = state.LasedId }, out Unit tracked) && GroundHostile(tracked)
+                ? tracked : null;
+            SetDesignation(mark, missile.NetworkHQ);
             if (hasSnapshot && state.Shots > seenShots)
                 for (uint i=0;i<System.Math.Min(state.Shots-seenShots,5u);i++) Fire(null);
             seenShots=System.Math.Max(seenShots,state.Shots); shots=seenShots; hasSnapshot=true;
@@ -321,7 +401,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 nextHud=Time.unscaledTime+HudSeconds;
                 if (missile.persistentID.Id != 0 && GameManager.GetLocalAircraft(out Aircraft me) && me != null && missile.owner == me)
-                    Glaive2sHud.Show(hudKey ??= missile.persistentID.Id.ToString(),Phase,RoundsLeft,Slide);
+                    Glaive2sHud.Show(hudKey ??= missile.persistentID.Id.ToString(), Phase, RoundsLeft, Slide,
+                        spotted, lased != null);
             }
         }
 
@@ -332,6 +413,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (wingR != null) wingR.localRotation=Quaternion.AngleAxis(90f*fold,wingR.parent.InverseTransformDirection(missile.transform.up))*wingRRest;
         }
 
-        private void OnDestroy() => Active.Remove(this);
+        private void OnDestroy()
+        {
+            if (!ReferenceEquals(missile, null)) missile.onDisableUnit -= ReleaseDesignation;
+            ReleaseDesignation(missile);
+            Active.Remove(this);
+        }
     }
 }

@@ -54,6 +54,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public int PendingTotal => pending.Count + groundPending.Count;
 
+
         public int Unspawned
         {
             get
@@ -92,6 +93,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             public WingLedger.Charge Charge;
             public float Since;
             public bool Settling;
+            public bool DelayedHangar;
 
             public WingPilot Pilot;
             public Airbase Field;
@@ -129,6 +131,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if (a == null || a.disabled)
                 {
                     pending.RemoveAt(i);
+                    settling.Remove(a);
                     pendingSince.Remove(a);
                     continue;
                 }
@@ -139,6 +142,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     {
                         WingLog.Logger.LogWarning($"[Spawn] {a.definition.unitName} never initialised its AI; not adopted");
                         pending.RemoveAt(i);
+                        settling.Remove(a);
                         pendingSince.Remove(a);
                     }
                     continue;
@@ -380,6 +384,12 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     if (launch == null && !airStart)
                     {
                         quote = WingLedger.Quote(definition, hq, false, sandbox, r.Price);
+                        if (!quote.Allowed)
+                        {
+                            refused = quote.Reason;
+                            WingPilotRoster.ReleaseReservation(pilot, restoreSelection: true);
+                            break;
+                        }
                         launch = FromServicePoint(airbase, definition, traffic, hq, player, loadout, fuel, livery,
                             ProfileReader.ClassOf(template) == AirframeClass.FixedWing);
                     }
@@ -396,6 +406,9 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     launch.Field = airbase;
                     launch.Since = Time.time;
                     groundPending.Add(launch);
+                    WingLedger.MarkSandbox(launch.Aircraft, launch.Charge);
+                    if (sandbox && launch.DelayedHangar && ReferenceEquals(launch.Aircraft, null))
+                        SandboxAirframe.MarkNext(launch.Hangar, launch.Before, hq, definition);
                     if (launched++ == 0) firstPilot = pilot != null ? pilot.Callsign : null;
                 }
                 catch (Exception e)
@@ -468,10 +481,18 @@ namespace BoscaliSummer.Features.Wing.Runtime
             }
         }
 
-        private static void Drop(GroundLaunch g, Aircraft aircraft)
+        private static void Drop(GroundLaunch g)
         {
-            WingLedger.Refund(g.Charge, aircraft);
-            WingPilotRoster.ReleaseReservation(g.Pilot, restoreSelection: true);
+            try
+            {
+                if (ReferenceEquals(g.Aircraft, null))
+                    g.Aircraft = HangarCancellation.Delivery(g.Hangar, g.Before);
+                bool waiting = g.DelayedHangar && g.Hangar != null && !g.Hangar.Available;
+                WingLedger.Refund(g.Charge, g.Aircraft, waiting);
+                if (g.Charge.Cancellation.WaitingForHangar)
+                    HangarCancellation.Watch(g.Hangar, g.Before, g.Charge);
+            }
+            finally { WingPilotRoster.ReleaseReservation(g.Pilot, restoreSelection: true); }
         }
 
         private static GroundLaunch FromHangar(Airbase airbase, AircraftDefinition definition, FieldTraffic traffic, HashSet<Hangar> used,
@@ -486,12 +507,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 int sample = FieldBounds.SampleOf(traffic.Field, i);
                 if (sample < 0) continue;
                 GameObject before = h.spawnedObject;
-                if (!h.TrySpawnAircraft(null, definition, livery, loadout, fuel).Allowed) continue;
+                var accepted = h.TrySpawnAircraft(null, definition, livery, loadout, fuel);
+                if (!accepted.Allowed) continue;
                 used.Add(h);
                 Transform t = h.GetSpawnTransform();
                 return new GroundLaunch
                 {
-                    Hangar = h, Before = before, Traffic = traffic, HangarIndex = sample,
+                    Hangar = h, Before = before, DelayedHangar = accepted.DelayedSpawn,
+                    Aircraft = HangarCancellation.Delivery(h, before), Traffic = traffic, HangarIndex = sample,
                     Spawn = new WingPose(t.GlobalPosition().ToVec3(), t.forward.ToVec3()),
                 };
             }
@@ -566,25 +589,25 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
                 if ((object)g.Aircraft == null)
                 {
-                    GameObject spawned = g.Hangar != null ? g.Hangar.spawnedObject : null;
-                    Aircraft found = spawned != null && !ReferenceEquals(spawned, g.Before) ? spawned.GetComponent<Aircraft>() : null;
-                    if (found != null) g.Aircraft = found;
+                    g.Aircraft = HangarCancellation.Delivery(g.Hangar, g.Before);
                     if ((object)g.Aircraft == null)
                     {
                         if (Time.time - g.Since > HangarSpawnTimeoutSeconds)
                         {
                             WingLog.Logger.LogWarning("[Spawn] a hangar never produced its aircraft; launch dropped");
-                            Drop(g, null);
                             groundPending.RemoveAt(i);
+                            Drop(g);
                         }
                         continue;
                     }
+                    WingLedger.MarkSandbox(g.Aircraft, g.Charge);
                     g.Since = Time.time;
                 }
-                if (g.Aircraft == null || g.Aircraft.disabled)
+                if (g.Aircraft == null || g.Aircraft.disabled || g.Aircraft.Player != null ||
+                    g.Aircraft.NetworkHQ != g.Charge.Hq || g.Aircraft.definition != g.Charge.Definition)
                 {
-                    Drop(g, g.Aircraft);
                     groundPending.RemoveAt(i);
+                    Drop(g);
                     continue;
                 }
                 Pilot p = AircraftReadout.PrimaryPilot(g.Aircraft);
@@ -593,8 +616,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     if (Time.time - g.Since > AdoptTimeoutSeconds)
                     {
                         WingLog.Logger.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " never initialised its AI; back to the reserve");
-                        Drop(g, g.Aircraft);
                         groundPending.RemoveAt(i);
+                        Drop(g);
                     }
                     continue;
                 }
@@ -603,16 +626,25 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     g.Settling = true;
                     continue;
                 }
-                groundPending.RemoveAt(i);
-
                 Vec3 at = g.Aircraft.GlobalPosition().ToVec3();
                 float off = (at - g.Spawn.Pos).Horizontal.Length;
                 if (off > 300f)
                     WingLog.Logger.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " appeared " + (off / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                         + " km from its launch point at " + (g.Field != null ? g.Field.name : null));
                 WingService wing = WingService.Instance;
-                if (wing != null && (g.Air ? wing.AdoptAir(g.Aircraft, g.Pilot)
-                        : wing.AdoptGround(g.Aircraft, g.Traffic, g.Spawn, g.HangarIndex, g.StartNode, g.Pilot, g.TaxiPrefix)))
+                bool joined = false;
+                groundPending.RemoveAt(i);
+                try
+                {
+                    joined = wing != null && (g.Air ? wing.AdoptAir(g.Aircraft, g.Pilot)
+                        : wing.AdoptGround(g.Aircraft, g.Traffic, g.Spawn, g.HangarIndex, g.StartNode, g.Pilot, g.TaxiPrefix));
+                }
+                catch (Exception ex)
+                {
+                    joined = wing?.IsMember(g.Aircraft) == true;
+                    WingLog.Logger.LogError("[Spawn] field admission failed: " + ex);
+                }
+                if (joined)
                 {
                     WingLedger.Joined(g.Aircraft, g.Charge);
                     WingMember m = wing.MemberOf(g.Aircraft);
@@ -620,8 +652,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 }
                 else
                 {
-                    WingLog.Logger.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " could not join the wing; back to the reserve");
-                    Drop(g, g.Aircraft);
+                    WingLog.Logger.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " could not join the wing; cancelling the requisition");
+                    Drop(g);
                 }
             }
         }
@@ -630,8 +662,13 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             pending.Clear();
 
-            foreach (GroundLaunch g in groundPending) WingPilotRoster.ReleaseReservation(g.Pilot);
-            groundPending.Clear();
+            for (int i = groundPending.Count - 1; i >= 0; i--)
+            {
+                GroundLaunch launch = groundPending[i];
+                groundPending.RemoveAt(i);
+                try { Drop(launch); }
+                catch (Exception ex) { WingLog.Logger.LogError("[Spawn] could not cancel field launch: " + ex); }
+            }
             joining.Clear();
             settling.Clear();
             pendingSince.Clear();

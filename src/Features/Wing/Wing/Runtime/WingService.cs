@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using UnityEngine;
 using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
@@ -23,7 +22,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal sealed partial class WingService : IWingService
     {
-        public const int ProbeTicks = 12;
+        private const float TerrainInterval = 0.24f;
         public static float Clearance = 60f, NoFbwReleaseSeconds = 1f, MinClearance = 25f;
 
         public static WingService Instance { get; private set; }
@@ -57,8 +56,10 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public ElementSettings Settings { get; } = new ElementSettings();
         private readonly AircraftSensor leaderSensor = new AircraftSensor();
         private TerrainFloor floor = new TerrainFloor();
-        private float frameTime = float.NaN, missionTime;
-        private int probeTick, nextMemberId;
+        private double frameTime = double.NaN;
+        private bool frameReady;
+        private float missionTime, terrainElapsed;
+        private int nextMemberId;
         private AirframeClass leaderClass;
         private long eventsLogged, aiTicks;
 
@@ -71,8 +72,9 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public void Activate()
         {
             Members.Clear();
-            Array.Clear(stepFaulted, 0, stepFaulted.Length);
-            ResetStation();
+            stepFaulted.Clear();
+            failedFrames = 0;
+            WingAcks.Feed.Clear();
             ResetElements();
             FieldRegistry.Clear();
 
@@ -94,10 +96,16 @@ namespace BoscaliSummer.Features.Wing.Runtime
             Anchor = null;
             Escorting = false;
             leaderClass = AirframeClass.FixedWing;
-            frameTime = float.NaN;
-            missionTime = 0f;
-            eventsLogged = 0;
-            AiMsMax = 0.0;
+            frameTime = double.NaN;
+            frameReady = plannerWas = false;
+            missionTime = traceClock = terrainElapsed = 0f;
+            eventsLogged = aiTicks = 0;
+            nextMemberId = nextVoice = 0;
+            LastFrameAiMs = AiMsMax = 0.0;
+            LaunchField = null;
+            afterburner = true;
+            leaderSensor.Restart();
+
             if (WingData.Formations.Count == 0)
             {
                 WingLog.Logger.LogError("[Wing] no valid formations loaded; the wing is disabled this mission");
@@ -115,11 +123,16 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public void Deactivate()
         {
+            frameReady = false;
+            ReleaseOwnedMembers();
             WingSavedPilots.Tally();
             WingTakeover.Reset();
             WingSquad.Reset();
             flyingPlayer = null;
             Members.Clear();
+            Planner.Reset();
+            Wing = null;
+            Selection = null;
             ResetElements();
             FieldRegistry.Clear();
             LeaderUnit = null;
@@ -139,41 +152,20 @@ namespace BoscaliSummer.Features.Wing.Runtime
             }
             LogEvents();
 
-            try { WingTakeover.Tick(); } catch (Exception e) { StepFailed(7, e); }
-            try { WingSearchAndRescue.Tick(); } catch (Exception e) { StepFailed(8, e); }
+            try { WingTakeover.Tick(); } catch (Exception e) { StepFailed(WingStep.Takeover, e); }
+            try { WingSearchAndRescue.Tick(); } catch (Exception e) { StepFailed(WingStep.Rescue, e); }
         }
 
-        private readonly bool[] stepFaulted = new bool[10];
+        private enum WingStep { Landing, NativePilot, Radar, Condition, Takeover, Rescue, Formation, Sensor }
+        private readonly HashSet<WingStep> stepFaulted = new HashSet<WingStep>();
 
-        private void StepFailed(int step, Exception e)
+        private void StepFailed(WingStep step, Exception e)
         {
-            if (stepFaulted[step]) WingLog.Verbose($"[Wing] tick step {step} failed again: {e.Message}");
-            else WingLog.Logger.LogError($"[Wing] tick step {step} failed (the others go on): {e}");
-            stepFaulted[step] = true;
+            if (stepFaulted.Add(step)) WingLog.Logger.LogError($"[Wing] tick step {(int)step} failed ({step}): {e}");
+            else WingLog.Verbose($"[Wing] tick step {(int)step} failed again ({step}): {e.Message}");
         }
 
-        public void FixedTick(float dt)
-        {
-            missionTime += dt;
-
-            try { TrackLeader(); } catch (Exception e) { StepFailed(0, e); }
-            try { StepPlanner(dt); } catch (Exception e) { StepFailed(1, e); }
-            try { SuperviseLandings(); } catch (Exception e) { StepFailed(2, e); }
-            try { SuperviseCombat(dt); } catch (Exception e) { StepFailed(3, e); }
-            try { DisciplineRadars(dt); } catch (Exception e) { StepFailed(4, e); }
-            try { SampleMembers(dt); } catch (Exception e) { StepFailed(5, e); }
-            try { Prune(); } catch (Exception e) { StepFailed(6, e); }
-            if (WingSettings.Instance.DevTools.Value && (traceClock += dt) >= GroundTraceSeconds)
-            {
-                traceClock = 0f;
-                TraceGround();
-            }
-            if (++probeTick >= ProbeTicks)
-            {
-                probeTick = 0;
-                Probe(ProbeTicks * dt);
-            }
-        }
+        public void FixedTick(float dt) => PreparePhysicsStep(Time.fixedTimeAsDouble, dt);
 
         public bool Adopt(Aircraft a) => AdoptMember(a, null) != null;
 
@@ -181,25 +173,63 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private WingMember AdoptMember(Aircraft a, Func<WingMember, GroundPilot> ground, WingPilot pilot = null)
         {
-            if (Wing == null || a == null || a.pilots == null || a.pilots.Length == 0 || Members.Count >= MaxMembers) return null;
+            Pilot gamePilot = AircraftReadout.PrimaryPilot(a);
+            if (Wing == null || Members.Count >= MaxMembers || !WingMember.CanControlPilot(a, gamePilot) ||
+                gamePilot.currentState == null || a.persistentID.NotValid) return null;
             if (ProfileReader.IsVtol(a))
             {
                 WingToast.Show("VTOL aircraft cannot fly formation (the game gives them no AI to take over)");
                 return null;
             }
-            var m = new WingMember(a, Members.Count, AirframeProfiles.For(a, WingLog.Logger)) { Id = nextMemberId++, Seat = Members.Count };
-            Roster.Add(a.persistentID.Id);
+            // A parked unit with no HQ has no native AI to resume on handback.
+            if (NativeCombatState(gamePilot) == null) return null;
+            foreach (WingMember existing in Members)
+                if (existing.AircraftId == a.persistentID || ReferenceEquals(existing.Aircraft, a)) return null;
 
-            FlyAs(m, WingPilotRoster.Assign(a, pilot));
-            m.State = new WingFlightState(m);
-            if (ground != null) m.Ground = ground(m);
-            m.Flew = m.Ground == null;
-            m.Brain.AfterburnerAllowed = afterburner;
-            m.Voice = nextVoice++;
-            Members.Add(m);
-            Events.Seat(m.Seat, a.persistentID.Id);
-            AssignSlots();
-            m.Pilot.SwitchState(m.State);
+            PilotBaseState original = gamePilot.currentState;
+            bool wasLanding = NativeLandingBridge.Landing(gamePilot);
+            Airbase originalField = wasLanding ? NativeLandingBridge.Field(gamePilot) : null;
+            var m = new WingMember(a, Members.Count, AirframeProfiles.For(a, WingLog.Logger))
+            {
+                Id = nextMemberId++, Seat = Members.Count, Voice = nextVoice++,
+            };
+            m.State = new WingFlightState(this, m);
+            try
+            {
+                m.Ground = ground?.Invoke(m);
+                m.Flew = m.Ground == null;
+                m.Brain.AfterburnerAllowed = afterburner;
+                gamePilot.SwitchState(m.State);
+                if (!ReferenceEquals(gamePilot.currentState, m.State))
+                {
+                    m.State.Detach();
+                    m.Ground?.Leave();
+                    return null;
+                }
+                FlyAs(m, WingPilotRoster.Assign(a, pilot));
+                Roster.Add(m.AircraftId.Id);
+                Members.Add(m);
+                Events.Seat(m.Seat, m.AircraftId.Id);
+                AssignSlots();
+                if (wasLanding)
+                {
+                    NativeLandingBridge.Deregister(originalField, a);
+                    NativeLandingBridge.LeavePad(gamePilot, a);
+                }
+            }
+            catch (Exception ex)
+            {
+                m.Released = true;
+                m.State.Detach();
+                Members.Remove(m);
+                Roster.Remove(m.AircraftId.Id);
+                Events.Seat(m.Seat, 0);
+                WingPilotRoster.Retire(m.AircraftId, true);
+                m.Ground?.Leave();
+                if (m.CanControl && ReferenceEquals(gamePilot.currentState, m.State)) gamePilot.SwitchState(original);
+                WingLog.Logger.LogError($"[Wing] could not adopt aircraft {m.AircraftId}: {ex}");
+                return null;
+            }
             WingLog.Logger.LogInfo($"[Wing] #{m.Number} {a.definition.unitName} joined");
             RosterChanged?.Invoke();
             return m;
@@ -223,115 +253,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private static void RetirePilot(WingMember m)
         {
-            if ((object)m.Aircraft == null) return;
             bool home = m.Aircraft != null && m.Aircraft.unitState == Unit.UnitState.Returned;
             PilotFate fate = PilotFates.Of(home, m.Aircraft == null || m.Aircraft.disabled, m.Pilot == null,
                 m.Pilot != null && m.Pilot.dead, Ejected(m));
 
             if (home && m.Flew) WingPilotRoster.NoteSortie(m.Aircraft);
             if (home) WingLedger.Returned(m.Aircraft);
-            else WingLedger.Forget(m.Aircraft);
-            WingPilotRoster.Retire(m.Aircraft.persistentID, fate != PilotFate.Down);
-        }
-
-        public static float GearUpHeight = 20f;
-
-        public static float SensorGapSeconds = 0.1f;
-
-        public void StepMember(WingMember m)
-        {
-            if (Wing == null || m.Released) return;
-            long start = Stopwatch.GetTimestamp();
-            float dt = Time.fixedDeltaTime;
-            try
-            {
-                try { FrameFor(Time.fixedTime, dt); } catch (Exception e) { StepFailed(9, e); }
-                WingFrame frame = FrameOf(m);
-
-                bool framed = frame != null && m.Brain.Slot < frame.Count;
-                if (framed && (m.Recovery != null || m.ReserveNow) && StepRecovery(m, frame, dt)) return;
-                if (m.OnGround)
-                {
-                    StepGround(m, dt);
-                    return;
-                }
-                if (!framed) return;
-                if (StepSettle(m, frame, dt)) return;
-                m.NoFbwSeconds = m.Last.FbwActive ? 0f : m.NoFbwSeconds + dt;
-                if (m.NoFbwSeconds >= NoFbwReleaseSeconds)
-                {
-                    Release(m, "no fly-by-wire (too slow or on the ground)");
-                    return;
-                }
-                if (m.Recovery == null && !m.HasPendingRecovery) CheckBingo(m, dt);
-                SenseThreat(m);
-                ControlOutput o = m.Brain.Step(frame, m.Last, m.Profile, missionTime, dt, Events);
-                ControlWriter.Fly(m.Aircraft, o, m.Profile.Class);
-                Trigger(m.Aircraft, m.Brain.Mind.Current == BehaviourId.Defend && m.Brain.LastDefence.Countermeasures);
-                FireFromSlot(m, dt);
-            }
-            catch (Exception e)
-            {
-                if (m.OnGround)
-                {
-                    ControlWriter.Fly(m.Aircraft, new ControlOutput { Brake = 1f }, m.Profile.Class);
-                    if (!m.Faults.Record(missionTime))
-                    {
-                        WingLog.Verbose($"[Wing] #{m.Number} ground step failed: {e.Message}");
-                        return;
-                    }
-                    WingLog.Logger.LogError($"[Wing] #{m.Number} failed three times in 10 s on the ground; releasing it: {e}");
-                    Release(m, null);
-                    return;
-                }
-                if (m.Faults.Record(missionTime))
-                {
-                    WingLog.Logger.LogError($"[Wing] #{m.Number} failed three times in 10 s; handing it to the game's AI: {e}");
-                    Release(m, null);
-                }
-                else WingLog.Verbose($"[Wing] #{m.Number} step failed: {e.Message}");
-            }
-            finally
-            {
-                aiTicks += Stopwatch.GetTimestamp() - start;
-            }
-        }
-
-        private void StepGround(WingMember m, float dt)
-        {
-            m.NoFbwSeconds = 0f;
-
-            WingFrame f = FrameOf(m);
-            int slot = m.Brain.Slot;
-            if (f != null && slot >= 0 && slot < f.Count)
-                m.Ground.SetAir(new LimitContext
-                {
-                    FloorY = f.HasNearFloor[slot] ? f.NearFloorY[slot] : f.FloorY, NearFloorY = f.NearFloorY[slot], CollisionBias = f.Bias[slot],
-                });
-            ControlOutput o = m.Ground.Step(m.Last, m.Profile, m.Brain.Pipeline, missionTime, dt, Events, m.Seat);
-            m.GroundOutput = o;
-            ControlWriter.Fly(m.Aircraft, o, m.Profile.Class);
-            LogLongStop(m);
-            TraceRoll(m);
-            if (m.Ground.TakeRelocation(out WingPose to)) SafeRelocate.Move(m.Aircraft, to);
-            if (m.Ground.Phase == GroundPhase.Aborted)
-            {
-                Release(m, "could not take off");
-                return;
-            }
-            if (m.Recovery != null)
-            {
-                StepRecoveryGround(m);
-                if (m.Released) return;
-            }
-            bool climbing = m.Ground.Phase == GroundPhase.ClimbOut || m.Ground.Done;
-            if (climbing && m.Last.RadarAlt > GearUpHeight && m.Aircraft.gearState != LandingGear.GearState.LockedRetracted)
-                m.Aircraft.SetGear(false);
-            if (!m.Ground.Done) return;
-            m.Brain.Track(m.Last, o, m.Profile);
-            m.Brain.FormUp(missionTime, Events);
-            WingLog.Logger.LogInfo($"[Wing] #{m.Number} airborne from the field; rejoining");
-            AirborneAfterGround(m);
+            else WingLedger.Forget(m.AircraftId);
+            WingPilotRoster.Retire(m.AircraftId, fate != PilotFate.Down);
         }
 
         public bool AdoptGround(Aircraft a, FieldTraffic field, WingPose spawn, int hangarIndex, int startNode, WingPilot pilot = null, Vec3[] taxiPrefix = null)
@@ -359,15 +288,12 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             if (m == null || m.Released || !Members.Contains(m)) return false;
 
+            ReleaseControl(m, null, returnGroundAircraft: false);
             if (Planner.Active) Order(WingTask.Form());
-            m.Released = true;
             m.Ground?.Leave();
             m.Recovery?.Leave();
-            if (m.Aircraft != null)
-            {
-                WingPilotRoster.Retire(m.Aircraft.persistentID, true);
-                WingLedger.Forget(m.Aircraft);
-            }
+            WingPilotRoster.Retire(m.AircraftId, true);
+            WingLedger.Forget(m.AircraftId);
             WingLog.Logger.LogInfo($"[Wing] #{m.Number} taken over by the player");
             return true;
         }
@@ -393,12 +319,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public WingMember Recruit(Aircraft a)
         {
-            Pilot p = AircraftReadout.PrimaryPilot(a);
-            if (NativeLandingBridge.Landing(p))
-            {
-                NativeLandingBridge.Deregister(NativeLandingBridge.Field(p), a);
-                NativeLandingBridge.LeavePad(p, a);
-            }
             return AdoptMember(a, null);
         }
 
@@ -435,29 +355,79 @@ namespace BoscaliSummer.Features.Wing.Runtime
             return null;
         }
 
-        public void Release(WingMember m, string why)
+        public void Release(WingMember m, string why) => ReleaseControl(m, why, returnGroundAircraft: true);
+
+        private static bool OwnsPilotState(WingMember m)
+        {
+            if (m.Pilot == null) return false;
+            return ReferenceEquals(m.Pilot.currentState, m.State) ||
+                (m.Recovery != null && m.Recovery.Phase == RecoveryPhase.Landing && NativeLandingBridge.Landing(m.Pilot)) ||
+                (m.Engaged && InNativeCombat(m));
+        }
+
+        private void ReleaseControl(WingMember m, string why, bool returnGroundAircraft)
         {
             if (m.Released) return;
+            bool controlled = m.CanControl && OwnsPilotState(m);
             m.Released = true;
-
+            m.State.Detach();
             bool settledDown = m.Settle != null && m.Last.RadarAlt < 5f;
+            bool onGround = settledDown || (m.Ground != null && m.Ground.DespawnOnRelease(m.Last));
             m.Settle = null;
             m.Job = null;
-            EndDefence(m);
-            ReleasePad(m);
-            bool despawn = settledDown || (m.Ground != null && m.Ground.DespawnOnRelease(m.Last));
-            m.Ground?.Leave();
-            if (despawn && m.Aircraft != null && !m.Aircraft.disabled)
+            if (!controlled) return;
+            try
             {
-                ControlWriter.Fly(m.Aircraft, new ControlOutput { Brake = 1f }, m.Profile.Class);
-                m.Aircraft.ReturnToInventory();
-                WingLog.Logger.LogInfo($"[Wing] #{m.Number} returned to the reserve from the field{(why != null ? ": " + why : "")}");
-                return;
+                EndDefence(m);
+                RestoreRadar(m);
+                if (returnGroundAircraft && onGround && ReferenceEquals(m.Pilot.currentState, m.State))
+                {
+                    ControlWriter.Fly(m.Aircraft, new ControlOutput { Brake = 1f }, m.Profile.Class);
+                    m.Aircraft.ReturnToInventory();
+                    WingLog.Logger.LogInfo($"[Wing] #{m.Number} returned to the reserve from the field{(why != null ? ": " + why : "")}");
+                    return;
+                }
+            }
+            finally
+            {
+                m.State.HandBack(onGround);
             }
             if (why != null) WingLog.Logger.LogInfo($"[Wing] #{m.Number} released to the game's AI: {why}");
-            Pilot p = m.Pilot;
-            PilotBaseState combat = p != null ? NativeCombatState(p) : null;
-            if (combat != null && !p.dead && ReferenceEquals(p.currentState, m.State)) p.SwitchState(combat);
+        }
+
+        // A mission prompt can unload Wing while the simulated aircraft continue flying.
+        private void ReleaseOwnedMembers()
+        {
+            foreach (WingMember m in Members)
+            {
+                try
+                {
+                    ReleaseControl(m, null, returnGroundAircraft: false);
+                }
+                catch (Exception ex) { WingLog.Logger.LogError($"[Wing] failed to hand back aircraft {m.AircraftId}: {ex}"); }
+                try
+                {
+                    FreeReservations(m);
+                    if (m.Aircraft != null && m.Aircraft.unitState == Unit.UnitState.Returned)
+                        RetirePilot(m);
+                    else
+                    {
+                        WingPilotRoster.Retire(m.AircraftId, true);
+                        WingLedger.Forget(m.AircraftId);
+                    }
+                }
+                catch (Exception ex) { WingLog.Logger.LogError($"[Wing] failed to retire aircraft {m.AircraftId}: {ex}"); }
+            }
+        }
+
+        private void FreeReservations(WingMember m)
+        {
+            m.State.Detach();
+            m.Ground?.Leave();
+            m.Recovery?.Leave();
+            Unlist(m);
+            ReleasePad(m);
+            claims.Release(m.AircraftId.Id);
         }
 
         public static PilotBaseState NativeCombatState(Pilot p) =>
@@ -635,157 +605,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
             WingToast.Show($"Formation: {Selection.Current.Name} · {Selection.Spacing} ({Selection.SpacingMetres:0} m)");
         }
 
-        private void FrameFor(float time, float dt)
+        private static bool Flying(Aircraft a)
         {
-            if (time == frameTime) return;
-
-            if (!float.IsNaN(frameTime) && time - frameTime > SensorGapSeconds)
-            {
-                leaderSensor.Restart();
-                foreach (WingMember x in Members) x.Sensor.Restart();
-
-                Wing?.ResetLeader();
-                for (int e = 1; e < ElementRoster.MaxElements; e++) wings[e]?.ResetLeader();
-            }
-            frameTime = time;
-
-            Settings.ForgetEmpty(Roster);
-            for (int e = 1; e < ElementRoster.MaxElements; e++)
-            {
-                WingPlanner p = planners[e];
-                if (!Roster.InUse(e))
-                {
-                    if (p != null && (p.Active || p.Lead != null))
-                    {
-                        p.Reset();
-                        wings[e]?.SetFormation(Selection.Current, Selection.SpacingMetres);
-                    }
-                    continue;
-                }
-                if (p == null || !p.Active) MergeElement(e);
-            }
-            FieldRegistry.Step(dt, this);
-            foreach (WingMember m in Members)
-                if (!m.Released && (object)m.Aircraft != null && m.Aircraft != null) m.Last = m.Sensor.Read(m.Aircraft, dt);
-            AnchorSample leader = SampleAnchor(dt);
-            for (int e = 0; e < ElementRoster.MaxElements; e++)
-            {
-                if (!Roster.InUse(e)) continue;
-                FormationWing wing = WingOf(e);
-                if (wing == null) continue;
-
-                wing.SetFormation(wing.Frame.Definition, Selection.SpacingMetres * WingDoctrineRules.SpacingScale(DoctrineOf(e).Interval));
-                int n = 0, o = 0;
-                foreach (WingMember m in Members)
-                {
-                    if (ElementOf(m) == e)
-                    {
-                        m.Brain.Slot = n;
-                        m.Brain.Seat = m.Seat;
-                        inputs[n++] = Input(m);
-                    }
-                    else if (o < others.Length)
-                        others[o++] = new CollisionBody
-                        {
-                            Pos = m.Last.Pos, Vel = m.Last.Vel, Radius = m.Profile.MaxRadius, Rank = CollisionRank(m), Ignored = m.OnGround,
-                        };
-                }
-
-                if (e > 0)
-                    wing.Update(PlannerOf(e).Sample(), true, PlayerBody(), inputs, n, others, o, floor.Value, Clearance,
-                        AnchorRadius(AnchorKind.Aircraft), dt);
-                else if (Planner.Active)
-                {
-                    AnchorSample player = PlayerBody();
-                    wing.Update(leader, true, player, inputs, n, others, o, floor.Value, Clearance, AnchorRadius(leader.Kind), dt);
-                }
-                else
-                {
-                    wing.Update(leader, false, default, inputs, n, others, o, floor.Value, Clearance, AnchorRadius(leader.Kind), dt);
-                }
-            }
+            Pilot pilot = AircraftReadout.PrimaryPilot(a);
+            return a != null && !a.disabled && pilot != null && !pilot.dead && !pilot.ejected;
         }
-
-        private WingMemberInput Input(WingMember m) => new WingMemberInput
-        {
-            State = m.Last,
-            Capability = new MemberCapability
-            {
-                MaxSpeed = m.Profile.Class == AirframeClass.Rotary ? m.Profile.CruiseSpeed
-                    : m.Brain.AfterburnerAllowed && m.Profile.HasAfterburner ? m.Profile.MaxSpeed : m.Profile.MilSpeed,
-                MinSpeed = m.Profile.MinimumSpeed(1f),
-            },
-            Radius = m.Profile.MaxRadius,
-            NearFloorY = m.NearFloorY,
-            HasNearFloor = !float.IsNaN(m.NearFloorY),
-            OwnFloorY = m.OwnFloor.Value,
-            HasOwnFloor = !float.IsNaN(m.OwnFloor.Value),
-            Role = m.Brain.Roles.Current,
-            Id = m.Id,
-            Grounded = m.OnGround,
-            Away = m.Engaged || m.Recovery != null || m.Settle != null
-                || m.Brain.Mind.Current == BehaviourId.Defend || m.Brain.Mind.Current == BehaviourId.React,
-            Rank = CollisionRank(m),
-        };
-
-        private static int CollisionRank(WingMember m) => m.Engaged || Landing(m) ? -1 : m.Seat + 1;
-
-        public WingFrame FrameOf(WingMember m) => WingOf(ElementOf(m))?.Frame ?? Wing?.Frame;
-
-        public int ElementOf(WingMember m) => (object)m.Aircraft != null ? Roster.ElementOf(m.Aircraft.persistentID.Id) : 0;
-
-        public WingPlanner PlannerOf(int e) => e == 0 ? Planner : planners[e] ?? (planners[e] = new WingPlanner(e));
-
-        private FormationWing WingOf(int e)
-        {
-            if (e == 0) return Wing;
-            if (wings[e] == null && Selection != null)
-            {
-                wings[e] = new FormationWing(ShapeOf(e), Selection.SpacingMetres);
-                wings[e].Solver.StackOffset = Wing != null ? Wing.Solver.StackOffset : 0f;
-            }
-            return wings[e];
-        }
-
-        private void AssignSlots()
-        {
-            for (int e = 0; e < ElementRoster.MaxElements; e++)
-            {
-                int k = 0;
-                foreach (WingMember m in Members)
-                {
-                    if (ElementOf(m) != e) continue;
-                    m.Brain.Slot = k++;
-                    m.Brain.Seat = m.Seat;
-                }
-            }
-        }
-
-        public void MergeElement(int e, TransitionReason reason = TransitionReason.Commanded)
-        {
-            if (e <= 0) return;
-
-            PlannerOf(e).Apply(WingTask.Form(), Snapshot(e), missionTime, Events, reason);
-            Settings.Forget(e);
-            wings[e]?.SetFormation(Selection.Current, Selection.SpacingMetres);
-            Roster.Merge(e);
-            AssignSlots();
-            WingLog.Logger.LogInfo($"[Wing] element {ElementRoster.Letter(e)} rejoined A");
-        }
-
-        private void ResetElements()
-        {
-            Roster = new ElementRoster();
-            Settings.Clear();
-            for (int e = 1; e < ElementRoster.MaxElements; e++)
-            {
-                wings[e] = null;
-                planners[e] = null;
-            }
-        }
-
-        private static bool Flying(Aircraft a) =>
-            a != null && !a.disabled && a.pilots != null && a.pilots.Length > 0 && !a.pilots[0].dead && !a.pilots[0].ejected;
 
         private static bool Alive(Unit u) => u is Aircraft a ? Flying(a) : u != null && !u.disabled;
 
@@ -808,7 +632,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
             LeaderUnit = Anchor != null ? Anchor : Player;
             if (!ReferenceEquals(before, LeaderUnit))
             {
-                if ((object)before != null && (object)LeaderUnit != null && !Planner.Active) Wing?.ResetLeader();
+                leaderSensor.Restart();
+                if (!Planner.Active) Wing?.ResetLeader();
                 leaderClass = LeaderUnit is Aircraft a ? ProfileReader.ClassOf(a) : AirframeClass.FixedWing;
             }
             UpdateUse();
@@ -889,40 +714,37 @@ namespace BoscaliSummer.Features.Wing.Runtime
             for (int i = Members.Count - 1; i >= 0; i--)
             {
                 WingMember m = Members[i];
-                bool ours = ReferenceEquals(m.Pilot.currentState, m.State) ||
-                            (m.Recovery != null && m.Recovery.Phase == RecoveryPhase.Landing && NativeLandingBridge.Landing(m.Pilot)) ||
-                            (m.Engaged && InNativeCombat(m));
+                bool ours = m.CanControl && OwnsPilotState(m);
                 if (!m.Released && m.Alive && ours) continue;
-                m.Ground?.Leave();
-                m.Recovery?.Leave();
-                RestoreRadar(m);
-                Unlist(m);
-                ReleasePad(m);
+                FreeReservations(m);
                 RetirePilot(m);
 
                 Events.Push(new WingEvent
                 {
                     Time = missionTime, Member = m.Seat, Kind = WingEventKind.MemberLost, Reason = LossOf(m), Element = (byte)ElementOf(m),
-                    Id = (object)m.Aircraft != null ? m.Aircraft.persistentID.Id : 0u,
+                    Id = m.AircraftId.Id,
                 });
-                if ((object)m.Aircraft != null)
-                {
-                    Roster.Remove(m.Aircraft.persistentID.Id);
-                    Settings.Members.Forget(m.Aircraft.persistentID.Id);
-                }
+                Roster.Remove(m.AircraftId.Id);
+                Settings.Members.Forget(m.AircraftId.Id);
                 Members.RemoveAt(i);
                 changed = true;
                 WingLog.Logger.LogInfo($"[Wing] #{m.Number} left the wing: {LeaveReason(m, ours)}");
             }
             if (!changed) return;
-
-            if (Members.Count == 0 && Wing != null) Wing.Solver.ResetStack();
+            if (Members.Count == 0 && Wing != null)
+            {
+                FieldRegistry.ReleaseRunways();
+                Wing.Solver.ResetStack();
+                Wing.ResetLeader();
+                Array.Clear(wings, 0, wings.Length);
+                terrainElapsed = 0f;
+            }
             for (int i = 0; i < Members.Count; i++)
             {
                 Members[i].Seat = i;
-                Events.Seat(i, (object)Members[i].Aircraft != null ? Members[i].Aircraft.persistentID.Id : 0u);
+                Events.Seat(i, Members[i].AircraftId.Id);
             }
-            AssignSlots();
+            CloseEmptyElements(TransitionReason.NoWing);
             RosterChanged?.Invoke();
         }
 
@@ -947,151 +769,21 @@ namespace BoscaliSummer.Features.Wing.Runtime
             return ours ? "unknown" : $"pilot state now {(m.Pilot.currentState != null ? m.Pilot.currentState.GetType().Name : "none")}";
         }
 
-        public static float LongStopSeconds = 15f;
-
-        private void TraceRoll(WingMember m)
-        {
-            if (m.Ground.Phase != GroundPhase.Roll || missionTime < m.RollTraceAt) return;
-            m.RollTraceAt = missionTime + 1f;
-            m.Ground.RunwayError(m.Last.Pos, m.Last.Fwd, out float heading, out float lateral);
-            var inputs = m.Aircraft.GetInputs();
-            WingLog.Verbose($"[Ground] roll t={missionTime:0.0} #{m.Number} v {m.Last.Speed:0.0} heading {heading:0.0} off centreline {lateral:0.0} m, " +
-                                  $"yaw {inputs.yaw:0.00} pitch {inputs.pitch:0.00} throttle {m.Last.Throttle:0.00} brake {inputs.brake:0.00}, " +
-                                  $"radar {m.Last.RadarAlt:0.0}, bank {m.Last.BankDeg:0.0}, yaw rate {m.Last.R * 57.2958f:0.0} deg/s");
-        }
-
-        private void LogLongStop(WingMember m)
-        {
-            GroundPhase phase = m.Ground.Phase;
-            bool taxiing = phase == GroundPhase.TaxiOut || phase == GroundPhase.HoldShort || phase == GroundPhase.TaxiIn ||
-                phase == GroundPhase.LineUp || phase == GroundPhase.Roll;
-            if (!taxiing || m.Last.Speed > 0.5f)
-            {
-                m.StoppedSince = float.NaN;
-                m.StopLogged = false;
-                return;
-            }
-            if (float.IsNaN(m.StoppedSince)) m.StoppedSince = missionTime;
-            if (m.StopLogged || missionTime - m.StoppedSince < LongStopSeconds) return;
-            m.StopLogged = true;
-            WingLog.Verbose($"[Ground] #{m.Number} stopped {LongStopSeconds:0} s in {phase} at ({m.Last.Pos.X:0}, {m.Last.Pos.Z:0}): " +
-                                  $"{m.Ground.Stop}{(m.Ground.StopWho >= 0 ? " (member " + NumberOf(m.Ground.StopWho) + ")" : "")}; " +
-                                  $"command {m.Ground.LastCommand.Speed:0.0} m/s{(m.Ground.LastCommand.Stop ? " stop" : "")} curvature {m.Ground.LastCommand.Curvature:0.000}/m, " +
-                                  $"yaw {m.Aircraft.GetInputs().yaw:0.00}, " +
-                                  $"{m.Ground.StopDistance:0} m to the stop, throttle {m.Last.Throttle:0.00}, brake {m.Aircraft.GetInputs().brake:0.00}, " +
-                                  $"radar {m.Last.RadarAlt:0.0}, pitch {m.Last.PitchDeg:0.0}, bank {m.Last.BankDeg:0.0}, gear {m.Aircraft.gearState}; " +
-                                  StopDiagnostics(m.Aircraft));
-        }
-
-        private static string StopDiagnostics(Aircraft a)
-        {
-            float thrust = 0f, max = 0f, rpm = -1f, thrustN = 0f, maxN = 0f;
-            int n = 0;
-
-            if (a.engineStates != null) foreach (IEngine e in a.engineStates)
-            {
-                if (e == null) continue;
-                if (e is IPowerSource ps) { thrust += ps.GetPower(); max += ps.GetMaxPower(); }
-                thrustN += e.GetThrust(); maxN += e.GetMaxThrust();
-
-                if (rpm < 0f) rpm = e.GetRPMRatio();
-                n++;
-            }
-            string etype = "none";
-            if (a.engineStates != null) foreach (IEngine e in a.engineStates) { if (e != null) { etype = e.GetType().Name; break; } }
-            float fuel = 0f, cap = 0f; int tanks = 0;
-            if (a.GetFuelTanks() != null) foreach (FuelTank t in a.GetFuelTanks()) { if (t == null) continue; tanks++; fuel += t.fuelMass; cap += t.GetCapacity(); }
-            int gears = 0, gearsOff = 0;
-            if (a.partLookup != null) foreach (UnitPart part in a.partLookup)
-            {
-                if (part == null) continue;
-                LandingGear lg = part.GetComponentInChildren<LandingGear>();
-                if (lg == null) continue;
-                gears++;
-                if (!lg.enabled) gearsOff++;
-            }
-            Rigidbody rb = a.rb;
-            Pilot p = AircraftReadout.PrimaryPilot(a);
-            ControlInputs i = a.GetInputs();
-            return $"engines {n} power {thrust:0} of {max:0} rpm {rpm:0.00}; body kinematic {(rb != null && rb.isKinematic)} sleeping {(rb != null && rb.IsSleeping())} " +
-                   $"v {(rb != null ? rb.velocity.magnitude : -1f):0.00} m/s mass {(rb != null ? rb.mass : -1f):0}; state {(p != null ? p.GetCurrentState() : "none")}; " +
-                   $"inputs {i} etype {etype} fuel {fuel:0}/{cap:0} tanks {tanks} ign {a.Ignition} thr {thrustN:0}/{maxN:0}N gears {gears}({gearsOff} off)";
-        }
-
-        public static float GroundTraceSeconds = 10f;
-        private float traceClock;
-        private readonly HashSet<FieldTraffic> traced = new HashSet<FieldTraffic>();
-
-        private void TraceGround()
-        {
-            traced.Clear();
-            foreach (WingMember m in Members)
-            {
-                if (m.Released) continue;
-                if (!m.OnGround)
-                {
-                    RecoveryPilot r = m.Recovery;
-                    if (r != null && (r.Phase == RecoveryPhase.Approach || r.Phase == RecoveryPhase.Landing))
-                    {
-                        Vec3 pos = m.Aircraft.GlobalPosition().ToVec3();
-                        Vec3 point = r.ApproachPoint(m.Last);
-                        WingLog.Logger.LogInfo($"[Recovery] trace t={missionTime:0} #{m.Number} {r.Phase} to {r.Field.Field.Name}: " +
-                                              $"{(point - pos).Horizontal.Length:0} m from the approach point, alt {pos.Y:0} " +
-                                              $"(point {point.Y:0}), radar {m.Aircraft.radarAlt:0}, v {m.Aircraft.speed:0}, holding {r.Holding}, " +
-                                              $"tries {r.FailedLandings}, state {(m.Pilot != null ? m.Pilot.currentState : null)?.GetType().Name ?? "none"} " +
-                                              $"{NativeLandingBridge.Mode(m.Pilot)}");
-                    }
-                    else if (r == null && m.Profile.Class != AirframeClass.FixedWing && (object)m.Aircraft != null)
-
-                        WingLog.Logger.LogInfo($"[Wing] rotor trace t={missionTime:0} #{m.Number} {m.Brain.Mind.Current} alt {m.Last.Pos.Y:0} radar " +
-                                              $"{m.Last.RadarAlt:0} vy {m.Last.Vel.Y:0.0} tas {m.Last.Tas:0} rpm {m.Last.RotorRpm:0.000} collective " +
-                                              $"{m.Aircraft.GetInputs().throttle:0.00}{Vertical(m)}");
-                    continue;
-                }
-                GroundPilot g = m.Ground;
-                WingLog.Logger.LogInfo($"[Ground] trace t={missionTime:0} #{m.Number} id {m.Id} {g.Phase} stop={g.Stop}" +
-                                      $"{(g.StopWho >= 0 ? " (" + NumberOf(g.StopWho) + ")" : "")} at ({m.Last.Pos.X:0}, {m.Last.Pos.Z:0}) " +
-                                      $"v {m.Last.Speed:0.0} alt {m.Last.RadarAlt:0.0} throttle {m.GroundOutput.Throttle:0.00} brake {m.GroundOutput.Brake:0.0}" +
-                                      (m.Profile.Class != AirframeClass.FixedWing
-                                          ? $" rpm {m.Last.RotorRpm:0.00} roof {g.RoofOverhead} exited {g.ExitedHangar}{Vertical(m)}" : ""));
-                if (traced.Add(g.Field)) WingLog.Logger.LogInfo($"[Ground] trace {g.Field.Field.Name}: {g.Field.Describe()}");
-            }
-        }
-
-        private static string Vertical(WingMember m)
-        {
-            RotaryController c = m.Brain.Pipeline is TiltwingPipeline tw ? tw.Rotary.Controller
-                : m.Brain.Pipeline is RotaryPipeline rp ? rp.Controller : null;
-            string mode = m.Brain.Pipeline is TiltwingPipeline t ? " " + t.Mode.ToString().ToLowerInvariant() : "";
-            string tilt = "";
-            TiltWingController nacelles = m.Profile.Class == AirframeClass.Tiltwing ? m.Aircraft.GetComponentInChildren<TiltWingController>() : null;
-            if (nacelles != null) tilt = $" nacelles {nacelles.GetWingAngle():0.00} of {nacelles.GetLowerAngleLimit():0.00}..{nacelles.GetUpperAngleLimit():0.00}";
-            return c == null ? mode + tilt : $"{mode} trim {c.Trim:0.00} hover {m.Profile.HoverCollective:0.00} ceiling {c.CollectiveCeiling:0.00}{tilt}";
-        }
-
-        private string NumberOf(int id)
-        {
-            foreach (WingMember x in Members)
-                if (x.Id == id) return "#" + x.Number;
-            return "id " + id;
-        }
-
-        private void Probe(float dt)
+        private void Probe(in AnchorSample anchor, float dt)
         {
             bool any = false;
             float raw = 0f;
-            if (Planner.Active || Alive(LeaderUnit))
+            if (anchor.Present)
             {
-                AnchorSample l = SampleAnchor(0f);
-                raw = TerrainProbe.LookAhead(l.Pos, l.Vel);
+                raw = TerrainProbe.LookAhead(anchor.Pos, anchor.Vel);
 
-                if (Planner.Active) raw = Math.Max(raw, TerrainProbe.LookAheadFar(l.Pos, l.Vel));
+                if (Planner.Active) raw = Math.Max(raw, TerrainProbe.LookAheadFar(anchor.Pos, anchor.Vel));
                 any = true;
             }
             for (int i = 0; i < Members.Count; i++)
             {
                 WingMember m = Members[i];
-                if (!m.Alive) continue;
+                if (m.Released || m.SampledAt != frameTime) continue;
                 float own = TerrainProbe.LookAhead(m.Last.Pos, m.Last.Vel, out float near);
                 m.NearFloorY = near;
                 m.OwnFloor.Update(own, dt);
@@ -1101,26 +793,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
             if (any) floor.Update(raw, dt);
         }
 
-        private void LogEvents()
-        {
-            long fresh = Math.Min(Events.Total - eventsLogged, Events.Count);
-            for (int i = Events.Count - (int)fresh; i < Events.Count; i++)
-            {
-                WingEvent e = Events[i];
-                if (e.Kind >= WingEventKind.TaskStarted && e.Kind <= WingEventKind.WaypointReached)
-                {
-                    string task = string.Format(CultureInfo.InvariantCulture, "[Wing] t={0:0.0} task {1} {2} ({3})", e.Time, e.Task, e.Kind, e.Reason);
-                    if (e.Kind == WingEventKind.TaskFailed) WingLog.Logger.LogInfo(task);
-                    else WingLog.Verbose(task);
-                    continue;
-                }
-                bool notable = e.Kind == WingEventKind.MemberLost || e.Kind == WingEventKind.DepartureAborted || e.Kind == WingEventKind.LandingFailed;
-                if (notable || WingSettings.Instance.VerboseLogging.Value)
-                    WingLog.Logger.LogInfo(string.Format(CultureInfo.InvariantCulture, "[Wing] t={0:0.0} #{1} {2} {3}->{4} ({5})",
-                        e.Time, e.Member + 2, e.Kind, e.From, e.To, e.Reason));
-            }
-            eventsLogged = Events.Total;
-        }
     }
 
     internal enum PilotFate : byte { Home, Released, Down }

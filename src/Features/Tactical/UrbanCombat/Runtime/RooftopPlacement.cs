@@ -10,23 +10,27 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         internal const int MaxPerZone = 6;
 
         internal const float MinRoofSpan = 10f;
-        private static readonly string[] Keys = { "Emplacement1_MG", "Emplacement1_ATGM", "Emplacement1_23mm" };
+        private static readonly string[] Keys = { "Emplacement1_MG", "Emplacement1_ATGM", "Emplacement1_23mm", "Emplacement1_MANPADS" };
 
         internal static BuildingDefinition ResolveDefinition(int slot, int seed, int tier)
         {
             if (Encyclopedia.i == null || Encyclopedia.i.buildings == null) return null;
             string key = Keys[GarrisonComposition.DefinitionIndex(slot, seed, tier, Keys.Length)];
+            BuildingDefinition fallback = null;
             foreach (BuildingDefinition definition in Encyclopedia.i.buildings)
-                if (definition != null && definition.buildingType == BuildingType.DEF &&
-                    definition.unitPrefab != null && string.Equals(definition.jsonKey, key, StringComparison.OrdinalIgnoreCase))
-                    return definition;
-            return null;
+            {
+                if (definition == null || definition.buildingType != BuildingType.DEF || definition.unitPrefab == null) continue;
+                if (string.Equals(definition.jsonKey, key, StringComparison.OrdinalIgnoreCase)) return definition;
+                if (fallback == null && string.Equals(definition.jsonKey, Keys[0], StringComparison.OrdinalIgnoreCase)) fallback = definition;
+            }
+            return fallback;
         }
 
         internal static string BuildMarkerName(string name, Vector4 roofExtents) =>
             GarrisonMarkerInfo.Append(name, roofExtents.x, roofExtents.y, roofExtents.z, roofExtents.w);
 
-        private static readonly System.Collections.Generic.List<Collider> scratchProbes = new System.Collections.Generic.List<Collider>(8);
+        private static readonly System.Collections.Generic.List<Collider> scratchProbes = new System.Collections.Generic.List<Collider>(16);
+        private static readonly System.Collections.Generic.List<Collider> scratchExisting = new System.Collections.Generic.List<Collider>(16);
         private static readonly System.Collections.Generic.List<GameObject> scratchTemporary = new System.Collections.Generic.List<GameObject>(8);
         private static readonly Vector3[] scratchFootprint = new Vector3[9];
 
@@ -38,52 +42,63 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             roofExtents = Vector4.zero;
             float halfX = Mathf.Max(4f, definition.width * 0.5f + 1.5f);
             float halfZ = Mathf.Max(4f, definition.length * 0.5f + 1.5f);
-            MeshFilter[] filters = shell.GetComponentsInChildren<MeshFilter>(true);
             var probes = scratchProbes;
             probes.Clear();
+            var existingAll = scratchExisting;
+            existingAll.Clear();
             var temporary = scratchTemporary;
             temporary.Clear();
             try
             {
-                for (int i = 0; i < filters.Length && probes.Count < 8; i++)
+                // Prefer existing enabled non-trigger colliders on root or children (zero PhysX bake, zero SyncTransforms).
+                shell.GetComponentsInChildren(false, existingAll);
+                bool hasMeshCollider = false;
+                for (int i = 0; i < existingAll.Count; i++)
                 {
-                    MeshFilter filter = filters[i];
-                    if (filter.sharedMesh == null || !filter.gameObject.activeInHierarchy ||
-                        filter.GetComponent<MeshRenderer>() == null) continue;
-                    Vector3 scale = filter.transform.lossyScale;
-                    if (scale.x <= 0f || scale.y <= 0f || scale.z <= 0f) continue;
-                    var existing = filter.GetComponent<MeshCollider>();
-                    if (existing != null && existing.enabled && !existing.isTrigger &&
-                        existing.sharedMesh == filter.sharedMesh)
+                    Collider col = existingAll[i];
+                    if (col == null || !col.enabled || col.isTrigger) continue;
+                    if (col is MeshCollider) hasMeshCollider = true;
+                    probes.Add(col);
+                }
+
+                if (!hasMeshCollider)
+                {
+                    MeshFilter[] filters = shell.GetComponentsInChildren<MeshFilter>(true);
+                    for (int i = 0; i < filters.Length && temporary.Count < 8; i++)
                     {
-                        probes.Add(existing);
-                        continue;
-                    }
-                    var box = filter.GetComponent<BoxCollider>();
-                    if (!filter.sharedMesh.isReadable && (box == null || !box.enabled || box.isTrigger)) continue;
-                    var go = new GameObject("BoscaliSummer.RoofProbe") { layer = 2 };
-                    go.transform.SetParent(filter.transform, false);
-                    temporary.Add(go);
-                    if (filter.sharedMesh.isReadable)
-                    {
-                        var probe = go.AddComponent<MeshCollider>();
-                        probe.sharedMesh = filter.sharedMesh;
-                        probes.Add(probe);
-                    }
-                    else
-                    {
-                        var probe = go.AddComponent<BoxCollider>();
-                        Bounds visible = filter.sharedMesh.bounds;
-                        float bottom = box.center.y - box.size.y * .5f;
-                        float top = Mathf.Max(bottom + .01f, visible.max.y);
-                        probe.center = new Vector3(box.center.x, (bottom + top) * .5f, box.center.z);
-                        probe.size = new Vector3(box.size.x, top - bottom, box.size.z);
-                        probes.Add(probe);
+                        MeshFilter filter = filters[i];
+                        if (filter.sharedMesh == null || !filter.gameObject.activeInHierarchy ||
+                            filter.GetComponent<MeshRenderer>() == null) continue;
+                        Vector3 scale = filter.transform.lossyScale;
+                        if (scale.x <= 0f || scale.y <= 0f || scale.z <= 0f) continue;
+                        if (!filter.sharedMesh.isReadable)
+                        {
+                            var box = filter.GetComponent<BoxCollider>();
+                            if (box == null || !box.enabled || box.isTrigger) continue;
+                            var go = new GameObject("BoscaliSummer.RoofProbe") { layer = 2 };
+                            go.transform.SetParent(filter.transform, false);
+                            temporary.Add(go);
+                            var probe = go.AddComponent<BoxCollider>();
+                            Bounds visible = filter.sharedMesh.bounds;
+                            float bottom = box.center.y - box.size.y * .5f;
+                            float top = Mathf.Max(bottom + .01f, visible.max.y);
+                            probe.center = new Vector3(box.center.x, (bottom + top) * .5f, box.center.z);
+                            probe.size = new Vector3(box.size.x, top - bottom, box.size.z);
+                            probes.Add(probe);
+                            continue;
+                        }
+                        if (probes.Count > 0) continue;
+                        var mgo = new GameObject("BoscaliSummer.RoofProbe") { layer = 2 };
+                        mgo.transform.SetParent(filter.transform, false);
+                        temporary.Add(mgo);
+                        var meshProbe = mgo.AddComponent<MeshCollider>();
+                        meshProbe.sharedMesh = filter.sharedMesh;
+                        probes.Add(meshProbe);
                     }
                 }
                 if (probes.Count == 0) return false;
 
-                Physics.SyncTransforms();
+                if (temporary.Count > 0) Physics.SyncTransforms();
                 float bestHeight = float.MinValue;
                 float bestDistance = float.MaxValue;
 
@@ -106,7 +121,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                             foreach (Collider probe in probes)
                                 if (probe.Raycast(ray, out RaycastHit hit, bounds.size.y + 6f) &&
                                     (!found || hit.point.y > top.point.y)) { top = hit; found = true; }
-                            if (!found || top.normal.y < 0.985f || top.point.y < bounds.center.y)
+                            if (!found || top.normal.y < 0.985f || top.point.y < bounds.center.y ||
+                                top.point.y <= Datum.LocalSeaY + 1f)
                             { valid = false; break; }
 
                             if (Physics.Raycast(ray, out RaycastHit obstruction, top.distance - 0.05f,
@@ -129,6 +145,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             }
             finally
             {
+                existingAll.Clear();
+                probes.Clear();
                 foreach (GameObject probe in temporary)
                 {
                     if (probe != null) { probe.SetActive(false); UnityEngine.Object.Destroy(probe); }

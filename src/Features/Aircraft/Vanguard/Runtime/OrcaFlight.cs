@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Networking;
 
@@ -26,7 +27,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 else PlanSwim(pos);
                 return;
             }
-            if (!sleeper && !(target is Ship live && !live.disabled)) Retask(orcaAim);
+            if (!sleeper && !HostileHull(target)) Retask(orcaAim);
             Vector3 tVel = Vector3.zero;
             GlobalPosition aim = sleeper ? orcaAim : TargetPosition(out tVel);
             if (!sleeper) orcaAim = aim;
@@ -55,7 +56,20 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void ArmOrca()
         {
             orcaArmed = true;
-            if (target is Ship ship && !ship.disabled) return;
+            if (HostileHull(target)) return;
+            if (LandingZones.TryGet(launcher, out GlobalPosition mark) && mark.y <= 0.5f)
+            {
+                Vector3 offset = mark - launchPos;
+                offset.y = 0f;
+                if (offset.sqrMagnitude <= 12000f * 12000f)
+                {
+                    sleeper = true;
+                    orcaAim = mark;
+                    target = null;
+                    missile.SetTarget(null);
+                    return;
+                }
+            }
             GlobalPosition aim = target != null && !target.disabled
                 ? TargetPosition(out _)
                 : launchPos + bearing * OrcaSleeper.DropRange(launchPos.y);
@@ -71,9 +85,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             missile.SetTarget(hull);
         }
 
-        private Ship NearestHostileShip(GlobalPosition at, float radius)
+        private Ship NearestHostileShip(GlobalPosition at, float radius, Vector3 heading = default)
         {
             FactionHQ own = missile.NetworkHQ;
+            if (own == null) return null;
             Ship best = null;
             float bestSq = radius * radius;
             foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
@@ -81,16 +96,23 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (hq == null || hq == own) continue;
                 foreach (PersistentID id in hq.factionUnits)
                 {
-                    if (!UnitRegistry.TryGetUnit(id, out Unit unit) || !(unit is Ship ship) || ship.disabled) continue;
+                    if (!UnitRegistry.TryGetUnit(id, out Unit unit) || !(unit is Ship ship) || !HostileHull(ship)) continue;
                     Vector3 off = ship.GlobalPosition() - at;
-                    float sq = off.x * off.x + off.z * off.z;
-                    if (sq > bestSq) continue;
+                    off.y = 0f;
+                    float sq = off.sqrMagnitude;
+                    if (sq > bestSq || OutsideCloseTurn(heading, off)) continue;
                     bestSq = sq;
                     best = ship;
                 }
             }
             return best;
         }
+
+        private bool HostileHull(Unit unit) => unit is Ship ship && ship != null && !ship.disabled && missile.NetworkHQ != null &&
+            ship.NetworkHQ != null && ship.NetworkHQ != missile.NetworkHQ;
+
+        private static bool OutsideCloseTurn(Vector3 heading, Vector3 to) =>
+            heading != Vector3.zero && to.sqrMagnitude < 600f * 600f && Vector3.Angle(heading, to) > 75f;
 
         private void Sleep()
         {
@@ -118,8 +140,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             nextScan = age + OrcaSleeper.ScanInterval;
             if (OrcaSleeper.Expired(age - sleptAge))
             {
-                OrcaNet.Report(launcher, OrcaCall.Expired, null, 0f);
-                Detonate();
+                ScuttleOrca();
                 return;
             }
             Ship hull = NearestHostileShip(pos, OrcaSleeper.WakeRange);
@@ -140,10 +161,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             runDepth = Physics.Raycast(here + Vector3.up * 5f, Vector3.down, out RaycastHit floor, 60f, (int)PhysicsLayers.StaticsMask)
                 ? WaterRun.RunDepth(floor.point.GlobalY())
                 : WaterRun.Depth;
-            bool tracking = target is Ship ship && !ship.disabled;
+            bool tracking = HostileHull(target);
             Vector3 to = tracking ? target.GlobalPosition() - pos : Vector3.zero;
             Vector3 flatTo = new Vector3(to.x, 0f, to.z);
-            if (tracking && Vector3.Angle(swimHeading, flatTo) > 75f && flatTo.magnitude < 600f) tracking = false;
+            if (tracking && OutsideCloseTurn(swimHeading, flatTo)) tracking = false;
             if (tracking)
             {
                 lostFor = 0f;
@@ -156,11 +177,23 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             lostFor += PlanInterval;
             if (lostFor < WaterRun.LostLimit) return;
+            float age = missile.timeSinceSpawn;
+            if (age >= nextScan)
+            {
+                nextScan = age + OrcaSleeper.ScanInterval;
+                Ship replacement = NearestHostileShip(pos, OrcaSleeper.WakeRange, swimHeading);
+                if (replacement != null && replacement != target)
+                {
+                    target = replacement;
+                    missile.SetTarget(replacement);
+                    return;
+                }
+            }
             searchFor = searchFor < 0f ? 0f : searchFor + PlanInterval;
             if (searchFor > WaterRun.SearchTime)
             {
-                if (sleptAge < 0f || !OrcaSleeper.Expired(missile.timeSinceSpawn - sleptAge)) Sleep();
-                else Detonate();
+                if (sleptAge < 0f || !OrcaSleeper.Expired(age - sleptAge)) Sleep();
+                else ScuttleOrca();
                 return;
             }
             swimHeading = Quaternion.Euler(0f, WaterRun.SnakeYaw(searchFor, seed) * PlanInterval, 0f) * swimHeading;
@@ -178,7 +211,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 underwater = true;
                 Vector3 v0 = new Vector3(rb.velocity.x, 0f, rb.velocity.z);
                 swimHeading = v0.sqrMagnitude > 1f ? v0.normalized : missile.transform.forward;
-                if (sleeper || !WaterRun.Accepts(target is Ship ship && !ship.disabled)) Sleep();
+                if (sleeper || !WaterRun.Accepts(HostileHull(target))) Sleep();
                 else OrcaNet.Report(launcher, OrcaCall.Running, target, 0f);
             }
             if (asleep)
@@ -191,7 +224,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 return true;
             }
             Vector3 here = missile.transform.position;
-            if (target is Ship keel && !keel.disabled)
+            if (HostileHull(target) && target is Ship keel)
             {
                 Vector3 off = target.GlobalPosition() - missile.GlobalPosition();
                 if (WaterRun.UnderKeel(new Vector2(off.x, off.z).magnitude, keel.maxRadius))
@@ -221,6 +254,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void Hit(Ship ship)
         {
             OrcaNet.Report(launcher, OrcaCall.Hit, ship != null ? ship : target, 0f);
+        }
+
+        private void ScuttleOrca()
+        {
+            OrcaNet.Report(launcher, OrcaCall.Expired, null, 0f);
+            RemoveQuietly(missile);
         }
     }
 }

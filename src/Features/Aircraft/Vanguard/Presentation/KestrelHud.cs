@@ -14,7 +14,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (!ModuleServices.TryGet(out IHudBoard board)) return;
             VanguardHudFeeds.DeclareChannel(Channel, "KESTREL");
             VanguardHudFeeds.Acquire(board, Owner, Channel, droneKey)?.Set(phase == KestrelPhase.Depart ? HudTone.Caution : HudTone.Info,
-                KestrelProfile.HudText(phase, stationLeft), detail, stationLeft / KestrelProfile.StationSeconds);
+                KestrelProfile.HudText(phase, stationLeft), phase == KestrelPhase.Transit ? "TO RECON ORBIT"
+                    : phase == KestrelPhase.Depart ? "LASER OFF" : detail, stationLeft / KestrelProfile.StationSeconds);
         }
     }
 }

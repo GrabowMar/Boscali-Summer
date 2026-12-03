@@ -9,6 +9,7 @@ namespace BoscaliSummer.Core.Config
     {
         public static void RemoveEntries(ConfigFile config)
         {
+            BindAndRemove(config, "AI", "Mode", string.Empty);
             BindAndRemove(config, "Performance", "FrameRateCap", false);
             BindAndRemove(config, "Smoke", "Enabled", true);
             BindAndRemove(config, "Smoke", "Strength", 1f);

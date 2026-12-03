@@ -22,7 +22,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
         private static Material FindCargoHookRope()
         {
-            SlingloadHook[] allHooks = Resources.FindObjectsOfTypeAll<SlingloadHook>();
+            SlingloadHook[] allHooks = UnityEngine.Object.FindObjectsByType<SlingloadHook>(FindObjectsSortMode.None);
             for (int i = 0; i < allHooks.Length; i++)
             {
                 if (allHooks[i] != null)
@@ -32,18 +32,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                         return lr.sharedMaterial;
                 }
             }
-
-            Material[] allMats = Resources.FindObjectsOfTypeAll<Material>();
-            for (int i = 0; i < allMats.Length; i++)
-            {
-                if (allMats[i] != null && (allMats[i].name.Contains("sling", StringComparison.OrdinalIgnoreCase) ||
-                                           allMats[i].name.Contains("cable", StringComparison.OrdinalIgnoreCase) ||
-                                           allMats[i].name.Contains("hook", StringComparison.OrdinalIgnoreCase)))
-                {
-                    return allMats[i];
-                }
-            }
-
             return null;
         }
 

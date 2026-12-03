@@ -12,6 +12,10 @@ strips = 5                 # or the desert preset's three-strip count cuts the [
 beach = [214, 196, 160]    # pale Mediterranean sand, not the Sahara's gold
 refinery = false           # a holiday island: no oil works behind its second port
 
+[military]
+count = 4
+types = ["logistics_depot", "forward_outpost", "air_defense_site", "command_base"]
+
 [preset]
 description = "A Mediterranean island in the Jazira Sea, once the seat of the sea sultanate: one great volcano west of centre with the wrecked Helios Array on its summit, white villages among vineyards and olive groves round its feet, the harbour city of Al Ashkar on the south coast and empty hotels on the east beaches. PALA landed on the north coast in March 2070 and holds North Field; the BDF holds Al Ashkar and South Field, and both climb toward the summit."
 superweapon = false        # the Helios Array is the recipe's own [[site]], on the caldera bench

@@ -40,7 +40,14 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
             mirror = 1f;
             crossTime = -1f;
             turnAccum = 0f;
+            turnDir = 0;
+            levelTime = 0f;
+            compress = 1f;
+            compressRate = 0f;
+            Array.Clear(framePrimed, 0, framePrimed.Length);
         }
+
+        public void ResetSlot(int slot) => framePrimed[slot] = false;
 
         private const int N = FormationCatalog.MaxSlots;
         private float compress = 1f, compressRate;
@@ -58,7 +65,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
             StackNow += Scalar.Clamp(StackOffset - StackNow, -step, step);
             float stackRate = dt > 0f ? (StackNow - stackWas) / dt : 0f;
             count = Math.Min(count, N);
-            TrackTurn(leader.TurnRate, dt);
+            if ((def.Modifiers & FormationModifiers.Crossover) != 0) TrackTurn(leader.TurnRate, dt);
             float sign = Crossover(def, spacing, count, dt, out float bump);
             bool crossing = crossTime >= 0f;
 
@@ -70,6 +77,8 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
                     target = Math.Min(target, CompressTarget(SlotFor(def, i).Right * spacing * mirror, leader, caps[i]));
                 k = EaseCompress(target, dt);
             }
+            float speed = leader.Speed;
+            float along = TurnFrame.Along(leader);
             for (int i = 0; i < count; i++)
             {
                 SlotDef slot = SlotFor(def, i);
@@ -82,11 +91,17 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
                 float bankRate = FrameBank(i, right, leader.BankDeg, dt);
 
                 float aftM = (slot.Aft + extraAft) * spacing, upM = slot.Up * FormationCatalog.StackMetres + dip;
-                float delay = TurnFrame.PathDelay(aftM, leader.Vel.Length, out float rigidAft);
-                float rigidRate = TurnFrame.RigidAftRate(aftM, leader.Vel.Length, TurnFrame.Along(leader));
-                LeaderEstimate at = TurnFrame.Delayed(leader, delay);
-                if (history != null && delay > HistoryBlendStart)
-                    at = LeaderHistory.Blend(at, history.At(delay), Scalar.SmoothStep(HistoryBlendStart, HistoryBlendFull, delay));
+                float delay = TurnFrame.PathDelay(aftM, speed, out float rigidAft);
+                float rigidRate = TurnFrame.RigidAftRate(aftM, speed, along);
+                LeaderEstimate at;
+                if (history != null && delay >= HistoryBlendFull)
+                    at = history.At(delay);
+                else
+                {
+                    at = delay == 0f ? leader : TurnFrame.Delayed(leader, delay);
+                    if (history != null && delay > HistoryBlendStart)
+                        at = LeaderHistory.Blend(at, history.At(delay), Scalar.SmoothStep(HistoryBlendStart, HistoryBlendFull, delay));
+                }
                 RefState r = TurnFrame.Evaluate(at, frameBank[i], bankRate, right, 0f, upM, w, rigidAft, rigidRate);
 
                 if (StackNow != 0f || stackRate != 0f)

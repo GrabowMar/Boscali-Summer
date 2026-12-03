@@ -19,5 +19,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             radius = MinRadius + Deterministic.UnitFloat(Deterministic.Hash((int)h, 7, 0)) * (MaxRadius - MinRadius);
             variant = (int)(Deterministic.UnitFloat(Deterministic.Hash((int)h, 13, 0)) * VariantCount) % VariantCount;
         }
+
+        public static void RotateXZ(float lx, float lz, float cos, float sin, out float wx, out float wz)
+        {
+            wx = lx * cos - lz * sin;
+            wz = lx * sin + lz * cos;
+        }
     }
 }

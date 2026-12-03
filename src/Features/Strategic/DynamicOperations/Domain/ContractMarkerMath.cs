@@ -10,6 +10,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
         public readonly string Family;
         public readonly string Status;
         public readonly float X;
+        public readonly float Y;
         public readonly float Z;
         public readonly float Radius;
         public readonly float Seconds;
@@ -33,6 +34,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
             Status = view.Status ?? string.Empty;
             HasMarker = view.HasMarker && float.IsFinite(view.X) && float.IsFinite(view.Z);
             X = HasMarker ? view.X : 0f;
+            Y = HasMarker && float.IsFinite(view.Y) ? view.Y : 0f;
             Z = HasMarker ? view.Z : 0f;
             Radius = float.IsFinite(view.Radius) && view.Radius > 0f ? view.Radius : 0f;
             Seconds = float.IsFinite(view.SecondsRemaining) ? view.SecondsRemaining : 0f;
@@ -53,6 +55,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
         }
 
         public MarkerTone Tone => OperationMarkerCopy.Tone(Status, Seconds);
+
+        public float MarkerHeight(float groundY) => System.Math.Max(Y, groundY) + 12f;
 
         public bool Returning => OperationMarkerCopy.Returning(Status);
 

@@ -7,6 +7,15 @@ namespace BoscaliSummer.Features.Vanguard.Domain
     {
         public const float Lifetime = 420f;
         public const float CruiseSpeed = 230f;
+        public const float EvasionSpeed = 275f;
+        public const float SpoofDelay = 1.5f;
+        public const float SpoofRcsFloor = 5f;
+        public const float SpoofRange = 6500f;
+        public const float SpoofScreen = 4500f;
+        public const float EvasionRange = 5800f;
+        public const float EvasionLookahead = 1100f;
+        public const float EvasionCycle = 4f;
+        private const float EvasionTurn = 70f * Mathf.Deg2Rad;
         public const float MinCruiseAltitude = 1500f;
         public const float MinClearance = 500f;
         public const float OrbitEnter = 4000f;
@@ -40,7 +49,39 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public static float CruiseAltitude(float launchY, float groundY) =>
             Mathf.Max(Mathf.Max(launchY, MinCruiseAltitude), groundY + MinClearance);
 
-        public static float Throttle(float speed) => Mathf.Clamp01(0.5f + (CruiseSpeed - speed) / 40f);
+        public static float Throttle(float speed, bool evading = false) =>
+            Mathf.Clamp01(0.5f + ((evading ? EvasionSpeed : CruiseSpeed) - speed) / 40f);
+
+        public static float SpoofSignature(float launchSignature) =>
+            float.IsFinite(launchSignature) ? Mathf.Max(SpoofRcsFloor, launchSignature) : SpoofRcsFloor;
+
+        public static bool SpoofOpportunity(Vector3 toAircraft, Vector3 toBait, Vector3 seekerForward, float closing)
+        {
+            float range = toBait.magnitude;
+            return range >= 350f && range <= SpoofRange && closing > 20f &&
+                range <= toAircraft.magnitude + 750f &&
+                (toAircraft - toBait).sqrMagnitude <= SpoofScreen * SpoofScreen &&
+                Vector3.Dot(seekerForward, toBait / range) >= 0.88f;
+        }
+
+        public static Vector3 EvasiveDirection(Vector3 awayFromThreat, Vector3 flightForward, float breakSide, float elapsed)
+        {
+            Vector3 away = Vector3.ProjectOnPlane(awayFromThreat, Vector3.up).normalized;
+            Vector3 forward = Vector3.ProjectOnPlane(flightForward, Vector3.up).normalized;
+            if (away.sqrMagnitude < 0.1f) away = forward.sqrMagnitude > 0.1f ? forward : Vector3.forward;
+            if (forward.sqrMagnitude < 0.1f) forward = away;
+            Vector3 across = Vector3.Cross(Vector3.up, away) * breakSide;
+            float cycle = Mathf.Max(0f, elapsed) * (2f * Mathf.PI / EvasionCycle);
+            Vector3 wanted = away * 0.65f + across * (0.9f + 0.5f * Mathf.Sin(cycle)) +
+                Vector3.up * (0.13f + 0.38f * Mathf.Sin(cycle + 0.9f));
+            wanted.Normalize();
+            float alignment = Vector3.Dot(forward, wanted);
+            float limit = Mathf.Cos(EvasionTurn);
+            if (alignment >= limit) return wanted;
+            Vector3 tangent = (wanted - forward * alignment).normalized;
+            if (tangent.sqrMagnitude < 0.1f) tangent = Vector3.Cross(Vector3.up, forward) * breakSide;
+            return forward * limit + tangent * Mathf.Sin(EvasionTurn);
+        }
 
         public static bool AboveHorizon(float radarY, float baitY, float flatRange) =>
             Mathf.Sqrt(12742000f * Mathf.Max(radarY, 0f)) + Mathf.Sqrt(12742000f * Mathf.Max(baitY, 0f)) >= flatRange;
@@ -58,6 +99,7 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         private sealed class Site
         {
             public float Seen;
+            public float LastSeen = float.NegativeInfinity;
             public float Until = float.NegativeInfinity;
         }
 
@@ -66,6 +108,8 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public bool See(uint site, float now, float dt)
         {
             if (!sites.TryGetValue(site, out Site s)) sites[site] = s = new Site();
+            if (now - s.LastSeen > dt * 1.5f) s.Seen = 0f;
+            s.LastSeen = now;
             if (s.Until > now)
             {
                 s.Until = now + MaldxRules.ExposeSeconds;
@@ -93,7 +137,8 @@ namespace BoscaliSummer.Features.Vanguard.Domain
             foreach (KeyValuePair<uint, Site> pair in sites)
             {
                 if (pair.Value.Until > now) into.Add(pair.Key);
-                else if (pair.Value.Seen <= 0f) (lapsed ??= new List<uint>()).Add(pair.Key);
+                else if (now - pair.Value.LastSeen > MaldxRules.ScanInterval * 1.5f)
+                    (lapsed ??= new List<uint>()).Add(pair.Key);
             }
             if (lapsed != null)
                 foreach (uint id in lapsed) sites.Remove(id);

@@ -38,6 +38,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             displayImage = cell.info != null ? cell.info.weaponIcon : null;
             ammo = MaxAmmo = GetComponentsInChildren<MountedMissile>(true).Length;
             AegisDoors.AttachPod(transform);
+            AegisDoors.ShowAmmo(transform, ammo);
             AegisTrigger.RegisterPod(carrier, this);
             AttachToUnit(carrier);
         }
@@ -78,6 +79,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ammo = 0;
             foreach (MountedMissile cell in cells)
                 if (cell != null) ammo += cell.ammo;
+            AegisDoors.ShowAmmo(transform, ammo);
         }
 
         internal int ReadyCell()
@@ -154,7 +156,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             public readonly List<AegisCountermeasure> Pods = new List<AegisCountermeasure>();
             public int LastFrame = -1;
             public float LastSeen = -1f;
-            public float NextFire;
+            public AegisCountermeasure LastPod;
+            public float NextFire, NextScan;
             public float NextNotice;
         }
 
@@ -210,6 +213,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             AegisCountermeasure pod = state.Pods[podIndex];
             if (pod == null || !pod.LaunchCell(cellIndex, null)) return;
             pod.ammo = Mathf.Clamp(reportedAmmo, 0, pod.MaxAmmo);
+            AegisDoors.ShowAmmo(pod.transform, pod.ammo);
             pod.RefreshSelectedHud();
         }
 
@@ -221,12 +225,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             bool held = AegisIntercept.IsHeld(now, state.LastSeen);
             state.LastFrame = Time.frameCount;
             state.LastSeen = now;
-            if (now < state.NextFire) return;
+            if (now < state.NextFire || (held && now < state.NextScan)) return;
 
             AegisCountermeasure pod = null;
             int cellIndex = -1;
-            foreach (AegisCountermeasure candidate in state.Pods)
+            int after = state.Pods.IndexOf(state.LastPod) + 1;
+            for (int i = 0; i < state.Pods.Count; i++)
             {
+                AegisCountermeasure candidate = state.Pods[(after + i) % state.Pods.Count];
                 if (candidate != null && (cellIndex = candidate.ReadyCell()) >= 0)
                 {
                     pod = candidate;
@@ -242,12 +248,15 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Missile threat = FindClosestThreat(aircraft, allowEngagedFallback: !held);
             if (threat == null)
             {
+                state.NextScan = now + 0.1f;
                 Notice(aircraft, state, AegisCue.NoThreat, now, held);
                 return;
             }
 
             if (!pod.LaunchCell(cellIndex, threat)) return;
+            state.LastPod = pod;
             state.NextFire = now + AegisIntercept.FireCooldown;
+            pod.RefreshSelectedHud();
             float range = FastMath.Distance(threat.GlobalPosition(), aircraft.GlobalPosition());
             AegisNet.RaiseLaunch(aircraft, (byte)pod.PodIndex, (byte)cellIndex, (byte)Mathf.Clamp(pod.ammo, 0, byte.MaxValue), range);
         }

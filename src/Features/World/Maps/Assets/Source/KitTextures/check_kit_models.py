@@ -43,6 +43,7 @@ EXPECTED_KINDS = {
     "scree_cluster": 3, "dune_piece": 3,
     # map polish WP7: storytelling kinds (kit/story_*.py)
     "frigate": 3, "aircraft_wreck": 3, "trench_line": 2, "relief_camp": 2, "stilt_house": 3,
+    "command_bunker": 3, "blast_wall": 3, "guard_tower": 2, "camo_shelter": 3, "checkpoint_gate": 2, "military_cargo": 3,
     **{f"tree_{s}": 1 for s in ("jungle", "pine", "conifer", "conifer_snow", "palm", "date_palm", "acacia", "olive", "cypress", "mangrove", "scrub")},
 }
 

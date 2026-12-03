@@ -11,14 +11,14 @@ namespace BoscaliSummer.Features.Vanguard.Networking
     internal struct GlaiveState
     {
         public byte Protocol;
-        public uint MissileId, Shots;
-        public byte Phase;
+        public uint MissileId, Shots, LasedId;
+        public byte Phase, Spotted;
         public float Yaw,Pitch,Slide;
     }
 
     internal sealed class GlaiveNet : ClientFeed<GlaiveState>
     {
-        internal const byte ProtocolVersion = 3;
+        internal const byte ProtocolVersion = 4;
 
         private void Awake()
         {
@@ -31,6 +31,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     w.WriteSingle(v.Yaw); w.WriteSingle(v.Pitch);
                     w.WritePackedUInt32(v.Shots);
                     w.WriteSingle(v.Slide);
+                    w.WriteByte(v.Spotted);
+                    w.WritePackedUInt32(v.LasedId);
                 }),
                 (Func<NetworkReader,GlaiveState>)(r =>
                 {
@@ -40,6 +42,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     {
                         Protocol=protocol, MissileId=r.ReadPackedUInt32(), Phase=r.ReadByte(),
                         Yaw=r.ReadSingle(),Pitch=r.ReadSingle(),Shots=r.ReadPackedUInt32(),Slide=r.ReadSingle(),
+                        Spotted=r.ReadByte(), LasedId=r.ReadPackedUInt32(),
                     };
                 }));
         }

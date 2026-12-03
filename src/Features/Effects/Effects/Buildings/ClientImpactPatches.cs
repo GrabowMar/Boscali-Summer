@@ -15,12 +15,17 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
 
-        private static void Postfix(bool __state, bool ___impacted, GlobalPosition ___position, WeaponInfo info, bool visualOnly)
+        private static void Postfix(bool __state, bool ___impacted, GlobalPosition ___position, WeaponInfo info)
         {
             try
             {
-                if (!__state && ___impacted && info != null && !visualOnly && BuildingDamage.Active != null)
-                    BuildingDamage.Active.Gun(___position);
+                if (!__state && ___impacted && info != null && BuildingDamage.Active != null)
+                {
+                    if (info.blastDamage >= 5f || info.pierceDamage >= 60f)
+                        BuildingDamage.Active.ShellImpact(___position, info.blastDamage, info.pierceDamage);
+                    else
+                        BuildingDamage.Active.Gun(___position);
+                }
             }
             catch (Exception e)
             {
@@ -37,16 +42,19 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Prefix(Unit relativeUnit, Vector3 pos, bool armed, float ___blastYield)
+        private static void Prefix(Missile __instance, Unit relativeUnit, Vector3 pos, bool armed, float ___blastYield)
         {
             // Yields up to 200 already reach every peer through MapBuilding.TakeShockwave.
             if (!armed || ___blastYield <= 200f || BuildingDamage.Active == null) return;
+            if (__instance != null && __instance.UniqueName != null &&
+                __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal)) return;
 
             try
             {
-                Vector3 world = relativeUnit != null
-                    ? relativeUnit.transform.TransformPoint(pos)
-                    : pos + Datum.origin.position;
+                Vector3 world;
+                if (relativeUnit != null) world = relativeUnit.transform.TransformPoint(pos);
+                else if (Datum.origin != null) world = pos + Datum.origin.position;
+                else return;
                 BuildingDamage.Active.Blast(world.ToGlobalPosition(), ___blastYield);
             }
             catch (Exception e)

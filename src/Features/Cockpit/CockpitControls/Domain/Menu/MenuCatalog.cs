@@ -677,7 +677,11 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                 if (w.Camera == ViewKind.Orbit && !w.HasCockpitPoint) cam.Blocked = "NO COCKPIT VIEW";
                 c.Rows.Add(b.Reg(In(camGrp, cam, w.Camera == ViewKind.Orbit ? "EXT" : "PIT")));
             }
-            if (w.MissileViewAvailable)
+            if (w.HasTacticalDrones)
+            {
+                c.Rows.Add(In(camGrp, DroneCommand(w, b)));
+            }
+            else if (w.MissileViewAvailable)
             {
                 MenuRow view = MenuRow.Action("view/mslview", "missile-view", "MISSILE POV", Cut(w.MissileStatus, MaxState),
                     "RIDE MISSILE NOSE CAMERA", "MISSILE POV");
@@ -731,11 +735,39 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
                     "CARD: " + Cut(w.KneeboardCard, MaxState - 6), "FLIP TO NEXT KNEEBOARD CARD", "KNEEBOARD CARD CHANGED"))));
 
             if (w.BoardAvailable && !w.BoardOn) Badge(c, "HUD OFF", show: true, alert: true);
+            else if (w.HasTacticalDrones) Badge(c, "DRONES", show: true);
             else if (w.Camera == ViewKind.Orbit) Badge(c, "EXTERNAL", show: true);
             else if (w.Missiles > 0) Badge(c, w.Missiles + " MSL", show: true);
             else if (w.HasNvg && w.NvgOn) Badge(c, "NVG ON", show: true);
             else Badge(c, w.CameraFollowing ? "COCKPIT" : "");
             return c;
+        }
+
+        private static MenuRow DroneCommand(MenuWorld w, Builder b)
+        {
+            var orders = new List<MenuRow>
+            {
+                DroneOrder(b, "targeted-assault", "threat-lock", "TARGETED ASSAULT", "ONE DRONE",
+                    "DISPATCH ONE DRONE TO INTERCEPT AN ENEMY AIRCRAFT", w.TargetedAssaultBlock),
+                DroneOrder(b, "dispersed-assault", "drone-strike", "DISPERSED ASSAULT", "AIR SEARCH",
+                    "SPREAD AIR-CAPABLE DRONES TO ENGAGE ENEMY AIRCRAFT", w.DispersedAssaultBlock),
+                DroneOrder(b, "ground-strike", "drone-strike", "GROUND STRIKE", "ACTIVE GROUND THREAT",
+                    "ENGAGE A GROUND UNIT TARGETING YOUR AIRCRAFT", w.GroundStrikeBlock),
+                DroneOrder(b, "cover", "drone-screen", "COVER", "MISSILE DEFENCE",
+                    "SCREEN YOUR AIRCRAFT WITH AVAILABLE COUNTERMEASURES", w.CoverBlock),
+                DroneOrder(b, "radar-decoy", "radar", "RADAR DECOY", "SIGNATURE DECOYS",
+                    "SPREAD DRONES TO DRAW ENEMY RADAR LOCKS", w.RadarDecoyBlock),
+            };
+            return MenuRow.Submenu("view/drone-command", "drone-pilot", "DRONE COMMAND", "",
+                "ISSUE ORDERS TO YOUR DRONES", "", "ORDERS", orders);
+        }
+
+        private static MenuRow DroneOrder(Builder b, string id, string icon, string label, string state, string description, string block)
+        {
+            MenuRow row = MenuRow.Action("view/drone-command/" + id, icon, label, state, description, label + " ORDERED");
+            row.Blocked = block == null ? null : Cut(block, MaxState);
+            row.CloseOnRun = true;
+            return b.Reg(row);
         }
 
         private static MenuCategory Flight(MenuWorld w, Builder b, float angle)

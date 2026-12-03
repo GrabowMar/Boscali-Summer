@@ -20,6 +20,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         public OrderResult OrderElement(int e, WingTask task, TransitionReason reason = TransitionReason.Commanded)
         {
+            if (e < 0 || e >= ElementRoster.MaxElements || (e > 0 && !Roster.InUse(e)))
+                return OrderResult.Refused("that element has no wingmen");
             if (e > 0)
             {
                 if (task == null || task.Kind == TaskKind.Form)
@@ -28,7 +30,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     return OrderResult.Ok;
                 }
 
-                if (!PlannerOf(e).Active) PlannerOf(e).Reset();
                 OrderResult d = PlannerOf(e).Apply(task, Snapshot(e), missionTime, Events, reason);
                 if (d.Accepted) WingOf(e)?.ResetLeader();
                 WingLog.Logger.LogInfo(d.Accepted
@@ -52,7 +53,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
         public string TaskRefusal(WingTask task) =>
             task == null || task.Kind == TaskKind.Form ? null : WingPlanner.Validate(task, Snapshot(-1));
 
-        public bool SkipLeg(int e) => PlannerOf(e).Skip(Snapshot(e), missionTime, Events);
+        public bool SkipLeg(int e) => e >= 0 && e < ElementRoster.MaxElements &&
+            (e == 0 || Roster.InUse(e)) && PlannerOf(e).Skip(Snapshot(e), missionTime, Events);
 
         private bool plannerWas;
 
@@ -60,10 +62,9 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             for (int e = 1; e < ElementRoster.MaxElements; e++)
             {
-                if (!Roster.InUse(e)) continue;
-                WingPlanner p = PlannerOf(e);
-
-                if (p.Active) p.Step(Snapshot(e), missionTime, dt, Events);
+                WingPlanner p = planners[e];
+                if (p == null || !p.Active || !Roster.InUse(e)) continue;
+                p.Step(Snapshot(e), missionTime, dt, Events);
                 Settle(e, p.TakeArrival());
             }
             if (Planner.Active) Planner.Step(Snapshot(0), missionTime, dt, Events);
@@ -94,7 +95,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             int airborne = 0;
             foreach (WingMember m in Members)
             {
-                if (m.Released || (element >= 0 && ElementOf(m) != element)) continue;
+                if (m.Released || !m.Alive || (element >= 0 && ElementOf(m) != element)) continue;
                 s.Members++;
                 if (m.Recovery != null)
                 {

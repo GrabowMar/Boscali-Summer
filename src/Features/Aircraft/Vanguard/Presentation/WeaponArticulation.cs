@@ -7,9 +7,15 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
     {
         private const float DeployStart = 0.3f;
         private const float DeployEnd = 0.8f;
+        private const float OrcaLatchStart = 0.05f;
+        private const float OrcaLatchEnd = 0.28f;
+        private const float OrcaLatchTravel = 0.025f;
         private Missile missile;
         private Transform left;
         private Transform right;
+        private Transform wingLatches;
+        private Vector3 latchRest;
+        private Vector3 latchTravel;
         private Quaternion leftDeployed;
         private Quaternion rightDeployed;
         private Vector3 leftAxis;
@@ -40,6 +46,15 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
             animation.leftAxis = left.parent.InverseTransformDirection(missile.transform.up);
             animation.rightAxis = right.parent.InverseTransformDirection(missile.transform.up);
+            if (role == VanguardRole.Torpedo)
+            {
+                animation.wingLatches = visual.Find("WingKit/Dark.001");
+                if (animation.wingLatches != null)
+                {
+                    animation.latchRest = animation.wingLatches.localPosition;
+                    animation.latchTravel = animation.wingLatches.parent.InverseTransformVector(-missile.transform.up * OrcaLatchTravel);
+                }
+            }
 
             if (missile.definition.jsonKey == VanguardKeys.Manta && Runtime.StoreArt.Prefab(Runtime.StoreArt.Manta) != null)
             {
@@ -66,12 +81,18 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 enabled = false;
                 return;
             }
-            if (missile.timeSinceSpawn >= DeployStart) Apply();
+            if (wingLatches != null || missile.timeSinceSpawn >= DeployStart) Apply();
         }
 
         private void Apply()
         {
-            float deployment = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DeployStart, DeployEnd, missile.timeSinceSpawn));
+            float age = missile.timeSinceSpawn;
+            if (wingLatches != null)
+            {
+                float retracted = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(OrcaLatchStart, OrcaLatchEnd, age));
+                wingLatches.localPosition = latchRest + latchTravel * retracted;
+            }
+            float deployment = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DeployStart, DeployEnd, age));
 
             float fold = swing * (1f - deployment);
             left.localRotation = Quaternion.AngleAxis(-fold * sign, leftAxis) * leftDeployed;

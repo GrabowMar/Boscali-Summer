@@ -52,7 +52,7 @@ namespace BoscaliSummer.Features.Effects.Fire
         private readonly Queue<ScorchMark> scorches = new Queue<ScorchMark>(MaximumScorchQueue);
         private readonly List<FireSite> fires = new List<FireSite>(32);
         private readonly Collider[] colliderBuffer = new Collider[32];
-        private readonly ForestIndex forestIndex = new ForestIndex();
+        private ForestIndex forestIndex => ForestIndex.Shared;
         private readonly FireVisualPool visualPool = new FireVisualPool();
         private float nextVisualWarm;
         private readonly FuelDepotSmokePool fuelDepotSmokePool = new FuelDepotSmokePool(32);
@@ -114,7 +114,7 @@ namespace BoscaliSummer.Features.Effects.Fire
         {
             yield return null;
             yield return null;
-            yield return forestIndex.Rebuild(ForestCellSize);
+            yield return ForestIndex.EnsureShared(ForestCellSize);
         }
 
         public void ShowFire(GlobalPosition position, float remainingLifetime, float fullLifetime, bool forest, float clusterScale)

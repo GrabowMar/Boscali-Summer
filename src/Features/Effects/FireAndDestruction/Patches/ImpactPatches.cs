@@ -11,6 +11,8 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
     [HarmonyPatch(typeof(BulletSim.Bullet), "TrajectoryTrace")]
     internal static class BulletImpactPatch
     {
+        private static bool Prepare() => AccessTools.Method(typeof(BulletSim.Bullet), "TrajectoryTrace") != null;
+
         private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
 
         private static void Postfix(
@@ -45,18 +47,22 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(
+            Missile __instance,
             Unit relativeUnit,
             Vector3 pos,
             bool armed,
             float ___blastYield)
         {
             if (!armed) return;
+            if (__instance != null && __instance.UniqueName != null &&
+                __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal)) return;
 
             try
             {
-                Vector3 world = relativeUnit != null
-                    ? relativeUnit.transform.TransformPoint(pos)
-                    : pos + Datum.origin.position;
+                Vector3 world;
+                if (relativeUnit != null) world = relativeUnit.transform.TransformPoint(pos);
+                else if (Datum.origin != null) world = pos + Datum.origin.position;
+                else return;
                 GlobalPosition worldPosition = world.ToGlobalPosition();
                 if (ImpactFireManager.Instance != null) ImpactFireManager.Instance.SubmitImpact(
                     worldPosition, true, Mathf.RoundToInt(___blastYield));
@@ -71,6 +77,8 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
     [HarmonyPatch(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled))]
     internal static class GroundVehicleDestructionPatch
     {
+        private static bool Prepare() => AccessTools.Method(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled)) != null;
+
         private static void Postfix(GroundVehicle __instance, bool oldState, bool newState)
         {
             try

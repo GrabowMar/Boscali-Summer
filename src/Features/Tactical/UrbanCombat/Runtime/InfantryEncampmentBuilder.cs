@@ -12,7 +12,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         internal const string NamePrefix = "BoscaliSummer:Encampment:";
         internal const int MaximumSites = 12;
 
-        internal const int MaximumSeededSites = 64;
+        internal const int MaximumSeededSites = 24;
+        private const int MaxSeededCampsPerZone = 2;
+        private const float EnemyBaseClearanceSq = 1800f * 1800f;
 
         public enum EncampmentType
         {
@@ -50,6 +52,16 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private static readonly List<EncampmentSite> ActiveSites = new List<EncampmentSite>();
 
+        private struct PendingSeedCamp
+        {
+            public Airbase Airbase;
+            public FactionHQ Owner;
+            public int CampIndex;
+            public int TotalCamps;
+        }
+
+        private static readonly Queue<PendingSeedCamp> PendingSeeds = new Queue<PendingSeedCamp>();
+
         internal static IReadOnlyList<EncampmentSite> Sites => ActiveSites;
         private static readonly Dictionary<string, BuildingDefinition> CachedDefs =
             new Dictionary<string, BuildingDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -59,9 +71,20 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         public static void ResetForScene()
         {
             ActiveSites.Clear();
+            PendingSeeds.Clear();
             CachedDefs.Clear();
             catalogInitialized = false;
             nextSiteId = 0;
+        }
+
+        internal static void OnAirbaseCaptured(Airbase airbase, FactionHQ newOwner)
+        {
+            if (airbase == null) return;
+            for (int i = 0; i < ActiveSites.Count; i++)
+            {
+                if (ActiveSites[i].Seeded && ActiveSites[i].Airbase == airbase)
+                    ActiveSites[i].Owner = newOwner;
+            }
         }
 
         private static bool IsStanding(Building building) => building != null && !building.disabled;
@@ -117,7 +140,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return null;
         }
 
-        internal static bool TryRelease(Vector3 near, float radius, FactionHQ owner, out Vector3 centre, out int troops)
+        internal static bool TryRelease(Vector3 near, float radius, FactionHQ owner, out Vector3 centre, out int troops, int missingOnBoard = int.MaxValue)
         {
             centre = default;
             troops = 0;
@@ -126,7 +149,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             float bestSq = radius * radius;
             foreach (EncampmentSite site in ActiveSites)
             {
-                if (site.Owner != owner) continue;
+                if (site.Seeded || site.Owner != owner) continue;
+                if (site.Troops >= 24 && missingOnBoard < 4) continue;
                 Vector3 d = site.Center - near;
                 d.y = 0f;
                 if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; best = site; }
@@ -135,6 +159,27 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             foreach (Building slot in best.Slots)
                 if (IsStanding(slot)) NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(slot.Identity, true);
             ActiveSites.Remove(best);
+            centre = best.Center;
+            troops = Math.Max(best.Troops, TroopDeploymentMath.DefaultSquadSize);
+            return true;
+        }
+
+        internal static bool PeekExfilSite(Vector3 near, float radius, FactionHQ owner, int missingOnBoard, out Vector3 centre, out int troops)
+        {
+            centre = default;
+            troops = 0;
+            PruneFallenSites();
+            EncampmentSite best = null;
+            float bestSq = radius * radius;
+            foreach (EncampmentSite site in ActiveSites)
+            {
+                if (site.Seeded || site.Owner != owner) continue;
+                if (site.Troops >= 24 && missingOnBoard < 4) continue;
+                Vector3 d = site.Center - near;
+                d.y = 0f;
+                if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; best = site; }
+            }
+            if (best == null) return false;
             centre = best.Center;
             troops = Math.Max(best.Troops, TroopDeploymentMath.DefaultSquadSize);
             return true;
@@ -152,7 +197,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return null;
         }
 
-        public static bool DeployOrReinforce(Vector3 dropPos, FactionHQ owner, Airbase airbase, int troopCount)
+        public static bool DeployOrReinforce(Vector3 dropPos, FactionHQ owner, Airbase airbase, int troopCount, int minTier = 0)
         {
             PruneFallenSites();
             EncampmentSite existing = FindNearbySite(dropPos, 150f);
@@ -163,13 +208,14 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 return true;
             }
             if (ActiveSiteCount >= MaximumSites) return false;
-            return CreateNewSite(dropPos, owner, airbase, troopCount);
+            return CreateNewSite(dropPos, owner, airbase, troopCount, false, false, minTier);
         }
 
-        public static bool DeployParadropEncampment(Vector3 position, FactionHQ owner, Airbase airbase, int troopCount)
+        public static bool DeployParadropEncampment(Vector3 position, FactionHQ owner, Airbase airbase, int troopCount, int minTier = 0)
         {
             if (!GameAccess.IsServer() || owner == null) return false;
-            if (DeployOrReinforce(position, owner, airbase, troopCount)) return true;
+            if (DeployOrReinforce(position, owner, airbase, troopCount, minTier)) return true;
+            if (ActiveSiteCount >= MaximumSites) return false;
             float[] radii = { 14f, 30f, 55f, 90f };
             for (int r = 0; r < radii.Length; r++)
                 for (int k = 0; k < 8; k++)
@@ -179,7 +225,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                     if (!Physics.Raycast(candidate + Vector3.up * 30f, Vector3.down, out RaycastHit ground,
                             120f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
                         ground.point.y <= Datum.LocalSeaY + 1f || ground.normal.y < 0.8f) continue;
-                    if (DeployOrReinforce(ground.point, owner, airbase, troopCount)) return true;
+                    if (DeployOrReinforce(ground.point, owner, airbase, troopCount, minTier)) return true;
                 }
             return false;
         }
@@ -194,25 +240,73 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return n;
         }
 
+        public static void QueueAirDefense(Airbase airbase, FactionHQ owner, int camps)
+        {
+            if (!GameAccess.IsServer() || airbase == null || owner == null || camps <= 0) return;
+            int capped = Mathf.Min(camps, MaxSeededCampsPerZone);
+            for (int c = 0; c < capped; c++)
+                PendingSeeds.Enqueue(new PendingSeedCamp { Airbase = airbase, Owner = owner, CampIndex = c, TotalCamps = capped });
+        }
+
+        public static bool TickSeededSpawns()
+        {
+            if (!GameAccess.IsServer() || PendingSeeds.Count == 0) return false;
+            PendingSeedCamp job = PendingSeeds.Dequeue();
+            if (job.Airbase == null || job.Airbase.CurrentHQ != job.Owner) return PendingSeeds.Count > 0;
+            PruneFallenSites();
+            if (CountSites(true) >= MaximumSeededSites) { PendingSeeds.Clear(); return false; }
+
+            Vector3 home = job.Airbase.transform.position;
+            Vector3 front = FrontDirection(home, job.Owner);
+            float fan = (job.CampIndex - (job.TotalCamps - 1) * 0.5f) * (360f / Mathf.Max(job.TotalCamps, 3)) * 0.6f;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float yaw = fan + ((attempt & 1) * 2 - 1) * attempt * 9f;
+                Vector3 candidate = home + Quaternion.Euler(0f, yaw, 0f) * front * UnityEngine.Random.Range(2000f, 2900f);
+                if (!GroundPlacement.DryGround(candidate, out Vector3 ground) ||
+                    FindNearbySite(ground, 600f) != null ||
+                    NearEnemyAirbase(ground, job.Owner)) continue;
+                if (CreateNewSite(ground, job.Owner, job.Airbase, TroopDeploymentMath.DefaultSquadSize, seeded: true))
+                    break;
+            }
+            return PendingSeeds.Count > 0;
+        }
+
         public static int SeedAirDefense(Airbase airbase, FactionHQ owner, int camps)
         {
             if (!GameAccess.IsServer() || airbase == null || owner == null || camps <= 0) return 0;
             PruneFallenSites();
             Vector3 home = airbase.transform.position;
             Vector3 front = FrontDirection(home, owner);
+            int capped = Mathf.Min(camps, MaxSeededCampsPerZone);
             int placed = 0;
-            for (int camp = 0; camp < camps && CountSites(true) < MaximumSeededSites; camp++)
+            for (int camp = 0; camp < capped && CountSites(true) < MaximumSeededSites; camp++)
             {
-                float fan = (camp - (camps - 1) * 0.5f) * (360f / Mathf.Max(camps, 3)) * 0.6f;
+                float fan = (camp - (capped - 1) * 0.5f) * (360f / Mathf.Max(capped, 3)) * 0.6f;
                 for (int attempt = 0; attempt < 8; attempt++)
                 {
                     float yaw = fan + ((attempt & 1) * 2 - 1) * attempt * 9f;
-                    Vector3 candidate = home + Quaternion.Euler(0f, yaw, 0f) * front * UnityEngine.Random.Range(2200f, 3200f);
-                    if (!GroundPlacement.DryGround(candidate, out Vector3 ground) || FindNearbySite(ground, 500f) != null) continue;
+                    Vector3 candidate = home + Quaternion.Euler(0f, yaw, 0f) * front * UnityEngine.Random.Range(2000f, 2900f);
+                    if (!GroundPlacement.DryGround(candidate, out Vector3 ground) ||
+                        FindNearbySite(ground, 600f) != null ||
+                        NearEnemyAirbase(ground, owner)) continue;
                     if (CreateNewSite(ground, owner, airbase, TroopDeploymentMath.DefaultSquadSize, seeded: true)) { placed++; break; }
                 }
             }
             return placed;
+        }
+
+        private static bool NearEnemyAirbase(Vector3 ground, FactionHQ owner)
+        {
+            if (FactionRegistry.airbaseLookup == null) return false;
+            foreach (Airbase other in FactionRegistry.airbaseLookup.Values)
+            {
+                if (other == null || other.AttachedAirbase || other.CurrentHQ == null || other.CurrentHQ == owner) continue;
+                Vector3 d = other.transform.position - ground;
+                d.y = 0f;
+                if (d.sqrMagnitude < EnemyBaseClearanceSq) return true;
+            }
+            return false;
         }
 
         private static Vector3 FrontDirection(Vector3 home, FactionHQ owner)
@@ -298,7 +392,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             }
         }
 
-        private static bool CreateNewSite(Vector3 center, FactionHQ owner, Airbase airbase, int troopCount, bool rappel = false, bool seeded = false)
+        private static bool CreateNewSite(Vector3 center, FactionHQ owner, Airbase airbase, int troopCount, bool rappel = false, bool seeded = false, int minTier = 0)
         {
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
             if (spawner == null) return false;
@@ -326,7 +420,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                     : (EncampmentType)GarrisonComposition.EncampmentTypeIndex(groundCenter.x, groundCenter.z)
             };
             nextSiteId++;
-            site.Tier = site.Rappel || site.Seeded ? 4 : TroopDeploymentMath.ComputeTier(site.Troops);
+            site.Tier = site.Rappel || site.Seeded ? 4 : Math.Max(minTier, TroopDeploymentMath.ComputeTier(site.Troops));
 
             SpawnEmplacements(site, spawner);
             if (!site.Standing) return false;
@@ -354,7 +448,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private static void SpawnEmplacements(EncampmentSite site, Spawner spawner)
         {
             Vector3 right = Vector3.Cross(Vector3.up, site.Forward).normalized;
-            SlotSpec[] slots = site.Rappel ? new[]
+            SlotSpec[] slots = site.Seeded ? new[]
+            {
+                new SlotSpec("Emplacement1_MANPADS", "MANPADS", "AA"),
+                new SlotSpec("Emplacement1_23mm", "23mm", "AAA")
+            } : site.Rappel ? new[]
             {
                 new SlotSpec("Emplacement1_MG", "MG", "MG"),
                 new SlotSpec("Emplacement1_ATGM", "ATGM", "AT"),
@@ -450,9 +548,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             {
                 Building b = site.Slots[i];
                 if (!IsStanding(b)) continue;
-                UnitPart part = b.GetComponentInChildren<UnitPart>();
-                if (part != null)
-                    part.hitPoints = Mathf.Max(part.hitPoints, 100f);
+                UnitPart[] parts = b.GetComponentsInChildren<UnitPart>(false);
+                for (int p = 0; p < parts.Length; p++)
+                {
+                    if (parts[p] == null) continue;
+                    parts[p].hitPoints = Mathf.Max(parts[p].hitPoints, 100f);
+                }
             }
             Plugin.Logger.LogInfo($"[ENCAMPMENT] Forward firebase replenished at Tier {site.Tier}.");
         }

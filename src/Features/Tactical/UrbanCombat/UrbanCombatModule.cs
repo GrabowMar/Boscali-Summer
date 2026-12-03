@@ -5,6 +5,7 @@ using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.UrbanCombat.Networking;
 using BoscaliSummer.Features.UrbanCombat.Patches;
+using BoscaliSummer.Features.UrbanCombat.Presentation;
 using BoscaliSummer.Features.UrbanCombat.Runtime;
 using BoscaliSummer.Features.UrbanCombat.Visuals;
 
@@ -23,8 +24,6 @@ namespace BoscaliSummer.Features.UrbanCombat
             typeof(SiegeFloorPatch),
             typeof(UrbanArmorPatch),
             typeof(ShellDamagePatch),
-            typeof(StrongpointDamagePatch),
-            typeof(ShellShockwavePatch),
             typeof(StrongpointClientGuardPatch),
             typeof(DestroyCommandGuardPatch),
             typeof(ShellDestructPatch)
@@ -44,11 +43,14 @@ namespace BoscaliSummer.Features.UrbanCombat
             context.AddService<IAirAssaultOrders>(context.AddSceneService<AirAssaultNet>(33));
             context.AddService<ILandingZone>(context.AddSceneService<LandingZoneNet>(35));
             context.AddSceneService<LandingZoneCue>(36);
+            context.AddSceneService<UrbanSiegeMapLayer>(37);
+            context.AddSceneService<UrbanSiegeHudLine>(38);
             BaseDefenseAlarmService alarm = context.AddSceneService<BaseDefenseAlarmService>(32);
             context.AddSceneService<WarzoneDressingService>(34).Configure(context.Settings.UrbanCombat);
             context.AddService<IBuildingOccupancy>(garrisons);
             context.AddService<IZoneFortificationService>(garrisons);
             context.AddService<IBaseDefenseAlarmService>(alarm);
+            context.AddService<IUrbanSiegeView>(alarm);
 
             context.AddHostSettings(new HostSettingsTable("URBAN COMBAT")
                 .Toggle(1, context.Settings.UrbanCombat.GarrisonsEnabled, "ZONE GARRISONS",

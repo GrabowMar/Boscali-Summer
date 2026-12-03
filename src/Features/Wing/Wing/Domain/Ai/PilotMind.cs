@@ -1,80 +1,88 @@
-using BoscaliSummer.Core.Math;
+using System;
+
 namespace BoscaliSummer.Features.Wing.Domain.Ai
 {
     internal struct MindInput
     {
         public float Sigma, SlotError, Spacing;
-
         public Role Role;
         public bool LeaderFlying, LeaderLost;
     }
 
     internal sealed class PilotMind
     {
-        public static float DecisionPeriod = 0.2f, MinDwell = 2f;
-        public static float CaptureSigma = 0.99f, CaptureSeconds = 3f;
-        public static float LostSlotSpacings = 2.5f, LostSlotSeconds = 2f;
-
-        private Persistence captured, lostSlot;
-        private float sinceDecision;
+        internal const float CaptureSeconds = 0.6f;
+        internal const float LostSlotSeconds = 0.35f;
+        internal const float RecoverLeaderSeconds = 0.4f;
 
         public BehaviourId Current { get; private set; } = BehaviourId.Rejoin;
-        public float Dwell { get; private set; }
+        private BehaviourId candidate = BehaviourId.Rejoin;
+        private float confirmedFor;
 
-        public bool Tick(in MindInput m, float dt, out BehaviourId from, out TransitionReason reason)
+        public bool Tick(in MindInput input, float dt, out BehaviourId from, out TransitionReason reason)
         {
             from = Current;
             reason = TransitionReason.None;
-            Dwell += dt;
-            sinceDecision += dt;
-            bool isCaptured = captured.Update(m.Sigma >= CaptureSigma, CaptureSeconds, dt);
-            bool isLost = lostSlot.Update(m.SlotError > LostSlotSpacings * m.Spacing, LostSlotSeconds, dt);
-
             if (Current == BehaviourId.Defend || Current == BehaviourId.React) return false;
-            if (m.LeaderLost)
-                return Current != BehaviourId.HoldOverhead && Switch(BehaviourId.HoldOverhead, TransitionReason.LeaderLost, out reason);
-            if (sinceDecision < DecisionPeriod - 1e-6f) return false;
-            sinceDecision = 0f;
-            if (Dwell < MinDwell - 1e-6f) return false;
 
-            switch (Current)
+            BehaviourId next = Choose(input, out TransitionReason cause, out float delay);
+            if (candidate != next || next == Current) confirmedFor = 0f;
+            candidate = next;
+            if (next == Current) return false;
+
+            confirmedFor += Math.Max(0f, dt);
+            if (confirmedFor + 1e-6f < delay) return false;
+            reason = cause;
+            return Force(next);
+        }
+
+        private BehaviourId Choose(in MindInput input, out TransitionReason cause, out float delay)
+        {
+            delay = 0f;
+            if (input.LeaderLost || !input.LeaderFlying || input.Role == Role.HighCover)
             {
-                case BehaviourId.HoldOverhead:
-                    if (!m.LeaderFlying) return false;
-                    if (m.Role == Role.Trail) return Switch(BehaviourId.Trail, TransitionReason.LeaderFast, out reason);
-                    return m.Role == Role.Slot && Switch(BehaviourId.Rejoin, TransitionReason.LeaderRecovered, out reason);
-                case BehaviourId.Trail:
-                    if (!m.LeaderFlying) return Switch(BehaviourId.HoldOverhead, TransitionReason.LeaderNotFlying, out reason);
-                    if (m.Role == Role.HighCover) return Switch(BehaviourId.HoldOverhead, TransitionReason.LeaderSlow, out reason);
-                    return m.Role == Role.Slot && Switch(BehaviourId.Rejoin, TransitionReason.LeaderRecovered, out reason);
-                default:
-                    if (!m.LeaderFlying) return Switch(BehaviourId.HoldOverhead, TransitionReason.LeaderNotFlying, out reason);
-                    if (m.Role == Role.HighCover) return Switch(BehaviourId.HoldOverhead, TransitionReason.LeaderSlow, out reason);
-                    if (m.Role == Role.Trail) return Switch(BehaviourId.Trail, TransitionReason.LeaderFast, out reason);
-                    if (Current == BehaviourId.Rejoin && isCaptured)
-                        return Switch(BehaviourId.StationKeep, TransitionReason.Captured, out reason);
-                    if (Current == BehaviourId.StationKeep && isLost)
-                        return Switch(BehaviourId.Rejoin, TransitionReason.LostSlot, out reason);
-                    return false;
+                cause = input.LeaderLost ? TransitionReason.LeaderLost
+                    : input.LeaderFlying ? TransitionReason.LeaderSlow : TransitionReason.LeaderNotFlying;
+                return BehaviourId.HoldOverhead;
             }
+
+            // Require a continuous airborne signal before leaving the hold. A single
+            // airborne sample while the player is taxiing must not restart a rejoin.
+            if (Current == BehaviourId.HoldOverhead) delay = RecoverLeaderSeconds;
+            if (input.Role == Role.Trail)
+            {
+                cause = TransitionReason.LeaderFast;
+                return BehaviourId.Trail;
+            }
+            if (Current == BehaviourId.HoldOverhead || Current == BehaviourId.Trail)
+            {
+                cause = TransitionReason.LeaderRecovered;
+                return BehaviourId.Rejoin;
+            }
+
+            float spacing = Math.Max(1f, input.Spacing);
+            if (Current == BehaviourId.StationKeep && input.SlotError > 2.5f * spacing)
+            {
+                cause = TransitionReason.LostSlot;
+                delay = input.SlotError >= 5f * spacing ? 0f : LostSlotSeconds;
+                return BehaviourId.Rejoin;
+            }
+            if (Current == BehaviourId.Rejoin && input.Sigma >= 0.95f && input.SlotError <= 0.45f * spacing)
+            {
+                cause = TransitionReason.Captured;
+                delay = CaptureSeconds;
+                return BehaviourId.StationKeep;
+            }
+            cause = TransitionReason.None;
+            return Current;
         }
 
-        public bool Force(BehaviourId to)
+        public bool Force(BehaviourId next)
         {
-            if (Current == to) return false;
-            Current = to;
-            Dwell = to == BehaviourId.Rejoin ? MinDwell : 0f;
-            captured = default;
-            lostSlot = default;
-            return true;
-        }
-
-        private bool Switch(BehaviourId to, TransitionReason why, out TransitionReason reason)
-        {
-            reason = why;
-            Current = to;
-            Dwell = 0f;
-            return true;
+            bool changed = Current != next;
+            Current = candidate = next;
+            confirmedFor = 0f;
+            return changed;
         }
     }
 }

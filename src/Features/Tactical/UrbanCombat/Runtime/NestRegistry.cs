@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private static readonly Dictionary<int, Entry> byNest = new Dictionary<int, Entry>(MaxEntries);
         private static readonly Dictionary<int, Entry> byShell = new Dictionary<int, Entry>(MaxEntries);
-        private static readonly RaycastHit[] rayHits = new RaycastHit[4];
+        private static readonly RaycastHit[] rayHits = new RaycastHit[16];
 
         public static void Add(Building nest)
         {
@@ -94,6 +94,21 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return intact;
         }
 
+        public static int KnownCount(string zone, FactionHQ owner)
+        {
+            if (string.IsNullOrEmpty(zone) || owner == null) return 0;
+            int count = 0;
+            foreach (KeyValuePair<int, Entry> candidate in byNest)
+            {
+                Entry entry = candidate.Value;
+                if (entry.Nest == null) continue;
+                if (!zone.Equals(entry.Zone, System.StringComparison.Ordinal)) continue;
+                if (entry.Nest.NetworkHQ != owner) continue;
+                count++;
+            }
+            return count;
+        }
+
         public static int CopyLiveNests(List<Building> dest, int cap)
         {
             if (dest == null || cap <= 0) return 0;
@@ -141,6 +156,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             Vector3 origin = nest.transform.position + Vector3.up * 10f;
             int count = Physics.RaycastNonAlloc(origin, Vector3.down, rayHits, 40f,
                 PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+            GameObject bestShell = null;
+            float bestDist = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
                 Collider collider = rayHits[i].collider;
@@ -148,9 +165,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 Transform hit = collider.transform;
                 if (hit == nest.transform || hit.IsChildOf(nest.transform)) continue;
                 MapBuilding shell = collider.GetComponentInParent<MapBuilding>();
-                if (shell != null) return shell.gameObject;
+                if (shell != null && rayHits[i].distance < bestDist)
+                {
+                    bestDist = rayHits[i].distance;
+                    bestShell = shell.gameObject;
+                }
             }
-            return null;
+            return bestShell;
         }
     }
 }

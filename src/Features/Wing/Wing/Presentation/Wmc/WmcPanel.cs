@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Domain.Ai;
 using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Runtime;
@@ -49,7 +48,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         public override bool Visible => base.Visible && DynamicMap.mapMaximized;
         public override bool Enabled => WingManager.InPlayableState && WingSettings.Instance.ShowWmc.Value;
-        protected override float RefreshInterval => WingFidelity.Interval(0.2f);
+        protected override float RefreshInterval => 0.2f;
 
         public bool CommandShowing => Visible && Console != null && pages != null
             && Console.CurrentPage != WmcTabs.Route && Console.CurrentPage != WmcTabs.Supply;

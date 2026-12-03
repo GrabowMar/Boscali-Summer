@@ -11,7 +11,9 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
@@ -290,14 +292,57 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
     internal sealed class Sa74Flight : MonoBehaviour
     {
-        private float releasedAt;
+        private const string Channel = "vg.sa74";
+        private const float ArmingSeconds = 3f;
+        private const float ArmingRange = 400f;
+        private float releasedAt, nextHud;
         private GlobalPosition releasedFrom;
         private bool detonated;
         private Missile missile;
+        private IHudLine line;
         private void Awake() => missile = GetComponent<Missile>();
-        private void OnEnable() { releasedAt = Time.timeSinceLevelLoad; releasedFrom = transform.GlobalPosition(); detonated = false; }
-        public bool Armed => Time.timeSinceLevelLoad - releasedAt >= 3f && !FastMath.InRange(transform.GlobalPosition(),
-            missile != null && missile.owner != null ? missile.owner.GlobalPosition() : releasedFrom, 400f);
+        private void OnEnable()
+        {
+            releasedAt = Time.timeSinceLevelLoad;
+            releasedFrom = transform.GlobalPosition();
+            nextHud = 0f;
+            detonated = false;
+        }
+        private float Age => Time.timeSinceLevelLoad - releasedAt;
+        private GlobalPosition CarrierPosition => missile != null && missile.owner != null ? missile.owner.GlobalPosition() : releasedFrom;
+        public bool Armed => Age >= ArmingSeconds && !FastMath.InRange(transform.GlobalPosition(), CarrierPosition, ArmingRange);
+
+        private void Update()
+        {
+            if (Time.unscaledTime < nextHud) return;
+            nextHud = Time.unscaledTime + 0.1f;
+            if (missile == null || missile.disabled || !GameManager.GetLocalAircraft(out Aircraft local) ||
+                local == null || missile.owner != local)
+            {
+                ReleaseLine();
+                return;
+            }
+            if (line == null)
+            {
+                if (!ModuleServices.TryGet(out IHudBoard board)) return;
+                VanguardHudFeeds.DeclareChannel(Channel, "FLASHBACK");
+                line = VanguardHudFeeds.Acquire(board, Channel, Channel, missile.persistentID.Id.ToString());
+            }
+            float range = FastMath.Distance(transform.GlobalPosition(), CarrierPosition);
+            float progress = Mathf.Clamp01(Mathf.Min(Age / ArmingSeconds, range / ArmingRange));
+            bool armed = Armed && missile.IsArmed();
+            line?.Set(armed ? HudTone.Warning : HudTone.Caution, armed ? "ARMED" : "SEPARATING",
+                armed ? "CLEAR AREA" : Mathf.RoundToInt(range) + " m", progress);
+        }
+
+        private void OnDisable() => ReleaseLine();
+
+        private void ReleaseLine()
+        {
+            line?.Release();
+            line = null;
+        }
+
         public void Impact(Missile missile)
         {
             if (detonated || !GameAccess.IsServer() || missile.disabled) return;

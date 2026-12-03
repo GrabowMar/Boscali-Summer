@@ -19,7 +19,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             if (w == null || !w.Roster.InUse(e)) return false;
             bool airborne = false;
             foreach (WingMember m in w.Members)
-                if (!m.Released && m.Alive && (object)m.Aircraft != null && w.ElementOf(m) == e && !m.OnGround) airborne = true;
+                if (!m.Released && m.Alive && m.Aircraft != null && w.ElementOf(m) == e && !m.OnGround) airborne = true;
             WingPlanner p = w.PlannerOf(e);
             if (airborne && p != null && p.Active && p.Lead != null)
             {
@@ -31,7 +31,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             int n = 0;
             foreach (WingMember m in w.Members)
             {
-                if (m.Released || !m.Alive || (object)m.Aircraft == null || w.ElementOf(m) != e) continue;
+                if (m.Released || !m.Alive || m.Aircraft == null || w.ElementOf(m) != e) continue;
                 x0 += m.Last.Pos.X;
                 z0 += m.Last.Pos.Z;
                 speed += m.Last.Vel.Length;
@@ -184,6 +184,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if ((lanes & (1 << l)) != 0 && Runner?.Current(l) >= 0)
                 {
                     ordered[l] = true;
+                    lastTick = float.NegativeInfinity;
                     WingLog.Logger.LogInfo($"[Plan] lane {ElementRoster.Letter(l)} held: the player ordered it");
                 }
         }
@@ -194,14 +195,17 @@ namespace BoscaliSummer.Features.Wing.Runtime
             WingService w = WingService.Instance;
             if (w == null || WingNet.ClientOnly) return;
             float now = w.MissionTime;
-            if (now - lastTick < TickSeconds) return;
+            bool changed = cursor.Seen != w.Events.Total && ReadEvents(w);
+            if (!changed && now - lastTick < TickSeconds) return;
             lastTick = now;
-            ReadEvents(w);
             for (int l = 0; l < WingPlan.Lanes; l++)
             {
+                completedAt[l] = elementCompleted[laneElement[l]];
+                failedAt[l] = elementFailed[laneElement[l]];
+                failedWhy[l] = elementFailedWhy[laneElement[l]];
                 facts[l] = Facts(w, l, out int alive);
                 int s = Runner.Current(l);
-                if (s < 0 || Runner.State(l, s) != StepState.Running || facts[l].TaskDone) continue;
+                if (s < 0 || Runner.State(l, s) != StepState.Running || facts[l].TaskDone || facts[l].PlayerOrdered) continue;
 
                 if (PlanRunner.Ended(Plan.Steps[l][s], facts[l], -1f)) continue;
 
@@ -224,24 +228,33 @@ namespace BoscaliSummer.Features.Wing.Runtime
             k == PlanKind.Move || k == PlanKind.Route || k == PlanKind.Orbit || k == PlanKind.Cap || k == PlanKind.Sweep
             || k == PlanKind.Land || k == PlanKind.Cargo;
 
-        private void ReadEvents(WingService w)
+        private bool ReadEvents(WingService w)
         {
+            bool changed = false;
             while (cursor.Next(w.Events, out WingEvent e))
             {
                 if (e.Element >= WingPlan.Lanes) continue;
-                if (e.Kind == WingEventKind.TaskCompleted) elementCompleted[e.Element] = cursor.Seen - 1;
-                else if (e.Kind == WingEventKind.TaskFailed)
+                switch (e.Kind)
                 {
-                    elementFailed[e.Element] = cursor.Seen - 1;
-                    elementFailedWhy[e.Element] = e.Reason;
+                    case WingEventKind.TaskCompleted:
+                        elementCompleted[e.Element] = cursor.Seen - 1;
+                        break;
+                    case WingEventKind.TaskFailed:
+                        elementFailed[e.Element] = cursor.Seen - 1;
+                        elementFailedWhy[e.Element] = e.Reason;
+                        break;
+                    case WingEventKind.MemberLost:
+                    case WingEventKind.Landed:
+                    case WingEventKind.Serviced:
+                    case WingEventKind.Bingo:
+                    case WingEventKind.Winchester:
+                    case WingEventKind.TargetDestroyed:
+                        break;
+                    default: continue;
                 }
+                changed = true;
             }
-            for (int l = 0; l < WingPlan.Lanes; l++)
-            {
-                completedAt[l] = elementCompleted[laneElement[l]];
-                failedAt[l] = elementFailed[laneElement[l]];
-                failedWhy[l] = elementFailedWhy[laneElement[l]];
-            }
+            return changed;
         }
 
         private void Send(WingService w, PlanEmit e)
@@ -277,7 +290,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             if (!w.Roster.InUse(e)) return;
             for (int k = 0; k < WingPlan.Lanes; k++) laneActive[k] = Runner != null && Runner.Current(k) >= 0;
             foreach (WingMember m in w.Members)
-                if (!m.Released && m.Alive && (object)m.Aircraft != null && w.ElementOf(m) == e
+                if (!m.Released && m.Alive && m.Aircraft != null && w.ElementOf(m) == e
                     && !PlanLanes.OwnedElsewhere(l, m.Aircraft.persistentID.Id, laneIds, laneActive))
                     laneIds[l].Add(m.Aircraft.persistentID.Id);
         }
@@ -286,14 +299,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             into.Clear();
             foreach (WingMember m in w.Members)
-                if (!m.Released && m.Alive && (object)m.Aircraft != null && w.ElementOf(m) == e) into.Add(m.Aircraft.persistentID.Id);
+                if (!m.Released && m.Alive && m.Aircraft != null && w.ElementOf(m) == e) into.Add(m.Aircraft.persistentID.Id);
         }
 
         private void Alive(WingService w, int l, List<uint> into)
         {
             into.Clear();
             foreach (WingMember m in w.Members)
-                if (!m.Released && m.Alive && (object)m.Aircraft != null && laneIds[l].Contains(m.Aircraft.persistentID.Id))
+                if (!m.Released && m.Alive && m.Aircraft != null && laneIds[l].Contains(m.Aircraft.persistentID.Id))
                     into.Add(m.Aircraft.persistentID.Id);
         }
 
@@ -316,7 +329,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
             int flying = 0, empty = 0, back = 0;
             foreach (WingMember m in w.Members)
             {
-                if (m.Released || !m.Alive || (object)m.Aircraft == null || !laneIds[l].Contains(m.Aircraft.persistentID.Id)) continue;
+                if (m.Released || !m.Alive || m.Aircraft == null || !laneIds[l].Contains(m.Aircraft.persistentID.Id)) continue;
                 alive++;
                 if (m.Bingo.Bingo) f.Bingo = true;
                 if (w.AmmoFraction(m) <= 0f) empty++;
@@ -353,7 +366,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 : step.Kind == PlanKind.Sweep ? (step.Radius > 0f ? step.Radius : AreaGuard.SweepRadius) : step.Radius;
             foreach (WingMember m in w.Members)
             {
-                if (m.Released || !m.Alive || (object)m.Aircraft == null || !laneIds[l].Contains(m.Aircraft.persistentID.Id)) continue;
+                if (!m.Sendable || !laneIds[l].Contains(m.AircraftId.Id)) continue;
 
                 float r = System.Math.Max(System.Math.Max(StationMetres, area),
                     OrbitMargin * TaskLead.OrbitRadius(WingPlanner.CruiseFraction * m.Profile.CruiseSpeed));

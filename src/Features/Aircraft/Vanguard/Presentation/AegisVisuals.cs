@@ -37,7 +37,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
     internal sealed class AegisDoors : MonoBehaviour
     {
-        private static readonly Color Standby = new Color(0.22f, 0.30f, 0.31f);
+        private static readonly Color Standby = new Color(0.39f, 0.66f, 0.52f);
+        private static readonly Color Empty = new Color(0.38f, 0.15f, 0.10f);
         private static readonly Color Cycling = new Color(0.95f, 0.60f, 0.18f);
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int Smoothness = Shader.PropertyToID("_Smoothness");
@@ -46,6 +47,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private AegisHinge[] doors;
         private float[] openedAt;
         private SkywellGlow status;
+        private bool hasAmmo;
 
         public static void AttachPod(Transform pod)
         {
@@ -69,8 +71,14 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 rig.doors[i] = AegisHinge.Of(door, cell.forward, AegisSnap.DoorSwing(lateral));
             }
             rig.status = new SkywellGlow(visual);
-            rig.status.Set(Standby, 0f);
             TintGlass(visual.Find("Glass"));
+        }
+
+        public static void ShowAmmo(Transform pod, int ammo)
+        {
+            if (pod == null || !pod.TryGetComponent<AegisDoors>(out var rig)) return;
+            rig.hasAmmo = ammo > 0;
+            if (!rig.enabled) rig.ShowRest();
         }
 
         public static void Open(MountedMissile cell)
@@ -78,7 +86,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (cell == null || cell.transform.parent == null) return;
             if (!cell.transform.parent.TryGetComponent<AegisDoors>(out var rig)) return;
             int index = Array.IndexOf(rig.cells, cell);
-            if (index < 0 || rig.doors[index].Joint == null) return;
+            if (index < 0) return;
             rig.openedAt[index] = Time.time;
             rig.status.Set(Cycling, 0.22f);
             rig.enabled = true;
@@ -116,9 +124,11 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 else openedAt[i] = float.NegativeInfinity;
             }
             if (moving) return;
-            status.Set(Standby, 0f);
+            ShowRest();
             enabled = false;
         }
+
+        private void ShowRest() => status.Set(hasAmmo ? Standby : Empty, hasAmmo ? 0.12f : 0f);
     }
 
     internal sealed class AegisFins : MonoBehaviour

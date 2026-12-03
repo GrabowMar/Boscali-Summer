@@ -10,11 +10,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private const int Width = 64;
         private const int Height = 36;
         private const int DeviceCount = 5;
-        private const int MaximumCached = 12;
+        private const int MaximumCached = 32;
 
         private static readonly Dictionary<string, Texture2D> cache =
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
-        private static readonly Queue<string> insertionOrder = new Queue<string>(MaximumCached);
 
         public static string Identity(FactionHQ owner)
         {
@@ -29,18 +28,16 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             if (string.IsNullOrEmpty(identity)) identity = "#" + ColorUtility.ToHtmlStringRGB(field);
             if (cache.TryGetValue(identity, out Texture2D cached) && cached != null) return cached;
             Texture2D texture = Build(identity, field);
-            if (cache.Count >= MaximumCached && insertionOrder.Count > 0)
-            {
-                string oldest = insertionOrder.Dequeue();
-                if (cache.TryGetValue(oldest, out Texture2D evicted))
-                {
-                    if (evicted != null) UnityEngine.Object.Destroy(evicted);
-                    cache.Remove(oldest);
-                }
-            }
-            cache[identity] = texture;
-            insertionOrder.Enqueue(identity);
+            if (cache.Count < MaximumCached)
+                cache[identity] = texture;
             return texture;
+        }
+
+        internal static void ClearCache()
+        {
+            foreach (Texture2D tex in cache.Values)
+                if (tex != null) UnityEngine.Object.Destroy(tex);
+            cache.Clear();
         }
 
         private static Texture2D Build(string identity, Color field)
@@ -67,15 +64,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 }
             }
 
-            var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, mipChain: false)
+            var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, mipChain: true)
             {
                 name = "BoscaliSummer.FactionBanner_" + identity,
-                filterMode = FilterMode.Bilinear,
+                filterMode = FilterMode.Trilinear,
                 wrapMode = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave,
             };
             texture.SetPixels(pixels);
-            texture.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            texture.Apply(updateMipmaps: true, makeNoLongerReadable: true);
             return texture;
         }
 

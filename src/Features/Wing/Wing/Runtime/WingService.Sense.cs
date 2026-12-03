@@ -1,19 +1,19 @@
 using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Formation;
 namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal sealed partial class WingService
     {
         public static float SampleSeconds = 1f;
 
-        private float sampleClock;
-
-        private void SampleMembers(float dt)
+        private void SampleMembers()
         {
-            if ((sampleClock += dt) < SampleSeconds) return;
-            sampleClock = 0f;
             foreach (WingMember m in Members)
             {
-                if (m.Released || !m.Alive) continue;
+                if (m.SampledAt != frameTime || missionTime < m.NextConditionSample) continue;
+                // Sample immediately on admission, then spread part scans across the squad.
+                float phase = m.NextConditionSample == 0f ? (m.Id % FormationCatalog.MaxSlots) / (float)FormationCatalog.MaxSlots : 0f;
+                m.NextConditionSample = missionTime + SampleSeconds * (1f - phase);
                 Aircraft a = m.Aircraft;
                 float sum = 0f;
                 int n = 0;

@@ -17,6 +17,10 @@ runtime_airfields = true
 modes = ["slope", "war"]
 strips = 5                        # presets.resolve cuts [[preset.strips]] to the biome preset's count (3) without this
 
+[military]
+count = 2
+types = ["forward_outpost", "logistics_depot"]
+
 [preset]
 station = false                   # Polaris Station is the recipe's own [[site]], not the preset's guess
 

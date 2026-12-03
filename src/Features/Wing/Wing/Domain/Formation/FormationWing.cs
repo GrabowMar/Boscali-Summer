@@ -22,6 +22,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
         public Role Role;
 
         public int Id;
+        public bool MissingSample;
 
         public int Rank;
 
@@ -32,6 +33,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
 
     internal sealed class WingFrame
     {
+        public int Revision;
         public LeaderEstimate Leader;
         public bool LeaderLost;
         public FormationDefinition Definition;
@@ -68,162 +70,178 @@ namespace BoscaliSummer.Features.Wing.Domain.Formation
         public readonly SlotSolver Solver = new SlotSolver();
         public readonly LeaderHistory History = new LeaderHistory();
         public readonly AnchorTrail Route = new AnchorTrail();
-        private readonly float[] routeS = new float[N];
-        private readonly int[] routeIds = new int[N];
-        private readonly bool[] routeSeen = new bool[N];
-        public readonly CollisionBias Collision = new CollisionBias(N + 1);
+        public readonly CollisionBias Collision = new CollisionBias(1 + 2 * N);
         public readonly WingFrame Frame = new WingFrame();
-        private readonly Persistence[] established = new Persistence[N];
+
+        private struct Station
+        {
+            public int MemberId;
+            public Persistence Established;
+            public bool FollowingTrail;
+            public float DistanceAlongTrail;
+        }
+
+        private readonly Station[] stations = new Station[N];
         private readonly MemberCapability[] caps = new MemberCapability[N];
-        private readonly CollisionBody[] bodies = new CollisionBody[N + 1];
-        private bool leaderWasPresent;
+        private readonly CollisionBody[] bodies = new CollisionBody[1 + 2 * N];
 
         public FormationWing(FormationDefinition definition, float spacing)
         {
+            Frame.LeaderLost = true;
             SetFormation(definition, spacing);
-            ForgetRoutes();
         }
 
         public void ResetLeader()
         {
+            Frame.LeaderLost = true;
             Estimator.Reset();
+            Frame.Leader = Estimator.Estimate;
+            ClearPath();
+        }
+
+        private void ClearPath()
+        {
+            Frame.Revision++;
             History.Clear();
             Route.Clear();
-            ForgetRoutes();
+            Solver.ResetShape();
+            for (int i = 0; i < Frame.Count; i++) ResetStation(i);
         }
 
         public void SetFormation(FormationDefinition definition, float spacing)
         {
-            if (!ReferenceEquals(Frame.Definition, definition)) Solver.ResetShape();
+            float clamped = definition.ClampSpacing(spacing);
+            bool newShape = !ReferenceEquals(Frame.Definition, definition);
+            if (!newShape && Frame.Spacing == clamped) return;
+            if (newShape) Solver.ResetShape();
+            Frame.Revision++;
             Frame.Definition = definition;
-            Frame.Spacing = definition.ClampSpacing(spacing);
+            Frame.Spacing = clamped;
+            for (int i = 0; i < Frame.Count; i++) ResetStation(i);
+        }
+
+        private void ResetStation(int slot)
+        {
+            stations[slot].Established = default;
+            stations[slot].FollowingTrail = false;
+            Solver.ResetSlot(slot);
+            Collision.ResetBody(slot + 1);
+            Frame.Established[slot] = false;
+            Frame.TrailValid[slot] = false;
+            Frame.StaggerClear[slot] = false;
+            Frame.Emergency[slot] = false;
+            Frame.Bias[slot] = Vec3.Zero;
         }
 
         public WingFrame Update(in AnchorSample leader, bool separateBody, in AnchorSample body, WingMemberInput[] members,
             int count, CollisionBody[] others, int otherCount, float floorY, float clearance, float leaderRadius, float dt)
         {
-            count = Math.Min(count, N);
-            Frame.Leader = Estimator.Update(leader, dt);
-            if (leader.Present && !leaderWasPresent)
-            {
-                History.Clear();
-                Route.Clear();
-
-                ForgetRoutes();
-            }
-            leaderWasPresent = leader.Present;
-            History.Push(Frame.Leader, dt);
-            if (leader.Present) Route.Push(leader.Pos);
-            Frame.LeaderLost = !leader.Present;
-            Frame.Count = count;
+            dt = Math.Max(0f, dt);
+            count = Math.Clamp(count, 0, Math.Min(N, members?.Length ?? 0));
             Frame.FloorY = floorY;
             Frame.Clearance = clearance;
+            bool hadLeader = !Frame.LeaderLost;
+            if (leader.Present != hadLeader)
+            {
+                ClearPath();
+                if (leader.Present) Estimator.Reset();
+            }
+            Frame.Leader = Estimator.Update(leader, dt);
+            Frame.LeaderLost = !leader.Present;
+            if (leader.Present)
+            {
+                History.Push(Frame.Leader, dt);
+                Route.Push(leader.Pos);
+            }
+
+            var physicalLeader = separateBody ? body : leader;
+            bodies[0] = new CollisionBody
+            {
+                Pos = physicalLeader.Pos, Vel = physicalLeader.Vel, Radius = leaderRadius, Ignored = !physicalLeader.Present,
+            };
+            for (int i = count; i < Frame.Count; i++) ResetStation(i);
             for (int i = 0; i < count; i++)
             {
-                caps[i] = members[i].Capability;
-                Frame.NearFloorY[i] = members[i].NearFloorY;
-                Frame.HasNearFloor[i] = members[i].HasNearFloor;
-                Frame.OwnFloorY[i] = members[i].OwnFloorY;
-                Frame.HasOwnFloor[i] = members[i].HasOwnFloor;
-            }
-            Solver.Solve(Frame.Definition, Frame.Spacing, Frame.Leader, caps, count, floorY, clearance, dt, Frame.Slots, History);
-            Frame.Stack = Solver.StackNow;
-            UpdateTrail(members, count, dt);
-
-            for (int i = 0; i < count; i++)
-            {
-                float error = (Frame.Slots[i].Ref.Pos - members[i].State.Pos).Length;
-                Frame.Established[i] = established[i].Update(error < EstablishedFraction * Frame.Spacing, EstablishedSeconds, dt);
-            }
-            for (int i = 0; i < count; i++)
-                Frame.StaggerClear[i] = i == 0 || Frame.Established[i - 1] || members[i - 1].Role != Role.Slot || members[i - 1].Grounded ||
-                                        members[i - 1].Away || Side(Frame.Slots[i].Lateral) != Side(Frame.Slots[i - 1].Lateral);
-
-            bodies[0] = !separateBody
-                ? new CollisionBody
+                ref readonly WingMemberInput member = ref members[i];
+                if (i >= Frame.Count || stations[i].MemberId != member.Id)
                 {
-                    Pos = leader.Present ? leader.Pos : Frame.Leader.Pos,
-                    Vel = leader.Present ? leader.Vel : Frame.Leader.Vel,
-                    Radius = leaderRadius,
-                    Rank = 0,
-
-                    Ignored = !leader.Present,
+                    ResetStation(i);
+                    stations[i].MemberId = member.Id;
                 }
-                : new CollisionBody { Pos = body.Pos, Vel = body.Vel, Radius = leaderRadius, Rank = 0, Ignored = !body.Present };
-            for (int i = 0; i < count; i++)
+                caps[i] = member.Capability;
+                Frame.NearFloorY[i] = member.NearFloorY;
+                Frame.HasNearFloor[i] = member.HasNearFloor;
+                Frame.OwnFloorY[i] = member.OwnFloorY;
+                Frame.HasOwnFloor[i] = member.HasOwnFloor;
                 bodies[i + 1] = new CollisionBody
                 {
-                    Pos = members[i].State.Pos, Vel = members[i].State.Vel, Radius = members[i].Radius,
-                    Rank = members[i].Rank != 0 ? members[i].Rank : i + 1, Ignored = members[i].Grounded,
+                    Pos = member.State.Pos, Vel = member.State.Vel, Radius = member.Radius,
+                    Rank = member.Rank == 0 ? i + 1 : member.Rank, Ignored = member.Grounded || member.MissingSample,
                 };
-            int extra = others == null ? 0 : Math.Min(otherCount, bodies.Length - count - 1);
-            for (int k = 0; k < extra; k++) bodies[count + 1 + k] = others[k];
+            }
+            Frame.Count = count;
+            if (count == 0) return Frame;
+
+            Solver.Solve(Frame.Definition, Frame.Spacing, Frame.Leader, caps, count, floorY, clearance, dt, Frame.Slots,
+                leader.Present ? History : null);
+            Frame.Stack = Solver.StackNow;
+            int extra = Math.Clamp(otherCount, 0, Math.Min(N, others?.Length ?? 0));
+            if (extra > 0) Array.Copy(others, 0, bodies, count + 1, extra);
             Collision.Update(bodies, count + 1 + extra, Frame.Spacing, dt);
+
+            float tolerance = EstablishedFraction * Frame.Spacing;
+            float trailLimit = Route.Head - TrailGapSpacings * Frame.Spacing;
             for (int i = 0; i < count; i++)
             {
+                ref readonly WingMemberInput member = ref members[i];
+                ref Station station = ref stations[i];
+                // A failed observation leaves the seat occupied. Keep its last confirmed
+                // station and trail progress so followers keep their assignments.
+                if (member.MissingSample)
+                {
+                    Frame.Bias[i] = Vec3.Zero;
+                    Frame.Emergency[i] = Frame.TrailValid[i] = false;
+                    if (station.FollowingTrail)
+                        trailLimit = Math.Min(trailLimit, station.DistanceAlongTrail - Frame.Spacing);
+                    continue;
+                }
+                bool following = leader.Present && !member.Grounded && !member.Away;
+                bool onStation = following && member.Role == Role.Slot &&
+                    (Frame.Slots[i].Ref.Pos - member.State.Pos).SqrLength < tolerance * tolerance;
+                Frame.Established[i] = station.Established.Update(onStation, EstablishedSeconds, dt);
+                Frame.StaggerClear[i] = i == 0 || Frame.Established[i - 1] || members[i - 1].Role != Role.Slot ||
+                    members[i - 1].Grounded || members[i - 1].Away || Side(Frame.Slots[i].Lateral) != Side(Frame.Slots[i - 1].Lateral);
                 Frame.Bias[i] = Collision.Bias[i + 1];
                 Frame.Emergency[i] = Collision.Emergency[i + 1];
+                Frame.TrailValid[i] = false;
+                if (following && member.Role == Role.Trail && trailLimit >= Route.Start)
+                {
+                    UpdateTrail(member, ref station, i, trailLimit, dt);
+                    trailLimit = station.DistanceAlongTrail - Frame.Spacing;
+                }
+                else station.FollowingTrail = false;
             }
             return Frame;
         }
 
-        private void UpdateTrail(WingMemberInput[] members, int count, float dt)
+        private void UpdateTrail(in WingMemberInput member, ref Station station, int slot, float limit, float dt)
         {
-            for (int k = 0; k < N; k++) routeSeen[k] = false;
-            bool haveAhead = false;
-            float aheadS = 0f;
-            for (int i = 0; i < N; i++)
-            {
-                Frame.TrailValid[i] = false;
-                if (i >= count || members[i].Role != Role.Trail) continue;
-                int k = RouteOf(members[i].Id);
-                if (k < 0) continue;
-                routeSeen[k] = true;
-                if (float.IsNaN(routeS[k])) routeS[k] = Route.Nearest(members[i].State.Pos);
-                float cap = haveAhead ? aheadS - Frame.Spacing : Route.Head - TrailGapSpacings * Frame.Spacing;
-                float previous = routeS[k];
-                routeS[k] = Math.Min(previous + members[i].Capability.MaxSpeed * dt, Math.Max(previous, cap));
-                float advance = dt > 0f ? (routeS[k] - previous) / dt : 0f;
+            float previous = station.FollowingTrail && station.DistanceAlongTrail >= Route.Start
+                ? station.DistanceAlongTrail : Route.Nearest(member.State.Pos);
+            // Join behind the previous member, even if the nearest point lies further ahead on the path.
+            previous = Math.Min(previous, limit);
+            float distance = Math.Min(previous + Math.Max(0f, member.Capability.MaxSpeed) * dt, limit);
+            station.DistanceAlongTrail = distance;
+            station.FollowingTrail = true;
 
-                Vec3 pos = Route.PointAt(routeS[k], out Vec3 along);
-                float side = Math.Abs(members[i].Id) % 2 == 0 ? 1f : -1f;
-                pos += Vec3.Cross(Vec3.Up, along) * (side * TrailStagger * Frame.Spacing);
-                float y = Frame.Leader.Pos.Y - TrailBelow;
-                if (!float.IsNaN(Frame.FloorY)) y = Math.Max(y, Frame.FloorY + Frame.Clearance);
-                Frame.TrailRef[i] = new RefState(new Vec3(pos.X, y, pos.Z), along * advance, Vec3.Zero);
-                Frame.TrailValid[i] = true;
-                aheadS = routeS[k];
-                haveAhead = true;
-            }
-            for (int k = 0; k < N; k++)
-                if (!routeSeen[k])
-                {
-                    routeIds[k] = -1;
-                    routeS[k] = float.NaN;
-                }
-        }
-
-        private int RouteOf(int id)
-        {
-            int free = -1;
-            for (int k = 0; k < N; k++)
-            {
-                if (routeIds[k] == id) return k;
-                if (free < 0 && routeIds[k] == -1) free = k;
-            }
-            if (free < 0) return -1;
-            routeIds[free] = id;
-            routeS[free] = float.NaN;
-            return free;
-        }
-
-        private void ForgetRoutes()
-        {
-            for (int k = 0; k < N; k++)
-            {
-                routeIds[k] = -1;
-                routeS[k] = float.NaN;
-            }
+            Vec3 position = Route.PointAt(distance, out Vec3 direction);
+            float side = (member.Id & 1) == 0 ? 1f : -1f;
+            position += Vec3.Cross(Vec3.Up, direction) * (side * TrailStagger * Frame.Spacing);
+            float height = Frame.Leader.Pos.Y - TrailBelow;
+            if (!float.IsNaN(Frame.FloorY)) height = Math.Max(height, Frame.FloorY + Frame.Clearance);
+            float speed = dt > 0f ? (distance - previous) / dt : 0f;
+            Frame.TrailRef[slot] = new RefState(new Vec3(position.X, height, position.Z), direction * speed, Vec3.Zero);
+            Frame.TrailValid[slot] = true;
         }
 
         private static int Side(float lateral) => lateral > 1f ? 1 : lateral < -1f ? -1 : 0;

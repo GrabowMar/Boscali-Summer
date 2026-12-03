@@ -108,7 +108,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public void TickPiloted()
         {
-            if (missile.timeSinceSpawn >= KestrelProfile.HardCap) Remove();
+            if (missile.timeSinceSpawn >= KestrelProfile.HardCap) { Remove(); return; }
+            if (!held && Spotted == 0) return;
+            Release();
+            Spotted = 0;
+            nextSense = 0f;
+            Publish();
         }
 
         private void Plan(float age)
@@ -166,6 +171,15 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             missile.NetworkHQ != null && unit.NetworkHQ != null && unit.NetworkHQ != missile.NetworkHQ;
         private bool GroundHostile(Unit unit) => Hostile(unit) && !(unit is Aircraft) && !(unit is Missile);
 
+        private float DistanceFromCentre(Unit unit)
+        {
+            Vector3 offset = unit.GlobalPosition() - centre;
+            return new Vector2(offset.x, offset.z).magnitude;
+        }
+
+        private bool CanLase(Unit unit, Vector3 eye) => GroundHostile(unit) &&
+            DistanceFromCentre(unit) <= KestrelProfile.SpotRadius && unit.LineOfSight(eye, 1000f);
+
         private void Sense()
         {
             FactionHQ hq = missile.NetworkHQ;
@@ -178,8 +192,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 Unit unit = all[(cursor + scanned) % all.Count];
                 if (unit == null || unit.disabled || unit.NetworkHQ == null || unit.NetworkHQ == hq) continue;
-                Vector3 offset = unit.GlobalPosition() - centre;
-                float range = new Vector2(offset.x, offset.z).magnitude;
+                float range = DistanceFromCentre(unit);
                 if (!KestrelProfile.MaySpot(range, unit is GroundVehicle, unit is Ship) || !unit.LineOfSight(eye, 1000f)) continue;
                 hq.RpcUpdateTrackingInfo(unit.persistentID);
                 sent++;
@@ -188,11 +201,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             cursor = all.Count > 0 ? (cursor + scanned) % all.Count : 0;
             Spotted = sent;
 
-            Unit pick;
-            if (GroundHostile(objectiveUnit)) pick = objectiveUnit.LineOfSight(eye, 1000f) ? objectiveUnit : null;
-            else
+            Unit pick = CanLase(objectiveUnit, eye) ? objectiveUnit : CanLase(Lased, eye) ? Lased : null;
+            if (pick == null)
             {
-                int nearest = KestrelProfile.LasePick(candidates.IndexOf(Lased), ranges);
+                int nearest = KestrelProfile.LasePick(-1, ranges);
                 pick = nearest < 0 ? null : candidates[nearest];
             }
             if (held && ReferenceEquals(pick, Lased)) return;
@@ -214,6 +226,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Unit unit = Lased; Lased = null;
             unit.onDisableUnit -= Unmark;
             if (markedBy != null) markedBy.UpdateLasedState(unit, false);
+            markedBy = null;
         }
 
         private void Remove()
@@ -246,7 +259,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (hudDetail == null || hudSpotted != Spotted || !ReferenceEquals(hudLased, Lased))
             {
                 hudSpotted = Spotted; hudLased = Lased;
-                hudDetail = KestrelProfile.HudDetail(Spotted, Lased != null && Lased.definition != null ? Lased.definition.unitName : null);
+                hudDetail = Lased != null && Lased.definition != null
+                    ? "LASE " + Lased.definition.unitName.ToUpperInvariant()
+                    : KestrelProfile.HudDetail(Spotted, null);
             }
             KestrelHud.Show(hudKey ??= missile.persistentID.Id.ToString(), Phase, StationLeft, hudDetail);
         }

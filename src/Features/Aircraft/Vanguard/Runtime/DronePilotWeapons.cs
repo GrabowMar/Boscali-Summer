@@ -30,9 +30,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private static float PilotRange(Missile drone) => RemoraBoard.IsManta(drone) ? MantaRules.FireRange : RemoraArcher.FireRange;
 
-        internal static bool InPilotCone(Missile drone, GlobalPosition known) =>
+        internal static bool InPilotCone(Missile drone, Unit target, GlobalPosition known) =>
             Vector3.Angle(drone.transform.forward, known - drone.GlobalPosition()) <=
-            (RemoraBoard.IsManta(drone) ? MantaRules.FireCone : RemoraArcher.FireCone);
+            (RemoraBoard.IsManta(drone) ? MantaRules.FireCone : target is Missile ? RemoraArcher.DefenceCone : RemoraArcher.FireCone);
 
         // One rule for what a piloted drone may shoot, shared by the pilot's HUD and the host that fires.
         internal static bool Lockable(Missile drone, Unit candidate, out GlobalPosition known)
@@ -71,10 +71,17 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         internal static Unit FindPilotLock(Missile drone, List<Unit> candidates, out GlobalPosition aim)
         {
-            aim = default;
             PilotTargets(drone, candidates);
-            if (candidates.Count == 0 || !drone.NetworkHQ.TryGetKnownPosition(candidates[0], out aim) || !InPilotCone(drone, aim)) return null;
-            return candidates[0];
+            return PickPilotLock(drone, candidates, out aim);
+        }
+
+        internal static Unit PickPilotLock(Missile drone, List<Unit> candidates, out GlobalPosition aim)
+        {
+            foreach (Unit candidate in candidates)
+                if (Lockable(drone, candidate, out aim) && InPilotCone(drone, candidate, aim))
+                    return candidate;
+            aim = default;
+            return null;
         }
     }
 }

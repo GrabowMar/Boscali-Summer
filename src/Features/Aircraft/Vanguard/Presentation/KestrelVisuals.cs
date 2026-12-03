@@ -1,15 +1,18 @@
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class KestrelVisuals : MonoBehaviour
     {
-        private const float TailFrom = .4f, TailTo = 1.4f, SwivelFrom = .9f, SwivelTo = 2f;
-        private const float PortFrom = 1.8f, PortTo = 2.6f, StarboardFrom = 2.2f, StarboardTo = 3f, PropFrom = 2.8f, PropTo = 3.8f;
+        private const float TailFrom = .4f, TailTo = 1.4f, SwivelFrom = .9f, SwivelTo = 1.7f;
+        private const float StarboardFrom = SwivelTo, StarboardTo = 2.35f, PortFrom = StarboardTo, PortTo = 3f;
+        private const float PropFrom = 2.8f, PropTo = 3.8f;
         private const float TailRun = 1.3f;
         private const float PropRate = 3000f;
+        private const float StowedStarboard = 9f;
 
         private const float YawLimit = 150f, PitchDown = -90f, PitchUp = 20f, RestSight = -25f, YawRate = 120f, PitchRate = 90f;
         private const float BeamWidth = .3f, DotSize = 2.5f, DotLift = 1.2f;
@@ -17,6 +20,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static readonly Vector3 Lens = new Vector3(.026f, .05f, .05f) * .01f;
         private static Material beamMaterial;
         private static bool warned;
+        private static Transform fittedSledWing;
 
         private Missile missile;
         private KestrelDrone drone;
@@ -32,6 +36,17 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             view = missile.gameObject.AddComponent<KestrelVisuals>();
             view.Bind(missile, drone);
             return view;
+        }
+
+        internal static void FitMountedModel(WeaponMount mount)
+        {
+            if (mount == null || mount.jsonKey != VanguardKeys.KestrelMount || mount.prefab == null) return;
+            Transform root = mount.prefab.transform;
+            Transform joint = StoreArt.Joint(root, "WingOuterR");
+            if (joint == null || joint.parent == null || fittedSledWing == joint) return;
+            Vector3 axis = joint.parent.InverseTransformDirection(root.up);
+            joint.localRotation = Quaternion.AngleAxis(StowedStarboard, axis) * joint.localRotation;
+            fittedSledWing = joint;
         }
 
         private void Bind(Missile glider, KestrelDrone brain)
@@ -62,6 +77,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 warned = true;
                 Plugin.Logger?.LogWarning("[Vanguard] KESTREL rig has no " + missing + ": those parts stay still");
             }
+            Unfold(missile.timeSinceSpawn);
         }
 
         private void LateUpdate()
@@ -90,8 +106,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 tail.localPosition = tailRest + tailRun * slide;
             }
             wing.Turn(90f * Ease(age, SwivelFrom, SwivelTo));
+            // The sled holds the two packed panels staggered so the starboard winglet clears port.
+            starboard.Turn(Mathf.Lerp(StowedStarboard, 180f, Ease(age, StarboardFrom, StarboardTo)));
             port.Turn(180f * Ease(age, PortFrom, PortTo));
-            starboard.Turn(-180f * Ease(age, StarboardFrom, StarboardTo));
         }
 
         private void Spin(float age, float dt)
