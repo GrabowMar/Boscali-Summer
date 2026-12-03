@@ -28,7 +28,7 @@ namespace BoscaliSummer.Features.Performance.Configuration
 
         public PerformanceSettings(ConfigFile config)
         {
-            Enabled = config.Bind("Performance", "Enabled", false,
+            Enabled = config.Bind("Performance", "Enabled", true,
                 "Adapt only Boscali-owned cosmetic effects after sustained slow flight frames. " +
                 "Never changes game physics, camera distance, or graphics quality. " +
                 "Applies during the current mission; no restart required.");
@@ -80,10 +80,10 @@ namespace BoscaliSummer.Features.Performance.Configuration
                 new ConfigDescription("Minimum async upload buffer size in MB while PreallocateUploadBuffer is on. " +
                     "An already larger game buffer is preserved. This targets loading hitches, not steady FPS.",
                     new AcceptableValueRange<float>(16f, 256f)));
-            SkipRemoteTurretSearch = config.Bind("Performance", "SkipRemoteTurretSearch", false,
+            SkipRemoteTurretSearch = config.Bind("Performance", "SkipRemoteTurretSearch", true,
                 "When joined to someone else's game, skip the turret datalink target search the client " +
                 "runs for every unit and never uses. No effect while hosting or in single player.");
-            ThinDistantTracers = config.Bind("Performance", "ThinDistantTracers", false,
+            ThinDistantTracers = config.Bind("Performance", "ThinDistantTracers", true,
                 "When joined to someone else's game, draw fewer of other units' bullets past 2.5 km " +
                 "and none past 15 km. Visual only; hits are unchanged.");
             SleepDistantUnits = config.Bind("Performance", "SleepDistantUnits", false,

@@ -35,25 +35,58 @@ namespace BoscaliSummer.Features.Performance.Runtime
         private float streamingBudgetOriginal, streamingBudgetApplied;
         private bool uploadApplied;
         private int uploadOriginal, uploadSizeApplied;
+        private BepInEx.Configuration.ConfigFile subscribedConfig;
+        private bool dirty = true;
+        private float nextPoll;
 
         public void Configure(PerformanceSettings config)
         {
+            if (subscribedConfig != null)
+            {
+                subscribedConfig.SettingChanged -= OnSettingChanged;
+                subscribedConfig = null;
+            }
             settings = config;
+            subscribedConfig = config?.LodBiasFloor?.ConfigFile;
+            if (subscribedConfig != null) subscribedConfig.SettingChanged += OnSettingChanged;
+            dirty = true;
             ResetForScene();
         }
 
         public void ResetForScene()
         {
             RestoreAll();
+            dirty = false;
+            nextPoll = Time.unscaledTime + 0.25f;
             ApplyWanted();
             if (settings != null && settings.CleanupOnSceneChange.Value && Usable)
                 RunCleanup();
         }
 
         private void OnDisable() => RestoreAll();
-        private void OnDestroy() => RestoreAll();
 
-        private void Update() => ApplyWanted();
+        private void OnDestroy()
+        {
+            if (subscribedConfig != null)
+            {
+                subscribedConfig.SettingChanged -= OnSettingChanged;
+                subscribedConfig = null;
+            }
+            RestoreAll();
+        }
+
+        private void OnSettingChanged(object sender, BepInEx.Configuration.SettingChangedEventArgs args)
+        {
+            if (args?.ChangedSetting?.Definition?.Section == "Performance") dirty = true;
+        }
+
+        private void Update()
+        {
+            if (!dirty && Time.unscaledTime < nextPoll) return;
+            dirty = false;
+            nextPoll = Time.unscaledTime + 0.25f;
+            ApplyWanted();
+        }
 
         private bool Usable =>
             settings != null && isActiveAndEnabled && !Application.isBatchMode && !GameManager.IsHeadless;
@@ -160,7 +193,19 @@ namespace BoscaliSummer.Features.Performance.Runtime
         {
             float cap = want ? ClientTuningMath.ClampRenderScale(settings.RenderScale.Value) : scaleCap;
 
-            if (want && scaleApplied && cap != scaleCap) SyncScale(false);
+            if (want && scaleApplied && cap != scaleCap)
+            {
+                if (!ReferenceEquals(GraphicsSettings.currentRenderPipeline, scaleAsset))
+                {
+                    SyncScale(false);
+                }
+                else
+                {
+                    scaleCap = cap;
+                    scaleAsset.renderScale = ClientTuningMath.PlanRenderScale(scaleOriginal, true, cap);
+                    return;
+                }
+            }
             if (want == scaleApplied) return;
             try
             {

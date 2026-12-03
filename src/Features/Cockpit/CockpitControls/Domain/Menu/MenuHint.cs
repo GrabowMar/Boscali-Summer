@@ -27,59 +27,78 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 
         public static string RowLabel(MenuRow r) => (r.Verb != null ? r.Verb + " " : "") + r.Label;
 
+        public static string RootLine(MenuController c)
+        {
+            int count = c.Model != null ? c.Model.Categories.Count : 8;
+            string keys = "1–" + Math.Min(9, count);
+            if (c.Device == MenuDevice.Pad)
+                return (c.PadSteps ? "HAT LEFT/RIGHT" : "STICK") + " · AIM CATEGORY · CANCEL CLOSE";
+            if (c.Mode == MenuMode.Hold)
+            {
+                string rel = c.OpenKeyName.Length > 0 && c.OpenKeyName.Length <= 4 ? "RELEASE " + c.OpenKeyName : "RELEASE";
+                return "POINT OR " + keys + " · " + rel + " LATCH · ESC CLOSE";
+            }
+            if (c.Recalled != null)
+                return "CLICK OR " + keys + " · SPACE " + c.Recalled.Label + " · ESC CLOSE";
+            return "CLICK OR " + keys + " · ESC CLOSE";
+        }
+
+        public static string DockFooter(MenuController c, out bool warn, out bool danger)
+        {
+            warn = false;
+            danger = false;
+            MenuRow row = c.FocusedRow;
+            if (c.Hold != null)
+            {
+                danger = true;
+                return "HOLDING " + c.Hold.Row.Label + " · RELEASE TO ARM";
+            }
+            if (c.Refusal != null)
+            {
+                warn = true;
+                return c.Refusal;
+            }
+            if (row != null)
+            {
+                if (row == MenuRow.BackRow) return "BACK TO " + (c.Category != null ? c.Category.Label : "");
+                if (row.IsBlocked) { warn = true; return row.BlockedText; }
+                if (c.IsDangerArmed(row))
+                {
+                    danger = true;
+                    return "ARMED · CLICK OR PRESS AGAIN NOW TO " + row.Label;
+                }
+                if (row.NeedsHold)
+                {
+                    warn = true;
+                    return "CLICK TWICE OR HOLD 0.45S · " + row.Desc;
+                }
+                return row.Desc;
+            }
+            int n = Math.Min(c.Items.Count, c.Cap);
+            string num = n > 1 ? "1–" + n : n == 1 ? "1" : "";
+            if (c.Device == MenuDevice.Pad)
+                return (c.PadSteps ? "HAT STEP · HAT UP" : "HOLD STICK") + " · RUN · CANCEL BACK";
+            if (c.Device == MenuDevice.Key)
+                return (num.Length > 0 ? "↑↓ ROW · " + num + " · " : "") + "←→ RING · BKSP BACK";
+            return (num.Length > 0 ? "CLICK OR " + num + " · " : "CLICK · ") + "RMB BACK · ESC CLOSE";
+        }
+
         public static MenuHintParts Parts(MenuController c)
         {
             bool hold = c.Mode == MenuMode.Hold, pad = c.Device == MenuDevice.Pad;
-            MenuRow row = c.FocusedRow;
-
-            string release = pad || c.OpenKeyName.Length == 0 || c.OpenKeyName.Length > 4 ? "RELEASE" : "RELEASE " + c.OpenKeyName;
-            string enter = c.PadSteps ? "HAT UP" : "HOLD STICK", turn = c.PadSteps ? "HAT LEFT / RIGHT" : "STICK";
-            string key = pad && c.Wheel ? enter : hold ? release : Press(c.Device);
-            int aimed = pad && c.Wheel && c.WheelAim >= 0 ? c.WheelSlot(c.WheelAim) : MenuController.SlotEmpty;
-            string act;
-            bool warn = false;
-            if (c.Hold != null)
-            {
-                act = "HOLDING " + c.Hold.Row.Label + " · RELEASE TO ABORT";
-                if (act.Length > 34) act = act.Replace("HOLDING", "HOLD");
-                warn = true;
-            }
-            else if (aimed == MenuController.SlotBack) act = enter + " · BACK";
-            else if (aimed == MenuController.SlotMore) act = enter + " · NEXT PAGE";
-            else if (row != null && row != MenuRow.BackRow && row.IsBlocked) act = row.BlockedText;
-            else if (row == MenuRow.BackRow) act = key + " · BACK";
-            else if (row != null && row.NeedsHold)
-            {
-                act = "HOLD " + (pad ? "BUTTON" : c.Device == MenuDevice.Key ? "ENTER" : "LMB") + " 0.8 S · " + row.Label;
-                warn = true;
-            }
-            else if (row != null && row.Kind == MenuKind.Picker) act = key + " · SELECT " + row.Label.Split('·')[0].Trim();
-            else if (row != null && row.Kind == MenuKind.Submenu) act = (pad ? enter : key) + " · OPEN " + (row.HintNoun ?? row.Label);
-            else if (row != null) act = key + " · " + RowLabel(row);
-            else if (c.Cat < 0 && pad) act = turn + " · AIM A CATEGORY";
-            else if (c.Cat < 0 && c.Recalled != null) act = (hold ? "POINT OR 1–0 · " : "CLICK OR 1–0 · ") + "SPACE FOR " + c.Recalled.Label;
-            else if (c.Cat < 0) act = hold ? "POINT OR 1–0 · PICK A CATEGORY" : "CLICK OR 1–0 · PICK A CATEGORY";
-            else
-            {
-                int n = Math.Min(c.Items.Count, c.Cap);
-                string keys = n > 1 ? " OR 1–" + n : n == 1 ? " OR 1" : "";
-                if (!c.Category.Available) act = c.Category.Reason.Length > 0 ? c.Category.Reason : "NOTHING AVAILABLE";
-                else if (pad) act = c.Wheel ? turn + " · AIM A ROW" : enter + " · OPEN " + c.Category.Label;
-                else act = hold ? "AIM" + keys + (c.Locked ? " · POINT AT ANOTHER TO RE-AIM" : " · PICK A ROW") : "CLICK" + keys + " · PICK A ROW";
-            }
-
-            if (c.Refusal != null && c.Hold == null) { act = c.Refusal; warn = true; }
-
+            bool warn = false, danger = false;
+            string line = c.Cat < 0 ? RootLine(c) : DockFooter(c, out warn, out danger);
             string back = pad ? (c.Cat >= 0 ? "CANCEL · BACK" : "CANCEL · CLOSE")
-                : BackGlyph(c.Device) + " BACK · " + (hold ? "ESC CANCEL" : "ESC CLOSE");
-            return new MenuHintParts(hold ? "HOLD MODE" : "LATCHED", act, back, warn);
+                : BackGlyph(c.Device) + " BACK · ESC CLOSE";
+            return new MenuHintParts(hold ? "HOLD" : "LATCHED", line, back, c.Cat >= 0 && (warn || danger));
         }
 
-        public static string FooterLeft(MenuController c) =>
-            c.Category != null && c.Category.Available && c.Device == MenuDevice.Key ? "↑↓ ROW · ←→ RING" : "";
+        public static string FooterLeft(MenuController c)
+        {
+            return c.Cat >= 0 ? DockFooter(c, out _, out _) : RootLine(c);
+        }
 
-        public static string FooterRight(MenuController c) =>
-            c.Sub != null ? "" : c.Device == MenuDevice.Mouse ? "RMB · BACK" : c.Device == MenuDevice.Pad ? "" : "BKSP/0 · BACK";
+        public static string FooterRight(MenuController c) => "";
 
         public static MenuReadout? Readout(MenuController c)
         {

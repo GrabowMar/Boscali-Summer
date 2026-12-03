@@ -64,41 +64,13 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             w.CanExfil = Service<IAirAssaultOrders>()?.CanRequestExfil == true;
         }
 
-        private sealed class Flag<T>
-        {
-            public Flag(Func<T, bool> get, Action<T, bool> set) { Get = get; Set = set; }
-            public Func<T, bool> Get { get; }
-            public Action<T, bool> Set { get; }
-        }
-
-        private static readonly Dictionary<string, Flag<ITacBoardSettings>> BoardFlags = new Dictionary<string, Flag<ITacBoardSettings>>
-        {
-            ["parts/stores"] = new Flag<ITacBoardSettings>(b => b.ShowStores, (b, v) => b.ShowStores = v),
-            ["parts/status"] = new Flag<ITacBoardSettings>(b => b.ShowLamps || b.ShowGauges, (b, v) => b.ShowLamps = b.ShowGauges = v),
-            ["parts/notices"] = new Flag<ITacBoardSettings>(b => b.ShowTicker, (b, v) => b.ShowTicker = v),
-            ["parts/corners"] = new Flag<ITacBoardSettings>(b => b.Corners, (b, v) => b.Corners = v),
-        };
-
-        private static readonly Dictionary<string, Flag<ITacBoardSettings>> ArFlags = new Dictionary<string, Flag<ITacBoardSettings>>
-        {
-            ["ar/alerts"] = new Flag<ITacBoardSettings>(b => b.CentreAlerts, (b, v) => b.CentreAlerts = v),
-            ["ar/missiles"] = new Flag<ITacBoardSettings>(b => b.ArMissiles, (b, v) => b.ArMissiles = v),
-            ["ar/beacons"] = new Flag<ITacBoardSettings>(b => b.ArBeacons, (b, v) => b.ArBeacons = v),
-            ["ar/fx"] = new Flag<ITacBoardSettings>(b => b.HudFx, (b, v) => b.HudFx = v),
-        };
-
         private static void ReadBoard(MenuWorld w)
         {
             ITacBoardSettings board = Service<ITacBoardSettings>();
             if (board == null) return;
             w.BoardAvailable = true;
             w.BoardOn = board.Enabled;
-            w.BoardShade = MenuCatalog.Nearest(MenuCatalog.ShadeSteps, board.Shade);
-            w.BoardSize = MenuCatalog.Nearest(MenuCatalog.SizeSteps, board.Scale);
             w.BoardScope = MenuCatalog.ScopeIndex(board.ScopeMode);
-            w.BoardSway = board.Sway;
-            foreach (KeyValuePair<string, Flag<ITacBoardSettings>> flag in BoardFlags) if (flag.Value.Get(board)) w.BoardSwitches.Add(flag.Key);
-            foreach (KeyValuePair<string, Flag<ITacBoardSettings>> flag in ArFlags) if (flag.Value.Get(board)) w.ArSwitches.Add(flag.Key);
         }
 
         private static void ReadCabin(MenuWorld w)
@@ -198,6 +170,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "flight/sk/vector": return () => { ISkylarkControl s = Service<ISkylarkControl>(); if (s != null) s.SetVector((s.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
                 case "flight/sk/mast": return () => Service<ISkylarkControl>()?.ToggleMast();
                 case "support/skywell": return () => Service<ISkywellControl>()?.Toggle();
+                case "support/pit/cycle": return () => { ISkywellControl k = Service<ISkywellControl>(); if (k != null) k.SetPitMode((byte)((k.PitMode + 1) % 3)); };
                 case "support/pit/both": return () => Service<ISkywellControl>()?.SetPitMode(0);
                 case "support/pit/fuel": return () => Service<ISkywellControl>()?.SetPitMode(1);
                 case "support/pit/mun": return () => Service<ISkywellControl>()?.SetPitMode(2);
@@ -207,34 +180,34 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "view/mslnext": return () => Service<IMissileView>()?.Next();
                 case "view/mslprev": return () => Service<IMissileView>()?.Prev();
                 case "view/mslexit": return () => Service<IMissileView>()?.Exit();
+                case "view/drone-command/targeted-assault": return DroneOrder(DroneTacticalOrder.TargetedAssault);
+                case "view/drone-command/dispersed-assault": return DroneOrder(DroneTacticalOrder.DispersedAssault);
+                case "view/drone-command/ground-strike": return DroneOrder(DroneTacticalOrder.GroundStrike);
+                case "view/drone-command/cover": return DroneOrder(DroneTacticalOrder.Cover);
+                case "view/drone-command/radar-decoy": return DroneOrder(DroneTacticalOrder.RadarDecoy);
                 case "hud/board": return OnBoard(board => board.Enabled = !board.Enabled);
                 case "hud/scope": return OnBoard(board => CycleScope(board));
-                case "hud/shade": return OnBoard(board => board.Shade = Next(MenuCatalog.ShadeSteps, board.Shade));
-                case "hud/size": return OnBoard(board => board.Scale = Next(MenuCatalog.SizeSteps, board.Scale));
                 case "hud/sway": return OnBoard(board => board.Sway = !board.Sway);
                 case "hud/reset": return OnBoard(board => board.ResetToDefaults());
                 case "weapons/drones/attack": return StrikeOrScreen;
                 case "weapons/drones/pilot": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.LinkedIndex >= 0) d.Pilot(d.LinkedIndex); };
+                case "weapons/drones/link/next": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.Linkable > 1) d.Link((d.LinkedIndex + 1) % d.Linkable); };
                 case "weapons/drones/ram": return () => Service<IDroneCommand>()?.ToggleRamMode();
                 case "weapons/drones/return": return () => Service<IDroneCommand>()?.StopPiloting();
                 case "weapons/drones/feed": return () => Service<IDroneCommand>()?.ToggleFeed();
                 case "weapons/drones/look": return () => Service<IDroneCommand>()?.ToggleLook();
                 case "weapons/drones/zoom": return () => Service<IDroneCommand>()?.CycleZoom();
-                case "weapons/drones/next": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.Linkable > 0) d.Link((d.LinkedIndex + 1 + d.Linkable) % d.Linkable); };
+                case "weapons/drones/weapon": return () => Service<IDroneCommand>()?.PilotSwitchWeapon();
+                case "weapons/drones/target": return () => Service<IDroneCommand>()?.PilotNextTarget();
+                case "weapons/drones/view": return () => Service<IDroneCommand>()?.PilotSwitchView();
                 case "weapons/drones/map": return () => { OpenMap(); BoscaliSummer.Ui.Fui.AvConsole.Open(MfdSlots.Drones, "DRONES"); };
+                case "wing/shape/next": return CycleShape;
             }
             if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => Service<IQuickCalls>()?.Call(index);
-            if (row.Id.StartsWith("support/pit/station/", StringComparison.Ordinal)) return () => Service<ISkywellControl>()?.PrioritiseStation(index);
-            const string Parts = "hud/parts/";
-            if (row.Id.StartsWith(Parts, StringComparison.Ordinal) && BoardFlags.TryGetValue(row.Id.Substring(4), out Flag<ITacBoardSettings> part))
-                return OnBoard(board => part.Set(board, !part.Get(board)));
-            if (row.Id.StartsWith("hud/ar/", StringComparison.Ordinal) && ArFlags.TryGetValue(row.Id.Substring(4), out Flag<ITacBoardSettings> overlay))
-                return OnBoard(board => overlay.Set(board, !overlay.Get(board)));
-            const string Perks = "support/perks/", Filters = "targets/filters/", Shapes = "wing/shape/";
+            const string Perks = "support/perks/", Filters = "targets/filters/";
             if (row.Id.StartsWith(Perks, StringComparison.Ordinal)) return BySlug<IOpsPerks>(row.Id, Perks, p => p.PerkCount, (p, i) => p.PerkLabel(i), (p, i) => p.PerkPress(i));
             if (row.Id.StartsWith(Filters, StringComparison.Ordinal))
                 return BySlug<IRadialMenuPage>(row.Id, Filters, p => Math.Min(p.EntryCount, MaxFilters), (p, i) => FilterName(p.EntryLabel(i) ?? ""), (p, i) => p.InvokeEntry(i));
-            if (row.Id.StartsWith(Shapes, StringComparison.Ordinal)) return BySlug<IWingOrders>(row.Id, Shapes, o => o.ShapeCount, (o, i) => o.ShapeLabel(i), (o, i) => o.SelectShape(i));
             return null;
         }
 
@@ -246,11 +219,24 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
         private static Action OnBoard(Action<ITacBoardSettings> run) =>
             () => { ITacBoardSettings board = Service<ITacBoardSettings>(); if (board != null) run(board); };
 
+        private static Action DroneOrder(DroneTacticalOrder order) => () => Service<IDroneCommand>()?.IssueTacticalOrder(order);
+
         private static void StrikeOrScreen()
         {
             IDroneCommand drones = Service<IDroneCommand>();
             if (drones == null) return;
             if (drones.Striking) drones.Screen(); else drones.Strike();
+        }
+
+        private static void CycleShape()
+        {
+            IWingOrders wing = Service<IWingOrders>();
+            if (wing == null) return;
+            int n = wing.ShapeCount;
+            if (n <= 1) return;
+            int cur = 0;
+            for (int i = 0; i < n; i++) if (wing.ShapeActive(i)) { cur = i; break; }
+            wing.SelectShape((cur + 1) % n);
         }
     }
 }

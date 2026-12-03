@@ -23,38 +23,48 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
             MenuCategory cat = c.Category;
             int side = d.Side;
             float slide = Ease(Mathf.Clamp01((now - dockShownAt) / DockSec)), swap = Ease(Mathf.Clamp01((now - swapAt) / SwapSec));
-            dockA = slide; dockX = -side * 24f * (1f - slide);
-            listA = slide * swap; listX = dockX + side * 14f * (1f - swap);
+            dockA = slide; dockX = -side * 20f * (1f - slide);
+            listA = slide * swap; listX = dockX + side * 12f * (1f - swap);
             MenuRect R = Shift(d.Rect, dockX);
-            Fill(R, A(P.Panel, dockA)); Frame(R, 1f, A(P.Ink, dockA));
-            PaintHeader(d, R);
+            Fill(R, A(P.Panel, dockA));
+            Frame(R, 1f, A(P.Line, dockA));
+            CornerTicks(R, A(P.InkHi, dockA));
+            PaintHeader(d, R, cat);
             if (d.Empty) PaintEmpty(d, cat);
             else
             {
                 foreach (DockGroup g in d.Groups) PaintGroup(g);
-                if (d.RuleY > 0f) Fill(d.Rect.L + 1f + 10f * T + listX, d.RuleY, d.Rect.W - 2f - 20f * T, 1f, A(P.Line, listA));
+                if (d.RuleY > 0f) Fill(d.Rect.L + 1f + 10f * T + listX, d.RuleY, d.Rect.W - 2f - 20f * T, 1f, A(P.Red.WithAlpha(0.45f), listA));
                 List<MenuRow> items = c.Items;
-                foreach (DockRow dr in d.Rows)
+                for (int i = 0; i < d.Rows.Count; i++)
                 {
+                    DockRow dr = d.Rows[i];
                     MenuRow row = dr.Index == -2 ? MenuRow.BackRow : items[dr.Index];
-                    PaintRow(dr, row, cat);
+                    bool divider = i + 1 < d.Rows.Count && d.Rows[i + 1].Index >= 0 && items[d.Rows[i + 1].Index].Group == row.Group && items[d.Rows[i + 1].Index].Kind != MenuKind.Danger;
+                    PaintRow(dr, row, cat, now, divider);
                 }
                 if (d.Overflow)
                 {
                     Fill(Shift(d.RailTrack, dockX), A(P.Hair, dockA));
-                    Fill(Shift(d.RailThumb, dockX), A(P.Ink, dockA));
+                    Fill(Shift(d.RailThumb, dockX), A(P.InkHi, dockA));
                 }
             }
             if (d.HasFooter) PaintFooter(d);
         }
 
-        private void PaintHeader(DockLayout d, MenuRect R)
+        private void PaintHeader(DockLayout d, MenuRect R, MenuCategory cat)
         {
-            float lg = l.Lg, pad = 14f * T;
+            float lg = l.Lg, pad = 14f * T, iconSize = 18f * T;
             Fill(R.L + 1f, R.T + 1f + MenuLayout.HeaderH * lg - 1f, R.W - 2f, 1f, A(P.Line, dockA));
             string title = MenuHint.Title(c), crumb = MenuHint.Crumb(c), ctx = MenuHint.Context(c);
-            float th = 20f * T * 1.1f, ty = R.T + 1f + 8f * lg;
+            float ty = R.T + 1f, th = MenuLayout.HeaderH * lg - 1f;
             float left = R.L + 1f + pad, avail = R.W - 2f - 2f * pad;
+            if (cat != null)
+            {
+                Glyph(cat.Icon, left + iconSize * 0.5f, ty + th * 0.5f, iconSize, A(P.InkHi, dockA));
+                left += iconSize + 9f * T;
+                avail -= iconSize + 9f * T;
+            }
             float ctxW = d.Overflow ? (d.ChipDown.R - d.ChipUp.L) : (ctx.Length > 0 ? text.Width(ctx, MenuFont.Badge) * T : 0f);
             float titleW = text.Width(title, MenuFont.Header) * T, crumbW = crumb.Length > 0 ? text.Width(crumb, MenuFont.Header) * T : 0f;
             bool showCrumb = crumb.Length > 0, showCtx = d.Overflow || ctx.Length > 0;
@@ -64,33 +74,33 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
                 if (showCrumb && crumbW + titleW > avail) showCrumb = false;
             }
             float x = left;
-            if (showCrumb) { text.Draw(crumb, MenuFont.Header, 20f * T, new MenuRect(x, ty, x + crumbW + 2f, ty + th), MenuTextPool.Align.Left, TC(P.Ink2, dockA)); x += crumbW; }
-            text.Draw(title, MenuFont.Header, 20f * T, new MenuRect(x, ty, x + titleW + 2f, ty + th), MenuTextPool.Align.Left, TC(P.InkHi, dockA));
+            if (showCrumb) { text.Draw(crumb, MenuFont.Header, 18f * T, new MenuRect(x, ty, x + crumbW + 2f, ty + th), MenuTextPool.Align.Left, TC(P.Ink2, dockA)); x += crumbW; }
+            text.Draw(title, MenuFont.Header, 18f * T, new MenuRect(x, ty, x + titleW + 2f, ty + th), MenuTextPool.Align.Left, TC(P.InkHi, dockA));
             if (d.Overflow)
             {
                 bool canUp = d.Offset > 0, canDn = d.Offset + d.Cap < d.Count;
                 MenuRect up = Shift(d.ChipUp, dockX), dn = Shift(d.ChipDown, dockX);
-                text.Draw(Chip(Ups, '▲', d.Offset), MenuFont.Badge, 13f * T, up, MenuTextPool.Align.Center, TC(canUp ? P.Ink : P.Hair, dockA));
-                text.Draw(Chip(Downs, '▼', d.Count - d.Offset - d.Cap), MenuFont.Badge, 13f * T, dn, MenuTextPool.Align.Center, TC(canDn ? P.Ink : P.Hair, dockA));
+                text.Draw(Chip(Ups, '▲', d.Offset), MenuFont.Badge, 12.5f * T, up, MenuTextPool.Align.Center, TC(canUp ? P.InkHi : P.Hair, dockA));
+                text.Draw(Chip(Downs, '▼', d.Count - d.Offset - d.Cap), MenuFont.Badge, 12.5f * T, dn, MenuTextPool.Align.Center, TC(canDn ? P.InkHi : P.Hair, dockA));
             }
             else if (showCtx)
-                text.Draw(ctx, MenuFont.Badge, 13f * T, new MenuRect(R.R - 1f - pad - ctxW - 2f, ty, R.R - 1f - pad, ty + th), MenuTextPool.Align.Right, TC(P.Ink2, dockA));
+                text.Draw(ctx, MenuFont.Badge, 12.5f * T, new MenuRect(R.R - 1f - pad - ctxW - 2f, ty, R.R - 1f - pad, ty + th), MenuTextPool.Align.Right, TC(P.Ink2, dockA));
         }
 
         private void PaintGroup(DockGroup g)
         {
             MenuRect r = Shift(g.Rect, listX);
-            text.Draw(g.Text, MenuFont.Group, 13f * T, new MenuRect(r.L + 10f * T, r.T, r.R, r.B - 3f * l.Lg), MenuTextPool.Align.Left, TC(P.Ink2, listA), top: false);
-            Fill(r.L, r.B - 1f, r.W, 1f, A(P.Hair, listA));
+            text.Draw(g.Text, MenuFont.Group, 12f * T, new MenuRect(r.L + 10f * T, r.T, r.R, r.B - 2f * l.Lg), MenuTextPool.Align.Left, TC(P.Ink2, listA), top: false);
+            Fill(r.L + 6f * T, r.B - 1f, r.W - 12f * T, 1f, A(P.Hair, listA));
         }
 
         private void PaintEmpty(DockLayout d, MenuCategory cat)
         {
             float x = d.Rect.L + dockX + 1f + 14f * T, w = d.Rect.W - 2f - 28f * T;
-            float y = d.Rect.T + 1f + MenuLayout.HeaderH * l.Lg + 6f * l.Lg + 18f * T;
-            text.Draw(cat.EmptyTitle, MenuFont.Row, 17f * T, MenuRect.Of(x, y, w, 17f * T * MenuFonts.LinePitch), MenuTextPool.Align.Left, TC(P.InkDim, dockA));
+            float y = d.Rect.T + 1f + MenuLayout.HeaderH * l.Lg + 6f * l.Lg + 16f * T;
+            text.Draw(cat.EmptyTitle, MenuFont.Row, 16f * T, MenuRect.Of(x, y, w, 16f * T * MenuFonts.LinePitch), MenuTextPool.Align.Left, TC(P.InkDim, dockA));
             emptyWrap.Set(cat.EmptyBody, w, text, MenuFont.State, T);
-            text.Draw(emptyWrap.Joined, MenuFont.State, 13f * T, MenuRect.Of(x, y + 17f * T * MenuFonts.LinePitch + 6f * T, w, 13f * T * MenuFonts.LinePitch * Math.Max(1, emptyWrap.Lines)),
+            text.Draw(emptyWrap.Joined, MenuFont.State, 12.5f * T, MenuRect.Of(x, y + 16f * T * MenuFonts.LinePitch + 6f * T, w, 12.5f * T * MenuFonts.LinePitch * Math.Max(1, emptyWrap.Lines)),
                 MenuTextPool.Align.Left, TC(P.Ink2, dockA), top: true);
         }
 
@@ -99,18 +109,20 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
             MenuRect f = Shift(d.Footer, dockX);
             Fill(f.L, f.T, f.W, 1f, A(P.Line, dockA));
             float pad = 14f * T;
-            string left = MenuHint.FooterLeft(c), right = MenuHint.FooterRight(c);
-            if (left.Length > 0) text.Draw(left, MenuFont.Badge, 13f * T, new MenuRect(f.L + pad, f.T, f.R - pad, f.B), MenuTextPool.Align.Left, TC(P.Ink2, dockA));
-            if (right.Length > 0) text.Draw(right, MenuFont.Badge, 13f * T, new MenuRect(f.L + pad, f.T, f.R - pad, f.B), MenuTextPool.Align.Right, TC(P.Txt, dockA));
+            string line = MenuHint.DockFooter(c, out bool warn, out bool danger);
+            Rgba col = danger ? P.Red : warn ? P.Amber : P.Ink2;
+            if (line.Length > 0)
+                text.Draw(line, MenuFont.Badge, 12.5f * T, new MenuRect(f.L + pad, f.T, f.R - pad, f.B), MenuTextPool.Align.Left, TC(col, dockA));
         }
 
-        private void PaintRow(DockRow dr, MenuRow row, MenuCategory cat)
+        private void PaintRow(DockRow dr, MenuRow row, MenuCategory cat, float now, bool divider)
         {
             MenuRect r = Shift(dr.Rect, listX);
             bool back = dr.Index == -2;
             bool focus = c.Open && dr.Index == c.Focus && c.Focus != -1;
             bool blocked = !back && row.IsBlocked;
-            bool amber = !back && (row.Kind == MenuKind.Danger || row.NeedsHold);
+            bool danger = !back && (row.Kind == MenuKind.Danger || row.NeedsHold);
+            bool armedDanger = !back && c.IsDangerArmed(row);
             bool flash = c.FlashId == row.Id && !back;
             bool iconless = !back && (cat.Iconless || (c.Sub != null && c.Sub.Iconless));
             if (back) iconless = cat.Iconless || (c.Sub != null && c.Sub.Iconless);
@@ -126,66 +138,108 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
                     case MenuTone.Danger: state = P.Red; break;
                     case MenuTone.Dim: state = P.InkDim; label = P.InkDim; icon = P.InkDim; right = P.InkDim; break;
                 }
-                if (amber) { label = P.Amber; state = P.Amber; icon = P.Amber; right = P.Amber; }
+                if (danger) { label = P.Red; state = P.Amber; icon = P.Red; right = P.Red; }
                 if (blocked) { label = P.InkDim; state = P.InkDim; icon = P.InkDim; right = P.InkDim; }
             }
-            Rgba bracket = P.OnInk;
-            if (flash) { Fill(r, A(P.Flash, a)); label = icon = num = right = P.OnInk; state = P.OnInk; }
+
+            if (flash)
+            {
+                Fill(r, A(P.Flash.WithAlpha(0.28f), a));
+                Frame(r, 1f, A(P.InkHi, a));
+                Fill(r.L, r.T, 3f, r.H, A(P.InkHi, a));
+                label = P.InkHi; icon = P.InkHi;
+            }
+            else if (armedDanger)
+            {
+                float pulse = 0.55f + 0.45f * Mathf.Sin(now * 14f);
+                Fill(r, A(P.DangerArmedFill, a));
+                Frame(r, 1f, A(P.Red.WithAlpha(pulse), a));
+                Fill(r.L, r.T, 3f, r.H, A(P.Red, a));
+                label = P.Txt; state = P.Red; icon = P.Red; num = P.Red;
+            }
             else if (focus)
             {
-                if (blocked) { Fill(r, A(P.Ink.WithAlpha(0.14f), a)); AvStrokes.DashedLine(q, r.L, H - r.T, r.R, H - r.T, 4f, 3f, 1f, A(P.InkDim, a)); AvStrokes.DashedLine(q, r.L, H - r.B, r.R, H - r.B, 4f, 3f, 1f, A(P.InkDim, a)); bracket = P.InkDim; }
-                else if (amber) { Fill(r, A(P.Amber.WithAlpha(0.14f), a)); Frame(r, 1f, A(P.Amber, a)); bracket = P.Amber; num = P.Amber; }
-                else { Fill(r, A(P.InkHi, a)); label = icon = num = right = P.OnInk; state = P.OnInk2; }
-
-                if (c.Mode != MenuMode.Hold || !c.FocusFromPointer || c.Armed || blocked || amber) Brackets(r, A(bracket, a));
+                if (blocked)
+                {
+                    Fill(r, A(P.Ink.WithAlpha(0.08f), a));
+                    Frame(r, 1f, A(P.InkDim.WithAlpha(0.6f), a));
+                    Fill(r.L, r.T, 3f, r.H, A(P.InkDim, a));
+                }
+                else if (danger)
+                {
+                    Fill(r, A(P.DangerFill, a));
+                    Frame(r, 1f, A(P.Red, a));
+                    Fill(r.L, r.T, 3f, r.H, A(P.Red, a));
+                    label = P.Txt; num = P.Red;
+                }
+                else
+                {
+                    Fill(r, A(P.FocusFill, a));
+                    Frame(r, 1f, A(P.InkHi, a));
+                    Fill(r.L, r.T, 3f, r.H, A(P.InkHi, a));
+                    label = P.InkHi; icon = P.InkHi; num = P.InkHi; right = P.InkHi;
+                }
             }
             else if (!back && dr.Index == c.Predicted)
             {
-                float my = r.T + r.H / 2f, mh = 5f * T;
-                Line(r.L + 1f, my - mh, r.L + 1f + 4f * T, my, 1.5f * T, A(P.InkHi, a));
-                Line(r.L + 1f + 4f * T, my, r.L + 1f, my + mh, 1.5f * T, A(P.InkHi, a));
+                Fill(r.L, r.T + 8f * t, 2f, r.H - 16f * t, A(P.InkHi.WithAlpha(0.6f), a));
             }
-            if (!back && row.Kind == MenuKind.Picker && row.Selected) Fill(r.L, r.T, 3f, r.H, A(focus && !amber ? P.OnInk : P.InkHi, a));
+            else if (!back && danger && !blocked)
+            {
+                Fill(r.L, r.T + 8f * t, 2f, r.H - 16f * t, A(P.Red.WithAlpha(0.55f), a));
+            }
 
-            float kcX = r.L + 5f * t, kcH = 26f * t, kcY = r.T + (r.H - kcH) / 2f;
+            if (!back && row.Kind == MenuKind.Picker && row.Selected && !focus)
+                Fill(r.L, r.T + 4f * t, 3f, r.H - 8f * t, A(P.Ready, a));
+
+            if (divider && !focus && !armedDanger && !flash)
+                Fill(r.L + 8f * t, r.B - 1f, r.W - 16f * t, 1f, A(P.Hair.WithAlpha(0.28f), a));
+
+            float kcX = r.L + 7f * t, kcH = 22f * t, kcY = r.T + (r.H - kcH) / 2f;
             int digit = dr.Index - c.Dock.Offset + 1;
             string number = back ? "0" : dr.Index >= 0 ? (digit < Digits.Length ? Digits[digit] : digit.ToString()) : "";
             float deny = DenyK();
-            Fill(kcX + 22f * t - 1f, kcY, 1f, kcH, A(deny > 0f ? Mix(P.Hair, P.Amber, deny) : P.Hair, a));
-            text.Draw(number, MenuFont.Badge, 13f * t, MenuRect.Of(kcX, kcY, 22f * t - 1f, kcH), MenuTextPool.Align.Center, TC(deny > 0f ? Mix(num, P.Amber, deny) : num, a));
+            Fill(kcX + 20f * t - 1f, kcY, 1f, kcH, A(deny > 0f ? Mix(P.Hair, P.Amber, deny) : P.Hair, a));
+            text.Draw(number, MenuFont.Badge, 12.5f * t, MenuRect.Of(kcX, kcY, 20f * t - 1f, kcH), MenuTextPool.Align.Center, TC(deny > 0f ? Mix(num, P.Amber, deny) : num, a));
 
-            float x = kcX + 22f * t + 9f * t;
+            float x = kcX + 20f * t + 9f * t;
             if (!iconless)
             {
-                string id = back ? "back" : row.Kind == MenuKind.Danger ? (row.WarnIcon ?? row.Icon) : row.IconNow;
-                Glyph(id, x + 18f * t, r.T + r.H / 2f, 32f * t, A(icon, a));
-                x += 36f * t + 9f * t;
+                float iconBox = 24f * t;
+                float iy = r.T + r.H / 2f;
+                if (!back && row.NativeIcon is Sprite sp && sp != null && sprites != null)
+                {
+                    sprites.Draw(sp, MenuRect.Of(x + 2f * t, iy - iconBox * 0.5f, iconBox, iconBox), TC(icon, a));
+                }
+                else
+                {
+                    string id = back ? "back" : row.Kind == MenuKind.Danger ? (row.WarnIcon ?? row.Icon) : row.IconNow;
+                    Glyph(id, x + 14f * t, iy, iconBox, A(icon, a));
+                }
+                x += 28f * t + 9f * t;
             }
 
             float rightW = back ? BackBadgeW() : l.RowRightWidth(row);
             float rx = r.R - 10f * t - rightW;
             float textW = Math.Max(0f, rx - (rightW > 0f ? 9f * t : 0f) - x);
             if (back) PaintBackBadge(rx, r, a, right);
-            else PaintRight(row, rx, r, a, right, focus, blocked);
+            else PaintRight(row, rx, r, a, right, focus, blocked, armedDanger);
 
-            float lh = 17f * t * MenuFonts.LinePitch, sh = 13f * t * MenuFonts.LinePitch, top = r.T + (r.H - (lh + sh + t)) / 2f;
-            string labelText = back ? "BACK" : row.Label;
-            text.Draw(labelText, back ? MenuFont.Plate : MenuFont.Row, (back ? 15f : 17f) * t, MenuRect.Of(x, top, textW, lh), MenuTextPool.Align.Left, TC(label, a));
-            if (!back && focus && row.NeedsHold && !blocked)
+            float lh = 16f * t * MenuFonts.LinePitch, sh = 12.5f * t * MenuFonts.LinePitch, top = r.T + (r.H - (lh + sh + t)) / 2f;
+            string labelText = back ? "BACK" : armedDanger ? "CONFIRM " + row.Label : row.Label;
+            text.Draw(labelText, back ? MenuFont.Plate : MenuFont.Row, (back ? 15f : 16f) * t, MenuRect.Of(x, top, textW, lh), MenuTextPool.Align.Left, TC(label, a));
+
+            if (!back && focus && row.NeedsHold && !blocked && c.Hold != null && c.Hold.Row == row)
             {
                 float hw = text.Width(row.HoldLabel, MenuFont.State) * t + 2f;
-                text.Draw(row.HoldLabel, MenuFont.State, 13f * t, MenuRect.Of(x, top + lh + t, Math.Min(hw, textW), sh), MenuTextPool.Align.Left, TC(P.Amber, a));
-                float bx = x + hw + 10f * t, bw = Math.Max(30f * t, x + textW - bx), bh = 9f * t, by = top + lh + t + (sh - bh) / 2f;
-                MenuRect bar = MenuRect.Of(bx, by, bw, bh);
-                Frame(bar, 1f, A(P.Amber, a));
-                float p = c.Hold != null && c.Hold.Row == row ? c.Hold.Progress : 0f;
-                Fill(bar.L + 2f, bar.T + 2f, (bar.W - 4f) * p, bar.H - 4f, A(P.Amber, a));
+                text.Draw(row.HoldLabel, MenuFont.State, 12.5f * t, MenuRect.Of(x, top + lh + t, Math.Min(hw, textW), sh), MenuTextPool.Align.Left, TC(P.Red, a));
+                Fill(r.L + 3f, r.B - 3f, (r.W - 4f) * c.Hold.Progress, 2.5f, A(P.Red, a));
             }
             else
             {
                 if (back && !ReferenceEquals(backFor, cat.Label)) { backFor = cat.Label; backTo = "TO " + cat.Label; }
-                string stateText = back ? backTo : row.State;
-                text.Draw(stateText, MenuFont.State, 13f * t, MenuRect.Of(x, top + lh + t, textW, sh), MenuTextPool.Align.Left, TC(state, a));
+                string stateText = back ? backTo : armedDanger ? "CLICK OR PRESS AGAIN NOW" : row.State;
+                text.Draw(stateText, MenuFont.State, 12.5f * t, MenuRect.Of(x, top + lh + t, textW, sh), MenuTextPool.Align.Left, TC(state, a));
             }
         }
 
@@ -195,30 +249,46 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
         {
             MenuRect box = MenuRect.Of(rx, r.T + (r.H - 22f * T) / 2f, BackBadgeW(), 22f * T);
             Frame(box, 1f, A(col, a));
-            text.Draw(MenuHint.BackGlyph(c.Device), MenuFont.Badge, 13f * T, box, MenuTextPool.Align.Center, TC(col, a));
+            text.Draw(MenuHint.BackGlyph(c.Device), MenuFont.Badge, 12.5f * T, box, MenuTextPool.Align.Center, TC(col, a));
         }
 
-        private void PaintRight(MenuRow row, float rx, MenuRect r, float a, Rgba col, bool focus, bool blocked)
+        private void PaintRight(MenuRow row, float rx, MenuRect r, float a, Rgba col, bool focus, bool blocked, bool armedDanger)
         {
             float t = T, cy = r.T + r.H / 2f, x = rx;
+            if (!string.IsNullOrEmpty(row.Pill))
+            {
+                float pw = l.PillWidth(row), ph = 20f * t;
+                MenuRect pill = MenuRect.Of(x, cy - ph / 2f, pw, ph);
+                Rgba pillInk = blocked ? P.InkDim
+                    : armedDanger || row.Kind == MenuKind.Danger ? P.Red
+                    : row.Pill == "ON" || row.Pill == "ACTIVE" || row.Pill == "READY" || row.Pill == "LINKED" || row.Pill == "AUTO" || row.Pill == "OPEN" || row.Pill == "PLAY" ? P.Ready
+                    : row.Pill == "ARMED" || row.Pill == "STRIKE" || row.Pill == "RAM" ? P.Amber
+                    : P.Ink2;
+                Rgba pillFill = blocked ? P.PillBg.WithAlpha(0.5f) : pillInk.WithAlpha(0.14f);
+                Fill(pill, A(pillFill, a));
+                Frame(pill, 1f, A(pillInk.WithAlpha(0.55f), a));
+                text.Draw(row.Pill, MenuFont.Badge, 11.5f * t, pill, MenuTextPool.Align.Center, TC(pillInk, a));
+                x += pw + 6f * t;
+            }
             if (row.Ping != null) { Glyph(row.Ping, x + 9f * t, cy, 18f * t, A(col, a)); x += 18f * t + 8f * t; }
             switch (row.Kind)
             {
                 case MenuKind.Toggle when row.ArmedPip:
-                    Pip(x, cy, 14f * t, row.IsOn, blocked, A(row.IsOn && !focus ? P.Amber : col, a));
+                    Pip(x, cy, 14f * t, row.IsOn, blocked, A(row.IsOn ? P.Amber : col, a));
                     break;
                 case MenuKind.Toggle when row.Checkbox:
                 {
-                    MenuRect box = MenuRect.Of(x, cy - 9f * t, 18f * t, 18f * t);
-                    Frame(box, 2f, A(col, a));
-                    if (row.IsOn) Fill(box.L + 4f * t, box.T + 4f * t, box.W - 8f * t, box.H - 8f * t, A(col, a));
+                    MenuRect box = MenuRect.Of(x, cy - 8f * t, 16f * t, 16f * t);
+                    Rgba cbCol = blocked ? P.InkDim : row.IsOn ? P.Ready : col;
+                    Frame(box, 1.5f, A(cbCol, a));
+                    if (row.IsOn) Fill(box.L + 3.5f * t, box.T + 3.5f * t, box.W - 7f * t, box.H - 7f * t, A(cbCol, a));
                     break;
                 }
                 case MenuKind.Picker:
-                    Pip(x, cy, 14f * t, row.Selected, row.Hatched, A(col, a));
+                    Pip(x, cy, 14f * t, row.Selected, row.Hatched, A(row.Selected ? P.Ready : col, a));
                     break;
                 case MenuKind.Submenu:
-                    text.Draw("›", MenuFont.Header, 24f * t, MenuRect.Of(x, cy - 15f * t, 14f * t, 30f * t), MenuTextPool.Align.Center, TC(focus ? col : P.InkHi, a));
+                    text.Draw("›", MenuFont.Header, 22f * t, MenuRect.Of(x, cy - 14f * t, 14f * t, 28f * t), MenuTextPool.Align.Center, TC(focus ? col : P.InkHi, a));
                     break;
             }
         }
@@ -227,13 +297,13 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
         {
             float y = cy - size / 2f;
             if (solid) Fill(x + 2f, y + 2f, size - 4f, size - 4f, col);
-            Line(x, y, x + size, y, 2f, col); Line(x + size, y, x + size, y + size, 2f, col);
-            Line(x + size, y + size, x, y + size, 2f, col); Line(x, y + size, x, y, 2f, col);
+            Line(x, y, x + size, y, 1.5f, col); Line(x + size, y, x + size, y + size, 1.5f, col);
+            Line(x + size, y + size, x, y + size, 1.5f, col); Line(x, y + size, x, y, 1.5f, col);
             if (hatched && !solid)
                 for (int i = 1; i <= 3; i++)
                 {
                     float o = size * i / 4f;
-                    Line(x + 1f, y + o, x + o, y + 1f, 1.5f, col);
+                    Line(x + 1f, y + o, x + o, y + 1f, 1.2f, col);
                 }
         }
     }

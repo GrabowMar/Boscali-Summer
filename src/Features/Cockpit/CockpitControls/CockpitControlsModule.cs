@@ -33,7 +33,7 @@ namespace BoscaliSummer.Features.CockpitControls
                 settings.AceRadialKey);
             context.AddClientSetting("CONTROLLER", "PAD OPENS C MENU",
                 "The gamepad / HOTAS Radial Menu button opens the Boscali interaction menu instead of the game's wheel. " +
-                "Other mods' entries on the game's wheel are then out of reach.",
+                "Third-party mod radial menu entries are automatically bridged into the MODS ring.",
                 settings.OnRadialBinding);
             context.AddClientKey("CHAFF KEY", "A key that pops one chaff salvo.", settings.ChaffKey);
             context.AddSceneService<LandingLight>(51);

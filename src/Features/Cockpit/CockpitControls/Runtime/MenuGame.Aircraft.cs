@@ -39,6 +39,12 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             }
         }
 
+        private static void ReadExternal(MenuWorld w)
+        {
+            if (!TryAircraft(out Aircraft a)) return;
+            ExternalRadialBridge.ReadExternal(a, w);
+        }
+
         private static void ReadFlight(MenuWorld w)
         {
             if (!TryAircraft(out Aircraft a)) return;
@@ -51,7 +57,8 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             w.AutolandEngaged = w.HasAutoland && autopilot.LandingEngaged;
             w.AutolandBlock = w.HasAutoland && autopilot.CanLand ? null : "NOT AVAILABLE NOW";
             w.Ignition = a.Ignition;
-            w.CanEject = !a.IsLanded() && !a.HasEjected();
+            w.CanEject = !a.HasEjected();
+            w.GearAllowedOnGround = ExternalRadialBridge.GearAllowedOnGround(a);
         }
 
         private static void ReadLights(MenuWorld w)
@@ -164,9 +171,21 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                     if (name.StartsWith("REMORA", StringComparison.Ordinal)) w.OwnRemora = true;
                 }
                 w.DroneLinked = drones.LinkedIndex; w.DroneFeed = drones.FeedShown; w.DroneRamMode = drones.RamMode; w.DronePiloting = drones.Piloting;
-                w.DroneCanPilot = w.DroneLinked >= 0 && drones.CanPilot(w.DroneLinked);
+                w.DronePilotBlock = w.DroneLinked >= 0 ? drones.PilotBlock(w.DroneLinked) ?? "" : "";
+                w.DroneCanPilot = w.DroneLinked >= 0 && w.DronePilotBlock.Length == 0;
+                w.DroneWeapon = MenuText.Upper(drones.PilotWeapon, 20); w.DroneTarget = MenuText.Upper(drones.PilotTarget, 22);
+                w.DroneCanSwitchWeapon = drones.PilotCanSwitchWeapon; w.DroneCanTarget = drones.PilotCanTarget; w.DroneChase = drones.PilotChase;
                 w.DroneLookWord = MenuText.Upper(drones.LookWord, 16);
                 w.DroneZoomWord = MenuText.Upper(drones.ZoomWord, 16);
+                if (drones.HasTacticalDrones && !w.DronePiloting)
+                {
+                    w.TargetedAssaultBlock = drones.TacticalOrderBlock(DroneTacticalOrder.TargetedAssault);
+                    w.DispersedAssaultBlock = drones.TacticalOrderBlock(DroneTacticalOrder.DispersedAssault);
+                    w.GroundStrikeBlock = drones.TacticalOrderBlock(DroneTacticalOrder.GroundStrike);
+                    w.CoverBlock = drones.TacticalOrderBlock(DroneTacticalOrder.Cover);
+                    w.RadarDecoyBlock = drones.TacticalOrderBlock(DroneTacticalOrder.RadarDecoy);
+                    w.HasTacticalDrones = true;
+                }
             }
             ChaffDispenser chaff = ChaffDispenser.Instance;
             if (chaff != null && chaff.Fitted) { w.HasChaff = true; w.Chaff = chaff.Ammo; w.ChaffMax = chaff.MaxAmmo; }
@@ -226,26 +245,26 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             switch (row.Id)
             {
                 case "weapons/next": return With(a => a.weaponManager.NextWeaponStation());
-                case "weapons/link": return With(a => a.weaponManager.ToggleGunsLinked());
-                case "weapons/turret": return () => { if (CombatHUD.i != null) CombatHUD.i.ToggleAutoControl(); };
-                case "cockpit/lights/nav": return With(a => a.ToggleNavLights());
-                case "cockpit/lights/light": return () => { if (LandingLight.Instance != null) LandingLight.Instance.Cycle(); };
+                case "weapons/link": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.LinkGuns, a)) a.weaponManager.ToggleGunsLinked(); });
+                case "weapons/turret": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.TurretAuto, a) && CombatHUD.i != null) CombatHUD.i.ToggleAutoControl(); });
+                case "defence/nav": return With(a => a.ToggleNavLights());
+                case "defence/light": return () => { if (LandingLight.Instance != null) LandingLight.Instance.Cycle(); };
 
-                case "view/nvg": return () => { if (GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); };
+                case "view/nvg": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Nightvis, a) && GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); });
                 case "view/nvg-gain": return NightVisionLink.CycleGain;
                 case "defence/dark": return With(GoDark);
                 case "flight/gear": return With(ToggleGear);
-                case "flight/assist": return With(a => a.TogglePitchLimiter());
-                case "flight/hover": return With(a => a.GetControlsFilter().ToggleAutoHover());
+                case "flight/assist": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.FlightAssist, a)) a.TogglePitchLimiter(); });
+                case "flight/hover": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.AutoHover, a)) a.GetControlsFilter().ToggleAutoHover(); });
                 case "flight/autoland": return ToggleLanding;
-                case "flight/engine": return With(a => a.CmdToggleIgnition());
-                case "flight/eject": return With(a => a.StartEjectionSequence());
+                case "flight/engine": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Engine, a)) a.CmdToggleIgnition(); });
+                case "flight/eject": return With(EjectAircraft);
                 case "view/cam": return With(a => SwitchCamera(a, cockpit: InOrbit()));
                 case "view/map": return OpenMap;
                 case "view/cinematic": return () => { var s = Patches.CinematicViewPatch.Setting; if (s != null) s.Value = !s.Value; };
                 case "defence/flares": return With(a => { if (ChaffDispenser.Instance != null) ChaffDispenser.Instance.Deselect(); a.countermeasureManager.PopFlares(); });
                 case "defence/cm": return With(a => a.countermeasureManager.NextCountermeasure());
-                case "defence/radar": return With(a => a.CmdToggleRadar());
+                case "defence/radar": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Radar, a)) a.CmdToggleRadar(); });
                 case "defence/chaff": return () => { if (ChaffDispenser.Instance != null) ChaffDispenser.Instance.Pop(); };
                 case "weapons/bay": return With(ToggleBayDoors);
                 case "weapons/fighters/launch": return () => Service<ICarrierBayControl>()?.Request(CarrierBayAction.Launch);
@@ -259,7 +278,9 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 case "targets/keep": return With(KeepNearest);
                 case "targets/droplast": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectLast(); };
                 case "targets/clear": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectAll(true); };
+                case "mods/reset": return ExternalRadialBridge.ResetExternalMenu;
             }
+            if (row.Id.StartsWith("mods/ext/", StringComparison.Ordinal)) return With(a => ExternalRadialBridge.TriggerExternal(index, a));
             if (row.Id.StartsWith("weapons/select/st", StringComparison.Ordinal)) return With(a => SelectStation(a, index));
             return null;
         }
@@ -276,14 +297,29 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             if (ModuleServices.TryGet(out IPlayerAutopilot autopilot)) autopilot.ToggleLanding();
         }
 
+        private static void EjectAircraft(Aircraft a)
+        {
+            if (a == null || a.disabled || a.HasEjected()) return;
+            ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Eject, a);
+            if (!a.HasEjected()) a.StartEjectionSequence();
+            if (a.IsLanded() && a.pilots != null && a.pilots.Length > 0 && a.pilots[0] != null)
+                a.pilots[0].SwitchState(a.pilots[0].parkedState);
+        }
+
         private static bool GearCanMove(Aircraft a) =>
             a.radarAlt >= AirborneRadarAlt &&
             (a.gearState == LandingGear.GearState.LockedExtended || a.gearState == LandingGear.GearState.LockedRetracted);
 
         private static void ToggleGear(Aircraft a)
         {
-            if (!GearCanMove(a)) return;
-            a.SetGear(a.gearState == LandingGear.GearState.LockedRetracted);
+            if (GearCanMove(a))
+            {
+                if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Gear, a))
+                    a.SetGear(a.gearState == LandingGear.GearState.LockedRetracted);
+                return;
+            }
+            if (ExternalRadialBridge.GearAllowedOnGround(a))
+                ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Gear, a);
         }
 
         private static void SelectStation(Aircraft a, int index)

@@ -273,14 +273,18 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 fast |= SlotBody(i) && slotPages[i].Fast;
                 wiping |= transitions[i].Running;
             }
+            // A full scope repaint is ~1.2 ms plus a canvas rebuild, so live pages repaint at 30 Hz, not every frame.
+            fast &= clock >= nextFastPaint;
             if (!flashChanged && !wiping && !fast) return;
+            if (fast) nextFastPaint = clock + 1f / 30f - .004f;
 
             int mask = 0;
-            for (int i = 0; i < slotPages.Length; i++) if (flashChanged || (SlotBody(i) && slotPages[i].Fast)) mask |= 1 << i;
+            for (int i = 0; i < slotPages.Length; i++) if (flashChanged || (fast && SlotBody(i) && slotPages[i].Fast)) mask |= 1 << i;
             Repaint(flashChanged || wiping, mask, true);
         }
 
         private bool boardStack;
+        private float nextFastPaint;
 
         private bool StackWanted => (canvasRect != null && baseUnit > 0f && HudZones.Narrow(canvasRect.rect.width / baseUnit)) || Options.Layout == BoardLayout.Stack;
 
