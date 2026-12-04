@@ -38,7 +38,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             info.name = SunspearProfile.Info;
             info.weaponName = SunspearProfile.Name;
             info.shortName = SunspearProfile.ShortName;
-            info.description = "Pylon laser pod: a wide turret cone and a 160 kW draw on the aircraft's own power. Burns inbound missiles and light aircraft out to 12 km.";
+            info.description = "Wide-angle defense laser for incoming missiles and light aircraft. It draws from the aircraft's electrical reserve. Fit a Stormcell to extend the reserve and shorten the recharge.";
             info.costPerRound = 0f;
             info.massPerRound = 0f;
             RoleIdentity role = info.effectiveness;

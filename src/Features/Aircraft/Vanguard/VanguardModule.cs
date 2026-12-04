@@ -19,7 +19,6 @@ namespace BoscaliSummer.Features.Vanguard
         private static readonly Type[] CorePatchTypes =
         {
             typeof(Patches.VanguardArticulationPatch),
-            typeof(Patches.MaldjShadowPatch),
             typeof(Patches.VanguardInitializePatch),
             typeof(Patches.VanguardSeekPatch),
             typeof(Patches.HawcxGlowPatch),
@@ -45,11 +44,8 @@ namespace BoscaliSummer.Features.Vanguard
             typeof(Patches.SkywellFirePatch),
             typeof(Patches.SkywellHoldPatch),
             typeof(Patches.SkywellFilterPatch),
-            typeof(Patches.AlexPressPatch),
-            typeof(Patches.AlexLaunchPatch),
-            typeof(Patches.AlexDeflectArhPatch),
-            typeof(Patches.AlexDeflectSarhPatch),
-            typeof(Patches.AlexSuppressPatch),
+            typeof(Patches.AlexRegisterPatch),
+            typeof(Patches.RetiredGlaiveLoadoutPatch),
             typeof(Patches.HiddenPodRegisterPatch),
             typeof(Patches.AiLoadoutFilterPatch)
         };
@@ -65,6 +61,7 @@ namespace BoscaliSummer.Features.Vanguard
             MantaStore.Register(context);
             Sa74Store.Register(context);
             context.AddSceneService<RuntimeStoreService>(55);
+            context.AddSceneService<GlaiveRoster>(57);
             context.AddSceneService<VanguardPricing>(60);
             context.AddSceneService<Presentation.VanguardHudFeeds>(60);
             context.AddSceneService<AegisService>(60);
@@ -79,7 +76,8 @@ namespace BoscaliSummer.Features.Vanguard
             context.AddSceneService<Networking.LanceNet>(60);
             context.AddSceneService<Presentation.LanceFxPlayer>(60);
             context.AddSceneService<LanceEngineDraw>(60);
-            context.AddSceneService<Presentation.TowCable>(60);
+            context.AddSceneService<MaldjService>(60);
+            context.AddSceneService<Networking.MaldjNet>(60);
             context.AddSceneService<Presentation.MaldjHud>(60);
             context.AddSceneService<SkywellService>(60);
             context.AddSceneService<Networking.SkywellNet>(60);
@@ -89,7 +87,6 @@ namespace BoscaliSummer.Features.Vanguard
             context.AddSceneService<Presentation.RemoraHud>(60);
             context.AddSceneService<AlexService>(60);
             context.AddSceneService<Networking.AlexNet>(60);
-            context.AddSceneService<Presentation.AlexHud>(60);
             context.AddSceneService<Presentation.SkywellScopeFeed>(60);
             Networking.VanguardNet net = context.AddSceneService<Networking.VanguardNet>(60);
             var droneControls = context.Settings.DroneControls;

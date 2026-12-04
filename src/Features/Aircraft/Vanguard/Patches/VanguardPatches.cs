@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Vanguard.Patches
             HawcxVisuals.Attach(__instance);
             KestrelDrone.Attach(__instance);
             HamilcarVisuals.Attach(__instance);
-            if (VanguardKeys.RoleOf(__instance.definition.jsonKey) == VanguardRole.Towed) TowAnchor.Capture(__instance);
+            AlexScreen.Attach(__instance);
             DroneRoster.Track(__instance);
         }
     }
@@ -33,7 +33,6 @@ namespace BoscaliSummer.Features.Vanguard.Patches
             if (___missile == null || !___missile.LocalSim || ___missile.definition == null) return;
             VanguardRole role = VanguardKeys.RoleOf(___missile.definition.jsonKey);
             if (role == VanguardRole.None) return;
-            if (role == VanguardRole.Towed) VanguardRegistry.CutTowed(___missile.owner);
             int slot = role == VanguardRole.Drone ? VanguardRegistry.NextDroneSlot(___missile.owner) : 0;
             VanguardRegistry.Add(___missile, new VanguardFlight(___missile, role, target, aimpoint, slot));
         }

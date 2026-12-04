@@ -1,228 +1,113 @@
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
-    internal sealed partial class VanguardFlight
+    internal sealed class AlexScreen : MonoBehaviour
     {
-        private const float PublishInterval = 0.25f;
-        private KiteState kite = KiteState.Deploy;
-        private KiteCut kiteReason;
-        private float kiteLine;
-        private float kiteTarget = TowedTrail.IdleLine;
-        private float kiteThreat = TowedTrail.NoThreat;
-        private Vector3 kiteRel;
-        private Vector3 kitePrevRel;
-        private float kiteFreeAt;
-        private Vector3 kiteFreeVel;
-        private float kiteFirstCapture = -1f;
-        private byte kitePips;
-        private int kiteDragged;
-        private float kiteNextPublish;
-        private bool kiteSuppressing;
-        private readonly List<Missile> captured = new List<Missile>();
-        private readonly List<Missile> kitePulled = new List<Missile>();
+        private const string Channel = "vg.alex";
+        private readonly List<Missile> inbound = new List<Missile>();
+        private Missile cartridge;
+        private IRSource heat;
+        private Light light;
+        private IHudLine line;
+        private float nextScan;
 
-        private GlobalPosition towPrevPos;
-        private Vector3 towPrevVel;
-        private float towSampleAt = -1f;
-        private bool towHasVel;
-        private float towG;
-
-        private void KiteInit()
+        internal static void Attach(Missile missile)
         {
-            missile.onDisableUnit += KiteGone;
-            AlexSuppress.Add(launcher);
-            kiteSuppressing = true;
+            if (missile.definition.jsonKey != VanguardKeys.AleX || missile.GetComponent<AlexScreen>() != null) return;
+            var screen = missile.gameObject.AddComponent<AlexScreen>();
+            screen.cartridge = missile;
+            screen.heat = new IRSource(missile.transform, 1f, flare: true);
+            Transform oldVisual = missile.transform.Find("VanguardVisual");
+            if (oldVisual != null) oldVisual.gameObject.SetActive(false);
+            missile.SetTangible(false);
+            missile.SetThrottle(0f);
+            if (!GameManager.IsHeadless) screen.light = AlexFlareVisuals.Ignite(missile.transform);
         }
 
-        private void KiteGone(Unit unit)
+        private void FixedUpdate()
         {
-            missile.onDisableUnit -= KiteGone;
-            ReleasePulled();
-            ReleaseSuppress();
-            AlexBoard.Remove(missile.persistentID.Id);
+            if (cartridge == null || cartridge.disabled || !cartridge.IsServer) return;
+            float age = cartridge.timeSinceSpawn;
+            if (age >= AlexScreenProfile.Lifetime)
+            {
+                VanguardFlight.RemoveQuietly(cartridge);
+                return;
+            }
+            if (cartridge.rb != null)
+            {
+                var settle = new Vector3(0f, cartridge.radarAlt < 1f ? 3f : -7f, 0f);
+                cartridge.rb.velocity = Vector3.Lerp(cartridge.rb.velocity, settle, 1f - Mathf.Exp(-Time.fixedDeltaTime * 2.8f));
+                cartridge.rb.angularVelocity = Vector3.zero;
+            }
+            if (age < nextScan) return;
+            nextScan = age + AlexScreenProfile.EffectInterval;
+            Screen(age);
         }
 
-        internal bool CutKite(KiteCut reason)
+        private void Screen(float age)
         {
-            if (role != VanguardRole.Towed || kite == KiteState.Free || missile.disabled) return false;
-            kite = KiteState.Free;
-            kiteReason = reason;
-            kiteFreeAt = Time.timeSinceLevelLoad;
-            kiteFreeVel = launcher != null && launcher.rb != null ? launcher.rb.velocity : missile.rb.velocity;
-            kiteDragged = LiveCaptured();
-            ReleaseSuppress();
-            ReleasePulled();
-            Plugin.Logger?.LogInfo("[Vanguard] ALE-X fiber cut (" + reason + "): host=" + (launcher != null ? launcher.name : "none") +
-                " g=" + towG.ToString("F1") + " agl=" + (launcher != null ? launcher.radarAlt : -1f).ToString("F0") + " dragged=" + kiteDragged);
-            PublishKite();
-            return true;
-        }
-
-        private void HoldTow()
-        {
-            if (missile.disabled) return;
-            float now = Time.timeSinceLevelLoad;
-            if (kite == KiteState.Free)
+            Unit carrier = cartridge.owner;
+            if (carrier == null || carrier.disabled || cartridge.NetworkHQ == null) return;
+            ThreatScan.Inbound(carrier, inbound);
+            foreach (Missile threat in inbound)
             {
-                FlyFree(now);
-                return;
-            }
-            if (!(launcher is Aircraft host) || host.disabled)
-            {
-                Plugin.Logger?.LogInfo("[Vanguard] ALE-X host gone: decoy lost");
-                Detonate();
-                return;
-            }
-            SampleHostLoad(host);
-            if (TowedTrail.Snaps(towG, host.radarAlt))
-            {
-                CutKite(towG > TowedTrail.SnapG ? KiteCut.Snap : KiteCut.Low);
-                return;
-            }
-            float dt = Time.fixedDeltaTime;
-            kiteTarget = TowedTrail.LineFor(kiteThreat);
-            kiteLine = TowedTrail.Reel(kiteLine, kiteTarget, dt);
-            if (kite == KiteState.Deploy && kiteLine >= TowedTrail.IdleLine) kite = KiteState.Towed;
-            Transform h = host.transform;
-            kitePrevRel = kiteRel;
-            kiteRel = TowedTrail.Follow(kiteRel, TowedTrail.Offset(h.forward, h.up, kiteLine), dt);
-            Rigidbody rb = missile.rb;
-            Vector3 hostVelocity = host.rb != null ? host.rb.velocity : rb.velocity;
-
-            rb.MovePosition(TowAnchor.RootFor(missile, host) + kiteRel + hostVelocity * dt);
-            rb.velocity = hostVelocity + (kiteRel - kitePrevRel) / dt;
-            rb.angularVelocity = Vector3.zero;
-            rb.MoveRotation(Quaternion.LookRotation(h.forward, h.up));
-            if (now >= kiteNextPublish) PublishKite();
-        }
-
-        private void FlyFree(float now)
-        {
-            float free = now - kiteFreeAt;
-            if (free >= AlexKite.FreeSeconds)
-            {
-                Detonate();
-                return;
-            }
-            Rigidbody rb = missile.rb;
-            Vector3 v = kiteFreeVel * AlexKite.FreeSpeedFactor(free);
-            rb.velocity = v;
-            rb.angularVelocity = Vector3.zero;
-            if (v.sqrMagnitude > 1f) rb.MoveRotation(Quaternion.LookRotation(v));
-            if (free > 1f && missile.radarAlt < 15f)
-            {
-                Detonate();
-                return;
-            }
-            if (now >= kiteNextPublish) PublishKite();
-        }
-
-        private void SampleHostLoad(Aircraft host)
-        {
-            float now = Time.timeSinceLevelLoad;
-            GlobalPosition here = host.GlobalPosition();
-            if (towSampleAt < 0f)
-            {
-                towPrevPos = here;
-                towSampleAt = now;
-                return;
-            }
-            float dt = now - towSampleAt;
-            if (dt < 0.25f) return;
-            Vector3 vel = (here - towPrevPos) / dt;
-            if (towHasVel) towG = TowedTrail.GLoad(towPrevVel, vel, dt);
-            towPrevVel = vel;
-            towHasVel = true;
-            towPrevPos = here;
-            towSampleAt = now;
-        }
-
-        private void SeduceTowed()
-        {
-            float now = Time.timeSinceLevelLoad;
-            for (int i = captured.Count - 1; i >= 0; i--)
-            {
-                Missile held = captured[i];
-                if (held == null || held.disabled) captured.RemoveAt(i);
-                else if (held.targetID.Id != missile.persistentID.Id) SeekerCapture.Retarget(held, missile);
-            }
-            ReleasePulled();
-            if (kite == KiteState.Free || !(launcher is Aircraft host) || host.disabled) return;
-            GlobalPosition hostPos = host.GlobalPosition();
-            Vector3 fwd = host.transform.forward;
-            float nearest = TowedTrail.NoThreat;
-            bool inSeduceRange = false;
-            ThreatScan.Inbound(host, inbound);
-            for (int i = 0; i < inbound.Count; i++)
-            {
-                Missile threat = inbound[i];
+                if (threat.NetworkHQ == null || threat.NetworkHQ == cartridge.NetworkHQ) continue;
+                float distance = FastMath.Distance(threat.GlobalPosition(), cartridge.GlobalPosition());
                 string seeker = threat.GetSeekerType();
-                if (!SeductionRule.IsRadarSeeker(seeker)) continue;
-                Vector3 toThreat = threat.GlobalPosition() - hostPos;
-                float range = toThreat.magnitude;
-                nearest = Mathf.Min(nearest, range);
-                inSeduceRange |= range <= SeductionRule.TowedRange;
-                if (SeductionRule.SeducesTowed(seeker, range, Vector3.Dot(fwd, toThreat / Mathf.Max(range, 1f)), Random.value))
+                if (!AlexScreenProfile.Covers(seeker, distance, age) ||
+                    Physics.Linecast(threat.transform.position, cartridge.transform.position, PhysicsLayers.StaticsMask)) continue;
+                if (seeker == "IR" && threat.TryGetComponent(out IRSeeker ir))
                 {
-                    SeekerCapture.Retarget(threat, missile);
-                    captured.Add(threat);
-                    if (kiteFirstCapture < 0f) kiteFirstCapture = now;
+                    ir.LoseLock();
+                    ir.targetUnit = null;
+                    ir.IRTarget = heat;
                 }
-                else if (AlexKite.Deflects(seeker, range))
-                {
-                    AlexDeflect.Pull(threat, missile);
-                    kitePulled.Add(threat);
-                }
+                else if (SeductionRule.IsRadarSeeker(seeker)) SeekerCapture.Blind(threat, cartridge);
             }
-            for (int i = 0; i < captured.Count; i++) nearest = Mathf.Min(nearest, FastMath.Distance(captured[i].GlobalPosition(), hostPos));
-            kiteThreat = nearest;
-            kitePips = AlexKite.PipMask(AlexSuppress.Recent(host, 1.5f), kitePulled.Count > 0, inSeduceRange || captured.Count > 0);
-
-            if (host.Player == null && AlexKite.AiCuts(captured.Count, kiteFirstCapture < 0f ? 0f : now - kiteFirstCapture))
-                CutKite(KiteCut.Auto);
         }
 
-        private int LiveCaptured()
+        private void Update()
         {
-            int n = 0;
-            for (int i = 0; i < captured.Count; i++)
-                if (captured[i] != null && !captured[i].disabled) n++;
-            return n;
-        }
-
-        private void ReleaseSuppress()
-        {
-            if (!kiteSuppressing) return;
-            kiteSuppressing = false;
-            AlexSuppress.Remove(launcher);
-        }
-
-        private void ReleasePulled()
-        {
-            for (int i = 0; i < kitePulled.Count; i++) AlexDeflect.Release(kitePulled[i]);
-            kitePulled.Clear();
-        }
-
-        private void PublishKite()
-        {
-            kiteNextPublish = Time.timeSinceLevelLoad + PublishInterval;
-            AlexBoard.Publish(new AlexView
+            if (cartridge == null || cartridge.disabled)
             {
-                Decoy = missile.persistentID.Id,
-                Host = launcher != null ? launcher.persistentID.Id : 0u,
-                State = kite,
-                Pips = kitePips,
-                Captured = (byte)Mathf.Min(LiveCaptured(), 255),
-                Dragged = (byte)Mathf.Min(kiteDragged, 255),
-                Reason = kiteReason,
-                Line = kiteLine,
-                Target = kiteTarget,
-                FreeLeft = kite == KiteState.Free ? Mathf.Max(0f, AlexKite.FreeSeconds - (Time.timeSinceLevelLoad - kiteFreeAt)) : 0f,
-            });
+                if (light != null) light.gameObject.SetActive(false);
+                DropLine();
+                enabled = false;
+                return;
+            }
+            float left = Mathf.Max(0f, AlexScreenProfile.Lifetime - cartridge.timeSinceSpawn);
+            if (light != null)
+            {
+                light.intensity = 4f * Mathf.Clamp01(left);
+                bool burning = left > 0f;
+                if (light.gameObject.activeSelf != burning) light.gameObject.SetActive(burning);
+            }
+            if (left <= 0f || !GameManager.GetLocalAircraft(out Aircraft local) || local == null || cartridge.owner != local)
+            {
+                DropLine();
+                return;
+            }
+            if (line == null)
+            {
+                if (!ModuleServices.TryGet(out IHudBoard board)) return;
+                VanguardHudFeeds.DeclareChannel(Channel, "ALE-X");
+                line = VanguardHudFeeds.Acquire(board, Channel, Channel, cartridge.persistentID.Id.ToString());
+            }
+            line?.Set(HudTone.Info, "SCREEN ACTIVE", Mathf.CeilToInt(left) + " s LEFT", left / AlexScreenProfile.Lifetime);
+        }
+
+        private void OnDisable() => DropLine();
+
+        private void DropLine()
+        {
+            line?.Release();
+            line = null;
         }
     }
 }

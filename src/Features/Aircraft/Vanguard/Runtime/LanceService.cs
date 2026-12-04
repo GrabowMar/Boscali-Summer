@@ -196,11 +196,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             value = 1f;
             charging = recharging = false;
+            if (me == null || me.disabled) return false;
             LancePod best = null;
+            WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
             foreach (LancePod pod in Pods.Values)
             {
-                if (pod.Gun == null || pod.Aircraft != me || me == null || me.disabled) continue;
-                if (best == null || pod.Rank > best.Rank) best = pod;
+                if (pod.Gun == null || pod.Aircraft != me || !pod.Gun.IsAttached()) continue;
+                if (Prefer(pod, best, selected)) best = pod;
             }
             if (best == null) return false;
             LanceLook look = best.Look(Time.time);
@@ -208,6 +210,17 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             recharging = look.Recharge01 >= 0f;
             value = charging ? look.Charge : recharging ? look.Recharge01 : 1f;
             return true;
+        }
+
+        private static bool Prefer(LancePod pod, LancePod current, WeaponStation selected)
+        {
+            if (current == null) return true;
+            if (selected != null)
+            {
+                bool selectedPod = pod.ResolveStation() == selected;
+                if (selectedPod != (current.ResolveStation() == selected)) return selectedPod;
+            }
+            return pod.Rank > current.Rank;
         }
 
         public static void Hold(Gun gun, WeaponStation station)
@@ -247,6 +260,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             float now = Time.time, dt = Time.deltaTime;
             gone.Clear();
             GameManager.GetLocalAircraft(out Aircraft me);
+            WeaponStation selected = me != null && me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
             LancePod mine = null;
             foreach (KeyValuePair<Gun, LancePod> pair in Pods)
             {
@@ -264,7 +278,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (owner == null || owner == pod) Tick(pod, now);
                     else pod.Mirror(owner);
                 }
-                if (pod.Aircraft == me && (mine == null || pod.Rank > mine.Rank)) mine = pod;
+                if (pod.Aircraft == me && pod.Gun.IsAttached() && Prefer(pod, mine, selected)) mine = pod;
             }
             for (int i = 0; i < gone.Count; i++) Pods.Remove(gone[i]);
             LanceServer.Prune(now);
@@ -308,7 +322,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (now >= pod.ReadyAt)
                     {
                         pod.Phase = LancePhase.Idle;
-                        if (aircraft.Player != null) Notice(HudTone.Info, "LANCE READY");
+                        if (station == aircraft.weaponManager.currentWeaponStation && station.Ammo > 0 && GameManager.IsLocalAircraft(aircraft))
+                            Notice(HudTone.Info, "LANCE READY", "HOLD FIRE TO CHARGE");
                     }
                     break;
             }
@@ -400,6 +415,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 return;
             }
             LanceLook look = pod.Look(now);
+            WeaponStation station = pod.ResolveStation();
+            bool selected = station != null && pod.Aircraft.weaponManager.currentWeaponStation == station;
 
             if (look.Charging)
             {
@@ -412,10 +429,25 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 chargeLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "charge");
                 chargeLine?.Set(HudTone.Warning, "RAIL FAULT", CoolingWord(pod.ReadyAt - now), Mathf.Max(0f, look.Recharge01));
             }
-            else if (pod.Phase != LancePhase.Idle)
+            else if (pod.Phase == LancePhase.Cycling)
             {
                 chargeLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "charge");
-                chargeLine?.Set(HudTone.Warning, "LANCE RECHARGE", "BANK PRIMING", Mathf.Max(0f, look.Recharge01));
+                chargeLine?.Set(HudTone.Caution, "LANCE CYCLING", "RAIL RESET", Mathf.Max(0f, look.Recharge01));
+            }
+            else if (pod.Phase == LancePhase.Recharging)
+            {
+                chargeLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "charge");
+                chargeLine?.Set(HudTone.Caution, "LANCE RECHARGE", "BANK PRIMING", Mathf.Max(0f, look.Recharge01));
+            }
+            else if (selected)
+            {
+                chargeLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "charge");
+                bool safe = station.SafetyIsOn(pod.Aircraft);
+                if (station.Ammo <= 0 || (!safe && LeadOf(station) == null))
+                    chargeLine?.Set(HudTone.Caution, "LANCE EMPTY", "REARM REQUIRED", 0f);
+                else if (safe)
+                    chargeLine?.Set(HudTone.Info, "LANCE SAFE", "ARM TO CHARGE", 0f);
+                else chargeLine?.Set(HudTone.Info, "LANCE STANDBY", "HOLD FIRE · RELEASE TO SHOOT", 0f);
             }
             else
             {
@@ -459,7 +491,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
 
         private static string TierWord(LanceTier tier) =>
-            tier == LanceTier.Snap ? "SNAP" : tier == LanceTier.Punch ? "PUNCH" : "THROUGH-SHOT";
+            tier == LanceTier.Snap ? "SNAP SHOT" : tier == LanceTier.Punch ? "PUNCH SHOT" : "THROUGH-SHOT";
 
         private static string HeatWord(float heat)
         {

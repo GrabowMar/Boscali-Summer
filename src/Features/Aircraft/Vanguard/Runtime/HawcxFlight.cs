@@ -12,6 +12,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private bool hawcxFinal, hawcxGlow;
         private Unit hawcxDesignation;
+        internal GlidePhase HawcxPhase { get; private set; }
+        internal GlobalPosition HawcxAim { get; private set; }
+        internal bool HawcxGlows => hawcxGlow;
 
         private void PlanHawcx(GlobalPosition pos, float age)
         {
@@ -23,9 +26,18 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Vector3 flat = new Vector3(to.x, 0f, to.z);
             GlidePlan plan = GlideProfile.Plan(age, flat.magnitude, pos.y, seed, hawcxFinal);
             HawcxEvents(plan.Phase, age, pos.y);
+            if (plan.Phase != GlidePhase.Boost && !hawcxGlow && HawcxShift(aim))
+            {
+                aim = TargetPosition(out targetVel);
+                to = aim - pos;
+                flat = new Vector3(to.x, 0f, to.z);
+                plan = GlideProfile.Plan(age, flat.magnitude, pos.y, seed, hawcxFinal);
+                HawcxEvents(plan.Phase, age, pos.y);
+            }
+            HawcxPhase = plan.Phase;
+            HawcxAim = aim;
             if (plan.Phase == GlidePhase.Terminal)
             {
-                if (!hawcxGlow && HawcxShift(aim)) aim = TargetPosition(out targetVel);
                 missile.SetAimpoint(aim, targetVel);
                 return;
             }

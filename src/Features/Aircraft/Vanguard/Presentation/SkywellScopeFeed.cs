@@ -78,6 +78,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             SkywellBoard.Rel(tanker, me, out Vector3 rel, out float speed, out float forward, out float roll);
             Vector3 error = rel - SkywellZone.HoldSlot;
             bool inside = SkywellZone.Contains(rel, speed, roll);
+            bool available = SkywellTender.Flying(view.State) && (view.Flags & (PitFlags.AutoReel | PitFlags.HotBreak | PitFlags.OverSpeed)) == 0;
+            bool ready = inside && (serving || available);
             int rounds = 0, full = 0;
             if (me.weaponStations != null)
                 foreach (WeaponStation station in me.weaponStations)
@@ -111,10 +113,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             else if (serving) { transferSeen = false; jobIndex = -1; }
 
             d.ServiceZone = true;
-            d.ZoneReady = inside;
+            d.ZoneReady = ready;
             d.Docked = serving;
             d.Phase = served ? DockPhase.Served : serving && view.State == TenderState.Service ? DockPhase.Transfer
-                : serving || inside ? DockPhase.Engage : error.magnitude <= SkywellZone.Radius ? DockPhase.Capture : DockPhase.Cue;
+                : serving || ready ? DockPhase.Engage : error.magnitude <= SkywellZone.Radius ? DockPhase.Capture : DockPhase.Cue;
             d.Tanker = TankerName(tanker);
             d.RelX = error.x; d.RelY = error.y; d.RelZ = error.z;
             d.RangeM = error.magnitude;

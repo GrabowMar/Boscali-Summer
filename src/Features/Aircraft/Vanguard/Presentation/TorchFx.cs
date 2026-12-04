@@ -121,7 +121,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             body.mass = TorchProfile.EmptyKg * .5f;
             body.drag = .3f;
             body.angularDrag = .05f;
-            body.velocity = craft.rb.GetPointVelocity(transform.position) + (transform.position - craft.transform.position).normalized * 4f + Vector3.down * 2f;
+            Vector3 inherited = craft.rb != null ? craft.rb.GetPointVelocity(transform.position) : Vector3.zero;
+            body.velocity = inherited + (transform.position - craft.transform.position).normalized * 4f + Vector3.down * 2f;
             body.angularVelocity = Random.insideUnitSphere * 2f;
             Destroy(drop, TorchProfile.CasingLife);
         }
@@ -151,14 +152,18 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private const float Interval = .25f;
         private IHudBoard board;
         private IHudLine line;
+        private Aircraft observed;
         private bool burning;
         private float next;
 
         public void ResetForScene()
         {
+            observed = null;
             burning = false;
             Drop();
         }
+
+        private void OnDestroy() => ResetForScene();
 
         private void Update()
         {
@@ -166,21 +171,27 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             next = Time.unscaledTime + Interval;
             if (board == null && !ModuleServices.TryGet(out board)) return;
             VanguardHudFeeds.DeclareChannel(TorchProfile.Channel, "TORCH");
-            int lit = 0;
-            float left = 0f, thrust = 0f;
-            bool now = GameManager.GetLocalAircraft(out Aircraft me) && me != null && !me.disabled && TorchPod.Burn(me, out lit, out left, out thrust);
-            if (!now)
+            GameManager.GetLocalAircraft(out Aircraft me);
+            if (me != observed || me == null || me.disabled)
             {
-                if (burning) board.Notice(TorchProfile.Channel, HudTone.Info, left > 0f ? "TORCH HOLD" : "TORCH SPENT",
-                    left > 0f ? TorchProfile.Words(left) + " LEFT" : "CASINGS AWAY");
+                observed = me;
                 burning = false;
+            }
+            bool shown = TorchPod.ReadBurn(me, out int lit, out float left, out float thrust);
+            bool now = lit > 0;
+            if (burning && !now) board.Notice(TorchProfile.Channel, HudTone.Info, left > 0f ? "TORCH HOLD" : "TORCH SPENT",
+                left > 0f ? TorchProfile.Words(left) + " LEFT" : "CASINGS AWAY");
+            if (!burning && now) board.Notice(TorchProfile.Channel, HudTone.Info, "TORCH LIT", "HOLD FIRE TO BURN");
+            burning = now;
+            if (!shown)
+            {
                 Drop();
                 return;
             }
-            if (!burning) board.Notice(TorchProfile.Channel, HudTone.Info, "TORCH LIT", "HOLD FIRE TO BURN");
-            burning = true;
             line ??= VanguardHudFeeds.Acquire(board, Owner, TorchProfile.Channel, "burn");
-            line?.Set(HudTone.Caution, TorchProfile.Words(left), TorchProfile.Detail(thrust, lit), left / TorchProfile.BurnSeconds);
+            if (now) line?.Set(HudTone.Caution, TorchProfile.Words(left), TorchProfile.Detail(thrust, lit), left / TorchProfile.BurnSeconds);
+            else if (left > 0f) line?.Set(HudTone.Info, TorchProfile.Words(left), "HOLD FIRE", left / TorchProfile.BurnSeconds);
+            else line?.Set(HudTone.Info, "SPENT", "REARM REQUIRED", 0f);
         }
 
         private void Drop()

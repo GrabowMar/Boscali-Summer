@@ -100,6 +100,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         public bool Striking => net != null && net.Striking;
         public bool CanStrike => net != null && net.CanStrike;
         public bool RamMode => net != null && net.RamMode;
+        public bool HasTacticalDrones => net != null && net.HasTacticalDrones;
+        public string TacticalOrderBlock(DroneTacticalOrder order) => net != null ? net.TacticalOrderBlock(order) : "DRONE LINK UNAVAILABLE";
+        public void IssueTacticalOrder(DroneTacticalOrder order) { if (net != null) net.IssueTacticalOrder(order); }
         public int Ready
         {
             get
@@ -141,13 +144,47 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         public bool IsShared(int index) => Entry(index)?.Shared == true;
         public bool Piloting => DroneRoster.ControlledBy(LocalPlayer()) != null;
 
-        public bool CanPilot(int index)
+        public bool CanPilot(int index) => PilotBlock(index) == null;
+
+        // Why the drone cannot be taken over right now, in words short enough for a menu row; null when it can.
+        public string PilotBlock(int index)
         {
             DroneRoster.Entry entry = Entry(index);
             Player player = LocalPlayer();
-            return player != null && DronePilot.SupportsAircraft(player.Aircraft) && entry != null && entry.VisibleTo(player) && !entry.Occupied &&
-                DroneRoster.ControlledBy(player) == null && DroneRoster.InRange(player, entry);
+            if (player == null || entry == null || !entry.VisibleTo(player)) return "NO DRONE SELECTED";
+            if (!DronePilot.SupportsAircraft(player.Aircraft)) return "FLY YOUR AIRCRAFT FIRST";
+            if (DroneRoster.ControlledBy(player) != null) return "ALREADY FLYING A DRONE";
+            if (entry.Occupied) return "FLOWN BY A TEAMMATE";
+            return DroneRoster.InRange(player, entry) ? null : "OUT OF LINK RANGE";
         }
+
+        private static DronePilot Flown => DronePilot.Active != null && DronePilot.Active.Current != null ? DronePilot.Active : null;
+
+        public string PilotWeapon
+        {
+            get
+            {
+                DronePilot pilot = Flown;
+                string word = pilot != null ? pilot.WeaponWord : "";
+                return word.Length > 0 ? word + " ×" + pilot.Ammunition() : word;
+            }
+        }
+
+        public string PilotTarget
+        {
+            get
+            {
+                DronePilot pilot = Flown;
+                return pilot != null && pilot.Lock != null ? (pilot.TargetHeld ? "HELD " : "AUTO ") + pilot.Lock.unitName.ToUpperInvariant() : "";
+            }
+        }
+
+        public bool PilotCanSwitchWeapon => Flown != null && Flown.CanCycleWeapon;
+        public bool PilotCanTarget => Flown != null && Flown.Weapon == DroneWeapon.Guided;
+        public bool PilotChase => Flown != null && Flown.ThirdPerson;
+        public void PilotSwitchWeapon() { if (Flown != null) { Flown.CycleWeapon(); AvUiSound.Play(AvUiCue.Press); } }
+        public void PilotNextTarget() { if (Flown != null) { Flown.NextTarget(); AvUiSound.Play(AvUiCue.Press); } }
+        public void PilotSwitchView() { if (Flown != null) { Flown.SwitchView(); AvUiSound.Play(AvUiCue.Press); } }
 
         public void ToggleShare(int index)
         {

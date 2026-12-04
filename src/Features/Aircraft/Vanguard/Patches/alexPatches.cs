@@ -1,45 +1,35 @@
+using System.Reflection;
 using HarmonyLib;
-using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Patches
 {
-    [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.Fire))]
-    internal static class AlexPressPatch
+    [HarmonyPatch]
+    internal static class AlexRegisterPatch
     {
-        private static bool Prefix(WeaponManager __instance, Aircraft ___aircraft) =>
-            !AlexFire.Press(___aircraft, __instance.currentWeaponStation);
-    }
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponManager), nameof(WeaponManager.RegisterWeapon));
+        private static bool Prepare() => TargetMethod() != null && AegisCountermeasure.HasNativeRail;
 
-    [HarmonyPatch(typeof(WeaponStation), nameof(WeaponStation.LaunchMount))]
-    internal static class AlexLaunchPatch
-    {
-        private static bool Prefix(WeaponStation __instance, Unit owner) => !AlexFire.Intercept(__instance, owner);
-    }
-
-    [HarmonyPatch(typeof(ARHSeeker), nameof(ARHSeeker.Seek))]
-    internal static class AlexDeflectArhPatch
-    {
-        private static void Postfix(Missile ___missile) => AlexDeflect.Apply(___missile);
-    }
-
-    [HarmonyPatch(typeof(SARHSeeker), nameof(SARHSeeker.Seek))]
-    internal static class AlexDeflectSarhPatch
-    {
-        private static void Postfix(Missile ___missile) => AlexDeflect.Apply(___missile);
-    }
-
-    [HarmonyPatch(typeof(Turret), "FixedUpdate")]
-    internal static class AlexSuppressPatch
-    {
-        private static void Postfix(Turret __instance)
+        private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
         {
-            if (AlexSuppress.Count == 0) return;
-            Unit target = __instance.target;
-            if (!AlexSuppress.Applies(target)) return;
-            __instance.timeOnTarget = Mathf.Max(0f, __instance.timeOnTarget - AlexKite.SuppressRefund(Time.deltaTime));
-            AlexSuppress.Touch(target);
+            if (weaponMount == null || weaponMount.jsonKey != AlexScreenProfile.MountKey || !(weapon is MountedMissile cell) ||
+                cell == null || ___aircraft == null || hardpoint == null) return true;
+            try
+            {
+                cell.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
+                var pod = cell.transform.parent != null ? cell.transform.parent : cell.transform;
+                if (!pod.TryGetComponent(out AlexCountermeasure countermeasure))
+                    countermeasure = pod.gameObject.AddComponent<AlexCountermeasure>();
+                countermeasure.AddCell(cell, ___aircraft, hardpoint);
+                return false;
+            }
+            catch (System.Exception error)
+            {
+                PatchGuard.Report("Vanguard.AlexRegister", error);
+                return true;
+            }
         }
     }
 }

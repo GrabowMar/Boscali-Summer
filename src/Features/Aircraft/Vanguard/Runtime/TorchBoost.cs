@@ -114,60 +114,76 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
     internal sealed class TorchPod : Weapon
     {
-        private static readonly Dictionary<Aircraft, List<TorchPod>> Fleet = new Dictionary<Aircraft, List<TorchPod>>();
-        private static readonly Dictionary<Aircraft, float> HeldUntil = new Dictionary<Aircraft, float>();
-        private static readonly Dictionary<Aircraft, float> NextReplay = new Dictionary<Aircraft, float>();
+        private sealed class FlightBurn
+        {
+            public readonly List<TorchPod> Pods = new List<TorchPod>();
+            public float HeldUntil, NextReplay;
+            public float PhysicsAt = float.NegativeInfinity;
+        }
+
+        private static readonly Dictionary<Aircraft, FlightBurn> Fleet = new Dictionary<Aircraft, FlightBurn>();
         private Aircraft craft;
+        private FlightBurn flight;
         private TorchFx fx;
         private bool burning, spent;
-        private float throttle, fuel;
+        private float throttle, fuel, forceThrottle;
 
-        public static bool Burn(Aircraft aircraft, out int lit, out float left, out float thrust)
+        public static bool ReadBurn(Aircraft aircraft, out int lit, out float left, out float thrust)
         {
             lit = 0;
             left = thrust = 0f;
-            if (aircraft == null || !Fleet.TryGetValue(aircraft, out List<TorchPod> pods)) return false;
-            foreach (TorchPod pod in pods)
+            if (aircraft == null || aircraft.disabled || !Fleet.TryGetValue(aircraft, out FlightBurn burn)) return false;
+            bool selected = false;
+            WeaponStation station = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation : null;
+            if (station != null)
+                foreach (Weapon weapon in station.Weapons)
+                    if (weapon is TorchPod && weapon != null && weapon.IsAttached()) { selected = true; break; }
+            foreach (TorchPod pod in burn.Pods)
             {
+                if (pod == null || !pod.isActiveAndEnabled || !pod.IsAttached()) continue;
                 left = Mathf.Max(left, TorchProfile.SecondsLeft(pod.fuel));
                 if (!pod.burning) continue;
                 lit++;
-                thrust = Mathf.Max(thrust, pod.throttle);
+                thrust += pod.throttle;
             }
-            return lit > 0;
+            if (lit > 0) thrust /= lit;
+            return selected || lit > 0;
         }
 
         public override void AttachToHardpoint(Aircraft aircraft, Hardpoint point, WeaponMount weaponMount)
         {
+            if (flight != null && craft == aircraft && hardpoint == point) return;
+            LeaveFlight();
             base.AttachToHardpoint(aircraft, point, weaponMount);
             craft = aircraft;
             fx = GetComponent<TorchFx>();
             ammo = 1;
+            spent = false;
+            if (fx != null) fx.Restore();
             fuel = info.massPerRound;
             point.ModifyMass(fuel);
-            if (!Fleet.TryGetValue(aircraft, out List<TorchPod> pods)) Fleet[aircraft] = pods = new List<TorchPod>();
-            pods.Add(this);
+            if (!Fleet.TryGetValue(aircraft, out flight)) Fleet[aircraft] = flight = new FlightBurn();
+            flight.Pods.Add(this);
         }
 
         public override void Fire(Unit owner, Unit target, Vector3 inheritedVelocity, WeaponStation station, GlobalPosition aimpoint)
         {
-            if (craft == null) return;
+            if (craft == null || flight == null || !IsAttached()) return;
             float now = Time.timeSinceLevelLoad;
 
             bool replay = !aimpoint.Equals(default(GlobalPosition));
             if (replay)
             {
                 if (craft.LocalSim) return;
-                HeldUntil[craft] = now + TorchProfile.ReplayHold;
+                flight.HeldUntil = now + TorchProfile.ReplayHold;
                 if (station == null) return;
                 station.weaponIndex = -1;
                 station.Ammo += 1;
                 return;
             }
-            HeldUntil[craft] = now + TorchProfile.HoldGrace;
-            if (station == null || !craft.LocalSim || !Lit(craft)) return;
-            if (NextReplay.TryGetValue(craft, out float due) && now < due) return;
-            NextReplay[craft] = now + TorchProfile.ReplayInterval;
+            flight.HeldUntil = now + TorchProfile.HoldGrace;
+            if (station == null || !craft.LocalSim || now < flight.NextReplay || !Lit(flight)) return;
+            flight.NextReplay = now + TorchProfile.ReplayInterval;
             GlobalPosition ahead = craft.GlobalPosition() + craft.transform.forward * 50000f;
             if (craft.IsServer) craft.RpcLaunchMissile(station.Number, target, ahead);
             else if (craft.HasAuthority) craft.CmdLaunchMissile(station.Number, target, ahead);
@@ -175,6 +191,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public override void Rearm(int ammoToRearm, WeaponStation station)
         {
+            if (hardpoint == null || !IsAttached()) return;
             if (burning) Quench();
             if (fuel >= info.massPerRound && !spent) return;
             hardpoint.ModifyMass(info.massPerRound - fuel);
@@ -193,18 +210,48 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public override int GetFullAmmo() => 1;
 
-        private static bool Lit(Aircraft aircraft)
+        private static bool Lit(FlightBurn flight)
         {
-            if (!Fleet.TryGetValue(aircraft, out List<TorchPod> pods)) return false;
-            foreach (TorchPod pod in pods) if (pod.burning) return true;
+            foreach (TorchPod pod in flight.Pods) if (pod != null && pod.burning) return true;
             return false;
         }
 
         private void FixedUpdate()
         {
-            if (craft == null || spent) return;
+            if (craft == null || flight == null || flight.PhysicsAt == Time.fixedTime) return;
+            flight.PhysicsAt = Time.fixedTime;
             float dt = Time.fixedDeltaTime;
-            bool held = fuel > 0f && IsAttached() && HeldUntil.TryGetValue(craft, out float until) && Time.timeSinceLevelLoad < until;
+            bool held = !craft.disabled && Time.timeSinceLevelLoad < flight.HeldUntil;
+            int lit = 0;
+            // Advance every bottle before sharing thrust, so the first bottle to ignite or run dry cannot skew the whole rack.
+            foreach (TorchPod pod in flight.Pods)
+            {
+                if (pod == null || !pod.isActiveAndEnabled) continue;
+                pod.Step(held, dt);
+                if (pod.forceThrottle > 0f) lit++;
+            }
+            if (lit == 0 || !craft.LocalSim || craft.disabled || craft.rb == null) return;
+            Vector3 com = craft.rb.worldCenterOfMass;
+            Vector3 right = craft.transform.right;
+            Vector3 forward = craft.transform.forward;
+            float mass = craft.GetMass();
+            foreach (TorchPod pod in flight.Pods)
+            {
+                if (pod == null || !pod.isActiveAndEnabled || pod.forceThrottle <= 0f) continue;
+                float side = Vector3.Dot(pod.transform.position - com, right) * TorchProfile.Steer;
+                craft.rb.AddForceAtPosition(forward * TorchProfile.Force(mass, lit, pod.forceThrottle), com + right * side);
+            }
+        }
+
+        private void Step(bool held, float dt)
+        {
+            forceThrottle = 0f;
+            if (spent) return;
+            if (!IsAttached())
+            {
+                Burnout(dropCasing: false);
+                return;
+            }
             throttle = TorchProfile.Throttle(throttle, held, dt);
             if (throttle > 0f && !burning)
             {
@@ -213,18 +260,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             if (!burning) return;
             float used = TorchProfile.Burn(fuel, throttle, dt);
+            forceThrottle = dt > 0f ? used / (TorchProfile.FuelRate * dt) : 0f;
             fuel -= used;
             hardpoint.ModifyMass(-used);
-            if (craft.LocalSim && craft.rb != null && IsAttached())
-            {
-                int lit = 0;
-                foreach (TorchPod pod in Fleet[craft]) if (pod.burning) lit++;
-
-                Vector3 com = craft.rb.worldCenterOfMass;
-                float side = Vector3.Dot(transform.position - com, craft.transform.right) * TorchProfile.Steer;
-                craft.rb.AddForceAtPosition(craft.transform.forward * TorchProfile.Force(craft.GetMass(), lit, throttle), com + craft.transform.right * side);
-            }
-            if (fuel <= 0f || !IsAttached()) Burnout();
+            if (fuel <= 0f) Burnout(dropCasing: true);
             else if (throttle <= 0f) Quench();
         }
 
@@ -240,27 +279,33 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (fx != null) fx.Out();
         }
 
-        private void Burnout()
+        private void Burnout(bool dropCasing)
         {
             Quench();
             spent = true;
             ammo = 0;
             if (fuel > 0f) hardpoint.ModifyMass(-fuel);
             fuel = 0f;
-            if (fx != null) fx.Separate();
+            if (dropCasing && fx != null) fx.Separate();
             if (weaponStation != null) weaponStation.Ammo = Mathf.Max(0, weaponStation.Ammo - 1);
         }
 
-        private void OnDestroy()
+        private void OnDisable()
         {
-            if (hardpoint != null && fuel > 0f) hardpoint.ModifyMass(-fuel);
-            if (ReferenceEquals(craft, null) || !Fleet.TryGetValue(craft, out List<TorchPod> pods)) return;
-            pods.Remove(this);
-            if (pods.Count > 0) return;
+            if (burning) Quench();
+        }
 
-            Fleet.Remove(craft);
-            HeldUntil.Remove(craft);
-            NextReplay.Remove(craft);
+        private void OnDestroy() => LeaveFlight();
+
+        private void LeaveFlight()
+        {
+            if (flight == null) return;
+            if (burning) Quench();
+            if (hardpoint != null && fuel > 0f) hardpoint.ModifyMass(-fuel);
+            fuel = 0f;
+            flight.Pods.Remove(this);
+            if (flight.Pods.Count == 0) Fleet.Remove(craft);
+            flight = null;
         }
     }
 }

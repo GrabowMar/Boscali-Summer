@@ -24,6 +24,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             public Vector3 Axes;
             public float Throttle, ReceivedAt;
             public DroneWeapon FireWeapon;
+            public uint Target;
         }
 
         public static DronePilot Active { get; private set; }
@@ -42,6 +43,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal float Throttle { get; private set; }
         internal Unit Lock { get; private set; }
         internal GlobalPosition LockPoint { get; private set; }
+        internal bool LockReady { get; private set; }
+        internal bool TargetHeld => held != null;
+        internal int TargetCount => lockCandidates.Count;
+        internal int TargetIndex => lockCandidates.IndexOf(Lock) + 1;
+        internal bool CanCycleWeapon => hasGun && hasGuided;
+        internal string WeaponWord => Weapon == DroneWeapon.Gun ? (HasPortGun ? "PORT CANNON" : "CANNON")
+            : Weapon == DroneWeapon.Guided ? (RemoraBoard.IsManta(Current) ? "AGM" : "AAM") : string.Empty;
         internal Transform WeaponMount => weaponMount;
         internal Vector3 GunDirection => gunship != null || sentry != null ? weaponMount.forward : Current.transform.forward;
         internal bool HasPortGun => gunship != null;
@@ -50,6 +58,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private SentinelDrone sentry;
         private bool hasGun, hasGuided;
         private DroneWeapon queuedTrigger;
+        private Unit held;
         private float nextLock;
         private readonly List<Unit> lockCandidates = new List<Unit>();
 
@@ -88,18 +97,23 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         internal static bool IsPiloting(Missile missile) => DroneRoster.ActivePilot(missile) != null;
 
-        internal static void Receive(Missile missile, Player player, Vector3 axes, float throttle, DroneWeapon fireWeapon)
+        internal static void Receive(Missile missile, Player player, Vector3 axes, float throttle, DroneWeapon fireWeapon, uint target)
         {
             if (Active == null || player == null || !DroneRoster.TryGet(missile, out DroneRoster.Entry entry)
                 || entry.Pilot != player || !entry.ValidPilot) return;
             Active.samples[missile] = new Sample
             {
-                Lease = entry.Lease, Axes = axes, Throttle = throttle, ReceivedAt = Time.unscaledTime, FireWeapon = fireWeapon
+                Lease = entry.Lease, Axes = axes, Throttle = throttle, ReceivedAt = Time.unscaledTime, FireWeapon = fireWeapon, Target = target
             };
         }
 
-        internal static DroneWeapon Trigger(Missile missile) =>
-            TrySample(missile, out Sample sample) && Time.unscaledTime - sample.ReceivedAt <= 0.2f ? sample.FireWeapon : DroneWeapon.None;
+        internal static DroneWeapon Trigger(Missile missile, out Unit chosen)
+        {
+            chosen = null;
+            if (!TrySample(missile, out Sample sample) || Time.unscaledTime - sample.ReceivedAt > 0.2f) return DroneWeapon.None;
+            if (sample.Target != 0) UnitRegistry.TryGetUnit(new PersistentID { Id = sample.Target }, out chosen);
+            return sample.FireWeapon;
+        }
 
         internal void SwitchView()
         {
@@ -112,8 +126,35 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (hasGun && hasGuided) Weapon = Weapon == DroneWeapon.Gun ? DroneWeapon.Guided : DroneWeapon.Gun;
             queuedTrigger = DroneWeapon.None;
-            Lock = null;
+            Lock = held = null;
+            LockReady = false;
+            lockCandidates.Clear();
             nextLock = 0f;
+        }
+
+        // Steps the guided weapon's target: the next one off the nose, and past the last back to automatic.
+        internal void NextTarget()
+        {
+            if (Current == null || Weapon != DroneWeapon.Guided) return;
+            VanguardFlight.PilotTargets(Current, lockCandidates);
+            int count = lockCandidates.Count, at = lockCandidates.IndexOf(Lock);
+            if (held == null) held = count == 0 ? null : lockCandidates[at == 0 && count > 1 ? 1 : 0];
+            else held = at + 1 < count ? lockCandidates[at + 1] : null;
+            RefreshLock();
+        }
+
+        private void RefreshLock()
+        {
+            nextLock = Time.unscaledTime + 0.2f;
+            VanguardFlight.PilotTargets(Current, lockCandidates);
+            if (held != null && !lockCandidates.Contains(held)) held = null;
+            GlobalPosition point = default;
+            Unit pick = held != null ? held : VanguardFlight.PickPilotLock(Current, lockCandidates, out point);
+            bool known = pick != null && (held == null || VanguardFlight.Lockable(Current, pick, out point));
+            LockReady = known && VanguardFlight.InPilotCone(Current, pick, point);
+            // Automatic only offers what can be fired at now; a held target stays marked so the pilot can turn onto it.
+            Lock = known && (held != null || LockReady) ? pick : null;
+            LockPoint = point;
         }
 
         internal int Ammunition()
@@ -238,6 +279,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             DronePilotInput.Frame controls = input.Tick(ThirdPerson);
             if (controls.ToggleView) SwitchView();
             if (controls.CycleWeapon) CycleWeapon();
+            if (controls.NextTarget) NextTarget();
             ControlsEnabled = controls.Enabled;
             Throttle = controls.Throttle;
             GunView = weaponMount != null && gunship != null && !ThirdPerson && controls.GunView;
@@ -253,14 +295,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             else if (fire) queuedTrigger = Weapon;
             if (now < nextSend) return;
             nextSend = now + SendInterval;
-            if (Weapon == DroneWeapon.Guided && now >= nextLock)
-            {
-                nextLock = now + 0.2f;
-                Lock = VanguardFlight.FindPilotLock(Current, lockCandidates, out GlobalPosition point);
-                LockPoint = point;
-            }
+            if (Weapon == DroneWeapon.Guided && now >= nextLock) RefreshLock();
             else if (Weapon != DroneWeapon.Guided) Lock = null;
-            if (VanguardNet.SendDroneControls(Current, axes, Throttle, queuedTrigger))
+            uint target = Lock != null && !Lock.disabled ? Lock.persistentID.Id : 0u;
+            if (VanguardNet.SendDroneControls(Current, axes, Throttle, queuedTrigger, target))
             {
                 LastAxes = axes;
                 queuedTrigger = DroneWeapon.None;
@@ -322,7 +360,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (ReferenceEquals(home, null)) return;
             Current = null;
-            Lock = null;
+            Lock = held = null;
+            LockReady = false;
             lockCandidates.Clear();
             weaponMount = null;
             gunship = null;
