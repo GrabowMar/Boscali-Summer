@@ -66,6 +66,13 @@ public static class Sa74Author
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", albedo);
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", albedo);
             if (material.HasProperty("_MetallicGlossMap")) material.SetTexture("_MetallicGlossMap", surface);
+            if (File.Exists(Path.Combine(sourceDir, "SA74N_normal.png")))
+            {
+                Texture2D normal = Texture(sourceDir, "normal", BundleKit.Kind.Normal);
+                if (material.HasProperty("_BumpMap")) material.SetTexture("_BumpMap", normal);
+                if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 1f);
+                material.EnableKeyword("_NORMALMAP");
+            }
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 1f);
             if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", 1f);
             material.EnableKeyword("_METALLICSPECGLOSSMAP");
