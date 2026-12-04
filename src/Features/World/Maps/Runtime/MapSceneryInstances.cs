@@ -131,6 +131,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 {
                     matProps = props,
                     layer = gameObject.layer,
+                    camera = null,
                     receiveShadows = true,
                     shadowCastingMode = batch.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
                 };

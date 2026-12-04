@@ -68,6 +68,14 @@ namespace BoscaliSummer.Features.Megaplane
         internal static Material DamageMarks() => Material("BS_Megaplane_DamageMarks");
         internal static Material SystemsDisplay() => Material("BS_Megaplane_Systems");
 
+        internal static Material TryMaterial(string name)
+        {
+            Material material = Bundle == null ? null : Bundle.LoadAsset<Material>(name);
+            if (material == null) return null;
+            Rebind(material);
+            return material;
+        }
+
         private static Material Material(string name)
         {
             Material material = Bundle == null ? null : Bundle.LoadAsset<Material>(name);

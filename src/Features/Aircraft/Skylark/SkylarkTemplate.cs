@@ -141,7 +141,7 @@ namespace BoscaliSummer.Features.Skylark
             definition.width = 7.3f * Scale;
             definition.height = 2.55f * Scale;
             definition.length = 10.116f * Scale;
-            RefitAirframe(aircraft, model, nodes);
+            SkylarkWreckArt.Result wreck = RefitAirframe(aircraft, model, nodes);
             SkylarkStatusDisplay.Refit(aircraft, p, nodes);
             SkylarkMaterials.Refit(aircraft, nodes);
             RefitControls(aircraft, nodes);
@@ -157,12 +157,15 @@ namespace BoscaliSummer.Features.Skylark
             go.AddComponent<SkylarkFlightMode>();
             go.AddComponent<SkylarkMast>().Configure(nodes);
             if (nodes.ContainsKey("GunTurret_Yaw") && nodes.ContainsKey("GunTurret_Pitch")) go.AddComponent<SkylarkTurret>().Configure(nodes);
+            SkylarkGeometry.WireDisintegration(aircraft);
+            go.AddComponent<SkylarkDamage>().Configure(aircraft, nodes, wreck);
+            go.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
             string[] absent = Optional.Where(n => !nodes.ContainsKey(n)).ToArray();
             if (absent.Length > 0) Debug.Log("[Skylark] art without optional nodes (those features stay off): " + string.Join(", ", absent));
             return definition;
         }
 
-        private static void RefitAirframe(Aircraft aircraft, Transform model, Dictionary<string, Transform> nodes)
+        private static SkylarkWreckArt.Result RefitAirframe(Aircraft aircraft, Transform model, Dictionary<string, Transform> nodes)
         {
             Transform root = aircraft.transform;
             AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
@@ -173,8 +176,9 @@ namespace BoscaliSummer.Features.Skylark
 
             var mapping = new Dictionary<string, string>
             {
-                { "fuselage_R", "Fuselage_Engine" }, { "cockpit_R", "Intake_L" }, { "cockpit_F", "Fuselage_Cockpit" },
-                { "nose", "Fuselage_Nose" }, { "intake_L", "Canard_L" }, { "intake_R", "Canard_R" },
+                { "fuselage_R", "Fuselage_Engine" }, { "cockpit_R", "Intake_L" }, { "elevator_R", "Intake_R" },
+                { "cockpit_F", "Fuselage_Cockpit" }, { "nose", "Fuselage_Nose" }, { "nozzle_main", "Fuselage_Radome" },
+                { "intake_L", "Canard_L" }, { "intake_R", "Canard_R" },
                 { "tail", "Fuselage_Tail" }, { "vstab1", "Fin_L" }, { "vstab2", "Fin_R" },
                 { "rudder", "Ruddervator_L" }, { "elevator_L", "Ruddervator_R" },
                 { "wingroot_FL", "LERX_L" }, { "wingroot_FR", "LERX_R" },
@@ -183,13 +187,60 @@ namespace BoscaliSummer.Features.Skylark
                 { "wing2_L", "Arm_RL" }, { "wing2_R", "Arm_RR" }, { "aileron_L", "Elevon_L" }, { "aileron_R", "Elevon_R" },
                 { "wingtip_L", "Endplate_L" }, { "wingtip_R", "Endplate_R" }
             };
+            var partParents = new Dictionary<string, string>
+            {
+                { "cockpit_F", Key }, { "wingroot_FL", "cockpit_F" }, { "wingroot_FR", "cockpit_F" },
+                { "nose", "cockpit_F" }, { "nozzle_main", "nose" }, { "intake_L", "nose" }, { "intake_R", "nose" },
+                { "fuselage_R", Key }, { "wing2_L", "fuselage_R" }, { "wing2_R", "fuselage_R" },
+                { "tail", "fuselage_R" }, { "vstab1", "tail" }, { "rudder", "vstab1" }, { "vstab2", "tail" }, { "elevator_L", "vstab2" },
+                { "cockpit_R", Key }, { "elevator_R", Key },
+                { "wingroot_RL", Key }, { "wingroot_RR", Key },
+                { "wing1_L", Key }, { "flap_L", "wing1_L" }, { "aileron_L", "wing1_L" }, { "wingtip_L", "wing1_L" },
+                { "wing1_R", Key }, { "flap_R", "wing1_R" }, { "aileron_R", "wing1_R" }, { "wingtip_R", "wing1_R" }
+            };
+
+            // Keep Internal_Radar bolted to Fuselage_Nose so blowing off Fuselage_Radome reveals the AESA dish.
+            if (nodes.TryGetValue("Internal_Radar", out Transform radarNode) && nodes.TryGetValue("Fuselage_Nose", out Transform noseNode))
+                radarNode.SetParent(noseNode, true);
+
+            var byName = parts.ToDictionary(part => part.name);
+            AeroPart rootPart = aircraft.GetComponent<AeroPart>();
             var originalPositions = parts.ToDictionary(part => part, part => part.transform.position);
             foreach (AeroPart part in parts)
             {
-                if (part.gameObject == aircraft.gameObject) continue;
+                if (part == rootPart) continue;
+                AeroPart parentPart = partParents.TryGetValue(part.name, out string pName) && byName.TryGetValue(pName, out AeroPart found) ? found : rootPart;
+                part.transform.SetParent(parentPart.transform, true);
+            }
 
+            // Place parents before children so world art positions stay exact across the rewired tree.
+            var ordered = new List<AeroPart>(parts.Length);
+            var queue = new Queue<AeroPart>();
+            queue.Enqueue(rootPart);
+            while (queue.Count > 0)
+            {
+                AeroPart current = queue.Dequeue();
+                ordered.Add(current);
+                foreach (AeroPart child in parts)
+                    if (child != current && child.transform.parent == current.transform) queue.Enqueue(child);
+            }
+            foreach (AeroPart part in parts)
+                if (!ordered.Contains(part)) ordered.Add(part);
+
+            foreach (AeroPart part in ordered)
+            {
+                if (part == rootPart) continue;
                 part.transform.SetPositionAndRotation(mapping.TryGetValue(part.name, out string name) ? nodes[name].position : originalPositions[part] * 0.65f, root.rotation);
             }
+
+            AudioClip fallbackBreakSound = parts.SelectMany(p => p.Joints ?? Array.Empty<PartJoint>())
+                .Select(j => j.breakSound).FirstOrDefault(c => c != null);
+            GameObject[] fallbackDisFx = byName.TryGetValue("nose", out AeroPart donorNose) ? donorNose.disintegrationEffects : Array.Empty<GameObject>();
+            if (byName.TryGetValue("nozzle_main", out AeroPart radomePart) && donorNose != null)
+                radomePart.armorProperties = donorNose.armorProperties;
+            if (byName.TryGetValue("elevator_R", out AeroPart rightIntake) && byName.TryGetValue("cockpit_R", out AeroPart leftIntake))
+                rightIntake.armorProperties = leftIntake.armorProperties;
+
             foreach (AeroPart part in parts)
             {
                 if (mapping.TryGetValue(part.name, out string name)) nodes[name].SetParent(part.transform, true);
@@ -199,11 +250,16 @@ namespace BoscaliSummer.Features.Skylark
                 part.centerOfLift = Vector3.zero;
                 part.centerOfMass = null;
                 if (part.name == "elevator_R" || part.name == "nozzle_main") part.SetWingArea(0);
-                if (part.Joints != null)
-                    foreach (PartJoint joint in part.Joints)
-                    {
-                        if (joint.anchor != null) joint.anchor.position = part.transform.position;
-                    }
+
+                if (part == rootPart)
+                {
+                    part.criticalPart = true;
+                    continue;
+                }
+                part.criticalPart = part.name == "cockpit_F";
+                ConfigurePartDamage(part, fallbackDisFx);
+                AeroPart parentPart = partParents.TryGetValue(part.name, out string pName) && byName.TryGetValue(pName, out AeroPart found) ? found : rootPart;
+                RewireJoint(part, parentPart, fallbackBreakSound);
             }
             float scale = EmptyMass / parts.Sum(part => part.mass);
             foreach (AeroPart part in parts) part.mass *= scale;
@@ -214,12 +270,15 @@ namespace BoscaliSummer.Features.Skylark
                 target.mass += source.mass - mass;
                 source.mass = mass;
             }
-            Reassign("cockpit_R", 50f, "cockpit_F");
-            Reassign("elevator_R", 1f); Reassign("nozzle_main", 1f);
+            Reassign("cockpit_R", 50f); Reassign("elevator_R", 50f);
+            Reassign("nozzle_main", 25f);
             Reassign("tail", 90f); Reassign("vstab1", 30f); Reassign("vstab2", 30f);
             Reassign("rudder", 25f); Reassign("elevator_L", 25f);
             Reassign("intake_L", 90f); Reassign("intake_R", 90f);
             Reassign("wing2_L", 90f); Reassign("wing2_R", 90f);
+            foreach (FuelTank tank in root.GetComponentsInChildren<FuelTank>(true))
+                if (tank.part != null && (tank.part.name == "nozzle_main" || tank.part.name == "cockpit_R" || tank.part.name == "elevator_R"))
+                    Object.DestroyImmediate(tank);
             FuelTank[] tanks = root.GetComponentsInChildren<FuelTank>(true);
             float capacity = tanks.Sum(t => t.FuelCapacity);
             foreach (FuelTank tank in tanks) tank.fuelCapacity = tank.FuelCapacity * FuelCapacity / capacity;
@@ -229,10 +288,59 @@ namespace BoscaliSummer.Features.Skylark
                     if (node.TryGetComponent<Renderer>(out var renderer)) renderer.enabled = false;
                 }
 
-            aircraft.GetComponent<AeroPart>().centerOfMass = nodes["CenterOfMass"];
+            rootPart.centerOfMass = nodes["CenterOfMass"];
             SkylarkExterior.Refit(root, nodes);
             SkylarkDucts.Build(aircraft, nodes);
+            SkylarkWreckArt.Result wreck = SkylarkWreckArt.Build(aircraft, nodes);
             SkylarkGeometry.Refit(aircraft, nodes);
+            return wreck;
+        }
+
+        private static void ConfigurePartDamage(AeroPart part, GameObject[] fallbackDisFx)
+        {
+            if (part.disintegrationEffects == null || part.disintegrationEffects.Length == 0)
+                part.disintegrationEffects = fallbackDisFx;
+            if (part.name == "cockpit_F")
+            {
+                part.structuralThreshold = 0f;
+                part.integrityThreshold = -40f;
+                return;
+            }
+            bool primary = part.name == "fuselage_R" || part.name == "nose" || part.name == "tail"
+                || part.name == "wing1_L" || part.name == "wing1_R"
+                || part.name == "wingroot_RL" || part.name == "wingroot_RR"
+                || part.name == "intake_L" || part.name == "intake_R"
+                || part.name == "wing2_L" || part.name == "wing2_R";
+            part.structuralThreshold = primary ? Mathf.Clamp(part.structuralThreshold, 15f, 25f) : Mathf.Clamp(part.structuralThreshold, 10f, 20f);
+            if (part.integrityThreshold > -5f || part.integrityThreshold < -80f)
+                part.integrityThreshold = primary ? -30f : -25f;
+        }
+
+        private static void RewireJoint(AeroPart part, AeroPart parentPart, AudioClip fallbackBreakSound)
+        {
+            PartJoint existing = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0] : null;
+            Transform anchor = existing != null && existing.anchor != null ? existing.anchor : Empty(part.name + "_JointAnchor", part.transform, part.transform.position);
+            anchor.position = part.transform.position;
+
+            float minStrength = part.name == "cockpit_F" || part.name == "fuselage_R" || part.name == "nose" || part.name == "tail" ? 18000f
+                : part.name == "wing1_L" || part.name == "wing1_R" || part.name == "wingroot_RL" || part.name == "wingroot_RR"
+                || part.name == "intake_L" || part.name == "intake_R" || part.name == "wing2_L" || part.name == "wing2_R" ? 10000f
+                : 5000f;
+            float FiniteOr(float value, float floor) => float.IsNaN(value) || float.IsInfinity(value) || value <= 0f ? floor : Mathf.Max(floor, value);
+
+            part.Joints = new[]
+            {
+                new PartJoint
+                {
+                    connectedPart = parentPart,
+                    tensor = null,
+                    solverIterations = 6,
+                    breakForce = FiniteOr(existing != null ? existing.breakForce : 0f, minStrength),
+                    breakTorque = FiniteOr(existing != null ? existing.breakTorque : 0f, minStrength),
+                    anchor = anchor,
+                    breakSound = existing != null && existing.breakSound != null ? existing.breakSound : fallbackBreakSound
+                }
+            };
         }
 
         internal static Bounds LocalBounds(Transform parent, IEnumerable<Renderer> renderers)
@@ -363,8 +471,18 @@ namespace BoscaliSummer.Features.Skylark
             system.minSpeedForForward = 45f;
             system.thrustAtAirspeed = new AnimationCurve(new Keyframe(0, StaticGain * MaxThrust), new Keyframe(90, MaxThrust), new Keyframe(180, .63f * MaxThrust), new Keyframe(230, .26f * MaxThrust));
             system.intakeDoors = Array.Empty<DuctedThrustSystem.IntakeDoor>();
+            AeroPart[] allParts = aircraft.GetComponentsInChildren<AeroPart>(true);
+            AeroPart engineBody = allParts.FirstOrDefault(part => part.name == "fuselage_R");
+            AeroPart intakeL = allParts.FirstOrDefault(part => part.name == "cockpit_R");
+            AeroPart intakeR = allParts.FirstOrDefault(part => part.name == "elevator_R");
+            var crit = new List<Turbofan.CriticalPart>();
+            if (engineBody != null) crit.Add(new Turbofan.CriticalPart { part = engineBody, threshold = 80f, weight = 1f });
+            if (intakeL != null) crit.Add(new Turbofan.CriticalPart { part = intakeL, threshold = 50f, weight = .25f });
+            if (intakeR != null) crit.Add(new Turbofan.CriticalPart { part = intakeR, threshold = 50f, weight = .25f });
             foreach (Turbofan engine in aircraft.GetComponentsInChildren<Turbofan>(true))
             {
+                engine.nozzles = Array.Empty<JetNozzle>();
+                engine.criticalParts = crit.ToArray();
                 engine.staticThrust = MaxThrust;
                 engine.fuelConsumptionMin = .10f;
                 engine.fuelConsumptionMax = .65f;

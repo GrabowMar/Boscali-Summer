@@ -27,6 +27,15 @@ namespace BoscaliSummer.Features.Skylark
             frame.HollowRing(cant * new Vector3(0f, 0f, -.01f), cant * Vector3.forward, .135f, .165f, .04f, 8);
             frame.Box(new Vector3(0f, -.02f, -.09f), new Vector3(.20f, .14f, .08f));
             frame.AttachInAircraftFrame("Internal_AesaChassis", aircraft, radar, radar.position + aircraft.forward * (.06f * size), size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
+
+            var bulkhead = new SkylarkMeshKit.Builder();
+            bulkhead.Cylinder(new Vector3(0f, -.01f, -.16f), new Vector3(0f, -.01f, -.13f), .24f, .24f, 12);
+            bulkhead.AttachInAircraftFrame("Internal_RadarBulkhead", aircraft, radar, radar.position, size, SkylarkMeshKit.PrimerInterior, nodes, castShadows: false);
+
+            var feed = new SkylarkMeshKit.Builder();
+            feed.Cylinder(new Vector3(-.08f, -.03f, -.13f), new Vector3(-.08f, -.02f, .01f), .014f, .014f, 6);
+            feed.Cylinder(new Vector3(.08f, -.03f, -.13f), new Vector3(.08f, -.02f, .01f), .014f, .014f, 6);
+            feed.AttachInAircraftFrame("Internal_RadarFeed", aircraft, radar, radar.position, size, SkylarkMeshKit.HvOrange, nodes, castShadows: false);
         }
 
         private static void BuildBatteryAndAvionics(Transform aircraft, Dictionary<string, Transform> nodes, float size)

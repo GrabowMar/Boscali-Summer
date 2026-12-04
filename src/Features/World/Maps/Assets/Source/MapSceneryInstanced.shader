@@ -6,6 +6,10 @@ Shader "Boscali/MapSceneryInstanced"
         _Cull ("Cull", Float) = 2
         _Textured ("Surface classes", Float) = 0
         _DetailSurfaces ("Decals", Float) = 0
+        _DetailTex ("Detail", 2D) = "grey" {}
+        _DetailNormal ("Detail normal", 2D) = "bump" {}
+        _DetailScale ("Detail repeats per metre", Float) = .35
+        _DetailStrength ("Detail strength", Range(0,1)) = .6
         _DecalTex ("Decal atlas", 2D) = "white" {}
         _DecalStrength ("Decal strength", Range(0,1)) = 1
         _TexA ("Concrete", 2D) = "white" {}
@@ -30,6 +34,7 @@ Shader "Boscali/MapSceneryInstanced"
         _NativeTreeSurface ("Use stock tree atlas", Float) = 0
         _TreeSurface ("Stock tree atlas", 2D) = "white" {}
         _Atlas ("Kit atlas surface", Float) = 0
+        _AtlasGutter ("Protect kit atlas cells in distant mips", Float) = 0
         _AtlasTex ("Kit atlas", 2D) = "white" {}
         _AtlasNormal ("Kit atlas normal", 2D) = "bump" {}
     }
@@ -51,11 +56,12 @@ Shader "Boscali/MapSceneryInstanced"
         CBUFFER_START(UnityPerMaterial)
         float _Sway, _Textured, _DetailSurfaces, _DecalStrength, _NormalStrength;
         float _SceneryIce, _TileScale, _SnowScale, _FoliageCutout, _FoliageCutoff;
-        float _NativeTreeSurface, _Atlas;
+        float _NativeTreeSurface, _Atlas, _AtlasGutter, _DetailScale, _DetailStrength;
         float4 _TexTile, _TexGain;
         CBUFFER_END
 
         TEXTURE2D(_DecalTex); SAMPLER(sampler_DecalTex);
+        TEXTURE2D(_DetailTex); TEXTURE2D(_DetailNormal); SAMPLER(sampler_DetailTex);
         TEXTURE2D(_FoliageMap); SAMPLER(sampler_FoliageMap);
         TEXTURE2D(_TreeSurface); SAMPLER(sampler_TreeSurface);
         TEXTURE2D(_TexA); TEXTURE2D(_TexB); TEXTURE2D(_TexC); TEXTURE2D(_TexD);
@@ -161,6 +167,7 @@ Shader "Boscali/MapSceneryInstanced"
             #pragma fragment Fragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fog
 
             struct Varyings
@@ -186,27 +193,46 @@ Shader "Boscali/MapSceneryInstanced"
                 return o;
             }
 
-            half3 Surface(Varyings i, inout half3 normal)
+            half3 PerturbNormal(half3 normal, float3 t, float3 b, half3 bump, half strength)
+            {
+                float invMax = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-8));
+                return normalize(normal * bump.z + (t * bump.x + b * bump.y) * (strength * invMax));
+            }
+
+            half3 Surface(Varyings i, inout half3 normal, out half smoothness, out half metallic)
             {
                 float2 uv = i.uv;
-                // Only nearby props sample the native normal atlas. Distant detail comes from colours and mipmapped albedo.
-                half strength = saturate((550 - distance(i.positionWS, GetCameraPositionWS())) / 300) * _NormalStrength;
+                float dist = distance(i.positionWS, GetCameraPositionWS());
+                half fade = saturate((550 - dist) / 300);
+                half strength = fade * _NormalStrength;
                 half3 albedo = 1;
                 half3 bump = half3(0, 0, 1);
+                smoothness = .08;
+                metallic = 0;
                 if (i.color.a > .85)
                 {
+                    smoothness = .14;
                     uv *= _TexTile.x;
                     albedo = SAMPLE_TEXTURE2D(_TexA, sampler_TexA, uv).rgb * _TexGain.x;
                     if (strength > 0) bump = UnpackNormal(SAMPLE_TEXTURE2D(_TexAN, sampler_TexA, uv));
                 }
                 else if (i.color.a < .12)
                 {
+                    smoothness = .38;
+                    metallic = .28;
                     uv *= _TexTile.y;
                     albedo = SAMPLE_TEXTURE2D(_TexB, sampler_TexA, uv).rgb * _TexGain.y;
                     if (strength > 0) bump = UnpackNormal(SAMPLE_TEXTURE2D(_TexBN, sampler_TexA, uv));
                 }
+                else if (i.color.a < .30)
+                {
+                    smoothness = .86;
+                    metallic = .10;
+                    return i.color.rgb;
+                }
                 else if (i.color.a >= .30 && i.color.a < .48)
                 {
+                    smoothness = .10;
                     uv *= _TexTile.w;
                     albedo = SAMPLE_TEXTURE2D(_TexD, sampler_TexA, uv).rgb * _TexGain.w;
                     if (strength > 0) bump = UnpackNormal(SAMPLE_TEXTURE2D(_TexDN, sampler_TexA, uv));
@@ -220,13 +246,18 @@ Shader "Boscali/MapSceneryInstanced"
 
                 float3 dpdx = ddx(i.positionWS), dpdy = ddy(i.positionWS);
                 float2 duvdx = ddx(i.uv), duvdy = ddy(i.uv);
-                if (strength > 0)
+                float3 t1 = cross(dpdy, normal), t2 = cross(normal, dpdx);
+                float3 t = t1 * duvdx.x + t2 * duvdy.x, b = t1 * duvdx.y + t2 * duvdy.y;
+                if (_DetailSurfaces > .5 && fade > 0)
                 {
-                    float3 t1 = cross(dpdy, normal), t2 = cross(normal, dpdx);
-                    float3 t = t1 * duvdx.x + t2 * duvdy.x, b = t1 * duvdx.y + t2 * duvdy.y;
-                    float tangentScale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-8));
-                    normal = normalize(normal * bump.z + (t * bump.x + b * bump.y) * (strength * tangentScale));
+                    float2 detailUV = i.uv * _DetailScale;
+                    half3 detail = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, detailUV).rgb;
+                    albedo *= lerp(half3(1, 1, 1), detail * 1.08, fade * _DetailStrength);
+                    half3 dn = UnpackNormal(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailTex, detailUV));
+                    normal = PerturbNormal(normal, t, b, dn, fade * _DetailStrength * .7);
                 }
+                if (strength > 0)
+                    normal = PerturbNormal(normal, t, b, bump, strength);
                 return i.color.rgb * lerp(half3(1, 1, 1), albedo, .88);
             }
 
@@ -234,17 +265,22 @@ Shader "Boscali/MapSceneryInstanced"
             // without a material and a keyword variant would be stripped from its bundle.
             half3 Atlas(Varyings i, inout half3 normal)
             {
-                half strength = saturate((550 - distance(i.positionWS, GetCameraPositionWS())) / 300) * _NormalStrength;
-                if (strength > 0)
+                float2 duvdx = ddx(i.uv), duvdy = ddy(i.uv);
+                // Matches the six-pixel gutter on KitAtlas meshes in MapSurface.
+                float footprint = max(length(duvdx), length(duvdy)) * 2048.0;
+                float limit = _AtlasGutter > .5 ? min(1.0, 8.0 / max(footprint, .001)) : 1.0;
+                half weight = _AtlasGutter > .5 ? 1.0 - smoothstep(8.0, 40.0, footprint) : 1.0;
+                half strength = saturate((550 - distance(i.positionWS, GetCameraPositionWS())) / 300) * _NormalStrength * weight;
+                if (strength > .01)
                 {
-                    half3 bump = UnpackNormal(SAMPLE_TEXTURE2D(_AtlasNormal, sampler_AtlasTex, i.uv));
+                    half3 bump = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_AtlasNormal, sampler_AtlasTex, i.uv, duvdx * limit, duvdy * limit));
                     float3 dpdx = ddx(i.positionWS), dpdy = ddy(i.positionWS);
-                    float2 duvdx = ddx(i.uv), duvdy = ddy(i.uv);
                     float3 t1 = cross(dpdy, normal), t2 = cross(normal, dpdx);
                     float3 t = t1 * duvdx.x + t2 * duvdy.x, b = t1 * duvdx.y + t2 * duvdy.y;
-                    normal = normalize(normal * bump.z + (t * bump.x + b * bump.y) * (strength * rsqrt(max(max(dot(t, t), dot(b, b)), 1e-8))));
+                    normal = PerturbNormal(normal, t, b, bump, strength);
                 }
-                return i.color.rgb * SAMPLE_TEXTURE2D(_AtlasTex, sampler_AtlasTex, i.uv).rgb;
+                half3 texel = SAMPLE_TEXTURE2D_GRAD(_AtlasTex, sampler_AtlasTex, i.uv, duvdx * limit, duvdy * limit).rgb;
+                return i.color.rgb * lerp(half3(1, 1, 1), texel, weight);
             }
 
             half3 Ice(Varyings i, half3 normal)
@@ -264,6 +300,7 @@ Shader "Boscali/MapSceneryInstanced"
                 half3 normal = normalize(i.normalWS) * (IsFoliage(i.uv) ? 1 : IS_FRONT_VFACE(side, 1, -1));
                 half3 albedo = i.color.rgb;
                 half alpha = 1;
+                half smoothness = .12, metallic = 0;
                 if (_SceneryIce > .5) albedo = Ice(i, normal);
                 else if (_Atlas > .5) albedo = Atlas(i, normal);
                 else if (IsDecal(i.color.a))
@@ -272,7 +309,7 @@ Shader "Boscali/MapSceneryInstanced"
                     clip(decal.a - .5);
                     albedo *= lerp(half3(1, 1, 1), decal.rgb, _DecalStrength);
                 }
-                else if (_Textured > .5) albedo = Surface(i, normal);
+                else if (_Textured > .5) albedo = Surface(i, normal, smoothness, metallic);
                 if (IsFoliage(i.uv))
                 {
                     half4 leaf = SAMPLE_TEXTURE2D(_FoliageMap, sampler_FoliageMap, i.uv);
@@ -299,8 +336,22 @@ Shader "Boscali/MapSceneryInstanced"
                 Light sun = GetMainLight(shadowCoord);
                 half diffuse = saturate((dot(normal, sun.direction) + .25) * .8);
                 half3 lit = max(half3(.03, .035, .04), SampleSH(normal));
-                lit += sun.color * (diffuse * sun.distanceAttenuation * sun.shadowAttenuation);
-                return half4(MixFog(albedo * lit, i.fog), alpha);
+                half sunVis = sun.distanceAttenuation * sun.shadowAttenuation;
+                lit += sun.color * (diffuse * sunVis);
+                half3 spec = 0;
+                if (_Textured > .5)
+                {
+                    half3 view = normalize(GetCameraPositionWS() - i.positionWS);
+                    half3 halfVec = normalize(sun.direction + view);
+                    half power = lerp(12.0, 140.0, smoothness * smoothness);
+                    half highlight = pow(saturate(dot(normal, halfVec)), power) * lerp(.03, .65, smoothness);
+                    spec = sun.color * (highlight * sunVis * lerp(half3(1, 1, 1), albedo, metallic));
+                    half fresnel = pow(1.0 - saturate(dot(normal, view)), 4.0);
+                    half3 reflDir = reflect(-view, normal);
+                    half3 envRefl = max(SampleSH(reflDir), GlossyEnvironmentReflection(reflDir, i.positionWS, 1.0h - smoothness, 1.0h));
+                    spec += envRefl * (fresnel * lerp(.02, .55, smoothness * smoothness));
+                }
+                return half4(MixFog(albedo * lit + spec, i.fog), alpha);
             }
             ENDHLSL
         }

@@ -52,6 +52,9 @@ Shader "Boscali/PilotBody"
             float3 world : TEXCOORD1;
             half3 normal : TEXCOORD2;
             half4 tangent : TEXCOORD3;
+            #ifdef _ADDITIONAL_LIGHTS_VERTEX
+            half3 vertexLighting : TEXCOORD4;
+            #endif
         };
         Output PilotVertex(Input v, bool capture)
         {
@@ -61,6 +64,9 @@ Shader "Boscali/PilotBody"
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.tangent = half4(TransformObjectToWorldDir(v.tangent.xyz), v.tangent.w * GetOddNegativeScale());
             o.uv = v.uv;
+            #ifdef _ADDITIONAL_LIGHTS_VERTEX
+            o.vertexLighting = capture ? half3(0,0,0) : VertexLighting(o.world, o.normal);
+            #endif
             return o;
         }
         half4 PilotAlbedo(Output i)
@@ -119,9 +125,20 @@ Shader "Boscali/PilotBody"
             // No keyword without a shadow-rendering camera, so attenuation is 1 at no cost; the body casts nothing.
             Light mainLight = GetMainLight(TransformWorldToShadowCoord(i.world));
             half3 diffuseAmbient = SampleSH(normal) * brdf.diffuse * occlusion;
-            // ponytail: one native main light + ambient; no additional-light loops or reflection probes.
-            half3 direct = LightingPhysicallyBased(brdf, mainLight, normal,
-                GetWorldSpaceNormalizeViewDir(i.world), _SpecularHighlights < .5h);
+            half3 viewDir = GetWorldSpaceNormalizeViewDir(i.world);
+            bool specOff = _SpecularHighlights < .5h;
+            half3 direct = LightingPhysicallyBased(brdf, mainLight, normal, viewDir, specOff);
+            #ifdef _ADDITIONAL_LIGHTS
+            uint addLightCount = GetAdditionalLightsCount();
+            for (uint li = 0u; li < addLightCount; ++li)
+            {
+                Light addLight = GetAdditionalLight(li, i.world);
+                direct += LightingPhysicallyBased(brdf, addLight, normal, viewDir, specOff);
+            }
+            #endif
+            #ifdef _ADDITIONAL_LIGHTS_VERTEX
+            diffuseAmbient += i.vertexLighting * brdf.diffuse * occlusion;
+            #endif
             // The sun and the ambient probe already carry the time of day; _LightLevel is for the unlit capture only.
             return half4(diffuseAmbient + direct, 1);
         }
@@ -141,6 +158,7 @@ Shader "Boscali/PilotBody"
             HLSLPROGRAM
             #pragma target 3.0
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma vertex vert
             #pragma fragment frag

@@ -61,6 +61,7 @@ namespace BoscaliSummer.Features.Skylark
         private SkylarkTurret turret;
         private ControlInputs inputs;
         private MaterialPropertyBlock mpb;
+        private readonly Color[] annCols = new Color[4];
         private float gearPos, modePos, driveAngle, mastPos, armPos, canopyPos, shotFlash;
         private int lastShots = -1;
         private float nextSlow;
@@ -801,13 +802,10 @@ namespace BoscaliSummer.Features.Skylark
             bool dry = drive != null && drive.Dry;
             bool canopyOpen = openAmt > .05f;
             // Same order as AnnunciatorLabels: BST, BAT, FUL, CNP.
-            Color[] annCols =
-            {
-                boost ? LedAmber : LedOff,
-                battLow ? (blink ? LedAmber : LedOff) : LedOff,
-                dry ? LedAmber : LedOff,
-                canopyOpen ? LedRed : LedOff
-            };
+            annCols[0] = boost ? LedAmber : LedOff;
+            annCols[1] = battLow ? (blink ? LedAmber : LedOff) : LedOff;
+            annCols[2] = dry ? LedAmber : LedOff;
+            annCols[3] = canopyOpen ? LedRed : LedOff;
             if (annunciatorLeds != null)
                 for (int i = 0; i < annunciatorLeds.Length; i++)
                     SetLed(annunciatorLeds[i], annCols[i], annCols[i] != LedOff ? 1.05f : 0f);

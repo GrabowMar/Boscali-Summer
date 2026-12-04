@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Maps.Patches
     // Revetment spawn points sit ~1.5 m under the building base, and the baked terrain can rise above pad height, so on
     // our maps each building hangar gets a "bs_spawn_ground" point on the ground under its spawn point (the original
     // transform and its children, e.g. doors, stay put). Every peer computes it from the same static terrain: the server
-    // in SpawnBuilding, clients in Hangar.OnStartClient, because a remote client places its own copy of a hangar-spawned
+    // in Hangar.OnStartServer, clients in Hangar.OnStartClient, because a remote client places its own copy of a hangar-spawned
     // aircraft at spawningHangar.GetSpawnTransform(). Clients finish MapLoader.Load before SceneReadyMessage, so the
     // terrain colliders exist before any building spawns there. Ships/carriers are skipped (only Building hangars).
     [HarmonyPatch]
@@ -22,12 +22,15 @@ namespace BoscaliSummer.Features.Maps.Patches
         private const float MinLift = 0.02f;
         private const float MaxLift = 6f;
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Spawner), nameof(Spawner.SpawnBuilding));
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Hangar), "OnStartServer");
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Postfix(Building __result)
+        private static void Postfix(Hangar __instance)
         {
-            try { LiftBuilding(__result); }
+            try
+            {
+                if (__instance != null) LiftBuilding(__instance.GetComponentInParent<Building>());
+            }
             catch (Exception e) { PatchGuard.Report("Maps.AirfieldGround", e); }
         }
 

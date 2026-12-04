@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -57,7 +59,7 @@ namespace BoscaliSummer.Features.Skylark
             }
             foreach (Renderer renderer in skin) renderer.sharedMaterial = nativeSkin;
 
-            foreach (string name in new[] { "Strobe_Top", "Strobe_Bottom", "GunGlow", "GunCoil0", "GunCoil1", "GunCoil2", "GunCoil3", "GunCoil4", "GunCoil5" })
+            foreach (string name in new[] { "Strobe_Top", "Strobe_Bottom", "GunGlow" })
                 if (nodes.TryGetValue(name, out Transform strobe) && strobe.TryGetComponent(out Renderer lens)
                     && lens.sharedMaterial != null && lens.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal))
                     lens.sharedMaterial = nativeSkin;
@@ -148,6 +150,12 @@ namespace BoscaliSummer.Features.Skylark
             }
         }
 
+        internal void SyncHitPoints(float hp)
+        {
+            foreach (Material material in owned)
+                if (material != null) material.SetFloat("_HitPoints", hp);
+        }
+
         private void OnDestroy()
         {
             foreach (Material material in owned) if (material != null) Object.Destroy(material);
@@ -155,12 +163,23 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.SetLivery))]
+    [HarmonyPatch]
     internal static class SkylarkLiveryPatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(UnitPart), nameof(UnitPart.SetLivery));
+        private static bool Prepare() => TargetMethod() != null;
+
         private static bool Prefix(UnitPart __instance)
         {
-            return __instance.GetComponent<SkylarkPartMaterials>() == null;
+            try
+            {
+                return __instance == null || __instance.GetComponent<SkylarkPartMaterials>() == null;
+            }
+            catch (Exception error)
+            {
+                PatchGuard.Report(nameof(SkylarkLiveryPatch), error);
+                return true;
+            }
         }
     }
 }

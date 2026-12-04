@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -204,6 +207,7 @@ namespace BoscaliSummer.Features.Skylark
         private Gun gun;
         private Aircraft aircraft;
         private SkylarkDrive drive;
+        private UnitPart nosePart;
         private AudioSource[] sources;
         private float[] volumes;
         private ParticleSystem[] flashes;
@@ -235,17 +239,16 @@ namespace BoscaliSummer.Features.Skylark
         private static void CoilMaterial()
         {
             if (coilLit != null || SkylarkLights.WhiteLit == null) return;
-            coilLit = new Material(SkylarkLights.WhiteLit) { name = "BS_Skylark_CoilLit" };
-            var tinted = new List<string>();
+            coilLit = new Material(SkylarkLights.WhiteLit) { name = "BS_Skylark_CoilLit", hideFlags = HideFlags.DontUnloadUnusedAsset };
             foreach (string property in new[] { "_EmissionColor", "_Color", "_BaseColor", "_TintColor" })
-                if (coilLit.HasProperty(property)) { coilLit.SetColor(property, Tracer); tinted.Add(property); }
-            Debug.Log("[Skylark] Halberd coil glow on " + coilLit.shader.name + ", tinted " + string.Join(",", tinted));
+                if (coilLit.HasProperty(property)) coilLit.SetColor(property, Tracer);
         }
 
         private void Awake()
         {
             aircraft = GetComponent<Aircraft>();
             drive = GetComponent<SkylarkDrive>();
+            nosePart = yaw != null ? yaw.GetComponentInParent<UnitPart>(true) : null;
             yawRest = yaw.localRotation;
             pitchRest = pitch.localRotation;
             yawPosition = yaw.localPosition;
@@ -313,7 +316,17 @@ namespace BoscaliSummer.Features.Skylark
 
         private void LateUpdate()
         {
-            if (yaw == null || pitch == null || !Find()) return;
+            if (yaw == null || pitch == null) return;
+            if (nosePart != null && nosePart.IsDetached())
+            {
+                if (glowLight != null && glowLight.enabled) glowLight.enabled = false;
+                if (glow != null && glowOn) { glowOn = false; glow.sharedMaterial = glowRest; }
+                for (int i = 0; i < coils.Length; i++)
+                    if (coilOn[i] && coils[i] != null) { coilOn[i] = false; coils[i].sharedMaterial = coilRest[i]; }
+                UpdateArmedStandby(false);
+                return;
+            }
+            if (!Find()) return;
             Tune();
             int ammo = gun.ammo;
             bool fired = ammo < lastAmmo;
@@ -389,25 +402,41 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [HarmonyLib.HarmonyPatch(typeof(Gun), nameof(Gun.Fire))]
+    [HarmonyPatch]
     internal static class SkylarkCoilsDryPatch
     {
         private static float nextSay;
 
         internal static int Refused { get; private set; }
 
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
+        private static bool Prepare() => TargetMethod() != null;
+
         private static bool Prefix(Gun __instance)
         {
-            if (__instance.info != SkylarkWeapons.Halberd || __instance.attachedUnit == null || !__instance.attachedUnit.LocalSim) return true;
-            SkylarkDrive drive = __instance.attachedUnit.GetComponent<SkylarkDrive>();
-            if (drive == null || drive.Charge >= SkylarkDrive.Floor) return true;
-            Refused++;
-            if (Time.time >= nextSay && GameManager.IsLocalAircraft(__instance.attachedUnit as Aircraft))
+            try
             {
-                nextSay = Time.time + 2f;
-                SkylarkControl.Say("COILS DRY: BATTERY " + Mathf.RoundToInt(drive.Charge * 100f) + "%");
+                if (__instance == null || __instance.info != SkylarkWeapons.Halberd || __instance.attachedUnit == null || !__instance.attachedUnit.LocalSim) return true;
+                if (__instance.attachedUnit.TryGetComponent(out SkylarkDamage damage) && damage.NoseLost)
+                {
+                    Refused++;
+                    return false;
+                }
+                SkylarkDrive drive = __instance.attachedUnit.GetComponent<SkylarkDrive>();
+                if (drive == null || drive.Charge >= SkylarkDrive.Floor) return true;
+                Refused++;
+                if (Time.time >= nextSay && GameManager.IsLocalAircraft(__instance.attachedUnit as Aircraft))
+                {
+                    nextSay = Time.time + 2f;
+                    SkylarkControl.Say("COILS DRY: BATTERY " + Mathf.RoundToInt(drive.Charge * 100f) + "%");
+                }
+                return false;
             }
-            return false;
+            catch (Exception error)
+            {
+                PatchGuard.Report(nameof(SkylarkCoilsDryPatch), error);
+                return true;
+            }
         }
     }
 }

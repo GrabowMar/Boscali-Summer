@@ -66,6 +66,14 @@ namespace BoscaliSummer.Features.Skylark
             Transform fairing = shell.AttachInAircraftFrame("ChinFairing", aircraft, nodes["Fuselage_Nose"], originalMount, size, SkylarkMeshKit.Graphite, nodes);
 
             int gunLayer = fairing.gameObject.layer;
+            var bayRoof = new SkylarkMeshKit.Builder();
+            bayRoof.Box(new Vector3(0f, .145f, .14f), new Vector3(.21f, .022f, .80f));
+            bayRoof.Attach("Fittings_HalberdBay", fairing, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.PrimerInterior, gunLayer, castShadows: false);
+
+            var bayRails = new SkylarkMeshKit.Builder();
+            bayRails.Box(new Vector3(-.102f, .075f, .14f), new Vector3(.018f, .12f, .76f));
+            bayRails.Box(new Vector3(.102f, .075f, .14f), new Vector3(.018f, .12f, .76f));
+            bayRails.Attach("Fittings_HalberdBayRails", fairing, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, gunLayer, castShadows: false);
             foreach (int side in new[] { -1, 1 })
             {
                 string doorName = side < 0 ? "GunBayDoor_L" : "GunBayDoor_R";
@@ -133,6 +141,18 @@ namespace BoscaliSummer.Features.Skylark
 
             sensor.localScale = Vector3.Scale(sensor.localScale, new Vector3(.92f, 1f, .78f));
             if (sensor.TryGetComponent(out Renderer lens)) lens.sharedMaterial = SkylarkMeshKit.Optical;
+
+            if (nodes.TryGetValue("Fuselage_Nose", out Transform nose))
+            {
+                var probes = new SkylarkMeshKit.Builder();
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    probes.Box(new Vector3(side * .44f, 0f, 0f), new Vector3(.048f, .014f, .11f), Quaternion.Euler(0f, side * 14f, 0f));
+                    probes.Cylinder(new Vector3(side * .46f, 0f, .04f), new Vector3(side * .49f, 0f, .13f), .006f, .0025f, 6);
+                }
+                probes.AttachInAircraftFrame("Fittings_NoseProbes", aircraft, nose,
+                    nose.position + aircraft.TransformVector(new Vector3(0f, -.04f, 1.08f) * size), size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
+            }
         }
 
         private static void FitEnginePanels(Transform aircraft, Dictionary<string, Transform> nodes, float size)

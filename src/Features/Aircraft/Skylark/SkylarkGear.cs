@@ -16,6 +16,7 @@ namespace BoscaliSummer.Features.Skylark
 
         private Quaternion[] braceRest;
         private Vector3[] braceAxis;
+        private UnitPart[] legParts, doorParts;
 
         internal int LegCount => legGears != null ? legGears.Length : 0;
         internal int DoorActuatorCount => doorStruts != null ? doorStruts.Length : 0;
@@ -205,6 +206,18 @@ namespace BoscaliSummer.Features.Skylark
                 braceRest[i] = braces[i].localRotation;
                 braceAxis[i] = braces[i].parent.InverseTransformDirection(aircraft.transform.right);
             }
+            if (legGears != null)
+            {
+                legParts = new UnitPart[legGears.Length];
+                for (int i = 0; i < legGears.Length; i++)
+                    legParts[i] = legGears[i] != null ? legGears[i].attachedPart : null;
+            }
+            if (doorLugs != null)
+            {
+                doorParts = new UnitPart[doorLugs.Length];
+                for (int i = 0; i < doorLugs.Length; i++)
+                    doorParts[i] = doorLugs[i] != null ? doorLugs[i].GetComponentInParent<UnitPart>(true) : null;
+            }
         }
 
         private void LateUpdate()
@@ -213,6 +226,7 @@ namespace BoscaliSummer.Features.Skylark
             for (int i = 0; i < legGears.Length; i++)
             {
                 if (legGears[i] == null || hinges[i] == null || unsprungs[i] == null) continue;
+                if (legParts != null && legParts[i] != null && legParts[i].IsDetached()) continue;
 
                 float fold = Mathf.Clamp01(Quaternion.Angle(hinges[i].localRotation, Quaternion.identity) / 90f);
                 if (braces[i] != null && braceRest != null)
@@ -245,6 +259,7 @@ namespace BoscaliSummer.Features.Skylark
             {
                 for (int i = 0; i < doorStruts.Length; i++)
                 {
+                    if (doorParts != null && i < doorParts.Length && doorParts[i] != null && doorParts[i].IsDetached()) continue;
                     if (doorStruts[i] != null && doorLugs[i] != null)
                         doorStruts[i].LookAt(doorLugs[i].position, aircraft.transform.up);
                 }

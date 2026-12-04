@@ -16,10 +16,13 @@ natural_terrain = true
 runtime_airfields = true
 modes = ["slope", "war"]
 strips = 5                        # presets.resolve cuts [[preset.strips]] to the biome preset's count (3) without this
+factory = false
+auto_rigs = false
+islet_forts = 0
 
 [military]
-count = 2
-types = ["forward_outpost", "logistics_depot"]
+count = 4
+types = ["forward_outpost", "logistics_depot", "command_base", "air_defense_site"]
 
 [preset]
 station = false                   # Polaris Station is the recipe's own [[site]], not the preset's guess
@@ -1420,6 +1423,14 @@ depth = 5
 frozen = true
 
 [[land]]
+kind = "fjord"
+name = "Breenfjord"               # deep navigable rock-walled fjord opening onto the eastern dry valley mouth
+path = [[19800, -21000], [20400, -17800], [21800, -15400]]
+width = 1600
+depth = 160
+walls = 600
+
+[[land]]
 kind = "cliffs"
 name = "East coast"               # grounded ice cliff with rock headlands
 path = [[18022, -17613], [28000, -18300], [40960, -18842]]
@@ -1628,6 +1639,23 @@ x = -11600
 z = -18500
 side = "blue"
 
+# Bare rock shoulders above the west bay and the town, broken by the snow line.
+[[paint]]
+layer = "rock"
+x = -12200
+z = -18800
+to = [-11800, -19100, -11300, -18900]
+radius = 200
+amount = 0.48
+
+[[paint]]
+layer = "rock"
+x = -1900
+z = -19000
+to = [-1480, -19400, -1250, -19500, -1000, -19800]
+radius = 175
+amount = 0.46
+
 [[site]]
 kind = "fort"
 name = "Nordkapp Post"
@@ -1670,6 +1698,7 @@ name = "Hornet Post"
 style = "post"
 x = 20300
 z = 21700
+road = false
 side = "red"
 
 [[site]]
@@ -1677,6 +1706,7 @@ kind = "radar"
 name = "Hornfjella Radar"
 x = 20000
 z = 25500
+road = false
 side = "red"
 
 # ---- sea lanes --------------------------------------------------------------------------------------------------
@@ -1833,10 +1863,28 @@ kind = "cairn"
 x = -5000
 z = 2000
 
-[[prop]]                          # the tractor train, parked for the night
+[[prop]]                          # the tractor train, parked for the night: tracked snow-cats and camp sleds
 kind = "camp"
 x = -2500
 z = 4800
+yaw = 30
+
+[[prop]]
+kind = "snow_cat"
+x = -2540
+z = 4740
+yaw = 30
+
+[[prop]]
+kind = "snow_cat"
+x = -2570
+z = 4690
+yaw = 30
+
+[[prop]]
+kind = "snow_cat"
+x = -2600
+z = 4640
 yaw = 30
 
 [[prop]]
@@ -2036,24 +2084,30 @@ at = "Kystvakt"
 radius = 160
 amount = 0.5
 
+[[prop]]                          # fortified submarine pen entrance cut into the granite cliff behind Hvitsund Harbour
+kind = "vault_portal"
+x = -950
+z = -20500
+yaw = 160
+
 [[prop]]                          # 1834: the whaling station on the Selvik shore, its try-works fallen in, a whaler's hull left on the beach
 kind = "ruins"
 x = -5050
-z = -21545
+z = -21120
 yaw = 15
 variant = 0
 
 [[prop]]
 kind = "ruins"
 x = -4950
-z = -21545
+z = -21120
 yaw = 100
 variant = 2
 
 [[prop]]
 kind = "wreck"
 x = -5150
-z = -21600
+z = -21550
 yaw = 250
 variant = 1
 
@@ -2064,26 +2118,26 @@ key = "land_pct"
 min = 72
 max = 80
 
-# [[assert]]                      # sinks = 0: blocked by generator defects (ice.py nunatak scoops and glacier troughs are
-# what = "stat"                   # closed hollows not marked sink; a basin draining to a declared sink counts outside it)
-# key = "sinks"
-# max = 0
+[[assert]]
+what = "stat"
+key = "sinks"
+max = 0
 
 [[assert]]
 what = "stat"
 key = "sealed_pockets"
 max = 0
 
-# [[assert]]                      # concavity 0.35-0.60: measured 0.09 at cell 40. Two thirds of the land is ice sheet, routed by the
-# what = "stat"                   # audit like rock; its smooth ramp has no stream-power profile (generator/audit: no ice mask in masks.npz)
-# key = "concavity"
-# min = 0.35
-# max = 0.60
+[[assert]]
+what = "stat"
+key = "concavity"
+min = 0.35
+max = 0.60
 
-# [[assert]]                      # orient_peak under 1.6: measured 4.87 (ice cells 7.96, rock 1.99 at cell 40): the ice-sheet ramp faces
-# what = "stat"                   # south by nature; the audit has no ice mask to leave it out
-# key = "orient_peak"
-# max = 1.6
+[[assert]]
+what = "stat"
+key = "orient_peak"
+max = 1.6
 
 [[assert]]
 what = "stat"
@@ -2091,21 +2145,21 @@ key = "steep_tail"
 at = "Svartfjell"
 min = 6
 
-# [[assert]]                      # lowland_relief 1.5-5 m: measured 7.4 at cell 40. Land under 32 m here is cliff foot, skerry stacks,
-# what = "stat"                   # glacier tongues and fast ice (counted as land by the audit), not a lowland plain
-# key = "lowland_relief"
-# min = 1.5
-# max = 5
+[[assert]]
+what = "stat"
+key = "lowland_relief"
+min = 1.5
+max = 5
 
 [[assert]]
 what = "stat"
 key = "shore_hard_p99"
 min = 0.8
 
-# [[assert]]                      # shore_soft_p99 under 0.25: measured 1.57 (p90 0.41) at cell 40. Ice fronts, fast-ice edges standing
-# what = "stat"                   # over deep water and the knobbed oasis rock are not in the generator's `hard` mask, so they count as soft
-# key = "shore_soft_p99"
-# max = 0.25
+[[assert]]
+what = "stat"
+key = "shore_soft_p99"
+max = 0.25
 
 [[assert]]
 what = "stat"
@@ -2137,7 +2191,7 @@ max = 3
 [[assert]]
 what = "stat"
 key = "road_grade_max"
-max = 25                   # measured 24.0 (2026-12-02): the Breen airstrip track crosses the Breen icefall on kept ice, which no road bed grades (4 of its 501 legs over 15 %)
+max = 16
 
 [[assert]]
 what = "stat"

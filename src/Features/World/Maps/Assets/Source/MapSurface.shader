@@ -37,6 +37,7 @@ Shader "Boscali/MapSurface"
         _TexGain ("Brightness to middle grey", Vector) = (1, 1, 1, 1)
         _NormalStrength ("Surface Normal Strength", Range(0,2)) = 0.75
         _Atlas ("Kit atlas surface", Float) = 0
+        _AtlasGutter ("Protect kit atlas cells in distant mips", Float) = 0
         _AtlasTex ("Kit atlas", 2D) = "white" {}
         _AtlasNormal ("Kit atlas normal", 2D) = "bump" {}
     }
@@ -51,7 +52,7 @@ Shader "Boscali/MapSurface"
         float _Sway, _Cull, _Detail, _Textured;
         float _DetailSurfaces, _DetailScale, _DetailStrength, _DecalStrength, _NormalStrength;
         float4 _TexTile, _TexGain;
-        float _Atlas;
+        float _Atlas, _AtlasGutter;
         CBUFFER_END
         float3 SwayedWS(float3 positionOS, half weight)
         {
@@ -74,6 +75,7 @@ Shader "Boscali/MapSurface"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fog
             #pragma shader_feature_local _TEXTURED
             #pragma shader_feature_local _DETAIL
@@ -137,11 +139,11 @@ Shader "Boscali/MapSurface"
                 half metallic = 0.0;
 
                 #if defined(_DETAIL) || defined(_TEXTURED)
-                half3 dp1 = ddx(i.positionWS), dp2 = ddy(i.positionWS);
+                float3 dp1 = ddx(i.positionWS), dp2 = ddy(i.positionWS);
                 float2 duv1 = ddx(i.uv), duv2 = ddy(i.uv);
-                half3 dp2perp = cross(dp2, normal), dp1perp = cross(normal, dp1);
-                half3 t = dp2perp * duv1.x + dp1perp * duv2.x;
-                half3 bt = dp2perp * duv1.y + dp1perp * duv2.y;
+                float3 dp2perp = cross(dp2, normal), dp1perp = cross(normal, dp1);
+                float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
+                float3 bt = dp2perp * duv1.y + dp1perp * duv2.y;
                 float invmax = rsqrt(max(max(dot(t, t), dot(bt, bt)), 1e-8));
                 #endif
 
@@ -202,13 +204,23 @@ Shader "Boscali/MapSurface"
 
                 if (_Atlas > .5)
                 {
-                    albedo = i.color.rgb * SAMPLE_TEXTURE2D(_AtlasTex, sampler_AtlasTex, i.uv).rgb;
-                    half3 an = UnpackNormal(SAMPLE_TEXTURE2D(_AtlasNormal, sampler_AtlasTex, i.uv));
-                    half3 q1 = ddx(i.positionWS), q2 = ddy(i.positionWS);
                     float2 s1 = ddx(i.uv), s2 = ddy(i.uv);
-                    half3 q2perp = cross(q2, normal), q1perp = cross(normal, q1);
-                    half3 at = q2perp * s1.x + q1perp * s2.x, ab = q2perp * s1.y + q1perp * s2.y;
-                    normal = PerturbNormal(normal, at, ab, rsqrt(max(max(dot(at, at), dot(ab, ab)), 1e-8)), an, _NormalStrength * nearFade);
+                    // The kit UVs have a six-pixel gutter. Keep coarse mips inside the cell
+                    // and fade to the mesh tint when its detail would otherwise alias.
+                    float footprint = max(length(s1), length(s2)) * 2048.0;
+                    float limit = _AtlasGutter > .5 ? min(1.0, 8.0 / max(footprint, .001)) : 1.0;
+                    half weight = _AtlasGutter > .5 ? 1.0 - smoothstep(8.0, 40.0, footprint) : 1.0;
+                    half3 texel = SAMPLE_TEXTURE2D_GRAD(_AtlasTex, sampler_AtlasTex, i.uv, s1 * limit, s2 * limit).rgb;
+                    albedo = i.color.rgb * lerp(half3(1, 1, 1), texel, weight);
+                    half strength = _NormalStrength * nearFade * weight;
+                    if (strength > .01)
+                    {
+                        half3 an = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_AtlasNormal, sampler_AtlasTex, i.uv, s1 * limit, s2 * limit));
+                        float3 q1 = ddx(i.positionWS), q2 = ddy(i.positionWS);
+                        float3 q2perp = cross(q2, normal), q1perp = cross(normal, q1);
+                        float3 at = q2perp * s1.x + q1perp * s2.x, ab = q2perp * s1.y + q1perp * s2.y;
+                        normal = PerturbNormal(normal, at, ab, rsqrt(max(max(dot(at, at), dot(ab, ab)), 1e-8)), an, strength);
+                    }
                     smoothness = 0.16;
                 }
 
@@ -229,7 +241,12 @@ Shader "Boscali/MapSurface"
                 half3 across = normalize(cross(normal, float3(0.04, 1, 0.03)));
                 normal = normalize(normal - (across * dg.x + cross(normal, across) * dg.y) * (.45 * _Detail * fade));
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                float4 shadowCoord = ComputeScreenPos(TransformWorldToHClip(i.positionWS));
+                #else
+                float4 shadowCoord = TransformWorldToShadowCoord(i.positionWS);
+                #endif
+                Light sun = GetMainLight(shadowCoord);
                 half diffuse = saturate((dot(normal, sun.direction) + .3) / 1.3);
                 half3 view = normalize(_WorldSpaceCameraPos - i.positionWS);
                 half glow = pow(saturate(dot(-view, sun.direction)), 4) * .07;
@@ -246,10 +263,11 @@ Shader "Boscali/MapSurface"
                 half3 specTint = lerp(half3(1, 1, 1), albedo, metallic);
                 spec = sun.color * (specTerm * sunVis * specTint);
 
-                // Subtle sky reflection on glass & painted metal
+                // Subtle sky & reflection-probe reflection on glass & painted metal
                 half fresnel = pow(1.0 - saturate(dot(normal, view)), 4.0);
-                half3 skyRefl = max(half3(.04, .05, .07), SampleSH(reflect(-view, normal)));
-                spec += skyRefl * (fresnel * lerp(0.02, 0.55, smoothness * smoothness));
+                half3 reflDir = reflect(-view, normal);
+                half3 envRefl = max(SampleSH(reflDir), GlossyEnvironmentReflection(reflDir, i.positionWS, 1.0h - smoothness, 1.0h));
+                spec += envRefl * (fresnel * lerp(0.02, 0.55, smoothness * smoothness));
                 #endif
 
                 return half4(MixFog(albedo * light + spec, i.fog), 1);

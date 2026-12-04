@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using UnityEngine;
-using Object = UnityEngine.Object;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Maps.Domain;
 
@@ -14,8 +13,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
         private static AssetBundle bundle;
         private static AssetBundle instanceBundle;
         private static Shader instanceShader;
-        private static Texture2D palmFoliage, scrubFoliage, nativeTreeSurface;
-        internal static Texture2D NativeTreeSurface => nativeTreeSurface;
         private static GameObject root;
         private static KitManifest manifest;
         private static bool tried, dressed;
@@ -33,22 +30,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 if (instanceBundle == null) return null;
                 Shader shader = instanceBundle.LoadAsset<Shader>("Assets/Map/SceneryInstancing/MapSceneryInstanced.shader");
                 instanceShader = shader != null && shader.isSupported ? shader : null;
-                if (instanceShader != null)
-                {
-                    palmFoliage = instanceBundle.LoadAsset<Texture2D>("Assets/Map/SceneryInstancing/PalmFoliage.png");
-                    scrubFoliage = instanceBundle.LoadAsset<Texture2D>("Assets/Map/SceneryInstancing/ScrubFoliage.png");
-                }
                 return instanceShader;
             }
-        }
-
-        internal static Texture2D FoliageTexture(string kind, Mesh mesh)
-        {
-            Texture2D atlas = kind == "palm" ? palmFoliage : kind == "acacia" ? scrubFoliage : null;
-            if (atlas == null || !mesh.isReadable) return null;
-
-            Vector2[] uv = mesh.uv;
-            return uv.Length > 0 && uv[0].x >= -3f && uv[0].x <= -2f && uv[0].y == 17f ? atlas : null;
         }
 
         public static KitManifest Manifest
@@ -65,12 +48,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
             Open();
             Transform found = root != null ? root.transform.Find("kit_" + kind + "_" + variant) : null;
             return found != null ? found.gameObject : null;
-        }
-
-        public static T Asset<T>(string name) where T : Object
-        {
-            Open();
-            return bundle != null && !string.IsNullOrEmpty(name) ? bundle.LoadAsset<T>(name) : null;
         }
 
         public static void Dress()
@@ -94,7 +71,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var foundNormals = new Texture2D[4];
             foreach (Texture2D texture in Resources.FindObjectsOfTypeAll<Texture2D>())
             {
-                if (nativeTreeSurface == null && texture.name == "Tree_deciduous") nativeTreeSurface = texture;
                 int at = Array.IndexOf(wanted, texture.name);
                 if (at >= 0 && found[at] == null) found[at] = texture;
                 int nat = Array.IndexOf(wantedNormals, texture.name);
@@ -133,7 +109,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
             bundle = null;
             instanceBundle = null;
             instanceShader = null;
-            palmFoliage = scrubFoliage = nativeTreeSurface = null;
             triedInstanceShader = false;
             root = null;
             manifest = null;
