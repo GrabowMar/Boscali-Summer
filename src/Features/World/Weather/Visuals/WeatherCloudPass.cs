@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private Material march, composite;
         private Camera camera;
         private Renderer volume;
-        private Action<Camera, Matrix4x4, Matrix4x4> beforeRender;
+        private Action<Camera, Matrix4x4, Matrix4x4, CommandBuffer> beforeRender;
         private bool reduced;
         internal bool Temporal = true;
         private bool hooked;
@@ -35,7 +35,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         }
 
         internal void Bind(Camera target, Renderer volumeRenderer, Material marchMaterial, Material compositeMaterial,
-            bool halfResolution, Action<Camera, Matrix4x4, Matrix4x4> onRender)
+            bool halfResolution, Action<Camera, Matrix4x4, Matrix4x4, CommandBuffer> onRender)
         {
             if (camera != target || reduced != halfResolution)
             {
@@ -57,18 +57,27 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         private void OnBeginCamera(ScriptableRenderContext context, Camera rendering)
         {
-            Shader.SetGlobalFloat(CloudLowRes.CoverFrameId, 0f);
-            resolvedCamera = null; resolvedFrame = -1;
-            if (rendering == null) return;
+            if (rendering == null)
+            {
+                Shader.SetGlobalFloat(CloudLowRes.CoverFrameId, 0f);
+                resolvedCamera = null; resolvedFrame = -1;
+                return;
+            }
+            UniversalAdditionalCameraData data = rendering.GetUniversalAdditionalCameraData();
+            bool isOverlay = data != null && data.renderType == CameraRenderType.Overlay;
+            if (!isOverlay)
+            {
+                Shader.SetGlobalFloat(CloudLowRes.CoverFrameId, 0f);
+                resolvedCamera = null; resolvedFrame = -1;
+            }
             bool excluded = IsWeatherExcluded(rendering);
             if (volume != null) volume.forceRenderingOff = rendering != camera || excluded;
             if (rendering != camera) return;
             if (excluded) { ExecutedFrame = -1; return; }
-            if (!reduced) { beforeRender?.Invoke(rendering, rendering.worldToCameraMatrix, rendering.projectionMatrix); return; }
+            if (!reduced) { beforeRender?.Invoke(rendering, rendering.worldToCameraMatrix, rendering.projectionMatrix, null); return; }
 
             if (volume != null) volume.transform.position = rendering.worldToCameraMatrix.inverse.GetColumn(3);
             if (march == null || composite == null) return;
-            UniversalAdditionalCameraData data = rendering.GetUniversalAdditionalCameraData();
             if (data == null || data.renderType != CameraRenderType.Base || data.scriptableRenderer == null) return;
             data.scriptableRenderer.EnqueuePass(this);
         }
@@ -85,12 +94,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
             RenderTextureDescriptor screen = renderingData.cameraData.cameraTargetDescriptor;
             if (!targets.Ensure(screen.width, screen.height)) { ExecutedFrame = -1; return; }
 
-            beforeRender?.Invoke(camera, camera.worldToCameraMatrix, renderingData.cameraData.GetProjectionMatrix());
-
             CommandBuffer cmd = CommandBufferPool.Get("Boscali Clouds");
             try
             {
                 cmd.DisableScissorRect();
+                beforeRender?.Invoke(camera, camera.worldToCameraMatrix, renderingData.cameraData.GetProjectionMatrix(), cmd);
                 targets.Record(cmd, march, composite, Temporal);
 
                 ScriptableRenderer renderer = renderingData.cameraData.renderer;
