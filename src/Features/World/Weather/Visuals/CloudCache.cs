@@ -12,8 +12,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
     internal sealed class CloudCache : IDisposable
     {
         private const int Volumes = 4, Across = 256;
-        // Burst: the most slices one frame bakes of a volume that is catching up after a cut.
-        private static readonly int[] Slices = { 96, 80, 64, 48 }, PerFrame = { 4, 2, 1, 1 }, Burst = { 96, 80, 16, 12 };
+        private const float CacheTop = 16000f;
+        // CutBurst: used only on camera cuts/sky rebuilds; normal flight uses bounded per-frame caps to avoid 47m hitch spikes.
+        private static readonly int[] Slices = { 96, 80, 64, 48 };
+        private static readonly int[] FlightShapeCap = { 6, 3, 2, 1 }, FlightLightCap = { 4, 2, 1, 1 };
+        private static readonly int[] WeatherShapeCap = { 16, 14, 12, 10 }, WeatherLightCap = { 10, 8, 8, 6 };
+        private static readonly int[] CutBurstShape = { 96, 80, 32, 24 }, CutBurstLight = { 48, 40, 24, 16 };
         private static readonly Vector4 Spans = new Vector4(24000f, 72000f, 216000f, 648000f);
         private static readonly int[] ShapeIds = { Shader.PropertyToID("_CloudCache0"), Shader.PropertyToID("_CloudCache1"), Shader.PropertyToID("_CloudCache2"), Shader.PropertyToID("_CloudCache3") };
         private static readonly int[] LightIds = { Shader.PropertyToID("_CloudLight0"), Shader.PropertyToID("_CloudLight1"), Shader.PropertyToID("_CloudLight2"), Shader.PropertyToID("_CloudLight3") };
@@ -22,36 +26,197 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int BakeId = Shader.PropertyToID("_CacheBake");
 
         private readonly RenderTexture[] shape = new RenderTexture[Volumes], light = new RenderTexture[Volumes];
-        private readonly int[] shapeNext = new int[Volumes], lightNext = new int[Volumes], owed = new int[Volumes];
+        private readonly int[] shapeNext = new int[Volumes], lightNext = new int[Volumes];
+        private readonly int[] shapeOwed = new int[Volumes], lightOwed = new int[Volumes];
+        private readonly float[] moveAccum = new float[Volumes];
+        private readonly bool[] cutPending = new bool[Volumes];
+        private readonly bool[] weatherPending = new bool[Volumes];
+        private readonly bool[][] shapeZeroed = new bool[Volumes][], lightZeroed = new bool[Volumes][];
         private CommandBuffer cmd;
-        private Vector3 centre;
+        private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
+        private float lastTapeOffset, lastHeroSig;
+        private int lastBlastRev = -1;
         private bool valid;
 
-        internal void Invalidate() => valid = false;
+        internal void Invalidate()
+        {
+            valid = false;
+            for (int c = 0; c < Volumes; c++)
+            {
+                shapeOwed[c] = lightOwed[c] = 0;
+                moveAccum[c] = 0f;
+                cutPending[c] = false;
+                weatherPending[c] = false;
+                if (shapeZeroed[c] != null) Array.Clear(shapeZeroed[c], 0, shapeZeroed[c].Length);
+                if (lightZeroed[c] != null) Array.Clear(lightZeroed[c], 0, lightZeroed[c].Length);
+            }
+        }
 
-        internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild)
+        internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild, Vector3 sunDirection,
+            float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, bool fogActive)
         {
             int shapePass = march.FindPass("CloudCacheShape"), lightPass = march.FindPass("CloudCacheLight");
             if (shapePass < 0 || lightPass < 0 || !Ensure()) return;
             // A cut moves the camera further than any aircraft flies in a frame.
-            bool whole = rebuild || !valid || (cameraGlobal - centre).sqrMagnitude > 1500f * 1500f;
-            centre = cameraGlobal;
+            bool whole = rebuild || !valid || (cameraGlobal - centre).sqrMagnitude > 1200f * 1200f;
+            float moved = valid ? (cameraGlobal - lastBakeCentre).magnitude : 0f;
+            bool sunTurned = valid && Vector3.Dot(sunDirection, lastSunDir) < 0.99996f;
+            bool weatherChanged = valid && (Mathf.Abs(tapeOffset - lastTapeOffset) > 4f ||
+                blastRevision != lastBlastRev || Mathf.Abs(heroSignature - lastHeroSig) > 0.012f);
+
+            if (whole)
+            {
+                centre = cameraGlobal;
+                for (int c = 0; c < Volumes; c++)
+                {
+                    cutPending[c] = true;
+                    weatherPending[c] = false;
+                    shapeOwed[c] = Slices[c];
+                    lightOwed[c] = light[c].volumeDepth;
+                    shapeNext[c] = lightNext[c] = 0;
+                    moveAccum[c] = 0f;
+                    if (shapeZeroed[c] != null) Array.Clear(shapeZeroed[c], 0, shapeZeroed[c].Length);
+                    if (lightZeroed[c] != null) Array.Clear(lightZeroed[c], 0, lightZeroed[c].Length);
+                }
+            }
+            else
+            {
+                if (weatherChanged)
+                {
+                    for (int c = 0; c < Volumes; c++)
+                    {
+                        weatherPending[c] = true;
+                        shapeOwed[c] = Slices[c];
+                        lightOwed[c] = light[c].volumeDepth;
+                    }
+                }
+                else if (sunTurned)
+                {
+                    for (int c = 0; c < Volumes; c++)
+                        lightOwed[c] = light[c].volumeDepth;
+                }
+
+                if (moved > 0f)
+                {
+                    centre = cameraGlobal;
+                    for (int c = 0; c < Volumes; c++)
+                    {
+                        moveAccum[c] += moved;
+                        float texelHalf = Spans[c] / Across * 0.5f;
+                        if (moveAccum[c] >= texelHalf)
+                        {
+                            shapeOwed[c] = Slices[c];
+                            lightOwed[c] = light[c].volumeDepth;
+                            moveAccum[c] = 0f;
+                        }
+                    }
+                }
+            }
+
             valid = true;
+            lastBakeCentre = cameraGlobal;
+            if (whole || sunTurned) lastSunDir = sunDirection;
+            if (whole || weatherChanged)
+            {
+                lastTapeOffset = tapeOffset;
+                lastBlastRev = blastRevision;
+                lastHeroSig = heroSignature;
+            }
+
+            float minY = heroBounds.y > heroBounds.x ? Mathf.Min(altitudeBounds.x, heroBounds.x) : altitudeBounds.x;
+            float maxY = heroBounds.y > heroBounds.x ? Mathf.Max(altitudeBounds.y, heroBounds.y) : altitudeBounds.y;
+            if (fogActive) { minY = Mathf.Min(minY, -30f); maxY = Mathf.Max(maxY, 360f); }
+            minY -= 300f;
+            maxY += 300f;
+
             Shader.SetGlobalVector(SpanId, Spans);
             Shader.SetGlobalVector(CentreId, centre);
             cmd.Clear();
+            bool anyRecorded = false;
             for (int c = 0; c < Volumes; c++)
             {
-                if (whole) owed[c] = Slices[c];
-                int count = Mathf.Max(PerFrame[c], Mathf.Min(owed[c], Burst[c]));
-                owed[c] = Mathf.Max(0, owed[c] - count);
-                for (int n = count; n > 0; n--)
-                    shapeNext[c] = Slice(march, shapePass, shape[c], Spans[c], shapeNext[c]);
-                // The light reads the shapes, so it bakes after them; at half their size it gets round twice as often.
-                for (int n = Mathf.Min(count, light[c].volumeDepth); n > 0; n--)
-                    lightNext[c] = Slice(march, lightPass, light[c], Spans[c], lightNext[c]);
+                bool isCut = cutPending[c];
+                if (shapeOwed[c] > 0)
+                {
+                    int bakesLeft = isCut ? CutBurstShape[c] : (weatherPending[c] ? WeatherShapeCap[c] : (c == 0 && moved > 4f ? 8 : FlightShapeCap[c]));
+                    int clearsLeft = isCut ? Slices[c] : 32;
+                    int depth = Slices[c];
+                    while (shapeOwed[c] > 0 && bakesLeft > 0)
+                    {
+                        int s = shapeNext[c];
+                        if (SliceOverlaps(s, depth, minY, maxY))
+                        {
+                            shapeZeroed[c][s] = false;
+                            shapeNext[c] = Slice(march, shapePass, shape[c], Spans[c], s);
+                            shapeOwed[c]--;
+                            bakesLeft--;
+                            anyRecorded = true;
+                        }
+                        else
+                        {
+                            if (!shapeZeroed[c][s])
+                            {
+                                if (clearsLeft <= 0) break;
+                                ClearSlice(shape[c], s);
+                                shapeZeroed[c][s] = true;
+                                clearsLeft--;
+                                anyRecorded = true;
+                            }
+                            shapeNext[c] = (s + 1) % depth;
+                            shapeOwed[c]--;
+                        }
+                    }
+                }
+                // On a camera cut, wait until the volume's shape slices finish so light never bakes stale wrapped clouds.
+                if (lightOwed[c] > 0 && (!isCut || shapeOwed[c] == 0))
+                {
+                    int depth = light[c].volumeDepth;
+                    int bakesLeft = isCut ? CutBurstLight[c] : (weatherPending[c] ? WeatherLightCap[c] : (c == 0 && moved > 4f ? 5 : FlightLightCap[c]));
+                    int clearsLeft = isCut ? depth : 32;
+                    while (lightOwed[c] > 0 && bakesLeft > 0)
+                    {
+                        int s = lightNext[c];
+                        if (SliceOverlaps(s, depth, minY, maxY))
+                        {
+                            lightZeroed[c][s] = false;
+                            lightNext[c] = Slice(march, lightPass, light[c], Spans[c], s);
+                            lightOwed[c]--;
+                            bakesLeft--;
+                            anyRecorded = true;
+                        }
+                        else
+                        {
+                            if (!lightZeroed[c][s])
+                            {
+                                if (clearsLeft <= 0) break;
+                                ClearSlice(light[c], s);
+                                lightZeroed[c][s] = true;
+                                clearsLeft--;
+                                anyRecorded = true;
+                            }
+                            lightNext[c] = (s + 1) % depth;
+                            lightOwed[c]--;
+                        }
+                    }
+                }
+                if (shapeOwed[c] == 0 && lightOwed[c] == 0) { cutPending[c] = false; weatherPending[c] = false; }
             }
-            Graphics.ExecuteCommandBuffer(cmd);
+            if (anyRecorded) Graphics.ExecuteCommandBuffer(cmd);
+        }
+
+        private static bool SliceOverlaps(int slice, int depth, float loY, float hiY)
+        {
+            float v0 = (float)slice / depth;
+            float v1 = (float)(slice + 1) / depth;
+            float sLo = CacheTop * v0 * v0 - 250f;
+            float sHi = CacheTop * v1 * v1 + 250f;
+            return sHi >= loY && sLo <= hiY;
+        }
+
+        private void ClearSlice(RenderTexture target, int slice)
+        {
+            cmd.SetRenderTarget(target, 0, CubemapFace.Unknown, slice);
+            cmd.ClearRenderTarget(false, true, Color.clear);
         }
 
         private int Slice(Material march, int pass, RenderTexture target, float span, int slice)
@@ -72,6 +237,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             {
                 shape[c] = Volume(Across, Slices[c], "Boscali Cloud Shape " + c);
                 light[c] = Volume(Across / 2, Slices[c] / 2, "Boscali Cloud Light " + c);
+                shapeZeroed[c] = new bool[Slices[c]];
+                lightZeroed[c] = new bool[light[c].volumeDepth];
                 Shader.SetGlobalTexture(ShapeIds[c], shape[c]);
                 Shader.SetGlobalTexture(LightIds[c], light[c]);
             }
@@ -95,10 +262,18 @@ namespace BoscaliSummer.Features.Weather.Visuals
             for (int c = 0; c < Volumes; c++)
             {
                 Free(ref shape[c]); Free(ref light[c]);
-                shapeNext[c] = lightNext[c] = owed[c] = 0;
+                shapeNext[c] = lightNext[c] = shapeOwed[c] = lightOwed[c] = 0;
+                moveAccum[c] = 0f;
+                cutPending[c] = false;
+                weatherPending[c] = false;
+                shapeZeroed[c] = null;
+                lightZeroed[c] = null;
             }
-            cmd?.Release();
-            cmd = null;
+            if (cmd != null) { cmd.Release(); cmd = null; }
+            lastBlastRev = -1;
+            lastTapeOffset = lastHeroSig = 0f;
+            lastSunDir = Vector3.up;
+            lastBakeCentre = centre = Vector3.zero;
             valid = false;
         }
 

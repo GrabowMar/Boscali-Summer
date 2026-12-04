@@ -132,17 +132,17 @@ namespace BoscaliSummer.Features.Weather.Configuration
 
             CloudTemporalUpdate = config.Bind(section, "CloudTemporalUpdate", true,
                 "With half-resolution clouds: blend every frame into the reprojected sky of the frames before it, " +
-                "which smooths the march's grain away. Off shows each frame as marched. Applies now.");
+                "which smooths the march's grain away. Off smooths each frame on its own (a little softer). Applies now.");
 
-            CloudSteps = config.Bind(section, "CloudSteps", 96f,
+            CloudSteps = config.Bind(section, "CloudSteps", 72f,
                 new ConfigDescription("Ray-march detail. CloudSteps and CloudFarSteps together set how short the steps " +
                     "through cloud are: more = sharper cloud, fewer = softer and cheaper. Applies now.", new AcceptableValueRange<float>(24f, 96f)));
 
-            CloudFarSteps = config.Bind(section, "CloudFarSteps", 32f,
+            CloudFarSteps = config.Bind(section, "CloudFarSteps", 20f,
                 new ConfigDescription("Ray-march detail, added to CloudSteps. Applies now.",
                     new AcceptableValueRange<float>(8f, 64f)));
 
-            Quality = config.Bind(section, "Quality", WeatherQuality.High,
+            Quality = config.Bind(section, "Quality", WeatherQuality.Medium,
                 "Cloud quality tier: sets CloudSteps, CloudFarSteps, CloudHalfResolution and CloudTemporalUpdate together. " +
                 "Changing any of those by hand shows Custom. Applies now.");
             Quality.SettingChanged += (_, __) => ApplyQuality();
@@ -165,7 +165,7 @@ namespace BoscaliSummer.Features.Weather.Configuration
                 "preserving original glass materials. Requires CanopyRainEnabled. Residual drops dry with airspeed. " +
                 "Fallback particles require readable glass geometry; otherwise canopy effects stay off.");
 
-            TerrainRainEnabled = config.Bind(section, "TerrainRainEnabled", true,
+            TerrainRainEnabled = config.Bind(section, "TerrainRainEnabled", false,
                 "Wet darkening, puddles and sun glints on nearby native terrain, with gradual drying. " +
                 "At most eight visible terrain submeshes receive an extra texture-free pass.");
 
@@ -210,7 +210,8 @@ namespace BoscaliSummer.Features.Weather.Configuration
             (48f, 16f, true, true),
             (72f, 20f, true, true),
             (96f, 32f, true, true),
-            (96f, 64f, true, false),
+            // Temporal was off here while it meant "redraw a quarter of the pixels a frame". It is the grain filter now: off is only softer.
+            (96f, 64f, true, true),
         };
         private bool applyingQuality;
 
@@ -219,11 +220,22 @@ namespace BoscaliSummer.Features.Weather.Configuration
             int i = (int)Quality.Value;
             if (i >= QualityTiers.Length) return;
             applyingQuality = true;
-            CloudSteps.Value = QualityTiers[i].Near;
-            CloudFarSteps.Value = QualityTiers[i].Far;
-            CloudHalfResolution.Value = QualityTiers[i].Half;
-            CloudTemporalUpdate.Value = QualityTiers[i].Temporal;
-            applyingQuality = false;
+            ConfigFile file = Quality.ConfigFile;
+            bool save = file.SaveOnConfigSet;
+            file.SaveOnConfigSet = false;
+            try
+            {
+                CloudSteps.Value = QualityTiers[i].Near;
+                CloudFarSteps.Value = QualityTiers[i].Far;
+                CloudHalfResolution.Value = QualityTiers[i].Half;
+                CloudTemporalUpdate.Value = QualityTiers[i].Temporal;
+            }
+            finally
+            {
+                file.SaveOnConfigSet = save;
+                applyingQuality = false;
+            }
+            if (save) file.Save();
         }
 
         private void SyncQuality()

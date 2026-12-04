@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Features.Weather.Domain;
 
@@ -27,6 +28,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private int boundsCell;
         private float boundsExpiry, boundsBottomCache, boundsTopCache;
         private static readonly int NoiseId = Shader.PropertyToID("_CloudNoiseTex");
+        private static readonly int DetailNoiseId = Shader.PropertyToID("_CloudDetailTex");
+        private static readonly int SteerFieldId = Shader.PropertyToID("_CloudSteerTex");
         private static readonly int MapSpanId = Shader.PropertyToID("_WeatherMapSpan");
         private static readonly int FarSpanId = Shader.PropertyToID("_WeatherFarSpan");
         private static readonly int BaseId = Shader.PropertyToID("_CloudBase");
@@ -103,6 +106,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
         internal float[] HeroStrengths => heroShown;
 
         internal float FogShown => fogShown;
+        internal Vector2 AltitudeBounds => new Vector2(boundsBottomCache, boundsTopCache);
+        internal Vector2 HeroAltitudeBounds { get; private set; }
 
         internal void Reset()
         {
@@ -175,10 +180,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             top = Mathf.Min(CloudMaps.VolumeTop, Mathf.Max(top, bottom + 1000f));
         }
 
-        internal void Apply(Material material, WeatherField field, in CloudFrame frame, Texture noise)
+        internal void Apply(Material material, WeatherField field, in CloudFrame frame, Texture noise, Texture detailNoise = null, Texture steerField = null)
         {
             SkyParams sky = field.RowAt(0f, 0f);
             material.SetTexture(NoiseId, noise);
+            material.SetTexture(DetailNoiseId, detailNoise != null ? detailNoise : noise);
+            material.SetTexture(SteerFieldId, steerField != null ? steerField : Texture2D.grayTexture);
             material.SetFloat(BaseId, sky.CloudBase);
             material.SetVector(OffsetId, frame.WorldOffset);
             material.SetVector(ForwardId, frame.CameraForward);
@@ -219,7 +226,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             }
             float boundsBottom = boundsBottomCache, boundsTop = boundsTopCache;
             material.SetVector(BoundsId, new Vector2(boundsBottom, boundsTop));
-            material.SetVector(HeroBoundsId, heroes > 0 ? new Vector2(heroBottom, heroTop) : Vector2.zero);
+            HeroAltitudeBounds = heroes > 0 ? new Vector2(heroBottom, heroTop) : Vector2.zero;
+            material.SetVector(HeroBoundsId, HeroAltitudeBounds);
 
             material.SetVector(WindOffsetId, Vector2.zero);
 
@@ -257,7 +265,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         }
 
         internal bool ApplyView(Camera camera, Vector3 globalPosition, Matrix4x4 view,
-            Matrix4x4 projection, Material material = null)
+            Matrix4x4 projection, Material material = null, CommandBuffer cmd = null)
         {
             Matrix4x4 inverseView = view.inverse, inverseProjection = projection.inverse;
             Transform t = camera.transform;
@@ -267,9 +275,18 @@ namespace BoscaliSummer.Features.Weather.Visuals
             Quaternion rotation = Quaternion.LookRotation(forward, inverseView.GetColumn(1));
             Vector3 worldOffset = globalPosition - t.position;
             Vector3 renderedGlobalPosition = origin + worldOffset;
-            Shader.SetGlobalMatrix(FrustumId, m);
-            Shader.SetGlobalVector(CameraPosId, origin);
-            Shader.SetGlobalVector(CameraGlobalId, renderedGlobalPosition);
+            if (cmd != null)
+            {
+                cmd.SetGlobalMatrix(FrustumId, m);
+                cmd.SetGlobalVector(CameraPosId, origin);
+                cmd.SetGlobalVector(CameraGlobalId, renderedGlobalPosition);
+            }
+            else
+            {
+                Shader.SetGlobalMatrix(FrustumId, m);
+                Shader.SetGlobalVector(CameraPosId, origin);
+                Shader.SetGlobalVector(CameraGlobalId, renderedGlobalPosition);
+            }
             if (material != null)
             {
                 material.SetVector(OffsetId, worldOffset);
@@ -279,18 +296,29 @@ namespace BoscaliSummer.Features.Weather.Visuals
             Vector3 delta = renderedGlobalPosition - previousPosition;
 
             float rotAngle = hasPrevious ? Quaternion.Angle(rotation, previousQuat) : 180f;
-            float rotMotion = hasPrevious ? Mathf.Clamp01(rotAngle * 0.15f) : 1f;
-            bool sameProjection = true;
-            for (int i = 0; i < 16; i++)
-                if (Mathf.Abs(projection[i] - previousProjection[i]) > 0.0001f) { sameProjection = false; break; }
+            float dt = Mathf.Max(0.001f, Time.unscaledDeltaTime);
+            float degPerSec = hasPrevious ? rotAngle / dt : 360f;
+            float rotMotion = hasPrevious ? Mathf.Clamp01(Mathf.Max(rotAngle * 0.22f, degPerSec / 140f)) : 1f;
+            bool orthoMatch = Mathf.Abs(projection.m33 - previousProjection.m33) < 0.001f;
             bool reusable = hasPrevious && previousCamera == camera && previousTarget == camera.targetTexture &&
-                previousRect == camera.pixelRect && sameProjection && delta.sqrMagnitude < 2000f * 2000f &&
-                Mathf.Abs(camera.fieldOfView - previousFov) < 0.5f && rotAngle < 45f;
-            Shader.SetGlobalMatrix(PrevMatrixId, previousProjection * previousRotation);
-            Shader.SetGlobalVector(CamDeltaId, new Vector4(delta.x, delta.y, delta.z, rotMotion));
+                previousRect == camera.pixelRect && orthoMatch && delta.sqrMagnitude < 1500f * 1500f &&
+                Mathf.Abs(camera.fieldOfView - previousFov) < 18f && rotAngle < 50f;
+            Matrix4x4 prevMatrix = previousProjection * previousRotation;
+            Vector4 camDelta = new Vector4(delta.x, delta.y, delta.z, rotMotion);
             Vector2 offset = CheckerOrder[checkerFrame & 3];
-
-            Shader.SetGlobalVector(CheckerId, new Vector4(offset.x, offset.y, 0f, reusable ? 1f : 0f));
+            Vector4 checker = new Vector4(offset.x, offset.y, 0f, reusable ? 1f : 0f);
+            if (cmd != null)
+            {
+                cmd.SetGlobalMatrix(PrevMatrixId, prevMatrix);
+                cmd.SetGlobalVector(CamDeltaId, camDelta);
+                cmd.SetGlobalVector(CheckerId, checker);
+            }
+            else
+            {
+                Shader.SetGlobalMatrix(PrevMatrixId, prevMatrix);
+                Shader.SetGlobalVector(CamDeltaId, camDelta);
+                Shader.SetGlobalVector(CheckerId, checker);
+            }
             checkerFrame++;
             previousRotation = view;
             previousRotation.SetColumn(3, new Vector4(0f, 0f, 0f, 1f));

@@ -120,14 +120,16 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 uploadedBlend = blend;
                 if (changed) uploadedStrength = strength;
                 if (changed)
-                for (int i = 0; i < blended.Length; i++)
                 {
-                    float value = target == null ? 255f : Mathf.Lerp(previous[i], target[i], blend);
-                    byte transmit = (byte)Mathf.RoundToInt(Mathf.Lerp(255f, value, strength));
-                    blended[i] = new Color32(transmit, transmit, transmit, 255);
-                }
-                if (changed)
-                {
+                    // Fixed-point: the float version cost 3-4 ms per upload, four times a second through every blend.
+                    int b = Mathf.RoundToInt(blend * 256f), s = Mathf.RoundToInt(strength * 256f);
+                    byte[] to = target;
+                    for (int i = 0; i < blended.Length; i++)
+                    {
+                        int value = to == null ? 255 : previous[i] + ((to[i] - previous[i]) * b >> 8);
+                        byte transmit = (byte)(255 + ((value - 255) * s >> 8));
+                        blended[i] = new Color32(transmit, transmit, transmit, 255);
+                    }
                     texture.SetPixels32(blended);
                     texture.Apply(false, false);
                 }
@@ -229,12 +231,36 @@ namespace BoscaliSummer.Features.Weather.Visuals
                             pixels[y * Size + x] = (byte)Math.Round((1f - shade) * 255f);
                         }
                     }
+                    SmoothSeparable(pixels, Size);
                     if (requestRevision == Volatile.Read(ref revision))
                         Interlocked.Exchange(ref ready, new ShadowResult(requestRevision, cx, cz, pixels));
                 }
                 catch (Exception) { }
                 finally { Interlocked.Exchange(ref generating, 0); }
             });
+        }
+
+        private static void SmoothSeparable(byte[] pixels, int size)
+        {
+            var temp = new byte[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                int row = y * size;
+                temp[row] = pixels[row];
+                temp[row + size - 1] = pixels[row + size - 1];
+                for (int x = 1; x < size - 1; x++)
+                    temp[row + x] = (byte)((pixels[row + x - 1] + (pixels[row + x] << 1) + pixels[row + x + 1] + 2) >> 2);
+            }
+            for (int x = 0; x < size; x++)
+            {
+                pixels[x] = temp[x];
+                pixels[(size - 1) * size + x] = temp[(size - 1) * size + x];
+                for (int y = 1; y < size - 1; y++)
+                {
+                    int idx = y * size + x;
+                    pixels[idx] = (byte)((temp[idx - size] + (temp[idx] << 1) + temp[idx + size] + 2) >> 2);
+                }
+            }
         }
 
         private static byte LerpByte(byte a, byte b, float t) => (byte)Mathf.RoundToInt(Mathf.Lerp(a, b, t));

@@ -50,7 +50,7 @@ namespace BoscaliSummer.Features.Weather
                 context.Settings.Weather.TerrainSnowEnabled, null, wetPass);
             context.AddClientSetting("GROUND", "TERRAIN DETAIL",
                 "Fine soil and rock relief nearby, fading into the native terrain at distance. Applies now.",
-                context.Settings.Weather.TerrainDetailEnabled, ClientPreset.Light);
+                context.Settings.Weather.TerrainDetailEnabled, ClientPreset.Heavy);
             context.AddClientLevel("RAIN", "RAIN DENSITY", "How many falling-rain streaks you see. The particle budget stays fixed.",
                 context.Settings.Weather.RainDensity, .25f, 2f, .25f, requires: rain);
             context.AddClientSetting("RAIN", "RAIN SOUND",
@@ -66,18 +66,18 @@ namespace BoscaliSummer.Features.Weather
                 weather.CinematicCloudsEnabled, ClientPreset.Light);
 
             context.AddClientChoice("WEATHER QUALITY", "CLOUD QUALITY",
-                "LOW: soft clouds, cheapest. MEDIUM: a little softer than HIGH. HIGH: the default look. " +
-                "ULTRA: crisper far cloud and every cloud pixel redrawn each frame (about 4x the GPU cost of HIGH). " +
+                "LOW: soft clouds, cheapest. MEDIUM: balanced clouds (default). HIGH: sharper clouds. " +
+                "ULTRA: crisper far cloud, about a quarter more GPU cost than HIGH. " +
                 "CUSTOM: your own mix from CLOUD DETAIL below.",
                 weather.Quality, new[] { "LOW", "MEDIUM", "HIGH", "ULTRA", "CUSTOM" }, clouds,
 
-                new[] { WeatherQuality.High, WeatherQuality.Medium, WeatherQuality.Low });
+                new WeatherQuality?[] { WeatherQuality.High, WeatherQuality.Medium, WeatherQuality.Low });
             ClientSettingToggle halfRes = context.AddClientSetting("CLOUD DETAIL", "HALF-RES CLOUDS",
                 "Draw clouds at half resolution and upscale (about 4x cheaper). Off draws every pixel at full resolution: " +
                 "sharpest edges, heaviest cost.", weather.CloudHalfResolution, null, clouds);
             context.AddClientSetting("CLOUD DETAIL", "TEMPORAL CLOUDS",
-                "Redraw a quarter of the cloud pixels each frame and reuse the rest (about 4x cheaper again). " +
-                "Off redraws all of them: no smearing in fast turns.", weather.CloudTemporalUpdate, null, halfRes);
+                "Blend each frame into the frames before it, which smooths the cloud grain away at full sharpness. " +
+                "Off smooths each frame on its own: a little softer.", weather.CloudTemporalUpdate, null, halfRes);
             context.AddClientLevel("CLOUD DETAIL", "NEAR DETAIL",
                 "Ray-march steps through nearby cloud. More steps = sharper, more defined cloud; fewer = softer and cheaper. HIGH: 96.",
                 weather.CloudSteps, 24f, 96f, 8f, v => v.ToString("0"), clouds);
@@ -108,7 +108,7 @@ namespace BoscaliSummer.Features.Weather
                 context.Settings.Weather.SeaSprayEnabled, ClientPreset.Light);
             context.AddClientSetting("SEA", "SURFACE WAKES",
                 "Moving ships leave stern wakes; aircraft downwash breaks up the custom ocean surface. Requires OCEAN WAVES.",
-                context.Settings.Weather.OceanInteractionsEnabled, ClientPreset.Light, oceanWaves);
+                context.Settings.Weather.OceanInteractionsEnabled, ClientPreset.Heavy, oceanWaves);
 
             context.AddHostSettings(new HostSettingsTable("WEATHER", HostSettingsPage.Effects)
                 .Toggle(1, weather.TapeMoves, "CHANGING WEATHER",
@@ -118,13 +118,13 @@ namespace BoscaliSummer.Features.Weather
                     1, v => "PACE " + v)
                 .Number(4, weather.MinConditions, "CLEAREST SKY",
                     "Lowest cloud cover the game's own fog and light may fall to.",
-                    0.05f, v => v.ToString("P0"))
+                    0.05f, v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%")
                 .Number(5, weather.MaxConditions, "STORMIEST SKY",
                     "Highest cloud cover the game's own fog and light may reach. Lower it to keep storms flyable.",
-                    0.02f, v => v.ToString("P0"))
+                    0.02f, v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%")
                 .Number(6, weather.WindVariability, "WIND VARIABILITY",
                     "How strongly each weather state freshens or calms the mission wind.",
-                    0.1f, v => v.ToString("P0"))
+                    0.1f, v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%")
                 .Number(7, weather.TurbulenceMultiplier, "TURBULENCE",
                     "Multiplier on each weather state's turbulence over the mission's own.",
                     0.1f, v => $"{v:F1}x"));

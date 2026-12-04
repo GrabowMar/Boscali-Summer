@@ -72,12 +72,16 @@ namespace BoscaliSummer.Features.Weather.Domain
         public static float Profile(float h, float dome, float anvil)
         {
             if (h <= 0f || h >= 1f) return 0f;
-            float round = WeatherMath.Smoothstep(0.18f, 1f, h);
-            float body = 1f - round * Scalar.Clamp(dome, 0f, 1f);
-            float pinch = Math.Max(0f, dome - 1f) * WeatherMath.Smoothstep(0.15f, 0.55f, h);
-            float cap = WeatherMath.Smoothstep(0.64f, 0.80f, h);
-            return Scalar.Clamp01(body - pinch + anvil * cap) *
-                (1f - WeatherMath.Smoothstep(0.90f, 1f, h));
+            float anvilW = WeatherMath.Smoothstep(0.15f, 0.55f, anvil);
+            float rise = WeatherMath.Smoothstep(0f, 0.16f, h);
+            float round = WeatherMath.Smoothstep(0.20f, 1f, h);
+            float domeCurve = (float)Math.Pow(Math.Max(0f, 1f - round), Scalar.Lerp(1.10f, 1.65f, Scalar.Clamp01(dome - 0.35f)));
+            float body = Scalar.Lerp(1f - round * Scalar.Clamp01(dome), domeCurve, WeatherMath.Smoothstep(0.35f, 0.75f, dome) * (1f - anvilW * 0.65f));
+            float pinch = Math.Max(0f, dome - 1f) * WeatherMath.Smoothstep(0.18f, 0.58f, h) * (1f - WeatherMath.Smoothstep(0.72f, 0.92f, h) * anvilW);
+            float cap = WeatherMath.Smoothstep(0.62f, 0.82f, h) * (1f - WeatherMath.Smoothstep(0.88f, 1f, h));
+            float topFade = Scalar.Lerp(1f - WeatherMath.Smoothstep(0.78f, 1f, h), 1f - WeatherMath.Smoothstep(0.90f, 1f, h),
+                Math.Max(anvilW, 1f - WeatherMath.Smoothstep(0.35f, 0.75f, dome)));
+            return Scalar.Clamp01((body - pinch) * Scalar.Lerp(0.85f, 1f, rise) + anvil * cap) * topFade;
         }
 
         public static float Mass(float mask, float profile)
