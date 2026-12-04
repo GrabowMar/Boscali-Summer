@@ -16,6 +16,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         internal static readonly int CoverFrameId = Shader.PropertyToID("_BoscaliCloudCoverFrame");
         internal static readonly int LayerDepthId = Shader.PropertyToID("_BoscaliCloudLayerDepth");
         private static readonly int DepthId = Shader.PropertyToID("_CloudLowResDepth");
+        private static readonly int PrevDepthId = Shader.PropertyToID("_CloudPrevDepth");
         private static readonly int SizeId = Shader.PropertyToID("_CloudLowResSize");
         private static readonly int FreshId = Shader.PropertyToID("_CloudFreshColour");
         private static readonly int HistoryId = Shader.PropertyToID("_CloudHistoryTex");
@@ -23,7 +24,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private static readonly int FrameId = Shader.PropertyToID("_CloudFrame");
 
         private readonly RenderTargetIdentifier[] targets = new RenderTargetIdentifier[2];
-        private RenderTexture fresh, colour, history, depth;
+        private RenderTexture fresh, colour, history, depth, prevDepth;
         private int recordedFrame = -2;
         private float bluePhase;
         private int requestedWidth, requestedHeight;
@@ -31,7 +32,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private bool allocationRefused;
         private long refusedPoolBytes;
         private float retryAt;
-        internal long TargetBytes => (long)Width * Height * 32L;
+        internal long TargetBytes => (long)Width * Height * 40L;
 
         internal int Width { get; private set; }
         internal int Height { get; private set; }
@@ -40,7 +41,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         {
             float quality = Mathf.Clamp(FxBus.Scales.RenderTargets, 0.25f, 1f);
             bool sameRequest = requestedWidth == fullWidth && requestedHeight == fullHeight && requestedScale == quality;
-            if (colour != null && sameRequest && fresh.IsCreated() && colour.IsCreated() && history.IsCreated() && depth.IsCreated()) return true;
+            if (colour != null && sameRequest && fresh.IsCreated() && colour.IsCreated() && history.IsCreated() && depth.IsCreated() && prevDepth.IsCreated()) return true;
 
             if (allocationRefused && sameRequest && refusedPoolBytes == FxRtPool.UsedBytes && Time.unscaledTime < retryAt)
                 return false;
@@ -56,7 +57,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 colour = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds");
                 history = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds History");
                 depth = Target(w, h, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds Depth");
-                if (Acquire(fresh) && Acquire(colour) && Acquire(history) && Acquire(depth)) { allocationRefused = false; return true; }
+                prevDepth = Target(w, h, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds Prev Depth");
+                if (Acquire(fresh) && Acquire(colour) && Acquire(history) && Acquire(depth) && Acquire(prevDepth)) { allocationRefused = false; return true; }
                 Release();
             }
             allocationRefused = true; refusedPoolBytes = FxRtPool.UsedBytes;
@@ -72,6 +74,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             composite.SetVector(SizeId, half);
             composite.SetTexture(FreshId, fresh);
             composite.SetTexture(HistoryId, history);
+            composite.SetTexture(PrevDepthId, prevDepth);
             composite.SetTexture(ColourId, colour);
             composite.SetTexture(DepthId, depth);
             // History is last frame's sky: a frame without the pass (a cut to another camera and back) breaks it.
@@ -90,8 +93,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
             cmd.SetRenderTarget(colour);
             cmd.DrawProcedural(Matrix4x4.identity, composite, ResolvePass, MeshTopology.Triangles, 3);
             // Ping-pong: every bind above already points at the texture just written, so swapping the fields makes it next
-            // frame's history with no copy.
+            // frame's history and previous depth with no copy.
             (colour, history) = (history, colour);
+            (depth, prevDepth) = (prevDepth, depth);
         }
 
         private static bool Acquire(RenderTexture target) => target.Create() && FxRtPool.Own(target);
@@ -102,7 +106,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         private void Release()
         {
-            Free(ref fresh); Free(ref colour); Free(ref history); Free(ref depth);
+            Free(ref fresh); Free(ref colour); Free(ref history); Free(ref depth); Free(ref prevDepth);
             Width = Height = 0;
             recordedFrame = -2;
             bluePhase = 0f;

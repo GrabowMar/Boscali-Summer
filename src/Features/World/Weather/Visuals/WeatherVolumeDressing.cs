@@ -71,7 +71,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private readonly CloudCache cache = new CloudCache();
         private WeatherKey bakedKey;
         private int bakedMaps;
-        private readonly Action<Camera, Matrix4x4, Matrix4x4> onRender;
+        private readonly Action<Camera, Matrix4x4, Matrix4x4, CommandBuffer> onRender;
         private Material material, compositeMaterial;
         private Texture3D noise, detailNoise;
         private Texture2D steerField;
@@ -263,7 +263,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             float[] hs = uniforms.HeroStrengths;
             for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
             // Above the orbit deck's hand-over (FlightCloud.shader, ORBIT_FULL) the volume is not marched: nothing reads the cache, so nothing bakes it.
-            if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig);
+            if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.AltitudeBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
             else cache.Invalidate();
             displayedTape = field.Tape;
             displayedFrame = field.Frame;
@@ -284,12 +284,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             }
         }
 
-        private void RenderTimeCamera(Camera camera, Matrix4x4 view, Matrix4x4 projection)
+        private void RenderTimeCamera(Camera camera, Matrix4x4 view, Matrix4x4 projection, CommandBuffer cmd)
         {
             if (material == null || camera == null) return;
             root.transform.position = view.inverse.GetColumn(3);
             GlobalPosition global = camera.transform.GlobalPosition();
-            uniforms.ApplyView(camera, new Vector3(global.x, global.y, global.z), view, projection, material);
+            uniforms.ApplyView(camera, new Vector3(global.x, global.y, global.z), view, projection, material, cmd);
         }
 
         internal bool InCloud(float x, float y, float z) => DensityAt(x, y, z) > 0.08f;
