@@ -10,3 +10,6 @@ SA74N_Enamel ceramic gray.asset
 SA74N_Enamel ceramic gray.mat
 SA74N_Satin stainless hardware.asset
 SA74N_Satin stainless hardware.mat
+texture SA74N_albedo 4096x2048 DXT5 mips=13 Repeat Trilinear aniso=4
+texture SA74N_normal 2048x1024 DXT5 mips=12 Repeat Trilinear aniso=4
+texture SA74N_surface 2048x1024 DXT5 mips=12 Repeat Trilinear aniso=4
