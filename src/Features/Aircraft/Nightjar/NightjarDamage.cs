@@ -33,7 +33,13 @@ namespace BoscaliSummer.Features.Nightjar
             }
         }
 
-        [SerializeField] private Panel[] panels;
+        [SerializeField] private Renderer[] renders;
+        [SerializeField] private UnitPart[] parts;
+        [SerializeField] private UnitPart[] neighbors;
+        [SerializeField] private int[] stages;
+        [SerializeField] private Vector3[] partAnchors;
+        [SerializeField] private Vector3[] neighborAnchors;
+        private Panel[] panels;
 
         internal static bool Decode(string encoded, out string part, out string condition)
         {
@@ -63,18 +69,63 @@ namespace BoscaliSummer.Features.Nightjar
             };
         }
 
-        internal static void Install(Aircraft aircraft, List<Panel> panels)
+        internal static void Install(Aircraft aircraft, List<Panel> list)
         {
-            if (panels.Count > 0) aircraft.gameObject.AddComponent<NightjarDamage>().panels = panels.ToArray();
+            if (list.Count == 0) return;
+            NightjarDamage damage = aircraft.gameObject.AddComponent<NightjarDamage>();
+            Panel[] arr = list.ToArray();
+            damage.panels = arr;
+            damage.renders = new Renderer[arr.Length];
+            damage.parts = new UnitPart[arr.Length];
+            damage.neighbors = new UnitPart[arr.Length];
+            damage.stages = new int[arr.Length];
+            damage.partAnchors = new Vector3[arr.Length];
+            damage.neighborAnchors = new Vector3[arr.Length];
+            for (int i = 0; i < arr.Length; i++)
+            {
+                damage.renders[i] = arr[i].Render;
+                damage.parts[i] = arr[i].Part;
+                damage.neighbors[i] = arr[i].Neighbor;
+                damage.stages[i] = arr[i].Stage;
+                damage.partAnchors[i] = arr[i].PartAnchor;
+                damage.neighborAnchors[i] = arr[i].NeighborAnchor;
+            }
         }
+
+        private void Awake() => EnsurePanels();
 
         // Stock repair resets health without dispatching a damage event. Read
         // the replicated part state so repairs work on both owning and viewing clients.
-        private void OnEnable() => InvokeRepeating(nameof(Refresh), 0f, .15f);
+        private void OnEnable()
+        {
+            EnsurePanels();
+            InvokeRepeating(nameof(Refresh), 0f, .15f);
+        }
+
         private void OnDisable() => CancelInvoke();
+
+        private void EnsurePanels()
+        {
+            if (panels != null || renders == null) return;
+            var built = new Panel[renders.Length];
+            for (int i = 0; i < renders.Length; i++)
+            {
+                built[i] = new Panel
+                {
+                    Render = renders[i],
+                    Part = parts[i],
+                    Neighbor = neighbors[i],
+                    Stage = stages[i],
+                    PartAnchor = partAnchors[i],
+                    NeighborAnchor = neighborAnchors[i]
+                };
+            }
+            panels = built;
+        }
 
         private void Refresh()
         {
+            EnsurePanels();
             if (panels == null) return;
             foreach (Panel panel in panels)
             {

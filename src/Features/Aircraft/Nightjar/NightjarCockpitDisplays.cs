@@ -12,11 +12,11 @@ namespace BoscaliSummer.Features.Nightjar
     // flight history belong to the occupied aircraft and follow its screen power.
     internal sealed class NightjarCockpitDisplays : MonoBehaviour
     {
-        private const int Size = 256;
-        private const int ProfileHeight = 160;
+        private const int Size = 512;
+        private const int ProfileHeight = 320;
         private const int HistorySeconds = 60;
-        internal const int DigitWidth = 32;
-        internal const int DigitHeight = 48;
+        internal const int DigitWidth = 64;
+        internal const int DigitHeight = 96;
         internal const string Digits = "0123456789.+-";
         private static readonly Color32 White = new Color32(231, 242, 239, 255);
         private static readonly Color32 Cyan = new Color32(116, 225, 217, 255);
@@ -36,9 +36,11 @@ namespace BoscaliSummer.Features.Nightjar
 
         private Aircraft aircraft;
         private Texture2D profile, drive;
-        private Material profileGlass, driveGlass, generatorLens;
+        private Material profileGlass, driveGlass, generatorLens, faceplateMaterial;
         private readonly Light[] panelFloods = new Light[2];
         private readonly Light[] windowSpill = new Light[2];
+        private readonly Light[] consoleFills = new Light[2];
+        private Light footwellBounce;
         private readonly Texture2D[] dialFaces = new Texture2D[3];
         private readonly Material[] dialFinishes = new Material[3];
         private NightjarStandbyHorizon standby;
@@ -90,6 +92,14 @@ namespace BoscaliSummer.Features.Nightjar
                     display.generatorLens = genFace.material;
                     display.generatorLens.EnableKeyword("_EMISSION");
                 }
+                foreach (MeshRenderer mr in deck.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (mr.sharedMaterial != null && mr.sharedMaterial.name == "Nightjar cockpit Engraved faceplate")
+                    {
+                        display.faceplateMaterial = mr.sharedMaterial;
+                        break;
+                    }
+                }
                 display.lampColors = new MaterialPropertyBlock();
                 display.FitPanelFloods(deck);
                 display.Sample();
@@ -128,13 +138,13 @@ namespace BoscaliSummer.Features.Nightjar
         {
             Transform face = deck.Find(part);
             if (face == null || !face.TryGetComponent(out MeshRenderer renderer)) return;
-            Texture2D texture = dialFaces[index] = LoadFace(art, 256, 256, true);
+            Texture2D texture = dialFaces[index] = LoadFace(art, 512, 512, true);
             var mat = dialFinishes[index] = new Material(lit) { name = "Nightjar printed " + art, mainTexture = texture };
             mat.SetColor("_BaseColor", new Color(.86f,.86f,.82f));
             mat.SetFloat("_Metallic", 0f);
             mat.SetFloat("_Smoothness", .14f);
             mat.SetTexture("_EmissionMap", texture);
-            mat.SetColor("_EmissionColor", new Color(.16f,.16f,.11f));
+            mat.SetColor("_EmissionColor", new Color(.22f,.22f,.16f));
             mat.EnableKeyword("_EMISSION");
             renderer.sharedMaterial = mat;
         }
@@ -145,16 +155,19 @@ namespace BoscaliSummer.Features.Nightjar
             // to the physical control faces when the pilot is in this cockpit.
             for (int i = 0; i < panelFloods.Length; i++)
             {
-                var location = new Vector3(i == 0 ? -.17f : .17f, -.05f, .30f);
-                panelFloods[i] = InteriorLight(deck, "Nightjar panel flood", location, .75f, new Color(1f, .64f, .36f));
+                var location = new Vector3(i == 0 ? -.19f : .19f, -.13f, .34f);
+                panelFloods[i] = InteriorLight(deck, "Nightjar panel flood", location, 1.35f, new Color(1f, .78f, .60f));
+                var fillLocation = new Vector3(i == 0 ? -.26f : .26f, -.22f, .05f);
+                consoleFills[i] = InteriorLight(deck, "Nightjar console fill", fillLocation, 1.35f, new Color(.65f, .90f, 1f));
 
                 // The cockpit is drawn with its own camera. Approximate the diffuse
                 // skylight entering each real pane just inside the retaining rail.
                 Transform pane = deck.Find(i == 0 ? "PortGlazing" : "StarboardGlazing");
                 Vector3 center = pane.GetComponent<MeshFilter>().sharedMesh.bounds.center;
                 Vector3 inside = Vector3.Lerp(center, new Vector3(0f, -.10f, .08f), .46f);
-                windowSpill[i] = InteriorLight(deck, "Nightjar window light", inside, 1.05f, new Color(.86f, .92f, 1f));
+                windowSpill[i] = InteriorLight(deck, "Nightjar window light", inside, 1.45f, new Color(.86f, .92f, 1f));
             }
+            footwellBounce = InteriorLight(deck, "Nightjar footwell bounce", new Vector3(0f, -.25f, .35f), 1.20f, new Color(.86f, .92f, 1f));
         }
 
         private Light InteriorLight(Transform deck, string name, Vector3 position, float range, Color color)
@@ -185,22 +198,35 @@ namespace BoscaliSummer.Features.Nightjar
                 profileGlass.SetColor("_EmissionColor", ink);
                 driveGlass.SetColor("_EmissionColor", ink);
                 standby?.SetBrightness(ink);
+                if (faceplateMaterial != null && faceplateMaterial.HasProperty("_EmissionColor"))
+                    faceplateMaterial.SetColor("_EmissionColor", Color.white * (online ? Mathf.Lerp(.92f, .16f, daylight) : 0f));
             }
             foreach (Light flood in panelFloods)
             {
-                flood.intensity = .045f * (1f - daylight);
+                flood.intensity = .14f * (1f - daylight);
                 flood.enabled = online && daylight < .99f;
+            }
+            foreach (Light fill in consoleFills)
+            {
+                if (fill == null) continue;
+                fill.intensity = .09f * (1f - daylight);
+                fill.enabled = online && daylight < .99f;
             }
             foreach (Light spill in windowSpill)
             {
-                spill.intensity = .055f * Mathf.Clamp01((ambient - .014f) / .285f);
+                spill.intensity = .20f * Mathf.Clamp01((ambient - .014f) / .285f);
                 spill.enabled = spill.intensity > .001f;
+            }
+            if (footwellBounce != null)
+            {
+                footwellBounce.intensity = .10f * Mathf.Clamp01((ambient - .014f) / .285f);
+                footwellBounce.enabled = footwellBounce.intensity > .001f;
             }
         }
 
-        internal static void FitGlass(MeshRenderer face, Shader shader, string title, out Texture2D texture, out Material glass, int height = Size)
+        internal static void FitGlass(MeshRenderer face, Shader shader, string title, out Texture2D texture, out Material glass, int height = Size, int width = Size)
         {
-            texture = new Texture2D(Size, height, TextureFormat.RGBA32, true, false)
+            texture = new Texture2D(width, height, TextureFormat.RGBA32, true, false)
             {
                 name = "Nightjar " + title, wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear, anisoLevel = 4, mipMapBias = -.35f,
@@ -329,28 +355,43 @@ namespace BoscaliSummer.Features.Nightjar
             Array.Copy(profileFace, profilePixels, profilePixels.Length);
             float km = AltitudeMetres / 1000f;
             string format = Mathf.Abs(km) < 100f ? "0.00" : Mathf.Abs(km) < 1000f ? "0.0" : "0";
-            var ink = NightjarInstrumentInk.Green;
-            NightjarInstrumentInk.Number(profilePixels, glyphs, 141, 27, km.ToString(format, CultureInfo.InvariantCulture), 14, ink);
+            var ink = NightjarInstrumentInk.Cyan;
+            var green = NightjarInstrumentInk.Green;
+            PlotDuctBar(92, LeftRpmPercent);
+            PlotDuctBar(214, RightRpmPercent);
+            NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 52, km.ToString(format, CultureInfo.InvariantCulture), 26, ink, Size);
             string rateText = Mathf.RoundToInt(VerticalSpeed).ToString("+0;-0;0", CultureInfo.InvariantCulture);
-            NightjarInstrumentInk.Number(profilePixels, glyphs, 69-rateText.Length*5, 101, rateText, 10, ink);
-            NightjarInstrumentInk.Needle(profilePixels, 69, 87, 43, Mathf.Clamp(VerticalSpeed, -100f, 100f)*1.32f, ink);
+            NightjarInstrumentInk.Number(profilePixels, glyphs, 286, 120, rateText, 22, green, Size);
             // Show the last minute at one-second intervals. Keep a minimum scale
             // for level flight and expand symmetrically for a rapid climb or descent.
             float range = 50f;
             for (int age = 0; age < historyCount; age++)
                 range = Mathf.Max(range, Mathf.Abs(history[(newest - age + history.Length) % history.Length]));
-            int previousX = 244, previousY = 110;
+            int previousX = 488, previousY = 220;
             for (int age = 0; age < historyCount; age++)
             {
-                int x = 244 - Mathf.RoundToInt(103f * age / HistorySeconds);
+                int x = 488 - Mathf.RoundToInt(206f * age / HistorySeconds);
                 float rate = history[(newest - age + history.Length) % history.Length];
-                int y = 110 - Mathf.RoundToInt(24f * rate / range);
+                int y = 220 - Mathf.RoundToInt(46f * rate / range);
                 if (age == 0) previousY = y;
-                NightjarInstrumentInk.Line(profilePixels, previousX, previousY, x, y, ink);
+                NightjarInstrumentInk.Line(profilePixels, previousX, previousY, x, y, green, 2, Size);
                 previousX = x;
                 previousY = y;
             }
             Upload(profile, profilePixels);
+        }
+
+        private void PlotDuctBar(int yTop, int rpm)
+        {
+            int clamped = Mathf.Clamp(rpm, 0, 100);
+            int width = clamped * 120 / 100;
+            if (width > 0)
+            {
+                Color32 barColor = clamped > 88 ? NightjarInstrumentInk.Amber : NightjarInstrumentInk.Cyan;
+                NightjarInstrumentInk.FillRect(profilePixels, 94, yTop, 94 + width, yTop + 10, barColor, Size);
+            }
+            string value = rpm < 0 ? "--" : rpm.ToString("00", CultureInfo.InvariantCulture);
+            NightjarInstrumentInk.Number(profilePixels, glyphs, 222, yTop - 4, value, 16, White, Size);
         }
 
         private void PlotDrive()
@@ -366,17 +407,16 @@ namespace BoscaliSummer.Features.Nightjar
             shownLeftRpm = LeftRpmPercent;
             shownRightRpm = RightRpmPercent;
             shownFuel = FuelPercent;
-            Array.Copy(driveFaces, (3-state)*Size*Size, drivePixels, 0, drivePixels.Length);
+            Array.Copy(driveFaces, (3 - state) * Size * Size, drivePixels, 0, drivePixels.Length);
             Color32 color = PackBurning ? NightjarInstrumentInk.Amber : NightjarInstrumentInk.Green;
-            NightjarInstrumentInk.Number(drivePixels, glyphs, 198, 155, PackFitted ? seconds.ToString("00", CultureInfo.InvariantCulture) : "--", 16, color);
-            PlotEngine(65, LeftRpmPercent);
-            PlotEngine(190, RightRpmPercent);
-            NightjarInstrumentInk.Number(drivePixels, glyphs, 188, 130, FuelPercent.ToString("000", CultureInfo.InvariantCulture), 10, NightjarInstrumentInk.Green);
+            NightjarInstrumentInk.Number(drivePixels, glyphs, 396, 310, PackFitted ? seconds.ToString("00", CultureInfo.InvariantCulture) : "--", 32, color, Size);
+            PlotEngine(100, LeftRpmPercent);
+            PlotEngine(412, RightRpmPercent);
+            NightjarInstrumentInk.Number(drivePixels, glyphs, 376, 260, FuelPercent.ToString("000", CultureInfo.InvariantCulture), 20, NightjarInstrumentInk.Green, Size);
             for (int bar = 0; bar < bars; bar++)
             {
-                int x = 48 + bar * 10;
-                for (int col = x-1; col <= x+2; col++)
-                    NightjarInstrumentInk.Line(drivePixels, col, 227, col, 237, color);
+                int x = 96 + bar * 20;
+                NightjarInstrumentInk.FillRect(drivePixels, x - 4, 454, x + 4, 476, color, Size);
             }
             Upload(drive, drivePixels);
         }
@@ -384,9 +424,9 @@ namespace BoscaliSummer.Features.Nightjar
         private void PlotEngine(int x, int rpm)
         {
             string value = rpm < 0 ? "--" : rpm.ToString(CultureInfo.InvariantCulture);
-            NightjarInstrumentInk.Number(drivePixels, glyphs, x - value.Length * 5, 95, value, 10, White);
+            NightjarInstrumentInk.Number(drivePixels, glyphs, x - value.Length * 9, 184, value, 18, White, Size);
             if (rpm >= 0)
-                NightjarInstrumentInk.Needle(drivePixels, x, 81, 33, -130f + 2.6f * rpm, NightjarInstrumentInk.Green);
+                NightjarInstrumentInk.Needle(drivePixels, x, 154, 46, -130f + 2.6f * rpm, NightjarInstrumentInk.Cyan, Size, 3);
         }
 
         private static void Upload(Texture2D target, Color32[] pixels)
@@ -401,6 +441,8 @@ namespace BoscaliSummer.Features.Nightjar
             foreach (Texture2D face in dialFaces) Destroy(face);
             foreach (Light flood in panelFloods) if (flood != null) Destroy(flood.gameObject);
             foreach (Light spill in windowSpill) if (spill != null) Destroy(spill.gameObject);
+            foreach (Light fill in consoleFills) if (fill != null) Destroy(fill.gameObject);
+            if (footwellBounce != null) Destroy(footwellBounce.gameObject);
             standby?.Release();
             Destroy(profileGlass);
             Destroy(driveGlass);

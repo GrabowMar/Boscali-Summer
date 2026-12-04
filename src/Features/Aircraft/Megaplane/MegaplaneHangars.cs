@@ -48,6 +48,8 @@ namespace BoscaliSummer.Features.Megaplane
     {
         private static bool displaced;
 
+        internal static void ClearDisplaced() => displaced = false;
+
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(AircraftSelectionMenu), "SpawnPreview");
         private static bool Prepare() => TargetMethod() != null;
 
@@ -67,7 +69,9 @@ namespace BoscaliSummer.Features.Megaplane
                     return;
                 }
                 var temp = new GameObject("BS_GrozaPreviewPad") { layer = PhysicsLayers.Statics };
-                temp.transform.SetPositionAndRotation(new GlobalPosition(100000f, 0f, 0f).ToLocalPosition(), airbase.aircraftSelectionTransform.rotation);
+                GlobalPosition padPos = airbase.aircraftSelectionTransform.GlobalPosition();
+                padPos.y = Mathf.Max(padPos.y, 0f) + 2500f;
+                temp.transform.SetPositionAndRotation(padPos.ToLocalPosition(), airbase.aircraftSelectionTransform.rotation);
                 BoxCollider pad = temp.AddComponent<BoxCollider>();
                 pad.isTrigger = true;
                 pad.size = new Vector3(400f, 1f, 400f);
@@ -92,6 +96,12 @@ namespace BoscaliSummer.Features.Megaplane
         }
     }
 
+    [HarmonyPatch(typeof(AircraftSelectionMenu), "HideSelection")]
+    internal static class MegaplaneHideSelectionPatch
+    {
+        private static void Postfix() => MegaplanePreviewPatch.ClearDisplaced();
+    }
+
     [HarmonyPatch(typeof(Hangar), "SpawnAircraft")]
     internal static class MegaplaneHangarAirStartPatch
     {
@@ -100,15 +110,18 @@ namespace BoscaliSummer.Features.Megaplane
             LiveryKey livery, Transform ___spawnTransform, ref GameObject ___spawnedObject, bool __runOriginal)
         {
             if (!__runOriginal || definition == null || definition.jsonKey != MegaplaneTemplate.Key) return true;
+            MegaplanePreviewPatch.ClearDisplaced();
             Transform at = ___spawnTransform != null ? ___spawnTransform : __instance.transform;
             Vector3 forward = Vector3.ProjectOnPlane(at.forward, Vector3.up);
             Quaternion rotation = Quaternion.LookRotation(forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward, Vector3.up);
 
-            Vector3 position = at.position;
-            position.y = Mathf.Max(position.y, Datum.LocalSeaY) + MegaplaneHangars.AirStartHeight;
+            GlobalPosition spawnGlobal = at.GlobalPosition();
+            spawnGlobal.y = Mathf.Max(spawnGlobal.y, 0f) + MegaplaneHangars.AirStartHeight;
+            if (player != null && player.IsLocalPlayer && FloatingOrigin.Instance != null)
+                FloatingOrigin.Instance.OriginShift(spawnGlobal.ToLocalPosition());
             float speed = (MegaplaneFlight.MinSpeed + MegaplaneFlight.MaxSpeed) * .5f;
             Aircraft aircraft = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(player, definition.unitPrefab, loadout, fuelLevel, livery,
-                position.ToGlobalPosition(), rotation, rotation * Vector3.forward * speed, null, __instance.attachedUnit.NetworkHQ, null, 1f, .5f);
+                spawnGlobal, rotation, rotation * Vector3.forward * speed, null, __instance.attachedUnit.NetworkHQ, null, 1f, .5f);
             if (aircraft == null) return false;
             if (loadout == null) aircraft.Networkloadout = aircraft.weaponManager.SelectAIAircraftWeapons(__instance.parentAirbase);
             ___spawnedObject = aircraft.gameObject;

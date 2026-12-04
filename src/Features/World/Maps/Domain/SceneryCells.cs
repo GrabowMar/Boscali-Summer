@@ -7,8 +7,8 @@ namespace BoscaliSummer.Features.Maps.Domain
     /// lod1 mesh when the camera is near the cell box and its lod2 mesh beyond, never both.</summary>
     internal static class SceneryCells
     {
-        public const float Size = 5120f, NearBand = 1500f;
-        public const int MinInstances = 256;
+        public const float Size = 2560f, NearBand = 950f;
+        public const int MinInstances = 64;
 
         /// <summary>Instance indices grouped by cell, in first-seen order; every index lands in exactly one group.</summary>
         public static List<List<int>> Split(int count, Func<int, float> x, Func<int, float> z)

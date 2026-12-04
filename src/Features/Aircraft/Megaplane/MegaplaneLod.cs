@@ -63,11 +63,13 @@ namespace BoscaliSummer.Features.Megaplane
             foreach (KeyValuePair<string, Transform> node in nodes)
             {
                 if (!node.Value.TryGetComponent(out MeshRenderer renderer)) continue;
-                if (MegaplaneLights.IsFixture(node.Key) || node.Key.StartsWith("LiftGlow_")) continue;
+                if (MegaplaneLights.IsFixture(node.Key) || node.Key.StartsWith("LiftGlow_", System.StringComparison.Ordinal)) continue;
                 AeroPart owner = node.Value.GetComponentInParent<AeroPart>(true);
                 if (owner == null) continue;
                 if (!islands.TryGetValue(owner, out Levels levels)) islands.Add(owner, levels = new Levels());
-                levels.Near.Add(renderer);
+                // Exclude Glass_Canopy from LOD0 so LODGroup does not overwrite Aircraft.SetCockpitRenderers in cockpit view,
+                // while still keeping it in originals so GrozaLOD_Glass_Canopy mounts on LOD1.
+                if (node.Key != "Glass_Canopy") levels.Near.Add(renderer);
                 originals.Add(node.Key, levels);
             }
             foreach (Transform lod in MegaplaneArt.Prefab("GrozaLOD").transform)
@@ -91,7 +93,7 @@ namespace BoscaliSummer.Features.Megaplane
                 var group = pivot.gameObject.AddComponent<LODGroup>();
                 var levels = island.Value;
                 Renderer[] interior = levels.Near.Where(r => Inside(r.name) || cockpitFittings.Contains(r)).ToArray();
-                group.SetLODs(new[] { new LOD(.30f, levels.Near.Except(interior).ToArray()), new LOD(.0001f, levels.Far.ToArray()) });
+                group.SetLODs(new[] { new LOD(.065f, levels.Near.Except(interior).ToArray()), new LOD(.0001f, levels.Far.ToArray()) });
                 group.RecalculateBounds();
                 group.size = 342f;
                 if (interior.Length == 0) continue;
@@ -99,7 +101,7 @@ namespace BoscaliSummer.Features.Megaplane
                 // Share the shell's reference point so a distant camera always culls the room first.
                 var room = new GameObject("GrozaInteriorLOD").AddComponent<LODGroup>();
                 room.transform.SetParent(pivot, false);
-                room.SetLODs(new[] { new LOD(.70f, interior) });
+                room.SetLODs(new[] { new LOD(.25f, interior) });
                 room.localReferencePoint = group.localReferencePoint;
                 room.size = 130f;
             }

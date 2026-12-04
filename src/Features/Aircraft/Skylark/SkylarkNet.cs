@@ -94,7 +94,13 @@ namespace BoscaliSummer.Features.Skylark
             throttle.Prune(Time.unscaledTime);
             if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
             nextResend = Time.unscaledTime + ResendInterval;
-            foreach (SkylarkDrive drive in SkylarkDrive.All) Broadcast(drive.GetComponent<Aircraft>());
+            for (int i = SkylarkDrive.All.Count - 1; i >= 0; i--)
+            {
+                SkylarkDrive drive = SkylarkDrive.All[i];
+                if (drive == null) { SkylarkDrive.All.RemoveAt(i); continue; }
+                Aircraft owner = drive.GetComponent<Aircraft>();
+                if (owner != null) Broadcast(owner);
+            }
         }
 
         private void ReceiveIntent(INetworkPlayer sender, SkylarkIntent message)

@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
     internal static class MapScenery
     {
         private const float Square = 2560f;
-        private const int MinimumInstanceBatch = 32;
+        private const int MinimumInstanceBatch = 16;
 
         private sealed class Part { public Mesh Mesh; public int SubMesh; public Matrix4x4 Pose; public Material Material; }
         private sealed class Shape
@@ -52,7 +52,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             var kinds = new KitManifest.Kind[names.Length];
             var unknown = new List<string>();
             for (int k = 0; k < names.Length; k++)
-                if (MapTowns.Handles(names[k])) kinds[k] = null;
+                if (MapTowns.Handles(names[k]) || IsTreeProp(names[k])) kinds[k] = null;
                 else if ((kinds[k] = kit.Find(names[k])) == null || kinds[k].variants <= 0)
                 {
                     kinds[k] = null;
@@ -132,7 +132,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             int x = Mathf.FloorToInt(position.x / Square), z = Mathf.FloorToInt(position.z / Square);
             var origin = new Vector3((x + .5f) * Square, 0f, (z + .5f) * Square);
             Matrix4x4 pose = Matrix4x4.TRS(position - origin, Quaternion.Euler(0f, record.YawDegrees, 0f), Vector3.one * Scale(record));
-            foreach (Part part in Range(shape.Kind) == 'm' && shape.FarParts.Count > 0 ? shape.FarParts : shape.Parts)
+            foreach (Part part in Range(shape.Kind) != 's' && shape.FarParts.Count > 0 ? shape.FarParts : shape.Parts)
             {
                 int material = materials.IndexOf(part.Material);
                 if (material < 0)
@@ -160,7 +160,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
         private static void PrepareInstances(MapEntry entry, IEnumerable<Shape> shapes, Shader shader,
             Dictionary<string, Batch> combined, List<Material> combinedMaterials)
         {
-            var instanceMaterials = new Dictionary<(Material source, Texture2D foliage), Material>();
+            var instanceMaterials = new Dictionary<Material, Material>();
             int placements = 0;
             foreach (Shape shape in shapes)
             {
@@ -174,51 +174,33 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 }
 
                 Part part = shape.Parts[0];
-                Texture2D foliage = MapKitCatalog.FoliageTexture(shape.Kind.name, part.Mesh);
                 Mesh mesh = Posed(part, entry);
-                var materialKey = (part.Material, foliage);
-                if (!instanceMaterials.TryGetValue(materialKey, out Material material))
+                if (!instanceMaterials.TryGetValue(part.Material, out Material material))
                 {
                     material = new Material(shader) { name = part.Material.name + " Instanced", enableInstancing = true };
                     material.CopyPropertiesFromMaterial(part.Material);
                     material.enableInstancing = true;
                     material.SetFloat("_SceneryIce", part.Material.shader.name == "Boscali/MapKitIce" ? 1f : 0f);
-                    if (foliage != null)
-                    {
-                        material.SetFloat("_FoliageCutout", 1f);
-                        material.SetTexture("_FoliageMap", foliage);
-                        Texture2D surface = MapKitCatalog.NativeTreeSurface;
-                        if (surface != null)
-                        {
-                            material.SetFloat("_NativeTreeSurface", 1f);
-                            material.SetTexture("_TreeSurface", surface);
-                            logger?.LogInfo($"[Maps] {shape.Kind.name} uses the game's {surface.name} tree atlas.");
-                        }
-                    }
-                    instanceMaterials.Add(materialKey, material);
+                    instanceMaterials.Add(part.Material, material);
                     entry.Owned.Add(material);
                 }
                 Part far = shape.FarParts.Count == 1 ? shape.FarParts[0] : null;
-                if (count < SceneryCells.MinInstances || far == null || far.Mesh.subMeshCount != 1 || far.Material != part.Material
-                    || MapKitCatalog.FoliageTexture(shape.Kind.name, far.Mesh) != foliage)
+                if (count < SceneryCells.MinInstances || far == null || far.Mesh.subMeshCount != 1 || far.Material != part.Material)
                     entry.SceneryInstances.Add(BuildBatch(shape, shape.Instances, mesh, material, part.Material));
                 else
                 {
+                    // ComputeFrustumCulling already frustum- and range-culls every instance on the GPU; emit one
+                    // map-wide near batch and one map-wide far batch per shape instead of splitting into 2.56 km cells.
                     Mesh farMesh = Posed(far, entry);
-                    foreach (List<int> cell in SceneryCells.Split(count, i => shape.Instances[i].x, i => shape.Instances[i].z))
-                    {
-                        List<SceneryRecord> records = cell.ConvertAll(i => shape.Instances[i]);
-                        PlacementBatch near = BuildBatch(shape, records, mesh, material, part.Material);
-                        near.MaxRange = SceneryCells.NearBand;
-                        PlacementBatch distant = BuildBatch(shape, records, farMesh, material, part.Material);
-                        distant.MinRange = SceneryCells.NearBand;
-                        // lod1 and lod2 radii differ; one shared box keeps the near/far band test exclusive.
-                        Bounds box = near.Bounds;
-                        box.Encapsulate(distant.Bounds);
-                        near.Bounds = distant.Bounds = box;
-                        entry.SceneryInstances.Add(near);
-                        entry.SceneryInstances.Add(distant);
-                    }
+                    PlacementBatch near = BuildBatch(shape, shape.Instances, mesh, material, part.Material);
+                    near.MaxRange = SceneryCells.NearBand;
+                    PlacementBatch distant = BuildBatch(shape, shape.Instances, farMesh, material, part.Material);
+                    distant.MinRange = SceneryCells.NearBand;
+                    Bounds box = near.Bounds;
+                    box.Encapsulate(distant.Bounds);
+                    near.Bounds = distant.Bounds = box;
+                    entry.SceneryInstances.Add(near);
+                    entry.SceneryInstances.Add(distant);
                 }
                 placements += count;
             }
@@ -265,7 +247,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
             };
         }
 
-        private static bool IsFoliage(string kind) => kind == "palm" || kind == "acacia" || kind == "bush" || kind.StartsWith("conifer", StringComparison.Ordinal);
+        // Older maps also stamped individual kit trees as scenery. Forest batches now supply the trees.
+        private static bool IsTreeProp(string kind) => kind is "palm" or "date_palm" or "acacia" or "pine" or "olive" or "cypress"
+            or "jungle_tree" or "mangrove" or "conifer" or "conifer_snow" or "conifer_clump" or "conifer_snow_clump";
+
+        private static bool IsFoliage(string kind) => kind == "bush";
         private static char Range(KitManifest.Kind kind) => string.IsNullOrEmpty(kind.draw) ? 's' : kind.draw[0];
         private static float Scale(SceneryRecord record) => record.scale > 0f ? record.scale : 1f;
         private static Vector3 Position(SceneryRecord record) => new Vector3(record.x, record.y, record.z);

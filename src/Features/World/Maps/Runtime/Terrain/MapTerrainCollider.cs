@@ -22,10 +22,13 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
             var data = new TerrainData { name = "BoscaliTerrainCollider", heightmapResolution = field.ColliderSide };
             // Set after the resolution, which resets it: (res + 1) vertices span res cells.
             data.size = new Vector3(field.Res * field.Cell, field.Span, field.Res * field.Cell);
+            bool hasHoles = holes != null && holes.Length >= 5;
+            // Unity cannot sync a compressed runtime holes texture back to collision data.
+            if (hasHoles) data.enableHolesTextureCompression = false;
             for (int row = 0; row < field.ColliderSide; row += Band) data.SetHeightsDelayLOD(0, row, field.ColliderRows(row, Band));
             foreach ((int i0, int j0, bool[,] surface) in field.HoleCells(holes)) data.SetHolesDelayLOD(i0, j0, surface);
             data.SyncHeightmap();
-            if (holes != null && holes.Length >= 5) data.SyncTexture(TerrainData.HolesTextureName);
+            if (hasHoles) data.SyncTexture(TerrainData.HolesTextureName);
 
             var go = new GameObject(Name) { layer = PhysicsLayers.Statics };
             go.transform.SetParent(root, false);

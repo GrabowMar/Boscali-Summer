@@ -46,14 +46,37 @@ namespace BoscaliSummer.Features.Skylark
                 foreach (SkylarkHitbox hitbox in group) { hitbox.Group = shared; hitbox.BlastShare = 1f / group.Count(); }
             }
             RestoreLods(aircraft, nodes);
-            aircraft.gameObject.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
+        }
+
+        internal static void WireDisintegration(Aircraft aircraft)
+        {
+            foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
+            {
+                if (part.gameObject == aircraft.gameObject || part.name == "cockpit_F")
+                {
+                    part.disintegrateObjects = System.Array.Empty<GameObject>();
+                    continue;
+                }
+                var objects = new HashSet<GameObject>();
+                foreach (SkylarkHitbox hitbox in part.GetComponentsInChildren<SkylarkHitbox>(true))
+                    if (hitbox.Owner == part) objects.Add(hitbox.gameObject);
+                foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer.GetComponentInParent<AeroPart>(true) != part) continue;
+                    string n = renderer.name;
+                    if (n.StartsWith("Wreck_", System.StringComparison.Ordinal) || n.StartsWith("Internal_", System.StringComparison.Ordinal)) continue;
+                    objects.Add(renderer.gameObject);
+                }
+                part.disintegrateObjects = objects.ToArray();
+            }
         }
 
         private static void RestoreLods(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
             var authored = new HashSet<Renderer>(nodes.Values.Select(t => t.GetComponent<Renderer>()).Where(r => r != null));
             bool Excluded(Renderer r) => r.name.StartsWith("Cockpit") || r.name.StartsWith("Canopy") || r.name.StartsWith("Rotor")
-                || r.name.StartsWith("Internal_") || r.name == "Tacscreen" || r.name == "Stick" || r.name == "Throttle" || r.name.StartsWith("MissileWarning");
+                || r.name.StartsWith("Internal_") || r.name.StartsWith("Wreck_")
+                || r.name == "Tacscreen" || r.name == "Stick" || r.name == "Throttle" || r.name.StartsWith("MissileWarning");
             foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
             {
                 Renderer[] renderers = part.GetComponentsInChildren<Renderer>(true)
@@ -70,7 +93,7 @@ namespace BoscaliSummer.Features.Skylark
                 lod.SetLODs(new[] { new LOD(.04f * sizeRatio, near), new LOD(.001f * sizeRatio, distant) });
             }
 
-            foreach (Transform t in nodes.Values.Where(t => t.name.StartsWith("Internal_")))
+            foreach (Transform t in nodes.Values.Where(t => t.name.StartsWith("Internal_ExhaustDuct_") || t.name.StartsWith("Internal_IntakeVanes_")))
             {
                 if (!t.TryGetComponent<Renderer>(out var renderer)) continue;
                 LODGroup lod = t.gameObject.AddComponent<LODGroup>();
@@ -103,6 +126,7 @@ namespace BoscaliSummer.Features.Skylark
 
         private void IgnoreInternalContacts()
         {
+            if (colliders == null || owners == null) return;
             for (int i = 0; i < colliders.Length; i++)
                 for (int j = i + 1; j < colliders.Length; j++)
                     if (colliders[i] != null && colliders[j] != null && colliders[i].enabled && colliders[j].enabled && owners[i] != owners[j])
@@ -118,11 +142,12 @@ namespace BoscaliSummer.Features.Skylark
         private System.Collections.IEnumerator RestoreDebrisContacts()
         {
             yield return _waitForSeconds1;
+            if (colliders == null || owners == null) { restoreContacts = null; yield break; }
             UnitPart[] assemblies = owners.Select(AssemblyRoot).ToArray();
             for (int i = 0; i < colliders.Length; i++)
-                if (colliders[i] != null && owners[i] != null)
+                if (colliders[i] != null && colliders[i].enabled && owners[i] != null)
                     for (int j = i + 1; j < colliders.Length; j++)
-                        if (colliders[j] != null && owners[j] != null && owners[i] != owners[j])
+                        if (colliders[j] != null && colliders[j].enabled && owners[j] != null && owners[i] != owners[j])
                             Physics.IgnoreCollision(colliders[i], colliders[j], assemblies[i] == assemblies[j]);
             restoreContacts = null;
         }
@@ -143,7 +168,8 @@ namespace BoscaliSummer.Features.Skylark
         private void OnDestroy()
         {
             if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-            foreach (UnitPart part in owners.Where(p => p != null).Distinct()) part.onParentDetached -= Detached;
+            if (owners != null)
+                foreach (UnitPart part in owners.Where(p => p != null).Distinct()) part.onParentDetached -= Detached;
         }
     }
 
@@ -152,18 +178,30 @@ namespace BoscaliSummer.Features.Skylark
         [SerializeField] internal AeroPart Owner;
         [SerializeField] internal SkylarkDamageGroup Group;
         [SerializeField] internal float BlastShare = 1f;
-        public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer) =>
-            Owner.TakeDamage(pierce, blast, pierce == 0f && blast > 0f ? affected * BlastShare : affected, fire, impact, dealer);
-        public void ApplyDamage(float pierce, float blast, float fire, float impact) => Owner.ApplyDamage(pierce, blast, fire, impact);
+        public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer)
+        {
+            if (Owner == null) return;
+            bool areaHit = pierce == 0f && impact == 0f;
+            float scaledAffected = areaHit && blast > 0f ? affected * BlastShare : affected;
+            float scaledFire = areaHit && fire > 0f ? fire * BlastShare : fire;
+            Owner.TakeDamage(pierce, blast, scaledAffected, scaledFire, impact, dealer);
+        }
+        public void ApplyDamage(float pierce, float blast, float fire, float impact)
+        {
+            if (Owner != null) Owner.ApplyDamage(pierce, blast, fire, impact);
+        }
         public void TakeShockwave(Vector3 origin, float overpressure, float blastPower)
         {
-            if (Group.AcceptShockwave(origin)) Owner.TakeShockwave(origin, overpressure, blastPower);
+            if (Owner != null && (Group == null || Group.AcceptShockwave(origin))) Owner.TakeShockwave(origin, overpressure, blastPower);
         }
-        public void Detach(Vector3 velocity, Vector3 relativePos) => Owner.Detach(velocity, relativePos);
-        public ArmorProperties GetArmorProperties() => Owner.GetArmorProperties();
-        public Unit GetUnit() => Owner.GetUnit();
-        public float GetMass() => Owner.GetMass();
-        public Transform GetTransform() => Owner.GetTransform();
+        public void Detach(Vector3 velocity, Vector3 relativePos)
+        {
+            if (Owner != null) Owner.Detach(velocity, relativePos);
+        }
+        public ArmorProperties GetArmorProperties() => Owner != null ? Owner.GetArmorProperties() : default;
+        public Unit GetUnit() => Owner != null ? Owner.GetUnit() : null;
+        public float GetMass() => Owner != null ? Owner.GetMass() : 0f;
+        public Transform GetTransform() => Owner != null ? Owner.GetTransform() : transform;
     }
 
     internal sealed class SkylarkDamageGroup : MonoBehaviour

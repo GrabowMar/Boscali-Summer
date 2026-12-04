@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Skylark
         private SkylarkHinge hinge;
         private MaterialPropertyBlock beaconBlock;
         private Aircraft aircraft;
+        private UnitPart mastPart;
         private bool signed, beaconLit;
 
         internal bool Deployed { get; private set; }
@@ -27,18 +28,25 @@ namespace BoscaliSummer.Features.Skylark
         {
             aircraft = GetComponent<Aircraft>();
             beaconBlock = new MaterialPropertyBlock();
-            if (mast != null) hinge = new SkylarkHinge(transform, mast, Vector3.up, 0f, Vector3.up * Travel);
+            if (mast != null)
+            {
+                mastPart = mast.GetComponentInParent<UnitPart>(true);
+                hinge = new SkylarkHinge(transform, mast, Vector3.up, 0f, Vector3.up * Travel);
+            }
         }
+
+        private bool MastInoperable => mastPart != null && (mastPart.IsDetached() || mastPart.hitPoints <= 25f);
 
         internal void Request(bool deploy)
         {
+            if (deploy && MastInoperable) { SkylarkControl.Say("C2 MAST: DAMAGED"); return; }
             if (deploy && aircraft.speed > RetractSpeed) { SkylarkControl.Say("C2 MAST: TOO FAST TO RAISE"); return; }
             SkylarkNet.Request(aircraft, SkylarkNet.MastAction, (byte)(deploy ? 1 : 0));
         }
 
         internal void SetRequested(bool deployed)
         {
-            if (deployed && (aircraft.disabled || aircraft.speed > RetractSpeed)) return;
+            if (deployed && (aircraft.disabled || MastInoperable || aircraft.speed > RetractSpeed)) return;
             ApplyState(deployed);
         }
 
@@ -62,15 +70,17 @@ namespace BoscaliSummer.Features.Skylark
 
         private void LateUpdate()
         {
-            if (Deployed && (aircraft.disabled || aircraft.speed > RetractSpeed) && GameAccess.IsServer())
+            bool inoperable = MastInoperable;
+            if (Deployed && (aircraft.disabled || inoperable || aircraft.speed > RetractSpeed) && GameAccess.IsServer())
             {
-                Flip(false, !aircraft.disabled);
+                Flip(false, !aircraft.disabled && !inoperable);
                 SkylarkNet.Broadcast(aircraft);
             }
-            hinge?.Step(Deployed ? 1f : 0f, FoldSeconds, Time.deltaTime);
+            if (mastPart == null || !mastPart.IsDetached())
+                hinge?.Step(Deployed ? 1f : 0f, FoldSeconds, Time.deltaTime);
             if (beacon != null)
             {
-                bool on = Deployed && !aircraft.disabled && aircraft.Ignition && Mathf.FloorToInt(Time.time * 2.5f) % 2 == 0;
+                bool on = Deployed && !aircraft.disabled && !inoperable && aircraft.Ignition && Mathf.FloorToInt(Time.time * 2.5f) % 2 == 0;
                 if (on != beaconLit)
                 {
                     beaconLit = on;

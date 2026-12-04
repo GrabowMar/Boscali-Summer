@@ -79,7 +79,7 @@ namespace BoscaliSummer.Features.Megaplane
                         if (active) distant.Add(far[i]);
                     }
                 }
-                group.SetLODs(new[] { new LOD(.30f, close.ToArray()), new LOD(.0001f, distant.ToArray()) });
+                group.SetLODs(new[] { new LOD(.08f, close.ToArray()), new LOD(.0001f, distant.ToArray()) });
                 var native = owner.GetComponent<LODGroup>();
                 group.size = native == null ? 342f : native.size;
                 group.localReferencePoint = native == null ? Vector3.zero :

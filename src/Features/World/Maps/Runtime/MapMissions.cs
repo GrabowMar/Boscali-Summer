@@ -132,6 +132,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     airbase["DisplayName"] = string.IsNullOrEmpty(strip.name) ? name : strip.name;
                     airbase["Center"] = new JObject { ["x"] = strip.x, ["y"] = strip.y, ["z"] = strip.z };
                     airbase["SelectionPosition"] = new JObject { ["x"] = strip.x, ["y"] = strip.y, ["z"] = strip.z };
+                    if (strip.HasAirfieldPlan) airbase["Tower"] = MapAirfields.TowerName(manifest, n) ?? "";
                 }
             }
 
@@ -143,8 +144,10 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 for (int n = 0; n < manifest.structures.Length; n++)
                 {
                     MapManifest.Structure s = manifest.structures[n];
-                    // An airfield's own buildings come with the vanilla airbase MapBuilder copies onto the strip.
-                    if (s == null || string.IsNullOrEmpty(s.type) || s.airbase >= 0) continue;
+                    if (s == null || string.IsNullOrEmpty(s.type)) continue;
+                    // Field buildings are part of the map's network objects. Planned decoration still spawns as scenery.
+                    if (s.airbase >= 0 && (!s.scenery || s.airbase >= manifest.strips.Length ||
+                        manifest.strips[s.airbase]?.HasAirfieldPlan != true)) continue;
                     Quaternion turn = Quaternion.Euler(0f, s.yaw, 0f);
                     var position = new Vector3(s.x, s.y, s.z);
 

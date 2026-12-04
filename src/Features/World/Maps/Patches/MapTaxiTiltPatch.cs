@@ -42,4 +42,27 @@ namespace BoscaliSummer.Features.Maps.Patches
             }
         }
     }
+
+    [HarmonyPatch]
+    internal static class MapTaxiRunwayExitPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(AIPilotTaxiState), "SearchForAirbase");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(AIPilotTaxiState __instance)
+        {
+            try
+            {
+                Airbase airbase = __instance.airbase;
+                Transform exit = __instance.exitTaxiPoint;
+                if (airbase == null || exit == null || __instance.pathfinder == null || MapCatalog.Loaded() == null) return;
+                Transform pad = airbase.transform.parent;
+                if (pad == null || !pad.name.StartsWith("strip_", StringComparison.Ordinal)) return;
+                // The initial rollout is along the runway to the selected exit. The game switches to taxi-network
+                // routing there. Its call with a null network clears the path without setting a direct waypoint.
+                __instance.pathfinder.Shortcut(exit.GlobalPosition());
+            }
+            catch (Exception e) { PatchGuard.Report("Maps.TaxiRunwayExit", e); }
+        }
+    }
 }

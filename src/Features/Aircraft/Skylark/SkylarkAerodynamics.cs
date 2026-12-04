@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -55,13 +58,22 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [HarmonyPatch(typeof(AeroPart), "AeroPart_OnInitialize")]
+    [HarmonyPatch]
     internal static class SkylarkAeroInitializePatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(AeroPart), "AeroPart_OnInitialize");
+        private static bool Prepare() => TargetMethod() != null;
+
         private static void Prefix(AeroPart __instance)
         {
-            if (__instance.parentUnit != null && __instance.parentUnit.definition.jsonKey == SkylarkTemplate.Key)
-                __instance.parentUnit.GetComponent<SkylarkAerodynamics>().Prepare(__instance);
+            try
+            {
+                if (__instance != null && __instance.parentUnit != null && __instance.parentUnit.definition != null
+                    && __instance.parentUnit.definition.jsonKey == SkylarkTemplate.Key
+                    && __instance.parentUnit.TryGetComponent(out SkylarkAerodynamics aero))
+                    aero.Prepare(__instance);
+            }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkAeroInitializePatch), error); }
         }
     }
 }

@@ -158,7 +158,8 @@ namespace BoscaliSummer.Features.Megaplane
             MegaplaneCabinLights.InstallHold(aircraft, nodes);
             MegaplaneCabinLights.Install(aircraft, bridge, nodes);
             FitCockpit(aircraft, nodes);
-            var cockpitFittings = new List<Renderer>(aircraft.cockpitRenderers);
+            MegaplaneGlazing.Install(aircraft, donor.unitPrefab, nodes);
+            var cockpitFittings = new List<Renderer>();
             if (!GameManager.IsHeadless) MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes, cockpitFittings);
             MegaplaneLod.Install(nodes, cockpitFittings);
             definition.description = $"A fission-powered heavy aircraft with a {definition.width:0} m span and eight engine pods. " +
@@ -183,6 +184,7 @@ namespace BoscaliSummer.Features.Megaplane
             go.AddComponent<MegaplaneFlight>();
             go.AddComponent<MegaplaneGear>();
             go.AddComponent<MegaplaneFans>();
+            go.AddComponent<MegaplaneLivery>();
             go.AddComponent<MegaplaneSurfaces>();
             go.AddComponent<MegaplaneLights>();
             return definition;
@@ -235,14 +237,17 @@ namespace BoscaliSummer.Features.Megaplane
             // The main panel leans back to face the eye (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py TILT); sockets carry no rotation.
             foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
                 if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
-            var displays = new List<Renderer>(2);
+            var displays = new List<Renderer>(15);
             Renderer donor = aircraft.cockpit.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "tacScreen");
             if (nodes.TryGetValue("SystemsScreen", out Transform systems))
                 displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
             if (donor != null && donor.sharedMaterial != null) displays.Add(BuildTacticalDisplay(donor, pilot, nodes));
+            int panelLayer = donor != null ? donor.gameObject.layer : pilot.gameObject.layer;
+            MegaplanePilotReadouts.Install(aircraft, nodes, displays, panelLayer);
+            MegaplanePrimaryFlightDisplay.Install(aircraft, nodes, displays, panelLayer);
             aircraft.cockpitRenderers = displays.ToArray();
             MegaplaneCrewDisplays.Install(aircraft, nodes);
-            FitHandControls(aircraft, nodes);
+            MegaplanePilotControls.Install(aircraft, nodes);
             DimGallerySills(nodes);
         }
 
@@ -259,49 +264,6 @@ namespace BoscaliSummer.Features.Megaplane
                 if (finish.HasProperty(colour)) finish.SetColor(colour, finish.GetColor(colour) * new Color(.3f, .3f, .3f, 1f));
             materials[slot] = finish;
             walls.sharedMaterials = materials;
-        }
-
-        // Where the donor's seated pilot palm sits relative to each hidden lever pivot (measured in game on the
-        // Darkreach: joystick_L and the centre throttle). The levers are scaled down so stick and throttle input
-        // move the hands a few centimetres around the modelled grip instead of swinging them from below the floor.
-        private static readonly Vector3 StickPalm = new Vector3(-.036f, .702f, -.137f), ThrottlePalm = new Vector3(.018f, .298f, -.051f);
-        private const float StickScale = .35f, ThrottleScale = .5f;
-
-        // The seated pilot's hands follow the donor cockpit's stick and throttle levers (Cockpit.joysticks/throttles), which
-        // RefitAirframe leaves where the Darkreach had them. Carry each lever so the palm lands on the Groza's modelled
-        // grips: the yoke horn and the pedestal throttles (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py STICK_GRIP, THROTTLE_GRIP).
-        private static void FitHandControls(Aircraft aircraft, Dictionary<string, Transform> nodes)
-        {
-            Cockpit controls = aircraft.cockpit.GetComponentInChildren<Cockpit>(true);
-            if (controls == null || !nodes.TryGetValue("FlightDeck_StickGrip", out Transform stick) ||
-                !nodes.TryGetValue("FlightDeck_ThrottleGrip", out Transform throttle)) return;
-            Transform root = aircraft.transform;
-            void Carry(Transform lever, Vector3 palm, float scale, Vector3 target)
-            {
-                if (lever == null || lever.parent == null) return;
-                // Cockpit.Update rewrites the lever's local pose every frame, so move a new parent instead: scaled about
-                // the old parent's origin, then shifted until the palm lands on the target.
-                var mount = new GameObject("GrozaGrip_" + lever.name).transform;
-                mount.SetParent(lever.parent, false);
-                lever.SetParent(mount, false);
-                Vector3 origin = mount.position, palmWorld = lever.position + root.TransformVector(palm);
-                mount.localScale = Vector3.one * scale;
-                mount.position = root.TransformPoint(target) - scale * (palmWorld - origin);
-            }
-            Vector3 grip = root.InverseTransformPoint(stick.position);
-            if (controls.joysticks != null)
-                foreach (var joystick in controls.joysticks)
-                    if (joystick != null && joystick.transform != null)
-                    {
-                        // The copilot's stick goes to the mirrored horn of the right-hand yoke.
-                        bool right = root.InverseTransformPoint(joystick.transform.position).x > 0f;
-                        Vector3 palm = right ? Vector3.Scale(StickPalm, new Vector3(-1f, 1f, 1f)) : StickPalm;
-                        Carry(joystick.transform, palm, StickScale, right ? new Vector3(-grip.x, grip.y, grip.z) : grip);
-                    }
-            Vector3 lever = root.InverseTransformPoint(throttle.position);
-            if (controls.throttles != null)
-                foreach (var t in controls.throttles)
-                    if (t != null) Carry(t.transform, ThrottlePalm, ThrottleScale, lever);
         }
 
         private static Renderer BuildTacticalDisplay(Renderer donor, Transform pilot, Dictionary<string, Transform> nodes)

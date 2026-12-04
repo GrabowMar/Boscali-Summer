@@ -91,6 +91,7 @@ namespace BoscaliSummer.Features.Nightjar
             int materialCount = reader.ReadInt32();
             var materials = new Material[materialCount];
             var finPaintMaterials = new bool[materialCount];
+            var heatAtlasMaterials = new bool[materialCount];
             Texture2D coating = NightjarCoating.Load(out bool exteriorAtlas, out bool bakedAlbedo);
             assets.Bind(meshes, materials, coating);
             bool useAtlasEffects = exteriorAtlas && !GameManager.IsHeadless;
@@ -111,6 +112,8 @@ namespace BoscaliSummer.Features.Nightjar
                 var material = new Material(shader) { name = "Nightjar " + materialName };
                 materials[i] = material;
                 bool coated = NightjarCoating.UsesCoating(materialName);
+                bool heated = NightjarCoating.UsesHeat(materialName);
+                heatAtlasMaterials[i] = heated;
                 float coatingScale = bakedAlbedo && coated ? 1f / NightjarCoating.BakedBaseReflectance : 1f;
                 Color tint = new Color(reader.ReadSingle() * coatingScale, reader.ReadSingle() * coatingScale,
                     reader.ReadSingle() * coatingScale).gamma;
@@ -120,11 +123,23 @@ namespace BoscaliSummer.Features.Nightjar
                 material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", smoothness);
                 if (finPaint || coated)
                     NightjarCoating.Apply(material, finPaint ? assets.GetFinPaint() : coating, smoothness);
+                if (materialName == "Formation strip" && !GameManager.IsHeadless)
+                {
+                    material.EnableKeyword("_EMISSION");
+                    material.SetColor("_EmissionColor", new Color(.14f, .44f, .42f));
+                }
+                else if (materialName is "Nav red" or "Nav green" or "Taxi lamp" && !GameManager.IsHeadless)
+                {
+                    material.EnableKeyword("_EMISSION");
+                    material.SetColor("_EmissionColor", tint * 1.4f);
+                }
                 if (normalMaterials != null)
                     normalMaterials[i] = finPaint
                         ? NightjarCoating.ApplyFinNormal(material, finNormal)
                         : NightjarCoating.ApplyNormal(material, materialName, coatingNormal);
-                if (coated && heatMaterials != null)
+                // The game build strips the URP Lit variant with _EMISSION + _NORMALMAP + albedo-alpha smoothness:
+                // that material draws depth but no colour, so normal-mapped skin gets no heat glow.
+                if (heated && heatMaterials != null && !(normalMaterials != null && normalMaterials[i]))
                     heatMaterials[i] = NightjarHeat.ApplyMask(material, heatMask);
             }
 
@@ -136,6 +151,7 @@ namespace BoscaliSummer.Features.Nightjar
                 int materialIndex = reader.ReadByte();
                 Material material = materials[materialIndex];
                 bool finPaint = finPaintMaterials[materialIndex];
+                bool heatedAtlas = heatAtlasMaterials[materialIndex];
                 int vertexCount = reader.ReadInt32(), indexCount = reader.ReadInt32();
                 var vertices = new Vector3[vertexCount];
                 var normals = new Vector3[vertexCount];
@@ -143,7 +159,7 @@ namespace BoscaliSummer.Features.Nightjar
                 for (int v = 0; v < vertexCount; v++)
                 {
                     vertices[v] = ReadVector(reader);
-                    coordinates[v] = NightjarCoating.Project(vertices[v], finPaint, exteriorAtlas);
+                    coordinates[v] = NightjarCoating.Project(vertices[v], finPaint, exteriorAtlas && heatedAtlas);
                     normals[v] = ReadVector(reader);
                 }
                 var indices = new int[indexCount];

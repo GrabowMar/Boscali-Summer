@@ -8,6 +8,9 @@ namespace BoscaliSummer.Features.Skylark
 {
     internal sealed class SkylarkFlightStrip : MonoBehaviour
     {
+        private static Material glassMaterial, bezelMaterial;
+        private static Mesh glassMesh;
+
         private static readonly Color Normal = new Color(.66f, .84f, .83f);
         private static readonly Color Standby = new Color(.63f, .72f, .76f);
         private static readonly Color Caution = new Color(1f, .68f, .31f);
@@ -45,12 +48,14 @@ namespace BoscaliSummer.Features.Skylark
             mount.localScale = Vector3.one * (.92f * size);
             panel.GetComponent<MeshFilter>().sharedMesh = MakeGlass();
             var surface = panel.GetComponent<MeshRenderer>();
-            surface.sharedMaterial = Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .55f);
+            if (glassMaterial == null) glassMaterial = Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .55f);
+            if (bezelMaterial == null) bezelMaterial = Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f);
+            surface.sharedMaterial = glassMaterial;
             surface.shadowCastingMode = ShadowCastingMode.Off;
             var bezel = new SkylarkMeshKit.Builder();
             bezel.Bezel(new Vector3(0f, 0f, -.0015f), new Vector2(.620f, .072f), new Vector2(.596f, .054f), .027f, .010f, .002f, 5);
             bezel.Attach("FlightStripBezel", mount, Vector3.zero, Quaternion.identity, Vector3.one,
-                Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f), mount.gameObject.layer, castShadows: false);
+                bezelMaterial, mount.gameObject.layer, castShadows: false);
 
             var strip = panel.GetComponent<SkylarkFlightStrip>();
             strip.aircraft = aircraft;
@@ -93,7 +98,7 @@ namespace BoscaliSummer.Features.Skylark
 
         private static Material Finish(Shader shader, string name, Color color, float smoothness)
         {
-            var material = new Material(shader) { name = name };
+            var material = new Material(shader) { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Smoothness", smoothness);
             return material;
@@ -103,17 +108,19 @@ namespace BoscaliSummer.Features.Skylark
         // strip's visibility probe, so it stays on the SkylarkFlightStrip object.
         private static Mesh MakeGlass()
         {
+            if (glassMesh != null) return glassMesh;
             const float x = .301f, y = .029f, z = -.012f;
-            var mesh = new Mesh
+            glassMesh = new Mesh
             {
                 name = "Skylark flight strip glass",
+                hideFlags = HideFlags.DontUnloadUnusedAsset,
                 vertices = new[] { new Vector3(-x, -y, z), new Vector3(x, -y, z), new Vector3(x, y, z), new Vector3(-x, y, z) },
                 normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back },
                 uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up },
                 triangles = new[] { 0, 3, 2, 0, 2, 1 }
             };
-            mesh.RecalculateTangents();
-            return mesh;
+            glassMesh.RecalculateTangents();
+            return glassMesh;
         }
 
         private void Start()

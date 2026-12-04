@@ -270,7 +270,8 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
 
         private void OnBeginCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (Nodes == null || camera.cameraType != CameraType.Game || (camera.cullingMask & (1 << PhysicsLayers.Statics)) == 0) return;
+            bool wanted = camera.cameraType == CameraType.Game || camera.cameraType == CameraType.Reflection;
+            if (Nodes == null || !wanted || (camera.cullingMask & (1 << PhysicsLayers.Statics)) == 0) return;
             Stopwatch clock = Stopwatch.StartNew();
             try
             {

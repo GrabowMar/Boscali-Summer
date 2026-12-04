@@ -70,6 +70,7 @@ namespace BoscaliSummer.Features.Skylark
                 // Blade handedness follows the spin SkylarkAnimation gives this rotor (FL and RR turn +phase about the rotor's forward).
                 float spin = (d == 0 || d == 3 ? 1f : -1f) * Mathf.Sign(duct.InverseTransformDirection(rotor.forward).z);
                 nodes["Fittings_DuctStators_" + suffix] = Attach("Fittings_DuctStators_" + suffix, duct, StatorRing(spin), new[] { SkylarkMeshKit.DuctExit }, layer, true);
+                nodes["Fittings_DuctStatorCollars_" + suffix] = StatorCollars(spin).Attach("Fittings_DuctStatorCollars_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
                 float outboard = duct.InverseTransformPoint(aircraft.transform.position).x > 0f ? -1f : 1f;
                 nodes["Fittings_DuctSeams_" + suffix] = Seams(outboard).Attach("Fittings_DuctSeams_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DuctExit, layer, false);
                 nodes["Fittings_DuctActuator_" + suffix] = Actuator(outboard).Attach("Fittings_DuctActuator_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Graphite, layer, false);
@@ -87,7 +88,7 @@ namespace BoscaliSummer.Features.Skylark
                 rotor.GetComponent<MeshFilter>().sharedMesh = Into(BladeDisc(spin), duct, rotor);
                 rotor.GetComponent<Renderer>().sharedMaterials = new[] { SkylarkMeshKit.FanComposite };
                 MeshFilter hub = nodes["Rotor_" + suffix + "_Hub"].GetComponent<MeshFilter>();
-                if (hub != null) hub.sharedMesh = new Mesh { name = "BS_Skylark_RotorHubEmpty" };
+                if (hub != null) hub.sharedMesh = new Mesh { name = "BS_Skylark_RotorHubEmpty", hideFlags = HideFlags.DontUnloadUnusedAsset };
                 Attach("Rotor_" + suffix + "_Spinner", rotor, Into(Spinner(), duct, rotor), new[] { SkylarkMeshKit.SpinnerGrey, SkylarkMeshKit.Graphite }, layer, false);
             }
         }
@@ -195,7 +196,6 @@ namespace BoscaliSummer.Features.Skylark
             float reach = Extent(p => new Vector2(p.x, p.y).magnitude, true);
             if (reach > TeIn - .04f) vane.localScale *= (TeIn - .04f) / reach;
             float aft = Extent(p => p.z, false);
-            Debug.Log("BSDBG vane " + vane.name + " parent " + vane.parent.name + " reach " + reach + " aft " + aft + " fore " + Extent(p => p.z, true) + " bounds " + b + " scale " + vane.localScale);
             if (aft < TeZ + .01f) vane.position += duct.TransformVector(0f, 0f, TeZ + .01f - aft);
         }
 
@@ -313,9 +313,25 @@ namespace BoscaliSummer.Features.Skylark
             return new Vector3(Mathf.Cos(angle) * r, Mathf.Sin(angle) * r, p.y);
         }
 
+        // Machined root collar on the tailcone and tip mounting pads on the diffuser wall for the three stators.
+        private static SkylarkMeshKit.Builder StatorCollars(float spin)
+        {
+            var builder = new SkylarkMeshKit.Builder();
+            builder.HollowRing(new Vector3(0f, 0f, -.11f), Vector3.forward, HubRadius - .025f, HubRadius + .014f, .15f, HubSegments);
+            float rTip = LinerRadius(-.20f);
+            for (int k = 0; k < Stators; k++)
+            {
+                float az = (k + .5f) * Mathf.PI * 2f / Stators - spin * .10f / rTip;
+                var dir = new Vector3(Mathf.Cos(az), Mathf.Sin(az), 0f);
+                Quaternion rot = Quaternion.LookRotation(Vector3.forward, dir);
+                builder.Box(dir * (rTip - .005f) + Vector3.forward * -.20f, new Vector3(.036f, .022f, .14f), rot);
+            }
+            return builder;
+        }
+
         private static Mesh FoilMesh(string name, List<Vector3> vertices, List<int> triangles)
         {
-            var mesh = new Mesh { name = name };
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
             mesh.SetUVs(0, new Vector2[vertices.Count]);
@@ -486,6 +502,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             Mesh mesh = Object.Instantiate(source);
             mesh.name = name;
+            mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
             mesh.subMeshCount = submeshes.Length;
             for (int s = 0; s < submeshes.Length; s++) mesh.SetTriangles(source.GetTriangles(submeshes[s]), s);
             mesh.RecalculateBounds();
@@ -551,8 +568,7 @@ namespace BoscaliSummer.Features.Skylark
                         for (int j = 0; j < perFacet; j++)
                         {
                             int a0 = strip + j * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
-                            if (forward) tris.AddRange(new[] { a0, b0, b1, a0, b1, a1 });
-                            else tris.AddRange(new[] { a0, b1, b0, a0, a1, b1 });
+                            AddQuad(tris, a0, b0, b1, a1, forward);
                         }
                     }
                     arc += length;
@@ -575,11 +591,10 @@ namespace BoscaliSummer.Features.Skylark
                 for (int j = 0; j < segments; j++)
                 {
                     int a0 = first + j * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
-                    if (forward) tris.AddRange(new[] { a0, b0, b1, a0, b1, a1 });
-                    else tris.AddRange(new[] { a0, b1, b0, a0, a1, b1 });
+                    AddQuad(tris, a0, b0, b1, a1, forward);
                 }
             }
-            var mesh = new Mesh { name = name, subMeshCount = submeshes };
+            var mesh = new Mesh { name = name, subMeshCount = submeshes, hideFlags = HideFlags.DontUnloadUnusedAsset };
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
@@ -587,6 +602,20 @@ namespace BoscaliSummer.Features.Skylark
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
             return mesh;
+        }
+
+        private static void AddQuad(List<int> tris, int a0, int b0, int b1, int a1, bool forward)
+        {
+            if (forward)
+            {
+                tris.Add(a0); tris.Add(b0); tris.Add(b1);
+                tris.Add(a0); tris.Add(b1); tris.Add(a1);
+            }
+            else
+            {
+                tris.Add(a0); tris.Add(b1); tris.Add(b0);
+                tris.Add(a0); tris.Add(a1); tris.Add(b1);
+            }
         }
 
         private static Transform Attach(string name, Transform parent, Mesh mesh, Material[] materials, int layer, bool castShadows)
