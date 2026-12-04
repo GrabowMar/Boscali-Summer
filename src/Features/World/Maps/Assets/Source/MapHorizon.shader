@@ -13,7 +13,7 @@ Shader "Boscali/MapHorizon"
     Properties
     {
         _HazeK ("Haze beyond 60 km, share of the fog", Float) = 0.25
-        _HazeDarken ("Haze colour, share of the fog colour", Float) = 0.85
+        _HazeDarken ("Haze colour, share of the fog colour", Float) = 0.97
     }
     SubShader
     {

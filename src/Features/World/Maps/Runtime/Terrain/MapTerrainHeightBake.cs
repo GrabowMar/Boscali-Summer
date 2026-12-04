@@ -19,7 +19,6 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
     /// </summary>
     internal static class MapTerrainHeightBake
     {
-        private const float Step = 5f;   // a quarter cell: the bilinear's twist between grid lines stays under 1/64 of the cell's
         private static readonly Dictionary<TerrainHeightMap, Proxy> proxies = new Dictionary<TerrainHeightMap, Proxy>();
 
         private sealed class Proxy
@@ -27,6 +26,7 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
             public TerrainField Field;
             public Mesh Mesh;
             public int Side;
+            public float Step;
             public Vector3[] Vertices, Normals;
             public Vector2Int Window = new Vector2Int(int.MinValue, int.MinValue);
         }
@@ -40,13 +40,15 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
         /// <summary>Registers the field's provider with <paramref name="heights"/> (before it starts) under the live map.</summary>
         public static void Attach(TerrainHeightMap heights, Transform map, TerrainField field, int windowSize)
         {
-            int side = (int)Math.Ceiling((windowSize + 4 * field.Cell) / Step) + 1;   // the window plus two cells each way
-            if (side * side > 65535) throw new InvalidOperationException("the grass window of " + windowSize + " m needs a 32-bit index mesh");
+            float step = Mathf.Max(10f, field.Cell);
+            int side = (int)Math.Ceiling((windowSize + 4 * field.Cell) / step) + 1;   // the window plus two cells each way
+            int vertexCount = side * side;
             var go = new GameObject("TerrainHeightProxy");
             go.transform.SetParent(map, false);   // map space: the floating origin moves it with the map
-            var mesh = new Mesh { name = "TerrainHeightProxy" };
+            // Coarser maps have wider window margins and may exceed the 16-bit index range.
+            var mesh = new Mesh { name = "TerrainHeightProxy", indexFormat = vertexCount > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.MarkDynamic();
-            var vertices = new Vector3[side * side];
+            var vertices = new Vector3[vertexCount];
             var indices = new int[(side - 1) * (side - 1) * 6];
             for (int z = 0, k = 0; z < side - 1; z++)
                 for (int x = 0; x < side - 1; x++, k += 6)
@@ -63,7 +65,7 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
             renderer.forceRenderingOff = true;   // never drawn by a camera; only the bake draws it, by its own material
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             heights.RegisterObject(new TerrainHeightMap.RenderFilter(renderer, TerrainHeightMap.SubmeshFilter.All, TerrainHeightMap.EntryType.HeightProvider));
-            proxies[heights] = new Proxy { Field = field, Mesh = mesh, Side = side, Vertices = vertices, Normals = new Vector3[vertices.Length] };
+            proxies[heights] = new Proxy { Field = field, Mesh = mesh, Side = side, Step = step, Vertices = vertices, Normals = new Vector3[vertices.Length] };
             Forget forget = go.AddComponent<Forget>();
             forget.Heights = heights;
             forget.Mesh = mesh;
@@ -94,20 +96,21 @@ namespace BoscaliSummer.Features.Maps.Runtime.Terrain
             if (index == proxy.Window) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             TerrainField field = proxy.Field;
+            float step = proxy.Step;
             float cx = index.x * snapping, cz = index.y * snapping;
-            float x0 = (float)Math.Floor((cx - windowSize * .5f - 2f * field.Cell) / Step) * Step, z0 = (float)Math.Floor((cz - windowSize * .5f - 2f * field.Cell) / Step) * Step;
+            float x0 = (float)Math.Floor((cx - windowSize * .5f - 2f * field.Cell) / step) * step, z0 = (float)Math.Floor((cz - windowSize * .5f - 2f * field.Cell) / step) * step;
             int side = proxy.Side;
             Vector3[] v = proxy.Vertices, n = proxy.Normals;
             System.Threading.Tasks.Parallel.For(0, side, z =>
             {
-                for (int x = 0, k = z * side; x < side; x++, k++) v[k] = new Vector3(x0 + x * Step, field.Height(x0 + x * Step, z0 + z * Step), z0 + z * Step);
+                for (int x = 0, k = z * side; x < side; x++, k++) v[k] = new Vector3(x0 + x * step, field.Height(x0 + x * step, z0 + z * step), z0 + z * step);
             });
             System.Threading.Tasks.Parallel.For(0, side, z =>   // central differences on the grid, one-sided at its rim
             {
                 for (int x = 0, k = z * side; x < side; x++, k++)
                 {
                     float dx = v[x < side - 1 ? k + 1 : k].y - v[x > 0 ? k - 1 : k].y, dz = v[z < side - 1 ? k + side : k].y - v[z > 0 ? k - side : k].y;
-                    n[k] = new Vector3(-dx * (x > 0 && x < side - 1 ? .5f : 1f), Step, -dz * (z > 0 && z < side - 1 ? .5f : 1f)).normalized;
+                    n[k] = new Vector3(-dx * (x > 0 && x < side - 1 ? .5f : 1f), step, -dz * (z > 0 && z < side - 1 ? .5f : 1f)).normalized;
                 }
             });
             proxy.Mesh.vertices = v;

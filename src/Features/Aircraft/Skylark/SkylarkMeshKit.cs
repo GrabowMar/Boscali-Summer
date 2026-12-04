@@ -16,6 +16,7 @@ namespace BoscaliSummer.Features.Skylark
 
         private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
         private static Material satinTitanium, ductLiner, ductExit, fanComposite, spinnerGrey;
+        private static Material charredComposite, tornSpar, burntBulkhead;
         private static Material panelGrey, knobBlack, consoleWhite, dashTrim, dashFrame, handleWhite;
 
         internal static Material Graphite => graphite != null ? graphite : (graphite = Coat("Graphite", new Color(.32f, .34f, .36f), .18f, .36f));
@@ -45,6 +46,9 @@ namespace BoscaliSummer.Features.Skylark
         internal static Material HazardYellow => hazardYellow != null ? hazardYellow : (hazardYellow = Coat("HazardYellow", new Color(.83f, .64f, .11f), .12f, .35f));
         internal static Material HvOrange => hvOrange != null ? hvOrange : (hvOrange = Coat("HvOrange", new Color(.79f, .32f, .09f), .15f, .40f));
         internal static Material PrimerInterior => primerInterior != null ? primerInterior : (primerInterior = Coat("PrimerInterior", new Color(.20f, .24f, .22f), .10f, .25f));
+        internal static Material CharredComposite => charredComposite != null ? charredComposite : (charredComposite = Coat("CharredComposite", new Color(.075f, .072f, .070f), .05f, .14f));
+        internal static Material TornSpar => tornSpar != null ? tornSpar : (tornSpar = Coat("TornSpar", new Color(.46f, .48f, .51f), .78f, .52f));
+        internal static Material BurntBulkhead => burntBulkhead != null ? burntBulkhead : (burntBulkhead = Coat("BurntBulkhead", new Color(.11f, .12f, .11f), .18f, .22f));
 
         internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.095f, .11f, .125f), .12f, .28f)));
         internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.135f, .145f, .16f), .10f, .30f)));
@@ -427,12 +431,13 @@ namespace BoscaliSummer.Features.Skylark
 
             internal Mesh BuildMesh(string name)
             {
-                var mesh = new Mesh { name = name };
+                var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
                 mesh.SetVertices(vertices);
                 mesh.SetTriangles(indices, 0);
                 mesh.SetNormals(normals);
                 mesh.SetUVs(0, uvs);
                 mesh.RecalculateBounds();
+                mesh.RecalculateTangents();
                 return mesh;
             }
 

@@ -14,18 +14,21 @@ Shader "Boscali/MapWater"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+3" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-10" }
         Pass
         {
             Name "Forward"
             Tags { "LightMode"="UniversalForward" }
             Cull Back
+            ZWrite Off
+            Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -65,7 +68,8 @@ Shader "Boscali/MapWater"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                clip(i.color.a - frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715)))) * .98 - .01);
+                half alpha = smoothstep(0.02, 0.35, i.color.a) * smoothstep(0.0, 0.14, i.color.r + 0.04);
+                clip(alpha - 0.01);
                 float t = _Time.y * _Flow;
                 float3 fine = Noise((i.uv - float2(0, t)) / _Ripple);
                 float3 mid = Noise((i.uv - float2(t * .13, t * .62)) / (_Ripple * 2.7) + 17.3);
@@ -79,17 +83,18 @@ Shader "Boscali/MapWater"
                 float streak = Noise(float2(i.uv.x / 4.0, (i.uv.y - t * 1.6) / 70.0)).x * .6 + Noise(float2(i.uv.x / 11.0 + 9.0, (i.uv.y - t) / 160.0)).x * .4;
                 body *= .78 + .5 * streak * saturate(_Flow);
                 half foam = smoothstep(.5, .8, fine.x * .6 + mid.x * .4 + i.color.g * .45 - .15) * saturate(i.color.g * 2.5);   // white water where it falls
-                foam = max(foam, smoothstep(.12, 0, i.color.r) * smoothstep(.55, .75, mid.x) * .45);                             // lace along the banks
+                foam = max(foam, smoothstep(.12, 0, i.color.r) * smoothstep(.48, .72, mid.x) * .5);                              // lace along the banks
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 half shadow = sun.shadowAttenuation * sun.distanceAttenuation;
                 half3 ambient = max(half3(.03, .035, .04), SampleSH(normal));
                 half3 lit = body * (sun.color * (saturate(dot(normal, sun.direction)) * shadow * .55) + ambient * .9);
-                half3 sky = max(half3(.03, .035, .04), SampleSH(reflect(-view, normal)));
+                half3 reflDir = reflect(-view, normal);
+                half3 sky = max(SampleSH(reflDir), GlossyEnvironmentReflection(reflDir, i.positionWS, 0.08h, 1.0h));
                 half fresnel = .03 + .97 * pow(1 - saturate(dot(normal, view)), 5);
                 half3 colour = lerp(lit, sky, saturate(fresnel * .85 + .08));
                 colour += sun.color * (pow(saturate(dot(normal, normalize(sun.direction + view))), 380) * 2.2 * shadow);
                 colour = lerp(colour, (sun.color * (shadow * .8) + ambient) * .85, foam);
-                return half4(MixFog(colour, i.fog), 1);
+                return half4(MixFog(colour, i.fog), max(alpha, foam * i.color.a));
             }
             ENDHLSL
         }

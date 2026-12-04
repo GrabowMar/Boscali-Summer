@@ -26,6 +26,13 @@ namespace BoscaliSummer.Features.Nightjar
                 material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", 1f);
                 if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", 1f);
                 material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                Texture2D emit = Map("faceplates-emit", optional: true);
+                if (emit != null)
+                {
+                    material.SetTexture("_EmissionMap", emit);
+                    material.SetColor("_EmissionColor", Color.white * .18f);
+                    material.EnableKeyword("_EMISSION");
+                }
                 return;
             }
             if (label == "Pressure glazing")
@@ -81,19 +88,23 @@ namespace BoscaliSummer.Features.Nightjar
             material.EnableKeyword("_NORMALMAP");
         }
 
-        private Texture2D Map(string name)
+        private Texture2D Map(string name, bool optional = false)
         {
             if (maps.TryGetValue(name, out Texture2D existing)) return existing;
             string file = "BoscaliSummer.Nightjar.nightjar-deck-" + name + ".png";
             using Stream bytes = typeof(NightjarCockpitFinish).Assembly.GetManifestResourceStream(file);
-            if (bytes == null) throw new InvalidDataException("Missing Nightjar cockpit map " + name);
+            if (bytes == null)
+            {
+                if (optional) return null;
+                throw new InvalidDataException("Missing Nightjar cockpit map " + name);
+            }
             using var png = new MemoryStream();
             bytes.CopyTo(png);
             bool normal = name.EndsWith("-normal", StringComparison.Ordinal);
             var map = new Texture2D(2, 2, TextureFormat.RGBA32, true, normal)
             {
                 name = "Nightjar deck " + name,
-                wrapMode = name == "glazing" || name == "faceplates" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
+                wrapMode = name == "glazing" || name.StartsWith("faceplates", StringComparison.Ordinal) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
                 filterMode = FilterMode.Trilinear,
                 anisoLevel = 4,
             };

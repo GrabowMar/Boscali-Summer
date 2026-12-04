@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -46,7 +47,13 @@ namespace BoscaliSummer.Features.Skylark
             yield return AccessTools.Method(typeof(Hangar), nameof(Hangar.CanSpawnAircraft));
         }
 
-        private static void Prefix(Hangar __instance) => SkylarkHangars.Include(__instance);
+        private static bool Prepare() => TargetMethods().All(m => m != null);
+
+        private static void Prefix(Hangar __instance)
+        {
+            try { SkylarkHangars.Include(__instance); }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkHangarAvailabilityPatch), error); }
+        }
     }
 
     [HarmonyPatch]
@@ -54,6 +61,10 @@ namespace BoscaliSummer.Features.Skylark
     {
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(FactionHQ), "OnMissionLoad");
         private static bool Prepare() => TargetMethod() != null;
-        private static void Postfix(FactionHQ __instance) => SkylarkHangars.MatchSupply(__instance);
+        private static void Postfix(FactionHQ __instance)
+        {
+            try { SkylarkHangars.MatchSupply(__instance); }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkSupplyPatch), error); }
+        }
     }
 }

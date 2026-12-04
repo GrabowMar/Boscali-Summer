@@ -15,12 +15,12 @@ vertex_budget = 3300000
 bathymetry = true
 natural_terrain = true
 runtime_airfields = true
-strips = 5
+strips = 6
 modes = ["war", "fuzzball", "heavyweight"]
-airfield_sides = { "Camp Tifa" = "blue", "Fort Tassara" = "red" }
+airfield_sides = { "Camp Tifa" = "blue", "Fort Tassara" = "red", "Tifa Concession" = "neutral" }
 
 [military]
-count = 6
+count = 4
 types = ["command_base", "logistics_depot", "air_defense_site", "forward_outpost"]
 
 [preset]
@@ -224,6 +224,23 @@ width = 1200
 shape = "flat"
 floor = [498, 392]
 
+# Gravel and weathered rock distinguish the saddle from the loose sand of the steppe.
+[[paint]]
+layer = "gravel"
+x = -600
+z = 8470
+to = [1800, 8370, 3700, 8160, 5300, 7880, 7250, 7650]
+radius = 230
+amount = 0.4
+
+[[paint]]
+layer = "rock"
+x = 1550
+z = 9070
+to = [2700, 8940, 3870, 8840, 4890, 8630]
+radius = 310
+amount = 0.48
+
 [[land]]
 kind = "massif"                   # Jebel Tassara: the range's summit, where the radar stands
 name = "Jebel Tassara"
@@ -234,6 +251,18 @@ height = 1080
 base = 380
 summit = 250
 hard = 0.6
+
+[[land]]
+kind = "range"                    # Jebel Tifa: transverse desert ridge masking the south flats from Tifa radar
+name = "Jebel Tifa"
+path = [[-9500, -1600], [-5000, -1500], [-1500, -1600]]
+width = 2400
+ridges = 1
+height = 760
+base = 340
+rough = 0.65
+hard = 0.6
+gaps = [{ name = "Tifa Saddle", x = -5000, z = -1500, width = 1200, level = 430 }]
 
 # ---- the coast: Halu bay and the cliffs of Ras Tassara ------------------------------------------------------------
 [[land]]
@@ -416,6 +445,19 @@ rz = 360
 angle = 100
 height = 600
 edge = 200
+
+[[land]]
+kind = "plain"                    # Meridian's graded strip pan at Tifa Concession (-3000, 6000)
+name = "Tifa Concession pan"
+x = -3000
+z = 6000
+rx = 1500
+rz = 450
+angle = 90
+height = [395, 397]
+rough = 0
+lock = 1
+feather = 500
 
 # ---- strip pans (reg) ------------------------------------------------------------------------------------------------
 [[land]]
@@ -654,7 +696,7 @@ depth = 60
 [[land]]
 kind = "erg"
 name = "Erg Tifa"
-poly = [[-46000, -46000], [-4200, -46000], [-1800, -39000], [-4000, -31000], [-2200, -22000], [-4600, -14000], [-3000, -5000], [-5600, 3000], [-9500, 9000], [-20480, 11469], [-46000, 9830]]
+poly = [[-46000, -46000], [-4200, -46000], [-1800, -39000], [-4000, -31000], [-2200, -22000], [-4600, -14000], [-10500, -3500], [-12000, 1000], [-12500, 4500], [-13500, 9000], [-20480, 11469], [-46000, 9830]]
 feather = 300                     # a lobate margin; wider feathers lay dunes outside the erg mask, whose hollows count as sinks
 dune = "linear"
 spacing = 1900
@@ -831,9 +873,19 @@ name = "Halu"
 role = "forward"
 length = 1000
 surface = "gravel"
-x = -10200
-z = 32900
-heading = 100                     # 85 put a Rask spur 143 m over the west glideslope; 100 lands in over the Halu plain shore
+x = -10150
+z = 33000
+heading = 100                     # shift toward Halu bay to clear the Rask spur on the western approach
+
+[[preset.strips]]
+name = "Tifa Concession"
+role = "forward"
+length = 1100
+surface = "gravel"
+x = -3000
+z = 6000
+heading = 90
+auxiliary = true
 
 # ==== towns ========================================================================================================
 
@@ -956,6 +1008,23 @@ z = 33900
 heading = 0
 tanks = 6
 jetty = 600
+
+[[site]]
+kind = "oil_field"
+name = "Tifa West Wells"
+x = -9500
+z = 3000
+rx = 1600
+rz = 1300
+heading = 90
+wells = 10
+flares = 3
+side = "blue"
+
+[[site]]
+kind = "pipeline"
+name = "Tifa-Haddar Trunk Pipeline"
+path = [[-9500, 3000], [-6180, 4880], [-4820, 2120], [-1500, 4500], [2867, 8192], [11000, 12000], [22528, 15565]]
 
 [[site]]
 kind = "pit_mine"
@@ -1640,11 +1709,118 @@ z = 5540
 yaw = 5
 variant = 1
 
-# The prologue's crash: the cargo plane down on the LZ pan, nose east; the scenario spawns no wreck, the flat patch west by its tail stays clear.
+# Long Reach Petroleum: Pump Station Four (-6180, 4880) and Pump Station Six (-4820, 2120), clear of prologue unit spawns.
+[[prop]]
+kind = "storage_tank"
+x = -6180
+z = 4880
+yaw = 90
+
+[[prop]]
+kind = "storage_tank"
+x = -6230
+z = 4880
+yaw = 90
+
+[[prop]]
+kind = "pipe_rack"
+x = -6180
+z = 4815
+yaw = 0
+
+[[prop]]
+kind = "pipe_rack"
+x = -6140
+z = 4815
+yaw = 0
+
+[[prop]]
+kind = "company_cabin"
+x = -6210
+z = 4930
+yaw = 180
+
+[[prop]]
+kind = "substation"
+x = -6260
+z = 4815
+yaw = 0
+
+[[prop]]
+kind = "flare_stack"
+x = -6280
+z = 4930
+yaw = 0
+
+[[paint]]
+layer = "gravel"
+x = -6200
+z = 4870
+radius = 220
+amount = 0.65
+
+[[prop]]
+kind = "storage_tank"
+x = -4820
+z = 2120
+yaw = 120
+
+[[prop]]
+kind = "storage_tank"
+x = -4770
+z = 2140
+yaw = 120
+
+[[prop]]
+kind = "pipe_rack"
+x = -4820
+z = 2180
+yaw = 30
+
+[[prop]]
+kind = "pipe_rack"
+x = -4780
+z = 2200
+yaw = 30
+
+[[prop]]
+kind = "company_cabin"
+x = -4760
+z = 2070
+yaw = 300
+
+[[prop]]
+kind = "substation"
+x = -4720
+z = 2120
+yaw = 30
+
+[[prop]]
+kind = "flare_stack"
+x = -4700
+z = 2210
+yaw = 0
+
+[[paint]]
+layer = "gravel"
+x = -4780
+z = 2130
+radius = 220
+amount = 0.65
+
+[[prop]]                          # oil tanker loading off Haddar terminal
+kind = "cargo_ship"
+x = 23600
+z = 35500
+yaw = 90
+variant = 2
+sea = true
+
+# The prologue's crash: the cargo plane down on the West chott LZ pan (-6000, -9000), nose east, 55 m west of the helicopter LZ center.
 [[prop]]
 kind = "aircraft_wreck"
-x = -200
-z = -3460
+x = -6055
+z = -9015
 yaw = 75
 variant = 0
 

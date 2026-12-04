@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NuclearOption.Effects;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Immersion.Domain;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
@@ -59,9 +60,12 @@ namespace BoscaliSummer.Features.Immersion.Visuals
 
         private void StyleForests()
         {
+            ClimateProfile climate = MapClimate.Current();
+            string biome = climate != null ? climate.profile : "";
             foreach (TreeRenderer renderer in Resources.FindObjectsOfTypeAll<TreeRenderer>())
             {
                 if (!InMap(renderer)) continue;
+                bool isNativeCustom = renderer.PositionData != null && renderer.PositionData.name == "forest_native";
                 Material original = renderer.material;
                 if (original == null || original.shader == null || original.shader.name != "Shader Graphs/TreeShader_Instanced" ||
                     !original.HasProperty(LushColor) || !original.HasProperty(AltColor) ||
@@ -80,10 +84,27 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 };
 
                 style.Owned = new Material(original) { name = "Boscali Forest Palette", hideFlags = HideFlags.HideAndDontSave };
-                style.Owned.SetColor(LushColor, Color.Lerp(original.GetColor(LushColor), new Color(.18f, .56f, .12f, 1f), .45f));
-                style.Owned.SetColor(AltColor, Color.Lerp(original.GetColor(AltColor), new Color(.22f, .44f, .16f, 1f), .35f));
-                style.Owned.SetVector(Hue, Vector4.Lerp(original.GetVector(Hue), new Vector4(-.055f, .04f, 0f, 0f), .7f));
-                style.Owned.SetVector(Value, Vector4.Lerp(original.GetVector(Value), new Vector4(.72f, 1.15f, 0f, 0f), .7f));
+                if (isNativeCustom && biome == "desert")
+                {
+                    style.Owned.SetColor(LushColor, Color.Lerp(original.GetColor(LushColor), new Color(.28f, .38f, .16f, 1f), .72f));
+                    style.Owned.SetColor(AltColor, Color.Lerp(original.GetColor(AltColor), new Color(.32f, .34f, .20f, 1f), .68f));
+                    style.Owned.SetVector(Hue, Vector4.Lerp(original.GetVector(Hue), new Vector4(-.03f, .025f, 0f, 0f), .7f));
+                    style.Owned.SetVector(Value, Vector4.Lerp(original.GetVector(Value), new Vector4(.70f, 1.05f, 0f, 0f), .7f));
+                }
+                else if (isNativeCustom && biome == "tropical")
+                {
+                    style.Owned.SetColor(LushColor, Color.Lerp(original.GetColor(LushColor), new Color(.08f, .44f, .10f, 1f), .68f));
+                    style.Owned.SetColor(AltColor, Color.Lerp(original.GetColor(AltColor), new Color(.14f, .38f, .12f, 1f), .58f));
+                    style.Owned.SetVector(Hue, Vector4.Lerp(original.GetVector(Hue), new Vector4(-.04f, .035f, 0f, 0f), .7f));
+                    style.Owned.SetVector(Value, Vector4.Lerp(original.GetVector(Value), new Vector4(.68f, 1.12f, 0f, 0f), .7f));
+                }
+                else
+                {
+                    style.Owned.SetColor(LushColor, Color.Lerp(original.GetColor(LushColor), new Color(.18f, .56f, .12f, 1f), .45f));
+                    style.Owned.SetColor(AltColor, Color.Lerp(original.GetColor(AltColor), new Color(.22f, .44f, .16f, 1f), .35f));
+                    style.Owned.SetVector(Hue, Vector4.Lerp(original.GetVector(Hue), new Vector4(-.055f, .04f, 0f, 0f), .7f));
+                    style.Owned.SetVector(Value, Vector4.Lerp(original.GetVector(Value), new Vector4(.72f, 1.15f, 0f, 0f), .7f));
+                }
                 style.AppliedAlt = renderer.AltIntensity = style.Alt * 1.15f;
                 style.AppliedLush = renderer.LushIntensity = style.Lush * .9f;
                 style.AppliedLarge = renderer.LargeNoiseScale = style.Large * .65f;

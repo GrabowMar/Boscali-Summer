@@ -140,7 +140,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             for (int i = 0; select && i < surfaces.Count; i++)
             {
                 var s = surfaces[i];
-                if (s.Renderer == null || s.Mesh == null || !s.Renderer.enabled ||
+                if (s.Renderer == null || s.Mesh == null || !s.Renderer.enabled || s.Renderer.forceRenderingOff ||
                     !s.Renderer.gameObject.activeInHierarchy || !s.Renderer.isVisible ||
                     (camera.cullingMask & (1 << s.Renderer.gameObject.layer)) == 0) continue;
                 Bounds bounds = s.Renderer.bounds;
@@ -235,7 +235,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 terrainMaterials.Clear();
                 foreach (Surface s in surfaces)
                 {
-                    if (s.Renderer == null) continue;
+                    if (s.Renderer == null || s.Renderer.forceRenderingOff) continue;
                     s.Renderer.GetSharedMaterials(slots);
                     Material m = s.Slot < slots.Count ? slots[s.Slot] : null;
                     if (m != null && !terrainMaterials.Contains(m)) terrainMaterials.Add(m);
@@ -262,7 +262,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             for (int i = 0; i < 8 && nearest[i] >= 0 && DetailDrawCount < limit; i++)
             {
                 var s = surfaces[nearest[i]];
-                if (s.Renderer == null || s.Mesh == null || !s.Renderer.enabled || !s.Renderer.gameObject.activeInHierarchy ||
+                if (s.Renderer == null || s.Mesh == null || !s.Renderer.enabled || s.Renderer.forceRenderingOff || !s.Renderer.gameObject.activeInHierarchy ||
                     (camera.cullingMask & (1 << s.Renderer.gameObject.layer)) == 0 ||
                     s.Indices > budget || distances[i] >= range * range) continue;
                 Transform transform = s.Renderer.transform;
@@ -307,7 +307,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                     }
                 var renderer = node.GetComponent<MeshRenderer>();
                 var filter = node.GetComponent<MeshFilter>();
-                if (renderer == null || filter == null || filter.sharedMesh == null) continue;
+                if (renderer == null || renderer.forceRenderingOff || filter == null || filter.sharedMesh == null) continue;
                 renderer.GetSharedMaterials(slots);
                 for (int i = 0; i < slots.Count && i < 16 && i < filter.sharedMesh.subMeshCount; i++)
                 {

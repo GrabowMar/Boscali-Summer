@@ -183,9 +183,9 @@ namespace BoscaliSummer.Features.Maps.Runtime
             entry.Nodes = floats;
             PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
             if (ground == null) throw new InvalidOperationException("the game's terrain physics material was not found");
-            long before = Terrain.MapTerrainAutomation.Memory().now;
+            long before = MapCatalog.WorkingSetMiB();
             entry.Owned.Add(Terrain.MapTerrainCollider.Build(root, entry.Field, info.holes, ground, out entry.ColliderMs));
-            entry.ColliderWorkingSetMiB = Terrain.MapTerrainAutomation.Memory().now - before;
+            entry.ColliderWorkingSetMiB = MapCatalog.WorkingSetMiB() - before;
             Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " collides on one TerrainCollider of " + entry.Field.ColliderSide + "² vertices, built in " +
                 entry.ColliderMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms (working set +" + entry.ColliderWorkingSetMiB + " MiB).");
         }
@@ -205,8 +205,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             return terrain.childCount;
         }
 
-        // Each strip gets a whole vanilla airbase, unchanged: its runway, taxiways, lights, colliders, hangars and tower, turned
-        // and moved as one rigid body so the runway lies on the strip. The baked pad under it is hidden.
+        // Use the baked airport plan when present. Older strips without one use a complete stock airbase.
         private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettingsManager manager)
         {
             MapManifest manifest = entry.Manifest;
@@ -233,6 +232,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 if (pad == null) continue;
                 Airbase donor = donors.FirstOrDefault(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
                 if (donor == null) donor = donors.OrderBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();
+                if (strip.HasAirfieldPlan)
+                {
+                    MapAirfields.Build(manifest, n, pad, donor, identities, manager);
+                    continue;
+                }
                 foreach (Renderer baked in pad.GetComponentsInChildren<Renderer>(true)) baked.enabled = false;
                 foreach (Collider baked in pad.GetComponentsInChildren<Collider>(true)) baked.enabled = false;
 

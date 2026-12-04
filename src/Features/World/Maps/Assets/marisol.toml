@@ -16,10 +16,12 @@ vertex_budget = 3300000
 macro_res = 4096
 normal_res = 4096
 modes = ["naval", "war"]
+auto_ruins = false
+islet_forts = 0
 
 [military]
-count = 3
-types = ["forward_outpost", "logistics_depot", "coastal_fort"]
+count = 4
+types = ["forward_outpost", "logistics_depot", "coastal_fort", "air_defense_site"]
 
 [preset.height]
 floor = -150
@@ -83,6 +85,7 @@ depth = 36                   # the southern Malacca strait is about 27-30 m with
 [[land]]                     # (0.08, 0) -> (0.10, 0.35) -> (0.06, 0.70) -> (0.09, 1): low swamp coast, mangrove, river mouths
 kind = "mainland"
 name = "Costa Baja"
+backdrop_land = true
 path = [[-34406, -40960], [-33200, -26000], [-32768, -12288], [-34600, 2000], [-36045, 16384], [-34800, 29000], [-33587, 40960]]
 side = "left"
 plain = 9000
@@ -94,6 +97,7 @@ warp = 1800
 [[land]]                     # (0.93, 0) -> (0.91, 0.40) -> (0.95, 0.75) -> (0.92, 1): granite hills to the edge, pocket beaches
 kind = "mainland"
 name = "Costa Alta"
+backdrop_land = true
 path = [[35226, -40960], [34200, -24000], [33587, -8192], [35300, 6000], [36864, 20480], [35000, 31000], [34406, 40960]]
 side = "right"
 plain = 2500
@@ -235,7 +239,7 @@ z = -25805
 rx = 2400
 rz = 420                    # wide enough for the strip's pad and a land skirt round it
 angle = 120
-height = 2
+height = 3.5
 plain = 0.9
 lobes = 0.1
 coast = "soft"
@@ -428,6 +432,23 @@ path = [[10800, 18400], [11400, 17700], [11900, 16700], [12800, 16300], [14000, 
 width = 400
 shape = "U"
 floor = [8, 0]
+
+# Riparian forest traces the southern edge of the farm plain down to the coast.
+[[paint]]
+layer = "forest"
+x = 11900
+z = 16620
+to = [12800, 16180, 14000, 16080, 15300, 16450]
+radius = 140
+amount = 0.52
+
+[[paint]]
+layer = "mud"
+x = 14100
+z = 21100
+to = [14600, 20950, 15150, 20980]
+radius = 180
+amount = 0.42
 
 [[land]]
 kind = "valley"
@@ -1009,6 +1030,7 @@ mix = { islet = 1.0 }
 [[preset.strips]]            # (0.655, 0.725)
 name = "Marisol Main"
 role = "main"
+airport = "dual"
 length = 2400
 surface = "asphalt"
 donor = "none"
@@ -1647,6 +1669,22 @@ kind = "trench_line"
 x = 4898
 z = -25905
 yaw = 120
+
+[[prop]]                     # patrol frigate guarding Paso Delta fairway
+kind = "frigate"
+variant = 2
+x = 2000
+z = -2600
+yaw = 95
+sea = true
+
+[[prop]]                     # amphibious assault craft off Cayo Largo beachhead
+kind = "landing_craft"
+variant = 0
+x = 5400
+z = -25200
+yaw = 155
+sea = true
 
 [[prop]]
 kind = "camp"

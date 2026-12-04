@@ -10,6 +10,7 @@ namespace BoscaliSummer.Features.Nightjar
     {
         private static readonly Color32 Sky = new Color32(40, 79, 134, 255);
         private static readonly Color32 Earth = new Color32(121, 80, 56, 255);
+        private const int Width = 256;
         private const int Height = 192;
         private readonly Color32[] overlay, digits, pixels;
         private readonly Texture2D texture;
@@ -21,10 +22,10 @@ namespace BoscaliSummer.Features.Nightjar
 
         internal NightjarStandbyHorizon(MeshRenderer face, Shader shader, Color32[] glyphs)
         {
-            overlay = NightjarCockpitDisplays.ReadPlate("standby", 256, Height);
+            overlay = NightjarCockpitDisplays.ReadPlate("standby", Width, Height);
             pixels = new Color32[overlay.Length];
             digits = glyphs;
-            NightjarCockpitDisplays.FitGlass(face, shader, "Standby attitude", out texture, out glass, Height);
+            NightjarCockpitDisplays.FitGlass(face, shader, "Standby attitude", out texture, out glass, Height, Width);
             glass.SetColor("_EmissionColor", Color.black);
         }
 

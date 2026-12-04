@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Source roots">
-    <Compile Include="src\**\*.cs" Exclude="src\**\Assets\Editor\**" />
+    <Compile Include="src\**\*.cs" />
 
     <EmbeddedResource Include="src\Ui\ThirdParty\UIEffect\LICENSE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.LICENSE.txt" />
     <EmbeddedResource Include="src\Ui\ThirdParty\UIEffect\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.NOTICE.txt" />

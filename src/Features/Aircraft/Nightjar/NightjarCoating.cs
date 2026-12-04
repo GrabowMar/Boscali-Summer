@@ -8,7 +8,7 @@ namespace BoscaliSummer.Features.Nightjar
         internal const string FinPaintMaterial = "Flight fin paint";
         // The baked atlas replaces the old multiplicative coat with actual
         // albedo at the primary airframe paint's linear reflectance.
-        internal const float BakedBaseReflectance = .016f;
+        internal const float BakedBaseReflectance = .032f;
 
         internal static Texture2D Load(out bool exteriorAtlas, out bool bakedAlbedo)
         {
@@ -79,6 +79,8 @@ namespace BoscaliSummer.Features.Nightjar
 
         internal static bool UsesCoating(string name) => name is "Blue titanium" or "Graphite" or "Ceramic"
             or "Nozzle cheeks" or "Warm nozzle liner" or "Burnished ramp" or "Oxide ramp strips" or "Nozzle trailing edge";
+
+        internal static bool UsesHeat(string name) => UsesCoating(name) || name == "Thermal RCC";
 
         internal static void Apply(Material material, Texture2D texture, float gloss)
         {

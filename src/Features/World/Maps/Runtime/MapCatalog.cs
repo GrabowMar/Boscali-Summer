@@ -41,7 +41,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
         public readonly List<Object> Owned = new List<Object>();
         public readonly List<MapScenery.PlacementBatch> SceneryInstances = new List<MapScenery.PlacementBatch>();
 
-        public readonly Dictionary<int, Material> TreeMaterials = new Dictionary<int, Material>();
         /// <summary>A GPU-terrain bundle's base field on the CPU, its height texture and quadtree nodes; null on a mesh bundle.</summary>
         public TerrainField Field;
         public Texture2D HeightTexture;
@@ -60,7 +59,30 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         public static IReadOnlyList<MapEntry> All => entries ?? (entries = Scan(typeof(MapCatalog).Assembly));
 
-        internal static long WorkingSetMiB() => Terrain.MapTerrainAutomation.Memory().now;
+        // Mono's Process.WorkingSet64 reads 0 in the game: ask Windows.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MemoryCounters
+        {
+            public uint cb, PageFaultCount;
+            public UIntPtr PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage, QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")]
+        private static extern bool GetProcessMemoryInfo(IntPtr process, out MemoryCounters counters, uint size);
+
+        /// <summary>Working set, its peak and the private commit, in MiB.</summary>
+        internal static (long now, long peak, long commit) ProcessMemoryMiB()
+        {
+            var counters = new MemoryCounters { cb = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemoryCounters)) };
+            if (!GetProcessMemoryInfo(GetCurrentProcess(), out counters, counters.cb)) return (0, 0, 0);
+            const long MiB = 1024 * 1024;
+            return ((long)counters.WorkingSetSize.ToUInt64() / MiB, (long)counters.PeakWorkingSetSize.ToUInt64() / MiB, (long)counters.PagefileUsage.ToUInt64() / MiB);
+        }
+
+        internal static long WorkingSetMiB() => ProcessMemoryMiB().now;
 
         public static string HashFor(string prefabName) => Find(prefabName)?.Hash ?? "";
 
@@ -178,8 +200,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 Plugin.Logger?.LogError("[Maps] " + manifest.displayName + " cannot be loaded from " + source + ": " + problem + ".");
                 return false;
             }
-            var chart = ChartSprite(entry);
-            if (chart == null) chart = entry.Bundle.LoadAsset<Sprite>("bs_" + manifest.id + "_map");
+            var chart = entry.Bundle.LoadAsset<Sprite>("bs_" + manifest.id + "_map");
+            if (chart == null) chart = ChartSprite(entry);
             if (chart != null) entry.Details.MapImage = chart;
             Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " build " + entry.Hash + " opened from " + source + " (" + size / (1024 * 1024) + " MiB).");
             return true;
@@ -251,7 +273,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 if (made != null) Object.Destroy(made);
             entry.Owned.Clear();
             entry.SceneryInstances.Clear();
-            entry.TreeMaterials.Clear();
             entry.Field = null;
             entry.HeightTexture = null;
             entry.Nodes = null;
