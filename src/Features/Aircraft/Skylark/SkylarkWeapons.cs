@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -11,26 +14,30 @@ namespace BoscaliSummer.Features.Skylark
     {
         internal const string TurretKey = "BS_Skylark_Turret";
         private const string TurretDonor = "turret_30mm_rotary";
-        private static readonly string[] Anchors = { "GunPosition", "Hardpoint_L1", "Hardpoint_R1", "Hardpoint_L2", "Hardpoint_R2", "Hardpoint_L3", "Hardpoint_R3", "Hardpoint_C" };
-        private static readonly string[] Names = { "Chin turret", "Left inner station", "Right inner station", "Left tip station", "Right tip station", "Left mid station", "Right mid station", "Belly station" };
-        private static readonly string[] Groups = { "Turret", "Inner stations", "Inner stations", "Tip stations", "Tip stations", "Mid stations", "Mid stations", "Belly station" };
-        private static readonly string[] Inner = { "AGM1_double", "AGM1_triple", "AGM1_quad", "AGM2_6Pod", "RocketPod1_triple", "Rocket2_4Pod", "bomb_250_glide_single", "AGM_heavy_single", "ARM1_single", "AAM2_single", "AAM3_single" };
+        private static readonly string[] Anchors = { "GunPosition", "Hardpoint_L1", "Hardpoint_R1", "Hardpoint_L2", "Hardpoint_R2", "Hardpoint_L3", "Hardpoint_R3", "Hardpoint_C", "Hardpoint_L4", "Hardpoint_R4" };
+        private static readonly string[] Names = { "Chin turret", "Left cheek station", "Right cheek station", "Left tip station", "Right tip station", "Left outboard station", "Right outboard station", "Belly station", "Left mid-wing drop/pod", "Right mid-wing drop/pod" };
+        private static readonly string[] Groups = { "Turret", "Cheek stations", "Cheek stations", "Tip stations", "Tip stations", "Outboard stations", "Outboard stations", "Belly station", "Mid-wing drop/pod", "Mid-wing drop/pod" };
+        // Cheek stations (L1/R1, X +/-0.52 m inboard of gear doors) carry slim high-mass precision stores clear of the front ducts;
+        // Outboard box-wing stations (L3/R3, X +/-3.66 m outboard of front ducts) carry wide multi-racks and pods with >0.62 m center clearance;
+        // Mid-wing drop/pod stations (L4/R4, X +/-2.25 m behind front ducts) are strictly limited to downward-ejecting light bombs and defensive pods (AEGIS / ALE-X / ECM).
+        private static readonly string[] Inner = { "AGM1_single", "AGM1_double", "RocketPod1_single", "Rocket2_4Pod", "bomb_125_double", "bomb_250_glide_single", "AGM_heavy_single", "ARM1_single", "AAM2_single", "AAM3_single" };
         private static readonly string[] Tip = { "AAM1_single", "AAM1_double", "IRMS1_single", "IRMS1_double", "AAM2_single", "AAM3_single" };
-        private static readonly string[] Mid = { "AGM1_single", "AGM1_double", "AGM1_triple", "RocketPod1_single", "Rocket2_4Pod", "bomb_125_double", "bomb_250_glide_single", "IRMS1_double", "AAM2_single", "ARM1_single", "ECMPod1" };
+        private static readonly string[] Mid = { "AGM1_single", "AGM1_double", "AGM1_triple", "AGM1_quad", "AGM2_6Pod", "RocketPod1_single", "RocketPod1_triple", "Rocket2_4Pod", "bomb_125_double", "bomb_250_glide_single", "IRMS1_double", "AAM2_single", "ARM1_single", "ECMPod1" };
         private static readonly string[] Belly = { "gunpod_20mm", "ECMPod1", "JammingPod1", "ARM1_single", "AGM_heavy_single", "bomb_250_glide_single" };
-        private static readonly string[][] Options = { null, Inner, Inner, Tip, Tip, Mid, Mid, Belly };
+        private static readonly string[] MidDrop = { "bomb_125_double", "bomb_250_glide_single", "bomb_250_glide_double", "bomb_cluster1_single", "VG_Aegis_Pod", "VG_AleX_Pod", "ECMPod1", "JammingPod1", "SpecialFlarePod" };
+        private static readonly string[][] Options = { null, Inner, Inner, Tip, Tip, Mid, Mid, Belly, MidDrop, MidDrop };
 
         private static readonly (string Name, float Fuel, string[] Stores)[] Loadouts =
         {
-            ("STRIKE", .7f, new[] { null, "AGM1_triple", "AGM1_triple", "AAM1_single", "AAM1_single", "AGM1_double", "AGM1_double", null }),
-            ("CAS", .7f, new[] { null, "RocketPod1_triple", "RocketPod1_triple", "AAM1_single", "AAM1_single", "bomb_125_double", "bomb_125_double", "gunpod_20mm" }),
-            ("SEAD / OPS", .8f, new[] { null, "ARM1_single", "ARM1_single", "AAM1_single", "AAM1_single", null, null, "ECMPod1" }),
-            ("PRECISION", .7f, new[] { null, "bomb_250_glide_single", "bomb_250_glide_single", "AAM1_single", "AAM1_single", "AGM1_double", "AGM1_double", null }),
-            ("AIR", .8f, new[] { null, null, null, "AAM1_double", "AAM1_double", "IRMS1_double", "IRMS1_double", null }),
-            ("RECON / C2", 1f, new[] { null, null, null, "AAM1_single", "AAM1_single", null, null, "ECMPod1" }),
-            ("SILENT", 1f, new[] { null, null, null, "AAM1_single", "AAM1_single", null, null, null }),
-            ("INTERCEPT", .85f, new[] { null, "AAM2_single", "AAM2_single", "AAM1_double", "AAM1_double", "IRMS1_double", "IRMS1_double", "ECMPod1" }),
-            ("ANTI-ARMOR", .7f, new[] { null, "AGM_heavy_single", "AGM_heavy_single", "AAM1_single", "AAM1_single", "AGM1_double", "AGM1_double", "gunpod_20mm" })
+            ("STRIKE", .7f, new[] { null, "AGM1_double", "AGM1_double", "AAM1_single", "AAM1_single", "AGM1_triple", "AGM1_triple", null, "VG_Aegis_Pod", "VG_Aegis_Pod" }),
+            ("CAS", .7f, new[] { null, null, null, "AAM1_single", "AAM1_single", "RocketPod1_triple", "RocketPod1_triple", "gunpod_20mm", "bomb_125_double", "bomb_125_double" }),
+            ("SEAD / OPS", .8f, new[] { null, "ARM1_single", "ARM1_single", "AAM1_single", "AAM1_single", null, null, "ECMPod1", "VG_Aegis_Pod", "VG_Aegis_Pod" }),
+            ("PRECISION", .7f, new[] { null, "AGM1_double", "AGM1_double", "AAM1_single", "AAM1_single", null, null, null, "bomb_250_glide_single", "bomb_250_glide_single" }),
+            ("AIR", .8f, new[] { null, null, null, "AAM1_double", "AAM1_double", "IRMS1_double", "IRMS1_double", null, "VG_Aegis_Pod", "VG_Aegis_Pod" }),
+            ("RECON / C2", 1f, new[] { null, null, null, "AAM1_single", "AAM1_single", null, null, "ECMPod1", null, null }),
+            ("SILENT", 1f, new[] { null, null, null, "AAM1_single", "AAM1_single", null, null, null, null, null }),
+            ("INTERCEPT", .85f, new[] { null, "AAM2_single", "AAM2_single", "AAM1_double", "AAM1_double", "IRMS1_double", "IRMS1_double", "ECMPod1", "VG_Aegis_Pod", "VG_Aegis_Pod" }),
+            ("ANTI-ARMOR", .7f, new[] { null, "AGM_heavy_single", "AGM_heavy_single", "AAM1_single", "AAM1_single", "AGM1_double", "AGM1_double", "gunpod_20mm", null, null })
         };
 
         internal const string SilentLoadout = "SILENT";
@@ -80,7 +87,7 @@ namespace BoscaliSummer.Features.Skylark
                 }
                 sets[n] = new HardpointSet
                 {
-                    name = Names[i], precludingHardpointSets = new List<byte>(), SymmetryWithPrev = i == 2 || i == 4 || i == 6,
+                    name = Names[i], precludingHardpointSets = new List<byte>(), SymmetryWithPrev = i == 2 || i == 4 || i == 6 || i == 9,
                     SymmetryName = Groups[i], hardpoints = new List<Hardpoint> { hp }, weaponOptions = options
                 };
             }
@@ -139,7 +146,8 @@ namespace BoscaliSummer.Features.Skylark
             cannon.muzzleParticles = (cannon.muzzleParticles ?? Array.Empty<ParticleSystem>())
                 .Where(p => p != null && p.name.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
 
-            turret.traverseRange = 110f;
+            // Turret.AimTurret clamps to +/-traverseRange; +/-82 deg keeps the muzzle and line-of-fire strictly ahead of the front fans (z=+4.14 m at 90 deg hover) and nose gear.
+            turret.traverseRange = 82f;
             turret.traverseRate = 70f;
             turret.elevationRate = 45f;
             turret.minElevation = -60f;
@@ -204,6 +212,7 @@ namespace BoscaliSummer.Features.Skylark
         private Gun gun;
         private Aircraft aircraft;
         private SkylarkDrive drive;
+        private UnitPart nosePart;
         private AudioSource[] sources;
         private float[] volumes;
         private ParticleSystem[] flashes;
@@ -235,17 +244,16 @@ namespace BoscaliSummer.Features.Skylark
         private static void CoilMaterial()
         {
             if (coilLit != null || SkylarkLights.WhiteLit == null) return;
-            coilLit = new Material(SkylarkLights.WhiteLit) { name = "BS_Skylark_CoilLit" };
-            var tinted = new List<string>();
+            coilLit = new Material(SkylarkLights.WhiteLit) { name = "BS_Skylark_CoilLit", hideFlags = HideFlags.DontUnloadUnusedAsset };
             foreach (string property in new[] { "_EmissionColor", "_Color", "_BaseColor", "_TintColor" })
-                if (coilLit.HasProperty(property)) { coilLit.SetColor(property, Tracer); tinted.Add(property); }
-            Debug.Log("[Skylark] Halberd coil glow on " + coilLit.shader.name + ", tinted " + string.Join(",", tinted));
+                if (coilLit.HasProperty(property)) coilLit.SetColor(property, Tracer);
         }
 
         private void Awake()
         {
             aircraft = GetComponent<Aircraft>();
             drive = GetComponent<SkylarkDrive>();
+            nosePart = yaw != null ? yaw.GetComponentInParent<UnitPart>(true) : null;
             yawRest = yaw.localRotation;
             pitchRest = pitch.localRotation;
             yawPosition = yaw.localPosition;
@@ -313,7 +321,17 @@ namespace BoscaliSummer.Features.Skylark
 
         private void LateUpdate()
         {
-            if (yaw == null || pitch == null || !Find()) return;
+            if (yaw == null || pitch == null) return;
+            if (nosePart != null && nosePart.IsDetached())
+            {
+                if (glowLight != null && glowLight.enabled) glowLight.enabled = false;
+                if (glow != null && glowOn) { glowOn = false; glow.sharedMaterial = glowRest; }
+                for (int i = 0; i < coils.Length; i++)
+                    if (coilOn[i] && coils[i] != null) { coilOn[i] = false; coils[i].sharedMaterial = coilRest[i]; }
+                UpdateArmedStandby(false);
+                return;
+            }
+            if (!Find()) return;
             Tune();
             int ammo = gun.ammo;
             bool fired = ammo < lastAmmo;
@@ -389,25 +407,41 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [HarmonyLib.HarmonyPatch(typeof(Gun), nameof(Gun.Fire))]
+    [HarmonyPatch]
     internal static class SkylarkCoilsDryPatch
     {
         private static float nextSay;
 
         internal static int Refused { get; private set; }
 
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
+        private static bool Prepare() => TargetMethod() != null;
+
         private static bool Prefix(Gun __instance)
         {
-            if (__instance.info != SkylarkWeapons.Halberd || __instance.attachedUnit == null || !__instance.attachedUnit.LocalSim) return true;
-            SkylarkDrive drive = __instance.attachedUnit.GetComponent<SkylarkDrive>();
-            if (drive == null || drive.Charge >= SkylarkDrive.Floor) return true;
-            Refused++;
-            if (Time.time >= nextSay && GameManager.IsLocalAircraft(__instance.attachedUnit as Aircraft))
+            try
             {
-                nextSay = Time.time + 2f;
-                SkylarkControl.Say("COILS DRY: BATTERY " + Mathf.RoundToInt(drive.Charge * 100f) + "%");
+                if (__instance == null || __instance.info != SkylarkWeapons.Halberd || __instance.attachedUnit == null || !__instance.attachedUnit.LocalSim) return true;
+                if (__instance.attachedUnit.TryGetComponent(out SkylarkDamage damage) && damage.NoseLost)
+                {
+                    Refused++;
+                    return false;
+                }
+                SkylarkDrive drive = __instance.attachedUnit.GetComponent<SkylarkDrive>();
+                if (drive == null || drive.Charge >= SkylarkDrive.Floor) return true;
+                Refused++;
+                if (Time.time >= nextSay && GameManager.IsLocalAircraft(__instance.attachedUnit as Aircraft))
+                {
+                    nextSay = Time.time + 2f;
+                    SkylarkControl.Say("COILS DRY: BATTERY " + Mathf.RoundToInt(drive.Charge * 100f) + "%");
+                }
+                return false;
             }
-            return false;
+            catch (Exception error)
+            {
+                PatchGuard.Report(nameof(SkylarkCoilsDryPatch), error);
+                return true;
+            }
         }
     }
 }

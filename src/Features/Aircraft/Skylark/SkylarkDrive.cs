@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Skylark
@@ -32,17 +35,21 @@ namespace BoscaliSummer.Features.Skylark
         private MaterialPropertyBlock exhaustBlock;
         private float shownGlow = -1f;
         private SkylarkHinge[] hinges;
+        private UnitPart[] doorParts;
+        private UnitPart tailPart;
         private Aircraft aircraft;
+        private SkylarkDamage damage;
         private ControlInputs inputs;
         private Turbofan engine;
         private JetNozzle[] nozzles;
+        private DuctedThrustSystem propulsion;
         private AudioSource turbine;
         private SkylarkMast mast;
-        private float[] irMin, irMax, fanVolume;
-        private float fuelMin, fuelMax, turbineVolume, thrust, loss, sinking, nextSlow, born;
+        private float[] irMin, irMax, fanVolume, fanPitch, fanLoad;
+        private float fuelMin, fuelMax, turbineVolume, thrust, loss, sinking, nextSlow, born, appliedFanCap = 1f;
         private int warned, gunAmmo = -1;
         private float nextGun;
-        private bool heavyTold, dryTold;
+        private bool heavyTold, dryTold, engineTold;
 
         internal float Charge { get; private set; } = 1f;
         internal bool Electric { get; private set; }
@@ -77,12 +84,16 @@ namespace BoscaliSummer.Features.Skylark
         private void Awake()
         {
             aircraft = GetComponent<Aircraft>();
+            damage = GetComponent<SkylarkDamage>();
             born = Time.time;
             inputs = aircraft.GetInputs();
             mast = GetComponent<SkylarkMast>();
+            tailPart = exhaustShutters != null && exhaustShutters.Length > 0 && exhaustShutters[0] != null
+                ? exhaustShutters[0].GetComponentInParent<UnitPart>(true) : null;
             All.Add(this);
             engine = GetComponentInChildren<Turbofan>();
-            nozzles = GetComponent<DuctedThrustSystem>().nozzles;
+            propulsion = GetComponent<DuctedThrustSystem>();
+            nozzles = propulsion.nozzles;
             turbine = engine.turbineAudio;
             turbineVolume = turbine != null ? turbine.volume : 0f;
             fuelMin = engine.fuelConsumptionMin;
@@ -90,20 +101,33 @@ namespace BoscaliSummer.Features.Skylark
             loss = engine.parasiticThrustLoss;
             thrust = engine.staticThrust;
             irMin = new float[nozzles.Length]; irMax = new float[nozzles.Length]; fanVolume = new float[nozzles.Length];
+            fanPitch = new float[nozzles.Length]; fanLoad = new float[nozzles.Length];
             for (int i = 0; i < nozzles.Length; i++)
             {
                 irMin[i] = nozzles[i].IRMin;
                 irMax[i] = nozzles[i].IRMax;
                 fanVolume[i] = nozzles[i].thrustMaxVolume;
+                fanPitch[i] = nozzles[i].thrustAudio != null ? nozzles[i].thrustAudio.pitch : 1f;
+                fanLoad[i] = 1f;
             }
             var list = new List<SkylarkHinge>();
+            var partList = new List<UnitPart>();
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? 1f : -1f;
-                if (intakeDoors[i] != null) list.Add(new SkylarkHinge(transform, intakeDoors[i], Vector3.up, side * IntakeClosed));
-                if (exhaustShutters[i] != null) list.Add(new SkylarkHinge(transform, exhaustShutters[i], Vector3.up, side * ShutterClosed));
+                if (intakeDoors[i] != null)
+                {
+                    list.Add(new SkylarkHinge(transform, intakeDoors[i], Vector3.up, side * IntakeClosed));
+                    partList.Add(intakeDoors[i].GetComponentInParent<UnitPart>(true));
+                }
+                if (exhaustShutters[i] != null)
+                {
+                    list.Add(new SkylarkHinge(transform, exhaustShutters[i], Vector3.up, side * ShutterClosed));
+                    partList.Add(exhaustShutters[i].GetComponentInParent<UnitPart>(true));
+                }
             }
             hinges = list.ToArray();
+            doorParts = partList.ToArray();
         }
 
         internal void SetMode(DriveMode mode)
@@ -119,7 +143,9 @@ namespace BoscaliSummer.Features.Skylark
             if (Time.time >= nextSlow) Sample(local);
             float demand = Mathf.Clamp01(engine.GetThrustRatio());
             bool running = aircraft.Ignition && !aircraft.disabled;
-            if (Mode == DriveMode.Ev && running && !Dry && GameAccess.IsServer())
+            bool engineLost = damage != null && damage.EngineLost;
+            bool noTurbine = Dry || engineLost;
+            if (Mode == DriveMode.Ev && running && !noTurbine && GameAccess.IsServer())
             {
                 bool limit = Electric && inputs.throttle > .95f && aircraft.speed < 30f && aircraft.rb.velocity.y < LimitSink;
                 sinking = limit ? sinking + Time.deltaTime : 0f;
@@ -132,15 +158,41 @@ namespace BoscaliSummer.Features.Skylark
                     SkylarkNet.Broadcast(aircraft);
                 }
             }
-            bool electric = running && (Dry ? Charge > 0f
+            bool electric = running && (noTurbine ? Charge > 0f
                 : Mode == DriveMode.Ev || Mode == DriveMode.Auto && (Electric ? demand < LeaveAbove && Charge > Floor : demand < EnterBelow && Charge > EnterCharge));
-            bool boost = running && !electric && !Dry && aircraft.speed < BoostMaxSpeed
+            bool boost = running && !electric && !noTurbine && aircraft.speed < BoostMaxSpeed
                 && (Boost ? inputs.throttle > .85f && Charge > BoostOut : inputs.throttle > .95f && Charge > BoostIn);
-            if (electric != Electric || boost != Boost) Apply(electric, boost);
-            float rate = Electric ? -(.0015f + .005f * demand) : Boost ? -BoostDrain : running && !Dry ? .012f : 0f;
+            float fanCap = damage != null ? damage.FanThrustCapacity : 1f;
+            if (electric != Electric || boost != Boost || Mathf.Abs(fanCap - appliedFanCap) > .02f) Apply(electric, boost, fanCap);
+            float rate = Electric ? -(.0015f + .005f * demand) : Boost ? -BoostDrain : running && !noTurbine ? .012f : 0f;
             Charge = Mathf.Clamp01(Charge + rate * Time.deltaTime);
             if (GameAccess.IsServer() && Time.time >= nextGun) CountShots();
             if (local) Warn();
+            FanSound(demand);
+        }
+
+        // Each fan sounds its own share of the thrust: a hard move pitches the loaded fans up and the unloaded ones down, and in
+        // the hover the whole note follows power. Fades out with the nozzle angle, so PLANE cruise sounds as before.
+        private void FanSound(float demand)
+        {
+            float hover = Mathf.Clamp01(Mathf.Sin(propulsion.angle * Mathf.Deg2Rad));
+            float power = Mathf.Lerp(1f, Mathf.Lerp(.8f, 1.25f, demand), hover);
+            float follow = 1f - Mathf.Exp(-14f * Time.deltaTime);
+            for (int i = 0; i < nozzles.Length; i++)
+            {
+                JetNozzle nozzle = nozzles[i];
+                if (nozzle == null || nozzle.thrustAudio == null) continue;
+                if (damage != null && (damage.IsFanDetached(i) || damage.FanHealth(i) <= 0f))
+                {
+                    nozzle.thrustMaxVolume = 0f;
+                    if (nozzle.thrustAudio.isPlaying) nozzle.thrustAudio.Stop();
+                    continue;
+                }
+                float load = nozzle.thrustProportion > 0f ? Mathf.Clamp(nozzle.priority / nozzle.thrustProportion, .4f, 1.7f) : 1f;
+                fanLoad[i] = Mathf.Lerp(fanLoad[i], Mathf.Lerp(1f, load, hover), follow);
+                nozzle.thrustMaxVolume = fanVolume[i] * (Electric ? FanNoise : 1f) * Mathf.Lerp(.7f, 1.4f, Mathf.InverseLerp(.4f, 1.7f, fanLoad[i]));
+                nozzle.thrustAudio.pitch = fanPitch[i] * power * (1f + .3f * (fanLoad[i] - 1f));
+            }
         }
 
         private void CountShots()
@@ -169,8 +221,13 @@ namespace BoscaliSummer.Features.Skylark
                 if (dry && local && !dryTold) { dryTold = true; SkylarkControl.Say("FUEL OUT: BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%"); }
             }
 
+            if (damage != null && damage.EngineLost && !engineTold)
+            {
+                engineTold = true;
+                if (local) SkylarkControl.Say("ENGINE LOST: BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%");
+            }
             if (!local || Time.time < born + 3f) return;
-            ThrustToWeight = SkylarkTemplate.MaxThrust / (aircraft.GetMass() * 9.81f);
+            ThrustToWeight = SkylarkTemplate.MaxThrust /(aircraft.GetMass() * 9.81f);
             Heavy = ThrustToWeight < HeavyRatio;
             if (Heavy && !heavyTold && aircraft.radarAlt < 2f)
             {
@@ -192,11 +249,14 @@ namespace BoscaliSummer.Features.Skylark
 
         private void LateUpdate()
         {
-            foreach (SkylarkHinge hinge in hinges) hinge.Step(Electric ? 1f : 0f, DoorSeconds, Time.deltaTime);
+            for (int i = 0; i < hinges.Length; i++)
+                if (doorParts[i] == null || !doorParts[i].IsDetached())
+                    hinges[i].Step(Electric ? 1f : 0f, DoorSeconds, Time.deltaTime);
             if (exhaustGlows != null && exhaustGlows.Length > 0)
             {
                 if (exhaustBlock == null) exhaustBlock = new MaterialPropertyBlock();
-                bool hot = aircraft.Ignition && !aircraft.disabled && !Electric && !Dry;
+                bool hot = aircraft.Ignition && !aircraft.disabled && !Electric && !Dry
+                    && (damage == null || !damage.EngineLost) && (tailPart == null || !tailPart.IsDetached());
                 float level = hot ? (Boost ? 1f : Mathf.Lerp(.25f, .72f, Mathf.Clamp01(engine.GetThrustRatio()))) : 0f;
                 if (Mathf.Abs(level - shownGlow) > .04f)
                 {
@@ -209,23 +269,24 @@ namespace BoscaliSummer.Features.Skylark
             }
         }
 
-        private void Apply(bool electric, bool boost)
+        private void Apply(bool electric, bool boost, float fanCap)
         {
             Electric = electric;
             Boost = boost;
+            appliedFanCap = fanCap;
             if (electric) Silent.Add(aircraft); else Silent.Remove(aircraft);
             for (int i = 0; i < nozzles.Length; i++)
             {
                 if (nozzles[i] == null) continue;
                 nozzles[i].IRMin = irMin[i] * (electric ? Heat : 1f);
                 nozzles[i].IRMax = irMax[i] * (electric ? Heat : 1f);
-                nozzles[i].thrustMaxVolume = fanVolume[i] * (electric ? FanNoise : 1f);
             }
             engine.fuelConsumptionMin = electric ? 0f : fuelMin;
             engine.fuelConsumptionMax = electric ? 0f : fuelMax;
 
+            float baseRatio = electric ? EvThrust * EvThrust : boost ? 1f + BoostGain : 1f;
             engine.staticThrust = electric ? thrust * EvThrust : thrust;
-            engine.parasiticThrustLoss = electric ? loss + thrust * EvThrust * (1f - EvThrust) : boost ? loss - thrust * BoostGain : loss;
+            engine.parasiticThrustLoss = loss + thrust * (electric ? EvThrust : 1f) - thrust * baseRatio * fanCap;
             if (turbine != null) turbine.volume = turbineVolume * (electric ? TurbineNoise : 1f);
         }
 
@@ -233,6 +294,14 @@ namespace BoscaliSummer.Features.Skylark
         {
             Silent.Remove(aircraft);
             All.Remove(this);
+        }
+
+        internal static void ResetStatic()
+        {
+            gaugeAircraft = null;
+            gaugeDrive = null;
+            Silent.Clear();
+            All.Clear();
         }
 
         private static SkylarkDrive LocalDrive()
@@ -265,24 +334,42 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [HarmonyPatch(typeof(Unit), nameof(Unit.HasIRSignature))]
+    [HarmonyPatch]
     internal static class SkylarkSilentRunningPatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Unit), nameof(Unit.HasIRSignature));
+        private static bool Prepare() => TargetMethod() != null;
+
         private static void Postfix(Unit __instance, ref bool __result)
         {
-            if (__result && SkylarkDrive.IsSilent(__instance)) __result = false;
+            try
+            {
+                if (__result && __instance != null && SkylarkDrive.IsSilent(__instance)) __result = false;
+            }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkSilentRunningPatch), error); }
         }
     }
 
-    [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.UseFuel))]
+    [HarmonyPatch]
     internal static class SkylarkBatteryFuelPatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Aircraft), nameof(Aircraft.UseFuel));
+        private static bool Prepare() => TargetMethod() != null;
+
         [HarmonyAfter("com.marci.boscalisummer.module.ares")]
         private static bool Prefix(Aircraft __instance, float fuelDrawn, ref bool __result)
         {
-            if (fuelDrawn > 0f || !SkylarkDrive.IsSilent(__instance)) return true;
-            __result = true;
-            return false;
+            try
+            {
+                if (fuelDrawn > 0f || __instance == null || !SkylarkDrive.IsSilent(__instance)) return true;
+                __result = true;
+                return false;
+            }
+            catch (Exception error)
+            {
+                PatchGuard.Report(nameof(SkylarkBatteryFuelPatch), error);
+                return true;
+            }
         }
     }
 }

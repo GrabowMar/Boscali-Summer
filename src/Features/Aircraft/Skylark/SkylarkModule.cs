@@ -2,20 +2,25 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Modules;
 
 namespace BoscaliSummer.Features.Skylark
 {
     internal sealed class SkylarkModule : IModule
     {
+        internal static ManualLogSource Log { get; private set; }
+
         public ModuleMetadata Metadata => new ModuleMetadata("skylark", "VS-4 Skylark");
         public Type[] PatchTypes => new[] { typeof(SkylarkEncyclopediaPatch), typeof(SkylarkBlueprinterPatch), typeof(SkylarkLiveryPatch), typeof(SkylarkAeroInitializePatch), typeof(SkylarkNozzleGaugePatch), typeof(SkylarkNozzleCaptionPatch), typeof(SkylarkHangarAvailabilityPatch), typeof(SkylarkSupplyPatch), typeof(SkylarkSilentRunningPatch), typeof(SkylarkBatteryFuelPatch), typeof(SkylarkGearSelfContactPatch), typeof(SkylarkCoilsDryPatch), typeof(SkylarkDroneCommandPatch), typeof(SkylarkModeButtonPatch) };
         public void Install(ModuleContext context)
         {
+            Log = context.Logger;
             context.AddService<ISkylarkControl>(context.AddSceneService<SkylarkControl>(80));
             context.AddSceneService<SkylarkNet>(81);
             ScopeGauges.Register("drive", SkylarkDrive.ReadGauge);
@@ -28,6 +33,11 @@ namespace BoscaliSummer.Features.Skylark
             {
                 ScopeGauges.Unregister("drive", SkylarkDrive.ReadGauge);
                 if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
+                SkylarkDrive.ResetStatic();
+                SkylarkFlightMode.ResetStatic();
+                SkylarkAirframeMeshes.ClearOriginalMeshes();
+                SkylarkControl.FansHeld = false;
+                Log = null;
             });
         }
     }
@@ -43,28 +53,45 @@ namespace BoscaliSummer.Features.Skylark
 
         private static void Postfix(Encyclopedia __0, IEnumerable __1)
         {
-            foreach (object entry in __1)
-                if (Asset.GetValue(entry) is AssetBundle pack && pack != null && pack.name == "boscalisummer")
-                {
-                    SkylarkTemplate.Register(__0, pack);
-                    return;
-                }
+            try
+            {
+                if (__1 == null) return;
+                foreach (object entry in __1)
+                    if (entry != null && Asset.GetValue(entry) is AssetBundle pack && pack != null && pack.name == "boscalisummer")
+                    {
+                        SkylarkTemplate.Register(__0, pack);
+                        return;
+                    }
+            }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkBlueprinterPatch), error); }
         }
     }
 
-    [HarmonyPatch(typeof(Encyclopedia), "AfterLoad", new Type[] { })]
+    [HarmonyPatch]
     internal static class SkylarkEncyclopediaPatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Encyclopedia), "AfterLoad", Type.EmptyTypes);
+        private static bool Prepare() => TargetMethod() != null;
+
         private static void Prefix(Encyclopedia __instance)
         {
-            __instance.aircraft.RemoveAll(d => d != null && d.jsonKey == SkylarkTemplate.Key);
-            __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == SkylarkWeapons.TurretKey);
+            try
+            {
+                if (__instance == null) return;
+                __instance.aircraft.RemoveAll(d => d != null && d.jsonKey == SkylarkTemplate.Key);
+                __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == SkylarkWeapons.TurretKey);
+            }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkEncyclopediaPatch) + ".Prefix", error); }
         }
 
         [HarmonyAfter("com.marci.boscalisummer.module.sea-content")]
         private static void Postfix(Encyclopedia __instance)
         {
-            if (SkylarkTemplate.Definition != null) SkylarkTemplate.Register(__instance);
+            try
+            {
+                if (__instance != null && SkylarkTemplate.Definition != null) SkylarkTemplate.Register(__instance);
+            }
+            catch (Exception error) { PatchGuard.Report(nameof(SkylarkEncyclopediaPatch) + ".Postfix", error); }
         }
     }
 }

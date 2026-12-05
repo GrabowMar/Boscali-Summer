@@ -51,9 +51,12 @@ namespace BoscaliSummer.Features.Skylark
             {
                 SkylarkStrobe strobe = aircraft.gameObject.AddComponent<SkylarkStrobe>();
                 strobe.strobes = strobes;
+                strobe.strobeParts = strobes.Select(r => r.GetComponentInParent<UnitPart>(true)).ToArray();
                 strobe.lit = left.litMaterial;
                 strobe.dark = SkylarkMaterials.Skin;
-                strobe.navLens = records[0].renderer;
+                strobe.navLenses = new[] { records[0].renderer, records[1].renderer, records[2].renderer };
+                strobe.navLitMaterials = new[] { left.litMaterial, right.litMaterial, landing.litMaterial };
+                strobe.navParts = new[] { records[0].part, records[1].part, records[2].part };
                 strobe.glows = strobes.Select(r =>
                 {
                     var point = new GameObject("SkylarkStrobeGlow");
@@ -168,27 +171,52 @@ namespace BoscaliSummer.Features.Skylark
     {
         private const float Period = 1.2f, Flash = .06f, Gap = .1f;
         [SerializeField] internal Renderer[] strobes;
+        [SerializeField] internal UnitPart[] strobeParts;
         [SerializeField] internal Light[] glows;
         [SerializeField] internal Material lit, dark;
-        [SerializeField] internal Renderer navLens;
+        [SerializeField] internal Renderer[] navLenses;
+        [SerializeField] internal Material[] navLitMaterials;
+        [SerializeField] internal UnitPart[] navParts;
         private Aircraft aircraft;
-        private bool shown;
+        private bool[] shown;
 
         internal int Flashes { get; private set; }
         internal float LastFlash { get; private set; } = -100f;
 
-        private void Awake() => aircraft = GetComponent<Aircraft>();
+        private void Awake()
+        {
+            aircraft = GetComponent<Aircraft>();
+            shown = new bool[strobes != null ? strobes.Length : 0];
+        }
+
+        private bool AnyNavLit()
+        {
+            if (navLenses == null || navLitMaterials == null) return false;
+            for (int i = 0; i < navLenses.Length && i < navLitMaterials.Length; i++)
+            {
+                if (navLenses[i] == null) continue;
+                if (navParts != null && i < navParts.Length && navParts[i] != null && navParts[i].IsDetached()) continue;
+                if (navLenses[i].sharedMaterial == navLitMaterials[i]) return true;
+            }
+            return false;
+        }
 
         private void LateUpdate()
         {
+            if (strobes == null || shown == null) return;
             float t = Time.time % Period;
-
-            bool on = !aircraft.disabled && navLens != null && navLens.sharedMaterial == lit && (t < Flash || t > Flash + Gap && t < 2f * Flash + Gap);
-            if (on == shown) return;
-            shown = on;
-            if (on) { Flashes++; LastFlash = Time.time; }
-            foreach (Renderer strobe in strobes) if (strobe != null) strobe.sharedMaterial = on ? lit : dark;
-            foreach (Light glow in glows) if (glow != null) glow.enabled = on;
+            bool pulse = !aircraft.disabled && AnyNavLit() && (t < Flash || t > Flash + Gap && t < 2f * Flash + Gap);
+            bool counted = false;
+            for (int i = 0; i < strobes.Length; i++)
+            {
+                bool attached = strobeParts == null || i >= strobeParts.Length || strobeParts[i] == null || !strobeParts[i].IsDetached();
+                bool on = pulse && attached;
+                if (on == shown[i]) continue;
+                shown[i] = on;
+                if (on && !counted) { counted = true; Flashes++; LastFlash = Time.time; }
+                if (strobes[i] != null) strobes[i].sharedMaterial = on ? lit : dark;
+                if (glows != null && i < glows.Length && glows[i] != null) glows[i].enabled = on;
+            }
         }
     }
 

@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Skylark
 {
     // Rebuilds each duct as a slim, fast-looking lift fan in the airframe's faceted design language: a thin lathed aerofoil
     // shroud (tight radiused lip carrying a satin erosion strip, a 10-sided faceted cowl between a crisp chine ridge and an aft
-    // chine, a fine trailing edge), a slender fixed tail cone held by three swept stators, a pointed spinner and seven scimitar
+    // chine, a fine trailing edge), a slender fixed tail cone held by nine swept stators, a pointed spinner and seven scimitar
     // blades on Rotor_<s> (so the blur swap still hides them).
     // Duct space: axis +Z is the inlet, the rotor plane sits at z = .02, the shroud spans z +.15..-.27 and r 1.075..1.15: the
     // prefab ring's outer diameter on a shorter chord than its z +.18..-.30 (SkylarkGeometry's shroud hitboxes match it).
@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Skylark
     // DuctShroud_* joins the duct's native damage list.
     internal static class SkylarkDucts
     {
-        private const int Segments = 80, LodSegments = 24, Facets = 10, HubSegments = 28, Blades = 7, Stators = 3;
+        private const int Segments = 80, MidSegments = 40, LodSegments = 24, Facets = 10, HubSegments = 28, HubMidSegments = 20, Blades = 7, Stators = 9;
         private const float Throat = 1.075f, ThroatTop = .05f, ThroatEnd = -.03f, Cowl = 1.15f, ChineZ = .04f, LipZ = .12f, LipR = 1.11f, Nose = .03f;
         private const float AftChineZ = -.14f, AftChineR = 1.138f, FacetTop = .07f;
         private const float TeZ = -.27f, TeIn = 1.10f, TeOut = 1.112f, TipRadius = 1.06f, HubRadius = .16f, RotorZ = .02f, PatchUv = .0002f;
@@ -27,10 +27,11 @@ namespace BoscaliSummer.Features.Skylark
 
         internal static void Build(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            Mesh shroud = Shroud(Segments), shroudLod = Shroud(LodSegments);
+            Mesh shroud = Shroud(Segments), shroudMid = Shroud(MidSegments), shroudLod = Shroud(LodSegments);
             Mesh liner = Subset(shroud, "BS_Skylark_DuctLiner", Liner, Strip, Exit);
+            Mesh linerMid = Subset(shroudMid, "BS_Skylark_DuctLiner_Mid", Liner, Strip, Exit);
             Mesh linerLod = Subset(shroudLod, "BS_Skylark_DuctLiner_LOD", Liner, Strip, Exit);
-            Mesh body = CentreBody(HubSegments), bodyLod = CentreBody(16);
+            Mesh body = CentreBody(HubSegments), bodyMid = CentreBody(HubMidSegments), bodyLod = CentreBody(16);
             Material[] linerMaterials = { SkylarkMeshKit.DuctLiner, SkylarkMeshKit.SatinTitanium, SkylarkMeshKit.DuctExit };
             Material[] bodyMaterials = { SkylarkMeshKit.DuctLiner, SkylarkMeshKit.Graphite };
             string[] suffixes = { "FL", "FR", "RL", "RR" };
@@ -48,7 +49,12 @@ namespace BoscaliSummer.Features.Skylark
                 // The cowl keeps the prefab skin material, so SkylarkMaterials.Refit gives it native damage and the livery colour;
                 // every vertex samples a patch a couple of texels wide round one ring texel, so the atlas cannot paint stray panel art
                 // over the lathe yet the UVs keep a real gradient (a constant UV leaves the skin shader's tangent frame degenerate).
-                foreach ((Mesh source, string name) in new[] { (shroud, "DuctShroud_" + suffix), (shroudLod, "DuctShroud_" + suffix + "_LOD") })
+                foreach ((Mesh source, string name, bool shadows) in new[]
+                {
+                    (shroud, "DuctShroud_" + suffix, true),
+                    (shroudMid, "LodMid_DuctShroud_" + suffix, false),
+                    (shroudLod, "DuctShroud_" + suffix + "_LOD", false)
+                })
                 {
                     Mesh cowl = Subset(source, "BS_Skylark_DuctCowl", Skin);
                     var lathe = new List<Vector2>();
@@ -56,20 +62,23 @@ namespace BoscaliSummer.Features.Skylark
                     for (int channel = 0; channel < skinUv.Length; channel++)
                         cowl.SetUVs(channel, lathe.Select(uv => skinUv[channel] + new Vector2(uv.x / 16f, uv.y / 4f) * PatchUv).ToArray());
                     cowl.RecalculateTangents();
-                    nodes[name] = Attach(name, duct, cowl, new[] { ring.sharedMaterial }, layer, true);
+                    nodes[name] = Attach(name, duct, cowl, new[] { ring.sharedMaterial }, layer, shadows);
                 }
                 nodes["DuctLiner_" + suffix] = Attach("DuctLiner_" + suffix, duct, liner, linerMaterials, layer, true);
-                nodes["DuctLiner_" + suffix + "_LOD"] = Attach("DuctLiner_" + suffix + "_LOD", duct, linerLod, linerMaterials, layer, true);
+                nodes["LodMid_DuctLiner_" + suffix] = Attach("LodMid_DuctLiner_" + suffix, duct, linerMid, linerMaterials, layer, false);
+                nodes["DuctLiner_" + suffix + "_LOD"] = Attach("DuctLiner_" + suffix + "_LOD", duct, linerLod, linerMaterials, layer, false);
                 nodes["DuctHub_" + suffix] = Attach("DuctHub_" + suffix, duct, body, bodyMaterials, layer, true);
-                nodes["DuctHub_" + suffix + "_LOD"] = Attach("DuctHub_" + suffix + "_LOD", duct, bodyLod, bodyMaterials, layer, true);
+                nodes["LodMid_DuctHub_" + suffix] = Attach("LodMid_DuctHub_" + suffix, duct, bodyMid, bodyMaterials, layer, false);
+                nodes["DuctHub_" + suffix + "_LOD"] = Attach("DuctHub_" + suffix + "_LOD", duct, bodyLod, bodyMaterials, layer, false);
 
                 foreach (string side in new[] { "_A", "_B" })
-                    if (nodes.TryGetValue("ExitVane_" + suffix + side, out Transform vane) && vane != null) FitVane(duct, vane);
+                    if (nodes.TryGetValue("ExitVane_" + suffix + side, out Transform vane) && vane != null) BuildExitVane(duct, vane);
 
                 Transform rotor = nodes["Rotor_" + suffix];
                 // Blade handedness follows the spin SkylarkAnimation gives this rotor (FL and RR turn +phase about the rotor's forward).
                 float spin = (d == 0 || d == 3 ? 1f : -1f) * Mathf.Sign(duct.InverseTransformDirection(rotor.forward).z);
                 nodes["Fittings_DuctStators_" + suffix] = Attach("Fittings_DuctStators_" + suffix, duct, StatorRing(spin), new[] { SkylarkMeshKit.DuctExit }, layer, true);
+                nodes["Fittings_DuctStatorCollars_" + suffix] = StatorCollars(spin).Attach("Fittings_DuctStatorCollars_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
                 float outboard = duct.InverseTransformPoint(aircraft.transform.position).x > 0f ? -1f : 1f;
                 nodes["Fittings_DuctSeams_" + suffix] = Seams(outboard).Attach("Fittings_DuctSeams_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DuctExit, layer, false);
                 nodes["Fittings_DuctActuator_" + suffix] = Actuator(outboard).Attach("Fittings_DuctActuator_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Graphite, layer, false);
@@ -87,7 +96,7 @@ namespace BoscaliSummer.Features.Skylark
                 rotor.GetComponent<MeshFilter>().sharedMesh = Into(BladeDisc(spin), duct, rotor);
                 rotor.GetComponent<Renderer>().sharedMaterials = new[] { SkylarkMeshKit.FanComposite };
                 MeshFilter hub = nodes["Rotor_" + suffix + "_Hub"].GetComponent<MeshFilter>();
-                if (hub != null) hub.sharedMesh = new Mesh { name = "BS_Skylark_RotorHubEmpty" };
+                if (hub != null) hub.sharedMesh = new Mesh { name = "BS_Skylark_RotorHubEmpty", hideFlags = HideFlags.DontUnloadUnusedAsset };
                 Attach("Rotor_" + suffix + "_Spinner", rotor, Into(Spinner(), duct, rotor), new[] { SkylarkMeshKit.SpinnerGrey, SkylarkMeshKit.Graphite }, layer, false);
             }
         }
@@ -174,29 +183,95 @@ namespace BoscaliSummer.Features.Skylark
             filter.sharedMesh = mesh;
         }
 
-        // The prefab exit vanes were sized for the old, longer ring: shrink each about its hinge until it spans inside the
-        // diffuser exit, then slide it forward so it stays inside the shroud chord. Mesh bounds work on unreadable meshes.
-        private static void FitVane(Transform duct, Transform vane)
+        // Replaces each flat prefab exit vane with a profiled NACA-0012 aerofoil louvre (.18 m chord) and machined end trunnion pins
+        // aligned along the vane's existing hinge axis (duct local X), tucked cleanly inside the diffuser exit so SkylarkAnimation
+        // yaw deflection (+/-15 deg) clears both the stators and the diffuser liner.
+        private static void BuildExitVane(Transform duct, Transform vane)
         {
             MeshFilter filter = vane.GetComponent<MeshFilter>();
-            if (filter == null || filter.sharedMesh == null) return;
-            Bounds b = filter.sharedMesh.bounds;
-            float Extent(Func<Vector3, float> measure, bool max)
+            if (filter == null) return;
+            vane.localScale = Vector3.one;
+            Vector3 lp = vane.localPosition;
+            lp.z = -.205f;
+            vane.localPosition = lp;
+
+            float y0 = lp.y;
+            float zPivot = lp.z;
+            float halfSpan = Mathf.Sqrt(Mathf.Max(.04f, TeIn * TeIn - y0 * y0)) - .015f;
+            const float chord = .18f;
+            const float tc = .12f;
+            float zLe = zPivot + chord * .35f;
+
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            int ring = FoilX.Length;
+            float[] stations = { -halfSpan, -halfSpan * .5f, 0f, halfSpan * .5f, halfSpan };
+            for (int s = 0; s < stations.Length; s++)
             {
-                float best = max ? float.MinValue : float.MaxValue;
-                for (int c = 0; c < 8; c++)
+                float xPos = stations[s];
+                for (int i = 0; i < ring; i++)
                 {
-                    Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
-                    float m = measure(duct.InverseTransformPoint(vane.TransformPoint(corner)));
-                    best = max ? Mathf.Max(best, m) : Mathf.Min(best, m);
+                    float fx = FoilX[i];
+                    float half = 5f * tc * (.2969f * Mathf.Sqrt(fx) - .126f * fx - .3516f * fx * fx + .2843f * fx * fx * fx - .1036f * fx * fx * fx * fx);
+                    float y = y0 + chord * (i <= 7 ? half : -half);
+                    float z = zLe - chord * fx;
+                    vertices.Add(new Vector3(xPos, y, z));
                 }
-                return best;
             }
-            float reach = Extent(p => new Vector2(p.x, p.y).magnitude, true);
-            if (reach > TeIn - .04f) vane.localScale *= (TeIn - .04f) / reach;
-            float aft = Extent(p => p.z, false);
-            Debug.Log("BSDBG vane " + vane.name + " parent " + vane.parent.name + " reach " + reach + " aft " + aft + " fore " + Extent(p => p.z, true) + " bounds " + b + " scale " + vane.localScale);
-            if (aft < TeZ + .01f) vane.position += duct.TransformVector(0f, 0f, TeZ + .01f - aft);
+            void Face(int a, int b, int c, Vector3 outward)
+            {
+                bool forward = Vector3.Dot(Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]), outward) > 0f;
+                triangles.Add(a);
+                triangles.Add(forward ? b : c);
+                triangles.Add(forward ? c : b);
+            }
+            for (int s = 0; s + 1 < stations.Length; s++)
+            {
+                int row = s * ring;
+                for (int i = 0; i < ring; i++)
+                {
+                    int j = (i + 1) % ring;
+                    int a = row + i, b = row + j, c = row + ring + j, d = row + ring + i;
+                    Vector3 center = new Vector3((stations[s] + stations[s + 1]) * .5f, y0, (vertices[a].z + vertices[b].z) * .5f);
+                    Vector3 outward = (vertices[a] + vertices[b] + vertices[c] + vertices[d]) * .25f - center;
+                    Face(a, b, c, outward);
+                    Face(a, c, d, outward);
+                }
+            }
+            // End caps + machined trunnion pins anchored into the diffuser liner
+            foreach (int end in new[] { 0, stations.Length - 1 })
+            {
+                float dir = end == 0 ? -1f : 1f;
+                int row = end * ring;
+                int capCenter = vertices.Count;
+                vertices.Add(new Vector3(stations[end], y0, zPivot));
+                for (int i = 0; i < ring; i++)
+                    Face(capCenter, row + i, row + (i + 1) % ring, Vector3.right * dir);
+
+                const int pinSides = 8;
+                const float pinR = .013f;
+                float x0 = stations[end], x1 = stations[end] + dir * .035f;
+                int pBase = vertices.Count;
+                for (int i = 0; i < pinSides; i++)
+                {
+                    float ang = i * Mathf.PI * 2f / pinSides;
+                    float py = y0 + Mathf.Cos(ang) * pinR, pz = zPivot + Mathf.Sin(ang) * pinR;
+                    vertices.Add(new Vector3(x0, py, pz));
+                    vertices.Add(new Vector3(x1, py, pz));
+                }
+                for (int i = 0; i < pinSides; i++)
+                {
+                    int next = (i + 1) % pinSides;
+                    int a0 = pBase + i * 2, b0 = a0 + 1, a1 = pBase + next * 2, b1 = a1 + 1;
+                    Vector3 outDir = ((vertices[a0] + vertices[a1]) * .5f) - new Vector3(x0, y0, zPivot);
+                    Face(a0, a1, b1, outDir);
+                    Face(a0, b1, b0, outDir);
+                }
+            }
+
+            filter.sharedMesh = Into(FoilMesh("BS_Skylark_ExitVane", vertices, triangles), duct, vane);
+            if (vane.TryGetComponent(out Renderer renderer))
+                renderer.sharedMaterials = new[] { SkylarkMeshKit.Graphite };
         }
 
         // Radial scale that brings the prefab blade tips to TipRadius in duct space; never shrinks. Mesh bounds work on unreadable
@@ -231,21 +306,20 @@ namespace BoscaliSummer.Features.Skylark
             return mesh;
         }
 
-        // Seven narrow scimitar blades: chord .09 at the root (buried in the spinner), widest (.13) past mid-span, .06 at the tip;
-        // 46 deg pitch and 7% thickness at the root, 20 deg and 2.5% at the tip; tips swept hard back against the turn and raked
-        // aft, tips at TipRadius (1.5 cm inside the throat).
+        // Seven higher-solidity scimitar blades: chord .14 at the root (buried in the spinner), .20 near 60% span, .16 at the tip;
+        // 46 deg pitch and 8% thickness at the root, 20 deg and 3.2% at the tip; refined -.20 rad sweep, tips at TipRadius.
         private static Mesh BladeDisc(float spin)
         {
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             for (int k = 0; k < Blades; k++)
-                Foil(vertices, triangles, 8, k * Mathf.PI * 2f / Blades, spin, true, f => (Mathf.Lerp(.11f, TipRadius, f), -spin * .32f * f * f,
-                    RotorZ - .05f * f * f, Mathf.Lerp(.09f, .06f, f) + .06f * Mathf.Sin(Mathf.PI * Mathf.Pow(f, .8f)),
-                    Mathf.Lerp(46f, 20f, Mathf.Pow(f, .7f)) * Mathf.Deg2Rad, Mathf.Lerp(.07f, .025f, f), .035f));
+                Foil(vertices, triangles, 8, k * Mathf.PI * 2f / Blades, spin, true, f => (Mathf.Lerp(.11f, TipRadius, f), -spin * .20f * f * f,
+                    RotorZ - .04f * f * f, Mathf.Lerp(.14f, .16f, f) + .055f * Mathf.Sin(Mathf.PI * Mathf.Pow(f, .78f)),
+                    Mathf.Lerp(46f, 20f, Mathf.Pow(f, .7f)) * Mathf.Deg2Rad, Mathf.Lerp(.08f, .032f, f), .042f));
             return FoilMesh("BS_Skylark_FanBlades", vertices, triangles);
         }
 
-        // Three bold dark exit stators from inside the tail cone to inside the diffuser wall, leaned against the swirl and swept aft.
+        // Nine slim cambered exit de-swirl stators (coprime with 7 blades) from the tail cone to the diffuser wall, clearing the exit vanes.
         private static Mesh StatorRing(float spin)
         {
             var vertices = new List<Vector3>();
@@ -253,9 +327,9 @@ namespace BoscaliSummer.Features.Skylark
             for (int k = 0; k < Stators; k++)
                 Foil(vertices, triangles, 4, (k + .5f) * Mathf.PI * 2f / Stators, -spin, false, f =>
                 {
-                    float z = -.09f - .11f * f;
-                    return (Mathf.Lerp(HubRadius - .03f, LinerRadius(z) + .01f, f), -spin * .10f * f, z, Mathf.Lerp(.16f, .12f, f),
-                        74f * Mathf.Deg2Rad, .10f, .04f);
+                    float z = -.065f - .065f * f;
+                    return (Mathf.Lerp(HubRadius - .03f, LinerRadius(z) + .01f, f), -spin * .08f * f, z, Mathf.Lerp(.12f, .10f, f),
+                        74f * Mathf.Deg2Rad, .08f, .045f);
                 });
             return FoilMesh("BS_Skylark_DuctStators", vertices, triangles);
         }
@@ -313,9 +387,25 @@ namespace BoscaliSummer.Features.Skylark
             return new Vector3(Mathf.Cos(angle) * r, Mathf.Sin(angle) * r, p.y);
         }
 
+        // Machined root collar on the tailcone and tip mounting pads on the diffuser wall for all exit stators.
+        private static SkylarkMeshKit.Builder StatorCollars(float spin)
+        {
+            var builder = new SkylarkMeshKit.Builder();
+            builder.HollowRing(new Vector3(0f, 0f, -.085f), Vector3.forward, HubRadius - .025f, HubRadius + .014f, .12f, HubSegments);
+            float rTip = LinerRadius(-.13f);
+            for (int k = 0; k < Stators; k++)
+            {
+                float az = (k + .5f) * Mathf.PI * 2f / Stators - spin * .08f / rTip;
+                var dir = new Vector3(Mathf.Cos(az), Mathf.Sin(az), 0f);
+                Quaternion rot = Quaternion.LookRotation(Vector3.forward, dir);
+                builder.Box(dir * (rTip - .004f) + Vector3.forward * -.13f, new Vector3(.024f, .018f, .11f), rot);
+            }
+            return builder;
+        }
+
         private static Mesh FoilMesh(string name, List<Vector3> vertices, List<int> triangles)
         {
-            var mesh = new Mesh { name = name };
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
             mesh.SetUVs(0, new Vector2[vertices.Count]);
@@ -340,15 +430,26 @@ namespace BoscaliSummer.Features.Skylark
             return builder;
         }
 
-        // Slim swivel-actuator fairing riding the outboard cowl along the pivot axis, tapered at both ends.
+        // Mechanically grounded duct tilt assembly coaxial with the X pivot axis: inboard trunnion bearing flange,
+        // coaxial rotary-actuator drum with hydraulic manifold block where the arm/canard meets the shroud, plus a slim
+        // flush inspection cap on the outboard rim.
         private static SkylarkMeshKit.Builder Actuator(float outboard)
         {
             var builder = new SkylarkMeshKit.Builder();
-            const float radius = .02f;
-            Vector3 At(float z) => new Vector3(outboard * (SkinRadius(0f, z) + radius * .8f), 0f, z);
-            builder.Cylinder(At(.09f), At(.03f), .004f, radius, 10, false);
-            builder.Cylinder(At(.03f), At(-.11f), radius, radius, 10, false);
-            builder.Cylinder(At(-.11f), At(-.19f), radius, .004f, 10);
+            float inboard = -outboard;
+            const float pivotZ = -.05f;
+            float cowlIn = SkinRadius(inboard > 0f ? 0f : Mathf.PI, pivotZ);
+            float cowlOut = SkinRadius(outboard > 0f ? 0f : Mathf.PI, pivotZ);
+
+            Vector3 Pin(float x) => new Vector3(inboard * x, 0f, pivotZ);
+            builder.Cylinder(Pin(cowlIn - .02f), Pin(cowlIn + .06f), .142f, .122f, 16);
+            builder.Cylinder(Pin(cowlIn + .06f), Pin(cowlIn + .22f), .112f, .112f, 16);
+            builder.HollowRing(Pin(cowlIn + .14f), Vector3.right, .108f, .126f, .036f, 16);
+            builder.Cylinder(Pin(cowlIn + .22f), Pin(cowlIn + .30f), .092f, .078f, 14);
+            builder.BevelBox(new Vector3(inboard * (cowlIn + .14f), -.088f, pivotZ), new Vector3(.13f, .068f, .092f), .008f);
+
+            Vector3 Pout(float x) => new Vector3(outboard * x, 0f, pivotZ);
+            builder.Cylinder(Pout(cowlOut - .015f), Pout(cowlOut + .028f), .054f, .038f, 12);
             return builder;
         }
 
@@ -450,7 +551,7 @@ namespace BoscaliSummer.Features.Skylark
             }
             Add(Throat, ThroatTop, Liner);
             Add(Throat + .003f, (ThroatTop + LipZ - Nose * .34f) * .5f, Liner);
-            return Lathe("BS_Skylark_DuctShroud", points, material, 4, segments, creases, segments == Segments ? Skin : -1);
+            return Lathe("BS_Skylark_DuctShroud", points, material, 4, segments, creases, segments >= MidSegments ? Skin : -1);
         }
 
         // Slender fixed tail cone the stators hold, starting just aft of the spinner and running to a point past the exit plane.
@@ -486,6 +587,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             Mesh mesh = Object.Instantiate(source);
             mesh.name = name;
+            mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
             mesh.subMeshCount = submeshes.Length;
             for (int s = 0; s < submeshes.Length; s++) mesh.SetTriangles(source.GetTriangles(submeshes[s]), s);
             mesh.RecalculateBounds();
@@ -551,8 +653,7 @@ namespace BoscaliSummer.Features.Skylark
                         for (int j = 0; j < perFacet; j++)
                         {
                             int a0 = strip + j * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
-                            if (forward) tris.AddRange(new[] { a0, b0, b1, a0, b1, a1 });
-                            else tris.AddRange(new[] { a0, b1, b0, a0, a1, b1 });
+                            AddQuad(tris, a0, b0, b1, a1, forward);
                         }
                     }
                     arc += length;
@@ -575,11 +676,10 @@ namespace BoscaliSummer.Features.Skylark
                 for (int j = 0; j < segments; j++)
                 {
                     int a0 = first + j * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
-                    if (forward) tris.AddRange(new[] { a0, b0, b1, a0, b1, a1 });
-                    else tris.AddRange(new[] { a0, b1, b0, a0, a1, b1 });
+                    AddQuad(tris, a0, b0, b1, a1, forward);
                 }
             }
-            var mesh = new Mesh { name = name, subMeshCount = submeshes };
+            var mesh = new Mesh { name = name, subMeshCount = submeshes, hideFlags = HideFlags.DontUnloadUnusedAsset };
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
@@ -587,6 +687,20 @@ namespace BoscaliSummer.Features.Skylark
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
             return mesh;
+        }
+
+        private static void AddQuad(List<int> tris, int a0, int b0, int b1, int a1, bool forward)
+        {
+            if (forward)
+            {
+                tris.Add(a0); tris.Add(b0); tris.Add(b1);
+                tris.Add(a0); tris.Add(b1); tris.Add(a1);
+            }
+            else
+            {
+                tris.Add(a0); tris.Add(b1); tris.Add(b0);
+                tris.Add(a0); tris.Add(a1); tris.Add(b1);
+            }
         }
 
         private static Transform Attach(string name, Transform parent, Mesh mesh, Material[] materials, int layer, bool castShadows)

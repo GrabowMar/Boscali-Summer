@@ -12,13 +12,13 @@ namespace BoscaliSummer.Features.Skylark
     internal sealed class SkylarkFlightMode : MonoBehaviour
     {
         private const float HoverAlt = 1.5f, PlaneSeedSpeed = 60f;
-        private const float DroneMaxTilt = 45f, DroneForwardSpeed = 34f, DroneReverseSpeed = 16f, DroneSideSpeed = 23f;
-        private const float DroneAttitudeP = 26f, DroneAttitudeD = 10f, DroneMaxTiltAccel = 28f;
-        private const float DroneYawRate = 1.4f, DroneYawGain = 5f, DroneMaxYawAccel = 7f;
+        private const float DroneMaxTilt = 60f, DroneForwardSpeed = 34f, DroneReverseSpeed = 22f, DroneSideSpeed = 28f;
+        private const float DroneAttitudeP = 44f, DroneAttitudeD = 13f, DroneMaxTiltAccel = 45f;
+        private const float DroneYawRate = 2.2f, DroneYawGain = 7f, DroneMaxYawAccel = 12f;
         // Share of the wanted sideways acceleration pushed straight onto the body, so moves start before the airframe has tilted.
         private const float DroneDirectShare = .45f, NozzleSlew = 150f, PlaneNozzleSlew = 60f;
         private const float DroneStickDeadzone = .055f, DroneThrottleDeadband = .07f;
-        private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 2.2f;
+        private const float DroneClimbSpeed = 22f, DroneDescentSpeed = 12f, DroneVertGain = 3f, DroneHorizGain = 3.2f;
         private const float DroneHoverReserve = .96f, DroneMinHorizontalAccel = 1.5f;
         // Hold: once braked below the latch speed, pull back to the latched point; gains sit well under the velocity loop.
         private const float HoldLatchSpeed = .6f, HoldLatchClimb = .6f, HoldPosGain = .7f, HoldPosMaxSpeed = 3f, HoldAltGain = 1.2f, HoldAltMaxSpeed = 2f;
@@ -33,6 +33,7 @@ namespace BoscaliSummer.Features.Skylark
         private Aircraft aircraft;
         private DuctedThrustSystem propulsion;
         private SkylarkDrive drive;
+        private SkylarkDamage damage;
         private Turbofan engine;
         private AnimationCurve availableThrust;
         private ControlInputs inputs;
@@ -55,6 +56,7 @@ namespace BoscaliSummer.Features.Skylark
             aircraft = GetComponent<Aircraft>();
             propulsion = GetComponent<DuctedThrustSystem>();
             drive = GetComponent<SkylarkDrive>();
+            damage = GetComponent<SkylarkDamage>();
             engine = GetComponentInChildren<Turbofan>();
             availableThrust = propulsion.thrustAtAirspeed;
             inputs = aircraft.GetInputs();
@@ -65,7 +67,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             Collider contact = gear.contactCollider;
             UnitPart owner = contact != null && contact.attachedRigidbody != null ? contact.attachedRigidbody.GetComponentInParent<UnitPart>() : null;
-            BoscaliSummer.Core.Plugin.Logger?.LogWarning("[Skylark] gear " + gear.name + " broke: contact " + (contact != null ? contact.name + " layer " + contact.gameObject.layer : "none")
+            SkylarkModule.Log?.LogWarning("[Skylark] gear " + gear.name + " broke: contact " + (contact != null ? contact.name + " layer " + contact.gameObject.layer : "none")
                 + (owner != null && owner.parentUnit == aircraft ? " (own airframe)" : "") + ", fold " + gear.foldAmount.ToString("0.00")
                 + ", hinge " + gear.gearHinge.localEulerAngles.x.ToString("0") + ", alt " + aircraft.radarAlt.ToString("0.0") + ", state " + aircraft.gearState);
         }
@@ -177,7 +179,8 @@ namespace BoscaliSummer.Features.Skylark
 
         private void ApplyDroneFlight(Rigidbody body, Vector3 relativeVelocity, float altitude)
         {
-            if (!aircraft.Ignition || drive.Dry && drive.Charge <= 0f)
+            float fanCap = damage != null ? damage.FanThrustCapacity : 1f;
+            if (!aircraft.Ignition || drive.Dry && drive.Charge <= 0f || fanCap <= .01f)
             {
                 CommandAngle(90f);
                 collectiveTrim = 0f;
@@ -197,7 +200,7 @@ namespace BoscaliSummer.Features.Skylark
             Vector3 right = Vector3.Cross(Vector3.up, heading);
             float g = Physics.gravity.magnitude;
             float mass = Mathf.Max(1f, aircraft.GetMass());
-            float nominalThrust = availableThrust.Evaluate(aircraft.speed);
+            float nominalThrust = availableThrust.Evaluate(aircraft.speed) * fanCap;
             float driveScale = drive.FanThrustScale;
 
             Vector3 command = new Vector3(stick.x, 0f, stick.z);
@@ -253,14 +256,15 @@ namespace BoscaliSummer.Features.Skylark
                 fanMix.x = Mathf.Clamp(Vector3.Dot(tiltAccel, transform.right) * differential + attitudeTrim.x * trimAuthority, -1f, 1f);
                 fanMix.y = Mathf.Clamp(yawAccel * .16f, -1f, 1f);
                 fanMix.z = Mathf.Clamp(-Vector3.Dot(tiltAccel, transform.forward) * differential + attitudeTrim.y * trimAuthority, -1f, 1f);
-                body.AddTorque((tiltAccel + up * yawAccel) * (.28f * authority * thrustAuthority), ForceMode.Acceleration);
+                float stab = damage != null ? damage.HoverStability : 1f;
+                body.AddTorque((tiltAccel + up * yawAccel) * (.28f * authority * thrustAuthority * stab), ForceMode.Acceleration);
                 float push = horizontalAccel.magnitude;
                 if (push > .01f)
                 {
                     // Only the part of the wanted push the airframe tilt does not give yet, never against the move.
                     Vector3 along = horizontalAccel / push;
                     float tiltPush = Vector3.Dot(Vector3.ProjectOnPlane(up, Vector3.up) * (g / Mathf.Max(.5f, up.y)), along);
-                    body.AddForce(along * (Mathf.Clamp(push - tiltPush, 0f, push) * DroneDirectShare * authority * thrustAuthority), ForceMode.Acceleration);
+                    body.AddForce(along * (Mathf.Clamp(push - tiltPush, 0f, push) * DroneDirectShare * authority * thrustAuthority * stab), ForceMode.Acceleration);
                 }
             }
             else attitudeTrim = Vector2.zero;
@@ -279,7 +283,7 @@ namespace BoscaliSummer.Features.Skylark
             float nozzleTilt = (90f - propulsion.angle) * Mathf.Deg2Rad;
             float verticalProjection = Mathf.Max(.45f, up.y * Mathf.Cos(nozzleTilt) + transform.forward.y * Mathf.Sin(nozzleTilt));
             float accelToCollective = mass / Mathf.Max(1f, nominalThrust * driveScale * verticalProjection);
-            float demand = (g + Mathf.Clamp(verticalError * DroneVertGain, -8f, 6f)) * accelToCollective;
+            float demand = (g + Mathf.Clamp(verticalError * DroneVertGain, -9f, 10f)) * accelToCollective;
             if (airborne && demand + collectiveTrim > 0f && demand + collectiveTrim < 1f)
                 collectiveTrim = Mathf.Clamp(collectiveTrim + verticalError * .055f * Time.fixedDeltaTime, -.2f, .2f);
             float collective = Mathf.Clamp01(demand + collectiveTrim);
@@ -337,7 +341,8 @@ namespace BoscaliSummer.Features.Skylark
         {
             float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 85f, aircraft.speed));
             float unsupported = (1f - wingLift) * Mathf.Max(1f, aircraft.GetMass()) * Physics.gravity.magnitude * PlaneLiftMargin;
-            float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale;
+            float fanCap = damage != null ? damage.FanThrustCapacity : 1f;
+            float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale * fanCap;
             return Mathf.Min(BrakeSwivelLimit, 180f - Mathf.Asin(Mathf.Clamp01(unsupported / Mathf.Max(1f, thrust))) * Mathf.Rad2Deg);
         }
 
@@ -346,20 +351,27 @@ namespace BoscaliSummer.Features.Skylark
             float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 85f, aircraft.speed));
             float nosedown = -Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
             // Lowest nozzle angle that still carries the weight the wing does not, so the rest of the thrust pushes forward.
-            float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale * Mathf.Max(.5f, engine != null ? engine.GetThrustRatio() : 1f);
+            float fanCap = damage != null ? damage.FanThrustCapacity : 1f;
+            float thrust = availableThrust.Evaluate(aircraft.speed) * drive.FanThrustScale * fanCap * Mathf.Max(.5f, engine != null ? engine.GetThrustRatio() : 1f);
             float unsupported = (1f - wingLift) * Mathf.Max(1f, aircraft.GetMass()) * Physics.gravity.magnitude * PlaneLiftMargin;
             float holdAngle = Mathf.Asin(Mathf.Clamp01(unsupported / Mathf.Max(1f, thrust))) * Mathf.Rad2Deg;
             // DRONE->PLANE hand-over: throttle no longer means "hold", so for 3 s (fading by 6 s) floor it at what the unsupported weight needs.
             float handOver = Mathf.InverseLerp(planeSince + 6f, planeSince + 3f, Time.fixedTime);
             if (aircraft.radarAlt > .35f && handOver > 0f) planeFloor = handOver * Mathf.Clamp01(unsupported / Mathf.Max(1f, availableThrust.Evaluate(aircraft.speed)
-                * drive.FanThrustScale * Mathf.Sin(Mathf.Max(30f, propulsion.angle) * Mathf.Deg2Rad)));
+                * drive.FanThrustScale * fanCap * Mathf.Sin(Mathf.Max(30f, propulsion.angle) * Mathf.Deg2Rad)));
             float lowSpeedAngle = Mathf.Clamp(holdAngle + nosedown * .5f * (1f - wingLift), 0f, 82f);
-            if (aircraft.radarAlt < .35f) lowSpeedAngle *= Mathf.InverseLerp(.45f, .9f, inputs.throttle);
+            // Weight-on-wheels duct FOD & ground-strike protection (like V-22 nacelle ground stop):
+            // keep front ducts canted >= 28 deg near concrete so the shroud bottom stays >= 0.90 m off the runway during rolling takeoff/taxi.
+            float groundFodFloor = Mathf.Lerp(28f, 0f, Mathf.InverseLerp(.8f, 2.5f, aircraft.radarAlt));
+            if (aircraft.radarAlt < .35f) lowSpeedAngle = Mathf.Max(groundFodFloor, lowSpeedAngle * Mathf.InverseLerp(.45f, .9f, inputs.throttle));
+            else lowSpeedAngle = Mathf.Max(lowSpeedAngle, groundFodFloor);
             float pull = Mathf.Clamp01(-inputs.pitch);
 
             float pullAssist = pull * Mathf.Lerp(30f, 45f, Mathf.InverseLerp(.75f, 1f, pull));
             return Mathf.Max(lowSpeedAngle, pullAssist);
         }
+
+        internal static void ResetStatic() => hinted = false;
 
         private void Seed()
         {
@@ -425,19 +437,30 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [HarmonyLib.HarmonyPatch(typeof(LandingGear), "BreakWheel")]
+    [HarmonyPatch]
     internal static class SkylarkGearSelfContactPatch
     {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(LandingGear), "BreakWheel");
+        private static bool Prepare() => TargetMethod() != null;
+
         private static bool Prefix(LandingGear __instance)
         {
-            Aircraft aircraft = __instance.aircraft;
-            if (aircraft == null || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return true;
-            Collider contact = __instance.contactCollider;
-            Rigidbody body = contact != null ? contact.attachedRigidbody : null;
-            UnitPart part = body != null ? body.GetComponentInParent<UnitPart>() : null;
-            if (part == null || part.parentUnit != aircraft || part.IsDetached()) return true;
-            BoscaliSummer.Core.Plugin.Logger?.LogInfo("[Skylark] wheel " + __instance.name + " kept: its ground line touched its own " + contact.name);
-            return false;
+            try
+            {
+                Aircraft aircraft = __instance != null ? __instance.aircraft : null;
+                if (aircraft == null || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return true;
+                Collider contact = __instance.contactCollider;
+                Rigidbody body = contact != null ? contact.attachedRigidbody : null;
+                UnitPart part = body != null ? body.GetComponentInParent<UnitPart>() : null;
+                if (part == null || part.parentUnit != aircraft || part.IsDetached()) return true;
+                SkylarkModule.Log?.LogInfo("[Skylark] wheel " + __instance.name + " kept: its ground line touched its own " + contact.name);
+                return false;
+            }
+            catch (Exception error)
+            {
+                PatchGuard.Report(nameof(SkylarkGearSelfContactPatch), error);
+                return true;
+            }
         }
     }
 }
