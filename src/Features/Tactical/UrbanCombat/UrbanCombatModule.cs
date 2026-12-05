@@ -3,11 +3,13 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.UrbanCombat.Domain;
 using BoscaliSummer.Features.UrbanCombat.Networking;
 using BoscaliSummer.Features.UrbanCombat.Patches;
 using BoscaliSummer.Features.UrbanCombat.Presentation;
 using BoscaliSummer.Features.UrbanCombat.Runtime;
 using BoscaliSummer.Features.UrbanCombat.Visuals;
+using BoscaliSummer.Features.UrbanCombat.Visuals.Warzone;
 
 namespace BoscaliSummer.Features.UrbanCombat
 {
@@ -26,7 +28,10 @@ namespace BoscaliSummer.Features.UrbanCombat
             typeof(ShellDamagePatch),
             typeof(StrongpointClientGuardPatch),
             typeof(DestroyCommandGuardPatch),
-            typeof(ShellDestructPatch)
+            typeof(ShellDestructPatch),
+            typeof(StrikeSuppressionBlastPatch),
+            typeof(PinnedNestGunPatch),
+            typeof(WarzoneBlastPatch)
         };
 
         public ModuleMetadata Metadata => Module;
@@ -47,6 +52,9 @@ namespace BoscaliSummer.Features.UrbanCombat
             context.AddSceneService<UrbanSiegeHudLine>(38);
             BaseDefenseAlarmService alarm = context.AddSceneService<BaseDefenseAlarmService>(32);
             context.AddSceneService<WarzoneDressingService>(34).Configure(context.Settings.UrbanCombat);
+            UrbanBattleDirector warzone = context.AddSceneService<UrbanBattleDirector>(39);
+            warzone.Configure(context.Settings.UrbanCombat);
+            context.AddClientEffect(warzone);
             context.AddService<IBuildingOccupancy>(garrisons);
             context.AddService<IZoneFortificationService>(garrisons);
             context.AddService<IBaseDefenseAlarmService>(alarm);
@@ -62,7 +70,25 @@ namespace BoscaliSummer.Features.UrbanCombat
                 .Toggle(2, context.Settings.UrbanCombat.SiegeEnabled, "URBAN SIEGE",
                     "Cities resist capture with their size and rooftop nests; control holds at the strongpoint floor until the nests fall.")
                 .Number(3, context.Settings.UrbanCombat.SiegeDefenseScale, "SIEGE STRENGTH",
-                    "Overall urban siege strength; 0 is vanilla capture pacing everywhere.", 0.25f));
+                    "Overall urban siege strength; 0 is vanilla capture pacing everywhere.", 0.25f)
+                .Toggle(6, context.Settings.UrbanCombat.StrikeSuppression, "STRIKE SUPPRESSION",
+                    "Bombs, rockets and cannon near an enemy rooftop nest pin it: pinned guns stop, breaches finish faster and the siege floor drops while it recovers."));
+
+            context.AddClientChoice(
+                "WORLD FX",
+                "URBAN BATTLES",
+                "GPU-instanced infantry squads, street firefights and tracers around garrisoned cities. Capped by overall FX quality.",
+                context.Settings.UrbanCombat.WarzoneVisuals,
+                new[] { "OFF", "LOW", "MEDIUM", "HIGH" },
+                null,
+                null,
+                new[] { UrbanWarzoneLevel.Off, UrbanWarzoneLevel.Low, UrbanWarzoneLevel.Medium, UrbanWarzoneLevel.High });
+            context.AddClientSetting("WORLD FX", "BATTLE AUDIO",
+                "Distant small-arms crackle and firefight ambience for the two nearest hot urban zones.",
+                context.Settings.UrbanCombat.WarzoneAudio, null, null);
+            context.AddClientSetting("WORLD FX", "DOWNED SOLDIERS",
+                "Soldiers caught in blasts are thrown and stay down briefly; off removes hit figures in dust.",
+                context.Settings.UrbanCombat.WarzoneCasualties, null, null);
         }
     }
 }

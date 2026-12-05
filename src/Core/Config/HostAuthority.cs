@@ -55,6 +55,7 @@ namespace BoscaliSummer.Core.Config
             s.UrbanCombat.AirDefenseCampsPerZone,
             s.UrbanCombat.TroopsPerDeploy, s.UrbanCombat.SiegeEnabled,
             s.UrbanCombat.SiegeDefenseScale, s.UrbanCombat.SiegeArmorBonus,
+            s.UrbanCombat.StrikeSuppression,
 
             s.Weather.TapeMoves, s.Weather.Pace, s.Weather.MinConditions, s.Weather.MaxConditions,
             s.Weather.WindVariability, s.Weather.TurbulenceMultiplier,

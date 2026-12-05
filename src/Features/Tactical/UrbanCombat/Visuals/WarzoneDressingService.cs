@@ -15,14 +15,48 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private const float SnapDistance = 260f;
         private const int ScanCap = 96;
 
+        private struct ClusterRecord
+        {
+            public long Key;
+            public Vector3 Global;
+        }
+
         private float nextRebuild;
         private int membershipHash;
         private GameObject root;
         private readonly List<Mesh> meshes = new List<Mesh>(16);
         private readonly List<Building> scratch = new List<Building>(ScanCap);
         private readonly Dictionary<int, ZoneBatch> zoneBatches = new Dictionary<int, ZoneBatch>(16);
+        private static readonly List<Vector3> coverPointsGlobal = new List<Vector3>(128);
+        private static readonly List<ClusterRecord> placedClusters = new List<ClusterRecord>(128);
+        private static readonly HashSet<long> wreckedClusters = new HashSet<long>(64);
+        private static bool dirty;
         private static Material sandMaterial, concreteMaterial, charMaterial;
         private UrbanCombatSettings urban;
+
+        internal static void CopyCoverPoints(List<Vector3> globals)
+        {
+            if (globals == null) return;
+            for (int i = 0; i < coverPointsGlobal.Count; i++)
+                globals.Add(coverPointsGlobal[i]);
+        }
+
+        internal static void NoteBlast(GlobalPosition at, float r)
+        {
+            if (placedClusters.Count == 0) return;
+            Vector3 g = at.AsVector3();
+            float reachSq = (r + 6f) * (r + 6f);
+            for (int i = 0; i < placedClusters.Count; i++)
+            {
+                ClusterRecord rec = placedClusters[i];
+                Vector3 d = rec.Global - g;
+                if (d.x * d.x + d.y * d.y + d.z * d.z <= reachSq)
+                {
+                    if (wreckedClusters.Add(rec.Key))
+                        dirty = true;
+                }
+            }
+        }
 
         private sealed class ZoneBatch
         {
@@ -38,6 +72,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         public void ResetForScene()
         {
             Clear();
+            wreckedClusters.Clear();
+            dirty = false;
             nextRebuild = 0f;
             membershipHash = 0;
         }
@@ -76,8 +112,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             int hash = 17;
             int clusters = Math.Min(scratch.Count, WarzoneDressingMath.MaxClusters);
             for (int i = 0; i < clusters; i++)
-                hash = hash * 31 + (int)Deterministic.HashString(scratch[i].NetworkUniqueName);
-            if (hash == membershipHash) return;
+            {
+                Building b = scratch[i];
+                hash = hash * 31 + (int)Deterministic.HashString(b.NetworkUniqueName);
+                int stage = b.TryGetComponent(out OccupiedBuildingMarking m) ? m.Stage : 0;
+                hash = hash * 31 + stage;
+            }
+            hash = hash * 31 + wreckedClusters.Count;
+            if (!dirty && hash == membershipHash) return;
+            dirty = false;
             membershipHash = hash;
             Clear();
             if (!enabled || clusters == 0) return;
@@ -86,43 +129,62 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
         private void Build(int clusters)
         {
+            coverPointsGlobal.Clear();
+            placedClusters.Clear();
             zoneBatches.Clear();
             for (int i = 0; i < clusters; i++)
             {
                 Building defense = scratch[i];
                 if (defense == null) continue;
-                WarzoneDressingMath.ClusterLayout(defense.NetworkUniqueName, out float angle, out float radius, out int variant);
-
-                float buildingClearance = EstimateBuildingRadius(defense.NetworkUniqueName);
-                float offsetRadius = buildingClearance + radius;
+                string identity = defense.NetworkUniqueName;
+                if (!GarrisonMarkerInfo.TryReadTier(identity, out int tier)) tier = 0;
+                int clusterCount = WarzoneDressingMath.ClustersFor(tier);
+                float buildingClearance = EstimateBuildingRadius(identity);
                 Vector3 defensePos = defense.transform.position;
-                Vector3 anchor = defensePos + new Vector3(
-                    (float)Math.Cos(angle) * offsetRadius, 0f, (float)Math.Sin(angle) * offsetRadius);
-                if (!Physics.Raycast(new Vector3(anchor.x, defensePos.y + SnapHeight, anchor.z), Vector3.down,
-                    out RaycastHit hit, SnapDistance, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                    continue;
-                if (hit.normal.y < 0.85f || hit.point.y <= Datum.LocalSeaY + 0.5f) continue;
-                if (hit.collider != null && hit.collider.GetComponentInParent<MapBuilding>() != null) continue;
 
-                int zoneKey = defense.Networkairbase != null ? defense.Networkairbase.GetInstanceID() : 0;
-                if (!zoneBatches.TryGetValue(zoneKey, out ZoneBatch batch))
+                for (int c = 0; c < clusterCount; c++)
                 {
-                    Vector3 zoneCenter = defense.Networkairbase != null
-                        ? (defense.Networkairbase.center != null ? defense.Networkairbase.center.position : defense.Networkairbase.transform.position)
-                        : hit.point;
-                    batch = new ZoneBatch { OriginLocal = zoneCenter };
-                    zoneBatches[zoneKey] = batch;
+                    WarzoneDressingMath.ClusterLayout(identity, c, out float angle, out float radius, out int variant);
+                    float offsetRadius = buildingClearance + radius;
+                    Vector3 anchor = defensePos + new Vector3(
+                        (float)Math.Cos(angle) * offsetRadius, 0f, (float)Math.Sin(angle) * offsetRadius);
+                    if (!TrySnapGround(anchor, defensePos.y, out RaycastHit hit))
+                        continue;
+
+                    int zoneKey = defense.Networkairbase != null ? defense.Networkairbase.GetInstanceID() : 0;
+                    ZoneBatch batch = GetOrCreateBatch(zoneKey, defense.Networkairbase, hit.point);
+                    Vector3 groundLocal = hit.point - batch.OriginLocal;
+                    Vector3 groundGlobal = hit.point.ToGlobalPosition().AsVector3();
+                    coverPointsGlobal.Add(groundGlobal);
+                    long clusterKey = ((long)Deterministic.HashString(identity) << 16) ^ (uint)c;
+                    placedClusters.Add(new ClusterRecord { Key = clusterKey, Global = groundGlobal });
+
+                    float yaw = -angle;
+                    if (wreckedClusters.Contains(clusterKey))
+                        EmitRubble(groundLocal, yaw, batch.Charred, (int)clusterKey);
+                    else
+                        EmitVariant(variant, groundLocal, yaw, batch, (int)clusterKey);
+                    batch.Count++;
                 }
 
-                Vector3 groundLocal = hit.point - batch.OriginLocal;
-                float yaw = -angle;
-                if (variant == WarzoneDressingMath.VariantBurntCar)
-                    EmitBurntCar(groundLocal, yaw, batch.Charred, batch.Sand);
-                else if (variant == WarzoneDressingMath.VariantChicane)
-                    EmitChicane(groundLocal, yaw, batch.Concrete, batch.Sand);
-                else
-                    EmitBarricade(groundLocal, yaw, batch.Sand, batch.Concrete);
-                batch.Count++;
+                // Damaged strongpoint shells also spill rubble around their base.
+                if (defense.TryGetComponent(out OccupiedBuildingMarking marking) && marking.Stage >= 1)
+                {
+                    uint baseHash = Deterministic.HashString(identity);
+                    float rubbleAngle = Deterministic.UnitFloat(Deterministic.Hash((int)baseHash, 41, 0)) * (float)(Math.PI * 2.0);
+                    float rubbleDist = buildingClearance + 2.5f;
+                    Vector3 anchor = defensePos + new Vector3(
+                        (float)Math.Cos(rubbleAngle) * rubbleDist, 0f, (float)Math.Sin(rubbleAngle) * rubbleDist);
+                    if (TrySnapGround(anchor, defensePos.y, out RaycastHit hit))
+                    {
+                        int zoneKey = defense.Networkairbase != null ? defense.Networkairbase.GetInstanceID() : 0;
+                        ZoneBatch batch = GetOrCreateBatch(zoneKey, defense.Networkairbase, hit.point);
+                        Vector3 groundLocal = hit.point - batch.OriginLocal;
+                        coverPointsGlobal.Add(hit.point.ToGlobalPosition().AsVector3());
+                        EmitRubble(groundLocal, -rubbleAngle, marking.Stage >= 2 ? batch.Charred : batch.Concrete, (int)baseHash);
+                        batch.Count++;
+                    }
+                }
             }
 
             if (zoneBatches.Count == 0) return;
@@ -166,6 +228,95 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             MeshRenderer renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private static bool TrySnapGround(Vector3 anchor, float refY, out RaycastHit hit)
+        {
+            if (!Physics.Raycast(new Vector3(anchor.x, refY + SnapHeight, anchor.z), Vector3.down,
+                out hit, SnapDistance, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+                return false;
+            if (hit.normal.y < 0.85f || hit.point.y <= Datum.LocalSeaY + 0.5f) return false;
+            if (hit.collider != null && hit.collider.GetComponentInParent<MapBuilding>() != null) return false;
+            return true;
+        }
+
+        private ZoneBatch GetOrCreateBatch(int zoneKey, Airbase airbase, Vector3 fallbackPoint)
+        {
+            if (!zoneBatches.TryGetValue(zoneKey, out ZoneBatch batch))
+            {
+                Vector3 zoneCenter = airbase != null
+                    ? (airbase.center != null ? airbase.center.position : airbase.transform.position)
+                    : fallbackPoint;
+                batch = new ZoneBatch { OriginLocal = zoneCenter };
+                zoneBatches[zoneKey] = batch;
+            }
+            return batch;
+        }
+
+        private static void EmitVariant(int variant, Vector3 groundLocal, float yaw, ZoneBatch batch, int seed)
+        {
+            switch (variant)
+            {
+                case WarzoneDressingMath.VariantBurntCar:
+                    EmitBurntCar(groundLocal, yaw, batch.Charred, batch.Sand);
+                    break;
+                case WarzoneDressingMath.VariantChicane:
+                    EmitChicane(groundLocal, yaw, batch.Concrete, batch.Sand);
+                    break;
+                case WarzoneDressingMath.VariantHedgehogs:
+                    EmitHedgehogs(groundLocal, yaw, batch.Charred);
+                    break;
+                case WarzoneDressingMath.VariantRubble:
+                    EmitRubble(groundLocal, yaw, batch.Concrete, seed);
+                    break;
+                case WarzoneDressingMath.VariantRoadblock:
+                    EmitRoadblock(groundLocal, yaw, batch.Concrete, batch.Sand);
+                    break;
+                default:
+                    EmitBarricade(groundLocal, yaw, batch.Sand, batch.Concrete);
+                    break;
+            }
+        }
+
+        private static void EmitHedgehogs(Vector3 ground, float yaw, MeshSoup charred)
+        {
+            Vector3 side = new Vector3(-(float)Math.Sin(yaw), 0f, (float)Math.Cos(yaw));
+            for (int h = 0; h < 3; h++)
+            {
+                Vector3 center = ground + side * ((h - 1) * 2.1f) + Vector3.up * 0.52f;
+                Quaternion baseYaw = Quaternion.Euler(0f, yaw * Mathf.Rad2Deg + h * 25f, 0f);
+                charred.AddOrientedBox(center, new Vector3(1.5f, 0.14f, 0.14f), baseYaw * Quaternion.Euler(0f, 0f, 45f));
+                charred.AddOrientedBox(center, new Vector3(1.5f, 0.14f, 0.14f), baseYaw * Quaternion.Euler(0f, 0f, -45f));
+                charred.AddOrientedBox(center, new Vector3(0.14f, 0.14f, 1.5f), baseYaw * Quaternion.Euler(45f, 0f, 0f));
+            }
+        }
+
+        private static void EmitRubble(Vector3 ground, float yaw, MeshSoup target, int seed)
+        {
+            int count = 6 + (int)(Deterministic.UnitFloat(Deterministic.Hash(seed, 3, 0)) * 4f) % 4;
+            for (int i = 0; i < count; i++)
+            {
+                float a = Deterministic.UnitFloat(Deterministic.Hash(seed, i, 11)) * (float)(Math.PI * 2.0);
+                float r = 0.6f + Deterministic.UnitFloat(Deterministic.Hash(seed, i, 17)) * 2.8f;
+                float sx = 0.6f + Deterministic.UnitFloat(Deterministic.Hash(seed, i, 23)) * 1.3f;
+                float sy = 0.25f + Deterministic.UnitFloat(Deterministic.Hash(seed, i, 29)) * 0.45f;
+                float sz = 0.5f + Deterministic.UnitFloat(Deterministic.Hash(seed, i, 37)) * 1.1f;
+                float tilt = (Deterministic.UnitFloat(Deterministic.Hash(seed, i, 43)) - 0.5f) * 24f;
+                Vector3 pos = ground + new Vector3((float)Math.Cos(a) * r, sy * 0.45f, (float)Math.Sin(a) * r);
+                target.AddOrientedBox(pos, new Vector3(sx, sy, sz),
+                    Quaternion.Euler(tilt, (yaw + a) * Mathf.Rad2Deg, tilt * 0.5f));
+            }
+        }
+
+        private static void EmitRoadblock(Vector3 ground, float yaw, MeshSoup concrete, MeshSoup sand)
+        {
+            Vector3 dir = new Vector3((float)Math.Cos(yaw), 0f, (float)Math.Sin(yaw));
+            Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+            concrete.AddBox(ground + side * 1.6f + Vector3.up * 0.52f, new Vector3(2.8f, 1.04f, 0.6f), yaw);
+            concrete.AddBox(ground - side * 1.6f + Vector3.up * 0.52f, new Vector3(2.8f, 1.04f, 0.6f), yaw);
+            concrete.AddBox(ground + dir * 1.4f + Vector3.up * 0.48f, new Vector3(2.2f, 0.96f, 0.55f), yaw + 0.12f);
+            sand.AddBox(ground - dir * 1.2f + side * 0.9f + Vector3.up * 0.4f, new Vector3(1.5f, 0.8f, 0.55f), yaw - 0.2f);
+            sand.AddBox(ground - dir * 1.2f - side * 0.9f + Vector3.up * 0.4f, new Vector3(1.5f, 0.8f, 0.55f), yaw + 0.2f);
         }
 
         private static void EmitBarricade(Vector3 ground, float yaw, MeshSoup sand, MeshSoup concrete)
@@ -239,6 +390,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             for (int i = 0; i < meshes.Count; i++)
                 if (meshes[i] != null) Destroy(meshes[i]);
             meshes.Clear();
+            coverPointsGlobal.Clear();
+            placedClusters.Clear();
             if (root != null) Destroy(root);
             root = null;
         }
@@ -276,6 +429,33 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 AddFace(center, hx, hy, hz, cos, sin, -1f, -1f, -1f, -1f, 1f, -1f, -1f, 1f, 1f, -1f, -1f, 1f, -1f, 0f, 0f);
                 AddFace(center, hx, hy, hz, cos, sin, 1f, -1f, 1f, -1f, -1f, 1f, -1f, 1f, 1f, 1f, 1f, 1f, 0f, 0f, 1f);
                 AddFace(center, hx, hy, hz, cos, sin, -1f, -1f, -1f, 1f, -1f, -1f, 1f, 1f, -1f, -1f, 1f, -1f, 0f, 0f, -1f);
+            }
+
+            public void AddOrientedBox(Vector3 center, Vector3 size, Quaternion rot)
+            {
+                Vector3 half = size * 0.5f;
+                AddOrientedFace(center, rot, half, Vector3.up, Vector3.right, Vector3.forward);
+                AddOrientedFace(center, rot, half, Vector3.down, Vector3.forward, Vector3.right);
+                AddOrientedFace(center, rot, half, Vector3.right, Vector3.forward, Vector3.up);
+                AddOrientedFace(center, rot, half, Vector3.left, Vector3.up, Vector3.forward);
+                AddOrientedFace(center, rot, half, Vector3.forward, Vector3.up, Vector3.right);
+                AddOrientedFace(center, rot, half, Vector3.back, Vector3.right, Vector3.up);
+            }
+
+            private void AddOrientedFace(Vector3 center, Quaternion rot, Vector3 half, Vector3 normal, Vector3 u, Vector3 v)
+            {
+                int baseIndex = vertices.Count;
+                Vector3 wn = rot * normal;
+                for (int i = 0; i < 4; i++)
+                {
+                    float su = (i == 1 || i == 2) ? 1f : -1f;
+                    float sv = i >= 2 ? 1f : -1f;
+                    vertices.Add(center + rot * Vector3.Scale(normal + u * su + v * sv, half));
+                    normals.Add(wn);
+                    uvs.Add(new Vector2(su * 0.5f + 0.5f, sv * 0.5f + 0.5f));
+                }
+                triangles.Add(baseIndex); triangles.Add(baseIndex + 3); triangles.Add(baseIndex + 2);
+                triangles.Add(baseIndex); triangles.Add(baseIndex + 2); triangles.Add(baseIndex + 1);
             }
 
             private void AddFace(Vector3 center, float hx, float hy, float hz, float cos, float sin,

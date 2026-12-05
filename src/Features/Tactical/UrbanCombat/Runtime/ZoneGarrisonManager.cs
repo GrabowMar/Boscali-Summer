@@ -8,7 +8,9 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.UrbanCombat.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Domain;
 using BoscaliSummer.Features.UrbanCombat.Visuals;
 
 namespace BoscaliSummer.Features.UrbanCombat.Runtime
@@ -77,6 +79,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         internal static bool SiegeActive =>
             BoscaliMission.FortificationsAllowed && Urban != null && Urban.GarrisonsEnabled.Value && Urban.SiegeEnabled.Value;
+
+        internal static bool SuppressionActive =>
+            BoscaliMission.FortificationsAllowed && Urban != null && Urban.GarrisonsEnabled.Value && Urban.StrikeSuppression.Value;
 
         internal static bool ArmorActive => SiegeActive && Urban.SiegeArmorBonus.Value;
 
@@ -191,6 +196,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             {
                 state.LastCarrierStep = carrierStep;
                 TickCarrier(state, frac);
+            }
+            if (GameAccess.IsServer() && stage >= UrbanRuinMath.StageRavaged && !state.Ignited)
+            {
+                state.Ignited = ModuleServices.TryGet(out IFireStarter fire) &&
+                    fire.Ignite(go.transform.position.ToGlobalPosition());
             }
             if (stage == state.LastStage) return;
             state.LastStage = stage;
@@ -360,6 +370,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             int intact = IntactNestsFor(airbase);
             int initial = InitialNestsFor(airbase);
             float floor = SiegeMath.SiegeFloor(tier, intact, initial, SiegeScale);
+            if (SuppressionActive)
+                floor *= SuppressionMath.FloorRelief(StrikeSuppression.AverageFor(airbase));
             return floor > 0f && airbase.capture.controlBalance <= floor + 0.02f;
         }
 
@@ -598,6 +610,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                     FinishBreachCapture(b, state);
                     continue;
                 }
+                float s = SuppressionActive ? StrikeSuppression.Get(state.Defense) : 0f;
+                if (s > 0f)
+                {
+                    b.CompleteAt -= Time.deltaTime * (SuppressionMath.BreachRate(s) - 1f);
+                    activeBreaches[i] = b;
+                }
                 if (now < b.CompleteAt) continue;
                 activeBreaches.RemoveAt(i);
                 FinishBreachCapture(b, state);
@@ -820,6 +838,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             public int Spawns = 1;
             public float RespawnAt;
             public bool IsAssault;
+            public bool Ignited;
         }
 
         private readonly Dictionary<GameObject, ShellState> shellStates = new Dictionary<GameObject, ShellState>();
@@ -849,6 +868,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             scratchUnits.Clear();
             clientNestScratch.Clear();
             NestRegistry.Reset();
+            StrikeSuppression.Reset();
             try
             {
                 foreach (int key in new List<int>(records.Keys)) ClearRecord(key);
@@ -958,6 +978,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             }
 
             UpdateBreaches();
+            StrikeSuppression.Tick(Time.deltaTime);
             if (Time.unscaledTime >= nextLifecycleCheck)
             {
                 nextLifecycleCheck = Time.unscaledTime + 2f;
@@ -1412,7 +1433,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return bounds;
         }
 
-        private static bool IsCriticalName(string name)
+        internal static bool IsCriticalName(string name)
         {
             string value = name ?? string.Empty;
             for (int i = 0; i < CriticalNameFragments.Length; i++)
