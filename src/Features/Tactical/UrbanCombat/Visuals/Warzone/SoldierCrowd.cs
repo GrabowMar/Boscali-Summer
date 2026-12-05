@@ -23,6 +23,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
         public const byte FlagStatic = 2;
         public const byte FlagExitOnArrival = 4;
         public const byte FlagSuppressible = 8;
+        public const byte FlagDefender = 16;
+        public const byte FlagHeavyGunner = 32;
 
         public readonly Vector3[] Pos = new Vector3[Capacity];
         public readonly Vector3[] Vel = new Vector3[Capacity];
@@ -339,20 +341,22 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 Vector3 fwd = new Vector3(Mathf.Sin(Yaw[i]), 0f, Mathf.Cos(Yaw[i]));
                 Vector3 muzzle = p + Vector3.up * (Cover[i] != 0 ? 1.05f : 1.38f) + fwd * 0.55f;
                 Color fCol = GetFactionColor(Faction[i]);
-                fx.EmitFlash(muzzle, 1.8f, new Color(1f, 0.82f, 0.38f, 1f));
-                int tracerMod = rate >= 0.6f ? 2 : 3;
+                bool defender = (Flags[i] & FlagDefender) != 0;
+                bool heavy = (Flags[i] & FlagHeavyGunner) != 0;
+                fx.EmitFlash(muzzle, heavy ? 2.6f : 1.9f, new Color(1f, 0.82f, 0.38f, 1f));
+                int tracerMod = heavy ? 1 : (rate >= 0.6f ? 2 : 3);
                 if ((Burst[i] % tracerMod) == 0)
                 {
-                    Vector3 spread = new Vector3((Next01() - 0.5f) * 3f, (Next01() - 0.5f) * 1.5f, (Next01() - 0.5f) * 3f);
-                    fx.EmitTracer(muzzle, aim + spread, fCol);
+                    Vector3 spread = new Vector3((Next01() - 0.5f) * 3.5f, (Next01() - 0.5f) * 1.6f, (Next01() - 0.5f) * 3.5f);
+                    fx.EmitTracer(muzzle, aim + spread, fCol, defender, heavy);
                 }
             }
 
             Burst[i]--;
             if (Burst[i] > 0)
-                FireCd[i] = 0.12f;
+                FireCd[i] = (Flags[i] & FlagHeavyGunner) != 0 ? 0.085f : 0.12f;
             else
-                FireCd[i] = (1.5f + Next01() * 2.5f) / Mathf.Max(0.1f, rate);
+                FireCd[i] = (1.1f + Next01() * 2.0f) / Mathf.Max(0.1f, rate);
         }
 
         private void TickThrown(int i, float dt)

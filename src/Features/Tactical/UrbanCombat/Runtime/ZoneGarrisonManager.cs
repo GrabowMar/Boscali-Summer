@@ -1292,6 +1292,31 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return result;
         }
 
+        internal static void CopyNearbyShells(Vector3 localPos, float radius, List<GameObject> dest, int cap)
+        {
+            if (dest == null || cap <= 0 || Instance == null || Instance.shellGrid.Count == 0) return;
+            float rSq = radius * radius;
+            float reach = radius + 64f;
+            int minCx = Mathf.FloorToInt((localPos.x - reach) / ShellGridCellSize);
+            int maxCx = Mathf.FloorToInt((localPos.x + reach) / ShellGridCellSize);
+            int minCz = Mathf.FloorToInt((localPos.z - reach) / ShellGridCellSize);
+            int maxCz = Mathf.FloorToInt((localPos.z + reach) / ShellGridCellSize);
+            for (int cx = minCx; cx <= maxCx && dest.Count < cap; cx++)
+            for (int cz = minCz; cz <= maxCz && dest.Count < cap; cz++)
+            {
+                long cellKey = ((long)cx << 32) ^ (uint)cz;
+                if (!Instance.shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
+                for (int i = 0; i < cell.Count && dest.Count < cap; i++)
+                {
+                    GameObject go = cell[i];
+                    if (go == null || !go.activeInHierarchy) continue;
+                    Vector3 d = go.transform.position - localPos;
+                    d.y = 0f;
+                    if (d.sqrMagnitude <= rSq) dest.Add(go);
+                }
+            }
+        }
+
         private void GatherCandidates(
             Airbase airbase, Vector3 center, float radius, HashSet<int> seen, List<GameObject> result)
         {

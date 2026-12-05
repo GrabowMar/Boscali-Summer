@@ -28,10 +28,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private readonly List<Building> scratch = new List<Building>(ScanCap);
         private readonly Dictionary<int, ZoneBatch> zoneBatches = new Dictionary<int, ZoneBatch>(16);
         private static readonly List<Vector3> coverPointsGlobal = new List<Vector3>(128);
+        private static readonly List<Vector3> wreckPointsGlobal = new List<Vector3>(64);
         private static readonly List<ClusterRecord> placedClusters = new List<ClusterRecord>(128);
         private static readonly HashSet<long> wreckedClusters = new HashSet<long>(64);
         private static bool dirty;
-        private static Material sandMaterial, concreteMaterial, charMaterial;
+        private static Material sandMaterial, concreteMaterial, charMaterial, scorchMaterial;
         private UrbanCombatSettings urban;
 
         internal static void CopyCoverPoints(List<Vector3> globals)
@@ -39,6 +40,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             if (globals == null) return;
             for (int i = 0; i < coverPointsGlobal.Count; i++)
                 globals.Add(coverPointsGlobal[i]);
+        }
+
+        internal static void CopyWreckPoints(List<Vector3> globals)
+        {
+            if (globals == null) return;
+            for (int i = 0; i < wreckPointsGlobal.Count; i++)
+                globals.Add(wreckPointsGlobal[i]);
         }
 
         internal static void NoteBlast(GlobalPosition at, float r)
@@ -65,6 +73,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             public readonly MeshSoup Sand = new MeshSoup();
             public readonly MeshSoup Concrete = new MeshSoup();
             public readonly MeshSoup Charred = new MeshSoup();
+            public readonly MeshSoup Scorch = new MeshSoup();
         }
 
         internal void Configure(UrbanCombatSettings settings) => urban = settings;
@@ -84,6 +93,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             DestroyMaterial(ref sandMaterial);
             DestroyMaterial(ref concreteMaterial);
             DestroyMaterial(ref charMaterial);
+            DestroyMaterial(ref scorchMaterial);
         }
 
         private static void DestroyMaterial(ref Material mat)
@@ -130,6 +140,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private void Build(int clusters)
         {
             coverPointsGlobal.Clear();
+            wreckPointsGlobal.Clear();
             placedClusters.Clear();
             zoneBatches.Clear();
             for (int i = 0; i < clusters; i++)
@@ -161,10 +172,46 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
                     float yaw = -angle;
                     if (wreckedClusters.Contains(clusterKey))
+                    {
                         EmitRubble(groundLocal, yaw, batch.Charred, (int)clusterKey);
+                        EmitScorchPatch(groundLocal, yaw, 5.2f, batch.Scorch);
+                        wreckPointsGlobal.Add(groundGlobal);
+                    }
                     else
+                    {
                         EmitVariant(variant, groundLocal, yaw, batch, (int)clusterKey);
+                        if (variant == WarzoneDressingMath.VariantBurntCar)
+                        {
+                            EmitScorchPatch(groundLocal, yaw, 4.4f, batch.Scorch);
+                            wreckPointsGlobal.Add(groundGlobal);
+                        }
+                        else if (variant == WarzoneDressingMath.VariantRubble)
+                        {
+                            EmitScorchPatch(groundLocal, yaw, 3.6f, batch.Scorch);
+                        }
+                    }
                     batch.Count++;
+                }
+
+                // In Tier 2/3 cities, add an extra burnt-out street wreck further along the block for CAS silhouette.
+                if (tier >= 2)
+                {
+                    WarzoneDressingMath.ClusterLayout(identity, clusterCount, out float wAngle, out float wRadius, out _);
+                    float wDist = buildingClearance + wRadius + 14f;
+                    Vector3 wAnchor = defensePos + new Vector3(
+                        (float)Math.Cos(wAngle) * wDist, 0f, (float)Math.Sin(wAngle) * wDist);
+                    if (TrySnapGround(wAnchor, defensePos.y, out RaycastHit wHit))
+                    {
+                        int zoneKey = defense.Networkairbase != null ? defense.Networkairbase.GetInstanceID() : 0;
+                        ZoneBatch batch = GetOrCreateBatch(zoneKey, defense.Networkairbase, wHit.point);
+                        Vector3 groundLocal = wHit.point - batch.OriginLocal;
+                        Vector3 groundGlobal = wHit.point.ToGlobalPosition().AsVector3();
+                        coverPointsGlobal.Add(groundGlobal);
+                        wreckPointsGlobal.Add(groundGlobal);
+                        EmitBurntCar(groundLocal, -wAngle, batch.Charred, batch.Sand);
+                        EmitScorchPatch(groundLocal, -wAngle, 4.8f, batch.Scorch);
+                        batch.Count++;
+                    }
                 }
 
                 // Damaged strongpoint shells also spill rubble around their base.
@@ -182,6 +229,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                         Vector3 groundLocal = hit.point - batch.OriginLocal;
                         coverPointsGlobal.Add(hit.point.ToGlobalPosition().AsVector3());
                         EmitRubble(groundLocal, -rubbleAngle, marking.Stage >= 2 ? batch.Charred : batch.Concrete, (int)baseHash);
+                        EmitScorchPatch(groundLocal, -rubbleAngle, 5.5f, batch.Scorch);
+                        if (marking.Stage >= 2) wreckPointsGlobal.Add(hit.point.ToGlobalPosition().AsVector3());
                         batch.Count++;
                     }
                 }
@@ -193,6 +242,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             Material sandMat = SandMaterial();
             Material concreteMat = ConcreteMaterial();
             Material charMat = CharMaterial();
+            Material scorchMat = ScorchMaterial();
 
             foreach (KeyValuePair<int, ZoneBatch> pair in zoneBatches)
             {
@@ -204,6 +254,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 EmitMesh(batch.Sand, sandMat, "Sand", zoneGo.transform);
                 EmitMesh(batch.Concrete, concreteMat, "Concrete", zoneGo.transform);
                 EmitMesh(batch.Charred, charMat, "Char", zoneGo.transform);
+                EmitMesh(batch.Scorch, scorchMat, "Scorch", zoneGo.transform);
             }
             zoneBatches.Clear();
         }
@@ -276,6 +327,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     EmitBarricade(groundLocal, yaw, batch.Sand, batch.Concrete);
                     break;
             }
+        }
+
+        private static void EmitScorchPatch(Vector3 ground, float yaw, float radius, MeshSoup scorch)
+        {
+            scorch.AddBox(ground + Vector3.up * 0.03f, new Vector3(radius * 1.6f, 0.05f, radius * 1.1f), yaw);
+            scorch.AddBox(ground + Vector3.up * 0.035f, new Vector3(radius * 1.15f, 0.05f, radius * 1.55f), yaw + 0.78f);
         }
 
         private static void EmitHedgehogs(Vector3 ground, float yaw, MeshSoup charred)
@@ -385,12 +442,16 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private static Material CharMaterial() =>
             CreateLitMaterial(ref charMaterial, new Color(0.16f, 0.14f, 0.13f, 1f), "BoscaliSummer.DressingChar");
 
+        private static Material ScorchMaterial() =>
+            CreateLitMaterial(ref scorchMaterial, new Color(0.08f, 0.075f, 0.07f, 1f), "BoscaliSummer.DressingScorch");
+
         private void Clear()
         {
             for (int i = 0; i < meshes.Count; i++)
                 if (meshes[i] != null) Destroy(meshes[i]);
             meshes.Clear();
             coverPointsGlobal.Clear();
+            wreckPointsGlobal.Clear();
             placedClusters.Clear();
             if (root != null) Destroy(root);
             root = null;

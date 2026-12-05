@@ -7,7 +7,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
 {
     internal sealed class SmokeColumns
     {
-        public const int MaxColumns = 6;
+        public const int MaxColumns = 8;
 
         private sealed class Column
         {
@@ -21,9 +21,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
         private Material smokeMat;
         private readonly HashSet<int> usedSlots = new HashSet<int>(MaxColumns);
 
-        public void Sync(List<Building> damagedNests, List<int> damagedStages)
+        public void SyncPositions(List<Vector3> globalAnchors, List<int> stages, List<int> keys, Vector3 originShift)
         {
-            if (Datum.origin == null || damagedNests == null || damagedNests.Count == 0)
+            if (Datum.origin == null || globalAnchors == null || globalAnchors.Count == 0)
             {
                 StopAll();
                 return;
@@ -33,36 +33,30 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             if (smokeMat == null) return;
 
             usedSlots.Clear();
-            int count = Mathf.Min(MaxColumns, damagedNests.Count);
+            int count = Mathf.Min(MaxColumns, globalAnchors.Count);
             float scale = FxBus.Scales.Particles;
 
-            // Reuse already-assigned columns first to keep particle trails continuous.
             for (int i = 0; i < count; i++)
             {
-                Building nest = damagedNests[i];
-                if (nest == null || nest.disabled) continue;
-                int id = nest.GetInstanceID();
+                int id = keys[i];
                 int slot = FindColumnFor(id);
                 if (slot >= 0)
                 {
                     usedSlots.Add(slot);
-                    UpdateColumn(pool[slot], nest, damagedStages[i], scale);
+                    UpdateColumnPos(pool[slot], globalAnchors[i] + originShift, stages[i], scale);
                 }
             }
 
-            // Assign remaining damaged nests to free slots.
             for (int i = 0; i < count; i++)
             {
-                Building nest = damagedNests[i];
-                if (nest == null || nest.disabled) continue;
-                int id = nest.GetInstanceID();
+                int id = keys[i];
                 if (FindColumnFor(id) >= 0) continue;
                 int slot = FindFreeSlot();
                 if (slot < 0) break;
                 usedSlots.Add(slot);
                 Column col = EnsureColumn(slot);
                 col.NestId = id;
-                UpdateColumn(col, nest, damagedStages[i], scale);
+                UpdateColumnPos(col, globalAnchors[i] + originShift, stages[i], scale);
             }
 
             for (int s = 0; s < MaxColumns; s++)
@@ -138,11 +132,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = false;
-            main.duration = 14f;
-            main.startLifetime = 14f;
+            main.duration = 20f;
+            main.startLifetime = 20f;
             main.startSpeed = 0f;
-            main.startSize = 26f;
-            main.maxParticles = 96;
+            main.startSize = 46f;
+            main.maxParticles = 140;
             main.simulationSpace = ParticleSystemSimulationSpace.Custom;
             main.customSimulationSpace = Datum.origin;
 
@@ -152,18 +146,18 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = 2.5f;
+            shape.radius = 3.2f;
             shape.rotation = new Vector3(-90f, 0f, 0f);
 
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
-            vel.y = new ParticleSystem.MinMaxCurve(2.6f, 3.4f);
-            vel.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+            vel.x = new ParticleSystem.MinMaxCurve(1.0f, 2.2f);
+            vel.y = new ParticleSystem.MinMaxCurve(4.2f, 5.6f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.5f, 0.5f);
 
             var sizeCurve = new AnimationCurve(
-                new Keyframe(0f, 6f / 26f),
+                new Keyframe(0f, 8f / 46f),
                 new Keyframe(1f, 1f));
             var sol = ps.sizeOverLifetime;
             sol.enabled = true;
@@ -174,7 +168,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             var grad = new Gradient();
             grad.SetKeys(
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.6f, 0.7f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.65f, 0.72f), new GradientAlphaKey(0f, 1f) });
             col.color = grad;
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
@@ -191,24 +185,29 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             return c;
         }
 
-        private static void UpdateColumn(Column col, Building nest, int stage, float scale)
+        private static void UpdateColumnPos(Column col, Vector3 localPos, int stage, float scale)
         {
             if (col == null || col.Go == null || col.Ps == null) return;
-            col.Go.transform.position = nest.transform.position;
+            col.Go.transform.position = localPos;
             var main = col.Ps.main;
             if (main.customSimulationSpace != Datum.origin && Datum.origin != null)
                 main.customSimulationSpace = Datum.origin;
 
             bool heavy = stage >= 2;
             main.startColor = heavy
-                ? new Color(0.14f, 0.13f, 0.12f, 0.72f)
-                : new Color(0.45f, 0.45f, 0.44f, 0.45f);
+                ? new Color(0.07f, 0.06f, 0.06f, 0.88f)
+                : new Color(0.22f, 0.21f, 0.20f, 0.68f);
 
             var emission = col.Ps.emission;
             emission.enabled = true;
-            emission.rateOverTime = (heavy ? 6f : 2f) * Mathf.Max(0.25f, scale);
+            emission.rateOverTime = (heavy ? 7.5f : 4.5f) * Mathf.Max(0.25f, scale);
 
-            if (!col.Ps.isPlaying) col.Ps.Play();
+            if (!col.Ps.isPlaying)
+            {
+                // Pre-warm so towering warzone smoke pillars are immediately readable when flying into a hot city.
+                col.Ps.Simulate(10f, true, true);
+                col.Ps.Play();
+            }
         }
 
         private void EnsureMaterial()

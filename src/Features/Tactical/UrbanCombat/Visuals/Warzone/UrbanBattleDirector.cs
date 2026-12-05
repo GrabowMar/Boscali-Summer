@@ -66,6 +66,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             public float NextAttritionAt;
             public float NextHudNoticeAt = -200f;
             public float NextRpgAt;
+            public float NextMortarAt;
+            public float NextTacticalSmokeAt;
+            public float NextBattleSmokeAt;
             public float NextFlareAt;
             public bool WasFirefight;
             public readonly List<Building> Nests = new List<Building>(8);
@@ -378,7 +381,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
             {
                 ZoneState z = activeZones[i];
                 BattleHeat.SquadMix(z.Stage, z.Tier, z.AttackerHq != null, out int defSq, out int attSq);
+                int visualBuildings = Mathf.Min(10, 3 + 2 * Mathf.Clamp(z.Tier, 0, 3));
+                int visualRoofCrew = visualBuildings * (z.Stage >= BattleStage.Firefight ? 2 : 1);
                 int want = z.Nests.Count * (z.Tier >= 2 ? 3 : 2)
+                    + visualRoofCrew
                     + defSq * SquadTactics.SquadSize(z.Stage, false)
                     + attSq * SquadTactics.SquadSize(z.Stage, true);
                 budgetWants[i] = want;

@@ -236,13 +236,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                     Vector3 spawnGlobal = nest.transform.TransformPoint(new Vector3(localOffset.x, 0f, localOffset.z))
                         .ToGlobalPosition().AsVector3();
                     bool cover = (k & 1) == 1;
+                    byte flags = (byte)(SoldierCrowd.FlagRooftop | SoldierCrowd.FlagStatic | SoldierCrowd.FlagSuppressible | SoldierCrowd.FlagDefender);
+                    if (k == 0) flags |= SoldierCrowd.FlagHeavyGunner;
                     crowd.Spawn(
                         spawnGlobal,
                         baseYaw,
                         cover ? SoldierPose.KneelAim : SoldierPose.StandAim,
                         SoldierState.Firing,
                         factionSlot,
-                        SoldierCrowd.FlagRooftop | SoldierCrowd.FlagStatic | SoldierCrowd.FlagSuppressible,
+                        flags,
                         cover,
                         0,
                         z.Key,
@@ -279,13 +281,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 for (int k = count; k < perBuilding && CountZoneSoldiers(z.Key) < zoneGrant; k++)
                 {
                     Vector3 pos = ob.RoofPointGlobal + new Vector3((k - 0.5f) * 2.2f, 0f, 0f);
+                    byte bFlags = (byte)(SoldierCrowd.FlagRooftop | SoldierCrowd.FlagStatic | SoldierCrowd.FlagSuppressible | SoldierCrowd.FlagDefender);
+                    if (k == 0 && z.Stage >= BattleStage.Firefight) bFlags |= SoldierCrowd.FlagHeavyGunner;
                     crowd.Spawn(
                         pos,
                         baseYaw,
                         SoldierPose.KneelAim,
                         SoldierState.Firing,
                         ownerSlot,
-                        SoldierCrowd.FlagRooftop | SoldierCrowd.FlagStatic | SoldierCrowd.FlagSuppressible,
+                        bFlags,
                         true,
                         0,
                         z.Key,
@@ -308,8 +312,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 if (supCount >= z.Nests.Count) return;
             }
 
-            // Update runs at 2 Hz (dt = 0.5s), so expected flashes per building per tick = shotsRate * 2 * 0.5 = shotsRate.
-            float prob = Mathf.Clamp01(shotsRate);
+            // Update runs at 2 Hz (dt = 0.5s): emit fierce window muzzle flashes, occasional outward tracers, and interior fire glow.
+            float prob = Mathf.Clamp01(shotsRate * 1.15f);
+            Color ownerColor = z.Owner != null && z.Owner.faction != null
+                ? z.Owner.faction.color
+                : new Color(0.55f, 0.85f, 0.55f, 1f);
+            bool heavyBattle = z.Stage >= BattleStage.Assault;
             for (int b = 0; b < samples.Buildings.Count; b++)
             {
                 StreetSampler.OccupiedBuilding ob = samples.Buildings[b];
@@ -317,7 +325,19 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 if (NextFx01() < prob)
                 {
                     int w = (int)(NextFx01() * ob.WindowCount) % ob.WindowCount;
-                    battleFx.EmitFlash(ob.WindowPointsGlobal[w], 1.5f, new Color(1f, 0.78f, 0.32f, 1f));
+                    Vector3 winPos = ob.WindowPointsGlobal[w];
+                    battleFx.EmitFlash(winPos, 2.2f, new Color(1f, 0.80f, 0.34f, 1f), 0.14f);
+                    if (NextFx01() < 0.65f)
+                    {
+                        Vector3 target = ResolveDefenderAim(z, winPos, b + 1);
+                        bool heavy = NextFx01() < UrbanFxPlan.HeavyBurstChance(z.Stage);
+                        battleFx.EmitTracer(winPos, target, ownerColor, defender: true, heavy: heavy);
+                    }
+                }
+                if (heavyBattle && (b & 1) == 0 && NextFx01() < 0.45f)
+                {
+                    int w = (int)(NextFx01() * ob.WindowCount) % ob.WindowCount;
+                    battleFx.EmitFlash(ob.WindowPointsGlobal[w], 2.5f, new Color(1f, 0.42f, 0.08f, 0.78f), 0.45f);
                 }
             }
         }
@@ -507,7 +527,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 Vector3 spawnPos = door + new Vector3((m % 3 - 1) * 1.1f, 0f, (m / 3) * 1.1f);
                 int slot = crowd.Spawn(
                     spawnPos, yaw, SoldierPose.RunA, SoldierState.Firing, factionSlot,
-                    SoldierCrowd.FlagSuppressible, gp.HasCover, sq.Id, z.Key, nestId, aim, shotsRate);
+                    (byte)(SoldierCrowd.FlagSuppressible | SoldierCrowd.FlagDefender | (m == 0 ? SoldierCrowd.FlagHeavyGunner : 0)),
+                    gp.HasCover, sq.Id, z.Key, nestId, aim, shotsRate);
                 if (slot < 0) break;
                 sq.Members[sq.MemberCount++] = slot;
                 crowd.MoveTo(slot, gp.Global, gp.HasCover);
@@ -546,13 +567,45 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                     away.y = 0f;
                     away = away.sqrMagnitude > 1f ? away.normalized : z.AttackDir;
                     anchor = z.NearestArmorGlobal + away * (30f + (ordinal % 3) * 12f);
+                    if (samples.Ground.Count > 0)
+                        anchor.y = NearestGroundY(samples, anchor);
                 }
                 else
                 {
-                    anchor = targetGlobal + z.AttackDir * 250f;
+                    // Anchor attackers on actual urban street points surrounded by buildings (45-150m from target nest)
+                    // so fighting stays inside the city avenues instead of drifting onto airfield grass.
+                    bool foundStreet = false;
+                    float bestScore = float.MinValue;
+                    for (int pass = 0; pass < 2 && !foundStreet; pass++)
+                    {
+                        bool requireUrban = pass == 0;
+                        for (int i = 0; i < samples.Ground.Count; i++)
+                        {
+                            StreetSampler.GroundPoint g = samples.Ground[i];
+                            if (requireUrban && !g.NearBuilding) continue;
+                            Vector3 gp = g.Global;
+                            float dSq = HorizontalDistSq(gp, targetGlobal);
+                            if (dSq < 45f * 45f || dSq > 155f * 155f) continue;
+                            Vector3 rel = gp - targetGlobal;
+                            rel.y = 0f;
+                            float align = Vector3.Dot(rel.normalized, z.AttackDir) * 0.55f;
+                            float coverBonus = g.HasCover ? 0.35f : 0f;
+                            float spreadBias = ((Deterministic.Hash(ordinal, i, 53) & 255) / 255f) * 0.55f;
+                            float score = align + coverBonus + spreadBias;
+                            if (score > bestScore)
+                            {
+                                bestScore = score;
+                                anchor = gp;
+                                foundStreet = true;
+                            }
+                        }
+                    }
+                    if (!foundStreet)
+                    {
+                        anchor = targetGlobal + z.AttackDir * 95f;
+                        if (samples.Ground.Count > 0) anchor.y = NearestGroundY(samples, anchor);
+                    }
                 }
-                if (samples.Ground.Count > 0)
-                    anchor.y = NearestGroundY(samples, anchor);
             }
 
             int targetSize = SquadTactics.SquadSize(z.Stage, true);
@@ -589,7 +642,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 Vector3 pos = anchor + offset;
                 int slot = crowd.Spawn(
                     pos, yaw, SoldierPose.KneelAim, SoldierState.Firing, factionSlot,
-                    SoldierCrowd.FlagSuppressible, true, sq.Id, z.Key, targetNestId, aim, shotsRate);
+                    (byte)(SoldierCrowd.FlagSuppressible | (m == 0 ? SoldierCrowd.FlagHeavyGunner : 0)),
+                    true, sq.Id, z.Key, targetNestId, aim, shotsRate);
                 if (slot < 0) break;
                 sq.Members[sq.MemberCount++] = slot;
                 if (sq.PathPoints.Count > 0)
@@ -664,34 +718,145 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
 
         private void UpdateSetPieceFx(ZoneState z, StreetSampler.ZoneSamples samples, float now)
         {
-            if (z.Stage < BattleStage.Assault || z.Nests.Count == 0 || z.AttackerHq == null) return;
+            if (z.Stage < BattleStage.Firefight || z.Nests.Count == 0) return;
 
-            if (now >= z.NextRpgAt)
+            // 1. RPG volleys streaking between city streets and occupied facades.
+            float rpgInt = UrbanFxPlan.RpgInterval(z.Stage);
+            if (rpgInt > 0f && z.AttackerHq != null && now >= z.NextRpgAt)
             {
-                z.NextRpgAt = now + 7f + NextFx01() * 8f;
+                z.NextRpgAt = now + rpgInt * (0.7f + NextFx01() * 0.6f);
                 Building target = z.Nests[(int)(NextFx01() * z.Nests.Count) % z.Nests.Count];
                 if (target != null)
                 {
                     Vector3 dst = target.GlobalPosition().AsVector3();
-                    if (samples != null && samples.Buildings.Count > 0)
+                    if (samples != null && samples.Buildings.Count > 0 && NextFx01() < 0.65f)
                     {
-                        StreetSampler.OccupiedBuilding ob = samples.Buildings[0];
-                        if (ob.WindowCount > 0) dst = ob.WindowPointsGlobal[0];
+                        StreetSampler.OccupiedBuilding ob = samples.Buildings[(int)(NextFx01() * samples.Buildings.Count) % samples.Buildings.Count];
+                        if (ob.WindowCount > 0) dst = ob.WindowPointsGlobal[(int)(NextFx01() * ob.WindowCount) % ob.WindowCount];
                     }
-                    Vector3 src = dst + z.AttackDir * 120f + Vector3.up * 1.4f;
-                    if (samples != null && samples.Ground.Count > 0) src.y = NearestGroundY(samples, src) + 1.4f;
+                    Vector3 src = PickContestedStreetPoint(z, samples, dst, 65f, 150f) + Vector3.up * 1.4f;
                     battleFx.EmitRpg(src, dst);
                 }
             }
 
+            // 2. Urban mortar / grenade / heavy shell explosions kicking up tall CAS-readable dust & debris plumes
+            // strictly anchored near live city blocks/nests (never open farmland).
+            float mortarInt = UrbanFxPlan.MortarInterval(z.Stage);
+            if (mortarInt > 0f && now >= z.NextMortarAt)
+            {
+                z.NextMortarAt = now + mortarInt * (0.65f + NextFx01() * 0.7f);
+                Building anchorNest = z.Nests[(int)(NextFx01() * z.Nests.Count) % z.Nests.Count];
+                Vector3 refPos = anchorNest != null ? anchorNest.GlobalPosition().AsVector3() : z.CenterGlobal;
+                Vector3 impact = PickContestedStreetPoint(z, samples, refPos, 16f, 80f);
+                float scale = z.Stage >= BattleStage.Assault ? (0.95f + NextFx01() * 0.40f) : (0.75f + NextFx01() * 0.3f);
+                battleFx.EmitExplosion(impact, scale);
+            }
+
+            // 3. Tactical colored CAS smoke markers (FLOT identification from 250-2000 m AGL).
+            if (now >= z.NextTacticalSmokeAt)
+            {
+                z.NextTacticalSmokeAt = now + 1.45f;
+                GameManager.GetLocalAircraft(out Aircraft localAc);
+                FactionHQ viewerHq = localAc != null ? localAc.NetworkHQ : null;
+                bool defenderFriendly = viewerHq == null || z.Owner == viewerHq;
+                Color defSmoke = defenderFriendly ? new Color(0.16f, 0.90f, 0.42f, 1f) : new Color(0.96f, 0.24f, 0.14f, 1f);
+                Color attSmoke = defenderFriendly ? new Color(0.96f, 0.24f, 0.14f, 1f) : new Color(0.16f, 0.90f, 0.42f, 1f);
+
+                Building leadNest = z.Nests[0];
+                if (leadNest != null)
+                {
+                    Vector3 defPos = samples != null && samples.DoorPoints.TryGetValue(leadNest.GetInstanceID(), out Vector3 dp)
+                        ? dp
+                        : leadNest.GlobalPosition().AsVector3();
+                    battleFx.EmitTacticalSmoke(defPos, defSmoke);
+
+                    Vector3 attPos = PickContestedStreetPoint(z, samples, defPos, 50f, 120f);
+                    battleFx.EmitTacticalSmoke(attPos, attSmoke);
+
+                    if (z.Stage >= BattleStage.Assault && z.Nests.Count > 1 && z.Nests[1] != null)
+                    {
+                        Vector3 secondRef = z.Nests[1].GlobalPosition().AsVector3();
+                        Vector3 attPos2 = PickContestedStreetPoint(z, samples, secondRef, 45f, 110f);
+                        battleFx.EmitTacticalSmoke(attPos2, attSmoke);
+                    }
+                }
+            }
+
+            // 4. Burning street wrecks & dark rising smoke on contested blocks (never put fire orbs on clean intact rooftops).
+            if (now >= z.NextBattleSmokeAt)
+            {
+                z.NextBattleSmokeAt = now + 1.4f;
+                int plumes = UrbanFxPlan.BattleSmokePlumes(z.Stage, z.Tier);
+                if (plumes > 0)
+                {
+                    wreckPosScratch.Clear();
+                    WarzoneDressingService.CopyWreckPoints(wreckPosScratch);
+                    int emitted = 0;
+                    for (int i = 0; i < wreckPosScratch.Count && emitted < plumes; i++)
+                    {
+                        Vector3 wp = wreckPosScratch[i];
+                        if (!IsNearAnyNest(z, wp, 240f)) continue;
+                        battleFx.EmitBattleSmoke(wp, withFire: true);
+                        emitted++;
+                    }
+                    for (int n = 0; n < z.Nests.Count && emitted < plumes; n++)
+                    {
+                        Building nest = z.Nests[n];
+                        if (nest == null || nest.disabled) continue;
+                        bool damaged = nest.TryGetComponent(out OccupiedBuildingMarking mark) && mark.Stage >= 1;
+                        Vector3 smokePos = damaged
+                            ? nest.GlobalPosition().AsVector3()
+                            : (samples != null && samples.DoorPoints.TryGetValue(nest.GetInstanceID(), out Vector3 dp)
+                                ? dp
+                                : nest.GlobalPosition().AsVector3());
+                        battleFx.EmitBattleSmoke(smokePos, withFire: damaged);
+                        emitted++;
+                    }
+                    wreckPosScratch.Clear();
+                }
+            }
+
+            // 5. Night illumination para-flares over contested blocks.
             Light sun = RenderSettings.sun;
             bool isNight = sun != null && sun.transform.forward.y > 0f;
             if (isNight && now >= z.NextFlareAt)
             {
-                z.NextFlareAt = now + 22f + NextFx01() * 14f;
-                Vector3 flarePos = z.CenterGlobal + Vector3.up * 180f + z.AttackDir * 60f;
+                z.NextFlareAt = now + 16f + NextFx01() * 10f;
+                Vector3 side = Vector3.Cross(Vector3.up, z.AttackDir).normalized;
+                float lat = (NextFx01() - 0.5f) * 180f;
+                Vector3 flarePos = z.CenterGlobal + Vector3.up * 195f + z.AttackDir * 55f + side * lat;
                 battleFx.EmitParaFlare(flarePos);
             }
+        }
+
+        private Vector3 PickContestedStreetPoint(
+            ZoneState z, StreetSampler.ZoneSamples samples, Vector3 refGlobal, float minDist, float maxDist)
+        {
+            if (samples != null && samples.Ground.Count > 0)
+            {
+                float minSq = minDist * minDist;
+                float maxSq = maxDist * maxDist;
+                int start = (int)(NextFx01() * samples.Ground.Count) % samples.Ground.Count;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    bool requireUrban = pass == 0;
+                    for (int k = 0; k < samples.Ground.Count; k++)
+                    {
+                        StreetSampler.GroundPoint g = samples.Ground[(start + k) % samples.Ground.Count];
+                        if (requireUrban && !g.NearBuilding) continue;
+                        float dSq = HorizontalDistSq(g.Global, refGlobal);
+                        if (dSq >= minSq && dSq <= maxSq) return g.Global;
+                    }
+                }
+                for (int k = 0; k < samples.Ground.Count; k++)
+                {
+                    StreetSampler.GroundPoint g = samples.Ground[(start + k) % samples.Ground.Count];
+                    if (g.NearBuilding) return g.Global;
+                }
+                return samples.Ground[start].Global;
+            }
+            Vector3 fallback = refGlobal + z.AttackDir * ((minDist + maxDist) * 0.5f);
+            return fallback;
         }
 
         public void OnBlast(GlobalPosition position, float radius)
@@ -870,6 +1035,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals.Warzone
                 }
             }
             if (z.HasNearestArmor) return z.NearestArmorGlobal + Vector3.up * 1.2f;
+            if (sampler.TryGetSamples(z.Key, out StreetSampler.ZoneSamples zSamples) && zSamples.Ground.Count > 0)
+                return PickContestedStreetPoint(z, zSamples, fromGlobal, 65f, 165f) + Vector3.up * 1.2f;
             float range = 80f + (Deterministic.Hash(nestId, 19, 0) & 127);
             return fromGlobal + z.AttackDir * range + Vector3.up * 1.2f;
         }
