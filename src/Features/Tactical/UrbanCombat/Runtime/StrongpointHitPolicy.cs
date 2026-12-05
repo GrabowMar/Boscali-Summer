@@ -4,59 +4,40 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal static class StrongpointHitPolicy
     {
-        internal const float BombPower = 4.64f;
-
-        internal const float LightWarheadPower = 3.7f;
-
-        internal const float MinBlastPower = 0.5f;
-
-        internal const float OverkillPower = 20f;
-
         internal const float BaseHitPoints = 100f;
 
-        internal const float AreaPerStructure = 250f;
-        internal const float MinStructure = 3f;
-        internal const float MaxStructure = 8f;
+        internal const float MinHealthMultiplier = 2.5f;
+        internal const float MaxHealthMultiplier = 4.5f;
+        internal const float AreaScale = 1500f;
 
         internal const float CarrierFloor = 5f;
 
-        internal enum Verdict
+        internal static float HealthMultiplier(float roofArea)
         {
-            Ignore,
-            Count,
-            Final,
-            Overkill
+            if (roofArea <= 0f) return MinHealthMultiplier;
+            float t = Math.Clamp(roofArea / AreaScale, 0f, 1f);
+            return MinHealthMultiplier + (MaxHealthMultiplier - MinHealthMultiplier) * t;
         }
 
-        internal static float HitWeight(float blastPower)
+        internal static float StrongpointHitPoints(float baseHp, float roofArea)
         {
-            if (blastPower < MinBlastPower) return 0f;
-            float ratio = blastPower / BombPower;
-            float weight = ratio * ratio;
-            return blastPower < LightWarheadPower ? weight * 0.5f : weight;
+            float hp = baseHp > 0f ? baseHp : BaseHitPoints;
+            return Math.Max(hp, hp * HealthMultiplier(roofArea));
         }
 
-        internal static float Structure(float roofArea)
+        internal static float RestoreHitPoints(float currentHp, float maxStrongpointHp, float baseHp)
         {
-            float units = roofArea / AreaPerStructure;
-            if (units < MinStructure) return MinStructure;
-            if (units > MaxStructure) return MaxStructure;
-            return (float)System.Math.Round(units);
+            float targetMax = baseHp > 0f ? baseHp : BaseHitPoints;
+            if (maxStrongpointHp <= 0f) return Math.Clamp(currentHp, 1f, targetMax);
+            float scaled = currentHp * (targetMax / maxStrongpointHp);
+            return Math.Clamp(scaled, 1f, targetMax);
         }
 
-        internal static Verdict Decide(float damage, float structure, float blastPower)
-        {
-            if (blastPower >= OverkillPower) return Verdict.Overkill;
-            float weight = HitWeight(blastPower);
-            if (weight <= 0f) return Verdict.Ignore;
-            return damage + weight >= structure ? Verdict.Final : Verdict.Count;
-        }
+        internal static float DamageFraction(float currentHp, float maxHp) =>
+            maxHp <= 0f ? 1f : Math.Clamp(1f - currentHp / maxHp, 0f, 1f);
 
         internal static float Fraction(float damage, float structure) =>
             structure <= 0f ? 1f : Math.Clamp(damage / structure, 0f, 1f);
-
-        internal static float SteppedHitPoints(float fraction, float maxHp = BaseHitPoints) =>
-            Math.Max(0f, maxHp * (1f - Math.Clamp(fraction, 0f, 1f)));
 
         internal static float CarrierHitPoints(float fraction) =>
             Math.Max(CarrierFloor, BaseHitPoints * (1f - Math.Clamp(fraction, 0f, 1f)));

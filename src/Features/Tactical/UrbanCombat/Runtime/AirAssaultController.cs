@@ -29,6 +29,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private readonly Dictionary<int, float> nextDropTimes = new Dictionary<int, float>();
         private int pendingDrops;
         private int rappelWaves;
+        private float localRopeEndAt;
+        private bool localRopeExfil;
         private const int MaximumTrackedAircraft = 64;
         private const int MaximumPendingDrops = 16;
         private const int MaximumRappelWaves = 4;
@@ -37,6 +39,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private const float ExfilRadius = 70f;
         private const float ExfilMaxSpeed = 8f;
+        private const float MaxTetherHorizontalSq = 45f * 45f;
+        private const float MaxTetherHeight = 135f;
 
         internal const string HaloMountKey = "AB_Paratroopers_x16";
 
@@ -55,15 +59,31 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             StopAllCoroutines();
             pendingDrops = 0;
             rappelWaves = 0;
+            localRopeEndAt = 0f;
+            localRopeExfil = false;
             nextDropTimes.Clear();
             AirAssaultVisuals.ResetForScene();
+        }
+
+        internal bool IsLocalRopeActive(out float remainingSeconds, out bool isExfil)
+        {
+            float now = Time.time;
+            if (localRopeEndAt > now)
+            {
+                remainingSeconds = localRopeEndAt - now;
+                isExfil = localRopeExfil;
+                return true;
+            }
+            remainingSeconds = 0f;
+            isExfil = false;
+            return false;
         }
 
         public void DeployFromWeaponStation(Aircraft aircraft, MountedTroops mountedTroops, WeaponStation station, Unit target, GlobalPosition aimpoint)
         {
             if (aircraft == null) return;
 
-            if (nextDropTimes.TryGetValue(aircraft.GetInstanceID(), out float readyAt) && Time.unscaledTime < readyAt)
+            if (nextDropTimes.TryGetValue(aircraft.GetInstanceID(), out float readyAt) && Time.time < readyAt)
                 return;
 
             AircraftDefinition def = aircraft.definition as AircraftDefinition;
@@ -86,6 +106,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             int aboard = mountedTroops != null ? Mathf.Max(0, mountedTroops.ammo) : 0;
             if (aboard < needed)
             {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "AIR ASSAULT UNAVAILABLE", "OUT OF INFANTRY — REARM AT AIRBASE");
                 Plugin.Logger.LogInfo($"[Air Assault] Cannot deploy: {aboard} infantry remaining aboard {name}! Rearm at an airbase.");
                 return;
             }
@@ -158,10 +179,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (owner == null || garrisons == null) return;
 
             Vector3 point = landing.ToLocalPosition();
+            int minTier = troopCount >= 16 ? 4 : troopCount >= 8 ? 2 : 1;
             if (!Physics.Raycast(point + Vector3.up * 300f, Vector3.down, out RaycastHit hit, 6300f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
                 hit.point.y <= Datum.LocalSeaY + 0.5f)
             {
-                if (garrisons.TryDeployEncampment(point, owner, airbase, troopCount))
+                if (garrisons.TryDeployEncampment(point, owner, airbase, troopCount, minTier))
                 {
                     Landed?.Invoke(owner.GetInstanceID(), landing.x, landing.z, 0);
                     NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "BEACHHEAD ESTABLISHED");
@@ -176,14 +198,22 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             int shellId = building != null ? building.GetInstanceID() : 0;
             Landed?.Invoke(owner.GetInstanceID(), landing.x, landing.z, shellId);
 
-            if (building != null && garrisons.TryOccupyBuilding(building, owner))
+            if (garrisons.TryFindEnemyStrongpointNear(hit.point, 90f, owner, out GameObject enemyShell) &&
+                garrisons.TryStartBreach(enemyShell, owner, airbase, troopCount))
             {
-                Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratrooper squad ({troopCount} troops) secured and fortified building: {building.name}!");
-                NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "ROOFTOP FORTIFIED");
+                NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "ASSAULTING ENEMY STRONGPOINT");
                 return;
             }
 
-            if (garrisons.TryDeployEncampment(hit.point, owner, airbase, troopCount))
+            if (building != null && garrisons.TryOccupyBuilding(building, owner))
+            {
+                bool second = troopCount >= 12 && garrisons.TryOccupyNearbyBuilding(hit.point, 80f, owner);
+                Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratrooper squad ({troopCount} troops) secured and fortified building: {building.name}!");
+                NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", second ? "TWO ROOFTOPS FORTIFIED" : "ROOFTOP FORTIFIED");
+                return;
+            }
+
+            if (garrisons.TryDeployEncampment(hit.point, owner, airbase, troopCount, minTier))
             {
                 Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratroopers ({troopCount} troops) established combat encampment at ({hit.point.x:0}, {hit.point.z:0})!");
                 NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "OUTPOST ESTABLISHED");
@@ -213,11 +243,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             }
             if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, FastRopePlan.RappelMaxHeight + 400f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
             {
+                NotifyDropOutcome(aircraft, HudTone.Caution, "FAST-ROPE ABORTED", "NO SURFACE BELOW HELICOPTER");
                 Plugin.Logger.LogInfo("[Air Assault] Aborted: No surface detected below helicopter.");
                 return;
             }
             if (hit.point.y <= Datum.LocalSeaY + 1f)
             {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "CANNOT ROPE OVER WATER");
                 Plugin.Logger.LogInfo("[Air Assault] Aborted: Cannot rope down over open water.");
                 return;
             }
@@ -226,6 +258,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             RopeMode? mode = FastRopePlan.ModeFor(height);
             if (mode == null)
             {
+                NotifyDropOutcome(aircraft, HudTone.Caution, "OUT OF ROPE RANGE",
+                    $"ALT {height:0}M — NEED {FastRopePlan.MinHeight:0}-{FastRopePlan.RappelMaxHeight:0}M");
                 Plugin.Logger.LogInfo($"[Air Assault] {height:0} m is out of rope range: fast-rope below {FastRopePlan.FastRopeMaxHeight:0} m, rappel below {FastRopePlan.RappelMaxHeight:0} m.");
                 return;
             }
@@ -234,6 +268,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             int dropCount = TroopDeploymentMath.DefaultSquadSize;
             ConsumeTroops(aircraft, troops, station, dropCount);
             float descent = FastRopePlan.InsertionSeconds(mode.Value, height, dropCount);
+
+            if (GameManager.GetLocalAircraft(out Aircraft me) && me == aircraft)
+            {
+                localRopeEndAt = Time.time + descent;
+                localRopeExfil = false;
+            }
 
             Throttle(aircraft, descent + 1f);
             HoverHold.Engage(aircraft, descent + 1f);
@@ -274,6 +314,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private static bool TryShipBoarding(Aircraft aircraft, Ship ship)
         {
+            NotifyDropOutcome(aircraft, HudTone.Caution, "SHIP BOARDING UNAVAILABLE", ship != null ? ship.name.ToUpperInvariant() : "");
             Plugin.Logger.LogInfo($"[Air Assault] Ship boarding ({ship.name}) is not available yet; the squad stays aboard {aircraft.name}.");
             return false;
         }
@@ -285,13 +326,24 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return null;
         }
 
+        internal static bool IsIbisAircraft(Aircraft aircraft)
+        {
+            if (aircraft == null) return false;
+            AircraftDefinition def = aircraft.definition as AircraftDefinition;
+            string name = def != null ? (def.unitName ?? def.jsonKey ?? "") : aircraft.name ?? "";
+            return IsIbis(name, def);
+        }
+
         public bool CanExfil(Aircraft aircraft)
         {
             if (aircraft == null || aircraft.disabled || aircraft.rb == null) return false;
-            AircraftDefinition def = aircraft.definition as AircraftDefinition;
-            string name = def != null ? (def.unitName ?? def.jsonKey ?? "") : aircraft.name ?? "";
-            return IsIbis(name, def) && aircraft.rb.velocity.magnitude < ExfilMaxSpeed &&
-                FastRopePlan.ModeFor(aircraft.radarAlt) != null && Bench(aircraft) != null;
+            if (!IsIbisAircraft(aircraft) || aircraft.rb.velocity.magnitude >= ExfilMaxSpeed || Bench(aircraft) == null)
+                return false;
+            Vector3 origin = aircraft.transform.position;
+            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, FastRopePlan.RappelMaxHeight + 10f,
+                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+                return false;
+            return FastRopePlan.ModeFor(origin.y - hit.point.y) != null;
         }
 
         public bool TryExfil(Aircraft aircraft, out Vector3 site, out int count, out float height)
@@ -304,21 +356,26 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, FastRopePlan.RappelMaxHeight + 10f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
                 return false;
             FactionHQ owner = aircraft.NetworkHQ;
-            bool found = InfantryEncampmentBuilder.TryRelease(hit.point, ExfilRadius, owner, out Vector3 centre, out int troops);
+            MountedTroops bench = Bench(aircraft);
+            int missing = bench != null ? TroopDeploymentMath.DefaultSquadSize - bench.ammo : 0;
+            if (missing <= 0) return false;
+
+            bool found = InfantryEncampmentBuilder.PeekExfilSite(hit.point, ExfilRadius, owner, missing, out Vector3 centre, out int troops);
             if (!found)
             {
                 troops = TroopDeploymentMath.DefaultSquadSize;
-                found = ZoneGarrisonManager.Instance != null && ZoneGarrisonManager.Instance.TryReleaseOccupation(hit.point, ExfilRadius, owner, out centre);
+                found = ZoneGarrisonManager.Instance != null && ZoneGarrisonManager.Instance.PeekAssaultSite(hit.point, ExfilRadius, owner, out centre);
             }
             if (!found)
             {
+                NotifyDropOutcome(aircraft, HudTone.Caution, "NO EXFIL SQUAD BELOW", $"NONE WITHIN {ExfilRadius:0}M");
                 Plugin.Logger.LogInfo($"[Air Assault] Exfil: no friendly squad position within {ExfilRadius:0} m below {aircraft.name}.");
                 return false;
             }
             height = origin.y - hit.point.y;
-            count = Mathf.Min(TroopDeploymentMath.DefaultSquadSize - Bench(aircraft).ammo, Mathf.Max(1, troops));
+            count = Mathf.Min(missing, Mathf.Max(1, troops));
             site = centre.ToGlobalPosition().AsVector3();
-            Plugin.Logger.LogInfo($"[IBIS] Exfil: {count} infantry clipping onto the ropes of {aircraft.name}; their position is abandoned.");
+            Plugin.Logger.LogInfo($"[IBIS] Exfil: {count} infantry clipping onto the ropes of {aircraft.name}.");
             return true;
         }
 
@@ -326,13 +383,59 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         {
             MountedTroops bench = aircraft != null ? Bench(aircraft) : null;
             if (bench == null || count <= 0) return;
-            RefillTroops(aircraft, bench, count);
             float seconds = height / FastRopePlan.ReelSpeed + 25f;
+            if (GameManager.GetLocalAircraft(out Aircraft me) && me == aircraft)
+            {
+                localRopeEndAt = Time.time + seconds;
+                localRopeExfil = true;
+            }
             Throttle(aircraft, seconds);
             HoverHold.Engage(aircraft, seconds);
+            Vector3 localSite = new GlobalPosition(site.x, site.y, site.z).ToLocalPosition();
+            if (GameAccess.IsServer())
+            {
+                FactionHQ owner = aircraft.NetworkHQ;
+                Schedule(Mathf.Max(2f, seconds - 2f), () => CompleteExfil(aircraft, bench, owner, new GlobalPosition(site.x, site.y, site.z), count));
+            }
             if (GameManager.IsHeadless) return;
             BeginCargoAccess(aircraft, ResolveCargoDoors(aircraft, bench));
-            AirAssaultVisuals.SpawnRopeExtraction(aircraft, new GlobalPosition(site.x, site.y, site.z).ToLocalPosition(), count, height);
+            AirAssaultVisuals.SpawnRopeExtraction(aircraft, localSite, count, height);
+        }
+
+        private void CompleteExfil(Aircraft aircraft, MountedTroops bench, FactionHQ owner, GlobalPosition siteGlobal, int count)
+        {
+            if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != owner || bench == null)
+            {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "EXFIL ABORTED", "AIRCRAFT LOST OR SWITCHED SIDES");
+                return;
+            }
+            Vector3 siteLocal = siteGlobal.ToLocalPosition();
+            if (!WithinTether(aircraft, siteLocal, ExfilRadius + 25f))
+            {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "EXFIL ABORTED", "LEFT HOVER ZONE");
+                return;
+            }
+            int missing = TroopDeploymentMath.DefaultSquadSize - bench.ammo;
+            if (missing <= 0) return;
+            bool released = InfantryEncampmentBuilder.TryRelease(siteLocal, ExfilRadius, owner, out _, out _, missing);
+            if (!released && ZoneGarrisonManager.Instance != null)
+                released = ZoneGarrisonManager.Instance.TryReleaseOccupation(siteLocal, ExfilRadius, owner, out _);
+            if (!released)
+            {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "EXFIL ABORTED", "SQUAD LOST ON GROUND");
+                return;
+            }
+            int add = Mathf.Min(missing, count);
+            if (add > 0) RefillTroops(aircraft, bench, add);
+            NotifyDropOutcome(aircraft, HudTone.Info, "EXFIL COMPLETE", $"+{add} INFANTRY ABOARD");
+        }
+
+        private static bool WithinTether(Aircraft aircraft, Vector3 anchorLocal, float maxHorizontal)
+        {
+            if (aircraft == null || aircraft.disabled) return false;
+            Vector3 delta = aircraft.transform.position - anchorLocal;
+            float horizSq = delta.x * delta.x + delta.z * delta.z;
+            return horizSq <= maxHorizontal * maxHorizontal && delta.y >= -5f && delta.y <= MaxTetherHeight;
         }
 
         private void ResolveFastRope(Aircraft aircraft, FactionHQ owner, Airbase airbase, GlobalPosition landing, GameObject shell, int landingShellId)
@@ -343,9 +446,17 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion lost: the helicopter was lost before the squad reached the ground.");
                 return;
             }
+            Vector3 landingLocal = landing.ToLocalPosition();
+            if (!WithinTether(aircraft, landingLocal, 45f))
+            {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "HELICOPTER LEFT HOVER ZONE");
+                Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion aborted: helicopter departed hover zone.");
+                return;
+            }
             if (landingShellId != 0 && (shell == null || !shell.activeInHierarchy ||
                 shell.GetComponentInParent<Building>() is Building building && building.disabled))
             {
+                NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE LOST", "TARGET BUILDING COLLAPSED");
                 Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion lost: the target building fell during the descent.");
                 return;
             }
@@ -353,24 +464,35 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             Vector3 global = landing.AsVector3();
             Landed?.Invoke(owner.GetInstanceID(), global.x, global.z, landingShellId);
 
-            if (shell != null && ZoneGarrisonManager.Instance != null && ZoneGarrisonManager.Instance.TryOccupyBuilding(shell, owner))
+            ZoneGarrisonManager garrisons = ZoneGarrisonManager.Instance;
+            if (garrisons != null && garrisons.TryFindEnemyStrongpointNear(landingLocal, 90f, owner, out GameObject enemyShell) &&
+                garrisons.TryStartBreach(enemyShell, owner, airbase, TroopDeploymentMath.DefaultSquadSize))
             {
+                NotifyDropOutcome(aircraft, HudTone.Info, "IBIS ASSAULT", "BREACHING ENEMY STRONGPOINT");
+                return;
+            }
+
+            if (shell != null && garrisons != null && garrisons.TryOccupyBuilding(shell, owner))
+            {
+                NotifyDropOutcome(aircraft, HudTone.Info, "IBIS INSERTION", "ROOFTOP STRONGPOINT FORTIFIED");
                 Plugin.Logger.LogInfo($"[AIR ASSAULT] Roped squad secured and fortified building: {shell.name}!");
                 return;
             }
             if (rappelWaves >= MaximumRappelWaves)
             {
-                bool deployed = InfantryEncampmentBuilder.DeployRappelEncampment(landing.ToLocalPosition(), owner, airbase);
+                bool deployed = InfantryEncampmentBuilder.DeployRappelEncampment(landingLocal, owner, airbase);
+                NotifyDropOutcome(aircraft, deployed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
+                    deployed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");
                 Plugin.Logger.LogInfo(deployed
                     ? "[AIR ASSAULT] Eight troops established MG / AT / AA / MG encampment."
                     : "[AIR ASSAULT] Encampment placement unavailable after insertion.");
                 return;
             }
             rappelWaves++;
-            StartCoroutine(ResolveRappelCamps(landing.ToLocalPosition(), owner, airbase));
+            StartCoroutine(ResolveRappelCamps(aircraft, landingLocal, owner, airbase));
         }
 
-        private IEnumerator ResolveRappelCamps(Vector3 position, FactionHQ owner, Airbase airbase)
+        private IEnumerator ResolveRappelCamps(Aircraft aircraft, Vector3 position, FactionHQ owner, Airbase airbase)
         {
             InfantryEncampmentBuilder.PruneFallenSites();
             bool placed = false;
@@ -380,6 +502,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 yield return null;
             }
             rappelWaves--;
+            NotifyDropOutcome(aircraft, placed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
+                placed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");
             Plugin.Logger.LogInfo(placed
                 ? "[AIR ASSAULT] Eight troops established MG / AT / AA / MG encampment."
                 : "[AIR ASSAULT] Encampment placement unavailable after insertion.");
@@ -389,7 +513,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         {
             if (nextDropTimes.Count >= MaximumTrackedAircraft)
                 nextDropTimes.Clear();
-            nextDropTimes[aircraft.GetInstanceID()] = Time.unscaledTime + seconds;
+            nextDropTimes[aircraft.GetInstanceID()] = Time.time + seconds;
         }
 
         private void Schedule(float delay, Action outcome)

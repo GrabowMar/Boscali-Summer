@@ -4,6 +4,8 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.UrbanCombat.Domain;
 using BoscaliSummer.Features.UrbanCombat.Runtime;
 
 namespace BoscaliSummer.Features.UrbanCombat.Patches
@@ -25,11 +27,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
 
         private static void Postfix(Airbase __instance, ref float __result)
         {
-            if (__instance == null) return;
+            if (__instance == null || __instance.CurrentHQ == null) return;
             int tier = ZoneGarrisonManager.TierFor(__instance);
             int nests = ZoneGarrisonManager.IntactNestsFor(__instance);
             if (tier < 1 && nests < 1) return;
             __result = SiegeMath.ApplyDefense(__result, tier, nests, ZoneGarrisonManager.SiegeScale);
+            if (GameAccess.IsServer() && ZoneGarrisonManager.SuppressionActive)
+                __result *= SuppressionMath.DefenseRelief(StrikeSuppression.AverageFor(__instance));
         }
     }
 
@@ -47,8 +51,11 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
             if (!(___target is Airbase airbase)) return;
             if (airbase.CurrentHQ == null) return;
             int nests = ZoneGarrisonManager.IntactNestsFor(airbase);
+            int initial = ZoneGarrisonManager.InitialNestsFor(airbase);
             float floor = SiegeMath.SiegeFloor(ZoneGarrisonManager.TierFor(airbase),
-                nests, ZoneGarrisonManager.SiegeScale);
+                nests, initial, ZoneGarrisonManager.SiegeScale);
+            if (GameAccess.IsServer() && ZoneGarrisonManager.SuppressionActive)
+                floor *= SuppressionMath.FloorRelief(StrikeSuppression.AverageFor(airbase));
             if (floor <= 0f) return;
             float balance = __instance.controlBalance;
             float original = change;
@@ -63,6 +70,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
             string stronghold = !string.IsNullOrEmpty(airbase.NetworknetworkUniqueName)
                 ? airbase.NetworknetworkUniqueName
                 : airbase.name;
+            ZoneGarrisonManager.NotifyFloorHeld(stronghold, nests);
             Plugin.Logger.LogInfo($"[SIEGE] Strongpoints hold {stronghold} at {balance:P0} ({nests} nests stand).");
         }
     }

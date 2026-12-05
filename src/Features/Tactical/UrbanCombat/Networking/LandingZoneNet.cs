@@ -42,14 +42,26 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
 
         private GlobalPosition? local;
         private Aircraft localFrom;
+        private bool localBound;
 
         public bool HasLocal => TryGetLocal(out _);
 
         public bool TryGetLocal(out GlobalPosition point)
         {
             point = default;
-            if (!local.HasValue || localFrom == null || localFrom.disabled) return false;
-            if (!GameManager.GetLocalAircraft(out Aircraft me) || me != localFrom) return false;
+            if (!local.HasValue) return false;
+            if (!localBound)
+            {
+                point = local.Value;
+                return true;
+            }
+            if (localFrom == null || localFrom.disabled || !GameManager.GetLocalAircraft(out Aircraft me) || me != localFrom)
+            {
+                local = null;
+                localFrom = null;
+                localBound = false;
+                return false;
+            }
             point = local.Value;
             return true;
         }
@@ -100,6 +112,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
         {
             local = null;
             localFrom = null;
+            localBound = false;
             throttle.Clear();
             LandingZones.Clear();
         }
@@ -107,12 +120,20 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
         public void SetLocal(GlobalPosition point)
         {
             if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z)) return;
-            if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
             NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
             NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
+            if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled)
+            {
+                float y = AirAssaultController.HaloGroundAt(new Vector3(point.x, 0f, point.z));
+                local = new GlobalPosition(point.x, y, point.z);
+                localFrom = null;
+                localBound = false;
+                return;
+            }
             local = point;
             localFrom = aircraft;
+            localBound = true;
             LandingZones.Order(aircraft, point);
             Send(aircraft, true, point.x, point.z);
         }
@@ -124,6 +145,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
             if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
             local = null;
             localFrom = null;
+            localBound = false;
             if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
             LandingZones.Order(aircraft, null);
             Send(aircraft, false, 0f, 0f);
@@ -168,6 +190,19 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
 
         private void Update()
         {
+            if (local.HasValue && !localBound &&
+                GameManager.GetLocalAircraft(out Aircraft spawned) && spawned != null && !spawned.disabled)
+            {
+                NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
+                NetworkClient client = net != null ? net.Client : null;
+                if (GameAccess.IsServer() || (client != null && client.Active && client.IsConnected && client.Player != null && client.Player.IsAuthenticated))
+                {
+                    localFrom = spawned;
+                    localBound = true;
+                    LandingZones.Order(spawned, local.Value);
+                    Send(spawned, true, local.Value.x, local.Value.z);
+                }
+            }
             if (Time.unscaledTime < nextRegistration) return;
             nextRegistration = Time.unscaledTime + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
@@ -198,7 +233,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
 
         private void ResolveLocalHeight(Unit launcher, bool hasZone, float x, float y, float z)
         {
-            if (!hasZone || localFrom != launcher || !local.HasValue ||
+            if (!hasZone || !localBound || localFrom == null || localFrom != launcher || !local.HasValue ||
                 local.Value.x != x || local.Value.z != z || !float.IsFinite(y)) return;
             local = new GlobalPosition(x, y, z);
         }

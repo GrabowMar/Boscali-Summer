@@ -70,10 +70,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             TotalSeconds = total;
         }
 
+        private static float PairGap(RopeMode mode, float slide) =>
+            mode == RopeMode.FastRope ? 1.4f : Mathf.Clamp(slide * 0.2f + 1.5f, 2f, 4.5f);
+
         public static float InsertionSeconds(RopeMode mode, float height, int count)
         {
             float slide = height / (mode == RopeMode.FastRope ? FastRopeSpeed : RappelSpeed);
-            float gap = mode == RopeMode.FastRope ? 1.4f : slide * 0.6f + 1f;
+            float gap = PairGap(mode, slide);
             int last = Mathf.Clamp(count, 1, MaxTroops) - 1;
             return (last / 2) * gap + (last % 2) * 0.25f + slide;
         }
@@ -83,7 +86,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             int count = Mathf.Clamp(destinations.Length, 1, MaxTroops);
             float slide = height / (mode == RopeMode.FastRope ? FastRopeSpeed : RappelSpeed);
 
-            float gap = mode == RopeMode.FastRope ? 1.4f : slide * 0.6f + 1f;
+            float gap = PairGap(mode, slide);
             var troopers = new Trooper[count];
             float descent = 0f, total = 0f;
             for (int i = 0; i < count; i++)

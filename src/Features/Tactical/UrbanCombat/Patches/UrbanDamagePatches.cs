@@ -15,42 +15,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
 
         private static void Postfix(MapBuilding __instance)
         {
-            if (__instance == null) return;
+            if (__instance == null || !GameAccess.IsServer()) return;
             ZoneGarrisonManager.NoteShellDamage(__instance);
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class StrongpointDamagePatch
-    {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "TakeDamage");
-        private static bool Prepare() => TargetMethod() != null && GameAccess.MapBuildingHitPointsAvailable;
-
-        private static bool Prefix(MapBuilding __instance)
-        {
-            if (ZoneGarrisonManager.SelfDamage || !GameAccess.IsServer()) return true;
-            try
-            {
-                if (__instance == null || !ZoneGarrisonManager.MightBeStrongpointHit(__instance)) return true;
-                return ZoneGarrisonManager.ApplyShellHit(__instance);
-            }
-            catch (Exception e)
-            {
-                PatchGuard.Report("Garrisons.StrongpointDamage", e);
-                return true;
-            }
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class ShellShockwavePatch
-    {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "TakeShockwave");
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Prefix(MapBuilding __instance, UnityEngine.Vector3 origin, float blastPower)
-        {
-            if (GameAccess.IsServer()) ZoneGarrisonManager.NoteShockwave(__instance, origin, blastPower);
         }
     }
 

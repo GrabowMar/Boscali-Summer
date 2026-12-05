@@ -43,6 +43,14 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return Math.Min(0.9f, TierFloors[ClampTier(tier)] * scale);
         }
 
+        public static float SiegeFloor(int tier, int intactNests, int initialNests, float scale)
+        {
+            if (scale <= 0f || intactNests < 1) return 0f;
+            float maxFloor = Math.Min(0.9f, TierFloors[ClampTier(tier)] * scale);
+            int denom = Math.Max(1, Math.Max(initialNests, intactNests));
+            return maxFloor * ((float)intactNests / denom);
+        }
+
         public static float ArmorMultiplier(int tier, float scale)
         {
             if (scale <= 0f) return 1f;

@@ -9,11 +9,14 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         internal static readonly Vector3 TrackRightNozzle = new Vector3(0.004157610f, -0.000587777f, 0.007441084f);
 
         private const int MaxLights = 4;
+        private const int MaxHeadParticles = 384;
         private const float SparkInterval = 0.025f;
 
         private GameObject root;
         private Material material;
         private readonly ParticleSystem heads, sparks;
+        private readonly ParticleSystem.Particle[] headBuffer = new ParticleSystem.Particle[MaxHeadParticles];
+        private int headCount;
         private readonly Light[] lights;
         private int activeLights;
         private bool emitSparks;
@@ -24,11 +27,17 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         {
             root = new GameObject("HALO ankle flares");
             root.transform.SetParent(parent, false);
-            material = new Material(glow) { name = "HALO flare burn" };
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(5.5f, 5.5f, 5.5f, 1f));
-            if (material.HasProperty("_Color")) material.SetColor("_Color", new Color(5.5f, 5.5f, 5.5f, 1f));
+            Shader fallbackShader = glow != null ? glow.shader : Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (fallbackShader == null) fallbackShader = Shader.Find("Particles/Standard Unlit");
+            material = glow != null ? new Material(glow) : (fallbackShader != null ? new Material(fallbackShader) : null);
+            if (material != null)
+            {
+                material.name = "HALO flare burn";
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(5.5f, 5.5f, 5.5f, 1f));
+                if (material.HasProperty("_Color")) material.SetColor("_Color", new Color(5.5f, 5.5f, 5.5f, 1f));
+            }
 
-            heads = Layer("Attached flare cores / flame jets", 384);
+            heads = Layer("Attached flare cores / flame jets", MaxHeadParticles);
             sparks = Layer("Trailing flare sparks", 1024);
 
             var main = sparks.main;
@@ -103,7 +112,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
         public void BeginFrame(float time)
         {
-            heads.Clear(false);
+            headCount = 0;
             activeLights = 0;
             emitSparks = time >= nextSparkAt;
             if (emitSparks) nextSparkAt = time + SparkInterval;
@@ -134,8 +143,21 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             for (int i = activeLights; i < MaxLights; i++)
                 if (lights[i] != null && lights[i].enabled) lights[i].enabled = false;
 
-            heads.Simulate(0.001f, false, false, false);
-            heads.Play(false);
+            if (heads != null) heads.SetParticles(headBuffer, headCount);
+        }
+
+        private void PushHead(Vector3 position, float size, Color color)
+        {
+            if (headCount >= MaxHeadParticles) return;
+            headBuffer[headCount++] = new ParticleSystem.Particle
+            {
+                position = position,
+                velocity = Vector3.zero,
+                startSize = size,
+                startLifetime = 1f,
+                remainingLifetime = 1f,
+                startColor = color
+            };
         }
 
         private void Burn(Vector3 world, Vector3 velocity, Vector3 trailDir, float time, float intensity, bool ignitionBurst)
@@ -145,52 +167,14 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             float pulse = 0.90f + 0.09f * Mathf.Sin(time * 41f) + 0.05f * Mathf.Sin(time * 67f) + 0.03f * Mathf.Cos(time * 103f);
             float scale = Mathf.Clamp(intensity, 0.15f, 1.5f);
 
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point,
-                startSize = 2.15f * pulse * scale,
-                startLifetime = 0.12f,
-                startColor = new Color(1f, 0.30f, 0.04f, 0.17f * Mathf.Clamp01(intensity))
-            }, 1);
-
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point,
-                startSize = 0.88f * pulse * scale,
-                startLifetime = 0.12f,
-                startColor = new Color(1f, 0.48f, 0.09f, 0.56f * Mathf.Clamp01(intensity))
-            }, 1);
-
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point,
-                startSize = 0.33f * pulse * scale,
-                startLifetime = 0.12f,
-                startColor = new Color(1f, 0.96f, 0.78f, Mathf.Clamp01(intensity))
-            }, 1);
+            PushHead(point, 2.15f * pulse * scale, new Color(1f, 0.30f, 0.04f, 0.17f * Mathf.Clamp01(intensity)));
+            PushHead(point, 0.88f * pulse * scale, new Color(1f, 0.48f, 0.09f, 0.56f * Mathf.Clamp01(intensity)));
+            PushHead(point, 0.33f * pulse * scale, new Color(1f, 0.96f, 0.78f, Mathf.Clamp01(intensity)));
 
             float jetPulse = 0.85f + 0.15f * Mathf.Sin(time * 53f + 0.9f);
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point + localTrail * (0.30f * jetPulse),
-                startSize = 0.42f * jetPulse * scale,
-                startLifetime = 0.12f,
-                startColor = new Color(1f, 0.80f, 0.38f, 0.90f * Mathf.Clamp01(intensity))
-            }, 1);
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point + localTrail * (0.68f * jetPulse),
-                startSize = 0.34f * jetPulse * scale,
-                startLifetime = 0.12f,
-                startColor = new Color(1f, 0.44f, 0.07f, 0.65f * Mathf.Clamp01(intensity))
-            }, 1);
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point + localTrail * (1.12f * jetPulse),
-                startSize = 0.24f * jetPulse * scale,
-                startLifetime = 0.12f,
-                startColor = new Color(0.95f, 0.22f, 0.02f, 0.38f * Mathf.Clamp01(intensity))
-            }, 1);
+            PushHead(point + localTrail * (0.30f * jetPulse), 0.42f * jetPulse * scale, new Color(1f, 0.80f, 0.38f, 0.90f * Mathf.Clamp01(intensity)));
+            PushHead(point + localTrail * (0.68f * jetPulse), 0.34f * jetPulse * scale, new Color(1f, 0.44f, 0.07f, 0.65f * Mathf.Clamp01(intensity)));
+            PushHead(point + localTrail * (1.12f * jetPulse), 0.24f * jetPulse * scale, new Color(0.95f, 0.22f, 0.02f, 0.38f * Mathf.Clamp01(intensity)));
 
             int sparkCount = ignitionBurst ? 6 : (emitSparks ? 3 : 0);
             if (sparkCount == 0) return;
@@ -218,20 +202,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             bool flash = landed ? (cycle < 0.16f) : (cycle < 0.09f || (cycle > 0.20f && cycle < 0.29f));
             if (!flash) return;
             Vector3 point = root.transform.InverseTransformPoint(worldPos);
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point,
-                startSize = landed ? 1.8f : 2.6f,
-                startLifetime = 0.12f,
-                startColor = new Color(0.20f, 1f, 0.45f, landed ? 0.22f : 0.30f),
-            }, 1);
-            heads.Emit(new ParticleSystem.EmitParams
-            {
-                position = point,
-                startSize = landed ? 0.48f : 0.65f,
-                startLifetime = 0.12f,
-                startColor = new Color(0.78f, 1f, 0.88f, 0.95f),
-            }, 1);
+            PushHead(point, landed ? 1.8f : 2.6f, new Color(0.20f, 1f, 0.45f, landed ? 0.22f : 0.30f));
+            PushHead(point, landed ? 0.48f : 0.65f, new Color(0.78f, 1f, 0.88f, 0.95f));
         }
 
         private float Next01()

@@ -111,7 +111,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
             private const float MaximumCatchUp = 0.35f;
 
-            private const int MaximumTrailPuffs = 8192;
+            private const int MaximumTrailPuffs = 2048;
 
             private const float RampRunSeconds = 0.85f;
 
@@ -326,7 +326,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 main.gravityModifier = 0f;
                 main.maxParticles = MaximumTrailPuffs;
                 main.simulationSpace = ParticleSystemSimulationSpace.Local;
-                main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
+                main.cullingMode = ParticleSystemCullingMode.Pause;
 
                 var emission = particles.emission;
                 emission.enabled = false;
@@ -597,7 +597,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     Vector3 rightWorld = j.BodyMesh.transform.TransformPoint(HaloFlareVisuals.TrackRightNozzle);
                     Vector3 velocity = (s.Position - plan.Sample(index, t - 0.05f).Position) / 0.05f;
                     float visualIntensity = j.FlareIntensity * (1f + 0.45f * j.IgnitionFlash);
-                    bool wantLight = (index % HaloGlidePlan.TeamSize) == 0;
+                    bool wantLight = index == 0;
                     flares.Draw(leftWorld, rightWorld, velocity, t + index * 0.193f, visualIntensity, ignitionBurst, wantLight);
                     EmitNozzleTrail(j, leftWorld, rightWorld, velocity, dt, s.Smoke);
                 }
@@ -705,7 +705,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             private static void LandingDust(Vector3 pelvis)
             {
                 if (GameAssets.i == null || GameAssets.i.contactDust == null) return;
-                GameObject dust = Instantiate(GameAssets.i.contactDust, pelvis - Vector3.up * (HaloGlidePlan.PelvisHeight - 0.2f), Quaternion.identity);
+                GameObject dust = Instantiate(GameAssets.i.contactDust, pelvis - Vector3.up * (HaloGlidePlan.PelvisHeight - 0.2f), Quaternion.identity, Datum.origin);
                 dust.SetActive(true);
                 Destroy(dust, 3.5f);
             }
@@ -727,6 +727,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         {
             if (aircraft == null || HasActiveRappel(aircraft)) return;
             var go = new GameObject("BoscaliSummer.RopeInsertion");
+            if (Datum.origin != null) go.transform.SetParent(Datum.origin, false);
             if (!Track(go)) return;
             go.AddComponent<RopeOperation>().Insertion(aircraft, mode, height, landing, shell, count);
         }
@@ -735,6 +736,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         {
             if (aircraft == null || HasActiveRappel(aircraft)) return;
             var go = new GameObject("BoscaliSummer.RopeExtraction");
+            if (Datum.origin != null) go.transform.SetParent(Datum.origin, false);
             if (!Track(go)) return;
             go.AddComponent<RopeOperation>().Extraction(aircraft, site, count, height);
         }
@@ -834,11 +836,16 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 SetupAudio();
             }
 
+            private readonly Vector3[] doorsCache = new Vector3[2];
+            private static readonly Collider[] overlapScratch = new Collider[32];
+
             private Vector3[] Doors()
             {
                 Transform helo = Aircraft.transform;
                 Vector3 cabin = helo.TransformPoint(cabinLocal) - helo.up * DoorDrop;
-                return new[] { cabin - helo.right * DoorHalfWidth, cabin + helo.right * DoorHalfWidth };
+                doorsCache[0] = cabin - helo.right * DoorHalfWidth;
+                doorsCache[1] = cabin + helo.right * DoorHalfWidth;
+                return doorsCache;
             }
 
             private static Vector3 Foot(Vector3 door, Vector3 fallback) =>
@@ -875,12 +882,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
                 Bounds? wall = null;
                 float nearest = float.MaxValue;
-                foreach (Collider c in Physics.OverlapSphere(landing, 35f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+                int overlapCount = Physics.OverlapSphereNonAlloc(landing, 35f, overlapScratch, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < overlapCount; i++)
                 {
-                    if (AirAssaultController.ResolveCivilianBuilding(c) == null) continue;
+                    Collider c = overlapScratch[i];
+                    if (c == null || AirAssaultController.ResolveCivilianBuilding(c) == null) continue;
                     float dist = (c.bounds.ClosestPoint(landing) - landing).sqrMagnitude;
                     if (dist < nearest) { nearest = dist; wall = c.bounds; }
                 }
+                Array.Clear(overlapScratch, 0, overlapCount);
                 if (wall.HasValue && nearest > 4f)
                 {
                     Vector3 entry = wall.Value.ClosestPoint(landing);
@@ -912,12 +922,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     Destroy(gameObject);
                     return;
                 }
+                transform.position = Aircraft.transform.position;
                 Vector3[] doors = Doors();
                 Vector3 left = Global(doors[0]), right = Global(doors[1]);
                 for (int i = 0; i < bodies.Length; i++)
                     DrawTrooper(i, plan.Sample(i, t, left, right));
                 DrawRopes(doors, t);
-                if (extraction && plan.RopeOut(t) <= 0f && audioSource != null && audioSource.isPlaying) StopWinchAudio();
+                if (extraction && plan.RopeOut(t) <= 0f && audioSource != null && audioSource.isPlaying) StopWinchAudio(playStop: true);
             }
 
             private void DrawTrooper(int i, RopeSample s)
@@ -1006,6 +1017,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 lr.textureMode = LineTextureMode.Tile;
                 lr.numCapVertices = 2;
                 lr.numCornerVertices = 2;
+                lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lr.receiveShadows = false;
                 lr.enabled = false;
                 return lr;
             }
@@ -1078,21 +1091,21 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 }
             }
 
-            private void StopWinchAudio()
+            private void StopWinchAudio(bool playStop = false)
             {
                 if (audioSource == null) return;
                 if (audioSource.isPlaying)
                     audioSource.Stop();
-                if (cachedWinchStop != null)
+                if (playStop && cachedWinchStop != null)
                     audioSource.PlayOneShot(cachedWinchStop, 0.65f);
             }
 
-            private void OnDestroy() => StopWinchAudio();
+            private void OnDestroy() => StopWinchAudio(playStop: false);
 
             private static void SpawnDust(Vector3 pos)
             {
                 if (GameAssets.i == null || GameAssets.i.contactDust == null) return;
-                GameObject dust = Instantiate(GameAssets.i.contactDust, pos + Vector3.up * 0.2f, Quaternion.identity);
+                GameObject dust = Instantiate(GameAssets.i.contactDust, pos + Vector3.up * 0.2f, Quaternion.identity, Datum.origin);
                 dust.SetActive(true);
                 Destroy(dust, 3f);
             }

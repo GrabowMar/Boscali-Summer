@@ -8,7 +8,9 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.UrbanCombat.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Domain;
 using BoscaliSummer.Features.UrbanCombat.Visuals;
 
 namespace BoscaliSummer.Features.UrbanCombat.Runtime
@@ -49,11 +51,17 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private sealed class GarrisonRecord
         {
             public FactionHQ Owner;
+            public int InitialNests;
+            public float SurrenderSeconds;
             public readonly List<Building> Defenses = new List<Building>();
             public readonly List<GameObject> Shells = new List<GameObject>();
         }
 
         public static ZoneGarrisonManager Instance { get; private set; }
+        internal static event Action<UrbanSiegeEventKind, string, int> SiegeEvent;
+
+        internal static void NotifyFloorHeld(string zoneName, int intactNests) =>
+            SiegeEvent?.Invoke(UrbanSiegeEventKind.FloorHeld, zoneName, intactNests);
 
         private UrbanCombatSettings urban;
         private DiagnosticSettings diagnostics;
@@ -71,6 +79,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         internal static bool SiegeActive =>
             BoscaliMission.FortificationsAllowed && Urban != null && Urban.GarrisonsEnabled.Value && Urban.SiegeEnabled.Value;
+
+        internal static bool SuppressionActive =>
+            BoscaliMission.FortificationsAllowed && Urban != null && Urban.GarrisonsEnabled.Value && Urban.StrikeSuppression.Value;
 
         internal static bool ArmorActive => SiegeActive && Urban.SiegeArmorBonus.Value;
 
@@ -105,136 +116,121 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return intact;
         }
 
+        internal static int InitialNestsFor(Airbase airbase)
+        {
+            if (airbase == null || Instance == null || !SiegeActive) return 0;
+            if (!GameAccess.IsServer())
+            {
+                if (airbase.CurrentHQ == null) return 0;
+                string zone = GarrisonMarkerInfo.SanitizeZone(GetAirbaseName(airbase));
+                return Mathf.Max(NestRegistry.IntactCount(zone, airbase.CurrentHQ),
+                    NestRegistry.KnownCount(zone, airbase.CurrentHQ));
+            }
+            if (!Instance.records.TryGetValue(airbase.GetInstanceID(), out GarrisonRecord record)) return 0;
+            return Mathf.Max(record.InitialNests, record.Defenses.Count);
+        }
+
+        internal static int ActiveBreachesFor(Airbase airbase)
+        {
+            if (airbase == null || Instance == null) return 0;
+            int key = airbase.GetInstanceID();
+            int count = 0;
+            for (int i = 0; i < Instance.activeBreaches.Count; i++)
+            {
+                GameObject shell = Instance.activeBreaches[i].Shell;
+                if (shell != null && Instance.shellStates.TryGetValue(shell, out ShellState st) && st.Key == key)
+                    count++;
+            }
+            return count;
+        }
+
+        internal static void CopyStrongpointPips(FactionHQ viewer, List<StrongpointPip> buffer)
+        {
+            if (buffer == null) return;
+            buffer.Clear();
+            if (Instance == null) return;
+
+            if (GameAccess.IsServer())
+            {
+                foreach (KeyValuePair<GameObject, ShellState> pair in Instance.shellStates)
+                {
+                    GameObject shell = pair.Key;
+                    ShellState st = pair.Value;
+                    if (shell == null || st.Defense == null || st.Defense.disabled) continue;
+                    bool friendly = viewer != null && st.Defense.NetworkHQ == viewer;
+                    bool breaching = Instance.IsBreaching(shell);
+                    bool spotted = friendly || breaching || (viewer != null && viewer.IsTargetBeingTracked(st.Defense));
+                    if (!spotted) continue;
+                    int stage = st.LastStage >= 0 ? st.LastStage : 0;
+                    buffer.Add(new StrongpointPip(st.Defense.GlobalPosition(), friendly, stage, breaching, true));
+                }
+                return;
+            }
+
+            Instance.clientNestScratch.Clear();
+            NestRegistry.CopyLiveNests(Instance.clientNestScratch, RooftopPlacement.MaxBuildings);
+            for (int i = 0; i < Instance.clientNestScratch.Count; i++)
+            {
+                Building nest = Instance.clientNestScratch[i];
+                if (nest == null || nest.disabled) continue;
+                bool friendly = viewer != null && nest.NetworkHQ == viewer;
+                bool spotted = friendly || (viewer != null && viewer.IsTargetBeingTracked(nest));
+                if (!spotted) continue;
+                int stage = 0;
+                if (nest.TryGetComponent<OccupiedBuildingMarking>(out var marking))
+                    stage = marking.Stage;
+                buffer.Add(new StrongpointPip(nest.GlobalPosition(), friendly, stage, marking != null && marking.IsBreaching, true));
+            }
+            Instance.clientNestScratch.Clear();
+        }
+
         internal static void NoteShellDamage(MapBuilding shell)
         {
             if (shell == null || Instance == null || !Urban.GarrisonsEnabled.Value) return;
             GameObject go = shell.gameObject;
             if (go == null || !Instance.shellStates.TryGetValue(go, out ShellState state)) return;
-            float frac = UrbanRuinMath.DamageFraction(state.MaxHp, GameAccess.GetMapBuildingHitPoints(shell));
+            float frac = StrongpointHitPolicy.DamageFraction(GameAccess.GetMapBuildingHitPoints(shell), state.MaxHp);
             int stage = UrbanRuinMath.DamageStage(frac);
+            int carrierStep = Mathf.RoundToInt(frac * 10f);
+            if (carrierStep > state.LastCarrierStep)
+            {
+                state.LastCarrierStep = carrierStep;
+                TickCarrier(state, frac);
+            }
+            if (GameAccess.IsServer() && stage >= UrbanRuinMath.StageRavaged && !state.Ignited)
+            {
+                state.Ignited = ModuleServices.TryGet(out IFireStarter fire) &&
+                    fire.Ignite(go.transform.position.ToGlobalPosition());
+            }
             if (stage == state.LastStage) return;
             state.LastStage = stage;
             if (state.Defense == null) return;
             if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking)) marking.SetShellDamage(frac);
         }
 
-        internal static bool MightBeStrongpointHit(MapBuilding shell)
+        private static void TickCarrier(ShellState state, float fraction)
         {
-            if (shell == null || Instance == null || !SiegeActive) return false;
-            GameObject go = shell.gameObject;
-            return go != null && GarrisonOccupancy.IsOccupied(go);
-        }
-
-        private static object shockTarget;
-        private static int shockFrame = -1;
-        private static float shockPower;
-        private static Vector3 shockOrigin;
-
-        internal static void NoteShockwave(object target, Vector3 origin, float blastPower)
-        {
-            shockTarget = target;
-            shockFrame = Time.frameCount;
-            shockPower = blastPower;
-            shockOrigin = origin;
-        }
-
-        private static float ShockFor(object target, out Vector3 origin)
-        {
-            bool hit = ReferenceEquals(shockTarget, target) && shockFrame == Time.frameCount;
-            origin = hit ? shockOrigin : default;
-            return hit ? shockPower : 0f;
-        }
-
-        internal static bool SelfDamage;
-
-        internal static bool ApplyShellHit(MapBuilding shell)
-        {
-            float power = ShockFor(shell, out Vector3 origin);
-            return ApplyStrongpointHit(shell, power, origin);
-        }
-
-        private static bool ApplyStrongpointHit(MapBuilding shell, float power, Vector3 origin)
-        {
-            if (shell == null || Instance == null || !SiegeActive) return true;
-            GameObject go = shell.gameObject;
-            if (go == null || !GarrisonOccupancy.IsOccupied(go)) return true;
-            int id = go.GetInstanceID();
-            if (!Instance.strongpoints.TryGetValue(id, out StrongpointRecord record))
-            {
-                if (Instance.strongpoints.Count >= 128) Instance.EvictStaleStrongpoints();
-                Bounds bounds = Instance.GetShellBounds(go);
-                record = new StrongpointRecord
-                {
-                    Structure = StrongpointHitPolicy.Structure(bounds.size.x * bounds.size.z)
-                };
-                Instance.strongpoints[id] = record;
-            }
-
-            int frame = Time.frameCount;
-            if (record.LastFrame == frame && (record.LastOrigin - origin).sqrMagnitude < 1f) return false;
-            StrongpointHitPolicy.Verdict verdict = StrongpointHitPolicy.Decide(record.Damage, record.Structure, power);
-            if (verdict == StrongpointHitPolicy.Verdict.Ignore) return false;
-            record.LastFrame = frame;
-            record.LastOrigin = origin;
-            if (verdict == StrongpointHitPolicy.Verdict.Count)
-            {
-                record.Damage += StrongpointHitPolicy.HitWeight(power);
-                float fraction = StrongpointHitPolicy.Fraction(record.Damage, record.Structure);
-                float maxHp = Instance.shellStates.TryGetValue(go, out ShellState state)
-                    ? state.MaxHp : StrongpointHitPolicy.BaseHitPoints;
-                GameAccess.SetMapBuildingHitPoints(shell, StrongpointHitPolicy.SteppedHitPoints(fraction, maxHp));
-                TickCarrier(go, fraction);
-                if (Diagnostics.VerboseLogging.Value)
-                    Plugin.Logger.LogInfo($"[Strongpoint] {go.name} worn {record.Damage:0.00}/{record.Structure:0} (blast power {power:0.0}).");
-                return false;
-            }
-
-            record.Damage = record.Structure;
-            GameAccess.SetMapBuildingHitPoints(shell, 0f);
-            SelfDamage = true;
-            try { shell.TakeDamage(0f, 0f, 0f, 0f, 1f, PersistentID.None); }
-            finally { SelfDamage = false; }
-            if (Diagnostics.VerboseLogging.Value)
-                Plugin.Logger.LogInfo($"[Strongpoint] {go.name} levelled (blast power {power:0.0}).");
-            return false;
-        }
-
-        private readonly List<int> staleStrongpoints = new List<int>(16);
-
-        private void EvictStaleStrongpoints()
-        {
-            staleStrongpoints.Clear();
-            foreach (int id in strongpoints.Keys)
-                if (!shellBounds.ContainsKey(id)) staleStrongpoints.Add(id);
-            for (int i = 0; i < staleStrongpoints.Count; i++) strongpoints.Remove(staleStrongpoints[i]);
-            if (strongpoints.Count >= 128) strongpoints.Clear();
-        }
-
-        private static void TickCarrier(GameObject shell, float fraction)
-        {
-            if (shell == null || Instance == null) return;
-            if (!Instance.shellStates.TryGetValue(shell, out ShellState state)) return;
+            if (state == null) return;
             Building defense = state.Defense;
             if (defense == null || defense.disabled) return;
-            UnitPart dugout = null;
-            Transform child = defense.transform.Find("dugout");
-            if (child != null) dugout = child.GetComponent<UnitPart>();
-            if (dugout == null)
-            {
-                UnitPart[] parts = defense.GetComponentsInChildren<UnitPart>(true);
-                for (int i = 0; i < parts.Length; i++)
-                    if (parts[i] != null && parts[i].name.Contains("dugout", StringComparison.OrdinalIgnoreCase))
-                    {
-                        dugout = parts[i];
-                        break;
-                    }
-            }
+            UnitPart dugout = state.DugoutPart != null ? state.DugoutPart : FindDugoutPart(defense);
             if (dugout == null) return;
+            state.DugoutPart = dugout;
             float tick = dugout.hitPoints - StrongpointHitPolicy.CarrierHitPoints(fraction);
             if (tick <= 0f) return;
-            SelfDamage = true;
-            try { dugout.TakeDamage(0f, 0f, 1f, 0f, tick, PersistentID.None); }
-            finally { SelfDamage = false; }
+            dugout.TakeDamage(0f, 0f, 1f, 0f, tick, PersistentID.None);
+        }
+
+        private static UnitPart FindDugoutPart(Building defense)
+        {
+            if (defense == null) return null;
+            Transform child = defense.transform.Find("dugout");
+            if (child != null && child.TryGetComponent(out UnitPart part)) return part;
+            UnitPart[] parts = defense.GetComponentsInChildren<UnitPart>(true);
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i] != null && parts[i].name.Contains("dugout", StringComparison.OrdinalIgnoreCase))
+                    return parts[i];
+            return null;
         }
 
         internal static void NoteShellDestroyed(MapBuilding shell)
@@ -242,9 +238,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (shell == null || Instance == null || !GameAccess.IsServer()) return;
             GameObject go = shell.gameObject;
             if (go == null || !Instance.shellStates.TryGetValue(go, out ShellState state)) return;
+            Instance.CancelBreachForShell(go);
             Instance.shellStates.Remove(go);
-            Instance.shellBounds.Remove(go.GetInstanceID());
-            Instance.strongpoints.Remove(go.GetInstanceID());
+            Instance.shellBounds.Remove(state.ShellId);
             if (!Instance.records.TryGetValue(state.Key, out GarrisonRecord record)) return;
             int index = record.Shells.IndexOf(go);
             if (index < 0) return;
@@ -253,36 +249,65 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             GarrisonOccupancy.Clear(go, record.Owner);
             if (index < record.Defenses.Count) record.Defenses.RemoveAt(index);
             record.Shells.RemoveAt(index);
-            if (Diagnostics.VerboseLogging.Value)
+            string zoneName = state.Airbase != null ? GetAirbaseName(state.Airbase) : go.name;
+            int remaining = state.Airbase != null ? IntactNestsFor(state.Airbase) : 0;
+            SiegeEvent?.Invoke(remaining == 0 && state.Airbase != null ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
+                zoneName, remaining);
+            if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                 Plugin.Logger.LogInfo("[GARRISON] Nest lost with destroyed shell " + go.name + ".");
         }
 
         private void SeedShellState(GameObject shell, Building defense, int key,
-            BuildingDefinition definition, Airbase airbase, string nameHead, string nameTail)
+            BuildingDefinition definition, Airbase airbase, string nameHead, string nameTail, bool isAssault)
         {
             if (shell == null) return;
             if (!shell.TryGetComponent<MapBuilding>(out var map)) return;
+            float baseHp = Mathf.Max(1f, GameAccess.GetMapBuildingHitPoints(map));
+            float maxHp = baseHp;
+            if (SiegeActive)
+            {
+                Bounds bounds = GetShellBounds(shell);
+                maxHp = StrongpointHitPolicy.StrongpointHitPoints(baseHp, bounds.size.x * bounds.size.z);
+                GameAccess.SetMapBuildingHitPoints(map, maxHp);
+            }
             shellStates[shell] = new ShellState
             {
-                MaxHp = Mathf.Max(1f, GameAccess.GetMapBuildingHitPoints(map)),
+                BaseHp = baseHp,
+                MaxHp = maxHp,
+                ShellId = shell.GetInstanceID(),
                 Defense = defense,
                 Map = map,
+                ShellBuilding = shell.GetComponentInParent<Building>(),
+                DugoutPart = FindDugoutPart(defense),
                 Key = key,
                 LastStage = UrbanRuinMath.StageIntact,
                 Definition = definition,
                 Airbase = airbase,
                 NameHead = nameHead,
-                NameTail = nameTail
+                NameTail = nameTail,
+                IsAssault = isAssault
             };
         }
 
-        private const int MaxNestSpawns = 3;
+        private static void RestoreShellHitPoints(ShellState state)
+        {
+            if (state == null || state.Map == null) return;
+            float cur = GameAccess.GetMapBuildingHitPoints(state.Map);
+            if (cur <= 0f) return;
+            GameAccess.SetMapBuildingHitPoints(state.Map,
+                StrongpointHitPolicy.RestoreHitPoints(cur, state.MaxHp, state.BaseHp));
+        }
+
+        private const int MaxNestSpawns = 2;
 
         private bool HoldForRespawn(GarrisonRecord record, int index, GameObject shell)
         {
             if (!BoscaliMission.FortificationsAllowed || !Urban.GarrisonsEnabled.Value ||
                 !shellStates.TryGetValue(shell, out ShellState state) || state.Definition == null ||
                 state.Spawns >= MaxNestSpawns || (state.Airbase != null && state.Airbase.CurrentHQ != record.Owner))
+                return false;
+            if (IsBreaching(shell) || HasEnemyGroundNear(shell.transform.position, 250f, record.Owner) ||
+                IsZonePinnedAtFloor(state.Airbase, record.Owner))
                 return false;
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
             if (spawner == null) return false;
@@ -291,7 +316,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 DestroyNetworked(record.Defenses[index]);
                 record.Defenses[index] = null;
                 state.Defense = null;
-                state.RespawnAt = Time.unscaledTime + UnityEngine.Random.Range(30f, 60f);
+                state.DugoutPart = null;
+                state.RespawnAt = Time.unscaledTime + UnityEngine.Random.Range(35f, 55f);
                 return true;
             }
             if (Time.unscaledTime < state.RespawnAt) return true;
@@ -308,14 +334,45 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             GarrisonVisual.Apply(spawned);
             record.Defenses[index] = spawned;
             state.Defense = spawned;
-
-            if (strongpoints.TryGetValue(shell.GetInstanceID(), out StrongpointRecord worn))
-                TickCarrier(shell, StrongpointHitPolicy.Fraction(worn.Damage, worn.Structure));
+            state.DugoutPart = FindDugoutPart(spawned);
+            state.LastCarrierStep = -1;
             state.LastStage = int.MinValue;
             NoteShellDamage(state.Map);
-            if (Diagnostics.VerboseLogging.Value)
+            if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                 Plugin.Logger.LogInfo($"[GARRISON] Nest {state.Spawns}/{MaxNestSpawns} respawned on {shell.name}.");
             return true;
+        }
+
+        private bool HasEnemyGroundNear(Vector3 pos, float radius, FactionHQ owner)
+        {
+            if (owner == null) return false;
+            scratchUnits.Clear();
+            BattlefieldGrid.GetUnitsInRangeNonAlloc(pos.ToGlobalPosition(), radius, scratchUnits);
+            float rSq = radius * radius;
+            bool enemyNear = false;
+            for (int i = 0; i < scratchUnits.Count; i++)
+            {
+                Unit u = scratchUnits[i];
+                if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == owner) continue;
+                if (!(u is GroundVehicle)) continue;
+                Vector3 d = u.transform.position - pos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= rSq) { enemyNear = true; break; }
+            }
+            scratchUnits.Clear();
+            return enemyNear;
+        }
+
+        private static bool IsZonePinnedAtFloor(Airbase airbase, FactionHQ owner)
+        {
+            if (airbase == null || airbase.CurrentHQ != owner || airbase.capture == null) return false;
+            int tier = TierFor(airbase);
+            int intact = IntactNestsFor(airbase);
+            int initial = InitialNestsFor(airbase);
+            float floor = SiegeMath.SiegeFloor(tier, intact, initial, SiegeScale);
+            if (SuppressionActive)
+                floor *= SuppressionMath.FloorRelief(StrikeSuppression.AverageFor(airbase));
+            return floor > 0f && airbase.capture.controlBalance <= floor + 0.02f;
         }
 
         internal static int TierAt(Vector3 position)
@@ -372,14 +429,45 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (defense == null || defense.unitPrefab == null) return false;
             List<GameObject> candidates = FindCandidates(airbase, out _);
             if (candidates.Count == 0 && RefreshCatalogue()) candidates = FindCandidates(airbase, out _);
+            if (candidates.Count == 0) return false;
 
-            int placed = 0;
             int wanted = Mathf.Clamp(shells, 1, RooftopPlacement.MaxPerZone);
-            for (int i = 0, tries = 0; i < Mathf.Min(candidates.Count, 128) && placed < wanted && tries < MaxRoofTries; i++)
+            int placed = 0;
+            // Place at most 2 synchronously so Fortify() never freezes a frame; queue remaining if wanted > 2.
+            int syncMax = Mathf.Min(wanted, 2);
+            int nextIdx = 0;
+            for (int tries = 0; nextIdx < Mathf.Min(candidates.Count, 128) && placed < syncMax && tries < 8; nextIdx++)
             {
-                if (!FitsNest(candidates[i])) continue;
+                if (!FitsNest(candidates[nextIdx])) continue;
                 tries++;
-                if (Occupy(candidates[i], owner, airbase, airbase.GetInstanceID(), "Assault:")) placed++;
+                if (Occupy(candidates[nextIdx], owner, airbase, airbase.GetInstanceID(), "Assault:", isAssault: true)) placed++;
+            }
+            if (placed < wanted && nextIdx < candidates.Count && captureJobs.Count < MaxCaptureJobs)
+            {
+                int key = airbase.GetInstanceID();
+                if (!records.TryGetValue(key, out GarrisonRecord record))
+                {
+                    record = new GarrisonRecord { Owner = owner };
+                    records[key] = record;
+                }
+                urbanTiers.TryGetValue(key, out int tier);
+                string zoneName = GetAirbaseName(airbase);
+                captureJobs.Enqueue(new CaptureJob
+                {
+                    Airbase = airbase,
+                    Owner = owner,
+                    Key = key,
+                    Tier = tier,
+                    Count = Mathf.Min(RooftopPlacement.MaxPerZone, record.Defenses.Count + (wanted - placed)),
+                    Generation = generations.TryGetValue(key, out int g) ? g : 1,
+                    ZoneName = zoneName,
+                    Seed = GarrisonComposition.ZoneSeed(zoneName),
+                    OwnerName = owner.ToString(),
+                    Candidates = candidates,
+                    Next = nextIdx,
+                    Record = record
+                });
+                return true;
             }
             return placed > 0;
         }
@@ -390,29 +478,252 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             Building building = shell.GetComponentInParent<Building>();
             if (building != null && (building.disabled || (building.NetworkHQ != null && building.NetworkHQ != owner)))
                 return false;
-            return Occupy(shell, owner, null, shell.GetInstanceID(), "Assault:");
+            Airbase nearest = FindNearestOwnedAirbase(shell.transform.position, owner);
+            int key = nearest != null ? nearest.GetInstanceID() : shell.GetInstanceID();
+            return Occupy(shell, owner, nearest, key, "Assault:", isAssault: true);
+        }
+
+        internal bool TryOccupyNearbyBuilding(Vector3 pos, float radius, FactionHQ owner)
+        {
+            if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer() || owner == null ||
+                !Urban.GarrisonsEnabled.Value) return false;
+            float rSq = radius * radius;
+            int minCx = Mathf.FloorToInt((pos.x - radius) / ShellGridCellSize);
+            int maxCx = Mathf.FloorToInt((pos.x + radius) / ShellGridCellSize);
+            int minCz = Mathf.FloorToInt((pos.z - radius) / ShellGridCellSize);
+            int maxCz = Mathf.FloorToInt((pos.z + radius) / ShellGridCellSize);
+            for (int cx = minCx; cx <= maxCx; cx++)
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                long cellKey = ((long)cx << 32) ^ (uint)cz;
+                if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
+                for (int i = 0; i < cell.Count; i++)
+                {
+                    GameObject shell = cell[i];
+                    if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) || IsCriticalName(shell.name)) continue;
+                    Vector3 d = shell.transform.position - pos;
+                    d.y = 0f;
+                    if (d.sqrMagnitude > rSq || !FitsNest(shell)) continue;
+                    if (TryOccupyBuilding(shell, owner)) return true;
+                }
+            }
+            return false;
+        }
+
+        internal bool PeekAssaultSite(Vector3 near, float radius, FactionHQ owner, out Vector3 centre)
+        {
+            centre = default;
+            float bestSq = radius * radius;
+            bool found = false;
+            foreach (KeyValuePair<GameObject, ShellState> pair in shellStates)
+            {
+                GameObject shell = pair.Key;
+                ShellState st = pair.Value;
+                if (!st.IsAssault || shell == null || st.Defense == null || st.Defense.disabled || st.Defense.NetworkHQ != owner) continue;
+                Vector3 d = shell.transform.position - near;
+                d.y = 0f;
+                if (d.sqrMagnitude <= bestSq)
+                {
+                    bestSq = d.sqrMagnitude;
+                    centre = GetShellBounds(shell).center;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        internal bool TryFindEnemyStrongpointNear(Vector3 pos, float radius, FactionHQ attackerHq, out GameObject shell)
+        {
+            shell = null;
+            if (attackerHq == null) return false;
+            float bestSq = radius * radius;
+            foreach (KeyValuePair<GameObject, ShellState> pair in shellStates)
+            {
+                GameObject candidate = pair.Key;
+                ShellState st = pair.Value;
+                if (candidate == null || st.Defense == null || st.Defense.disabled) continue;
+                if (st.Defense.NetworkHQ == null || st.Defense.NetworkHQ == attackerHq) continue;
+                if (IsBreaching(candidate)) continue;
+                Vector3 d = candidate.transform.position - pos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= bestSq)
+                {
+                    bestSq = d.sqrMagnitude;
+                    shell = candidate;
+                }
+            }
+            return shell != null;
+        }
+
+        internal bool TryStartBreach(GameObject shell, FactionHQ attackerHq, Airbase airbase, int troops)
+        {
+            if (!GameAccess.IsServer() || shell == null || attackerHq == null) return false;
+            if (!shellStates.TryGetValue(shell, out ShellState state) || state.Defense == null || state.Defense.disabled)
+                return false;
+            if (state.Defense.NetworkHQ == attackerHq || IsBreaching(shell)) return false;
+
+            Airbase zone = state.Airbase != null ? state.Airbase : airbase;
+            activeBreaches.Add(new BreachState
+            {
+                Shell = shell,
+                Attacker = attackerHq,
+                Airbase = zone,
+                Troops = Mathf.Max(1, troops),
+                CompleteAt = Time.timeSinceLevelLoad + BreachDurationSeconds
+            });
+            if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
+                marking.SetBreaching(true);
+            string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
+            SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, IntactNestsFor(zone));
+            Plugin.Logger.LogInfo($"[AIR ASSAULT] Breach team ({troops} troops) assaulting strongpoint {shell.name}.");
+            return true;
+        }
+
+        private bool IsBreaching(GameObject shell)
+        {
+            for (int i = 0; i < activeBreaches.Count; i++)
+                if (activeBreaches[i].Shell == shell) return true;
+            return false;
+        }
+
+        private void CancelBreachForShell(GameObject shell)
+        {
+            for (int i = activeBreaches.Count - 1; i >= 0; i--)
+                if (activeBreaches[i].Shell == shell) activeBreaches.RemoveAt(i);
+        }
+
+        private void UpdateBreaches()
+        {
+            if (activeBreaches.Count == 0) return;
+            float now = Time.timeSinceLevelLoad;
+            for (int i = activeBreaches.Count - 1; i >= 0; i--)
+            {
+                BreachState b = activeBreaches[i];
+                if (b.Shell == null || !b.Shell.activeInHierarchy || !shellStates.TryGetValue(b.Shell, out ShellState state))
+                {
+                    activeBreaches.RemoveAt(i);
+                    continue;
+                }
+                if (state.Defense == null || state.Defense.disabled)
+                {
+                    activeBreaches.RemoveAt(i);
+                    FinishBreachCapture(b, state);
+                    continue;
+                }
+                float s = SuppressionActive ? StrikeSuppression.Get(state.Defense) : 0f;
+                if (s > 0f)
+                {
+                    b.CompleteAt -= Time.deltaTime * (SuppressionMath.BreachRate(s) - 1f);
+                    activeBreaches[i] = b;
+                }
+                if (now < b.CompleteAt) continue;
+                activeBreaches.RemoveAt(i);
+                FinishBreachCapture(b, state);
+            }
+        }
+
+        private void FinishBreachCapture(BreachState breach, ShellState state)
+        {
+            GameObject shell = breach.Shell;
+            if (shell == null || !shell.activeInHierarchy) return;
+            Airbase zone = state.Airbase != null ? state.Airbase : breach.Airbase;
+            if (records.TryGetValue(state.Key, out GarrisonRecord oldRecord))
+            {
+                int idx = oldRecord.Shells.IndexOf(shell);
+                if (idx >= 0)
+                {
+                    Building oldDef = idx < oldRecord.Defenses.Count ? oldRecord.Defenses[idx] : null;
+                    DestroyNetworked(oldDef);
+                    GarrisonOccupancy.Clear(shell, oldRecord.Owner);
+                    if (idx < oldRecord.Defenses.Count) oldRecord.Defenses.RemoveAt(idx);
+                    oldRecord.Shells.RemoveAt(idx);
+                }
+            }
+            RestoreShellHitPoints(state);
+            shellStates.Remove(shell);
+
+            string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
+            int remainingEnemy = zone != null ? IntactNestsFor(zone) : 0;
+            SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachCleared, zoneName, remainingEnemy);
+            if (zone != null && remainingEnemy == 0)
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0);
+
+            // Only re-occupy intact building for attacker if it's an assault outpost (not under an enemy airbase).
+            if (zone == null || zone.CurrentHQ == breach.Attacker || zone.CurrentHQ == null)
+            {
+                int key = zone != null ? zone.GetInstanceID() : shell.GetInstanceID();
+                Occupy(shell, breach.Attacker, zone, key, "Assault:", isAssault: true);
+            }
+            Plugin.Logger.LogInfo($"[AIR ASSAULT] Strongpoint {shell.name} cleared by breach team.");
+        }
+
+        private static Airbase FindNearestOwnedAirbase(Vector3 pos, FactionHQ owner)
+        {
+            if (owner == null || FactionRegistry.airbaseLookup == null) return null;
+            Airbase best = null;
+            float bestSq = float.MaxValue;
+            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
+            {
+                if (ab == null || ab.AttachedAirbase || ab.CurrentHQ != owner) continue;
+                float r = Mathf.Max(ab.GetRadius() * 1.15f, 450f);
+                Vector3 c = ab.center != null ? ab.center.position : ab.transform.position;
+                Vector3 d = c - pos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= r * r && d.sqrMagnitude < bestSq)
+                {
+                    bestSq = d.sqrMagnitude;
+                    best = ab;
+                }
+            }
+            return best;
         }
 
         public bool TryReleaseOccupation(Vector3 near, float radius, FactionHQ owner, out Vector3 centre)
         {
             centre = default;
             int bestKey = 0;
+            GameObject bestShell = null;
             float bestSq = radius * radius;
-            foreach (KeyValuePair<int, GarrisonRecord> pair in records)
+            foreach (KeyValuePair<GameObject, ShellState> pair in shellStates)
             {
-                GarrisonRecord record = pair.Value;
-                GameObject shell = record.Shells.Count > 0 ? record.Shells[0] : null;
-                if (record.Owner != owner || shell == null || shell.GetInstanceID() != pair.Key) continue;
+                GameObject shell = pair.Key;
+                ShellState st = pair.Value;
+                if (!st.IsAssault || shell == null || st.Defense == null || st.Defense.disabled || st.Defense.NetworkHQ != owner) continue;
                 Vector3 d = shell.transform.position - near;
                 d.y = 0f;
-                if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; bestKey = pair.Key; centre = GetShellBounds(shell).center; }
+                if (d.sqrMagnitude <= bestSq)
+                {
+                    bestSq = d.sqrMagnitude;
+                    bestKey = st.Key;
+                    bestShell = shell;
+                    centre = GetShellBounds(shell).center;
+                }
             }
-            if (bestKey == 0 || !GameAccess.IsServer()) return false;
-            ClearRecord(bestKey);
-            return true;
+            if (bestShell == null || !GameAccess.IsServer()) return false;
+            if (bestKey == bestShell.GetInstanceID())
+            {
+                ClearRecord(bestKey);
+                return true;
+            }
+            if (records.TryGetValue(bestKey, out GarrisonRecord record))
+            {
+                int idx = record.Shells.IndexOf(bestShell);
+                if (idx >= 0)
+                {
+                    Building def = idx < record.Defenses.Count ? record.Defenses[idx] : null;
+                    DestroyNetworked(def);
+                    GarrisonOccupancy.Clear(bestShell, record.Owner);
+                    RestoreShellHitPoints(shellStates.TryGetValue(bestShell, out ShellState st) ? st : null);
+                    shellStates.Remove(bestShell);
+                    if (idx < record.Defenses.Count) record.Defenses.RemoveAt(idx);
+                    record.Shells.RemoveAt(idx);
+                    return true;
+                }
+            }
+            return false;
         }
 
-        private bool Occupy(GameObject shell, FactionHQ owner, Airbase airbase, int key, string tag)
+        private bool Occupy(GameObject shell, FactionHQ owner, Airbase airbase, int key, string tag, bool isAssault = false)
         {
             if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer() || shell == null || owner == null ||
                 NetworkSceneSingleton<Spawner>.i == null || GarrisonOccupancy.IsOccupied(shell))
@@ -436,10 +747,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 out Vector3 position, out Quaternion rotation, out Vector4 roofExtents)) return false;
             int generation = generations.TryGetValue(key, out int current) ? current + 1 : 1;
             generations[key] = generation;
-            string nameHead = $"{RooftopPlacement.NamePrefix}{tag}{shell.GetInstanceID()}:{generation}:{slot}";
+            string zoneSeg = airbase != null ? GarrisonMarkerInfo.SanitizeZone(GetAirbaseName(airbase)) + ":" : tag;
+            string nameHead = $"{RooftopPlacement.NamePrefix}{zoneSeg}{shell.GetInstanceID()}:{generation}:{slot}";
+            string nameTail = airbase != null ? $":t{tier}" : string.Empty;
             Building core = NetworkSceneSingleton<Spawner>.i.SpawnBuilding(
                 defense.unitPrefab, position.ToGlobalPosition(), rotation, owner, airbase,
-                RooftopPlacement.BuildMarkerName(nameHead, roofExtents), false, null);
+                RooftopPlacement.BuildMarkerName(nameHead + nameTail, roofExtents), false, null);
             if (core == null) return false;
 
             if (airbase == null)
@@ -453,36 +766,40 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             GarrisonVisual.Apply(core);
             previous.Defenses.Add(core);
             previous.Shells.Add(shell);
-            SeedShellState(shell, core, key, defense, airbase, nameHead, string.Empty);
+            previous.InitialNests = Mathf.Max(previous.InitialNests, previous.Defenses.Count);
+            SeedShellState(shell, core, key, defense, airbase, nameHead, nameTail, isAssault);
 
-            Building shellBuilding = shell.GetComponentInParent<Building>();
-            if (shellBuilding != null && !shellBuilding.disabled) shellBuilding.NetworkHQ = owner;
             GarrisonOccupancy.Set(shell, owner);
             Plugin.Logger.LogInfo($"[Air Assault] Occupied {shell.name} with visible rooftop {defense.jsonKey}.");
             return true;
         }
 
-        public bool TryDeployEncampment(Vector3 position, FactionHQ owner, Airbase airbase, int troopCount)
+        public bool TryDeployEncampment(Vector3 position, FactionHQ owner, Airbase airbase, int troopCount, int minTier = 0)
         {
             return GameAccess.IsServer() && owner != null &&
-                InfantryEncampmentBuilder.DeployParadropEncampment(position, owner, airbase, troopCount);
+                InfantryEncampmentBuilder.DeployParadropEncampment(position, owner, airbase, troopCount, minTier);
         }
 
         private readonly List<PendingCapture> pending = new List<PendingCapture>();
 
         private readonly Queue<Airbase> airDefenseQueue = new Queue<Airbase>();
         private readonly Queue<CaptureJob> captureJobs = new Queue<CaptureJob>();
-        private const int MaxCaptureJobs = 16;
-        private const int RoofTriesPerFrame = 6;
-        private const int JobStepsPerFrame = 32;
-        private readonly HashSet<int> seizedKeys = new HashSet<int>();
-        private readonly HashSet<int> barrenZones = new HashSet<int>();
+        private const int MaxCaptureJobs = 64;
+        private const int RoofTriesPerFrame = 2;
+        private const int JobStepsPerFrame = 24;
+        private const float ShellGridCellSize = 250f;
+        private const float BreachDurationSeconds = 16f;
+        private const float SurrenderSecondsThreshold = 25f;
+        private readonly Dictionary<int, float> barrenZonesUntil = new Dictionary<int, float>();
         private readonly Dictionary<int, GarrisonRecord> records = new Dictionary<int, GarrisonRecord>();
         private readonly Dictionary<int, int> generations = new Dictionary<int, int>();
         private readonly List<GameObject> shellCatalogue = new List<GameObject>(512);
+        private readonly Dictionary<long, List<GameObject>> shellGrid = new Dictionary<long, List<GameObject>>(256);
         private readonly Dictionary<int, Bounds> shellBounds = new Dictionary<int, Bounds>(512);
         private readonly Dictionary<int, int> urbanTiers = new Dictionary<int, int>();
         private readonly List<UrbanZone> urbanIndex = new List<UrbanZone>(32);
+        private readonly List<Unit> scratchUnits = new List<Unit>(64);
+        private readonly List<Building> clientNestScratch = new List<Building>(RooftopPlacement.MaxBuildings);
         private float urbanIndexAt;
 
         private struct UrbanZone
@@ -492,13 +809,27 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             public int Tier;
         }
 
+        private struct BreachState
+        {
+            public GameObject Shell;
+            public FactionHQ Attacker;
+            public Airbase Airbase;
+            public int Troops;
+            public float CompleteAt;
+        }
+
         private sealed class ShellState
         {
+            public float BaseHp;
             public float MaxHp;
+            public int ShellId;
             public Building Defense;
             public MapBuilding Map;
+            public Building ShellBuilding;
+            public UnitPart DugoutPart;
             public int Key;
             public int LastStage;
+            public int LastCarrierStep = -1;
 
             public BuildingDefinition Definition;
             public Airbase Airbase;
@@ -506,18 +837,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             public string NameTail;
             public int Spawns = 1;
             public float RespawnAt;
-        }
-
-        private sealed class StrongpointRecord
-        {
-            public float Damage;
-            public float Structure;
-            public int LastFrame = -1;
-            public Vector3 LastOrigin;
+            public bool IsAssault;
+            public bool Ignited;
         }
 
         private readonly Dictionary<GameObject, ShellState> shellStates = new Dictionary<GameObject, ShellState>();
-        private readonly Dictionary<int, StrongpointRecord> strongpoints = new Dictionary<int, StrongpointRecord>();
+        private readonly List<BreachState> activeBreaches = new List<BreachState>(8);
         private float nextLifecycleCheck;
         private bool missingDefinitionReported;
         private bool initialScanComplete;
@@ -537,10 +862,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             pending.Clear();
             airDefenseQueue.Clear();
             captureJobs.Clear();
-            barrenZones.Clear();
+            barrenZonesUntil.Clear();
             shellStates.Clear();
-            strongpoints.Clear();
+            activeBreaches.Clear();
+            scratchUnits.Clear();
+            clientNestScratch.Clear();
             NestRegistry.Reset();
+            StrikeSuppression.Reset();
             try
             {
                 foreach (int key in new List<int>(records.Keys)) ClearRecord(key);
@@ -548,9 +876,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             finally
             {
                 records.Clear();
-                seizedKeys.Clear();
                 generations.Clear();
                 shellCatalogue.Clear();
+                shellGrid.Clear();
                 shellBounds.Clear();
                 urbanTiers.Clear();
                 urbanIndex.Clear();
@@ -605,16 +933,21 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                     foreach (Airbase airbase in airbases)
                     {
                         if (airbase == null || !airbase.gameObject.scene.IsValid() || airbase.AttachedAirbase) continue;
+                        List<GameObject> initCands = FindCandidates(airbase, out bool initFallback);
+                        urbanTiers[airbase.GetInstanceID()] = SiegeActive && !initFallback ? SiegeMath.ComputeTier(initCands.Count) : 0;
                         ScheduleCapture(airbase, airbase.CurrentHQ);
-                        if (airbase.CurrentHQ != null && Urban.AirDefenseCampsPerZone.Value > 0) airDefenseQueue.Enqueue(airbase);
+                        if (airbase.CurrentHQ != null && Urban.AirDefenseCampsPerZone.Value > 0)
+                            InfantryEncampmentBuilder.QueueAirDefense(airbase, airbase.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
                     }
+                    urbanIndexAt = 0f;
                 }
             }
+            InfantryEncampmentBuilder.TickSeededSpawns();
             if (airDefenseQueue.Count > 0)
             {
                 Airbase zone = airDefenseQueue.Dequeue();
                 if (zone != null && zone.CurrentHQ != null)
-                    InfantryEncampmentBuilder.SeedAirDefense(zone, zone.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
+                    InfantryEncampmentBuilder.QueueAirDefense(zone, zone.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
             }
             for (int i = 0; i < pending.Count; i++)
             {
@@ -644,6 +977,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 }
             }
 
+            UpdateBreaches();
+            StrikeSuppression.Tick(Time.deltaTime);
             if (Time.unscaledTime >= nextLifecycleCheck)
             {
                 nextLifecycleCheck = Time.unscaledTime + 2f;
@@ -658,8 +993,26 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (airbase == null) return;
             int key = airbase.GetInstanceID();
             ClearRecord(key);
-            if (barrenZones.Contains(key)) return;
-            if (owner == null || !Urban.GarrisonsEnabled.Value || airbase.AttachedAirbase) return;
+            if (barrenZonesUntil.TryGetValue(key, out float retryAfter) && Time.unscaledTime < retryAfter) return;
+            if (airbase.AttachedAirbase) return;
+
+            List<GameObject> candidates = FindCandidates(airbase, out bool fallback);
+            if (candidates.Count == 0 && capture.Attempts == 0 && RefreshCatalogue())
+                candidates = FindCandidates(airbase, out fallback);
+            if (candidates.Count == 0)
+            {
+                if (capture.Attempts < 3) { Retry(capture); return; }
+                if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
+                    Plugin.Logger.LogInfo("No eligible civilian building shells around airbase " + GetAirbaseName(airbase));
+                barrenZonesUntil[key] = Time.unscaledTime + 30f;
+                return;
+            }
+            barrenZonesUntil.Remove(key);
+
+            int tier = SiegeActive && !fallback ? SiegeMath.ComputeTier(candidates.Count) : 0;
+            urbanTiers[key] = tier;
+            urbanIndexAt = 0f;
+            if (owner == null || !Urban.GarrisonsEnabled.Value) return;
 
             BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
             if (defense == null || defense.unitPrefab == null || NetworkSceneSingleton<Spawner>.i == null)
@@ -673,24 +1026,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 return;
             }
 
-            List<GameObject> candidates = FindCandidates(airbase, out bool fallback);
-            if (candidates.Count == 0 && capture.Attempts == 0 && RefreshCatalogue())
-                candidates = FindCandidates(airbase, out fallback);
-            if (candidates.Count == 0)
-            {
-                if (capture.Attempts < 3) { Retry(capture); return; }
-                if (Diagnostics.VerboseLogging.Value)
-                    Plugin.Logger.LogInfo("No eligible civilian building shells around airbase " + GetAirbaseName(airbase));
-                barrenZones.Add(key);
-                return;
-            }
-
             int generation = generations.TryGetValue(key, out int old) ? old + 1 : 1;
             generations[key] = generation;
 
-            int tier = SiegeActive && !fallback ? SiegeMath.ComputeTier(candidates.Count) : 0;
-            urbanTiers[key] = tier;
-            urbanIndexAt = 0f;
             uint seed = Deterministic.Hash(
                 (int)Deterministic.HashString(GetAirbaseName(airbase)),
                 owner.GetInstanceID(), generation);
@@ -715,12 +1053,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 Candidates = candidates,
                 Record = record
             };
-            if (captureJobs.Count >= MaxCaptureJobs)
-            {
-                while (StepCaptureJob(job)) { }
-                FinalizeCaptureJob(job);
-                return;
-            }
+            if (captureJobs.Count >= MaxCaptureJobs) return;
             captureJobs.Enqueue(job);
         }
 
@@ -748,18 +1081,17 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 false, null);
             if (spawned == null) { job.SpawnSkips++; return true; }
             NestRegistry.Add(spawned);
-            Building shellBuilding = shell.GetComponentInParent<Building>();
-            if (shellBuilding != null && !shellBuilding.disabled) shellBuilding.NetworkHQ = job.Owner;
             GarrisonOccupancy.Set(shell, job.Owner);
             GarrisonVisual.Apply(spawned);
             job.Record.Defenses.Add(spawned);
             job.Record.Shells.Add(shell);
-            SeedShellState(shell, spawned, job.Key, roofDefense, job.Airbase, nameHead, nameTail);
+            SeedShellState(shell, spawned, job.Key, roofDefense, job.Airbase, nameHead, nameTail, isAssault: false);
             return true;
         }
 
         private void FinalizeCaptureJob(CaptureJob job)
         {
+            job.Record.InitialNests = Mathf.Max(job.Record.InitialNests, job.Record.Defenses.Count);
             int rejected = job.OccupiedSkips + job.RoofSkips + job.SpawnSkips;
             string rejectionSuffix = string.Empty;
             if (rejected > 0)
@@ -792,38 +1124,102 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             foreach (KeyValuePair<int, GarrisonRecord> entry in records)
             {
                 GarrisonRecord record = entry.Value;
+                Airbase zoneAirbase = null;
                 for (int i = record.Defenses.Count - 1; i >= 0; i--)
                 {
                     GameObject shell = record.Shells[i];
-                    Building shellBuilding = shell != null ? shell.GetComponentInParent<Building>() : null;
+                    bool shellAlive = !ReferenceEquals(shell, null) && shell != null && shell.activeInHierarchy;
+                    ShellState state = shellAlive && shellStates.TryGetValue(shell, out ShellState st) ? st : null;
+                    if (state != null && state.Airbase != null) zoneAirbase = state.Airbase;
+                    Building shellBuilding = state != null ? state.ShellBuilding : null;
                     Building defense = record.Defenses[i];
-                    if (shell != null && shell.activeInHierarchy &&
-                        (shellBuilding == null || !shellBuilding.disabled) &&
+                    if (shellAlive && (shellBuilding == null || !shellBuilding.disabled) &&
                         defense != null && !defense.disabled && defense.NetworkHQ == record.Owner)
                         continue;
 
-                    if (shell != null && shell.activeInHierarchy && (shellBuilding == null || !shellBuilding.disabled) &&
+                    if (shellAlive && (shellBuilding == null || !shellBuilding.disabled) &&
                         (defense == null || defense.disabled) && HoldForRespawn(record, i, shell))
                         continue;
                     DestroyNetworked(defense);
-                    if (shellBuilding != null && shellBuilding.NetworkHQ == record.Owner)
-                        shellBuilding.NetworkHQ = null;
-                    GarrisonOccupancy.Clear(shell, record.Owner);
+                    if (shellAlive)
+                    {
+                        GarrisonOccupancy.Clear(shell, record.Owner);
+                        RestoreShellHitPoints(state);
+                    }
                     record.Defenses.RemoveAt(i);
                     record.Shells.RemoveAt(i);
-                    shellStates.Remove(shell);
-                    if (shell != null) shellBounds.Remove(shell.GetInstanceID());
-                    if (shell != null) strongpoints.Remove(shell.GetInstanceID());
+                    if (!ReferenceEquals(shell, null))
+                    {
+                        shellStates.Remove(shell);
+                        CancelBreachForShell(shell);
+                    }
+                    if (state != null) shellBounds.Remove(state.ShellId);
+                    else if (shellAlive) shellBounds.Remove(shell.GetInstanceID());
                 }
+
+                // Pocket surrender: last isolated strongpoint surrounded >=25s by overwhelming enemy armor surrenders.
+                if (record.Defenses.Count == 1 && zoneAirbase != null && zoneAirbase.CurrentHQ == record.Owner &&
+                    !HasCaptureJob(entry.Key) && IsPocketOverwhelmed(zoneAirbase, record.Owner))
+                {
+                    record.SurrenderSeconds += 2f;
+                    if (record.SurrenderSeconds >= SurrenderSecondsThreshold)
+                    {
+                        GameObject lastShell = record.Shells[0];
+                        Building lastDefense = record.Defenses[0];
+                        ShellState lastState = lastShell != null && shellStates.TryGetValue(lastShell, out ShellState lst) ? lst : null;
+                        DestroyNetworked(lastDefense);
+                        if (lastShell != null)
+                        {
+                            GarrisonOccupancy.Clear(lastShell, record.Owner);
+                            RestoreShellHitPoints(lastState);
+                            shellStates.Remove(lastShell);
+                            CancelBreachForShell(lastShell);
+                        }
+                        if (lastState != null) shellBounds.Remove(lastState.ShellId);
+                        record.Defenses.Clear();
+                        record.Shells.Clear();
+                        string zName = GetAirbaseName(zoneAirbase);
+                        SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0);
+                        SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0);
+                        Plugin.Logger.LogInfo($"[SIEGE] Isolated strongpoint at {zName} surrendered under armor encirclement.");
+                    }
+                }
+                else
+                {
+                    record.SurrenderSeconds = 0f;
+                }
+
                 if (record.Defenses.Count == 0 && !HasCaptureJob(entry.Key)) emptyKeys.Add(entry.Key);
             }
 
             for (int i = 0; i < emptyKeys.Count; i++)
-            {
                 records.Remove(emptyKeys[i]);
-                seizedKeys.Remove(emptyKeys[i]);
-            }
             emptyKeys.Clear();
+        }
+
+        private bool IsPocketOverwhelmed(Airbase airbase, FactionHQ owner)
+        {
+            if (airbase == null || owner == null) return false;
+            float range = ((ICapturable)airbase).CaptureRange;
+            if (range < 10f) return false;
+            Vector3 center = airbase.center != null ? airbase.center.position : airbase.transform.position;
+            scratchUnits.Clear();
+            BattlefieldGrid.GetUnitsInRangeNonAlloc(center.ToGlobalPosition(), range, scratchUnits);
+            float friendly = 0f, enemy = 0f;
+            float rSq = range * range;
+            for (int i = 0; i < scratchUnits.Count; i++)
+            {
+                Unit u = scratchUnits[i];
+                if (u == null || u.disabled || u.NetworkHQ == null || !(u is GroundVehicle)) continue;
+                Vector3 d = u.transform.position - center;
+                d.y = 0f;
+                if (d.sqrMagnitude > rSq) continue;
+                float strength = Mathf.Max(0.5f, u.CaptureStrength);
+                if (u.NetworkHQ == owner) friendly += strength;
+                else enemy += strength;
+            }
+            scratchUnits.Clear();
+            return enemy >= 2f && enemy >= friendly * 2f;
         }
 
         private void ClearRecord(int key)
@@ -836,14 +1232,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             for (int i = 0; i < record.Shells.Count; i++)
             {
                 GameObject shell = record.Shells[i];
-                shellStates.Remove(shell);
-                if (shell != null) shellBounds.Remove(shell.GetInstanceID());
-                if (shell != null) strongpoints.Remove(shell.GetInstanceID());
-
+                ShellState st = !ReferenceEquals(shell, null) && shellStates.TryGetValue(shell, out ShellState found) ? found : null;
+                if (!ReferenceEquals(shell, null))
+                {
+                    shellStates.Remove(shell);
+                    CancelBreachForShell(shell);
+                }
+                if (st != null) shellBounds.Remove(st.ShellId);
                 if (shell == null) continue;
-                Building shellBuilding = shell.GetComponentInParent<Building>();
-                if (shellBuilding != null && shellBuilding.NetworkHQ == record.Owner)
-                    shellBuilding.NetworkHQ = null;
+                RestoreShellHitPoints(st);
                 GarrisonOccupancy.Clear(shell, record.Owner);
             }
         }
@@ -895,11 +1292,47 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return result;
         }
 
+        internal static void CopyNearbyShells(Vector3 localPos, float radius, List<GameObject> dest, int cap)
+        {
+            if (dest == null || cap <= 0 || Instance == null || Instance.shellGrid.Count == 0) return;
+            float rSq = radius * radius;
+            float reach = radius + 64f;
+            int minCx = Mathf.FloorToInt((localPos.x - reach) / ShellGridCellSize);
+            int maxCx = Mathf.FloorToInt((localPos.x + reach) / ShellGridCellSize);
+            int minCz = Mathf.FloorToInt((localPos.z - reach) / ShellGridCellSize);
+            int maxCz = Mathf.FloorToInt((localPos.z + reach) / ShellGridCellSize);
+            for (int cx = minCx; cx <= maxCx && dest.Count < cap; cx++)
+            for (int cz = minCz; cz <= maxCz && dest.Count < cap; cz++)
+            {
+                long cellKey = ((long)cx << 32) ^ (uint)cz;
+                if (!Instance.shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
+                for (int i = 0; i < cell.Count && dest.Count < cap; i++)
+                {
+                    GameObject go = cell[i];
+                    if (go == null || !go.activeInHierarchy) continue;
+                    Vector3 d = go.transform.position - localPos;
+                    d.y = 0f;
+                    if (d.sqrMagnitude <= rSq) dest.Add(go);
+                }
+            }
+        }
+
         private void GatherCandidates(
             Airbase airbase, Vector3 center, float radius, HashSet<int> seen, List<GameObject> result)
         {
-            for (int i = 0; i < shellCatalogue.Count; i++)
-                TryAddCandidate(shellCatalogue[i], airbase, center, radius, seen, result);
+            float reach = radius + 128f;
+            int minCx = Mathf.FloorToInt((center.x - reach) / ShellGridCellSize);
+            int maxCx = Mathf.FloorToInt((center.x + reach) / ShellGridCellSize);
+            int minCz = Mathf.FloorToInt((center.z - reach) / ShellGridCellSize);
+            int maxCz = Mathf.FloorToInt((center.z + reach) / ShellGridCellSize);
+            for (int cx = minCx; cx <= maxCx; cx++)
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                long cellKey = ((long)cx << 32) ^ (uint)cz;
+                if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
+                for (int i = 0; i < cell.Count; i++)
+                    TryAddCandidate(cell[i], airbase, center, radius, seen, result);
+            }
         }
 
         internal bool IsMissionRooftopAvailable(int id)
@@ -984,28 +1417,30 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private void RebuildShellCatalogue()
         {
             shellCatalogue.Clear();
+            shellGrid.Clear();
             shellBounds.Clear();
             var seen = new HashSet<int>();
-            MapBuilding[] mapBuildings = Resources.FindObjectsOfTypeAll<MapBuilding>();
+            MapBuilding[] mapBuildings = UnityEngine.Object.FindObjectsByType<MapBuilding>(FindObjectsSortMode.None);
             for (int i = 0; i < mapBuildings.Length && shellCatalogue.Count < MaxCatalogue; i++)
             {
                 MapBuilding building = mapBuildings[i];
                 if (building == null || !building.gameObject.scene.IsValid()) continue;
-                if (seen.Add(building.gameObject.GetInstanceID())) shellCatalogue.Add(building.gameObject);
+                GameObject go = building.gameObject;
+                if (!seen.Add(go.GetInstanceID())) continue;
+                shellCatalogue.Add(go);
+                Vector3 pos = go.transform.position;
+                int cx = Mathf.FloorToInt(pos.x / ShellGridCellSize);
+                int cz = Mathf.FloorToInt(pos.z / ShellGridCellSize);
+                long cellKey = ((long)cx << 32) ^ (uint)cz;
+                if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell))
+                {
+                    cell = new List<GameObject>(16);
+                    shellGrid[cellKey] = cell;
+                }
+                cell.Add(go);
             }
-            Building[] networkBuildings = Resources.FindObjectsOfTypeAll<Building>();
-            for (int i = 0; i < networkBuildings.Length && shellCatalogue.Count < MaxCatalogue; i++)
-            {
-                Building building = networkBuildings[i];
-                if (building == null || !building.gameObject.scene.IsValid()) continue;
-                BuildingDefinition definition = building.definition as BuildingDefinition;
-                if (definition == null || definition.buildingType != BuildingType.CIV) continue;
-                if (!string.IsNullOrEmpty(building.NetworkUniqueName) &&
-                    building.NetworkUniqueName.StartsWith(NamePrefix, StringComparison.Ordinal)) continue;
-                if (seen.Add(building.gameObject.GetInstanceID())) shellCatalogue.Add(building.gameObject);
-            }
-            if (Diagnostics.VerboseLogging.Value)
-                Plugin.Logger.LogInfo($"Cached {shellCatalogue.Count} civilian shells for garrison searches.");
+            if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
+                Plugin.Logger.LogInfo($"Cached {shellCatalogue.Count} civilian shells in {shellGrid.Count} spatial cells for garrison searches.");
         }
 
         private Bounds GetShellBounds(GameObject shell)
@@ -1023,7 +1458,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return bounds;
         }
 
-        private static bool IsCriticalName(string name)
+        internal static bool IsCriticalName(string name)
         {
             string value = name ?? string.Empty;
             for (int i = 0; i < CriticalNameFragments.Length; i++)
@@ -1035,18 +1470,22 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private static readonly string[] CriticalNameFragments =
             { "hangar", "radar", "factory", "depot", "ammo", "tower", "runway", "fuel" };
 
+        private static readonly List<Renderer> boundsRenderers = new List<Renderer>(16);
+
         private static Bounds CalculateBounds(GameObject root)
         {
-            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            boundsRenderers.Clear();
+            root.GetComponentsInChildren(true, boundsRenderers);
             Bounds bounds = new Bounds(root.transform.position, Vector3.one * 4f);
             bool found = false;
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; i < boundsRenderers.Count; i++)
             {
-                Renderer renderer = renderers[i];
+                Renderer renderer = boundsRenderers[i];
                 if (renderer == null || renderer is ParticleSystemRenderer || !renderer.gameObject.activeInHierarchy) continue;
                 if (!found) { bounds = renderer.bounds; found = true; }
                 else bounds.Encapsulate(renderer.bounds);
             }
+            boundsRenderers.Clear();
             return bounds;
         }
 

@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Domain;
 
 namespace BoscaliSummer.Features.UrbanCombat.Configuration
 {
@@ -11,6 +12,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Configuration
         public readonly ConfigEntry<bool> SiegeEnabled;
         public readonly ConfigEntry<float> SiegeDefenseScale;
         public readonly ConfigEntry<bool> SiegeArmorBonus;
+        public readonly ConfigEntry<UrbanWarzoneLevel> WarzoneVisuals;
+        public readonly ConfigEntry<bool> WarzoneAudio;
+        public readonly ConfigEntry<bool> WarzoneCasualties;
+        public readonly ConfigEntry<bool> StrikeSuppression;
 
         public UrbanCombatSettings(ConfigFile config)
         {
@@ -52,6 +57,16 @@ namespace BoscaliSummer.Features.UrbanCombat.Configuration
                 "Ground vehicles lead urban assaults: their capture strength rises inside towns, cities and metros, " +
                 "so infantry alone takes a city only slowly. Requires urban siege. " +
                 "Host-authoritative: on a server, only the host's value applies.");
+            WarzoneVisuals = config.Bind("Urban Warzone", "Visuals", UrbanWarzoneLevel.High,
+                "GPU-instanced infantry squads, street firefights, tracers and rubble around garrisoned cities. " +
+                "Capped by overall FX quality.");
+            WarzoneAudio = config.Bind("Urban Warzone", "Audio", true,
+                "Distant small-arms crackle and firefight ambience for the nearest hot urban zones.");
+            WarzoneCasualties = config.Bind("Urban Warzone", "DownedSoldiers", true,
+                "Soldiers caught in blasts are thrown and stay down briefly before fading out; off removes hit figures in dust.");
+            StrikeSuppression = config.Bind("Garrisons", "StrikeSuppression", true,
+                "Bombs, rockets and cannon near an enemy rooftop nest pin it: pinned guns stop firing, breaches finish faster " +
+                "and the siege floor drops while it recovers. Host-authoritative: on a server, only the host's value applies.");
         }
     }
 }

@@ -9,10 +9,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
     {
         private GameObject root;
         private readonly List<Mesh> meshes = new List<Mesh>(8);
-        private readonly List<Material> materials = new List<Material>(2);
         private readonly List<GameObject> banners = new List<GameObject>(2);
+        private readonly List<MeshRenderer> bannerRenderers = new List<MeshRenderer>(2);
+        private readonly List<MeshRenderer> detailRenderers = new List<MeshRenderer>(4);
+        private MeshRenderer netRenderer;
         private Material bannerMaterial;
-        private Material netMaterial;
+        private MaterialPropertyBlock propBlock;
         private float shellDamage;
         private Building building;
         private UnitPart dugoutPart;
@@ -22,12 +24,30 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private FactionHQ bannerOwner;
         private float bannerIdentityAt;
         private int lastStage = -1;
+        private bool breaching;
+        private bool detailVisible = true;
+        private bool rootVisible = true;
+
+        private const float DetailCullDistSq = 3500f * 3500f;
+        private const float FullCullDistSq = 6500f * 6500f;
+
+        internal int Stage => lastStage >= 0 ? lastStage : 0;
+        internal bool IsBreaching => breaching;
+
+        public void SetBreaching(bool active)
+        {
+            breaching = active;
+        }
 
         private static readonly Color Sand = new Color(0.50f, 0.45f, 0.32f);
         private static readonly Color Steel = new Color(0.17f, 0.19f, 0.18f);
         private static readonly Color Crate = new Color(0.26f, 0.29f, 0.19f);
         private static readonly Color Net = new Color(0.15f, 0.17f, 0.10f);
         private static readonly Color Char = new Color(0.12f, 0.11f, 0.10f);
+        private static readonly Color BreachTint = new Color(1f, 0.72f, 0.28f);
+        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorProp = Shader.PropertyToID("_Color");
+        private static readonly RaycastHit[] probeHits = new RaycastHit[16];
 
         public static OccupiedBuildingMarking Apply(GameObject target, FactionHQ owner)
         {
@@ -38,7 +58,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         }
 
         private static Shader cachedShader;
-        private static Material sharedSand, sharedSteel, sharedCrate;
+        private static Material sharedSand, sharedSteel, sharedCrate, sharedNet;
+        private static readonly Dictionary<string, Material> sharedBanners = new Dictionary<string, Material>(System.StringComparer.Ordinal);
 
         private static Shader SharedShader
         {
@@ -61,17 +82,30 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         {
             Shader shader = SharedShader;
             if (shader == null) return null;
-            var material = new Material(shader) { color = color, name = "BoscaliSummer.Fortification" };
+            var material = new Material(shader)
+            {
+                color = color,
+                name = "BoscaliSummer.Fortification",
+                enableInstancing = true,
+                hideFlags = HideFlags.HideAndDontSave
+            };
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.05f);
             if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.05f);
             return material;
         }
 
-        private Material OwnedMaterial(Color color)
+        private static Material SharedBannerMaterial(string identity, FactionHQ owner)
         {
-            Material material = NewMaterial(color);
-            if (material != null) materials.Add(material);
-            return material;
+            if (string.IsNullOrEmpty(identity)) identity = "Default";
+            if (sharedBanners.TryGetValue(identity, out Material mat) && mat != null) return mat;
+            mat = NewMaterial(Color.white);
+            if (mat == null) return null;
+            Texture2D texture = FactionBannerTexture.Get(identity, FactionColor(owner));
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", texture);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", texture);
+            mat.mainTexture = texture;
+            sharedBanners[identity] = mat;
+            return mat;
         }
 
         public void SetShellDamage(float fraction)
@@ -88,15 +122,15 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             Material sand = Shared(ref sharedSand, Sand);
             Material steel = Shared(ref sharedSteel, Steel);
             Material crate = Shared(ref sharedCrate, Crate);
+            Material net = Shared(ref sharedNet, Net);
 
-            bannerMaterial = OwnedMaterial(Color.white);
-            netMaterial = OwnedMaterial(Net);
-            if (sand == null || steel == null || crate == null || bannerMaterial == null || netMaterial == null)
+            ApplyBanner(owner);
+            if (sand == null || steel == null || crate == null || net == null || bannerMaterial == null)
             {
                 CleanUp();
                 return;
             }
-            ApplyBanner(owner);
+            propBlock = new MaterialPropertyBlock();
             root = new GameObject("BoscaliSummer.OccupiedRoof");
             root.transform.SetParent(transform, false);
             var definition = building.definition as BuildingDefinition;
@@ -107,7 +141,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             var hardware = new Geometry();
             var crates = new Geometry();
             AddGunPit(bags, pit);
-            AddCamoNet(hardware, seed, pit);
+            AddCamoNet(hardware, seed, pit, net);
             AddSupplies(hardware, crates, seed, pit);
 
             if (GarrisonMarkerInfo.TryParse(building.NetworkUniqueName,
@@ -119,9 +153,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             else
                 AddPoleFlag(hardware, pit);
 
-            AddMesh("Sandbags", bags, sand);
-            AddMesh("Hardware", hardware, steel);
-            AddMesh("Crates", crates, crate);
+            AddDetailMesh("Sandbags", bags, sand);
+            AddDetailMesh("Hardware", hardware, steel);
+            AddDetailMesh("Crates", crates, crate);
             ApplyStage(0);
         }
 
@@ -146,10 +180,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
         private static readonly Vector3 BagSize = new Vector3(0.37f, 0.14f, 0.22f);
 
-        private void AddCamoNet(Geometry hardware, uint seed, float radius)
+        private void AddCamoNet(Geometry hardware, uint seed, float radius, Material netMat)
         {
             var net = new Geometry();
-            const int cells = 8;
+            const int cells = 6;
             float minX = -radius - 0.7f, maxX = radius + 0.7f;
             float minZ = -radius - 1.4f, maxZ = radius * 0.35f;
             for (int face = 0; face < 2; face++)
@@ -170,7 +204,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                         if (face == 0) net.Quad(a, c, d, b); else net.Quad(a, b, d, c);
                     }
             }
-            AddMesh("CamoNet", net, netMaterial);
+            GameObject netGo = AddMesh("CamoNet", net, netMat);
+            if (netGo != null) netRenderer = netGo.GetComponent<MeshRenderer>();
             hardware.AddPole(new Vector3(minX + 0.15f, 0f, maxZ - 0.1f), 2.35f, 0.045f);
             hardware.AddPole(new Vector3(maxX - 0.15f, 0f, maxZ - 0.1f), 2.35f, 0.045f);
         }
@@ -256,23 +291,27 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
         private bool Probe(Vector3 localOrigin, Vector3 localDirection, float distance, out RaycastHit nearest)
         {
             nearest = default;
-            RaycastHit[] hits = Physics.RaycastAll(transform.TransformPoint(localOrigin),
-                transform.TransformDirection(localDirection), distance, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(transform.TransformPoint(localOrigin),
+                transform.TransformDirection(localDirection), probeHits, distance, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
             bool found = false;
-            for (int i = 0; i < hits.Length; i++)
-                if (!hits[i].transform.IsChildOf(transform) && (!found || hits[i].distance < nearest.distance))
+            for (int i = 0; i < count; i++)
+            {
+                if (probeHits[i].collider == null) continue;
+                if (!probeHits[i].transform.IsChildOf(transform) && (!found || probeHits[i].distance < nearest.distance))
                 {
-                    nearest = hits[i];
+                    nearest = probeHits[i];
                     found = true;
                 }
+            }
             return found;
         }
 
         private void AddBanner(Vector3 top, Vector3 outward, Vector3 along, float width, float drop, int side)
         {
             var cloth = new Geometry();
-            const int columns = 6, rows = 10;
+            const int columns = 5, rows = 8;
             Vector3 origin = top + Vector3.up * 0.55f - along * (width * 0.5f);
+            bool flip = Vector3.Dot(Vector3.Cross(along, Vector3.down), outward) < 0f;
             for (int face = 0; face < 2; face++)
             {
                 int start = cloth.Vertices.Count;
@@ -287,10 +326,16 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                         cloth.Uvs.Add(new Vector2(v, u));
                         if (r == rows || c == columns) continue;
                         int a = start + r * (columns + 1) + c, b = a + 1, d = a + columns + 1, e = d + 1;
-                        if (face == 0) cloth.Quad(a, b, e, d); else cloth.Quad(a, d, e, b);
+                        bool front = face == 0 ? !flip : flip;
+                        if (front) cloth.Quad(a, b, e, d); else cloth.Quad(a, d, e, b);
                     }
             }
-            banners.Add(AddMesh("Banner", cloth, bannerMaterial));
+            GameObject go = AddMesh("Banner", cloth, bannerMaterial);
+            if (go != null)
+            {
+                banners.Add(go);
+                bannerRenderers.Add(go.GetComponent<MeshRenderer>());
+            }
         }
 
         private void AddPoleFlag(Geometry hardware, float radius)
@@ -307,13 +352,19 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     float fold = Mathf.Sin(t * Mathf.PI * 2f) * 0.1f * t + (face == 0 ? 0.008f : -0.008f);
                     cloth.Vertices.Add(pole + new Vector3(t * 1.9f, 4.5f - t * 0.12f, fold));
                     cloth.Vertices.Add(pole + new Vector3(t * 1.9f, 3.4f - t * 0.12f, fold));
-                    cloth.Uvs.Add(new Vector2(t, 1f)); cloth.Uvs.Add(new Vector2(t, 0f));
+                    // Map Painted()'s vertical u-axis onto the flag's vertical span so emblems sit upright.
+                    cloth.Uvs.Add(new Vector2(0.05f, t)); cloth.Uvs.Add(new Vector2(0.95f, t));
                     if (x == 6) continue;
                     int a = start + x * 2;
                     if (face == 0) cloth.Quad(a, a + 2, a + 3, a + 1); else cloth.Quad(a, a + 1, a + 3, a + 2);
                 }
             }
-            banners.Add(AddMesh("Flag", cloth, bannerMaterial));
+            GameObject go = AddMesh("Flag", cloth, bannerMaterial);
+            if (go != null)
+            {
+                banners.Add(go);
+                bannerRenderers.Add(go.GetComponent<MeshRenderer>());
+            }
         }
 
         private static void AddWall(Geometry bags, Vector3 from, Vector3 to, int courses)
@@ -362,18 +413,27 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             private void Update()
             {
                 float now = Time.unscaledTime;
+                Camera cam = Core.Game.WorldEffectCamera.Main;
+                bool hasCam = cam != null;
+                Vector3 camPos = hasCam ? cam.transform.position : Vector3.zero;
                 for (int i = 0; i < live.Count; i++)
                 {
                     OccupiedBuildingMarking marking = live[i];
                     if (marking == null) { live.RemoveAt(i--); continue; }
                     int before = live.Count;
-                    marking.Tick(now);
+                    marking.Tick(now, hasCam, camPos);
                     if (live.Count < before) i -= before - live.Count;
                 }
             }
+
+            private void OnDestroy()
+            {
+                if (driver == this) driver = null;
+                DisposeSharedResources();
+            }
         }
 
-        private void Tick(float now)
+        private void Tick(float now, bool hasCam, Vector3 camPos)
         {
             if (now < nextCheck) return;
 
@@ -385,9 +445,27 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 enabled = false;
                 return;
             }
-            if (bannerMaterial == null) return;
 
-            if (dugoutPart != null)
+            if (hasCam && root != null)
+            {
+                float distSq = (transform.position - camPos).sqrMagnitude;
+                bool showRoot = distSq <= FullCullDistSq;
+                if (showRoot != rootVisible)
+                {
+                    rootVisible = showRoot;
+                    root.SetActive(showRoot);
+                }
+                if (!showRoot) return;
+                bool showDetail = distSq <= DetailCullDistSq;
+                if (showDetail != detailVisible)
+                {
+                    detailVisible = showDetail;
+                    for (int i = 0; i < detailRenderers.Count; i++)
+                        if (detailRenderers[i] != null) detailRenderers[i].enabled = showDetail;
+                }
+            }
+
+            if (!Core.Game.GameAccess.IsServer() && dugoutPart != null)
                 shellDamage = StrongpointHitPolicy.DugoutStage(dugoutPart.hitPoints) / 3f;
             FactionHQ owner = building.NetworkHQ;
             if (owner != bannerOwner || (now >= bannerIdentityAt && FactionBannerTexture.Identity(owner) != bannerIdentity))
@@ -397,25 +475,44 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
         private void ApplyStage(int stage)
         {
-            if (stage == lastStage) return;
+            if (stage == lastStage && !breaching) return;
             lastStage = stage;
             float scorch = stage / 3f;
-            bannerMaterial.color = Color.Lerp(Color.white, Char, scorch * 0.7f);
-            netMaterial.color = Color.Lerp(Net, Char, scorch * 0.85f);
+            Color bannerTint = Color.Lerp(Color.white, Char, scorch * 0.7f);
+            Color netTint = Color.Lerp(Net, Char, scorch * 0.85f);
+            if (breaching)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
+                bannerTint = Color.Lerp(bannerTint, BreachTint, 0.55f * pulse);
+                netTint = Color.Lerp(netTint, BreachTint, 0.45f * pulse);
+            }
+            if (propBlock != null)
+            {
+                propBlock.SetColor(BaseColorProp, bannerTint);
+                propBlock.SetColor(ColorProp, bannerTint);
+                for (int i = 0; i < bannerRenderers.Count; i++)
+                    if (bannerRenderers[i] != null) bannerRenderers[i].SetPropertyBlock(propBlock);
+
+                if (netRenderer != null)
+                {
+                    propBlock.SetColor(BaseColorProp, netTint);
+                    propBlock.SetColor(ColorProp, netTint);
+                    netRenderer.SetPropertyBlock(propBlock);
+                }
+            }
             for (int i = 0; i < banners.Count; i++)
                 if (banners[i] != null) banners[i].SetActive(stage < 3);
         }
 
         private void ApplyBanner(FactionHQ owner)
         {
-            if (bannerMaterial == null) return;
             bannerOwner = owner;
             bannerIdentityAt = Time.unscaledTime + 5f;
             bannerIdentity = FactionBannerTexture.Identity(owner);
-            Texture2D texture = FactionBannerTexture.Get(bannerIdentity, FactionColor(owner));
-            if (bannerMaterial.HasProperty("_BaseMap")) bannerMaterial.SetTexture("_BaseMap", texture);
-            if (bannerMaterial.HasProperty("_MainTex")) bannerMaterial.SetTexture("_MainTex", texture);
-            bannerMaterial.mainTexture = texture;
+            bannerMaterial = SharedBannerMaterial(bannerIdentity, owner);
+            if (bannerMaterial == null) return;
+            for (int i = 0; i < bannerRenderers.Count; i++)
+                if (bannerRenderers[i] != null) bannerRenderers[i].sharedMaterial = bannerMaterial;
         }
 
         private static UnitPart ResolveDugout(Building nest)
@@ -440,6 +537,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             return color;
         }
 
+        private void AddDetailMesh(string name, Geometry geometry, Material material)
+        {
+            GameObject go = AddMesh(name, geometry, material);
+            if (go != null && go.TryGetComponent(out MeshRenderer mr)) detailRenderers.Add(mr);
+        }
+
         private GameObject AddMesh(string name, Geometry geometry, Material material)
         {
             if (geometry.Triangles.Count == 0) return null;
@@ -449,11 +552,14 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             mesh.SetUVs(0, geometry.Uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             meshes.Add(mesh);
             var go = new GameObject(name);
             go.transform.SetParent(root.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return go;
         }
 
@@ -513,7 +619,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             {
                 Quaternion turn = Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f);
                 int start = Vertices.Count;
-                const int sides = 8, rings = 6;
+                const int sides = 4, rings = 2;
                 for (int y = 0; y <= rings; y++)
                     for (int x = 0; x <= sides; x++)
                     {
@@ -534,13 +640,23 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
             }
         }
 
+        private static void DisposeSharedResources()
+        {
+            if (sharedSand != null) { Destroy(sharedSand); sharedSand = null; }
+            if (sharedSteel != null) { Destroy(sharedSteel); sharedSteel = null; }
+            if (sharedCrate != null) { Destroy(sharedCrate); sharedCrate = null; }
+            if (sharedNet != null) { Destroy(sharedNet); sharedNet = null; }
+            foreach (Material m in sharedBanners.Values) if (m != null) Destroy(m);
+            sharedBanners.Clear();
+            FactionBannerTexture.ClearCache();
+        }
+
         public void CleanUp()
         {
             if (root != null) { root.SetActive(false); Destroy(root); root = null; }
             foreach (Mesh mesh in meshes) if (mesh != null) Destroy(mesh);
-            foreach (Material material in materials) if (material != null) Destroy(material);
-            meshes.Clear(); materials.Clear(); banners.Clear();
-            bannerMaterial = null; netMaterial = null; bannerIdentity = null; lastStage = -1;
+            meshes.Clear(); banners.Clear(); bannerRenderers.Clear(); detailRenderers.Clear();
+            netRenderer = null; bannerMaterial = null; bannerIdentity = null; lastStage = -1; breaching = false;
         }
 
         private void OnDestroy() => CleanUp();
