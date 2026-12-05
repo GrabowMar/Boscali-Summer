@@ -19,6 +19,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
             try
             {
                 if (__instance == null || RuinLedger.Instance == null || !GameAccess.IsServer()) return;
+                if (__instance.name.IndexOf("TreeRow", StringComparison.OrdinalIgnoreCase) >= 0) return;
                 BuildingFootprint.Measure(__instance, null, out GlobalPosition ruin, out Vector2 halfExtents, out _);
                 RuinLedger.Instance.Record(ruin, halfExtents, false);
             }

@@ -113,7 +113,7 @@ namespace BoscaliSummer.Features.Immersion.Configuration
                 "Your cockpit pilot's suit appearance: Standard, Recon, Rescue or NightOps. Changes apply immediately in first person and stay on this machine.");
             PilotControlMotionEnabled = config.Bind(section, "PilotControlMotionEnabled", true,
                 "Enable rudder foot movement, restrained breathing and G-load bracing. Hand attachment stays active; Comfort Motion reduces body motion.");
-            PilotReflectionEnabled = config.Bind(section, "PilotReflectionEnabled", true,
+            PilotReflectionEnabled = config.Bind(section, "PilotReflectionEnabled", false,
                 "Faint pilot and helmet reflection on verified windscreen glass. Pilot-only 128/256 pixel capture capped at 10 Hz; works independently of body visibility.");
             KneeboardCard = config.Bind(section, "KneeboardCard", 0,
                 "Cockpit kneeboard card: 0 writes the mission card, 1 and up pick a picture card. Choose it in SQD > STUDIO.");

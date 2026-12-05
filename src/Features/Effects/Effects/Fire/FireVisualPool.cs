@@ -86,7 +86,9 @@ namespace BoscaliSummer.Features.Effects.Fire
             public float ClusterScale = 1f;
 
             public float LodScale = 1f;
+            public float CameraDistance;
             public FireFrontCell Cell;
+            public bool HasExposedEdges => Cell == null || frontFraction > 0f;
             public Mesh FrontMesh;
             private int frontMask = -1;
             private Vector3 groundNormal = Vector3.up;
@@ -158,7 +160,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             public void SetLight(bool enabled)
             {
                 if (Light == null) return;
-                Light.enabled = enabled && FlameIntensity > 0.025f;
+                Light.enabled = enabled && FlameIntensity > 0.025f && CameraDistance <= 1200f && (!Forest || frontFraction > 0f);
                 if (!Light.enabled || Root == null) return;
                 float seed = Root.transform.position.x * 0.001f + Root.transform.position.z * 0.002f;
                 float flicker = 0.72f + Mathf.PerlinNoise(seed, Time.timeSinceLevelLoad * 2.7f) * 0.28f;
@@ -216,6 +218,19 @@ namespace BoscaliSummer.Features.Effects.Fire
                 if (Systems == null || BaseRates == null) return;
                 if (Root != null && Deck != null)
                     BehindDeck = Deck.Sync(Systems, Root.transform.position, BehindDeck);
+                if (Cell != null && Forest && frontFraction <= 0f)
+                {
+                    FlameIntensity = 0f;
+                    for (int i = 0; i < Systems.Length; i++)
+                    {
+                        ParticleSystem ps = Systems[i];
+                        if (ps == null) continue;
+                        ParticleSystem.EmissionModule em = ps.emission;
+                        em.rateOverTimeMultiplier = 0f;
+                        if (ps.particleCount == 0 && ps.isPlaying) ps.Pause(false);
+                    }
+                    return;
+                }
                 float growth = Smooth01(ageSeconds / Mathf.Max(GrowthSeconds, 1f));
                 float flameEnd = Smooth01(remainingFraction / 0.22f);
                 float flare = 0.76f + Mathf.PerlinNoise(FlickerSeed, Time.timeSinceLevelLoad * 0.38f) * 0.34f;
@@ -235,10 +250,13 @@ namespace BoscaliSummer.Features.Effects.Fire
                 bool windChanged = refresh || Mathf.Abs(wind.x - appliedWind.x) > 0.25f ||
                     Mathf.Abs(wind.z - appliedWind.z) > 0.25f;
                 bool cellShape = Cell != null && Forest;
+                float emberDistFade = 1f - Smooth01((CameraDistance - 450f) / 450f);
+                float coreDistFade = 1f - Smooth01((CameraDistance - 1600f) / 1400f);
                 for (int i = 0; i < Systems.Length && i < BaseRates.Length; i++)
                 {
                     ParticleSystem system = Systems[i];
                     if (system == null) continue;
+                    if (!Sleeping && !system.isPlaying) system.Play(false);
                     bool ember = i == 3;
                     if (refresh)
                     {
@@ -270,8 +288,9 @@ namespace BoscaliSummer.Features.Effects.Fire
                     ParticleSystem.EmissionModule emission = system.emission;
                     float layerPulse = Forest ? 0.65f + Mathf.PerlinNoise(
                         FlickerSeed + i * 7.31f, Time.timeSinceLevelLoad * (ember ? 0.45f : 1.1f)) * 0.7f : 1f;
+                    float layerDistFade = ember ? emberDistFade : (i == 0 ? coreDistFade : 1f);
                     emission.rateOverTimeMultiplier = BaseRates[i] * (ember ? Mathf.Max(FlameIntensity, smoulder) : FlameIntensity) *
-                        layerPulse * (Cell == null ? 1f : frontFraction) * LodScale * FxBus.Scales.Particles;
+                        layerPulse * (Cell == null ? 1f : frontFraction) * LodScale * layerDistFade * FxBus.Scales.Particles;
                     if (!cellShape)
                     {
                         ParticleSystem.ShapeModule shape = system.shape;
@@ -379,16 +398,16 @@ namespace BoscaliSummer.Features.Effects.Fire
             if (flameMaterial != null)
             {
                 AddFlameLayer(root.transform, "FlameCore", flameMaterial,
-                    new Vector3(16f, 0.9f, 13f), 18f, 0.4f, 1f, 0.4f, 1.5f, 2.2f, 5.4f,
+                    new Vector3(16f, 0.9f, 13f), 10f, 0.4f, 1f, 0.4f, 1.5f, 1.9f, 4.2f, 140, false,
                     systems, rates, shapes);
                 AddFlameLayer(root.transform, "SurfaceFlame", flameMaterial,
-                    new Vector3(30f, 1.2f, 23f), 20f, 0.65f, 1.45f, 0.5f, 2.2f, 3.2f, 7.5f,
+                    new Vector3(30f, 1.2f, 23f), 11f, 0.65f, 1.45f, 0.5f, 2.2f, 2.8f, 6.0f, 140, true,
                     systems, rates, shapes);
                 AddFlameLayer(root.transform, "FlameTongues", flameMaterial,
-                    new Vector3(22f, 1f, 17f), 7f, 1.1f, 2.35f, 1.4f, 3.8f, 4.2f, 9.5f,
+                    new Vector3(22f, 1f, 17f), 4.5f, 1.1f, 2.35f, 1.4f, 3.8f, 3.4f, 7.6f, 90, true,
                     systems, rates, shapes);
                 AddEmberLayer(root.transform, "Embers", flameMaterial,
-                    new Vector3(26f, 0.8f, 20f), 9f, 2.4f, 4.6f, 5.5f, 11f, 0.35f, 1.1f,
+                    new Vector3(26f, 0.8f, 20f), 6f, 2.4f, 4.6f, 5.5f, 11f, 0.28f, 0.85f,
                     systems, rates, shapes);
             }
 
@@ -397,7 +416,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             lightObject.transform.localPosition = Vector3.up * 5f;
             Light light = lightObject.AddComponent<Light>();
             light.type = LightType.Point;
-            light.color = new Color(1f, 0.33f, 0.05f);
+            light.color = new Color(1f, 0.42f, 0.08f);
             light.range = 58f;
             light.intensity = 0f;
             light.shadows = LightShadows.None;
@@ -464,10 +483,11 @@ namespace BoscaliSummer.Features.Effects.Fire
         private void AddFlameLayer(
             Transform parent, string name, Material material, Vector3 shapeScale, float rate,
             float lifeMin, float lifeMax, float speedMin, float speedMax, float sizeMin, float sizeMax,
+            int maxParticles, bool enableNoise,
             List<ParticleSystem> systems, List<float> rates, List<Vector3> shapes)
         {
             ParticleSystem system = CreateSystem(parent, name, material, shapeScale, rate,
-                lifeMin, lifeMax, speedMin, speedMax, sizeMin, sizeMax, 220);
+                lifeMin, lifeMax, speedMin, speedMax, sizeMin, sizeMax, maxParticles);
             ParticleSystem.MainModule main = system.main;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(1f, 0.30f, 0.02f, 0.68f),
@@ -475,13 +495,16 @@ namespace BoscaliSummer.Features.Effects.Fire
             main.gravityModifier = -0.05f;
 
             ParticleSystem.NoiseModule noise = system.noise;
-            noise.enabled = true;
+            noise.enabled = enableNoise;
 
-            noise.quality = ParticleSystemNoiseQuality.Low;
-            noise.strength = 1.8f;
-            noise.frequency = 0.32f;
-            noise.scrollSpeed = 0.42f;
-            noise.damping = true;
+            if (enableNoise)
+            {
+                noise.quality = ParticleSystemNoiseQuality.Low;
+                noise.strength = 1.8f;
+                noise.frequency = 0.32f;
+                noise.scrollSpeed = 0.42f;
+                noise.damping = true;
+            }
 
             ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
             color.enabled = true;
@@ -499,7 +522,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             List<ParticleSystem> systems, List<float> rates, List<Vector3> shapes)
         {
             ParticleSystem system = CreateSystem(parent, name, material, shapeScale, rate,
-                lifeMin, lifeMax, speedMin, speedMax, sizeMin, sizeMax, 140);
+                lifeMin, lifeMax, speedMin, speedMax, sizeMin, sizeMax, 80);
             ParticleSystem.MainModule main = system.main;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(1f, 0.80f, 0.34f, 1f),
@@ -568,7 +591,9 @@ namespace BoscaliSummer.Features.Effects.Fire
             renderer.sharedMaterial = material;
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.alignment = ParticleSystemRenderSpace.View;
-            renderer.sortMode = ParticleSystemSortMode.YoungestInFront;
+            renderer.sortMode = ParticleSystemSortMode.None;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
             renderer.sortingFudge = -1f;
             ApplyTextureSheet(system);
             system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -637,10 +662,10 @@ namespace BoscaliSummer.Features.Effects.Fire
             gradient.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1f, 0.86f, 0.34f), 0f),
-                    new GradientColorKey(new Color(1f, 0.50f, 0.07f), 0.30f),
-                    new GradientColorKey(new Color(0.88f, 0.18f, 0.02f), 0.68f),
-                    new GradientColorKey(new Color(0.14f, 0.04f, 0.01f), 1f)
+                    new GradientColorKey(new Color(1f, 0.94f, 0.58f), 0f),
+                    new GradientColorKey(new Color(1f, 0.48f, 0.06f), 0.28f),
+                    new GradientColorKey(new Color(0.72f, 0.11f, 0.015f), 0.68f),
+                    new GradientColorKey(new Color(0.12f, 0.03f, 0.01f), 1f)
                 },
                 new[]
                 {
@@ -687,6 +712,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             visual.Sleeping = false;
             visual.ClusterScale = 1f;
             visual.LodScale = 1f;
+            visual.CameraDistance = 0f;
             visual.FlameIntensity = 0f;
             visual.Cell = null;
             visual.Configure(forest, position);

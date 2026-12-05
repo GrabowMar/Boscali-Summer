@@ -116,10 +116,13 @@ namespace BoscaliSummer.Features.Effects.Runtime
                 tone.highlights.Override(Color.Lerp(Color.grey, hiTarget, strength));
                 tone.balance.Override((atmospheric ? -8f + 18f * goldenAir - 6f * overcast : -4f + 10f * goldenAir - 3f * overcast) * strength);
 
-                float shadowLift = Mathf.Lerp(atmospheric ? -0.09f : -0.055f, atmospheric ? -0.045f : -0.025f, night);
+                float shadowLift = Mathf.Lerp(atmospheric ? -0.11f : -0.065f, atmospheric ? -0.05f : -0.028f, night);
                 float midShift = atmospheric ? -0.015f : -0.008f;
                 float hiShift = (atmospheric ? 0.03f : 0.02f) + (atmospheric ? 0.02f : 0.01f) * goldenAir;
-                ranges.shadows.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, shadowLift), strength));
+                Vector4 shadowTarget = atmospheric
+                    ? new Vector4(0.985f, 0.992f, 1.004f, shadowLift)
+                    : new Vector4(0.992f, 0.996f, 1.002f, shadowLift);
+                ranges.shadows.Override(Vector4.Lerp(NeutralWheel, shadowTarget, strength));
                 ranges.midtones.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, midShift), strength));
                 ranges.highlights.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, hiShift), strength));
                 ranges.shadowsStart.Override(0f);
@@ -128,9 +131,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
                 ranges.highlightsEnd.Override(1f);
 
                 lgg.active = true;
-                Vector4 liftTarget = atmospheric
-                    ? new Vector4(0.985f, 0.992f, 1.004f, Mathf.Lerp(-0.014f, -0.004f, night))
-                    : new Vector4(0.992f, 0.996f, 1.002f, Mathf.Lerp(-0.008f, -0.002f, night));
+                lgg.lift.overrideState = false;
                 Vector4 gammaTarget = new Vector4(1f, 1f, 1f, (atmospheric ? -0.012f : -0.006f) * (1f - night * 0.6f));
                 float gScale = atmospheric ? 1f : 0.5f;
                 Vector4 gainTarget = new Vector4(
@@ -138,7 +139,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
                     1f + 0.01f * goldenAir * gScale,
                     1f - 0.025f * goldenAir * gScale,
                     0.01f * goldenAir * gScale);
-                lgg.lift.Override(Vector4.Lerp(NeutralWheel, liftTarget, strength));
                 lgg.gamma.Override(Vector4.Lerp(NeutralWheel, gammaTarget, strength));
                 lgg.gain.Override(Vector4.Lerp(NeutralWheel, gainTarget, strength));
 

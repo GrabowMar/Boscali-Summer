@@ -22,7 +22,7 @@ namespace BoscaliSummer.Features.Effects.Configuration
                 new ConfigDescription("Extra glow around bright lights and afterburners, 0 to 1. Tracks automatic exposure to keep clouds and the sky clear.",
                     new AcceptableValueRange<float>(0f, 1f)));
             Look = config.Bind("Effects", "CinematicLook", CinematicLook.Atmospheric,
-                "Cinematic look preset. Atmospheric: sun- and weather-reactive filmic tones, soft wide bloom and restrained colour. Realistic: cleaner, subtler photographic grade. Tactical: BF4-inspired cool shadows and stronger light streaks. Applies live.");
+                "Cinematic look preset. Atmospheric: sun- and weather-reactive filmic tones, soft wide bloom and restrained colour. Realistic: cleaner, subtler photographic grade. Tactical: BF4-inspired cool shadows and stronger selective bloom. Applies live.");
             Vignette = config.Bind("Effects", "CinematicVignette", 0.45f,
                 new ConfigDescription("Soft lens framing around screen edges, 0 to 1. Zero leaves native vignette untouched.",
                     new AcceptableValueRange<float>(0f, 1f)));

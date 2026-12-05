@@ -40,7 +40,7 @@ namespace BoscaliSummer.Features.FireAndDestruction
                     "Impacts on forests and buildings can start fires that then spread on their own.")
                 .Number(2, context.Settings.FireAndDestruction.FireIntensity, "FIRE INTENSITY",
                     "Ignition chance, spread and visual intensity. Performance budgets stay bounded at any value.",
-                    0.05f, v => v.ToString("P0"))
+                    0.05f, v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%")
                 .Number(4, context.Settings.FireAndDestruction.ActiveFireLimit, "MAX FIRE SITES",
                     "Load limit for new fire sites; current fires expire normally. Lower values reduce fire simulation and effects.", 4)
                 .Toggle(3, context.Settings.FireAndDestruction.DemolishUnoccupiedBuildings, "BURN DOWN SHELLS",

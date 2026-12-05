@@ -12,6 +12,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
             internal DecalProjector Projector;
             internal float From, To, Start, Duration;
             internal bool Fading;
+            internal int OwnerId;
         }
 
         internal const int MainCount = 64, GunCount = 24;
@@ -34,7 +35,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         // centre is a Unity world position (GlobalPosition.ToLocalPosition()); outward points away from the surface.
         internal void Place(bool isGun, Vector3 centre, Vector3 outward, float width, float height, float opacity,
-            float rollDegrees, float fadeIn)
+            float rollDegrees, float fadeIn, int ownerId = 0, bool isGround = false)
         {
             Slot[] ring = isGun ? gun : main;
             ref int head = ref isGun ? ref gunHead : ref mainHead;
@@ -48,23 +49,45 @@ namespace BoscaliSummer.Features.Effects.Buildings
             ref Slot slot = ref ring[index];
             if (slot.Projector == null && !Create(ref slot)) return;
             DecalProjector projector = slot.Projector;
-            Vector3 forward = -outward.normalized;
+            Vector3 dir = outward.sqrMagnitude > 0.0001f ? outward.normalized : Vector3.up;
+            Vector3 forward = -dir;
             Vector3 up = Vector3.ProjectOnPlane(Vector3.up, forward);
             if (up.sqrMagnitude < 0.01f) up = Vector3.ProjectOnPlane(Vector3.forward, forward);
             float largest = Mathf.Max(width, height);
-            float depth = Mathf.Clamp(largest * 0.4f, 1f, 6f);
-            projector.transform.SetPositionAndRotation(centre - forward * (depth * 0.45f),
+            float depth = Mathf.Clamp(largest * 0.45f, 1.5f, 8f);
+            // scorchMarkDecal uses a center pivot [-depth/2, +depth/2]; keep ~40% behind the hit surface so recesses/ground catch cleanly.
+            projector.transform.SetPositionAndRotation(centre - forward * (depth * 0.1f),
                 Quaternion.AngleAxis(rollDegrees, forward) * Quaternion.LookRotation(forward, up));
             projector.size = new Vector3(width, height, depth);
             projector.drawDistance = HitEscalation.DecalDrawDistance(largest);
-            projector.startAngleFade = 60f;
-            projector.endAngleFade = 80f;
+            projector.startAngleFade = isGround ? 180f : 75f;
+            projector.endAngleFade = isGround ? 180f : 105f;
             projector.renderingLayerMask = ~0u;
             if (material != null) projector.material = material;
             projector.enabled = true;
+            slot.OwnerId = ownerId;
             if (slot.Fading) { slot.Fading = false; fading--; }
             projector.fadeFactor = fadeIn > 0f ? 0f : opacity;
             if (fadeIn > 0f) FadeTo(ref slot, opacity, fadeIn);
+        }
+
+        internal void ReleaseOwner(int ownerId)
+        {
+            if (ownerId == 0) return;
+            ReleaseOwnerRing(main, ownerId);
+            ReleaseOwnerRing(gun, ownerId);
+        }
+
+        private void ReleaseOwnerRing(Slot[] ring, int ownerId)
+        {
+            for (int i = 0; i < ring.Length; i++)
+            {
+                ref Slot slot = ref ring[i];
+                if (slot.OwnerId != ownerId) continue;
+                slot.OwnerId = 0;
+                if (slot.Projector != null && slot.Projector.enabled)
+                    FadeTo(ref slot, 0f, 0.35f);
+            }
         }
 
         private static bool Create(ref Slot slot)
@@ -93,11 +116,22 @@ namespace BoscaliSummer.Features.Effects.Buildings
             {
                 material = ScorchDecalMaterialResolver.Resolve();
                 warmed = true;
+                if (material != null)
+                {
+                    ApplyMaterial(main, material);
+                    ApplyMaterial(gun, material);
+                }
             }
             if (fading == 0) return;
             float now = Time.timeSinceLevelLoad;
             Advance(main, now);
             Advance(gun, now);
+        }
+
+        private static void ApplyMaterial(Slot[] ring, Material mat)
+        {
+            for (int i = 0; i < ring.Length; i++)
+                if (ring[i].Projector != null) ring[i].Projector.material = mat;
         }
 
         private void Advance(Slot[] ring, float now)
@@ -111,7 +145,11 @@ namespace BoscaliSummer.Features.Effects.Buildings
                 slot.Projector.fadeFactor = Mathf.Lerp(slot.From, slot.To, u);
                 if (u < 1f) continue;
                 slot.Fading = false; fading--;
-                if (slot.To <= 0f) slot.Projector.enabled = false;
+                if (slot.To <= 0f)
+                {
+                    slot.OwnerId = 0;
+                    slot.Projector.enabled = false;
+                }
             }
         }
 
@@ -124,12 +162,31 @@ namespace BoscaliSummer.Features.Effects.Buildings
             material = null;
         }
 
+        internal void DestroyAll()
+        {
+            DestroyRing(main);
+            DestroyRing(gun);
+            mainHead = gunHead = fading = 0;
+            warmed = false;
+            material = null;
+        }
+
         private static void Disable(Slot[] ring)
         {
             for (int i = 0; i < ring.Length; i++)
             {
                 if (ring[i].Projector != null) ring[i].Projector.enabled = false;
                 ring[i].Fading = false;
+                ring[i].OwnerId = 0;
+            }
+        }
+
+        private static void DestroyRing(Slot[] ring)
+        {
+            for (int i = 0; i < ring.Length; i++)
+            {
+                if (ring[i].Projector != null) Object.Destroy(ring[i].Projector.gameObject);
+                ring[i] = default;
             }
         }
     }

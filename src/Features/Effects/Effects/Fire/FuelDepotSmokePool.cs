@@ -38,10 +38,11 @@ namespace BoscaliSummer.Features.Effects.Fire
             public float PulseSeed;
             public float ExternalIntensity = 1f;
             public float ForestClusterScale = 1f;
+            public float CameraDistance;
             internal Vector2 footprintRadius = Vector2.one;
 
             internal bool constantsApplied;
-            private float appliedSize, appliedLifetime, appliedCluster, appliedBuoyancy;
+            private float appliedSize, appliedSizeComp, appliedLifetime, appliedCluster, appliedBuoyancy;
             private Vector3 appliedWind;
 
             public void SetForestFootprint(Vector2 halfExtents)
@@ -78,27 +79,37 @@ namespace BoscaliSummer.Features.Effects.Fire
                 float clusterT = Profile == SmokeProfile.Forest
                     ? Mathf.Clamp01((ForestClusterScale - 1f) / 2f)
                     : 0f;
+                float distT = Mathf.InverseLerp(1500f, 6500f, CameraDistance);
+                float smokeLod = Mathf.Lerp(1f, 0.42f, distT);
+                float sizeComp = Mathf.Lerp(1f, 1.22f, distT);
                 float baseIntensity = fade * flameSupport * IntensityScale * pulse * ExternalIntensity *
                     Mathf.Lerp(1f, 1.30f, clusterT);
 
-                Vector3 horizontalWind = new Vector3(wind.x, 0f, wind.z);
-                float windStrength = Mathf.Min(horizontalWind.magnitude, 18f);
-                Vector3 tiltedUp = (Vector3.up + horizontalWind * (0.018f * DriftScale)).normalized;
-                if (Root != null)
-                {
-                    Root.transform.rotation = Quaternion.FromToRotation(Vector3.up, tiltedUp) *
-                        Quaternion.Euler(0f, Yaw, 0f);
-                    if (Profile == SmokeProfile.Forest)
-                        Root.transform.localScale = new Vector3(
-                            Mathf.Lerp(1.70f, 2.60f, clusterT),
-                            Mathf.Lerp(1.50f, 2.50f, clusterT),
-                            Mathf.Lerp(1.70f, 2.60f, clusterT));
-                }
                 bool refresh = !constantsApplied || appliedSize != SizeScale ||
+                    Mathf.Abs(sizeComp - appliedSizeComp) > 0.04f ||
                     appliedLifetime != LifetimeScale || appliedCluster != clusterT || appliedBuoyancy != Buoyancy;
 
                 bool windChanged = refresh || Mathf.Abs(wind.x - appliedWind.x) > 0.25f ||
                     Mathf.Abs(wind.z - appliedWind.z) > 0.25f;
+
+                Vector3 horizontalWind = new Vector3(wind.x, 0f, wind.z);
+                float windStrength = Mathf.Min(horizontalWind.magnitude, 18f);
+                if (Root != null && (windChanged || refresh))
+                {
+                    Vector3 tiltedUp = (Vector3.up + horizontalWind * (0.018f * DriftScale)).normalized;
+                    Root.transform.rotation = Quaternion.FromToRotation(Vector3.up, tiltedUp) *
+                        Quaternion.Euler(0f, Yaw, 0f);
+                    if (Profile == SmokeProfile.Forest)
+                        Root.transform.localScale = new Vector3(
+                            Mathf.Lerp(1.45f, 2.20f, clusterT),
+                            Mathf.Lerp(1.40f, 2.15f, clusterT),
+                            Mathf.Lerp(1.45f, 2.20f, clusterT));
+                }
+
+                bool distantPrimaryOnly = CameraDistance > 6500f;
+                int effectiveSources = Profile == SmokeProfile.Forest && ForestClusterScale < 1.25f
+                    ? Mathf.Min(2, ActiveSourceCount)
+                    : ActiveSourceCount;
                 for (int i = 0; i < Systems.Length && i < BaseRates.Length; i++)
                 {
                     ParticleSystem system = Systems[i];
@@ -111,14 +122,22 @@ namespace BoscaliSummer.Features.Effects.Fire
 
                     if (BaseRates[i] > 0f)
                     {
-                        float sourceGrowth = Smooth01(
-                            (ageSeconds - StartLag - SourceDelay[sourceIndex]) /
-                            Mathf.Max(GrowthSeconds, 1f));
-                        float sourcePulse = 0.82f + Mathf.PerlinNoise(
-                            PulseSeed + sourceIndex * 3.17f,
-                            Time.timeSinceLevelLoad * 0.11f) * 0.26f;
-                        emission.rateOverTimeMultiplier = BaseRates[i] * baseIntensity *
-                            sourceGrowth * SourceIntensity[sourceIndex] * sourcePulse * FxBus.Scales.Particles;
+                        bool silenced = sourceIndex >= effectiveSources || (distantPrimaryOnly && sourceIndex > 0);
+                        if (silenced)
+                        {
+                            emission.rateOverTimeMultiplier = 0f;
+                        }
+                        else
+                        {
+                            float sourceGrowth = Smooth01(
+                                (ageSeconds - StartLag - SourceDelay[sourceIndex]) /
+                                Mathf.Max(GrowthSeconds, 1f));
+                            float sourcePulse = 0.82f + Mathf.PerlinNoise(
+                                PulseSeed + sourceIndex * 3.17f,
+                                Time.timeSinceLevelLoad * 0.11f) * 0.26f;
+                            emission.rateOverTimeMultiplier = BaseRates[i] * baseIntensity *
+                                sourceGrowth * SourceIntensity[sourceIndex] * sourcePulse * smokeLod * FxBus.Scales.Particles;
+                        }
                     }
 
                     ParticleSystem.VelocityOverLifetimeModule velocity = system.velocityOverLifetime;
@@ -145,7 +164,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                     if (refresh)
                     {
                         ParticleSystem.MainModule main = system.main;
-                        main.startSizeMultiplier = SizeScale *
+                        main.startSizeMultiplier = SizeScale * sizeComp *
                             (Profile == SmokeProfile.Forest ? Mathf.Lerp(1f, 1.15f, clusterT) : 1f);
                         main.startLifetimeMultiplier = LifetimeScale;
                         if (ActiveColors != null && i < ActiveColors.Length)
@@ -162,7 +181,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                 }
                 constantsApplied = true;
                 if (windChanged) appliedWind = wind;
-                appliedSize = SizeScale; appliedLifetime = LifetimeScale;
+                appliedSize = SizeScale; appliedSizeComp = sizeComp; appliedLifetime = LifetimeScale;
                 appliedCluster = clusterT; appliedBuoyancy = Buoyancy;
             }
 
@@ -474,6 +493,12 @@ namespace BoscaliSummer.Features.Effects.Fire
                 main.simulationSpace = ParticleSystemSimulationSpace.Custom;
                 main.customSimulationSpace = Datum.origin;
                 main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                main.maxParticles = Mathf.Min(main.maxParticles, 72);
+                if (system.TryGetComponent<ParticleSystemRenderer>(out var sysRenderer))
+                {
+                    sysRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    sysRenderer.receiveShadows = false;
+                }
                 emission.enabled = true;
                 retained.Add(system);
                 rates.Add(emission.rateOverTimeMultiplier);
@@ -496,6 +521,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             visual.Profile = profile;
             visual.ExternalIntensity = 1f;
             visual.ForestClusterScale = 1f;
+            visual.CameraDistance = 0f;
             visual.constantsApplied = false;
             bool forest = profile == SmokeProfile.Forest;
             bool ruin = profile == SmokeProfile.Ruin;
@@ -523,9 +549,9 @@ namespace BoscaliSummer.Features.Effects.Fire
             visual.PulseSeed = b * 17.3f + c * 31.7f;
 
             Color tint = forest
-                ? new Color(0.76f, 0.70f, 0.62f)
+                ? new Color(0.75f, 0.71f, 0.64f)
                 : ruin ? new Color(0.52f, 0.49f, 0.43f) : new Color(0.15f, 0.145f, 0.14f);
-            float tintAmount = forest ? 0.38f : ruin ? 0.60f : 0.18f;
+            float tintAmount = forest ? 0.60f : ruin ? 0.60f : 0.18f;
             if (visual.ActiveColors != null && visual.BaseColors != null)
                 for (int i = 0; i < visual.ActiveColors.Length && i < visual.BaseColors.Length; i++)
                     visual.ActiveColors[i] = Tint(visual.BaseColors[i], tint, tintAmount);

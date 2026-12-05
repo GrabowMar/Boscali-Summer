@@ -10,6 +10,8 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
     {
         internal const float ExtendedDelaySeconds = 180f;
 
+        private static bool Prepare() => AccessTools.Method(typeof(Aircraft), "UnitDisabled") != null;
+
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var codes = new List<CodeInstruction>(instructions);
