@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -11,17 +12,19 @@ namespace BoscaliSummer.Features.Skylark
             string[] solidPrefixes = { "Fuselage_", "Wing_", "LERX_", "Sidepod_", "Intake_", "Canard_", "Arm_", "Fin_", "Ruddervator_", "Elevon_", "Flap_", "Endplate_" };
             foreach (Transform t in nodes.Values)
             {
-                if (t.name.EndsWith("_LOD") || (t.name != "SkylarkVisuals" && !solidPrefixes.Any(p => t.name.StartsWith(p)))) continue;
+                if (t.name.EndsWith("_LOD") || t.name.StartsWith("LodMid_") || (t.name != "SkylarkVisuals" && !solidPrefixes.Any(p => t.name.StartsWith(p)))) continue;
                 MeshFilter mesh = t.GetComponent<MeshFilter>();
                 AeroPart owner = t.GetComponentInParent<AeroPart>(true);
                 if (mesh == null || owner == null) continue;
                 MeshCollider collider = t.gameObject.AddComponent<MeshCollider>();
 
-                collider.sharedMesh = t.name == "Fuselage_Cockpit" ? nodes["Fuselage_Cockpit_LOD"].GetComponent<MeshFilter>().sharedMesh : mesh.sharedMesh;
+                Mesh originalMesh = SkylarkAirframeMeshes.OriginalMeshes.TryGetValue(t, out Mesh saved) ? saved : mesh.sharedMesh;
+                collider.sharedMesh = t.name == "Fuselage_Cockpit" ? nodes["Fuselage_Cockpit_LOD"].GetComponent<MeshFilter>().sharedMesh : originalMesh;
                 collider.convex = true;
                 t.gameObject.layer = owner.gameObject.layer;
                 t.gameObject.AddComponent<SkylarkHitbox>().Owner = owner;
             }
+            SkylarkAirframeMeshes.ClearOriginalMeshes();
             foreach (string suffix in new[] { "FL", "FR", "RL", "RR" })
             {
                 Transform duct = nodes["Duct_" + suffix];
@@ -77,20 +80,41 @@ namespace BoscaliSummer.Features.Skylark
             bool Excluded(Renderer r) => r.name.StartsWith("Cockpit") || r.name.StartsWith("Canopy") || r.name.StartsWith("Rotor")
                 || r.name.StartsWith("Internal_") || r.name.StartsWith("Wreck_")
                 || r.name == "Tacscreen" || r.name == "Stick" || r.name == "Throttle" || r.name.StartsWith("MissileWarning");
+            string FarName(string n) => n == "SkylarkVisuals" ? "BS_Skylark_LOD" : n + "_LOD";
             foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
             {
                 Renderer[] renderers = part.GetComponentsInChildren<Renderer>(true)
                     .Where(r => authored.Contains(r) && r.GetComponentInParent<AeroPart>(true) == part && !Excluded(r)).ToArray();
                 if (renderers.Length == 0) continue;
-                Renderer[] near = renderers.Where(r => !r.name.EndsWith("_LOD")).ToArray();
-                Renderer[] distant = renderers.Where(r => r.name.EndsWith("_LOD") ||
-                    (r.name != "SkylarkVisuals" && !nodes.ContainsKey(r.name + "_LOD") && !r.name.StartsWith("Fittings_") && !r.name.StartsWith("GearBrace") && !r.name.StartsWith("ExitVane"))).ToArray();
+                Renderer[] near = renderers.Where(r => !r.name.EndsWith("_LOD") && !r.name.StartsWith("LodMid_")).ToArray();
+                if (near.Length == 0) continue;
+
+                var midList = new List<Renderer>();
+                var farList = new List<Renderer>();
+                var nearSet = new HashSet<Renderer>(near);
+                foreach (Renderer r in near)
+                {
+                    Renderer midR = nodes.TryGetValue("LodMid_" + r.name, out Transform midNode) && midNode != null ? midNode.GetComponent<Renderer>() : null;
+                    Renderer farR = nodes.TryGetValue(FarName(r.name), out Transform farNode) && farNode != null ? farNode.GetComponent<Renderer>() : null;
+                    bool fine = r.name.StartsWith("Fittings_") || r.name.StartsWith("GearBrace")
+                        || r.name.StartsWith("ExitVane") || r.name.StartsWith("AirbrakePetal_");
+                    if (midR != null) midList.Add(midR);
+                    else if (!fine) midList.Add(r);
+                    if (farR != null) farList.Add(farR);
+                    else if (!fine) farList.Add(midR != null ? midR : r);
+                }
+                Renderer[] mid = midList.Distinct().ToArray();
+                Renderer[] far = farList.Distinct().ToArray();
+
                 foreach (Renderer renderer in renderers) renderer.enabled = true;
+                foreach (Renderer renderer in mid.Concat(far))
+                    if (!nearSet.Contains(renderer)) renderer.shadowCastingMode = ShadowCastingMode.Off;
+
                 LODGroup lod = part.gameObject.AddComponent<LODGroup>();
-                lod.SetLODs(new[] { new LOD(.06f, near), new LOD(.0015f, distant) });
+                lod.SetLODs(new[] { new LOD(.07f, near), new LOD(.02f, mid), new LOD(.001f, far) });
                 lod.RecalculateBounds();
                 float sizeRatio = Mathf.Max(.001f, lod.size / (10.116f * SkylarkTemplate.Scale));
-                lod.SetLODs(new[] { new LOD(.04f * sizeRatio, near), new LOD(.001f * sizeRatio, distant) });
+                lod.SetLODs(new[] { new LOD(.07f * sizeRatio, near), new LOD(.02f * sizeRatio, mid), new LOD(.001f * sizeRatio, far) });
             }
 
             foreach (Transform t in nodes.Values.Where(t => t.name.StartsWith("Internal_ExhaustDuct_") || t.name.StartsWith("Internal_IntakeVanes_")))

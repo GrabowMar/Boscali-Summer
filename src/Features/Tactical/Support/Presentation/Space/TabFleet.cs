@@ -40,7 +40,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public TabFleet(AvFlow p, SpacePage s)
         {
             this.s = s;
-            selectionHead = p.Section(AvIcon.Crosshair, "SELECTED SPACECRAFT");
+            selectionHead = p.Section(AvIcon.Crosshair, "SPACECRAFT & ABILITIES");
             dossier = Build(p);
             rosterHead = p.Section(AvIcon.Satellite, "FLEET ROSTER");
             empty = p.Add(new AvNote(p.Content, "Use Launch to queue a spacecraft."));
@@ -69,9 +69,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             f.Row(c.FuelGauge, c.PayGauge);
             c.Ephemeris = f.Add(new AvNote(f.Content, AvTextRole.Micro, true));
             c.Toggles = f.Buttons(OpsKit.Spec("AUTO-EVADE", () => Evade(c)),
-                OpsKit.Spec("DOWNLINK", () => View(c), AvButtonStyle.Primary, AvIcon.Camera));
+                OpsKit.Spec("PIP DOWNLINK", () => View(c), AvButtonStyle.Primary, AvIcon.Camera));
             c.Toggles.Controls[0].Help = "The host dodges at T-20 s if nobody did (same fuel as DODGE).";
-            c.Toggles.Controls[1].Help = "Open this satellite's DOWNLINK over the map.";
+            c.Toggles.Controls[1].Help = "Open this satellite's compact PIP DOWNLINK over the map.";
             c.Acts = f.Buttons(OpsKit.Spec("ACTION", () => Perk(c, 0), AvButtonStyle.Primary), OpsKit.Spec("ACTION", () => Perk(c, 1), AvButtonStyle.Primary),
                 OpsKit.Spec("NEXT PASS", () => NextPass(c)), OpsKit.Spec("AIM", () => s.Aim(c.Slot)));
             c.Acts.Controls[2].Help = "Collect automatically at the next pass peak over this satellite's aim (costs its recharge).";
@@ -272,7 +272,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 b.gameObject.SetActive(true);
                 OpsKit.Label(b, p.Name);
                 OpsKit.Enable(b, lockText.Length == 0 && p.Reason.Length == 0);
-                b.Help = p.Effect + " " + p.Price + " AP." + (p.Reason.Length > 0 ? " " + p.Reason : "");
+                b.Help = p.Effect + (p.Reason.Length > 0 ? " " + p.Reason : " Satellite-native ability (0 AP).");
                 if (perkWhy.Length == 0 && p.Reason.Length > 0) perkWhy = p.Name + ": " + p.Reason;
                 n++;
             }
@@ -287,7 +287,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 c.QuickPerk = chosen.Id;
                 c.QuickReady = lockText.Length == 0 && hasReadyPerk && inFootprint;
                 AvControl qt = c.QuickTask.Controls[0];
-                string qLabel = c.QuickReady ? "TASK " + chosen.Name + " @ AIM · " + chosen.Price + " AP"
+                string qLabel = c.QuickReady ? "FIRE " + chosen.Name + " @ AIM"
                     : !inFootprint ? "AIM OUT OF FOOTPRINT"
                     : lockText.Length > 0 ? lockText
                     : chosen.Name + ": " + chosen.Reason;

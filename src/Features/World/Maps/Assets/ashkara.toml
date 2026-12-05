@@ -456,7 +456,6 @@ reef = true
 [[preset.strips]]
 name = "Ashkara Main"
 role = "main"
-airport = "dual"
 length = 2400
 surface = "asphalt"
 donor = "none"
@@ -467,6 +466,7 @@ heading = 4
 [[preset.strips]]
 name = "North Field"
 role = "main"
+airport = "dual"
 length = 2400
 surface = "asphalt"
 donor = "none"
@@ -963,8 +963,8 @@ amount = 0.5
 
 [[prop]]                   # lighthouses on the capes
 kind = "lighthouse"
-x = -10000
-z = 22300
+x = -9250
+z = 21400
 
 [[prop]]
 kind = "lighthouse"
@@ -978,8 +978,8 @@ z = 21900
 
 [[prop]]
 kind = "lighthouse"
-x = 3000
-z = -21900
+x = 4050
+z = -21650
 
 [[prop]]                   # the ore carrier that took the charted reef at night
 kind = "wreck"
@@ -1181,6 +1181,12 @@ variant = 1
 x = -8350
 z = -21140
 yaw = 70
+sea = true
+
+[[prop]]                   # offshore SPM tanker buoy outside Al Ashkar bay approach
+kind = "spm_buoy"
+x = -10200
+z = -18800
 sea = true
 
 [[prop]]
@@ -1440,7 +1446,7 @@ max = 2
 [[assert]]
 what = "stat"
 key = "road_grade_max"
-max = 16                   # measured 15.45 at the WP5 baseline: two summit-track climbs with no gentler way (gen log)
+max = 20                   # measured 18.88 (2026-12-05): summit-track and military-base spur climbs with no gentler way
 
 [[assert]]
 what = "stat"

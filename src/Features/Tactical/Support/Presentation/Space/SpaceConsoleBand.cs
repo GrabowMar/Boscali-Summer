@@ -36,10 +36,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 values[i].color = SpacePage.PaperInk;
                 AvText.Fit(values[i], false);
             }
-            tabs = AvSegmented.Strip(Rect, new[] { "FLEET", "LAUNCH", "TRACKS" }, () => selected, select);
-            tabs.Options[0].Help = "Inspect spacecraft, open downlink and issue orbital commands.";
-            tabs.Options[1].Help = "Build or recover a launch pad, configure a spacecraft and fund the launch queue.";
-            tabs.Options[2].Help = "See orbital shells, hostile contacts and intercept status.";
+            tabs = AvSegmented.Strip(Rect, new[] { "1 · PADS", "2 · LAUNCH", "3 · ORBIT" }, () => selected, select);
+            tabs.Options[0].Help = "Step 1: Build launch complexes and upgrade pads in-place (Tier 1 -> Tier 2 -> Tier 3).";
+            tabs.Options[1].Help = "Step 2: Launch satellites or pad-staged ASAT interceptors from your launch pads.";
+            tabs.Options[2].Help = "Step 3: Use native satellite abilities (0 AP), open PIP downlink, and monitor orbital tracks.";
             foreach (AvControl tab in tabs.Options)
             {
                 tab.Accent = SpacePage.SelectionInk;

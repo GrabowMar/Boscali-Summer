@@ -106,11 +106,18 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         {
             id = ProgrammeId.Readiness; kind = 0;
             if (f == null) return false;
-            bool building = padsBlocked || f.FirstPad(PadState.Building) >= 0;
+            bool upgrading = false;
+            for (int p = 0; p < SpaceProgression.MaxPads; p++) upgrading |= f.Pad(p).Upgrading;
+            bool building = padsBlocked || upgrading || f.FirstPad(PadState.Building) >= 0;
             if (PadStep(f, 0, padsBlocked || f.LivePads > 0, ref id, ref kind) || SatStep(f, BirdKind.Radar, SatelliteBus.Wideband, 1, ref id, ref kind)) return true;
             if (humanFloor) return false;
-            if (SatStep(f, BirdKind.Optical, SatelliteBus.Wideband, 1, ref id, ref kind) || PadStep(f, 0, building, ref id, ref kind) || PadStep(f, 1, building, ref id, ref kind) ||
-                SatStep(f, BirdKind.Kinetic, SatelliteBus.Balanced, 1, ref id, ref kind) || SatStep(f, BirdKind.Radar, SatelliteBus.Balanced, 2, ref id, ref kind)) return true;
+            if (SatStep(f, BirdKind.Optical, SatelliteBus.Wideband, 1, ref id, ref kind) || PadStep(f, 0, building, ref id, ref kind) || PadStep(f, 1, building, ref id, ref kind))
+                return true;
+            // Upgrade a live pad to Tier 2 before launching Heavy/Kinetic payloads.
+            if (!building && f.HighestLiveTier < 2)
+                for (int p = 0; p < SpaceProgression.MaxPads; p++)
+                    if (f.CanUpgradePad(p)) { id = ProgrammeId.UplinkSite; kind = (byte)(p + 1); return true; }
+            if (SatStep(f, BirdKind.Kinetic, SatelliteBus.Balanced, 1, ref id, ref kind) || SatStep(f, BirdKind.Radar, SatelliteBus.Balanced, 2, ref id, ref kind)) return true;
             if ((budget >= SpaceThirdPadFunds || f.FirstPad(PadState.Down) >= 0) && PadStep(f, 2, building, ref id, ref kind)) return true;
             BirdKind thin = f.Count(BirdKind.Radar) <= f.Count(BirdKind.Optical) ? BirdKind.Radar : BirdKind.Optical;
             return SatStep(f, thin, SatelliteBus.Wideband, int.MaxValue, ref id, ref kind) ||

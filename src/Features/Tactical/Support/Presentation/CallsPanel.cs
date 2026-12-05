@@ -199,7 +199,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             {
                 "[1] Ops fronts: status, blocker, your skill grade, superiority, your support, what is building. OPEN shows CYBER and SOF in their window and SPACE on the SPACE tab.",
                 "[2] Click a perk to arm it, aim (pod, map right-click or a team laser), then FIRE. The cruise block steers your salvo.",
-                "[3] Space: build a launch pad, pick a drive and payload, launch, then operate the fleet. NEXT says what to do. Map picks are a right-click; Esc cancels."
+                "[3] Space: (1) build/upgrade launch pads, (2) launch satellites or ASAT from pad bays, (3) use 0-AP satellite abilities and PIP downlink."
             };
             AvControl[] tabButtons = TabBar.Rect.GetComponentsInChildren<AvControl>(true);
             for (int i = 0; i < tabButtons.Length && i < hints.Length; i++) tabButtons[i].Help = hints[i];
@@ -232,7 +232,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
             console.Orders(0, "OPEN a front: CYBER and SOF open their window, SPACE opens the SPACE tab.");
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
-            console.Orders(2, "LAUNCH builds pads and spacecraft. FLEET controls your craft. TRACKS shows orbit and hostile contacts. Right-click for an armed map pick. Esc cancels.");
+            console.Orders(2, "1 · PADS builds/upgrades pads. 2 · LAUNCH launches satellites or pad ASAT. 3 · ORBIT fires 0-AP satellite abilities and opens PIP downlink.");
         }
 
         private void ReleaseMap()
@@ -281,6 +281,7 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         internal bool Installed => Screen != null;
         internal OpsTab Tab => tab;
+        internal SpacePage Space => space;
 
         internal OpsPageView View => view;
 

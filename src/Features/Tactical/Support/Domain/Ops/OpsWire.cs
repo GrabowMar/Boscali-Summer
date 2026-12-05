@@ -41,6 +41,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
     internal struct OpsSiteRow
     {
         public byte Slot;
+        public byte Tier;
         public SiteState State;
         public float X, Z;
         public PadPhase Phase;
@@ -49,6 +50,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
         // 0..100 (own pads).
         public byte Health;
         public bool AutoRebuild;
+        public bool Upgrading;
         public float CoolingEnd;
 
         // Enemy rows: true while the position is exact (LAUNCH DETECTED), else a 2 km fuzz.
@@ -228,15 +230,16 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
         }
 
         private static bool SameSite(in OpsSiteRow a, in OpsSiteRow b) =>
-            a.Slot == b.Slot && a.State == b.State && SpaceMirror.SamePoint(a.X, b.X) && SpaceMirror.SamePoint(a.Z, b.Z) && a.Phase == b.Phase &&
-            SameTime(a.PhaseEnd, b.PhaseEnd) && a.Health == b.Health && a.AutoRebuild == b.AutoRebuild && SameTime(a.CoolingEnd, b.CoolingEnd) && a.Exact == b.Exact;
+            a.Slot == b.Slot && a.Tier == b.Tier && a.State == b.State && SpaceMirror.SamePoint(a.X, b.X) && SpaceMirror.SamePoint(a.Z, b.Z) && a.Phase == b.Phase &&
+            SameTime(a.PhaseEnd, b.PhaseEnd) && a.Health == b.Health && a.AutoRebuild == b.AutoRebuild && a.Upgrading == b.Upgrading &&
+            SameTime(a.CoolingEnd, b.CoolingEnd) && a.Exact == b.Exact;
     }
 
     internal static class OpsWire
     {
         public const int MaxRows = OpsDesk.Slots, MaxPings = 4, MaxEvents = 8, MaxFlights = 4, MaxSites = 3, MaxEnemySites = 3, MaxName = 12, MaxLog = WatchLogRing.Capacity;
         public const int SlotCount = SpaceProgression.SlotCount, GeoCount = SlotCount * 2;
-        private const int MinRowBytes = 10, MinPingBytes = 5, MinEventBytes = 2, MinFlightBytes = 8, MinSiteBytes = 12, MinEnemySiteBytes = 7, MinLogBytes = 4;
+        private const int MinRowBytes = 10, MinPingBytes = 5, MinEventBytes = 2, MinFlightBytes = 8, MinSiteBytes = 13, MinEnemySiteBytes = 8, MinLogBytes = 4;
         private const byte FlagActive = 1, FlagCyber = 2, FlagSof = 4;
         private const int SlotMask = (1 << SlotCount) - 1, Never = 65535;
 
@@ -406,6 +409,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
             {
                 OpsSiteRow site = s.Sites[i];
                 w.WriteByte(SiteBits(site, site.AutoRebuild));
+                w.WriteByte((byte)((site.Tier & 3) | (site.Upgrading ? 0x04 : 0)));
                 w.WriteByte((byte)Math.Min((int)site.Health, 100));
                 SpaceWire.WriteCoordinate(w, site.X); SpaceWire.WriteCoordinate(w, site.Z);
                 SpaceWire.WriteExpiry(w, site.PhaseEnd, s.Now);
@@ -417,6 +421,7 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
             {
                 OpsSiteRow site = s.EnemySites[i];
                 w.WriteByte(SiteBits(site, site.Exact));
+                w.WriteByte((byte)(site.Tier & 3));
                 SpaceWire.WriteCoordinate(w, site.X); SpaceWire.WriteCoordinate(w, site.Z);
             }
             WriteLog(w, s);
@@ -566,16 +571,22 @@ namespace BoscaliSummer.Features.Support.Domain.Ops
             if (!r.TryReadByte(out n) || n > MaxSites || r.Remaining < n * MinSiteBytes) return Bad();
             for (int i = 0; i < n; i++)
             {
-                if (!r.TryReadByte(out byte bits) || !ReadSiteBits(bits, false, out OpsSiteRow site) || !r.TryReadByte(out site.Health) || site.Health > 100 ||
+                if (!r.TryReadByte(out byte bits) || !ReadSiteBits(bits, false, out OpsSiteRow site) ||
+                    !r.TryReadByte(out byte tierMeta) || (tierMeta & ~7) != 0 || (tierMeta & 3) > SpaceProgression.MaxPadTier ||
+                    !r.TryReadByte(out site.Health) || site.Health > 100 ||
                     !SpaceWire.ReadCoordinate(r, out site.X) || !SpaceWire.ReadCoordinate(r, out site.Z) ||
                     !SpaceWire.ReadExpiry(r, now, out site.PhaseEnd) || !SpaceWire.ReadExpiry(r, now, out site.CoolingEnd)) return Bad();
+                site.Tier = (byte)(tierMeta & 3);
+                site.Upgrading = (tierMeta & 4) != 0;
                 s.Sites.Add(site);
             }
             if (!r.TryReadByte(out n) || n > MaxEnemySites || r.Remaining < n * MinEnemySiteBytes) return Bad();
             for (int i = 0; i < n; i++)
             {
                 if (!r.TryReadByte(out byte bits) || !ReadSiteBits(bits, true, out OpsSiteRow site) ||
+                    !r.TryReadByte(out byte tier) || tier > SpaceProgression.MaxPadTier ||
                     !SpaceWire.ReadCoordinate(r, out site.X) || !SpaceWire.ReadCoordinate(r, out site.Z)) return Bad();
+                site.Tier = tier;
                 s.EnemySites.Add(site);
             }
             return ReadLog(r, s) ? s : Bad();

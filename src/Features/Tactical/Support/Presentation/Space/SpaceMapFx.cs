@@ -40,9 +40,33 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     PadFx(b, px, t, live);
                     EnemyFx(b, factor, projection, px, t);
                     KillRingFx(b, factor, projection, px, t);
+                    CursorReticleFx(b, factor, projection, px, t);
                 }
             }
             fx.Commit();
+        }
+
+        private void CursorReticleFx(AvQuadBuffer b, float factor, IMapProjection projection, float px, float t)
+        {
+            if (desk == null || (desk.Pick == SpacePick.None && (manager == null || !manager.LocalPickArmed))) return;
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            Vector2 mouse = Input.mousePosition;
+            if (map == null || !OverMap(map, mouse) || !Local(mouse, out Vector2 at)) return;
+            bool inRange = true;
+            int slot = desk.Slot;
+            if (slot >= 0 && slot < Slots && present[slot] && markShown[slot])
+            {
+                float rMetres = GeoSpace.Footprint(ops.Slots[slot].Kind, geo[slot].Bus) * width;
+                float rPx = Project(groundWX[slot] + rMetres, groundWZ[slot], factor, projection, out float ex, out float ey)
+                    ? Mathf.Max(8f * px, Mathf.Sqrt(Sq(ex - groundX[slot], ey - groundY[slot])))
+                    : rMetres * factor;
+                inRange = Sq(at.x - groundX[slot], at.y - groundY[slot]) <= rPx * rPx;
+            }
+            Rgba ink = (inRange ? Own : FocusInk).ToRgba().WithAlpha(0.9f);
+            float pulse = (12f + 2f * Mathf.Sin(t * 6f)) * px;
+            if (inRange) AvStrokes.Ring(b, at.x, at.y, pulse, 20, 1.4f * px, ink);
+            else AvStrokes.DashedRing(b, at.x, at.y, pulse, 16, 0.55f, 1.4f * px, ink);
+            AvStrokes.Cross(b, at.x, at.y, 7f * px, 1.1f * px, ink);
         }
 
         private void KillRingFx(AvQuadBuffer b, float factor, IMapProjection projection, float px, float t)

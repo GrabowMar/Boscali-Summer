@@ -15,6 +15,7 @@ namespace BoscaliSummer.Features.Skylark
             FitAirbrakes(aircraft, nodes, size);
             FitFlapFairings(aircraft, nodes, size);
             FitPylons(aircraft, nodes, size);
+            FitStructuralReinforcements(aircraft, nodes, size);
             FitSeatHeadbox(aircraft, nodes, size);
             FitCanopyStruts(aircraft, nodes, size);
             SkylarkInternals.Refit(aircraft, nodes, size);
@@ -198,7 +199,7 @@ namespace BoscaliSummer.Features.Skylark
                 hinge.gameObject.layer = engine.gameObject.layer;
 
                 var petal = new SkylarkMeshKit.Builder();
-                petal.Box(new Vector3(0f, -.008f, -.22f), new Vector3(.155f, .016f, .42f));
+                petal.BevelBox(new Vector3(0f, -.008f, -.22f), new Vector3(.155f, .016f, .42f), .004f);
                 petal.Attach("AirbrakePetal_" + side, hinge, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Graphite, engine.gameObject.layer);
                 nodes["Airbrake_" + side] = hinge;
 
@@ -264,30 +265,144 @@ namespace BoscaliSummer.Features.Skylark
 
         private static void FitPylons(Transform aircraft, Dictionary<string, Transform> nodes, float size)
         {
-            void DressPylon(string pylonName, string anchorName, float halfSpan)
+            // Relocate Pylon_L/R and Pylon_Mid_L/R out of the front duct-fan sweep (Duct_FL/FR occupy X +/-0.90..3.20 m):
+            // - Inner stations (L1/R1) move inboard to conformal fuselage-cheek positions (+/-0.52 m, inboard of GearDoor_Inboard at +/-0.74 m),
+            //   reparented to the fuselage keel so heavy single stores avoid wing bending and fire >0.63 m clear of the front fans.
+            // - Outboard stations (L3/R3) move outboard to the box-wing structural corner (+/-3.66 m under Sidepod outer spar),
+            //   giving wide multi-racks >0.62 m center (>0.34 m rack-edge) clearance past the front fans across all 0..170 deg duct tilts.
+            Transform keel = nodes.TryGetValue("SkylarkVisuals", out Transform visuals) ? visuals : aircraft;
+            void MovePylon(string pylonName, string anchorName, Vector3 targetPylonPos, Transform reparentTo)
+            {
+                if (!nodes.TryGetValue(pylonName, out Transform pylon)) return;
+                Vector3 worldTarget = aircraft.TransformPoint(targetPylonPos * size);
+                Vector3 delta = worldTarget - pylon.position;
+                if (reparentTo != null && pylon.parent != reparentTo)
+                    pylon.SetParent(reparentTo, true);
+                pylon.position = worldTarget;
+                if (nodes.TryGetValue(pylonName + "_LOD", out Transform lod) && lod != null)
+                {
+                    if (reparentTo != null && lod.parent != reparentTo)
+                        lod.SetParent(reparentTo, true);
+                    lod.position += delta;
+                }
+                if (nodes.TryGetValue(anchorName, out Transform anchor) && anchor != null && !anchor.IsChildOf(pylon))
+                    anchor.position += delta;
+            }
+
+            foreach (string side in new[] { "L", "R" })
+            {
+                float sign = side == "L" ? -1f : 1f;
+                MovePylon("Pylon_" + side, "Hardpoint_" + side + "1", new Vector3(sign * .520f, -.588f, -1.150f), keel);
+                MovePylon("Pylon_Mid_" + side, "Hardpoint_" + side + "3", new Vector3(sign * 3.660f, -.451f, -1.920f), null);
+
+                // Middle-wing drop/pod pylon under Sidepod_L/R (X +/-2.25 m, inside the front-fan span):
+                // restricted strictly to downward-ejecting light bombs and defensive pods (AEGIS / ALE-X / ECM) that never launch forward into the fans.
+                if (nodes.TryGetValue("Sidepod_" + side, out Transform sidepod) && !nodes.ContainsKey("Hardpoint_" + side + "4"))
+                {
+                    Vector3 anchorWorld = aircraft.TransformPoint(new Vector3(sign * 2.250f, -.560f, -1.480f) * size);
+                    var dropPylon = new SkylarkMeshKit.Builder();
+                    // Flush root mounting shoe anchored into Sidepod lower skin (Y -0.40 m), aerodynamic pylon body, BRU ejector beam & sway braces
+                    dropPylon.BevelBox(new Vector3(0f, .168f, 0f), new Vector3(.135f, .042f, .82f), .006f);
+                    dropPylon.BevelBox(new Vector3(0f, .092f, 0f), new Vector3(.082f, .148f, .68f), .008f);
+                    dropPylon.BevelBox(new Vector3(0f, .026f, 0f), new Vector3(.092f, .042f, .52f), .005f);
+                    dropPylon.BevelBox(new Vector3(0f, .010f, -.14f), new Vector3(.170f, .024f, .036f), .004f);
+                    dropPylon.BevelBox(new Vector3(0f, .010f, .14f), new Vector3(.170f, .024f, .036f), .004f);
+                    Transform pylonNode = dropPylon.AttachInAircraftFrame("Pylon_Drop_" + side, aircraft, sidepod, anchorWorld, size, SkylarkMeshKit.DarkAlloy, nodes);
+                    Transform hpNode = SkylarkTemplate.Empty("Hardpoint_" + side + "4", pylonNode, anchorWorld);
+                    hpNode.gameObject.layer = sidepod.gameObject.layer;
+                    nodes["Hardpoint_" + side + "4"] = hpNode;
+                }
+            }
+
+            void DressPylon(string pylonName, string anchorName, float halfSpan, float rootLift)
             {
                 if (!nodes.TryGetValue(pylonName, out Transform pylon) || !nodes.TryGetValue(anchorName, out Transform anchor)) return;
                 var rack = new SkylarkMeshKit.Builder();
-                rack.Box(new Vector3(0f, .032f, 0f), new Vector3(.085f, .045f, halfSpan * 1.6f));
-                rack.Box(new Vector3(0f, .012f, -halfSpan * .52f), new Vector3(.17f, .024f, .035f));
-                rack.Box(new Vector3(0f, .012f, halfSpan * .52f), new Vector3(.17f, .024f, .035f));
+                rack.BevelBox(new Vector3(0f, .034f, 0f), new Vector3(.088f, .048f, halfSpan * 1.62f), .006f);
+                rack.BevelBox(new Vector3(0f, .012f, -halfSpan * .52f), new Vector3(.175f, .026f, .038f), .004f);
+                rack.BevelBox(new Vector3(0f, .012f, halfSpan * .52f), new Vector3(.175f, .026f, .038f), .004f);
+                // Structural root mounting shoe + sway-brace lugs tying pylon rack into fuselage keel / lower-wing spar
+                rack.BevelBox(new Vector3(0f, rootLift, 0f), new Vector3(.145f, .040f, halfSpan * 1.95f), .006f);
                 rack.Cylinder(new Vector3(.036f, .015f, .06f), new Vector3(.036f, .055f, .16f), .010f, .010f, 8);
                 rack.AttachInAircraftFrame("Fittings_" + pylonName + "_Rack", aircraft, pylon, anchor.position, size, SkylarkMeshKit.DarkAlloy);
             }
-            DressPylon("Pylon_L", "Hardpoint_L1", .26f);
-            DressPylon("Pylon_R", "Hardpoint_R1", .26f);
-            DressPylon("Pylon_Mid_L", "Hardpoint_L3", .24f);
-            DressPylon("Pylon_Mid_R", "Hardpoint_R3", .24f);
-            DressPylon("Pylon_C", "Hardpoint_C", .30f);
+            DressPylon("Pylon_L", "Hardpoint_L1", .26f, .175f);
+            DressPylon("Pylon_R", "Hardpoint_R1", .26f, .175f);
+            DressPylon("Pylon_Mid_L", "Hardpoint_L3", .26f, .148f);
+            DressPylon("Pylon_Mid_R", "Hardpoint_R3", .26f, .148f);
+            DressPylon("Pylon_C", "Hardpoint_C", .30f, .085f);
 
             foreach (string side in new[] { "L", "R" })
             {
                 if (!nodes.TryGetValue("Rail_" + side, out Transform rail) || !nodes.TryGetValue("Hardpoint_" + side + "2", out Transform hp)) continue;
                 float sign = side == "L" ? 1f : -1f;
                 var shoe = new SkylarkMeshKit.Builder();
-                shoe.Box(new Vector3(sign * .018f, 0f, 0f), new Vector3(.036f, .054f, .62f));
-                shoe.Box(new Vector3(sign * .022f, 0f, .33f), new Vector3(.028f, .040f, .06f));
+                shoe.BevelBox(new Vector3(sign * .018f, 0f, 0f), new Vector3(.038f, .056f, .64f), .004f);
+                shoe.BevelBox(new Vector3(sign * .022f, 0f, .33f), new Vector3(.030f, .042f, .065f), .004f);
                 shoe.AttachInAircraftFrame("Fittings_Rail_" + side + "_Shoe", aircraft, rail, hp.position, size, SkylarkMeshKit.DarkAlloy);
+            }
+        }
+
+        // Real-world airframe structural reinforcements: box-wing tip corner load-transfer gussets,
+        // canard/rear-arm root spar cuffs + armored HV power/hydraulic feed conduits to the 4 duct trunnions,
+        // dorsal intake boundary-layer splitters, and tail exhaust thermal diffuser shroud.
+        private static void FitStructuralReinforcements(Transform aircraft, Dictionary<string, Transform> nodes, float size)
+        {
+            foreach (string side in new[] { "L", "R" })
+            {
+                float sign = side == "L" ? -1f : 1f;
+
+                if (nodes.TryGetValue("Endplate_" + side, out Transform endplate))
+                {
+                    var gussets = new SkylarkMeshKit.Builder();
+                    // Upper Wing<->Endplate structural corner load-transfer bracket & ribs
+                    gussets.BevelBox(new Vector3(sign * 3.855f, .255f, -1.58f), new Vector3(.145f, .105f, .68f), .008f);
+                    gussets.BevelBox(new Vector3(sign * 3.885f, .175f, -1.36f), new Vector3(.080f, .145f, .045f), .004f);
+                    gussets.BevelBox(new Vector3(sign * 3.885f, .175f, -1.80f), new Vector3(.080f, .145f, .045f), .004f);
+                    // Lower Sidepod<->Endplate structural corner gusset tying the outboard pylon spar into the closed box-wing
+                    gussets.BevelBox(new Vector3(sign * 3.845f, -.385f, -1.94f), new Vector3(.175f, .095f, .54f), .008f);
+                    gussets.BevelBox(new Vector3(sign * 3.885f, -.295f, -1.78f), new Vector3(.080f, .135f, .045f), .004f);
+                    gussets.BevelBox(new Vector3(sign * 3.885f, -.295f, -2.10f), new Vector3(.080f, .135f, .045f), .004f);
+                    gussets.AttachInAircraftFrame("Fittings_BoxWingGusset_" + side, aircraft, endplate, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+                }
+
+                if (nodes.TryGetValue("Canard_" + side, out Transform canard))
+                {
+                    var cuff = new SkylarkMeshKit.Builder();
+                    // Deep root bending-moment spar collar + armored HV busbar/hydraulic conduit into the front rotary trunnion
+                    cuff.BevelBox(new Vector3(sign * .455f, .105f, 3.24f), new Vector3(.17f, .21f, .52f), .010f);
+                    cuff.Cylinder(new Vector3(sign * .44f, .085f, 3.16f), new Vector3(sign * .98f, .165f, 2.99f), .044f, .036f, 10);
+                    cuff.Cylinder(new Vector3(sign * .46f, .030f, 3.20f), new Vector3(sign * .96f, .105f, 3.04f), .024f, .020f, 8);
+                    cuff.AttachInAircraftFrame("Fittings_CanardSpar_" + side, aircraft, canard, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+                }
+
+                if (nodes.TryGetValue("Arm_R" + side, out Transform arm))
+                {
+                    var cuff = new SkylarkMeshKit.Builder();
+                    // Rear-arm root spar fairing + armored HV/hydraulic feed tube up to the high-mounted rear duct trunnion
+                    cuff.BevelBox(new Vector3(sign * .44f, .46f, -3.26f), new Vector3(.20f, .24f, .54f), .012f);
+                    cuff.Cylinder(new Vector3(sign * .44f, .46f, -3.28f), new Vector3(sign * 1.40f, 1.11f, -3.54f), .048f, .038f, 10);
+                    cuff.Cylinder(new Vector3(sign * .48f, .39f, -3.22f), new Vector3(sign * 1.38f, 1.03f, -3.48f), .026f, .022f, 8);
+                    cuff.AttachInAircraftFrame("Fittings_RearArmSpar_" + side, aircraft, arm, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+                }
+
+                if (nodes.TryGetValue("Intake_" + side, out Transform intake))
+                {
+                    var splitter = new SkylarkMeshKit.Builder();
+                    // Boundary-layer diverter plate & stand-off ramp separating fuselage boundary layer from turbine inlet
+                    splitter.BevelBox(new Vector3(sign * .355f, .725f, -.335f), new Vector3(.024f, .255f, .22f), .004f);
+                    splitter.BevelBox(new Vector3(sign * .325f, .725f, -.375f), new Vector3(.048f, .195f, .12f), .004f);
+                    splitter.AttachInAircraftFrame("Fittings_IntakeSplitter_" + side, aircraft, intake, aircraft.position, size, SkylarkMeshKit.Graphite, nodes, castShadows: false);
+                }
+            }
+
+            if (nodes.TryGetValue("Fuselage_Tail", out Transform tail))
+            {
+                var shield = new SkylarkMeshKit.Builder();
+                // Dorsal & ventral exhaust thermal diffuser lips shielding tail structure and V-fin roots from turbine plume
+                shield.BevelBox(new Vector3(0f, .265f, -4.96f), new Vector3(.76f, .036f, .34f), .006f);
+                shield.BevelBox(new Vector3(0f, -.088f, -4.96f), new Vector3(.72f, .030f, .32f), .006f);
+                shield.AttachInAircraftFrame("Fittings_ExhaustShield", aircraft, tail, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
             }
         }
 
@@ -297,10 +412,10 @@ namespace BoscaliSummer.Features.Skylark
             int extLayer = cockpit.gameObject.layer;
             var seat = new SkylarkMeshKit.Builder();
             Vector3 headbox = new Vector3(0f, .47f, -.16f);
-            seat.Box(headbox, new Vector3(.23f, .24f, .14f));
-            seat.Box(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f));
-            seat.Box(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f));
-            seat.Box(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f));
+            seat.BevelBox(headbox, new Vector3(.23f, .24f, .14f), .012f);
+            seat.BevelBox(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f);
+            seat.BevelBox(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f);
+            seat.BevelBox(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f), .010f);
             seat.AttachInAircraftFrame("Cockpit_Ext_Headbox", aircraft, cockpit, pilot.position, size, SkylarkMeshKit.Ceramic);
             Transform node = cockpit.Find("Cockpit_Ext_Headbox");
             if (node != null) node.gameObject.layer = extLayer;

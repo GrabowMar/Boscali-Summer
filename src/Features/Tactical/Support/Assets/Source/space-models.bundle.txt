@@ -1,8 +1,18 @@
-PASS: space-models.bundle, 25 assets
+PASS: space-models.bundle, 43 assets
 Asat_Air.prefab
 Asat_Air_Body_0.asset
 Asat_Ground.prefab
 Asat_Ground_Body_0.asset
+Pad_Tier1.prefab
+Pad_Tier1_Structure_0.asset
+Pad_Tier2.prefab
+Pad_Tier2_Structure_0.asset
+Pad_Tier3.prefab
+Pad_Tier3_Structure_0.asset
+Rod_CraterSpike.prefab
+Rod_CraterSpike_Body_0.asset
+Rod_Penetrator.prefab
+Rod_Penetrator_Body_0.asset
 Sat_Kinetic.prefab
 Sat_Kinetic_Body_0.asset
 Sat_Kinetic_Wings_1.asset
@@ -19,23 +29,43 @@ Space_AccentRed.mat
 Space_AeroDark.mat
 Space_AeroGrey.mat
 Space_AeroWhite.mat
+Space_BlastSteel.mat
+Space_ConcretePad.mat
+Space_CraterSlag.mat
+Space_CryoWhite.mat
 Space_GoldFoil.mat
+Space_Hazard.mat
 Space_Olive.mat
 Space_OpticLens.mat
+Space_PlasmaCore.mat
+Space_RadomeGrey.mat
 Space_SolarCells.mat
 Space_Titanium.mat
-texture Space_metal_MetalGloss 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_lens_Normal 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_panel_MetalGloss 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_cells_Normal 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_cells_MetalGloss 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_panel_Albedo 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_panel_Normal 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_foil_Albedo 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_foil_Normal 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_foil_MetalGloss 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_metal_Normal 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_metal_Albedo 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_lens_Albedo 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_cells_Albedo 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
-texture Space_lens_MetalGloss 256x256 DXT5 mips=9 Repeat Trilinear aniso=4
+Space_Tungsten.mat
+texture Space_hazard_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_metal_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_plasma_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_foil_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_cells_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_foil_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_panel_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_plasma_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_concrete_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_cells_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_panel_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_cells_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_slag_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_hazard_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_panel_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_lens_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_lens_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_hazard_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_plasma_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_foil_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_slag_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_concrete_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_metal_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_slag_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_metal_Albedo 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_concrete_MetalGloss 512x512 DXT5 mips=10 Repeat Trilinear aniso=4
+texture Space_lens_Normal 512x512 DXT5 mips=10 Repeat Trilinear aniso=4

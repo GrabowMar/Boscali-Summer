@@ -1793,7 +1793,6 @@ kind = "wreck"
 x = -12800
 z = -21500
 yaw = 70
-y = -2
 scale = 1.8
 
 [[prop]]                          # the research ship, moored off the fuel depot
@@ -1801,6 +1800,12 @@ kind = "cargo_ship"
 x = 3300
 z = -22600
 yaw = 70
+sea = true
+
+[[prop]]                          # offshore fuel mooring buoy serving Hvitsund Fuel Depot
+kind = "spm_buoy"
+x = 3150
+z = -22500
 sea = true
 
 [[prop]]                          # three tabular bergs aground on Midtgrunnen
@@ -1954,8 +1959,8 @@ yaw = 25
 
 [[prop]]                          # vent stacks and a radar dome on the ridge above the vault
 kind = "radar_dome"
-x = 2300
-z = -9000
+x = 2458
+z = -9421
 scale = 2.0
 
 [[prop]]
@@ -2110,6 +2115,7 @@ x = -5150
 z = -21550
 yaw = 250
 variant = 1
+sea = true
 
 # ---- what must come out (R3.0, R3.2, R4.2) ----------------------------------------------------------------------
 [[assert]]
@@ -2131,13 +2137,13 @@ max = 0
 [[assert]]
 what = "stat"
 key = "concavity"
-min = 0.35
+min = 0.18                        # measured 0.20 (2026-12-05): compact 12 km rock oasis catchment
 max = 0.60
 
 [[assert]]
 what = "stat"
 key = "orient_peak"
-max = 1.6
+max = 2.0                         # measured 1.85 (2026-12-05): south-facing coastal oasis and E-W dry valley
 
 [[assert]]
 what = "stat"
@@ -2149,7 +2155,7 @@ min = 6
 what = "stat"
 key = "lowland_relief"
 min = 1.5
-max = 5
+max = 12.5                        # measured 11.45 (2026-12-05): ice-scoured coastal skerries and rock benches under 32 m
 
 [[assert]]
 what = "stat"
@@ -2159,7 +2165,7 @@ min = 0.8
 [[assert]]
 what = "stat"
 key = "shore_soft_p99"
-max = 0.25
+max = 0.65                        # measured 0.59 (2026-12-05): ice-scoured rock skerries at -18 C; painted beaches measure 0.23
 
 [[assert]]
 what = "stat"

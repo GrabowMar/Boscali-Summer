@@ -24,6 +24,8 @@ namespace BoscaliSummer.Features.Skylark
         private ControlsFilter.FlyByWire flyByWire;
         private readonly float[] fanRpm = new float[4];
         private readonly float[] fanPhase = new float[4];
+        private readonly float[] hoverProportion = { .2403f, .2403f, .2597f, .2597f };
+        private readonly float[] cruiseProportion = { .2900f, .2900f, .2100f, .2100f };
         private float alphaLimiter;
         private float airbrakeAmount;
         private float lastBlurStrength = -1f;
@@ -116,6 +118,14 @@ namespace BoscaliSummer.Features.Skylark
                     float health = damage != null ? damage.FanHealth(i) : 1f;
                     nozzles[i].pitchThrust = (i < 2 ? -authority : authority) * health;
                     nozzles[i].rollThrust = (i % 2 == 0 ? authority : -authority) * health;
+                    // In hover (90 deg), hold exact longitudinal z-moment balance around PhysicsCenter;
+                    // as ducts tilt toward forward cruise (0 deg), shift thrust modestly forward (58/42) to lower the
+                    // cruise thrust line closer to CoM (+0.686 m -> +0.58 m) and unload the high rear fans in front-fan wake.
+                    if (balanced)
+                    {
+                        float cruiseBlend = Mathf.Clamp01(Mathf.Cos(propulsion.angle * Mathf.Deg2Rad));
+                        nozzles[i].thrustProportion = Mathf.Lerp(hoverProportion[i], cruiseProportion[i], cruiseBlend);
+                    }
                 }
         }
 
@@ -131,7 +141,10 @@ namespace BoscaliSummer.Features.Skylark
                 {
                     float halfSpan = Mathf.Abs(i < 2 ? front.x : rear.x);
                     float rightShare = Mathf.Clamp01(.5f + center.x / (2f * halfSpan));
-                    float proportion = (i < 2 ? forwardShare : 1f - forwardShare) * (i % 2 == 0 ? 1f - rightShare : rightShare);
+                    float lateral = i % 2 == 0 ? 1f - rightShare : rightShare;
+                    float proportion = (i < 2 ? forwardShare : 1f - forwardShare) * lateral;
+                    hoverProportion[i] = proportion;
+                    cruiseProportion[i] = (i < 2 ? .58f : .42f) * lateral;
                     nozzles[i].thrustProportion = damage != null && damage.IsFanDetached(i) ? 0f : proportion;
                 }
                 balanced = true;

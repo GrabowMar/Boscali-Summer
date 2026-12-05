@@ -360,7 +360,11 @@ namespace BoscaliSummer.Features.Skylark
             if (aircraft.radarAlt > .35f && handOver > 0f) planeFloor = handOver * Mathf.Clamp01(unsupported / Mathf.Max(1f, availableThrust.Evaluate(aircraft.speed)
                 * drive.FanThrustScale * fanCap * Mathf.Sin(Mathf.Max(30f, propulsion.angle) * Mathf.Deg2Rad)));
             float lowSpeedAngle = Mathf.Clamp(holdAngle + nosedown * .5f * (1f - wingLift), 0f, 82f);
-            if (aircraft.radarAlt < .35f) lowSpeedAngle *= Mathf.InverseLerp(.45f, .9f, inputs.throttle);
+            // Weight-on-wheels duct FOD & ground-strike protection (like V-22 nacelle ground stop):
+            // keep front ducts canted >= 28 deg near concrete so the shroud bottom stays >= 0.90 m off the runway during rolling takeoff/taxi.
+            float groundFodFloor = Mathf.Lerp(28f, 0f, Mathf.InverseLerp(.8f, 2.5f, aircraft.radarAlt));
+            if (aircraft.radarAlt < .35f) lowSpeedAngle = Mathf.Max(groundFodFloor, lowSpeedAngle * Mathf.InverseLerp(.45f, .9f, inputs.throttle));
+            else lowSpeedAngle = Mathf.Max(lowSpeedAngle, groundFodFloor);
             float pull = Mathf.Clamp01(-inputs.pitch);
 
             float pullAssist = pull * Mathf.Lerp(30f, 45f, Mathf.InverseLerp(.75f, 1f, pull));

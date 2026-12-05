@@ -155,19 +155,19 @@ namespace BoscaliSummer.Features.Nightjar
             // to the physical control faces when the pilot is in this cockpit.
             for (int i = 0; i < panelFloods.Length; i++)
             {
-                var location = new Vector3(i == 0 ? -.19f : .19f, -.13f, .34f);
-                panelFloods[i] = InteriorLight(deck, "Nightjar panel flood", location, 1.35f, new Color(1f, .78f, .60f));
-                var fillLocation = new Vector3(i == 0 ? -.26f : .26f, -.22f, .05f);
-                consoleFills[i] = InteriorLight(deck, "Nightjar console fill", fillLocation, 1.35f, new Color(.65f, .90f, 1f));
+                var location = new Vector3(i == 0 ? -.18f : .18f, .06f, .22f);
+                panelFloods[i] = InteriorLight(deck, "Nightjar panel flood", location, 1.85f, new Color(1f, .78f, .60f));
+                var fillLocation = new Vector3(i == 0 ? -.18f : .18f, -.02f, -.02f);
+                consoleFills[i] = InteriorLight(deck, "Nightjar console fill", fillLocation, 1.75f, new Color(.65f, .90f, 1f));
 
                 // The cockpit is drawn with its own camera. Approximate the diffuse
                 // skylight entering each real pane just inside the retaining rail.
                 Transform pane = deck.Find(i == 0 ? "PortGlazing" : "StarboardGlazing");
                 Vector3 center = pane.GetComponent<MeshFilter>().sharedMesh.bounds.center;
-                Vector3 inside = Vector3.Lerp(center, new Vector3(0f, -.10f, .08f), .46f);
-                windowSpill[i] = InteriorLight(deck, "Nightjar window light", inside, 1.45f, new Color(.86f, .92f, 1f));
+                Vector3 inside = Vector3.Lerp(center, new Vector3(0f, -.10f, .08f), .62f);
+                windowSpill[i] = InteriorLight(deck, "Nightjar window light", inside, 1.75f, new Color(.86f, .92f, 1f));
             }
-            footwellBounce = InteriorLight(deck, "Nightjar footwell bounce", new Vector3(0f, -.25f, .35f), 1.20f, new Color(.86f, .92f, 1f));
+            footwellBounce = InteriorLight(deck, "Nightjar footwell bounce", new Vector3(0f, -.18f, .14f), 1.65f, new Color(.86f, .92f, 1f));
         }
 
         private Light InteriorLight(Transform deck, string name, Vector3 position, float range, Color color)
@@ -190,7 +190,7 @@ namespace BoscaliSummer.Features.Nightjar
             LevelInfo level = LevelInfo.i;
             float ambient = level != null ? level.GetAmbientLight() : 1f;
             float daylight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.014f, .20f, ambient));
-            float brightness = online ? Mathf.Lerp(.17f, 1f, daylight) : 0f;
+            float brightness = online ? Mathf.Lerp(.20f, 1f, daylight) : 0f;
             if (!Mathf.Approximately(brightness, DisplayBrightness) || SamplesRendered == 0)
             {
                 DisplayBrightness = brightness;
@@ -199,7 +199,7 @@ namespace BoscaliSummer.Features.Nightjar
                 driveGlass.SetColor("_EmissionColor", ink);
                 standby?.SetBrightness(ink);
                 if (faceplateMaterial != null && faceplateMaterial.HasProperty("_EmissionColor"))
-                    faceplateMaterial.SetColor("_EmissionColor", Color.white * (online ? Mathf.Lerp(.92f, .16f, daylight) : 0f));
+                    faceplateMaterial.SetColor("_EmissionColor", Color.white * (online ? Mathf.Lerp(.45f, .12f, daylight) : 0f));
             }
             foreach (Light flood in panelFloods)
             {
@@ -214,12 +214,12 @@ namespace BoscaliSummer.Features.Nightjar
             }
             foreach (Light spill in windowSpill)
             {
-                spill.intensity = .20f * Mathf.Clamp01((ambient - .014f) / .285f);
+                spill.intensity = .12f * Mathf.Clamp01((ambient - .014f) / .285f);
                 spill.enabled = spill.intensity > .001f;
             }
             if (footwellBounce != null)
             {
-                footwellBounce.intensity = .10f * Mathf.Clamp01((ambient - .014f) / .285f);
+                footwellBounce.intensity = .07f * Mathf.Clamp01((ambient - .014f) / .285f);
                 footwellBounce.enabled = footwellBounce.intensity > .001f;
             }
         }

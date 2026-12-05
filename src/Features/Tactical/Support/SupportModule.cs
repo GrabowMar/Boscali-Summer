@@ -82,7 +82,7 @@ namespace BoscaliSummer.Features.Support
             FrontController fronts = context.AddSceneService<FrontController>(62);
             fronts.Configure(manager, calls, feed, desk);
             var downlink = context.AddSceneService<Presentation.Space.SpaceDownlink>(64);
-            downlink.Configure(manager, feed, desk, fronts.SpaceView);
+            downlink.Configure(manager, feed, desk, fronts.SpaceView, fronts.CaptureNow);
             context.AddSceneService<Presentation.Space.SpaceMapLayer>(65).Configure(manager, feed, desk, () => downlink.IsOpen);
             context.AddMfdPage(new CallsPanel(manager, calls, fronts, desk, downlink));
             var perkFan = new OpsPerkFan(manager, calls);

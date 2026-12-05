@@ -35,6 +35,7 @@ namespace BoscaliSummer.Features.Skylark
                 if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
                 SkylarkDrive.ResetStatic();
                 SkylarkFlightMode.ResetStatic();
+                SkylarkAirframeMeshes.ClearOriginalMeshes();
                 SkylarkControl.FansHeld = false;
                 Log = null;
             });

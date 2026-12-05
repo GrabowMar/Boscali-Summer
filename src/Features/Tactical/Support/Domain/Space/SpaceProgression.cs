@@ -44,13 +44,19 @@ namespace BoscaliSummer.Features.Support.Domain.Space
     /// <summary>The single SPACE stats table (design §3) and the stage/NEXT text (design §2). Pure.</summary>
     internal static class SpaceProgression
     {
-        public const int MaxPads = 3, MaxLaunchBays = 2, MaxSatsPerPad = 3, SlotCount = MaxPads * MaxSatsPerPad, MaxKinetic = 2;
-        public const float FirstPadPrice = 150f, RebuildShare = 0.5f, RebuildSeconds = 75f, RebuildCooling = 30f,
-            CountdownSeconds = 30f, DamagedCountdownSeconds = 45f, AscentSeconds = 40f, TurnaroundSeconds = 60f,
+        public const int MaxPads = 3, MaxPadTier = 3, MaxLaunchBays = 2, MaxSatsPerPad = 3, SlotCount = MaxPads * MaxSatsPerPad, MaxKinetic = 2;
+        public const float FirstPadPrice = 150f, NewPadPrice = 200f, NewPadSeconds = 75f,
+            RebuildShare = 0.5f, RebuildSeconds = 75f, RebuildCooling = 30f,
+            CountdownSeconds = 30f, DamagedCountdownSeconds = 45f, AscentSeconds = 40f,
+            AsatAscentSeconds = 26f, TurnaroundSeconds = 60f,
             HandoverSeconds = 30f, ScrubRefund = 0.5f, RowWaitSeconds = 300f, DeorbitSeconds = 10f, DodgeDeltaV = 200f,
             PadSpacingMetres = 10000f, RodPadShare = 0.6f, RodPadFloor = 0.5f;
 
-        private static readonly float[] padPrices = { 200f, 350f, 500f }, padSeconds = { 90f, 120f, 150f };
+
+        private static readonly float[] tierUpgradePrices = { 0f, 200f, 250f, 350f }, tierUpgradeSeconds = { 0f, 75f, 90f, 110f };
+        private static readonly float[] tierTurnarounds = { 60f, 60f, 45f, 30f }, tierAsatCountdowns = { 40f, 40f, 28f, 18f };
+        private static readonly float[] tierCountdowns = { 30f, 30f, 25f, 20f };
+        private static readonly int[] tierSats = { 2, 2, 3, 3 };
 
         // Indexed by the SatelliteBus byte: Balanced 0 = STANDARD, Agile 1 = HEAVY, Wideband 2 = LIGHT.
         private static readonly DriveStats[] drives =
@@ -78,9 +84,45 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public static float BuildSeconds(BirdKind kind, SatelliteBus bus) => Payload(kind).BuildSeconds + Drive(bus).BuildSeconds;
         public static float ToOrbitSeconds(BirdKind kind, SatelliteBus bus) => BuildSeconds(kind, bus) + CountdownSeconds + AscentSeconds;
 
-        public static float PadPrice(int pad, bool firstPad1, float scale) => Scaled(pad == 0 && firstPad1 ? FirstPadPrice : padPrices[pad], scale);
-        public static float PadSeconds(int pad) => padSeconds[pad];
-        public static float RebuildPrice(int pad, float scale) => Scaled(padPrices[pad] * RebuildShare, scale);
+        public static float PadPrice(int pad, bool firstPad1, float scale) => Scaled(pad == 0 && firstPad1 ? FirstPadPrice : NewPadPrice, scale);
+        public static float PadSeconds(int pad) => NewPadSeconds;
+        public static float RebuildPrice(int pad, float scale) => Scaled(NewPadPrice * RebuildShare, scale);
+        public static float PadUpgradePrice(int nextTier, float scale) => Scaled(tierUpgradePrices[Math.Clamp(nextTier, 1, MaxPadTier)], scale);
+        public static float PadUpgradeSeconds(int nextTier) => tierUpgradeSeconds[Math.Clamp(nextTier, 1, MaxPadTier)];
+        public static bool RequiresComplexTier2(BirdKind kind, SatelliteBus bus) => kind == BirdKind.Kinetic || bus == SatelliteBus.Agile;
+        public static int LaunchBaysForTier(int tier) => tier >= MaxPadTier ? MaxLaunchBays : 1;
+        public static int SatsForTier(int tier, int hostCap = MaxSatsPerPad) => Math.Min(HostSatsPerPad(hostCap), tierSats[Math.Clamp(tier, 0, MaxPadTier)]);
+        public static float TurnaroundForTier(int tier) => tierTurnarounds[Math.Clamp(tier, 0, MaxPadTier)];
+        public static float CountdownForTier(int tier, bool damaged) => tierCountdowns[Math.Clamp(tier, 0, MaxPadTier)] + (damaged ? 15f : 0f);
+        public static float AsatCountdownForTier(int tier, bool damaged) => tierAsatCountdowns[Math.Clamp(tier, 0, MaxPadTier)] + (damaged ? 10f : 0f);
+
+        public static string TierName(int tier) => Math.Clamp(tier, 1, MaxPadTier) switch
+        {
+            1 => "T1 PAD",
+            2 => "T2 COMPLEX",
+            _ => "T3 SPACEPORT"
+        };
+
+        public static string TierTitle(int tier) => Math.Clamp(tier, 1, MaxPadTier) switch
+        {
+            1 => "TIER 1 · EXPEDITIONARY PAD",
+            2 => "TIER 2 · LAUNCH COMPLEX",
+            _ => "TIER 3 · ORBITAL SPACEPORT"
+        };
+
+        public static string TierFacilities(int tier) => Math.Clamp(tier, 1, MaxPadTier) switch
+        {
+            1 => "1 BAY · 2 LINKS · SPAAG · 60S TURNAROUND",
+            2 => "1 BAY · 3 LINKS · HEAVY/KINETIC · RADAR SAM · 45S",
+            _ => "2 BAYS · 3 LINKS · HELI FOB · HEAVY SAM · 30S"
+        };
+
+        public static string NextTierUnlocks(int currentTier) => currentTier switch
+        {
+            1 => "UNLOCKS: HEAVY BUS · KINETIC PAYLOAD · 3RD LINK · 45S · SAM",
+            2 => "UNLOCKS: 2ND LAUNCH BAY · HELI FOB · 30S TURNAROUND · MANPADS",
+            _ => "MAX TIER REACHED"
+        };
 
         public static int KineticLimit(int livePads, int hostCap) => Math.Max(0, Math.Min(MaxKinetic, Math.Min(livePads, hostCap)));
 
@@ -94,12 +136,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         public static string PadName(int pad) => "PAD-" + (pad + 1);
         public static int PadRank(int pad) => pad + 1;
         public static int LaunchBays(int pad) => PadRank(pad) == MaxPads ? MaxLaunchBays : 1;
-        public static string PadFacilities(int pad) => PadRank(pad) switch
-        {
-            1 => "RANK 1 · 1 LAUNCH BAY",
-            2 => "RANK 2 · 1 LAUNCH BAY · AIR DEFENSE",
-            _ => "RANK 3 · 2 LAUNCH BAYS · HELI FOB · HEAVY AIR DEFENSE"
-        };
+        public static string PadFacilities(int pad) => TierFacilities(PadRank(pad));
         public static string SatName(BirdKind kind, int serial) => Payload(kind).Name + "-" + serial;
 
         private static float Scaled(float value, float scale) => Math.Max(1f, (float)Math.Round(value * FrontRules.Sane(scale)));
@@ -124,7 +161,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 string part = PadName(p) + " ";
                 if (s == PadState.Building) part += padEta != null && p < padEta.Length && padEta[p] > 0f ? FrontRules.Clock(padEta[p]) : "BUILDING";
                 else if (s == PadState.Down) { int dark = f.DarkOn(p, now); part += "DOWN" + (dark > 0 ? " " + dark + " DARK" : ""); }
-                else part += f.Load(p) + "/" + f.SatsPerPad;
+                else part += f.Load(p) + "/" + f.PadSatsCap(p);
                 text += (text.Length > 0 ? " · " : "") + part;
             }
             return text;
@@ -163,7 +200,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case SpaceStage.Building:
                     return PadName(f.FirstPad(PadState.Building)) + " ready in " + FrontRules.Clock(ask.PadEta) + ". Chip in to speed it up.";
                 case SpaceStage.PadsFull: return "Build " + PadName(f.NextPadSlot()) + " to add satellites.";
-                case SpaceStage.AtCap: return "Orbit full " + f.Occupied + "/" + f.PadCap * f.SatsPerPad + ". Deorbit one to replace it.";
+                case SpaceStage.AtCap: return "Orbit full " + f.Occupied + "/" + f.Capacity + ". Deorbit one to replace it.";
                 case SpaceStage.Operate: return "Press AIM on " + Name(f.Sat(FirstLinked(f, now))) + ", then right-click the map.";
                 case SpaceStage.Launching:
                 {

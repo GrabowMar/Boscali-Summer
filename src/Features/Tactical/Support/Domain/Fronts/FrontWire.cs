@@ -19,8 +19,8 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         // Launch rows: the reserved fleet slot 0..8; pad rows: the pad 0..2. -1 = none.
         public int Slot = -1;
 
-        // A pad rebuild that jumped the queue (outside MaxQueue).
-        public bool Priority;
+        // A pad rebuild that jumped the queue (outside MaxQueue), or an in-place tier upgrade.
+        public bool Priority, Upgrade;
 
         public FrontQueueRow() { }
     }
@@ -71,7 +71,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
             {
                 FrontQueueRow a = Queue[i], b = o.Queue[i];
                 if (a.Id != b.Id || a.Percent != b.Percent || a.Row != b.Row || a.Waiting != b.Waiting || a.Kind != b.Kind || a.Owner != b.Owner || a.HasPoint != b.HasPoint || a.TargetTrack != b.TargetTrack ||
-                    a.Slot != b.Slot || a.Priority != b.Priority ||
+                    a.Slot != b.Slot || a.Priority != b.Priority || a.Upgrade != b.Upgrade ||
                     (a.HasPoint && (!SpaceMirror.SamePoint(a.X, b.X) || !SpaceMirror.SamePoint(a.Z, b.Z)))) return false;
             }
             for (int i = 0; i < Log.Count; i++) if (Log[i].Code != o.Log[i].Code || Log[i].A != o.Log[i].A || Log[i].B != o.Log[i].B) return false;
@@ -131,7 +131,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                     w.WriteByte((byte)r.Row); w.WriteByte((byte)(r.Row >> 8));
                     w.WriteByte((byte)((r.HasPoint ? 1 : 0) | (r.Waiting ? 2 : 0) | ((r.Kind & 3) << 2) | ((r.Owner & 15) << 4)));
                     if (r.Id == ProgrammeId.LaunchSatellite) { w.WriteByte((byte)((r.Kind >> 2) & 15)); w.WriteByte((byte)(r.Slot + 1)); }
-                    else if (r.Id == ProgrammeId.UplinkSite) w.WriteByte((byte)((r.Slot + 1) | (r.Priority ? 0x10 : 0)));
+                    else if (r.Id == ProgrammeId.UplinkSite) w.WriteByte((byte)((r.Slot + 1) | (r.Priority ? 0x10 : 0) | (r.Upgrade ? 0x20 : 0)));
                     if (r.Id == ProgrammeId.Asat) SpaceWire.WriteVar(w, (uint)Math.Max(0, r.TargetTrack));
                     if (r.HasPoint) { SpaceWire.WriteCoordinate(w, r.X); SpaceWire.WriteCoordinate(w, r.Z); }
                 }
@@ -202,9 +202,13 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                     }
                     else if (row.Id == ProgrammeId.UplinkSite)
                     {
-                        // Kind = pad choice 0..3; then pad + 1 (0 = not reserved) | priority 0x10.
-                        if (!r.TryReadByte(out byte pad) || (pad & ~0x1F) != 0 || (pad & 15) > SpaceProgression.MaxPads) return Bad();
-                        row.Slot = (pad & 15) - 1; row.Priority = (pad & 0x10) != 0;
+                        // Kind = pad choice 0..3; then pad + 1 (0 = not reserved) | priority 0x10 | upgrade 0x20.
+                        if (!r.TryReadByte(out byte pad) || (pad & ~0x3F) != 0 || (pad & 15) > SpaceProgression.MaxPads) return Bad();
+                        row.Slot = (pad & 15) - 1; row.Priority = (pad & 0x10) != 0; row.Upgrade = (pad & 0x20) != 0;
+                    }
+                    else if (row.Id == ProgrammeId.Asat)
+                    {
+                        if (row.Kind > SpaceProgression.MaxPads) return Bad();
                     }
                     else if (row.Kind != 0) return Bad();
                     if (row.Id == ProgrammeId.Asat && !SpaceWire.ReadInt(r, out row.TargetTrack)) return Bad();

@@ -236,8 +236,8 @@ kind = "island"
 name = "Cayo Largo"
 x = 5325
 z = -25805
-rx = 2400
-rz = 420                    # wide enough for the strip's pad and a land skirt round it
+rx = 2650
+rz = 460                     # wide enough for the strip's pad and a land skirt round it
 angle = 120
 height = 3.5
 plain = 0.9
@@ -1060,7 +1060,7 @@ heading = 20
 [[preset.strips]]            # (0.565, 0.185): along the barrier cay
 name = "Cayo Largo"
 role = "forward"
-length = 900
+length = 1050
 surface = "gravel"
 x = 5325
 z = -25805
@@ -1458,7 +1458,7 @@ yaw = 5
 kind = "wreck"
 x = -29000
 z = 22000
-y = -6
+y = -2.0
 scale = 1.6
 yaw = 120
 
@@ -1466,9 +1466,15 @@ yaw = 120
 kind = "wreck"
 x = -17200
 z = 18000
-y = -8
+y = -2.2
 scale = 1.4
 yaw = 300
+
+[[prop]]                     # offshore SPM tanker buoy at the end of Terminal spur
+kind = "spm_buoy"
+x = -31800
+z = -4200
+sea = true
 
 [[prop]]                     # anchorages on the 20-40 m shelf
 kind = "cargo_ship"
@@ -1625,8 +1631,8 @@ yaw = 280
 [[prop]]
 kind = "warehouse"
 at = "Santa Esperanza Harbour"
-x = 570
-z = -100
+x = 500
+z = -20
 yaw = 10
 
 [[prop]]                     # Los Palafitos: houses on stilts over the shallows west of the village

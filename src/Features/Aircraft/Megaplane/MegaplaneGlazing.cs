@@ -157,6 +157,7 @@ namespace BoscaliSummer.Features.Megaplane
     [DefaultExecutionOrder(1000)]
     internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
     {
+        private const float CockpitNearClip = .2f;
         [SerializeField] private Aircraft aircraft;
         [SerializeField] private Renderer extCanopy;
         [SerializeField] private Renderer intCanopy;
@@ -182,6 +183,8 @@ namespace BoscaliSummer.Features.Megaplane
             bool showExt = !inCockpit && (hullNear == null || hullNear.enabled);
             if (extCanopy != null && extCanopy.enabled != showExt) extCanopy.enabled = showExt;
             if (intCanopy != null && intCanopy.enabled != inCockpit) intCanopy.enabled = inCockpit;
+            if (inCockpit && cam.mainCamera != null && cam.mainCamera.nearClipPlane > CockpitNearClip)
+                cam.mainCamera.nearClipPlane = CockpitNearClip;
 
             if (synced && inCockpit == lastInCockpit) return;
             synced = true;

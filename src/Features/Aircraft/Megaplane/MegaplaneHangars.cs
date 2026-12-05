@@ -11,6 +11,7 @@ namespace BoscaliSummer.Features.Megaplane
     internal static class MegaplaneHangars
     {
         internal const float AirStartHeight = 1500f;
+        internal const float NearViewClip = .2f;
 
         internal static void Include(Hangar hangar)
         {
@@ -100,6 +101,21 @@ namespace BoscaliSummer.Features.Megaplane
     internal static class MegaplaneHideSelectionPatch
     {
         private static void Postfix() => MegaplanePreviewPatch.ClearDisplaced();
+    }
+
+    // AircraftSelectionMenu.OnDestroy unconditionally resets mainCamera.nearClipPlane to 1 m at end-of-frame.
+    // Because the Groza air-start spawns synchronously inside RequestSpawnAtAirbase before HideSelection destroys
+    // the menu, OnDestroy runs after CameraCockpitState.EnterState (0.2 m) and slices the Layer-0 flight-deck roof.
+    [HarmonyPatch(typeof(AircraftSelectionMenu), "OnDestroy")]
+    internal static class MegaplaneSelectionDestroyPatch
+    {
+        private static void Postfix()
+        {
+            CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+            if (cam == null || cam.mainCamera == null) return;
+            if (cam.currentState == cam.cockpitState || cam.currentState == cam.chaseState)
+                cam.mainCamera.nearClipPlane = MegaplaneHangars.NearViewClip;
+        }
     }
 
     [HarmonyPatch(typeof(Hangar), "SpawnAircraft")]

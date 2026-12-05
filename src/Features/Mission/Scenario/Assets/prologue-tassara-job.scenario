@@ -44,10 +44,10 @@ peace pirates bdf pala
 unit widow        new aircraft COIN side=pmc at -3200 1300 5400 heading=200 speed=140 skill=0.8
 unit pickle       new aircraft COIN side=pmc at -3600 1330 5600 heading=200 speed=140 skill=0.35
 # Gravel's truck patrol at pump station four, the first checkpoint.
-unit patrol_1     new vehicle Truck2-MRAP side=pmc at -6000 395.9 5000 heading=90 skill=0.8
+unit patrol_1     new vehicle Truck2-MRAP side=pmc at -6000 396.2 5000 heading=90 skill=0.8
 # The Hill militia stripping pump station six, the third checkpoint.
-unit coin_1       new vehicle LCV45 side=pirates at -5000 419.7 2000 heading=300 skill=0.4
-unit coin_2       new vehicle LCV45 side=pirates at -5060 420.6 2040 heading=300 skill=0.4
+unit coin_1       new vehicle LCV45 side=pirates at -5000 385.1 2000 heading=300 skill=0.4
+unit coin_2       new vehicle LCV45 side=pirates at -5060 385.0 2040 heading=300 skill=0.4
 
 # The cargo flight (Tassaran army paint, nobody's papers): a VL-49 and two light fighters, low along the flats south of the range, eastbound.
 unit hauler_plane new aircraft QuadVTOL1 side=pirates at -13000 1700 -8500 heading=85 speed=110 skill=0.6
@@ -55,18 +55,18 @@ unit esc_1        new aircraft SmallFighter1 side=pirates at -12500 1800 -8000 h
 unit esc_2        new aircraft SmallFighter1 side=pirates at -12500 1800 -9000 heading=85 speed=150 skill=0.4 loadout=gun_20mm_internal_500+AAM2_single_internal+AAM2_single_internal+AShM2_double+AAM1_single
 
 # The crash site (the LZ) is on the south flats at -6000, -9000 (ground 285 m). Meridian's road column, the old APC and two trucks, arrives when the hold ends.
-unit gravel_1     new vehicle AFV8_APC side=pmc at -5880 285.7 -9060 heading=270 skill=0.8
-unit gravel_2     new vehicle Truck2-MRAP side=pmc at -5830 285.7 -8920 heading=270 skill=0.8
-unit gravel_3     new vehicle Truck2-MRAP side=pmc at -5940 285.7 -8850 heading=270 skill=0.8
+unit gravel_1     new vehicle AFV8_APC side=pmc at -5880 285.8 -9060 heading=270 skill=0.8
+unit gravel_2     new vehicle Truck2-MRAP side=pmc at -5830 285.8 -8920 heading=270 skill=0.8
+unit gravel_3     new vehicle Truck2-MRAP side=pmc at -5940 285.8 -8850 heading=270 skill=0.8
 
 # The owners' recovery party: technicals from the west, then a gunship that was not on anybody's list, then trucks and a gun that points up from the east.
-unit tech_1       new vehicle LCV45 side=pirates at -8100 285.9 -8900 heading=90 skill=0.5 to=-6100,-9050
+unit tech_1       new vehicle LCV45 side=pirates at -8100 285.8 -8900 heading=90 skill=0.5 to=-6100,-9050
 unit tech_2       new vehicle LCV45 side=pirates at -8400 285.8 -8700 heading=90 skill=0.5 to=-6100,-8900
 unit tech_3       new vehicle Truck2-MRAP side=pirates at -8300 285.8 -9200 heading=90 skill=0.5 to=-6150,-9000
 unit gunship      new aircraft AttackHelo1 side=pirates at -10500 600 -8000 heading=100 speed=50 skill=0.6 loadout=turret_30mmHE_750+AGM1_quad_internal+RocketPod1_triple+IRMS1_double+IRMS1_double
-unit mrap_1       new vehicle Truck2-MRAP side=pirates at -3200 450.5 -8800 heading=270 skill=0.5 to=-5900,-8950
-unit mrap_2       new vehicle Truck2-MRAP side=pirates at -2900 446.1 -9000 heading=270 skill=0.5 to=-5800,-9050
-unit aa_1         new vehicle SPAAG1 side=pirates at -3500 466.4 -8600 heading=270 skill=0.6 to=-5500,-8800
+unit mrap_1       new vehicle Truck2-MRAP side=pirates at -3200 367.4 -8800 heading=270 skill=0.5 to=-5900,-8950
+unit mrap_2       new vehicle Truck2-MRAP side=pirates at -2900 363.6 -9000 heading=270 skill=0.5 to=-5800,-9050
+unit aa_1         new vehicle SPAAG1 side=pirates at -3500 368.6 -8600 heading=270 skill=0.6 to=-5500,-8800
 
 # Staging.
 objective stage_patrol wait 2

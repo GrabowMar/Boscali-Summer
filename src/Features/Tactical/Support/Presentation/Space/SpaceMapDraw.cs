@@ -24,6 +24,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private readonly object[] noteTag = new object[MaxLabels];
         private readonly int[] noteKey = new int[MaxLabels];
         private readonly bool[] noteShown = new bool[MaxLabels];
+        private readonly float[] notePosX = new float[MaxLabels], notePosY = new float[MaxLabels];
         private int noteCount;
         private int lastMapKillSeq;
         private float killRingX, killRingZ, killRingBorn = -1e9f;
@@ -65,7 +66,19 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             text = notes[i];
             RectTransform m = (RectTransform)text.transform.parent;
             if (!noteShown[i]) { noteShown[i] = true; m.gameObject.SetActive(true); }
-            m.anchoredPosition = new Vector2(mx, my + dyPx * px);
+            float nx = mx, ny = my + dyPx * px;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                bool clash = false;
+                for (int j = 0; j < i && !clash; j++)
+                    if (Mathf.Abs(nx - notePosX[j]) < 84f * px && Mathf.Abs(ny - notePosY[j]) < 16f * px) clash = true;
+                for (int k = 0; k < Marks && !clash; k++)
+                    if (markShown[k] && Mathf.Abs(nx - markX[k]) < 72f * px && Mathf.Abs(ny - (markY[k] - 18f * px)) < 16f * px) clash = true;
+                if (!clash) break;
+                ny -= 17f * px;
+            }
+            notePosX[i] = nx; notePosY[i] = ny;
+            m.anchoredPosition = new Vector2(nx, ny);
             m.localScale = new Vector3(px, px, 1f);
             if (noteInk[i] != ink) { noteInk[i] = ink; notePlateDirty[i] = true; }
             text.color = ink;
@@ -161,12 +174,14 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 padShown[p] = true; padMx[p] = mx; padMy[p] = my;
                 OpsSiteRow s = pads[p];
                 bool down = s.State == SiteState.Down, rebuilding = s.State == SiteState.Rebuilding;
+                int tier = Mathf.Clamp(s.Tier > 0 ? s.Tier : (down ? 1 : 1), 1, SpaceProgression.MaxPadTier);
                 Rgba ink = (down || rebuilding ? MutedInk : Own).ToRgba();
                 if (desk.Pad == p) AvStrokes.Bracket(b, mx - 16f * px, my - 14f * px, 32f * px, 31f * px, 6f * px, 1.7f * px, FocusInk.ToRgba());
-                LaunchComplex(b, mx, my, px, ink, s.Phase == PadPhase.Countdown && !down && !rebuilding, down);
-                if (rebuilding || padShare[p] > 0f) Pie(b, mx, my + 26f * px, 6f * px, padShare[p], px, FocusInk.ToRgba());
-                for (int k = 0; k < SpaceMarks.PerPad; k++)
-                    Pip(b, mx + (k - 1) * 9f * px, my - 10f * px, px, SpaceMarks.Pip(p * SpaceMarks.PerPad + k, alive, dark, launching));
+                LaunchComplex(b, mx, my, px, ink, s.Phase == PadPhase.Countdown && !down && !rebuilding, down, tier);
+                if (rebuilding || s.Upgrading || padShare[p] > 0f) Pie(b, mx, my + 26f * px, 6f * px, padShare[p], px, FocusInk.ToRgba());
+                int cap = SpaceProgression.SatsForTier(tier, SpaceMarks.PerPad);
+                for (int k = 0; k < cap; k++)
+                    Pip(b, mx + (k - (cap - 1) * 0.5f) * 9f * px, my - 10f * px, px, SpaceMarks.Pip(p * SpaceMarks.PerPad + k, alive, dark, launching));
                 if (!down && !rebuilding)
                 {
                     float w = 26f * px, health = s.Health / 100f;
@@ -193,10 +208,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             float left = s.State == SiteState.Down ? s.CoolingEnd - now : s.PhaseEnd - now;
             int phase = s.State == SiteState.Down ? (left > 0f ? 5 : 4) : s.State == SiteState.Rebuilding ? 6 : (int)s.Phase;
             int secs = phase == 4 || phase == 6 || phase == (int)PadPhase.Idle ? 0 : Secs(left);
-            int key = (p << 28) | (phase << 24) | secs;
+            int tier = Mathf.Clamp(s.Tier > 0 ? s.Tier : 1, 1, SpaceProgression.MaxPadTier);
+            int key = (p << 28) | (phase << 24) | (tier << 20) | (s.Upgrading ? (1 << 19) : 0) | (secs & 0x7FFFF);
             Color ink = phase >= 4 ? MutedInk : phase == (int)PadPhase.Idle ? Own : FocusInk;
             if (!Note(mx, my, -21f, px, ink, PadTag, key, out TMP_Text t)) return;
-            string name = SpaceProgression.PadName(p), clock = FrontRules.Clock(secs);
+            string name = SpaceProgression.PadName(p) + " T" + tier + (s.Upgrading ? " UPGR" : ""), clock = FrontRules.Clock(secs);
             AvText.Set(t, phase switch
             {
                 (int)PadPhase.Countdown => name + " · T-" + clock,
@@ -209,12 +225,15 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             });
         }
 
-        // Launch pad symbol adds a vehicle stem during countdown and a cross when the site is down.
-        private static void LaunchComplex(AvQuadBuffer b, float x, float y, float px, Rgba ink, bool vehicle, bool down)
+        // Launch pad symbol adds Tier 1/2/3 stacked chevrons, a vehicle stem during countdown, and a cross when down.
+        private static void LaunchComplex(AvQuadBuffer b, float x, float y, float px, Rgba ink, bool vehicle, bool down, int tier)
         {
             AvStrokes.Line(b, x - 10f * px, y - 4f * px, x + 10f * px, y - 4f * px, 1.4f * px, ink);
             AvStrokes.Line(b, x - 7f * px, y - 1f * px, x, y + 9f * px, 1.6f * px, ink);
             AvStrokes.Line(b, x, y + 9f * px, x + 7f * px, y - 1f * px, 1.6f * px, ink);
+            if (!down)
+                for (int c = 0; c < tier; c++)
+                    AvStrokes.Chevron(b, x, y + (11f + c * 4.5f) * px, 3.2f * px, 90f, 1.1f * px, c > 0 ? FocusInk.ToRgba() : ink);
             if (vehicle)
             {
                 Rgba ready = FocusInk.ToRgba();

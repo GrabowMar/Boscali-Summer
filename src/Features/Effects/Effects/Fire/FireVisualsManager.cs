@@ -43,11 +43,18 @@ namespace BoscaliSummer.Features.Effects.Fire
             public Vector2 SmokeExtents;
         }
 
+        private struct PendingCellClear
+        {
+            public GlobalPosition Center;
+            public float Radius;
+            public int TreeCount;
+        }
+
         private const int MaximumFireSites = 32;
         private const int MaximumScorchQueue = 128;
         private const float ForestCellSize = 32f;
-        private const int MaximumPendingTreeClears = 256;
-        private const float TreeClumpClearRadius = 4f;
+        private const int MaximumPendingCellClears = 64;
+        private const float CellTreeClearRadius = 17.5f;
 
         private readonly Queue<ScorchMark> scorches = new Queue<ScorchMark>(MaximumScorchQueue);
         private readonly List<FireSite> fires = new List<FireSite>(32);
@@ -63,9 +70,8 @@ namespace BoscaliSummer.Features.Effects.Fire
         private bool topologyDirty;
         private readonly int[] componentRoots = new int[MaximumFireSites];
         private readonly Dictionary<long, int> activeForestCells = new Dictionary<long, int>(MaximumFireSites);
-        private readonly List<GlobalPosition> pendingTreeClears = new List<GlobalPosition>(64);
+        private readonly Queue<PendingCellClear> pendingTreeClears = new Queue<PendingCellClear>(64);
         private readonly float[] clumpBuffer = new float[3 * 48];
-        private float nextTreeClearFlush;
         private readonly FireVisualPool.Visual[] litVisuals = new FireVisualPool.Visual[3];
         private int clearedClumps;
 
@@ -161,7 +167,7 @@ namespace BoscaliSummer.Features.Effects.Fire
             if (!GameManager.IsHeadless && Datum.origin != null && Time.unscaledTime >= nextVisualWarm)
             {
                 nextVisualWarm = Time.unscaledTime + 1f;
-                if (!visualPool.Warm(4)) fuelDepotSmokePool.Warm();
+                if (!visualPool.Warm(2)) fuelDepotSmokePool.Warm();
             }
 
             int scorchBudget = scorches.Count > 8 ? 2 : 1;
@@ -172,19 +178,22 @@ namespace BoscaliSummer.Features.Effects.Fire
                 burnMarks |= QueueBurnMark(scorch);
 
                 if (scorch.Cell != null) burnScars.StampForest(scorch.Position, scorch.Cell,
-                    scorch.Born + Time.time - Time.timeSinceLevelLoad, scorch.Life);
+                    scorch.Born + Time.time - Time.timeSinceLevelLoad, scorch.Life, true);
                 else if (scorch.ScarDiameter > 0f)
                     burnScars.Stamp(scorch.Position, scorch.ScarDiameter);
             }
             if (burnMarks) FlushBurnMarks();
-            if (pendingTreeClears.Count > 0 && Time.unscaledTime >= nextTreeClearFlush) FlushTreeClears();
+            if (pendingTreeClears.Count > 0) FlushTreeClears();
 
             for (int i = 0; i < litVisuals.Length; i++)
                 if (litVisuals[i] != null && litVisuals[i].Active && !litVisuals[i].Sleeping) litVisuals[i].SetLight(true);
 
-            if (Time.unscaledTime < nextTick) return;
-            nextTick = Time.unscaledTime + 0.25f;
-            UpdateFires();
+            if (Time.unscaledTime >= nextTick)
+            {
+                nextTick = Time.unscaledTime + 0.25f;
+                UpdateFires();
+            }
+            burnScars.FlushDirtyChunks();
         }
 
         private bool QueueBurnMark(ScorchMark scorch)
@@ -202,28 +211,40 @@ namespace BoscaliSummer.Features.Effects.Fire
 
         private void QueueCellTreeClear(FireSite site)
         {
-            if (GameManager.IsHeadless || site.Cell == null) return;
+            if (GameManager.IsHeadless || site.Cell == null || pendingTreeClears.Count >= MaximumPendingCellClears) return;
             long key = site.Cell.Key;
-            int n = forestIndex.CopyNear(site.Position.x, site.Position.z, FireFrontCell.Spacing * 1.5f, clumpBuffer);
-            for (int i = 0; i < n && pendingTreeClears.Count < MaximumPendingTreeClears; i++)
+            int n = forestIndex.CopyNear(site.Position.x, site.Position.z, FireFrontCell.Spacing * 1.15f, clumpBuffer);
+            burnScars.AddBurntSnags(key, clumpBuffer, n);
+
+            int cellTrees = 0;
+            float clearSq = CellTreeClearRadius * CellTreeClearRadius;
+            for (int i = 0; i < n; i++)
             {
-                float x = clumpBuffer[i * 3], y = clumpBuffer[i * 3 + 1], z = clumpBuffer[i * 3 + 2];
-                if (FireFrontCell.Locate(x, z) == key) pendingTreeClears.Add(new GlobalPosition(x, y, z));
+                float dx = clumpBuffer[i * 3] - site.Position.x;
+                float dz = clumpBuffer[i * 3 + 2] - site.Position.z;
+                if (dx * dx + dz * dz <= clearSq) cellTrees++;
             }
-            if (pendingTreeClears.Count > 0 && nextTreeClearFlush < Time.unscaledTime)
-                nextTreeClearFlush = Time.unscaledTime + 1f;
+            if (cellTrees == 0 && n == 0) return;
+            pendingTreeClears.Enqueue(new PendingCellClear
+            {
+                Center = site.Position,
+                Radius = CellTreeClearRadius,
+                TreeCount = Mathf.Max(1, cellTrees)
+            });
         }
 
         private void FlushTreeClears()
         {
+            if (pendingTreeClears.Count == 0) return;
+            PendingCellClear clear = pendingTreeClears.Dequeue();
             BlastManager blast = SceneSingleton<BlastManager>.i;
-
             if (blast != null)
             {
-                for (int i = 0; i < pendingTreeClears.Count; i++) blast.AddBlast(pendingTreeClears[i], TreeClumpClearRadius);
-                clearedClumps += pendingTreeClears.Count;
+                float radius = BurnScarTopology.SafeTreeClearRadius(
+                    clear.Radius, blast.worldSizeToResolution, blast.radiusMultiplier);
+                if (radius > 0f) blast.AddBlast(clear.Center, radius);
+                clearedClumps += clear.TreeCount;
             }
-            pendingTreeClears.Clear();
         }
 
         private void FlushBurnMarks()
@@ -264,10 +285,11 @@ namespace BoscaliSummer.Features.Effects.Fire
             float distA = float.MaxValue, distB = float.MaxValue, distC = float.MaxValue;
             int smokeAcquireBudget = 1;
 
-            const float FireCullDistanceSq = 15000f * 15000f;
-            const float FireWakeDistanceSq = 14000f * 14000f;
-            const float FlameCullDistanceSq = 9000f * 9000f;
-            const float FlameWakeDistanceSq = 8000f * 8000f;
+            const float FireCullDistanceSq = 12500f * 12500f;
+            const float FireWakeDistanceSq = 11500f * 11500f;
+            const float FlameCullDistanceSq = 5500f * 5500f;
+            const float FlameWakeDistanceSq = 4800f * 4800f;
+            const float LightDistanceSq = 1200f * 1200f;
 
             for (int i = fires.Count - 1; i >= 0; i--)
             {
@@ -300,11 +322,16 @@ namespace BoscaliSummer.Features.Effects.Fire
                 site.Visual?.SetSleeping(flameSleep);
                 site.BuildingSmoke?.SetSleeping(shouldSleep);
 
+                float distMeters = (!flameSleep || !shouldSleep) && camera != null
+                    ? Mathf.Sqrt(distToCamSq)
+                    : 0f;
+
                 if (!flameSleep && site.Visual != null)
                 {
                     site.Visual.SetPosition(site.Position);
                     site.Visual.SetClusterScale(site.ClusterScale);
-                    site.Visual.LodScale = Mathf.Lerp(1f, 0.35f, Mathf.InverseLerp(1500f, 6000f, Mathf.Sqrt(distToCamSq)));
+                    site.Visual.CameraDistance = distMeters;
+                    site.Visual.LodScale = Mathf.Lerp(1f, 0.28f, Mathf.InverseLerp(500f, 4500f, distMeters));
                     site.Visual.SetPhase(
                         Mathf.Max(0f, now - site.Born),
                         Mathf.Clamp01((site.Expires - now) / site.FullLifetime),
@@ -316,6 +343,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                     {
                         site.BuildingSmoke.SetPosition(site.Forest ? site.SmokePosition : site.Position);
                         site.BuildingSmoke.SetForestClusterScale(site.ClusterScale);
+                        site.BuildingSmoke.CameraDistance = distMeters;
                         site.BuildingSmoke.SetPhase(
                             Mathf.Max(0f, now - site.Born),
                             Mathf.Clamp01((site.Expires - now) / site.FullLifetime),
@@ -347,7 +375,7 @@ namespace BoscaliSummer.Features.Effects.Fire
                     }
                     site.NextSmoke = site.BuildingSmoke == null ? now + 2.4f : float.MaxValue;
                 }
-                if (camera == null || site.Visual == null || flameSleep) continue;
+                if (camera == null || site.Visual == null || flameSleep || distToCamSq >= LightDistanceSq || !site.Visual.HasExposedEdges) continue;
                 float d = distToCamSq;
                 if (d < distA)
                 {

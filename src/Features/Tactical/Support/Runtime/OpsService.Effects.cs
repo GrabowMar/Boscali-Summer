@@ -17,6 +17,9 @@ namespace BoscaliSummer.Features.Support.Runtime
             public FactionOps Attacker;
             public AsatTarget Target;
             public float X, Z, ConjunctionAt, PlumeEndsAt;
+            public Missile Rocket;
+            public int Pad = -1, Bay = -1;
+            public float AscentEndsAt;
             public bool Evaded;
         }
 
@@ -33,9 +36,12 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private sealed partial class FactionOps
         {
-            public Unit Launcher;
+            public Missile PendingRocket;
+            public int PendingPad = -1, PendingBay = -1, PendingPadChoice;
+            public GlobalPosition PendingOrigin;
+            public bool WaitingForBay;
             public AsatTarget PendingTarget;
-            public float LaunchAt, ConjunctionAt, NextReveal;
+            public float LaunchAt, AscentEndsAt, ConjunctionAt, NextReveal;
             public int AsatsUsed;
             public readonly int[] TrackIds = new int[SpaceProgression.SlotCount];
             public readonly int[] TrackInstances = new int[SpaceProgression.SlotCount];
@@ -51,11 +57,13 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             foreach (var pair in factions)
             {
-                DiscardLauncher(pair.Value);
+                DiscardPendingAsat(pair.Value, turnaround: false);
                 pair.Value.AsatsUsed = 0;
                 System.Array.Clear(pair.Value.PadFlightIds, 0, pair.Value.PadFlightIds.Length);
                 System.Array.Clear(pair.Value.PadFlightEnds, 0, pair.Value.PadFlightEnds.Length);
             }
+            for (int i = 0; i < flights.Count; i++)
+                if (flights[i].Rocket != null) OrbitalLaunchRocket.Remove(flights[i].Rocket);
             flights.Clear();
             flightSerial = trackSerial = 0;
         }
@@ -102,25 +110,16 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
-        private bool LauncherUp(FactionOps f) => f.Launcher != null && !UplinkSpawner.Down(f.Launcher, f.Owner);
-
-        private void DiscardLauncher(FactionOps f)
+        private void DiscardPendingAsat(FactionOps f, bool turnaround)
         {
-            if (!ReferenceEquals(f.Launcher, null) && cyber != null) cyber.Spawner.DiscardGroup(f.Launcher);
-            f.Launcher = null;
-        }
-
-        private bool SpawnLauncher(FactionOps f)
-        {
-            DiscardLauncher(f);
-            if (cyber == null || space == null) return false;
-            foreach (Unit pad in space.UplinksFor(f.Owner))
-            {
-                if (pad == null || UplinkSpawner.Down(pad, f.Owner)) continue;
-                GlobalPosition spot = pad.transform.position.ToGlobalPosition();
-                if (cyber.Spawner.TryCreateLauncher(f.Owner, 0, spot, null, out f.Launcher)) return true;
-            }
-            return false;
+            if (f.PendingRocket != null) OrbitalLaunchRocket.Remove(f.PendingRocket);
+            if (f.PendingPad >= 0 && f.PendingBay >= 0 && space != null)
+                space.FinishAsatBay(f.Owner, f.PendingPad, f.PendingBay, SupportManager.MissionNow(), turnaround);
+            f.PendingRocket = null;
+            f.PendingPad = -1;
+            f.PendingBay = -1;
+            f.WaitingForBay = false;
+            f.PendingOrigin = default;
         }
 
         private void RefundAsat(FactionOps f, float share, string why)
@@ -218,11 +217,12 @@ namespace BoscaliSummer.Features.Support.Runtime
             return SpaceProgression.Sensor(state.Fleet.Sat(a).Kind) && !SpaceProgression.Sensor(state.Fleet.Sat(b).Kind);
         }
 
-        internal FrontOutcome CheckAsatQueue(FactionHQ owner, int requestedTrack, out int targetTrack)
+        internal FrontOutcome CheckAsatQueue(FactionHQ owner, int requestedTrack, out int targetTrack, int padChoice = 0)
         {
             targetTrack = 0;
             if (!Enabled) return FrontOutcome.OpsDisabled;
             if (space == null || owner == null || !space.TryGetFleet(owner, out SpaceFleet fleet) || fleet.LivePads == 0) return FrontOutcome.NoPad;
+            if (padChoice > 0 && !fleet.Live(padChoice - 1)) return FrontOutcome.NoPad;
             if (!factions.TryGetValue(owner, out FactionOps side) || AsatBusy(side)) return FrontOutcome.Unavailable;
             return TryResolveAsatQueueTrack(owner, requestedTrack, out targetTrack) ? FrontOutcome.None : FrontOutcome.NoEnemyTrack;
         }
@@ -313,7 +313,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             return FrontOutcome.Ok;
         }
 
-        internal FrontOutcome RunAsatProgramme(FactionHQ owner, int trackId)
+        internal FrontOutcome RunAsatProgramme(FactionHQ owner, int trackId, int padChoice = 0)
         {
             if (!Enabled || owner == null || !factions.TryGetValue(owner, out FactionOps side) || AsatBusy(side) || !FlightSlotAvailable()) return FrontOutcome.Unavailable;
             if (trackId == 0 && !TryResolveAsatQueueTrack(owner, 0, out trackId)) return FrontOutcome.NoEnemyTrack;
@@ -321,19 +321,54 @@ namespace BoscaliSummer.Features.Support.Runtime
             int slot = target.Origin.SlotOfInstance(target.Instance);
             string name = SatName(target.Origin, slot);
             float now = SupportManager.MissionNow();
-            float launchAt = now + OpsRules.CountdownSeconds;
-            if (!AsatRules.TryForecast(target.Origin.SlotGeo(slot), launchAt, out float conjunctionAt)) return FrontOutcome.NoPass;
-            if (!SpawnLauncher(side)) return FrontOutcome.NoSite;
+            if (space == null || !space.TryGetFleet(owner, out SpaceFleet fleet) || fleet.LivePads == 0 ||
+                (padChoice > 0 && !fleet.Live(padChoice - 1))) return FrontOutcome.NoPad;
 
             side.AsatsUsed++;
             side.PendingTarget = target;
-            side.LaunchAt = launchAt;
+            side.PendingPadChoice = Mathf.Clamp(padChoice, 0, SpaceProgression.MaxPads);
+            side.WaitingForBay = true;
+            if (!TryStageAsatOnPad(side, slot, name, now, out FrontOutcome stageOutcome))
+            {
+                if (stageOutcome == FrontOutcome.PadBusy)
+                {
+                    RodGuard.Tell(owner, "ASAT QUEUED ON " + (padChoice > 0 ? SpaceProgression.PadName(padChoice - 1) : "PAD") + " — WAITING FOR LAUNCH BAY");
+                    return FrontOutcome.None;
+                }
+                side.AsatsUsed = Mathf.Max(0, side.AsatsUsed - 1);
+                side.PendingTarget = default;
+                side.WaitingForBay = false;
+                return stageOutcome;
+            }
+            return FrontOutcome.None;
+        }
+
+        private bool TryStageAsatOnPad(FactionOps side, int targetSlot, string targetName, float now, out FrontOutcome outcome)
+        {
+            outcome = space.TryStartAsatBay(side.Owner, side.PendingPadChoice, now, out int pad, out int bay,
+                out float liftOffAt, out float ascentEndAt, out GlobalPosition origin, out Missile rocket);
+            if (outcome != FrontOutcome.None) return false;
+            if (!AsatRules.TryForecast(side.PendingTarget.Origin.SlotGeo(targetSlot), liftOffAt, out float conjunctionAt))
+            {
+                if (rocket != null) OrbitalLaunchRocket.Remove(rocket);
+                space.FinishAsatBay(side.Owner, pad, bay, now, turnaround: false);
+                outcome = FrontOutcome.NoPass;
+                return false;
+            }
+            int countdown = Mathf.Max(1, Mathf.RoundToInt(liftOffAt - now));
+            side.WaitingForBay = false;
+            side.PendingPad = pad;
+            side.PendingBay = bay;
+            side.PendingOrigin = origin;
+            side.PendingRocket = rocket;
+            side.LaunchAt = liftOffAt;
+            side.AscentEndsAt = ascentEndAt;
             side.ConjunctionAt = conjunctionAt;
             side.NextReveal = now;
-            side.Desk.AddPing(OpKind.Asat, OpPingPhase.Execute, OpsRules.CountdownSeconds + 5f, 0, manager.FactionKeyOf(target.Owner));
-            RodGuard.Tell(owner, "ASAT LAUNCHER STAGED — " + name + " TRACK · T-" + (int)OpsRules.CountdownSeconds + " S");
-            RodGuard.Tell(target.Owner, "ENEMY ASAT LAUNCHER ON THE PAD — KILL IT WITHIN " + (int)OpsRules.CountdownSeconds + " S TO STOP THE STRIKE ON " + name);
-            return FrontOutcome.None;
+            side.Desk.AddPing(OpKind.Asat, OpPingPhase.Execute, countdown + 5f, 0, manager.FactionKeyOf(side.PendingTarget.Owner));
+            RodGuard.Tell(side.Owner, "ASAT STAGED ON " + SpaceProgression.PadName(pad) + " BAY " + (bay + 1) + " — " + targetName + " · T-" + countdown + " S");
+            RodGuard.Tell(side.PendingTarget.Owner, "ENEMY ASAT ON " + SpaceProgression.PadName(pad) + " — KILL PAD OR INTERCEPT IN BOOST (T-" + countdown + " S) FOR " + targetName);
+            return true;
         }
 
         private void TickLaunchers(float now)
@@ -342,15 +377,36 @@ namespace BoscaliSummer.Features.Support.Runtime
             {
                 AsatTarget target = f.PendingTarget;
                 if (target.Instance == 0) continue;
-                bool launcherUp = LauncherUp(f);
                 bool live = TrackLive(target, out SpaceState state, out int slot);
-                if (!launcherUp || !live)
+                if (f.WaitingForBay)
+                {
+                    if (!live || space == null || !space.TryGetFleet(f.Owner, out SpaceFleet fleet) || fleet.LivePads == 0 ||
+                        (f.PendingPadChoice > 0 && !fleet.Live(f.PendingPadChoice - 1)))
+                    {
+                        f.PendingTarget = default;
+                        f.WaitingForBay = false;
+                        if (live) RefundAsat(f, AsatRules.LauncherLostRefund, "ASAT pad lost while waiting for bay");
+                        else ForgiveAsat(f, "ASAT target gone while waiting for bay");
+                        continue;
+                    }
+                    if (!TryStageAsatOnPad(f, slot, SatName(state, slot), now, out FrontOutcome o) && o != FrontOutcome.PadBusy)
+                    {
+                        f.PendingTarget = default;
+                        f.WaitingForBay = false;
+                        ForgiveAsat(f, "ASAT pass window closed");
+                    }
+                    continue;
+                }
+
+                bool bayUp = space != null && f.PendingPad >= 0 && space.AsatBayOperable(f.Owner, f.PendingPad, f.PendingBay, now) &&
+                    !OrbitalLaunchRocket.Lost(f.PendingRocket);
+                if (!bayUp || !live)
                 {
                     f.PendingTarget = default;
                     f.Desk.RemovePing(OpKind.Asat, OpPingPhase.Execute);
-                    DiscardLauncher(f);
-                    string reason = live ? "ASAT LAUNCHER DESTROYED" : "TARGET TRACK LOST";
-                    if (live) RefundAsat(f, AsatRules.LauncherLostRefund, "ASAT launcher destroyed");
+                    DiscardPendingAsat(f, turnaround: false);
+                    string reason = live ? "ASAT SCRUBBED ON THE PAD" : "TARGET TRACK LOST";
+                    if (live) RefundAsat(f, AsatRules.LauncherLostRefund, "ASAT destroyed or pad lost");
                     else ForgiveAsat(f, "ASAT target gone before launch");
                     RodGuard.Tell(f.Owner, reason + " — STRIKE ABORTED");
                     RodGuard.Tell(target.Owner, reason + " — STRIKE ABORTED");
@@ -358,40 +414,47 @@ namespace BoscaliSummer.Features.Support.Runtime
                 }
                 if (now >= f.LaunchAt)
                 {
-                    f.PendingTarget = default;
+                    Missile rocket = f.PendingRocket;
+                    int pad = f.PendingPad, bay = f.PendingBay;
+                    float ascentEnd = f.AscentEndsAt;
+                    GlobalPosition at = f.PendingOrigin;
+                    f.PendingRocket = null; f.PendingPad = -1; f.PendingBay = -1; f.PendingTarget = default;
                     f.Desk.RemovePing(OpKind.Asat, OpPingPhase.Execute);
                     if (now >= f.ConjunctionAt || !AsatRules.OpportunityRemains(state.SlotGeo(slot), f.ConjunctionAt))
                     {
                         RodGuard.Tell(f.Owner, "ASAT ABORTED — COMMITTED PASS NO LONGER LINES UP");
                         RodGuard.Tell(target.Owner, "CONJUNCTION BROKEN — ENEMY LAUNCH ABORTED");
-                        DiscardLauncher(f);
+                        if (rocket != null) OrbitalLaunchRocket.Remove(rocket);
+                        if (space != null) space.FinishAsatBay(f.Owner, pad, bay, now, turnaround: false);
                     }
-                    else if (!FireAsat(f, target, now, f.ConjunctionAt))
+                    else if (!FireAsat(f, target, at, rocket, pad, bay, ascentEnd, now, f.ConjunctionAt))
                     {
                         RodGuard.Tell(f.Owner, "ASAT LAUNCH ABORTED");
                         RefundAsat(f, AsatRules.LauncherLostRefund, "ASAT launch aborted");
-                        DiscardLauncher(f);
+                        if (rocket != null) OrbitalLaunchRocket.Remove(rocket);
+                        if (space != null) space.FinishAsatBay(f.Owner, pad, bay, now, turnaround: false);
                     }
                     continue;
                 }
                 if (now < f.NextReveal) continue;
                 f.NextReveal = now + 5f;
-                try { target.Owner.RpcUpdateTrackingInfo(f.Launcher.persistentID); }
-                catch (System.Exception e) { Plugin.Logger?.LogDebug("[Support.Ops] Launcher reveal refused: " + e.Message); }
+                try { if (f.PendingRocket != null) target.Owner.RpcUpdateTrackingInfo(f.PendingRocket.persistentID); }
+                catch (System.Exception e) { Plugin.Logger?.LogDebug("[Support.Ops] ASAT reveal refused: " + e.Message); }
             }
         }
 
-        private bool FireAsat(FactionOps f, in AsatTarget target, float now, float conjunctionAt)
+        private bool FireAsat(FactionOps f, in AsatTarget target, GlobalPosition at, Missile rocket, int pad, int bay, float ascentEnd, float now, float conjunctionAt)
         {
-            if (flights.Count >= OpsWire.MaxFlights || !LauncherUp(f) || !TrackLive(target, out SpaceState state, out int slot)) return false;
-            StartFlight(f, target, f.Launcher.transform.position.ToGlobalPosition(), now, conjunctionAt, SatName(state, slot));
+            if (flights.Count >= OpsWire.MaxFlights || OrbitalLaunchRocket.Lost(rocket) || !TrackLive(target, out SpaceState state, out int slot)) return false;
+            StartFlight(f, target, at, now, conjunctionAt, SatName(state, slot), rocket, pad, bay, ascentEnd);
             return true;
         }
 
-        private void StartFlight(FactionOps f, in AsatTarget target, GlobalPosition at, float now, float conjunctionAt, string targetName)
+        private void StartFlight(FactionOps f, in AsatTarget target, GlobalPosition at, float now, float conjunctionAt, string targetName,
+            Missile rocket = null, int pad = -1, int bay = -1, float ascentEnd = 0f)
         {
             flights.Add(new Flight { Id = ++flightSerial, Kind = OpsFlightKind.GroundAsat, Attacker = f, Target = target, X = (float)at.x, Z = (float)at.z,
-                ConjunctionAt = conjunctionAt, PlumeEndsAt = now + AsatRules.PlumeSeconds });
+                ConjunctionAt = conjunctionAt, PlumeEndsAt = now + AsatRules.PlumeSeconds, Rocket = rocket, Pad = pad, Bay = bay, AscentEndsAt = ascentEnd });
             RodGuard.Tell(f.Owner, "ASAT AWAY — CONJUNCTION FORECAST T-" + Mathf.CeilToInt(AsatRules.ForecastBand(conjunctionAt) - now) + " S");
             RodGuard.Tell(target.Owner, "ASAT LAUNCH DETECTED — " + targetName + " CONJUNCTION T-" + Mathf.CeilToInt(conjunctionAt - now) + " S · DODGE");
             f.Desk.SetEffectEnd(OpDomain.Cyber, conjunctionAt);
@@ -482,6 +545,23 @@ namespace BoscaliSummer.Features.Support.Runtime
                 Flight flight = flights[i];
                 AsatTarget target = flight.Target;
                 bool live = TrackLive(target, out SpaceState state, out int slot);
+                if (flight.Kind == OpsFlightKind.GroundAsat && flight.Rocket != null)
+                {
+                    if (now < flight.AscentEndsAt && OrbitalLaunchRocket.Lost(flight.Rocket))
+                    {
+                        flights.RemoveAt(i);
+                        flight.Attacker.Desk.RemovePing(OpKind.Asat, OpPingPhase.Launch);
+                        flight.Rocket = null;
+                        RodGuard.Tell(flight.Attacker.Owner, "ASAT INTERCEPTED IN BOOST PHASE");
+                        RodGuard.Tell(target.Owner, "ENEMY ASAT DESTROYED IN BOOST PHASE — SATELLITE SAFE");
+                        continue;
+                    }
+                    if (now >= flight.AscentEndsAt)
+                    {
+                        OrbitalLaunchRocket.Remove(flight.Rocket);
+                        flight.Rocket = null;
+                    }
+                }
                 if (now < flight.ConjunctionAt)
                 {
                     if (live && !flight.Evaded && now >= flight.ConjunctionAt - AsatRules.AutoEvadeLeadSeconds) AutoEvade(flight, state, slot, now);
@@ -489,7 +569,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 }
                 flights.RemoveAt(i);
                 flight.Attacker.Desk.RemovePing(OpKind.Asat, OpPingPhase.Launch);
-                DiscardLauncher(flight.Attacker);
+                if (flight.Rocket != null) { OrbitalLaunchRocket.Remove(flight.Rocket); flight.Rocket = null; }
                 if (!live)
                 {
                     ForgiveAsat(flight.Attacker, "ASAT target gone before conjunction");

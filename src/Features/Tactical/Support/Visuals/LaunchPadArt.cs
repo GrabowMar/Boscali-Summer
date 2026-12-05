@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Visuals
@@ -8,20 +10,25 @@ namespace BoscaliSummer.Features.Support.Visuals
     internal sealed class LaunchPadArt : MonoBehaviour, IDamageable
     {
         internal const string PadPrefix = SupportNaming.Prefix + "LaunchBay:";
-        internal const float DeckHeight = 0.6f;
+        internal const float DeckHeight = 0.55f;
         internal static readonly Vector3 DeckOffset = new Vector3(0f, 0f, 14f);
 
         private const string ModelName = "BoscaliLaunchPad";
         private const int Concrete = 0, Steel = 1, Paint = 2, Amber = 3;
-        private static readonly Vector3 DeckSize = new Vector3(12f, DeckHeight, 12f);
+        private static readonly Vector3 DeckSize = new Vector3(16f, DeckHeight, 16f);
         private static readonly Vector3 DeckCenter = Vector3.up * (DeckHeight * 0.5f);
 
         private Building building;
         private UnitPart part;
         private BoxCollider deck;
-        private Mesh mesh;
-        private MeshRenderer model;
-        private Material[] materials;
+        private Mesh fallbackMesh;
+        private Renderer[] fallbackRenderers;
+        private Material[] fallbackMaterials;
+        private GameObject tierModel;
+        private Light beacon;
+        private int shownTier = 0, padSlot = -1;
+        private float nextSync;
+        private bool activeCountdown;
 
         internal static void Attach(Building building)
         {
@@ -51,9 +58,19 @@ namespace BoscaliSummer.Features.Support.Visuals
             return ground;
         }
 
+        private static int ParsePadSlot(string unique)
+        {
+            if (string.IsNullOrEmpty(unique)) return -1;
+            string[] parts = unique.Split(':');
+            // Format: BoscaliSummer:Support:LaunchBay:<owner>:<pad>:<serial>
+            if (parts.Length >= 5 && int.TryParse(parts[4], out int slot)) return Mathf.Clamp(slot, 0, SpaceProgression.MaxPads - 1);
+            return -1;
+        }
+
         private void Build(Building donor)
         {
             building = donor;
+            padSlot = ParsePadSlot(donor.NetworkUniqueName);
             part = donor.GetComponent<UnitPart>();
             if (part == null) part = donor.GetComponentInChildren<UnitPart>();
             if (part != null)
@@ -68,95 +85,131 @@ namespace BoscaliSummer.Features.Support.Visuals
             donor.onDisableUnit += Hide;
             if (GameManager.IsHeadless) return;
 
+            var bGo = new GameObject("PadStatusBeacon");
+            bGo.transform.SetParent(transform, false);
+            bGo.transform.localPosition = new Vector3(-3.8f, 15.5f, 0.2f);
+            beacon = bGo.AddComponent<Light>();
+            beacon.type = LightType.Point;
+            beacon.color = new Color(1f, 0.58f, 0.14f);
+            beacon.range = 42f;
+            beacon.intensity = 6f;
+            beacon.enabled = false;
+
+            ApplyTier(1);
+        }
+
+        private void Update()
+        {
+            if (GameManager.IsHeadless || building == null || building.disabled) return;
+            if (activeCountdown && beacon != null)
+            {
+                float s = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f);
+                beacon.enabled = true;
+                beacon.intensity = 3f + 8f * s;
+            }
+            else if (beacon != null && beacon.enabled) beacon.enabled = false;
+
+            if (Time.unscaledTime < nextSync) return;
+            nextSync = Time.unscaledTime + 0.5f;
+            QuerySiteState(out int liveTier, out bool busy);
+            activeCountdown = busy;
+            if (liveTier > 0 && liveTier != shownTier) ApplyTier(liveTier);
+        }
+
+        private void QuerySiteState(out int tier, out bool countdownOrAscent)
+        {
+            tier = shownTier > 0 ? shownTier : 1;
+            countdownOrAscent = false;
+            if (building == null) return;
+            if (GameAccess.IsServer() && SpaceService.Active != null && building.NetworkHQ != null &&
+                SpaceService.Active.TryGetFleet(building.NetworkHQ, out SpaceFleet fleet) && padSlot >= 0)
+            {
+                tier = Mathf.Max(1, fleet.PadTier(padSlot));
+                PadPhase ph = fleet.Pad(padSlot).Phase;
+                countdownOrAscent = ph == PadPhase.Countdown || ph == PadPhase.Ascent;
+                return;
+            }
+            SupportManager mgr = SupportManager.Active;
+            if (mgr == null || !mgr.OpsMirror.Known || !mgr.OpsMirror.State.Active) return;
+            Vector3 pos = transform.position;
+            float bestSq = 2500f * 2500f;
+            OpsStateData ops = mgr.OpsMirror.State;
+            void Scan(System.Collections.Generic.List<OpsSiteRow> list, ref int bestTier, ref bool bestBusy)
+            {
+                for (int i = 0; list != null && i < list.Count; i++)
+                {
+                    OpsSiteRow r = list[i];
+                    if (padSlot >= 0 && r.Slot == padSlot && ((r.X - pos.x) * (r.X - pos.x) + (r.Z - pos.z) * (r.Z - pos.z) < bestSq))
+                    {
+                        bestSq = (r.X - pos.x) * (r.X - pos.x) + (r.Z - pos.z) * (r.Z - pos.z);
+                        bestTier = Mathf.Max(1, (int)r.Tier);
+                        bestBusy = r.Phase == PadPhase.Countdown || r.Phase == PadPhase.Ascent;
+                    }
+                }
+            }
+            Scan(ops.Sites, ref tier, ref countdownOrAscent);
+            Scan(ops.EnemySites, ref tier, ref countdownOrAscent);
+        }
+
+        private void ApplyTier(int tier)
+        {
+            tier = Mathf.Clamp(tier, 1, SpaceProgression.MaxPadTier);
+            shownTier = tier;
+            if (tierModel != null) { Destroy(tierModel); tierModel = null; }
+            tierModel = SpaceModelArt.Spawn(SpaceModelArt.PadPrefab(tier), transform, "PadComplex_T" + tier, stripColliders: true);
+            if (tierModel != null)
+            {
+                if (fallbackRenderers != null)
+                    foreach (Renderer r in fallbackRenderers) if (r != null) r.enabled = false;
+                if (beacon != null) beacon.transform.localPosition = new Vector3(-5.4f, tier == 3 ? 25f : tier == 2 ? 22f : 15f, 0.5f);
+                return;
+            }
+            if (fallbackMesh == null) EnsureFallbackMesh();
+            if (fallbackRenderers != null)
+                foreach (Renderer r in fallbackRenderers) if (r != null) r.enabled = true;
+        }
+
+        private void EnsureFallbackMesh()
+        {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
             if (shader == null) return;
-            materials = new[]
+            fallbackMaterials = new[]
             {
-                Material(shader, "Concrete", new Color(.46f, .47f, .45f)),
-                Material(shader, "Steel", new Color(.16f, .19f, .2f)),
-                Material(shader, "Paint", new Color(.8f, .81f, .76f)),
-                Material(shader, "Amber", new Color(.89f, .53f, .1f))
+                new Material(shader) { name = "LaunchPadConcrete", color = new Color(.46f, .47f, .45f) },
+                new Material(shader) { name = "LaunchPadSteel", color = new Color(.16f, .19f, .2f) },
+                new Material(shader) { name = "LaunchPadPaint", color = new Color(.8f, .81f, .76f) },
+                new Material(shader) { name = "LaunchPadAmber", color = new Color(.89f, .53f, .1f) }
             };
-            mesh = BuildMesh();
-            gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            model = gameObject.AddComponent<MeshRenderer>();
-            model.sharedMaterials = materials;
-        }
-
-        private static Material Material(Shader shader, string name, Color color) =>
-            new Material(shader) { name = "LaunchPad" + name, color = color };
-
-        private static Mesh BuildMesh()
-        {
             var kit = new SatelliteModels.Kit();
             kit.Box(Concrete, DeckCenter, DeckSize);
             kit.Box(Steel, new Vector3(0f, DeckHeight + .015f, 0f), new Vector3(4.5f, .03f, 4.5f));
-            kit.Box(Concrete, new Vector3(0f, .14f, -7.5f), new Vector3(3.2f, .28f, 3f));
-            for (int i = 0; i < 8; i++)
-                Beam(kit, Paint, DeckMark(i), DeckMark(i + 1), .14f, .035f);
-            for (int i = -4; i <= 4; i++)
-                kit.Box(Amber, new Vector3(i, DeckHeight + .018f, 5.55f),
-                    new Vector3(.43f, .036f, .22f), Quaternion.AngleAxis(30f, Vector3.up));
-
-            kit.Box(Concrete, new Vector3(-4.65f, .8f, 2f), new Vector3(2.45f, .4f, 2.45f));
-            Vector3[] corners =
-            {
-                new Vector3(-5.65f, 0f, 1f), new Vector3(-3.65f, 0f, 1f),
-                new Vector3(-3.65f, 0f, 3f), new Vector3(-5.65f, 0f, 3f)
-            };
-            foreach (Vector3 corner in corners)
-                kit.Box(Steel, corner + Vector3.up * 9f, new Vector3(.22f, 16f, .22f));
-            for (int level = 0; level <= 4; level++)
-            {
-                Vector3 floor = Vector3.up * (1f + level * 4f);
-                for (int i = 0; i < corners.Length; i++)
-                {
-                    Vector3 a = corners[i] + floor, b = corners[(i + 1) % corners.Length] + floor;
-                    Beam(kit, Steel, a, b, .16f, .16f);
-                    if (level < 4) Beam(kit, Steel, level % 2 == 0 ? a : b,
-                        (level % 2 == 0 ? b : a) + Vector3.up * 4f, .12f, .12f);
-                }
-            }
-            foreach (float height in new[] { 5.5f, 13.5f })
-            {
-                kit.Box(Steel, new Vector3(-3.8f, height, 2f), new Vector3(3.7f, .18f, 1.4f));
-                kit.Box(Amber, new Vector3(-2.02f, height + .25f, 2f), new Vector3(.16f, .5f, 1.4f));
-            }
-            kit.Box(Paint, new Vector3(-4.65f, 17.45f, 2f), new Vector3(2.55f, .9f, 2.55f));
-            kit.Box(Amber, new Vector3(-4.65f, 18f, 2f), new Vector3(.3f, .26f, .3f));
-            return kit.Build(ModelName);
-        }
-
-        private static Vector3 DeckMark(int point)
-        {
-            float angle = point * Mathf.PI / 4f;
-            return new Vector3(3.4f * Mathf.Cos(angle), DeckHeight + .0175f, 3.4f * Mathf.Sin(angle));
-        }
-
-        private static void Beam(SatelliteModels.Kit kit, int finish, Vector3 a, Vector3 b, float width, float height)
-        {
-            Vector3 delta = b - a;
-            kit.Box(finish, (a + b) * .5f, new Vector3(width, height, delta.magnitude),
-                Quaternion.FromToRotation(Vector3.forward, delta));
+            fallbackMesh = kit.Build(ModelName);
+            gameObject.AddComponent<MeshFilter>().sharedMesh = fallbackMesh;
+            var mr = gameObject.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = fallbackMaterials;
+            fallbackRenderers = new Renderer[] { mr };
         }
 
         private void Hide(Unit _)
         {
             if (deck != null) deck.enabled = false;
-            if (model != null) model.enabled = false;
+            if (beacon != null) beacon.enabled = false;
+            if (tierModel != null) tierModel.SetActive(false);
+            if (fallbackRenderers != null)
+                foreach (Renderer r in fallbackRenderers) if (r != null) r.enabled = false;
         }
 
         private void OnDestroy()
         {
             if (building != null) building.onDisableUnit -= Hide;
-            if (mesh != null) Destroy(mesh);
-            if (materials != null)
-                foreach (Material material in materials)
+            if (tierModel != null) Destroy(tierModel);
+            if (fallbackMesh != null) Destroy(fallbackMesh);
+            if (fallbackMaterials != null)
+                foreach (Material material in fallbackMaterials)
                     if (material != null) Destroy(material);
         }
 
-        // The native damage system looks up IDamageable on the exact object that owns the collider.
         public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer) =>
             part.TakeDamage(pierce, blast, affected, fire, impact, dealer);
 

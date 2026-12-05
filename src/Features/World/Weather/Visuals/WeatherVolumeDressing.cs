@@ -520,7 +520,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
                         name = "Boscali Atmospheric Steering", filterMode = FilterMode.Trilinear,
                         wrapMode = TextureWrapMode.Repeat
                     };
-                    steerField.LoadRawTextureData(readySteer);
+                    steerField.SetPixelData(readySteer, 0);
                     steerField.Apply(true, true);
                 }
             }

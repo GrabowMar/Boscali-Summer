@@ -131,9 +131,22 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 build = Math.Max(1f, build);
                 bool building = i == 0 && q.Percent >= 100 && !q.Waiting;
                 int left = (int)Math.Max(0f, Math.Ceiling(q.BuildLeft - (building ? c.Now - stamp : 0f)));
+                string rowName = FrontWords.Programme(q.Id, q.Kind);
+                if (q.Id == ProgrammeId.UplinkSite && q.Slot >= 0 && q.Slot < SpaceProgression.MaxPads)
+                {
+                    if (q.Upgrade)
+                    {
+                        int curTier = 1;
+                        if (SupportManager.Active != null)
+                            foreach (OpsSiteRow sr in SupportManager.Active.OpsMirror.Sites)
+                                if (sr.Slot == q.Slot && sr.Tier > 0) { curTier = sr.Tier; break; }
+                        rowName = "UPGRADE " + FrontViews.SiteName(q.Slot) + " -> T" + Math.Min(SpaceProgression.MaxPadTier, curTier + 1);
+                    }
+                    else rowName = (q.Priority ? "REBUILD " : "BUILD ") + FrontViews.SiteName(q.Slot);
+                }
                 v.Queue.Add(new FrontQueueView
                 {
-                    Id = q.Id, Row = q.Row, Name = FrontWords.Programme(q.Id, q.Kind), Cost = cost, Building = building, Waiting = q.Waiting, BuildLeft = left, BuildTotal = (int)build,
+                    Id = q.Id, Row = q.Row, Name = rowName, Cost = cost, Building = building, Waiting = q.Waiting, BuildLeft = left, BuildTotal = (int)build,
                     Progress = building ? Mathf.Clamp01(1f - left / build) : q.Percent / 100f
                 });
             }
@@ -148,7 +161,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             foreach (CallRow r in CallSheet.Rows)
             {
                 if (r.Front != f) continue;
-                int price = c.Price != null ? c.Price(r.Id) : CallSheet.BasePrice(r.Tier);
+                int price = CallSheet.IsSatelliteNative(r.Id) ? 0 : c.Price != null ? c.Price(r.Id) : CallSheet.BasePrice(r.Tier);
                 v.Perks.Add(new FrontPerkView
                 {
                     Id = r.Id, Rung = r.Grade, Name = r.Label, Effect = PerkEffect(r.Id), Price = price, Unlocked = CallGate.Open(r, v.Grade),
@@ -229,8 +242,18 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             { cost = SpaceProgression.Cost(bird, bus, scale); build = SpaceProgression.BuildSeconds(bird, bus); return; }
             if (q.Id == ProgrammeId.UplinkSite && q.Slot >= 0 && q.Slot < SpaceProgression.MaxPads)
             {
+                if (q.Upgrade)
+                {
+                    int curTier = 1;
+                    if (SupportManager.Active != null)
+                        foreach (OpsSiteRow s in SupportManager.Active.OpsMirror.Sites)
+                            if (s.Slot == q.Slot && s.Tier > 0) { curTier = s.Tier; break; }
+                    int nextTier = Math.Min(SpaceProgression.MaxPadTier, curTier + 1);
+                    cost = SpaceProgression.PadUpgradePrice(nextTier, scale);
+                    build = SpaceProgression.PadUpgradeSeconds(nextTier);
+                    return;
+                }
                 if (q.Priority) { cost = SpaceProgression.RebuildPrice(q.Slot, scale); build = SpaceProgression.RebuildSeconds; return; }
-                // shortcut: the client infers the host's FirstPadUsed from "no placed PAD-1 row"; wrong only if a lost PAD-1 row vanished, fine until the wire carries the flag.
                 bool firstPad1 = q.Slot == 0;
                 if (SupportManager.Active != null) foreach (OpsSiteRow s in SupportManager.Active.OpsMirror.Sites) firstPad1 &= s.Slot != 0 || s.State == SiteState.Building;
                 cost = SpaceProgression.PadPrice(q.Slot, firstPad1, scale); build = SpaceProgression.PadSeconds(q.Slot); return;

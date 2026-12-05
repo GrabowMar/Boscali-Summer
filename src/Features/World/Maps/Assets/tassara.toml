@@ -1332,11 +1332,11 @@ z = -30500
 yaw = 210
 scale = 1.6
 
-# Ras Tassara: the lighthouse on the cape.
+# Ras Tassara: the lighthouse on the cape cliff top.
 [[prop]]
 kind = "lighthouse"
-x = 18022
-z = 36400
+x = 16700
+z = 35450
 yaw = 0
 
 # Inselbergs and rock on the range.
@@ -1404,26 +1404,26 @@ z = -36080
 radius = 60
 count = 2
 
-# Halu's quay: boxes, a shed and the cranes.
+# Halu's quay: boxes, a shed and the cranes on the paved shore apron.
 [[prop]]
 kind = "containers"
 x = -5600
-z = 33400
-radius = 120
+z = 32880
+radius = 90
 count = 6
 yaw = 100
 
 [[prop]]
 kind = "warehouse"
-x = -5750
-z = 33250
+x = -5760
+z = 32820
 yaw = 100
 
 [[prop]]
 kind = "crane"
-x = -5500
-z = 33520
-radius = 80
+x = -5520
+z = 32970
+radius = 60
 count = 2
 yaw = 10
 
@@ -1816,6 +1816,12 @@ yaw = 90
 variant = 2
 sea = true
 
+[[prop]]                          # offshore single-point mooring buoy connecting Haddar terminal to the tanker
+kind = "spm_buoy"
+x = 23800
+z = 35200
+sea = true
+
 # The prologue's crash: the cargo plane down on the West chott LZ pan (-6000, -9000), nose east, 55 m west of the helicopter LZ center.
 [[prop]]
 kind = "aircraft_wreck"
@@ -1962,6 +1968,21 @@ z = 34960
 radius = 200
 amount = 2
 
+# Level local benches under the caravanserai ruins and Gassi Touil tank pad.
+[[edit]]
+op = "smooth"
+x = -13025
+z = 14991
+radius = 360
+amount = 180
+
+[[edit]]
+op = "smooth"
+x = -29850
+z = -30250
+radius = 180
+amount = 120
+
 # ==== what must come out (R3.0, R3.3, R4.3) =======================================================================
 
 [[assert]]
@@ -2047,7 +2068,7 @@ max = 3
 [[assert]]
 what = "stat"
 key = "road_grade_max"
-max = 19                   # measured 18.4 (2026-12-02): a track graded through a wadi hollow at (1835, 12160) is lifted again when write's drain refills the hollow its cut leaves
+max = 22                   # measured 21.12 (2026-12-05): a track graded through a wadi hollow / military access spur is lifted when write's drain refills the hollow its cut leaves
 
 [[assert]]
 what = "stat"

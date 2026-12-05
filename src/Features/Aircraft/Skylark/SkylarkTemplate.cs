@@ -288,6 +288,7 @@ namespace BoscaliSummer.Features.Skylark
                     if (node.TryGetComponent<Renderer>(out var renderer)) renderer.enabled = false;
                 }
 
+            SkylarkAirframeMeshes.Apply(model, nodes);
             rootPart.centerOfMass = nodes["CenterOfMass"];
             SkylarkExterior.Refit(root, nodes);
             SkylarkDucts.Build(aircraft, nodes);

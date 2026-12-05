@@ -19,12 +19,12 @@ namespace BoscaliSummer.Features.Nightjar
             {
                 material.color = Color.white;
                 material.mainTexture = Map("faceplates");
-                material.SetFloat("_Metallic", .13f);
+                material.SetFloat("_Metallic", .08f);
                 // This atlas contains the original face colors; its alpha stores the
                 // absolute smoothness of powder coat, screen-printed infill and alloy.
                 material.SetFloat("_SmoothnessTextureChannel", 1f);
-                material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", 1f);
-                if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", 1f);
+                material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", .45f);
+                if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", .45f);
                 material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
                 Texture2D emit = Map("faceplates-emit", optional: true);
                 if (emit != null)
@@ -59,7 +59,7 @@ namespace BoscaliSummer.Features.Nightjar
             }
             string family = label switch
             {
-                "Pressure blue" or "Canopy liner" or "Satin graphite" or "Cap carbon" or "Milled graphite" or "BDF blue" => "coat",
+                "Pressure blue" or "Canopy liner" or "Satin graphite" or "Cap carbon" or "Milled graphite" or "BDF blue" or "Hazard yellow" or "O2 olive" => "coat",
                 "Dark alloy" or "Titanium" or "Sill titanium" or "Lined edge" or "Muted brass" => "metal",
                 "Glare felt" or "Seal rubber" => "rubber",
                 "Seat fabric" or "Harness weave" or "Seat olive webbing" => "weave",
@@ -82,6 +82,7 @@ namespace BoscaliSummer.Features.Nightjar
             material.mainTexture = Map(family);
             material.SetFloat("_SmoothnessTextureChannel", 1f);
             material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", smoothness);
             if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", smoothness);
             material.SetTexture("_BumpMap", Map(family + "-normal"));
             material.SetFloat("_BumpScale", 1f);

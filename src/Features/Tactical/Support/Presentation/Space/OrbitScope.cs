@@ -189,7 +189,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     b.Add(x - 1f, y + 4f, hx - 1f, hy, hx + 1f, hy, x + 1f, y + 4f, fire.WithAlpha(0.05f), fire, fire, fire.WithAlpha(0.05f));
                     AvStrokes.Fill(b, hx - 1.5f, hy - 1.5f, 3f, 3f, new Rgba(1f, 0.95f, 0.85f, 1f));
                 }
-                Label(x, y - 6f, SpaceProgression.PadName(s.Slot) + (st == PadState.Down ? " LOST" : ""), st == PadState.Down ? AvInk.Hostile : RoomInk.Steel);
+                Label(x, y - 6f, SpaceProgression.PadName(s.Slot) + (st == PadState.Down ? " LOST" : " T" + Mathf.Max(1, f.PadTier(s.Slot))), st == PadState.Down ? AvInk.Hostile : RoomInk.Steel);
             }
         }
 

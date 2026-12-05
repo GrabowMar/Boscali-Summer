@@ -30,6 +30,15 @@ namespace BoscaliSummer.Features.Maps.Runtime
             foreach (Renderer renderer in root.GetComponents<Renderer>()) renderer.enabled = false;
             foreach (Collider collider in root.GetComponents<Collider>()) collider.enabled = false;
             PhysicMaterial ground = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+            Transform surfacePad = pad.Find("surface");
+            if (surfacePad != null && surfacePad.TryGetComponent(out MeshCollider meshCol) && meshCol.sharedMesh != null)
+            {
+                Bounds b = meshCol.sharedMesh.bounds;
+                Object.DestroyImmediate(meshCol);
+                BoxCollider box = surfacePad.gameObject.AddComponent<BoxCollider>();
+                box.center = new Vector3(b.center.x, PavingHeight - 0.5f, b.center.z);
+                box.size = new Vector3(Mathf.Max(1f, b.size.x), 1f, Mathf.Max(1f, b.size.z));
+            }
             foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true))
                 if (collider.enabled)
                 {
@@ -93,7 +102,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             string wanted = strip.surface == "asphalt" ? "asphalt" : "road_dirt";
             Dictionary<string, Material> borrowed = MapTowns.BorrowMaterials(manager, new[] { wanted });
             if (!borrowed.TryGetValue(wanted, out Material material) || material == null) return;
-            foreach (string child in new[] { "runway", "apron", "taxi" })
+            foreach (string child in new[] { "runway", "shoulders", "apron", "taxi" })
             {
                 Transform part = pad.Find(child);
                 if (part == null) continue;
@@ -151,10 +160,12 @@ namespace BoscaliSummer.Features.Maps.Runtime
             {
                 Vector3 from = ReadPoint(layout, i);
                 Vector3 to = ReadPoint(layout, i + 3);
-                if ((to - from).sqrMagnitude < .01f) continue;
+                float length = (to - from).magnitude;
+                if (length < .1f) continue;
                 var road = new Road();
-                road.AddPoint(new GlobalPosition(from));
-                road.AddPoint(new GlobalPosition(to));
+                int steps = Mathf.Max(1, Mathf.CeilToInt(length / 50f));
+                for (int s = 0; s <= steps; s++)
+                    road.AddPoint(new GlobalPosition(Vector3.Lerp(from, to, (float)s / steps)));
                 road.CalcLength();
                 network.roads.Add(road);
             }
@@ -174,15 +185,19 @@ namespace BoscaliSummer.Features.Maps.Runtime
             // Some stock fixtures are baked into a single mesh. Move that mesh in the runway's frame, preserving
             // its materials and heights while moving both rows onto the authored pavement edges.
             Quaternion toRunway = Quaternion.Inverse(Quaternion.LookRotation(along));
+            float widthScale = strip.width / runway.GetWidth();
+            float lengthScale = strip.length / along.magnitude;
             Transform lights = Point(root, "Runway lights", Vector3.up * PavingHeight);
-            lights.localScale = new Vector3(strip.width / runway.GetWidth(), 1f, strip.length / along.magnitude);
             var made = new List<Renderer>();
             Renderer[] registered = donor.runwayLights ?? Array.Empty<Renderer>();
             foreach (MeshRenderer original in donor.GetComponentsInChildren<MeshRenderer>(true))
             {
                 if (!registered.Contains(original) && !original.sharedMaterials.Any(material => material != null && material.name == "MeshLight")) continue;
                 if (!original.TryGetComponent(out MeshFilter mesh) || mesh.sharedMesh == null) continue;
-                Transform part = Point(lights, original.name, toRunway * (original.transform.position - midpoint));
+                Vector3 scaledPos = toRunway * (original.transform.position - midpoint);
+                scaledPos.x *= widthScale;
+                scaledPos.z *= lengthScale;
+                Transform part = Point(lights, original.name, scaledPos);
                 part.localRotation = toRunway * original.transform.rotation;
                 part.localScale = original.transform.lossyScale;
                 part.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
@@ -204,9 +219,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
         {
             foreach (Road road in network.roads)
             {
-                Vector3 from = road.points[0].AsVector3(), to = road.points[1].AsVector3();
-                if ((at - to).sqrMagnitude < .01f) return Quaternion.LookRotation(from - to);
-                if ((at - from).sqrMagnitude < .01f) return Quaternion.LookRotation(to - from);
+                int last = road.points.Count - 1;
+                if (last < 1) continue;
+                Vector3 start = road.points[0].AsVector3(), end = road.points[last].AsVector3();
+                if ((at - end).sqrMagnitude < .01f) return Quaternion.LookRotation(road.points[last - 1].AsVector3() - end);
+                if ((at - start).sqrMagnitude < .01f) return Quaternion.LookRotation(road.points[1].AsVector3() - start);
             }
             return fallback;
         }

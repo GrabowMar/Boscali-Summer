@@ -44,7 +44,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         public void Paint(FrontRoomView v, in SpaceAsk ask)
         {
             status.SetShown(!s.Linked);
-            bool guidance = s.Linked && s.LaunchVisible && s.Stage != SpaceStage.Operate && s.Stage != SpaceStage.PadLost;
+            bool guidance = s.Linked && (s.PadsVisible || s.LaunchVisible) && s.Stage != SpaceStage.Operate && s.Stage != SpaceStage.PadLost;
             next.SetShown(guidance);
             if (!s.Linked)
             {

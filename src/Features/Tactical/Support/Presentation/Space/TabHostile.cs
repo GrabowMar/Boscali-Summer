@@ -36,9 +36,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             }
             intercept = p.Add(new SpaceContactRow(p.Content, AvIcon.Target));
             acts = p.Buttons(OpsKit.Spec("INTERCEPT", Intercept, AvButtonStyle.Danger),
+                OpsKit.Spec("PAD ASAT ->", () => s.OpenLaunchAsat(s.Desk.Hostile)),
                 OpsKit.Spec("CHIP IN", () => FrontPanels.Donate(s.Fronts, Front.Space, s.View, chipRow)),
                 OpsKit.Spec("AIR INTERCEPT", AirIntercept, AvButtonStyle.Danger));
-            acts.Controls[0].Help = "ASAT on the selected track: launcher at your pad, 60 s countdown. Press twice.";
+            acts.Controls[0].Help = "ASAT on the selected track: launcher at an auto-selected pad. Press twice.";
+            acts.Controls[1].Help = "Choose a specific launch pad for ASAT intercept in 2 · LAUNCH.";
             corridor = p.Add(new SpaceContactRow(p.Content, AvIcon.ArrowUpRight));
             corridor.Help = "Air-launched ASAT-79 Apogee envelope on supersonic fighters (Revoker, Ifrit, Vortex, Darkreach).";
             padHead = p.Section(AvIcon.Target, "HOSTILE LAUNCH SITES");
@@ -145,11 +147,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                 : engage ? "T" + id + " · " + Mathf.RoundToInt(v.Asat.Cost) + " FUNDS · " + FrontRules.Clock(v.Asat.BuildSeconds) + " PREP · 60 S COUNTDOWN"
                 : v.Asat.Refusal;
             intercept.Set("INTERCEPT", state, "", outgoing || queued ? AvState.Caution : confirming ? AvState.Danger : AvState.Info);
-            AvControl go = acts.Controls[0], chip = acts.Controls[1];
+            AvControl go = acts.Controls[0], pickPad = acts.Controls[1], chip = acts.Controls[2];
             OpsKit.Label(go, confirming ? "CONFIRM" : "INTERCEPT");
             go.Armed = confirming;
             go.gameObject.SetActive(has && !outgoing && !queued);
             OpsKit.Enable(go, engage);
+            pickPad.gameObject.SetActive(has && !outgoing && !queued);
+            OpsKit.Enable(pickPad, engage);
             chip.gameObject.SetActive(ap > 0);
             OpsKit.Label(chip, "CHIP " + ap);
             OpsKit.Enable(chip, ap > 0 && v.Allocation >= ap);
@@ -170,7 +174,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
                     "AIR-ASAT", AvState.Info);
             }
 
-            AvControl air = acts.Controls[2];
+            AvControl air = acts.Controls[3];
             GameManager.GetLocalAircraft(out Aircraft craft);
             IOrbitalSortie sortie = craft != null && !craft.disabled ? craft.GetComponent<IOrbitalSortie>() : null;
             bool showAir = has && !outgoing && !queued && sortie != null;

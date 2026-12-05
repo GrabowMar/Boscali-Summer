@@ -37,6 +37,12 @@ namespace BoscaliSummer.Features.Skylark
                 Surface("Flap_" + side, .1092f, new Vector3(sign * 1.095f, .27f, -1.35164f));
                 Surface("Elevon_" + side, .4396f, new Vector3(sign * 2.115f, .27f, -1.53932f));
                 Surface("Sidepod_" + side, 1.3502f, new Vector3(sign * 1.95497f, -.332f, -1.22615f));
+                // Box-wing vertical tip endplates act as stabilizing vertical fins (measured YZ area 0.62 m^2 at Scale 1.15),
+                // improving directional stability and reducing wingtip vortex drag rather than acting as horizontal surfaces.
+                AeroPart endplate = nodes["Endplate_" + side].GetComponentInParent<AeroPart>(true);
+                endplate.SetWingArea(.47f * SkylarkTemplate.Scale * SkylarkTemplate.Scale);
+                endplate.LiftNormal.position = aircraft.transform.TransformPoint(new Vector3(sign * 3.41f, -.02f, -1.53f) * SkylarkTemplate.Scale);
+                endplate.LiftNormal.rotation = Quaternion.LookRotation(aircraft.transform.forward, aircraft.transform.right);
             }
             void Surface(string name, float area, Vector3 center)
             {

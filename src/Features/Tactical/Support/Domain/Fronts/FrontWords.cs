@@ -16,12 +16,12 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
         Rephased = 53, PassBooked = 54, PassCancelled = 55, NoPass = 56, NoDeltaV = 57,
         DriverTooLight = 58, NeedsSensor = 59, PadBusy = 60, OpsDisabled = 61, DeorbitBlocked = 62, Scrubbed = 63, SatDark = 64,
         NoFreePad = 65, PadTooClose = 66, PadCooling = 67, ShipBase = 68,
-        AirLaunchUnavailable = 69, SpaceFundsLow = 70
+        AirLaunchUnavailable = 69, SpaceFundsLow = 70, NeedsTier2Pad = 71
     }
 
     internal static class FrontWords
     {
-        public const byte MaxOutcome = (byte)FrontOutcome.SpaceFundsLow;
+        public const byte MaxOutcome = (byte)FrontOutcome.NeedsTier2Pad;
 
         public static bool Good(FrontOutcome o) => (o >= FrontOutcome.Ok && o <= FrontOutcome.FocusCleared) || o == FrontOutcome.Relocated ||
             o == FrontOutcome.Rephased || o == FrontOutcome.PassBooked || o == FrontOutcome.PassCancelled;
@@ -32,8 +32,11 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
 
         public static string Programme(ProgrammeId id, byte kind)
         {
-            if (id != ProgrammeId.LaunchSatellite || !GeoSpace.TryUnpackLaunch(kind, out BirdKind bird, out SatelliteBus bus)) return Programme(id);
-            return Programme(id) + " · " + Bird((int)bird) + (bus == SatelliteBus.Balanced ? "" : " · " + SpaceProgression.Drive(bus).Name);
+            if (id == ProgrammeId.LaunchSatellite && GeoSpace.TryUnpackLaunch(kind, out BirdKind bird, out SatelliteBus bus))
+                return Programme(id) + " · " + Bird((int)bird) + (bus == SatelliteBus.Balanced ? "" : " · " + SpaceProgression.Drive(bus).Name);
+            if (id == ProgrammeId.Asat && kind > 0 && kind <= SpaceProgression.MaxPads)
+                return Programme(id) + " · " + SpaceProgression.PadName(kind - 1);
+            return Programme(id);
         }
 
         public static string TruckMove(FrontOutcome code) =>
@@ -84,6 +87,7 @@ namespace BoscaliSummer.Features.Support.Domain.Fronts
                 case FrontOutcome.ShipBase: return "SHIP BASE · PICK A LAND AIRBASE";
                 case FrontOutcome.AirLaunchUnavailable: return "AIR INTERCEPT REQUIRES A FLYING BOOSTER-EQUIPPED INTERCEPTOR AT RELEASE ALTITUDE";
                 case FrontOutcome.SpaceFundsLow: return "INSUFFICIENT SPACE FRONT FUNDS";
+                case FrontOutcome.NeedsTier2Pad: return "UPGRADE A PAD TO TIER 2 IN STEP 1 FIRST";
                 default: return "";
             }
         }

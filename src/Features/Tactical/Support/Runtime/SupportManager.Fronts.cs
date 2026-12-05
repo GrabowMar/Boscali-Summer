@@ -28,8 +28,9 @@ namespace BoscaliSummer.Features.Support.Runtime
             FrontRules.BelongsTo(front, programme) && (programme == ProgrammeId.LaunchSatellite ? GeoSpace.TryUnpackLaunch(kind, out _, out _) : kind <= SpaceProgression.MaxPads)
                 ? SendSpace(SpaceCommandKind.FrontQueue, 0, new[] { Pack(front, (int)programme | (kind << 4)), hasPoint ? SofCodes.PackPoint(x, z) : 0 }) : 0;
 
-        internal int FrontQueueAsat(int trackId) => trackId > 0
-            ? SendSpace(SpaceCommandKind.FrontQueue, 0, new[] { Pack(Front.Space, (int)ProgrammeId.Asat), 0, trackId }) : 0;
+        internal int FrontQueueAsat(int trackId, int padChoice = 0) =>
+            trackId > 0 && padChoice >= 0 && padChoice <= SpaceProgression.MaxPads
+                ? SendSpace(SpaceCommandKind.FrontQueue, 0, new[] { Pack(Front.Space, (int)ProgrammeId.Asat | (padChoice << 4)), 0, trackId }) : 0;
 
         internal int AirIntercept(int trackId) => trackId > 0 ? SendSpace(SpaceCommandKind.AirIntercept, trackId, null) : 0;
 

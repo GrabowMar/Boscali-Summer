@@ -1,8 +1,12 @@
 using System.Globalization;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Domain.Ops;
 using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Presentation.Fronts;
+using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
@@ -14,10 +18,13 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private const float PlotInset = 12f, LegendBottom = 44f, LegendCell = 81f, LegendRow = 18f;
         private static readonly string[] LegendNames = { "OWN", "PAD", "HOSTILE", "TRACK", "FOOTPRINT", "ASAT", "CORRIDOR" };
 
-        private RectTransform plot, plotHead, plotLegend, plotPick;
+        private RectTransform plot, plotHead, plotLegend, plotPick, quickBar;
         private AvVector plotEdge, plotSwatches;
-        private TMP_Text plotTitle, plotMode, plotDetail, plotInstruction;
+        private TMP_Text plotTitle, plotMode, plotDetail, plotInstruction, quickLabel;
         private readonly TMP_Text[] plotKeys = new TMP_Text[LegendNames.Length];
+        private readonly AvControl[] quickBtns = new AvControl[3];
+        private readonly System.Action[] quickActs = new System.Action[3];
+        private bool quickRegistered;
         private Vector2 plotBounds, plotTheatre;
         private (int Slot, int Pad, int Track, int Serial) plotFocus = (-2, -2, -1, -1);
 
@@ -37,6 +44,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
 
             AvText.Set(plotMode, relief ? "RELIEF" : "PLAN");
             UpdatePlotDetail();
+            UpdateQuickBar(bounds);
             string instruction = desk.Banner ?? "";
             bool picking = instruction.Length > 0;
             if (plotPick.gameObject.activeSelf != picking) plotPick.gameObject.SetActive(picking);
@@ -68,6 +76,23 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             plotInstruction = PlotLabel(plotPick, "", AvTextRole.DataStrong, FocusInk);
             AvText.Fit(plotInstruction, false);
             plotPick.gameObject.SetActive(false);
+
+            quickBar = PlotPanel("Quick action bar", FocusInk);
+            CanvasGroup qg = quickBar.gameObject.AddComponent<CanvasGroup>();
+            qg.ignoreParentGroups = true;
+            qg.interactable = true;
+            qg.blocksRaycasts = true;
+            quickLabel = PlotLabel(quickBar, "", AvTextRole.DataSmall, FocusInk);
+            for (int i = 0; i < quickBtns.Length; i++)
+            {
+                int idx = i;
+                quickBtns[i] = AvControl.Make(quickBar, new AvControl.Spec("", () => quickActs[idx]?.Invoke(), AvButtonStyle.Default));
+                quickBtns[i].Accent = FocusInk;
+                quickBtns[i].SingleLine();
+            }
+            quickBar.gameObject.SetActive(false);
+            quickRegistered = false;
+
             plotBounds = Vector2.zero;
             plotTheatre = Vector2.zero;
             plotFocus = (-2, -2, -1, -1);
@@ -178,15 +203,108 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             AvText.Set(plotDetail, focus + "  /  " + scale);
         }
 
+        private void UpdateQuickBar(Vector2 bounds)
+        {
+            if (quickBar == null || desk == null || !active || ops == null || bounds.x < 520f)
+            {
+                SetQuickShown(false);
+                return;
+            }
+            string head = "";
+            int n = 0;
+            int slot = desk.Slot;
+            if (slot >= 0 && slot < Slots && present[slot])
+            {
+                OpsSlotRow row = ops.Slots[slot];
+                head = SpaceProgression.SatName(row.Kind, row.Serial);
+                bool ready = !darkMark[slot] && row.BusyUntil <= now && row.RechargeEnd <= now;
+                if (row.Kind == BirdKind.Radar)
+                {
+                    SetQuickBtn(n++, "RECON", AvButtonStyle.Primary, ready, () => desk.FireAbility?.Invoke(SupportActionId.Recon), "Arm RECON SWEEP (0 AP) on the map.");
+                    SetQuickBtn(n++, "OVERWATCH", AvButtonStyle.Default, ready, () => desk.FireAbility?.Invoke(SupportActionId.Overwatch), "Arm GMTI OVERWATCH (0 AP) on the map.");
+                    SetQuickBtn(n++, "PIP FEED", AvButtonStyle.Default, true, () => desk.OpenPip?.Invoke(slot), "Open compact PIP downlink for " + head + ".");
+                }
+                else if (row.Kind == BirdKind.Optical)
+                {
+                    SetQuickBtn(n++, "CAMERA", AvButtonStyle.Primary, ready, () => desk.FireAbility?.Invoke(SupportActionId.SatCamera), "Arm LIVE CAMERA (0 AP) on the map.");
+                    SetQuickBtn(n++, "PIP FEED", AvButtonStyle.Default, true, () => desk.OpenPip?.Invoke(slot), "Open compact PIP downlink for " + head + ".");
+                }
+                else
+                {
+                    bool armedRounds = ready && row.Rounds > 0;
+                    SetQuickBtn(n++, "STARFALL", AvButtonStyle.Primary, armedRounds, () => desk.FireAbility?.Invoke(SupportActionId.Starfall), "Arm STARFALL salvo (0 AP) on the map.");
+                    SetQuickBtn(n++, "ORBITAL ROD", AvButtonStyle.Danger, armedRounds, () => desk.FireAbility?.Invoke(SupportActionId.Artillery), "Arm ORBITAL ROD strike (0 AP) on the map.");
+                }
+            }
+            else if (desk.Pad >= 0 && desk.Pad < Pads && (padsLive & (1 << desk.Pad)) != 0)
+            {
+                OpsSiteRow padRow = pads[desk.Pad];
+                int tier = Mathf.Clamp(padRow.Tier > 0 ? padRow.Tier : 1, 1, SpaceProgression.MaxPadTier);
+                head = SpaceProgression.PadName(desk.Pad) + " · T" + tier;
+                if (tier < SpaceProgression.MaxPadTier && !padRow.Upgrading)
+                    SetQuickBtn(n++, "UPGRADE T" + (tier + 1), AvButtonStyle.Primary, true, () => desk.UpgradePad?.Invoke(desk.Pad), "Upgrade " + SpaceProgression.PadName(desk.Pad) + " to Tier " + (tier + 1) + ".");
+                SetQuickBtn(n++, "LAUNCH ->", AvButtonStyle.Default, true, () => desk.OpenLaunchFromPad?.Invoke(desk.Pad), "Open 2 · LAUNCH on " + SpaceProgression.PadName(desk.Pad) + ".");
+            }
+            else if (desk.Hostile > 0)
+            {
+                head = "TRK T" + desk.Hostile;
+                SetQuickBtn(n++, "LAUNCH ASAT", AvButtonStyle.Danger, true, () => desk.InterceptTrack?.Invoke(desk.Hostile), "Stage a pad-launched ASAT interceptor for T" + desk.Hostile + ".");
+            }
+
+            if (n == 0)
+            {
+                SetQuickShown(false);
+                return;
+            }
+            SetQuickShown(true);
+            for (int i = n; i < quickBtns.Length; i++) quickBtns[i].Rect.gameObject.SetActive(false);
+
+            AvText.Set(quickLabel, head);
+            float labelW = Mathf.Clamp(AvText.Width(quickLabel) + 12f, 64f, 128f);
+            float btnW = 98f, gap = 6f;
+            float totalW = Mathf.Min(bounds.x - PlotInset * 2f - 230f, 12f + labelW + n * (btnW + gap));
+            float barX = Mathf.Max(PlotInset + 226f, (bounds.x - totalW) * 0.5f);
+            AvLay.Place(quickBar, barX, PlotInset, totalW, 34f);
+            AvLay.Place(quickLabel, 10f, 4f, labelW, 26f);
+            float bx = 10f + labelW;
+            float eachW = Mathf.Max(64f, (totalW - bx - 8f - (n - 1) * gap) / n);
+            for (int i = 0; i < n; i++)
+                AvLay.Place(quickBtns[i].Rect, bx + i * (eachW + gap), 4f, eachW, 26f);
+        }
+
+        private void SetQuickBtn(int index, string label, AvButtonStyle style, bool enabled, System.Action act, string help)
+        {
+            AvControl c = quickBtns[index];
+            c.Rect.gameObject.SetActive(true);
+            c.SetStyle(style);
+            OpsKit.Label(c, label);
+            OpsKit.Enable(c, enabled);
+            c.Help = help;
+            quickActs[index] = act;
+        }
+
+        private void SetQuickShown(bool show)
+        {
+            if (quickBar == null) return;
+            if (quickBar.gameObject.activeSelf != show) quickBar.gameObject.SetActive(show);
+            if (show && !quickRegistered) { MapControlRects.Register(quickBar); quickRegistered = true; }
+            else if (!show && quickRegistered) { MapControlRects.Unregister(quickBar); quickRegistered = false; }
+        }
+
         private void HidePlot()
         {
+            SetQuickShown(false);
             if (plot != null && plot.gameObject.activeSelf) plot.gameObject.SetActive(false);
         }
 
         private void ResetPlot()
         {
+            SetQuickShown(false);
             if (plot != null) Destroy(plot.gameObject);
-            plot = plotHead = plotLegend = plotPick = null;
+            plot = plotHead = plotLegend = plotPick = quickBar = null;
+            quickLabel = null;
+            System.Array.Clear(quickBtns, 0, quickBtns.Length);
+            System.Array.Clear(quickActs, 0, quickActs.Length);
             plotEdge = plotSwatches = null;
             plotTitle = plotMode = plotDetail = plotInstruction = null;
             System.Array.Clear(plotKeys, 0, plotKeys.Length);

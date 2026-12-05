@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal static readonly Color32 SelectionInk = new Color32(242, 183, 92, 255);
         internal static readonly Color32 PaperInk = new Color32(238, 232, 218, 255);
 
-        private enum Section { Fleet, Launch, Tracks }
+        private enum Section { Pads, Launch, Orbit }
 
         internal readonly SupportManager Manager;
         internal readonly FrontController Fronts;
@@ -45,7 +45,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         private bool perkPick;
         private int seenSlot = -1;
         private SpaceStage seenStage;
-        private Section section = Section.Launch;
+        private Section section = Section.Pads;
         private bool sectionChosen;
         private float failedUntil;
         private string confirmKey = "";
@@ -57,7 +57,10 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         internal OpsStateData Ops => View.Ops;
         internal float Now => View.Now;
         internal SpaceStage Stage { get; private set; }
+        internal bool PadsVisible => section == Section.Pads;
         internal bool LaunchVisible => section == Section.Launch;
+        internal bool OrbitVisible => section == Section.Orbit;
+        internal int SectionIndex => (int)section;
         internal bool Linked => View != null && View.Ops != null;
         internal SpacePick Armed => armed;
         internal bool PickingPad => armed == SpacePick.Pad;
@@ -70,6 +73,11 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         {
             Manager = manager; Fronts = fronts; Desk = desk; Downlink = downlink;
             this.perk = perk; this.perkAt = perkAt; this.refresh = refresh; this.releaseMap = releaseMap;
+            Desk.FireAbility = FirePerk;
+            Desk.OpenPip = OpenPip;
+            Desk.UpgradePad = UpgradePad;
+            Desk.OpenLaunchFromPad = OpenLaunchFromPad;
+            Desk.InterceptTrack = OpenLaunchAsat;
             body = console.Page(2);
             band = new SpaceConsoleBand(console.Root, i => OpenSection((Section)i, true));
             console.PageBand(2, band);
@@ -77,16 +85,16 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             sections = new AvCard[3];
             for (int i = 0; i < sections.Length; i++)
                 sections[i] = body.Add(new AvCard(body.Content, body.Ticker, body.Inner, brackets: false));
-            AvFlow fleetFlow = sections[(int)Section.Fleet].Flow;
+            AvFlow padsFlow = sections[(int)Section.Pads].Flow;
             AvFlow launchFlow = sections[(int)Section.Launch].Flow;
-            AvFlow tracksFlow = sections[(int)Section.Tracks].Flow;
-            scope = tracksFlow.Add(new OrbitScope(tracksFlow.Content));
-            scope.Set(this);
-            pad = new TabPad(launchFlow, this);
-            pads = new TabPads(launchFlow, this);
+            AvFlow orbitFlow = sections[(int)Section.Orbit].Flow;
+            pad = new TabPad(padsFlow, this);
+            pads = new TabPads(padsFlow, this);
             wizard = new TabWizard(launchFlow, this);
-            fleet = new TabFleet(fleetFlow, this);
-            hostile = new TabHostile(tracksFlow, this);
+            scope = orbitFlow.Add(new OrbitScope(orbitFlow.Content));
+            scope.Set(this);
+            fleet = new TabFleet(orbitFlow, this);
+            hostile = new TabHostile(orbitFlow, this);
             ShowSection();
         }
 
@@ -132,23 +140,56 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
         // Map callbacks (via CallsPanel) show the destination section before revealing its selection.
         internal void FocusSlot(int slot)
         {
-            OpenSection(Section.Fleet, true);
+            OpenSection(Section.Orbit, true);
             SelectSlot(slot);
             scrollTo = () => fleet.RectOf(slot);
         }
 
         internal void FocusPad(int p)
         {
-            OpenSection(Section.Launch, true);
+            OpenSection(Section.Pads, true);
             Touch(); Desk.Pad = p; Refresh();
             scrollTo = () => pads.RectOf(p);
         }
 
         internal void FocusHostile(int id)
         {
-            OpenSection(Section.Tracks, true);
+            OpenSection(Section.Orbit, true);
             SelectHostile(id);
             scrollTo = () => hostile.RectOf(id);
+        }
+
+        internal void OpenSectionIndex(int index) => OpenSection((Section)Mathf.Clamp(index, 0, 2), true);
+
+        internal void OpenPads() => OpenSection(Section.Pads, true);
+
+        internal void OpenLaunchFromPad(int padIndex)
+        {
+            Touch();
+            wizard.OpenSatellite(padIndex + 1);
+            OpenSection(Section.Launch, true);
+        }
+
+        internal void OpenLaunchAsat(int trackId)
+        {
+            Touch();
+            if (trackId > 0) Desk.Hostile = trackId;
+            wizard.OpenAsat();
+            OpenSection(Section.Launch, true);
+        }
+
+        internal void OpenPip(int slot)
+        {
+            Touch();
+            if (slot >= 0 && Downlink != null) Downlink.Open(slot);
+        }
+
+        internal void UpgradePad(int padIndex)
+        {
+            Touch();
+            if (!Linked || padIndex < 0 || padIndex >= SpaceProgression.MaxPads) return;
+            if (!F.CanUpgradePad(padIndex)) return;
+            Fronts.Queue(Front.Space, ProgrammeId.UplinkSite, (byte)(padIndex + 1));
         }
 
         private void OpenSection(Section next, bool chosen)
@@ -302,7 +343,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             try
             {
                 TickPicks();
-                if (Desk.Active && section == Section.Tracks) scope.Tick();
+                if (Desk.Active && section == Section.Orbit) scope.Tick();
             }
             catch (Exception e)
             {
@@ -447,7 +488,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Space
             for (int i = 0; i < SpaceDesk.Slots; i++) if (Linked && v.Slots.Sat(i).Phase == SatPhase.None) Desk.HasAim[i] = false;
 
             if (!sectionChosen && Linked && armed == SpacePick.None && !perkPick)
-                OpenSection(v.Slots.FirstSat(SatPhase.Orbit) >= 0 ? Section.Fleet : Section.Launch, false);
+                OpenSection(v.Slots.FirstSat(SatPhase.Orbit) >= 0 ? Section.Orbit : v.Slots.LivePads > 0 ? Section.Launch : Section.Pads, false);
 
             band.Paint(v, Stage, Linked);
             wizard.Paint(v);

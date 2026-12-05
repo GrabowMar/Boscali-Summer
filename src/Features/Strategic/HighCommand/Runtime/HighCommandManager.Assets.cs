@@ -689,7 +689,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
         }
 
         private bool TryPlaceAround(UnitDefinition definition, Vector3 anchor, int seed, out Vector3 position, out Quaternion rotation)
-            => TryPlaceAround(definition, anchor, seed, 0f, 3, out position, out rotation);
+            => TryPlaceAround(definition, anchor, seed, 0f, 5, out position, out rotation);
 
         private bool TryPlaceAround(UnitDefinition definition, Vector3 anchor, int seed, float radiusOffset,
             out Vector3 position, out Quaternion rotation)
@@ -704,10 +704,10 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
             for (int ring = 0; ring < rings; ring++)
             {
-                float radius = (90f + radiusOffset) * (1f + ring * 0.9f);
-                for (int attempt = 0; attempt < 12; attempt++)
+                float radius = (110f + radiusOffset) * (1f + ring * 0.85f);
+                for (int attempt = 0; attempt < 16; attempt++)
                 {
-                    float angle = (seed * 0.618f + attempt + ring * 5) * Mathf.PI / 6f;
+                    float angle = (seed * 0.618f + attempt + ring * 5) * Mathf.PI / 8f;
                     Vector3 direction = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
                     rotation = Quaternion.LookRotation(direction);
                     if (GroundPlacement.TryPlace(definition, anchor + direction * radius, rotation, out position)) return true;

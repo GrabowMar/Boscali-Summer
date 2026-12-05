@@ -29,7 +29,12 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 OpsSiteRow s = ops.Sites[i];
                 if (s.Slot >= SpaceProgression.MaxPads) continue;
                 float h = s.Health / 100f, lostAt = s.CoolingEnd - SpaceProgression.RebuildCooling;
-                var pad = new FleetPad { AutoRebuild = s.AutoRebuild, Phase = s.Phase, PhaseEnd = s.PhaseEnd, Placed = s.State != SiteState.Building };
+                var pad = new FleetPad
+                {
+                    AutoRebuild = s.AutoRebuild, Upgrading = s.Upgrading,
+                    Tier = s.Tier > 0 ? s.Tier : (byte)(s.State == SiteState.Building ? 0 : 1),
+                    Phase = s.Phase, PhaseEnd = s.PhaseEnd, Placed = s.State != SiteState.Building
+                };
                 switch (s.State)
                 {
                     case SiteState.Up: pad.Health = Math.Max(h, SpaceRules.DamagedHealth + 0.01f); break;
@@ -194,7 +199,8 @@ namespace BoscaliSummer.Features.Support.Domain.Space
                 case FrontOutcome.PadFull: return padChoice > 0 ? SpaceProgression.PadName(padChoice - 1) + " FULL" : Full(f, scale);
                 case FrontOutcome.BirdsUp: return OrbitFull(f);
                 case FrontOutcome.KindUp: return SpaceProgression.KindText(f, kind);
-                case FrontOutcome.DriverTooLight: return "NEEDS STANDARD";
+                case FrontOutcome.DriverTooLight: return "NEEDS STANDARD OR HEAVY BUS";
+                case FrontOutcome.NeedsTier2Pad: return "UPGRADE A PAD TO TIER 2 FIRST";
                 case FrontOutcome.NeedsSensor: return "NEEDS A SENSOR UP";
                 default: return o.ToString().ToUpperInvariant();
             }
@@ -211,7 +217,7 @@ namespace BoscaliSummer.Features.Support.Domain.Space
         /// <summary>Every pad slot used and one DOWN: the fix is its REBUILD row, not a new pad or a deorbit.</summary>
         public static string RebuildFirst(SpaceFleet f) => SpaceProgression.PadName(SpaceProgression.RebuildPad(f)) + " DOWN · REBUILD IT IN LAUNCH";
 
-        private static string OrbitFull(SpaceFleet f) => "ORBIT FULL " + f.Occupied + "/" + f.PadCap * f.SatsPerPad + " · DEORBIT ONE TO REPLACE";
+        private static string OrbitFull(SpaceFleet f) => "ORBIT FULL " + f.Occupied + "/" + f.Capacity + " · DEORBIT ONE TO REPLACE";
 
         /// <summary>Why a picked pad spot is refused before it is sent; "" when it looks legal.</summary>
         public static string PadMiss(string nearestBase, float outsideKm, int tooClosePad)
@@ -274,11 +280,13 @@ namespace BoscaliSummer.Features.Support.Domain.Space
             {
                 case PadState.None: return "EMPTY SLOT";
                 case PadState.Building: return p.Placed ? "REBUILDING" : "BUILDING";
-                case PadState.Down: return "DOWN · " + f.DarkOn(pad, now) + " DARK · " + f.Load(pad) + "/" + f.SatsPerPad;
+                case PadState.Down: return "DOWN · " + f.DarkOn(pad, now) + " DARK · " + f.Load(pad) + "/" + SpaceProgression.SatsForTier(Math.Max(1, f.PadTier(pad)), f.SatsPerPad);
             }
-            string text = (s == PadState.Damaged ? "DAMAGED " : "LIVE ") + Whole(p.Health * 100f) + " %";
-            if (p.Phase != PadPhase.Idle && p.PhaseEnd > now) text += " · " + p.Phase.ToString().ToUpperInvariant() + " " + Clock(p.PhaseEnd - now);
-            return text + " · " + f.Load(pad) + "/" + f.SatsPerPad;
+            int tier = Math.Max(1, f.PadTier(pad));
+            string text = "T" + tier + " · " + (s == PadState.Damaged ? "DAMAGED " : "LIVE ") + Whole(p.Health * 100f) + " %";
+            if (p.Upgrading) text += " · UPGRADING T" + Math.Min(SpaceProgression.MaxPadTier, tier + 1);
+            else if (p.Phase != PadPhase.Idle && p.PhaseEnd > now) text += " · " + p.Phase.ToString().ToUpperInvariant() + " " + Clock(p.PhaseEnd - now);
+            return text + " · " + f.Load(pad) + "/" + Math.Max(1, f.PadSatsCap(pad));
         }
     }
 }

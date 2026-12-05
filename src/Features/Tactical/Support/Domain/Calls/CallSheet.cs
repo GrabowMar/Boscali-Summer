@@ -44,11 +44,11 @@ namespace BoscaliSummer.Features.Support.Domain.Calls
 
         private static readonly CallRow[] rows =
         {
-            new CallRow(SupportActionId.Recon, Front.Space, 1, 1, "RECON PASS"),
-            new CallRow(SupportActionId.SatCamera, Front.Space, 2, 2, "SAT CAMERA"),
-            new CallRow(SupportActionId.Overwatch, Front.Space, 3, 2, "OVERWATCH"),
-            new CallRow(SupportActionId.Starfall, Front.Space, 4, 4, "STARFALL"),
-            new CallRow(SupportActionId.Artillery, Front.Space, 5, 5, "ORBITAL ROD"),
+            new CallRow(SupportActionId.Recon, Front.Space, 0, 1, "RECON SWEEP"),
+            new CallRow(SupportActionId.SatCamera, Front.Space, 0, 2, "LIVE CAMERA"),
+            new CallRow(SupportActionId.Overwatch, Front.Space, 0, 2, "GMTI OVERWATCH"),
+            new CallRow(SupportActionId.Starfall, Front.Space, 0, 4, "STARFALL SALVO"),
+            new CallRow(SupportActionId.Artillery, Front.Space, 0, 5, "ORBITAL ROD"),
             new CallRow(SupportActionId.ElintSweep, Front.Cyber, 1, 1, "ELINT SWEEP"),
             new CallRow(SupportActionId.FlareMissile, Front.Cyber, 2, 2, "DECOY BARRAGE"),
             new CallRow(SupportActionId.RadarBlind, Front.Cyber, 3, 3, "RADAR BLIND"),
@@ -67,6 +67,8 @@ namespace BoscaliSummer.Features.Support.Domain.Calls
         public static IReadOnlyList<CallRow> Rows => rows;
 
         public static bool NeedsAim(SupportActionId id) => id != SupportActionId.Siphon;
+
+        public static bool IsSatelliteNative(SupportActionId id) => TryGet(id, out CallRow r) && r.Front == Front.Space;
 
         public static int BasePrice(int tier) => prices[Math.Clamp(tier, 1, MaxTier) - 1];
 
