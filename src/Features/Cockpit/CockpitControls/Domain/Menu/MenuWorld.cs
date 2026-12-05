@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
     internal enum GearPhase : byte { None, Up, Down, Extending, Retracting }
 
     internal enum ViewKind : byte { Other, Cockpit, Orbit }
@@ -206,4 +204,3 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
         public bool ExternalMenuSwapped;
         public List<WorldExternalAction> ExternalActions = new List<WorldExternalAction>();
     }
-}

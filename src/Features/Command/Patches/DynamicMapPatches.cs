@@ -1,0 +1,99 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+using BoscaliSummer.Features.Command.Presentation;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Runtime;
+
+namespace BoscaliSummer.Features.Command.Patches;
+
+[HarmonyPatch(typeof(DynamicMap), "MapControls")]
+internal static class MapControlsPanelGuardPatch
+{
+    [HarmonyAfter("com.marci.boscalisummer.module.wing")]
+    private static bool Prefix(DynamicMap __instance)
+    {
+        if (MfdMapInteractions.BlockNativeControls(__instance)) return false;
+        if (!MapUiPointer.OverControls()) return true;
+        if (Input.mouseScrollDelta.y != 0f) return false;
+        return !Input.GetMouseButton(0) && !Input.GetMouseButton(1);
+    }
+
+    private static void Postfix(DynamicMap __instance) => MfdTerrainRelief.PinNative(__instance);
+}
+
+[HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.ClickIcon))]
+internal static class MapBoxIconClickGuardPatch
+{
+    [HarmonyAfter("com.marci.boscalisummer.module.wing")]
+    private static bool Prefix(UnitMapIcon __instance, MapIcon.ClickSource clickSource)
+    {
+        if (MfdMapInteractions.BlockIconClick() || ReliefNavigator.BlockIconClick()) return false;
+        bool pointer = clickSource == MapIcon.ClickSource.Mouse;
+        if (!pointer && DynamicMap.mapMaximized &&
+            (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0))) return false;
+
+        return !MfdMapInteractions.HandleUnitClick(__instance, pointer);
+    }
+}
+
+[HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.TryGetCursorCoordinates))]
+internal static class MapCursorPanelGuardPatch
+{
+    private static bool Prefix(ref bool __result)
+    {
+        if (!MapUiPointer.OverControls()) return true;
+        __result = false;
+        return false;
+    }
+}
+
+[HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.DisplayExclusionZone))]
+internal static class ExclusionZoneCirclePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(DynamicMap __instance)
+    {
+        Transform layer = __instance.iconLayer != null ? __instance.iconLayer.transform : null;
+        if (layer != null && layer.childCount > 0) ThreatMapOverlay.AddNativeZone(layer.GetChild(layer.childCount - 1).gameObject);
+    }
+}
+
+[HarmonyPatch(typeof(MessageFeed), nameof(MessageFeed.Enqueue))]
+internal static class TacticalLogFeedPatch
+{
+    private static void Postfix(string text)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(text)) TacticalLog.Game(text);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.TacticalLog", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class TacticalLogKillPatch
+{
+    private static MethodBase TargetMethod() => NativeRpc.KillMessage();
+
+    [HarmonyAfter("com.marci.boscalisummer.module.radio", "com.marci.boscalisummer.module.wing")]
+    private static void Prefix(PersistentID killedID, KillType killedType)
+    {
+        try
+        {
+            TacticalLog.BeginKill(killedID, killedType);
+        }
+        catch (Exception e)
+        {
+            TacticalLog.EndKill();
+            PatchGuard.Report("Command.TacticalLogKill", e);
+        }
+    }
+
+    private static void Postfix() => TacticalLog.EndKill();
+}

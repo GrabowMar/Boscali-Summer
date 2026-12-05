@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
+using UnityEngine;
+
+namespace BoscaliSummer.Core.Effects.Fire;
+
+[HarmonyPatch(typeof(BulletSim.Bullet), "TrajectoryTrace")]
+internal static class BulletImpactPatch
+{
+    private static bool Prepare() => AccessTools.Method(typeof(BulletSim.Bullet), "TrajectoryTrace") != null;
+
+    private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
+
+    private static void Postfix(
+        bool __state,
+        bool ___impacted,
+        GlobalPosition ___position,
+        WeaponInfo info,
+        bool visualOnly)
+    {
+        try
+        {
+            if (!__state && ___impacted && info != null && !visualOnly)
+            {
+                int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
+                if (WorldFireService.Active != null)
+                    WorldFireService.Active.SubmitImpact(___position, false, salt);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Fire.BulletImpact", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class MissileImpactPatch
+{
+    private static MethodBase TargetMethod() =>
+        NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
+
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Prefix(
+        Missile __instance,
+        Unit relativeUnit,
+        Vector3 pos,
+        bool armed,
+        float ___blastYield)
+    {
+        if (!armed) return;
+        if (__instance != null && __instance.UniqueName != null &&
+            __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal)) return;
+
+        try
+        {
+            Vector3 world;
+            if (relativeUnit != null) world = relativeUnit.transform.TransformPoint(pos);
+            else if (Datum.origin != null) world = pos + Datum.origin.position;
+            else return;
+            GlobalPosition worldPosition = world.ToGlobalPosition();
+            if (WorldFireService.Active != null)
+                WorldFireService.Active.SubmitImpact(worldPosition, true, Mathf.RoundToInt(___blastYield));
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Fire.MissileImpact", e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled))]
+internal static class GroundVehicleDestructionPatch
+{
+    private static bool Prepare() => AccessTools.Method(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled)) != null;
+
+    private static void Postfix(GroundVehicle __instance, bool oldState, bool newState)
+    {
+        try
+        {
+            if (!oldState && newState && __instance != null)
+            {
+                GlobalPosition at = __instance.transform.position.ToGlobalPosition();
+                int id = __instance.GetInstanceID();
+                if (WorldFireService.Active != null) WorldFireService.Active.SubmitVehicleExplosion(at, id);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Fire.GroundVehicleDestruction", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class HostBuildingDestructPatch
+{
+    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "Destruct");
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Prefix(MapBuilding __instance)
+    {
+        try
+        {
+            if (__instance == null || RuinLedger.Active == null || !GameAccess.IsServer()) return;
+            if (__instance.name.IndexOf("TreeRow", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            BuildingFootprint.Measure(__instance, null, out GlobalPosition ruin, out Vector2 halfExtents, out _);
+            RuinLedger.Active.Record(ruin, halfExtents, false);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Fire.HostBuildingDestruct", e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(Aircraft), "UnitDisabled")]
+internal static class AircraftWreckPersistencePatch
+{
+    internal const float ExtendedDelaySeconds = 180f;
+
+    private static bool Prepare() => AccessTools.Method(typeof(Aircraft), "UnitDisabled") != null;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var codes = new List<CodeInstruction>(instructions);
+
+        for (int i = 0; i < codes.Count - 1; i++)
+        {
+            bool isThirtyLiteral = codes[i].opcode == OpCodes.Ldc_R4
+                && codes[i].operand is float f
+                && f == 30f;
+
+            bool nextCallsWaitRemoveAircraft = (codes[i + 1].opcode == OpCodes.Call || codes[i + 1].opcode == OpCodes.Callvirt)
+                && codes[i + 1].operand is MethodInfo mi
+                && mi.Name == "WaitRemoveAircraft";
+
+            if (isThirtyLiteral && nextCallsWaitRemoveAircraft)
+            {
+                codes[i] = new CodeInstruction(OpCodes.Ldc_R4, ExtendedDelaySeconds);
+            }
+        }
+
+        return codes;
+    }
+}

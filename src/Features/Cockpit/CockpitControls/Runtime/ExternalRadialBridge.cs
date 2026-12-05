@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core;
-using BoscaliSummer.Features.CockpitControls.Domain.Menu;
+using BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Features.CockpitControls.Runtime
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Runtime;
     internal static class ExternalRadialBridge
     {
         private static readonly List<RadialMenuAction> LiveActions = new List<RadialMenuAction>(16);
@@ -197,4 +195,3 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             return true;
         }
     }
-}

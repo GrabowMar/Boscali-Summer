@@ -1,0 +1,244 @@
+using System.Collections.Generic;
+using System;
+using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+
+namespace BoscaliSummer.Features.Support.Runtime;
+
+internal sealed class CyberAnchorSpawner
+{
+    private const int MaximumOwned = 32;
+
+    internal static readonly string[] TruckKeys = { "HLT-R", "Truck2-R" };
+    internal static readonly string[] CenterKeys = { "RadarContainer1", "Truck2-R", "HLT-R" };
+
+    internal static readonly string[] CampKeys = { "HLT-L", "Truck2-L", "HLT-R", "Truck2-R" };
+    internal static readonly string[] CampGuardKeys = { "Truck2-MRAP", "LightTruck1_AA", "SPAAG1" };
+
+    internal static readonly string[] LauncherKeys = { "Truck2-TBM", "Truck2-MLRS", "RadarSAM1" };
+
+    internal static readonly string[] FobSupplyKeys = { "HLT-M", "Truck2-M", "HLT-L", "Truck2-L", "HLT-T", "Truck2-T" };
+    internal static readonly string[] FobFuelKeys = { "HLT-FT", "Truck2-FT", "HLT-FC", "Truck2-FC" };
+    private readonly List<Unit> owned = new List<Unit>(MaximumOwned);
+    private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
+    private readonly Dictionary<Unit, List<Unit>> groups = new Dictionary<Unit, List<Unit>>();
+    private int serial;
+
+    internal bool Owns(Unit unit) => !ReferenceEquals(unit, null) && owned.Contains(unit);
+
+    internal static string Describe()
+    {
+        VehicleDefinition truck = FindFirst(TruckKeys, null), center = FindFirst(CenterKeys, truck);
+        return "truck=" + (truck != null ? truck.jsonKey : "none") + " center=" + (center != null ? center.jsonKey : "none") +
+            " guard=" + (UplinkSpawner.Find("SPAAG1") != null ? "SPAAG1" : "none");
+    }
+
+    internal static string DescribeCamp()
+    {
+        VehicleDefinition camp = FindFirst(CampKeys, null), guard = FindFirst(CampGuardKeys, null);
+        return "camp=" + (camp != null ? camp.jsonKey : "none") + " escort=" + (guard != null ? guard.jsonKey : "none");
+    }
+
+    internal static string DescribeLauncher()
+    {
+        VehicleDefinition launcher = FindFirst(LauncherKeys, null);
+        return "launcher=" + (launcher != null ? launcher.jsonKey : "none");
+    }
+
+    internal static string DescribeFobSupply()
+    {
+        VehicleDefinition rearm = FindFobVehicle(false), fuel = FindFobVehicle(true);
+        return "fobRearm=" + (rearm != null ? rearm.jsonKey : "none") + " fobFuel=" + (fuel != null ? fuel.jsonKey : "none");
+    }
+
+    private static VehicleDefinition FindFobVehicle(bool fuel)
+    {
+        string[] keys = fuel ? FobFuelKeys : FobSupplyKeys;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            VehicleDefinition d = UplinkSpawner.Find(keys[i]);
+            if (d == null) continue;
+            bool carries = fuel ? d.unitPrefab.GetComponentInChildren<Refueler>(true) != null : d.unitPrefab.GetComponentInChildren<Rearmer>(true) != null;
+            if (carries) return d;
+        }
+        return null;
+    }
+
+    internal bool TryCreateFobSupply(FactionHQ owner, int ordinal, GlobalPosition near, bool fuel, out Unit supply)
+    {
+        supply = null;
+        VehicleDefinition definition = FindFobVehicle(fuel);
+        if (definition == null) return false;
+        Vector3 origin = near.ToLocalPosition();
+        foreach (float radius in new[] { 40f, 70f, 110f })
+            for (int step = 0; step < 8; step++)
+            {
+                float angle = step * Mathf.PI / 4f;
+                Vector3 desired = origin + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * radius;
+                if (!PlanOne(definition, desired, null, Quaternion.identity, out GlobalPosition planned)) continue;
+                if (TryCreateGroup(owner, "Fob", ordinal, new[] { definition }, new[] { planned }, Quaternion.identity, null, out supply, false)) return true;
+            }
+        return false;
+    }
+
+    internal bool TryPlanCamp(GlobalPosition anchor, Airbase parent, out GlobalPosition[] positions, out Quaternion rotation)
+    {
+        positions = null;
+        rotation = Quaternion.identity;
+        VehicleDefinition camp = FindFirst(CampKeys, null), guard = FindFirst(CampGuardKeys, null);
+        if (camp == null || guard == null) return false;
+        Vector3 origin = anchor.ToLocalPosition();
+
+        var planned = new GlobalPosition[3];
+        if (!PlanNear(camp, origin, parent, rotation, CampReach, out planned[0])) return false;
+        Vector3 center = planned[0].ToLocalPosition();
+        if (!PlanNear(guard, center + new Vector3(28f, 0f, 22f), parent, rotation, EscortReach, out planned[1]) ||
+            !PlanNear(guard, center + new Vector3(-28f, 0f, -22f), parent, rotation, EscortReach, out planned[2])) return false;
+        positions = planned;
+        return true;
+    }
+
+    private const float CampReach = 120f, EscortReach = 15f, TruckReach = 120f;
+
+    private static readonly Vector2[] Nudges = BuildNudges();
+
+    private static Vector2[] BuildNudges()
+    {
+        var n = new Vector2[17];
+        for (int i = 0; i < 16; i++)
+        {
+            float a = (i % 8) * Mathf.PI / 4f, r = i < 8 ? 0.5f : 1f;
+            n[i + 1] = new Vector2(Mathf.Sin(a) * r, Mathf.Cos(a) * r);
+        }
+        return n;
+    }
+
+    private static bool PlanNear(VehicleDefinition definition, Vector3 desired, Airbase parent, Quaternion rotation, float reach, out GlobalPosition planned)
+    {
+        for (int i = 0; i < Nudges.Length; i++)
+            if (PlanOne(definition, desired + new Vector3(Nudges[i].x * reach, 0f, Nudges[i].y * reach), parent, rotation, out planned)) return true;
+        planned = default;
+        return false;
+    }
+
+    internal bool TryCreateCamp(FactionHQ owner, int ordinal, GlobalPosition anchor, Airbase parent, out Unit camp)
+    {
+        camp = null;
+        if (!TryPlanCamp(anchor, parent, out GlobalPosition[] positions, out Quaternion rotation)) return false;
+        VehicleDefinition site = FindFirst(CampKeys, null), guard = FindFirst(CampGuardKeys, null);
+        return TryCreateGroup(owner, "Camp", ordinal, new[] { site, guard, guard }, positions, rotation, parent, out camp);
+    }
+
+    internal bool TryPlanCenter(GlobalPosition anchor, Airbase parent, out GlobalPosition[] positions, out Quaternion rotation)
+    {
+        positions = null;
+        rotation = Quaternion.identity;
+        VehicleDefinition truck = FindFirst(TruckKeys, null), center = FindFirst(CenterKeys, truck), guard = UplinkSpawner.Find("SPAAG1");
+        if (center == null || guard == null) return false;
+        Vector3 origin = anchor.ToLocalPosition();
+        var definitions = new[] { center, guard, guard };
+        var offsets = new[] { Vector3.zero, new Vector3(30f, 0f, 24f), new Vector3(-30f, 0f, -24f) };
+        var planned = new GlobalPosition[3];
+        for (int i = 0; i < planned.Length; i++)
+            if (!PlanOne(definitions[i], origin + offsets[i], parent, rotation, out planned[i])) return false;
+        positions = planned;
+        return true;
+    }
+
+    private static bool PlanOne(VehicleDefinition definition, Vector3 desired, Airbase parent, Quaternion rotation, out GlobalPosition planned)
+    {
+        planned = default;
+        if (!UplinkSpawner.Legal(desired, parent) || !GroundPlacement.TryPlace(definition, desired, rotation, out Vector3 point) || !UplinkSpawner.Legal(point, parent)) return false;
+        planned = point.ToGlobalPosition();
+        return true;
+    }
+
+    internal bool TryCreateTruckNear(FactionHQ owner, int ordinal, GlobalPosition anchor, Airbase parent, out Unit truck)
+    {
+        truck = null;
+        VehicleDefinition definition = FindFirst(TruckKeys, null);
+        if (definition == null || !PlanNear(definition, anchor.ToLocalPosition(), parent, Quaternion.identity, TruckReach, out GlobalPosition position)) return false;
+        return TryCreateGroup(owner, "Truck", ordinal, new[] { definition }, new[] { position }, Quaternion.identity, parent, out truck);
+    }
+
+    internal bool TryCreateCenter(FactionHQ owner, int ordinal, GlobalPosition anchor, Airbase parent, out Unit center)
+    {
+        center = null;
+        if (!TryPlanCenter(anchor, parent, out GlobalPosition[] positions, out Quaternion rotation)) return false;
+        VehicleDefinition truck = FindFirst(TruckKeys, null), site = FindFirst(CenterKeys, truck), guard = UplinkSpawner.Find("SPAAG1");
+        return TryCreateGroup(owner, "Center", ordinal, new[] { site, guard, guard }, positions, rotation, parent, out center);
+    }
+
+    private bool TryCreateGroup(FactionHQ owner, string kind, int ordinal, VehicleDefinition[] definitions, GlobalPosition[] positions,
+        Quaternion rotation, Airbase parent, out Unit first, bool hold = true)
+    {
+        first = null;
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (owner == null || spawner == null || !spawner.IsServer || owned.Count > MaximumOwned - definitions.Length ||
+            (parent != null && (parent.disabled || parent.CurrentHQ != owner))) return false;
+        var group = new List<Unit>(definitions.Length);
+        try
+        {
+            for (int i = 0; i < definitions.Length; i++)
+            {
+                Vector3 raw = positions[i].ToLocalPosition() - rotation * definitions[i].spawnOffset;
+                if (!GroundPlacement.TryPlace(definitions[i], raw, rotation, out Vector3 point) || !UplinkSpawner.Legal(point, parent))
+                    throw new InvalidOperationException("Cyber " + kind + " footprint became occupied");
+                Unit unit = spawner.SpawnVehicle(definitions[i].unitPrefab, point.ToGlobalPosition(), rotation, Vector3.zero, owner,
+                    SupportNaming.Prefix + "Cyber:" + kind + (i == 0 ? ":" : "Guard:") + owner.name + ":" + ordinal + ":" + (++serial), 1f, true, null);
+                if (unit == null) throw new InvalidOperationException("Native cyber group spawn refused");
+                owned.Add(unit);
+                group.Add(unit);
+                if (!unit.IsServer || unit.NetworkHQ != owner || unit.disabled || UplinkSpawner.Health(unit) <= 0f)
+                    throw new InvalidOperationException("Native cyber group is not operational");
+                if (hold && unit is GroundVehicle vehicle) vehicle.SetHoldPosition(true);
+                if (i == 0) first = unit;
+            }
+            groups[first] = group;
+            return true;
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger?.LogWarning("[Support.Cyber] " + kind + " placement refused: " + e.Message);
+            for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
+            first = null;
+            return false;
+        }
+    }
+
+    public void ResetForScene()
+    {
+        for (int i = owned.Count - 1; i >= 0; i--) Remove(owned[i]);
+        groups.Clear();
+    }
+
+    internal void RetryCleanup()
+    {
+        for (int i = pendingCleanup.Count - 1; i >= 0; i--) Remove(pendingCleanup[i]);
+    }
+
+    internal void DiscardGroup(Unit first)
+    {
+        if (ReferenceEquals(first, null)) return;
+        if (!groups.TryGetValue(first, out List<Unit> group)) { Remove(first); return; }
+        groups.Remove(first);
+        for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
+    }
+
+    private void Remove(Unit unit) =>
+        UplinkSpawner.RemoveUnit(unit, owned, pendingCleanup, MaximumOwned, "[Support.Cyber] Native anchor cleanup will retry: ");
+
+    private static VehicleDefinition FindFirst(string[] keys, VehicleDefinition different)
+    {
+        VehicleDefinition fallback = null;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            VehicleDefinition d = UplinkSpawner.Find(keys[i]);
+            if (d == null) continue;
+            if (different == null || d != different) return d;
+            fallback ??= d;
+        }
+        return fallback;
+    }
+}

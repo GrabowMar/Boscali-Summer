@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+
+namespace BoscaliSummer.Core.State;
+
+public static class SupportMapMode
+{
+    public static bool GestureArmed { get; internal set; }
+}
+
+internal sealed class TacticalLogEntry
+{
+    public const string Air = "AIR", Ground = "GROUND", RadioTraffic = "RADIO", News = "NEWS";
+
+    public static readonly string[] Categories = { Air, Ground, RadioTraffic, News };
+
+    public readonly string Stamp, Category, Text;
+    public readonly bool HasPlace;
+    public readonly float X, Z;
+
+    public TacticalLogEntry(string stamp, string category, string text, bool hasPlace, float x, float z)
+    {
+        Stamp = stamp ?? "";
+        Category = category ?? News;
+        Text = text ?? "";
+        HasPlace = hasPlace;
+        X = x;
+        Z = z;
+    }
+}
+
+internal static class CommandOverlayState
+{
+    public static event Action AppearanceChanged;
+    public static event Action LayoutChanged;
+    public static event Action TickerChanged;
+    public static event Action GridOverlayChanged;
+
+    public static void NotifyAppearanceChanged() => AppearanceChanged?.Invoke();
+    public static void NotifyLayoutChanged() => LayoutChanged?.Invoke();
+    public static void NotifyTickerChanged() => TickerChanged?.Invoke();
+    public static void NotifyGridOverlayChanged() => GridOverlayChanged?.Invoke();
+
+    private static float terrainGhost;
+    public static Func<float> GetTerrainGhost;
+    public static Action<float> SetTerrainGhost;
+
+    public static float TerrainGhost
+    {
+        get => GetTerrainGhost != null ? GetTerrainGhost() : terrainGhost;
+        set
+        {
+            terrainGhost = value;
+            SetTerrainGhost?.Invoke(value);
+        }
+    }
+
+    internal static class MapProjection
+    {
+        public delegate bool ProjectHandler(float worldX, float worldZ, out float mapX, out float mapY);
+        public delegate bool LandCheckHandler(out Func<float, float, bool> isLand);
+
+        private static Func<bool> isActive;
+        private static Func<int> revision;
+        private static ProjectHandler project;
+        private static Func<float, float, bool> focus;
+        private static LandCheckHandler landCheck;
+
+        public static bool IsActive => isActive != null && isActive();
+        public static int Revision => revision != null ? revision() : 0;
+
+        public static bool TryProject(float worldX, float worldZ, out float mapX, out float mapY)
+        {
+            if (project != null) return project(worldX, worldZ, out mapX, out mapY);
+            mapX = mapY = 0f;
+            return false;
+        }
+
+        public static bool TryWorldToCanvas(float worldX, float worldZ, out float mapX, out float mapY) =>
+            TryProject(worldX, worldZ, out mapX, out mapY);
+
+        public static bool Focus(float worldX, float worldZ) => focus != null && focus(worldX, worldZ);
+
+        public static bool TryGetIsLand(out Func<float, float, bool> isLand)
+        {
+            if (landCheck != null) return landCheck(out isLand);
+            isLand = null;
+            return false;
+        }
+
+        public static void Bind(
+            Func<bool> onIsActive,
+            Func<int> onRevision,
+            ProjectHandler onProject,
+            Func<float, float, bool> onFocus,
+            LandCheckHandler onLandCheck)
+        {
+            isActive = onIsActive;
+            revision = onRevision;
+            project = onProject;
+            focus = onFocus;
+            landCheck = onLandCheck;
+        }
+
+        public static void Unbind()
+        {
+            isActive = null;
+            revision = null;
+            project = null;
+            focus = null;
+            landCheck = null;
+        }
+    }
+
+    internal static class TacticalLog
+    {
+        private static readonly TacticalLogEntry[] Empty = Array.Empty<TacticalLogEntry>();
+        private static Action<string> radioHandler;
+        private static Action<string, string> addHandler;
+        private static Func<IReadOnlyList<TacticalLogEntry>> entriesReader;
+        private static Func<int> revisionReader;
+
+        public static event Action<string> GameLine;
+
+        public static IReadOnlyList<TacticalLogEntry> Entries =>
+            entriesReader != null ? entriesReader() ?? Empty : Empty;
+
+        public static int Revision => revisionReader != null ? revisionReader() : 0;
+
+        public static void Radio(string text) => radioHandler?.Invoke(text);
+
+        public static void Add(string category, string text) => addHandler?.Invoke(category, text);
+
+        public static void PublishGameLine(string text)
+        {
+            if (!string.IsNullOrEmpty(text)) GameLine?.Invoke(text);
+        }
+
+        public static void Bind(
+            Action<string> onRadio,
+            Action<string, string> onAdd,
+            Func<IReadOnlyList<TacticalLogEntry>> onEntries,
+            Func<int> onRevision)
+        {
+            radioHandler = onRadio;
+            addHandler = onAdd;
+            entriesReader = onEntries;
+            revisionReader = onRevision;
+        }
+
+        public static void Unbind()
+        {
+            radioHandler = null;
+            addHandler = null;
+            entriesReader = null;
+            revisionReader = null;
+        }
+    }
+
+    public static void ResetForScene()
+    {
+        SupportMapMode.GestureArmed = false;
+    }
+
+    public static void ClearBindings()
+    {
+        AppearanceChanged = null;
+        LayoutChanged = null;
+        TickerChanged = null;
+        GridOverlayChanged = null;
+        GetTerrainGhost = null;
+        SetTerrainGhost = null;
+        MapProjection.Unbind();
+        TacticalLog.Unbind();
+    }
+}

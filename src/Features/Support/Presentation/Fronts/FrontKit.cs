@@ -1,0 +1,317 @@
+using System.Collections.Generic;
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BoscaliSummer.Features.Support.Presentation;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+
+namespace BoscaliSummer.Features.Support.Presentation.Fronts;
+
+internal sealed class FrontSkin
+{
+    private readonly List<Action> parts = new List<Action>(64);
+
+    public void Add(Action restyle) { parts.Add(restyle); restyle(); }
+
+    public void Apply() { for (int i = 0; i < parts.Count; i++) parts[i](); }
+}
+
+internal static class FrontKit
+{
+    public const float HeaderH = 22f;
+
+    public static TMP_Text Mono(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions a,
+        bool strong = false, float tracking = 0f)
+    {
+        TMP_Text t = C2Kit.Mono(p, name, size, a, strong, tracking);
+        AvLay.Place(t.rectTransform, x, y, w, h);
+        t.color = AvInk.Ink;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    public static TMP_Text Cond(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions a,
+        AvTextRole role = AvTextRole.Head)
+    {
+        TMP_Text t = C2Kit.Cond(p, name, role, size, a);
+        AvLay.Place(t.rectTransform, x, y, w, h);
+        t.color = AvInk.Ink;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    public static void Set(TMP_Text t, string s, Color c)
+    {
+        AvText.Set(t, s);
+        if (t.color != c) t.color = c;
+    }
+
+    public static string Fit(TMP_Text t, string s, float size)
+    {
+        float w = t.rectTransform.rect.width;
+        AvText.Size(t, size);
+        if (!string.IsNullOrEmpty(s) && C2Kit.Width(t, s) > w) AvText.Size(t, AvTokens.FontMicro);
+        return C2Kit.FitTo(t, s, w);
+    }
+
+    public static Image Solid(RectTransform p, string name, float x, float y, float w, float h, Color c)
+    {
+        Image i = AvLay.Solid(p, name, c);
+        AvLay.Place(i.rectTransform, x, y, w, h);
+        return i;
+    }
+
+    public static AvFrame Panel(RectTransform p, string name, float x, float y, float w, float h, float chamfer = 0f, float bracket = 0f)
+    {
+        AvFrame f = AvFrame.Add(p, name, chamfer > 0f ? AvChamfer.Diagonal(chamfer) : default(AvChamfer));
+        f.Bracket = bracket;
+        AvLay.Place(f.rectTransform, x, y, w, h);
+        return f;
+    }
+
+    public static string Clock(float seconds) => BoscaliSummer.Features.Support.Domain.Fronts.FrontRules.Clock(seconds);
+
+    public static string Signed(int v) => v > 0 ? "+" + v : v.ToString();
+
+    public static void Cross(FrontVector g, Vector2 p, float r, Color k)
+    {
+        g.Line(p + new Vector2(-r, -r), p + new Vector2(r, r), 2f, k);
+        g.Line(p + new Vector2(-r, r), p + new Vector2(r, -r), 2f, k);
+    }
+
+    public static void Brackets(FrontVector g, Vector2 p, float r, Color k)
+    {
+        for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            {
+                Vector2 q = p + new Vector2(sx * r, sy * r);
+                g.Line(q, q + new Vector2(-sx * 6f, 0f), 1.8f, k);
+                g.Line(q, q + new Vector2(0f, -sy * 6f), 1.8f, k);
+            }
+    }
+
+    public static Color Tone(AvState s) => s == AvState.Inert ? AvInk.Muted : s == AvState.Info ? AvInk.Key : OpsInk.Word(s);
+}
+
+internal enum FrontLook
+{
+    Plain,
+
+    Console,
+
+    Terminal,
+
+    Folder,
+}
+
+internal sealed class FrontBox
+{
+    private const float TagH = 14f;
+
+    private readonly AvFrame frame;
+    private readonly Image band, rule, rail, tagPlate;
+    private readonly TMP_Text title, meta, icon, tag;
+    private readonly FrontVector dress;
+    private readonly FrontLook look;
+    private readonly float textX;
+    private Color metaTone;
+    private bool laidOut;
+
+    public RectTransform Rect { get; }
+    public float Width { get; private set; }
+    public float Height { get; private set; }
+
+    public FrontBox(RectTransform parent, FrontSkin skin, string name, float x, float y, float w, float h, string heading, AvIcon glyph = AvIcon.None,
+        FrontLook look = FrontLook.Plain)
+    {
+        Width = w; Height = h; this.look = look;
+        Rect = AvLay.Child(parent, "Box " + name);
+        AvLay.Place(Rect, x, y, w, h);
+        bool paper = look == FrontLook.Folder;
+        frame = FrontKit.Panel(Rect, "Frame", 0f, 0f, w, h, 6f, 7f);
+        if (look != FrontLook.Plain)
+        {
+            dress = FrontVector.Add(Rect, "Dress");
+            AvLay.Place(dress.rectTransform, 0f, 0f, w, h);
+        }
+        band = FrontKit.Solid(Rect, "Band", 1f, 1f, w - 2f, FrontKit.HeaderH - 1f, Color.clear);
+        rail = FrontKit.Solid(Rect, "Rail", 1f, 1f, 3f, FrontKit.HeaderH - 1f, Color.clear);
+        rule = FrontKit.Solid(Rect, "Rule", 1f, FrontKit.HeaderH, w - 2f, paper ? 2f : 1f, Color.clear);
+        textX = 10f;
+        if (glyph != AvIcon.None)
+        {
+            icon = AvIcons.Make(Rect, glyph, 14f, AvInk.Dim);
+            AvLay.Place(icon.rectTransform, 8f, 4f, 14f, 14f);
+            textX = 28f;
+        }
+        if (look == FrontLook.Console) tagPlate = FrontKit.Solid(Rect, "TagPlate", textX, 4f, 0f, TagH, Color.clear);
+        if (look != FrontLook.Plain)
+            tag = FrontKit.Mono(Rect, "Tag", textX, 0f, 0f, FrontKit.HeaderH, 10.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
+        title = FrontKit.Cond(Rect, "Title", textX, 0f, w * 0.55f, FrontKit.HeaderH, 12.5f, TextAlignmentOptions.MidlineLeft);
+        title.characterSpacing = 3f;
+        title.text = heading;
+        meta = FrontKit.Mono(Rect, "Meta", w * 0.45f - 8f, 0f, w * 0.55f, FrontKit.HeaderH, 10.5f, TextAlignmentOptions.MidlineRight);
+        Layout();
+        skin.Add(Restyle);
+    }
+
+    public void SetMeta(string text, Color tone) { metaTone = tone; FrontKit.Set(meta, text, tone); }
+
+    public void Resize(float w, float h)
+    {
+        Width = w; Height = h;
+        AvLay.Place(Rect, 0f, 0f, w, h);
+        AvLay.Place(frame.rectTransform, 0f, 0f, w, h);
+        AvLay.Place(band.rectTransform, 1f, 1f, w - 2f, FrontKit.HeaderH - 1f);
+        AvLay.Place(rule.rectTransform, 1f, FrontKit.HeaderH, w - 2f, look == FrontLook.Folder ? 2f : 1f);
+        if (dress != null) AvLay.Place(dress.rectTransform, 0f, 0f, w, h);
+        AvLay.Place(meta.rectTransform, w * 0.45f - 8f, 0f, w * 0.55f, FrontKit.HeaderH);
+        laidOut = false;
+        Restyle();
+    }
+
+    public FrontBox Tagged(string text)
+    {
+        if (tag == null) return this;
+        tag.text = text ?? "";
+        laidOut = false;
+        Layout();
+        return this;
+    }
+
+    private void Layout()
+    {
+        if (laidOut || !Rect.gameObject.activeInHierarchy) return;
+        laidOut = true;
+        float x = textX;
+        if (tag != null && tag.text.Length > 0)
+        {
+            float tw = C2Kit.Width(tag, tag.text) + 2f;
+            if (look == FrontLook.Console)
+            {
+                AvLay.Place(tagPlate.rectTransform, x - 3f, 4f, tw + 6f, TagH);
+                AvLay.Place(tag.rectTransform, x, 0f, tw, FrontKit.HeaderH);
+                x += tw + 12f;
+            }
+            else if (look == FrontLook.Terminal)
+            {
+                AvLay.Place(tag.rectTransform, x, 0f, tw, FrontKit.HeaderH);
+                x += tw + 8f;
+            }
+        }
+        float titleW = C2Kit.Width(title, title.text) + 2f;
+        AvLay.Place(title.rectTransform, x, 0f, Mathf.Max(titleW, Width * 0.55f - (x - textX)), FrontKit.HeaderH);
+        if (look != FrontLook.Folder) return;
+
+        float tabEnd = x + titleW + 10f;
+        if (tag != null && tag.text.Length > 0)
+        {
+            float tw = C2Kit.Width(tag, tag.text) + 2f;
+            AvLay.Place(tag.rectTransform, tabEnd + 4f, 0f, tw, FrontKit.HeaderH);
+            tabEnd += tw + 14f;
+        }
+        AvLay.Place(band.rectTransform, 1f, 1f, tabEnd - 1f, FrontKit.HeaderH - 1f);
+        dress.Clear();
+        dress.Tri(new Vector2(tabEnd, 1f), new Vector2(tabEnd + 12f, FrontKit.HeaderH), new Vector2(tabEnd, FrontKit.HeaderH), RoomInk.OliveGlass);
+        dress.Flush();
+    }
+
+    private void Restyle()
+    {
+        Layout();
+        switch (look)
+        {
+            case FrontLook.Console:
+                frame.Paint(RoomInk.ConsoleBody, RoomInk.Bezel.WithAlpha(0.9f));
+                frame.BracketColor = RoomInk.Ice;
+                band.color = RoomInk.Plate;
+                rail.color = RoomInk.Telemetry;
+                rule.color = RoomInk.Bezel.WithAlpha(0.8f);
+                title.color = RoomInk.Engrave;
+                tagPlate.color = RoomInk.Telemetry;
+                tag.color = RoomInk.Plate.WithAlpha(1f);
+                if (icon != null) icon.color = RoomInk.Telemetry;
+                Bezel();
+                break;
+            case FrontLook.Terminal:
+                frame.Paint(RoomInk.Crt, RoomInk.Phosphor.WithAlpha(0.3f));
+                frame.BracketColor = RoomInk.Phosphor;
+                band.color = RoomInk.CrtBar;
+                rail.color = RoomInk.Phosphor;
+                rule.color = RoomInk.Phosphor.WithAlpha(0.3f);
+                title.color = RoomInk.PhosphorInk;
+                tag.color = RoomInk.PhosphorDim;
+                if (icon != null) icon.color = RoomInk.Phosphor;
+                break;
+            case FrontLook.Folder:
+                frame.Paint(RoomInk.Board, RoomInk.Gold.WithAlpha(0.35f));
+                frame.BracketColor = RoomInk.Gold;
+                band.color = RoomInk.OliveGlass;
+                rail.color = RoomInk.Gold;
+                rule.color = RoomInk.Gold.WithAlpha(0.5f);
+                title.color = RoomInk.FieldInk;
+                tag.color = RoomInk.Gold;
+                if (icon != null) icon.color = RoomInk.Gold;
+                break;
+            default:
+                frame.Paint(AvInk.Surface.WithAlpha(0.62f), AvInk.Hairline);
+                frame.BracketColor = AvInk.Frame.WithAlpha(0.8f);
+                band.color = AvInk.Raised.WithAlpha(0.7f);
+                rail.color = AvInk.Select;
+                rule.color = AvInk.Frame.WithAlpha(0.55f);
+                title.color = AvInk.Ink;
+                if (icon != null) icon.color = AvInk.Dim;
+                break;
+        }
+        Color quiet = look == FrontLook.Terminal ? RoomInk.PhosphorDim : look == FrontLook.Console ? RoomInk.Engrave.WithAlpha(0.75f)
+            : look == FrontLook.Folder ? RoomInk.Gold.WithAlpha(0.8f) : AvInk.Dim;
+        if (meta != null) meta.color = metaTone.a > 0f ? metaTone : quiet;
+    }
+
+    private void Bezel()
+    {
+        dress.Clear();
+        dress.Frame(3f, FrontKit.HeaderH + 3f, Width - 6f, Height - FrontKit.HeaderH - 6f, 1f, RoomInk.Bezel.WithAlpha(0.35f));
+        for (int s = 0; s < 2; s++)
+        {
+            var c = new Vector2(s == 0 ? 7f : Width - 7f, Height - 7f);
+            dress.Disc(c, 2.6f, RoomInk.Bezel, 14);
+            dress.Line(c + new Vector2(-1.6f, -1.6f), c + new Vector2(1.6f, 1.6f), 0.9f, RoomInk.Plate.WithAlpha(1f));
+        }
+        dress.Flush();
+    }
+}
+
+internal sealed class FrontBar
+{
+    private readonly Image well, fill;
+    private readonly float w, h;
+    private float shown = -1f;
+    private Color tone = Color.clear;
+
+    public FrontBar(RectTransform parent, FrontSkin skin, float x, float y, float width, float height)
+    {
+        w = width; h = height;
+        well = FrontKit.Solid(parent, "BarWell", x, y, width, height, Color.clear);
+        fill = FrontKit.Solid(parent, "BarFill", x + 1f, y + 1f, 0f, height - 2f, Color.clear);
+        skin.Add(() => well.color = AvInk.Ground.WithAlpha(0.92f));
+    }
+
+    public void Set(float fraction, Color color)
+    {
+        fraction = Mathf.Clamp01(fraction);
+        if (Mathf.Abs(fraction - shown) > 0.0005f)
+        {
+            shown = fraction;
+            fill.rectTransform.sizeDelta = new Vector2(Mathf.Round((w - 2f) * fraction), h - 2f);
+        }
+        if (tone != color) { tone = color; fill.color = color; }
+    }
+
+    public void Show(bool on)
+    {
+        if (well.gameObject.activeSelf != on) { well.gameObject.SetActive(on); fill.gameObject.SetActive(on); }
+    }
+}

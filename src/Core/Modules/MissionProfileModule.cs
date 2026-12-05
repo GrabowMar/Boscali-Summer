@@ -1,16 +1,20 @@
 using System;
-using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Core.Modules
+namespace BoscaliSummer.Core.Modules;
+
+internal sealed class MissionProfileModule : FeatureModule
 {
-    internal sealed class MissionProfileModule : IModule
-    {
-        public ModuleMetadata Metadata { get; } =
-            new ModuleMetadata("mission-profile", "Mission start prompt");
+    public override string Id => "mission-profile";
+    public override string DisplayName => "Mission start prompt";
 
-        public Type[] PatchTypes => [.. BoscaliMission.PatchTypes, typeof(MapLoadPatch), typeof(UnitReportKilledPatch), typeof(SandboxAirframe.InventoryReturn)];
+    public override Type[] PatchTypes =>
+    [
+        .. BoscaliMission.PatchTypes,
+        typeof(MapLoadPatch),
+        typeof(UnitReportKilledPatch),
+        typeof(SandboxAirframe.InventoryReturn)
+    ];
 
-        public void Install(ModuleContext context) =>
-            BoscaliMission.EnsureRegistered(context.Settings);
-    }
+    public override void Install(ModuleContext ctx) =>
+        BoscaliMission.EnsureRegistered(ctx.Registry);
 }

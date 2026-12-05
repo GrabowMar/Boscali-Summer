@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using NuclearOption.Effects;
+using UnityEngine;
+using UnityEngine.Rendering;
+using BoscaliSummer.Core.Math;
+
+namespace BoscaliSummer.Core.Effects.Immersion;
+
+internal sealed class WorldDetailDressing
+{
+    private const int CellSize = 32, Ring = 3, MaxCells = 49, PerCell = 6, MaxVisible = 192, MaxBlasts = 256;
+    private const float PlantRange = 105f, PropRange = 125f;
+    private const string BundleResource = "BoscaliSummer.WorldDetail.bundle";
+    private const string AtlasResource = "BoscaliSummer.WorldDetail.png";
+
+    private struct Point
+    {
+        internal Vector3 Global;
+        internal Matrix4x4 Matrix;
+        internal float Radius;
+        internal int Kind;
+        internal bool Removed;
+    }
+    private sealed class Cell
+    {
+        internal int X, Z, Count;
+        internal readonly Point[] Points = new Point[PerCell];
+    }
+    private struct Burn { internal Vector3 Center; internal float Radius; }
+
+    private readonly List<Cell> cells = new List<Cell>(MaxCells);
+    private readonly Stack<Cell> spare = new Stack<Cell>(MaxCells);
+    private readonly WorldDetailPlacement placement = new WorldDetailPlacement();
+    private readonly Plane[] planes = new Plane[6];
+    private readonly Burn[] burns = new Burn[MaxBlasts];
+    private readonly Matrix4x4[][] draws = { new Matrix4x4[MaxVisible], new Matrix4x4[MaxVisible],
+        new Matrix4x4[MaxVisible], new Matrix4x4[MaxVisible], new Matrix4x4[MaxVisible] };
+    private readonly int[] counts = new int[5];
+    private Mesh[] meshes;
+    private Material foliage, solid;
+    private Transform map;
+    private Vector3 datum;
+    private int centerX = int.MaxValue, centerZ = int.MaxValue, burnCount;
+    private bool complete, damageOverflow, assetsAttempted;
+    private float nextHeightProbe, groundY;
+    internal int Visible { get; private set; }
+    internal int DrawCalls { get; private set; }
+    internal int CachedCells => cells.Count;
+    internal int DamageRecords => burnCount;
+
+    internal void Tick(Camera camera, bool enabled)
+    {
+        SynchronizeMap();
+        Visible = DrawCalls = 0;
+        if (!enabled || camera == null || map == null || Datum.origin == null || Application.isBatchMode ||
+            GameManager.IsHeadless || GameManager.gameState == GameState.Encyclopedia ||
+            !PlayerSettings.DetailSettings.GrassEnabled ||
+            SceneSingleton<TerrainHeightMap>.i == null || !SceneSingleton<TerrainHeightMap>.i.IsActive || damageOverflow)
+        { ClearCells(); return; }
+        Vector3 eye = camera.transform.position.ToGlobalPosition().AsVector3();
+        if (Time.unscaledTime >= nextHeightProbe)
+        {
+            nextHeightProbe = Time.unscaledTime + .5f;
+            Vector3 top = new GlobalPosition(eye.x, 10000f, eye.z).ToLocalPosition();
+            groundY = Physics.Raycast(top, Vector3.down, out RaycastHit hit, 20000f, PhysicsLayers.StaticsMask,
+                QueryTriggerInteraction.Ignore) ? hit.point.GlobalY() : float.NegativeInfinity;
+        }
+        if (eye.y - groundY > PropRange + 20f || !EnsureAssets()) return;
+        int cx = Mathf.FloorToInt(eye.x / CellSize), cz = Mathf.FloorToInt(eye.z / CellSize);
+        if (cx != centerX || cz != centerZ)
+        {
+            centerX = cx; centerZ = cz; complete = false;
+            for (int i = cells.Count - 1; i >= 0; i--)
+                if (System.Math.Abs(cells[i].X - cx) > Ring || System.Math.Abs(cells[i].Z - cz) > Ring)
+                { spare.Push(cells[i]); cells.RemoveAt(i); }
+        }
+        if (!complete) BuildNextCell();
+        if (datum != Datum.originPosition)
+        {
+            datum = Datum.originPosition;
+            foliage.SetFloat(ShaderIds.WindDatum, datum.x * .17f + datum.z * .11f);
+            foreach (Cell cell in cells)
+                for (int i = 0; i < cell.Count; i++) SetTranslation(ref cell.Points[i]);
+        }
+        GeometryUtility.CalculateFrustumPlanes(camera, planes);
+        Array.Clear(counts, 0, counts.Length);
+        foreach (Cell cell in cells)
+            for (int i = 0; i < cell.Count && Visible < MaxVisible; i++)
+            {
+                ref Point point = ref cell.Points[i];
+                if (point.Removed) continue;
+                float range = point.Kind < WorldDetailMeshes.ShrubCount ? PlantRange : PropRange;
+                if ((point.Global - eye).sqrMagnitude > range * range) continue;
+                Vector3 local = point.Global + datum;
+                bool culled = false;
+                for (int p = 0; p < planes.Length; p++)
+                    if (planes[p].GetDistanceToPoint(local) < -point.Radius) { culled = true; break; }
+                if (culled) continue;
+                draws[point.Kind][counts[point.Kind]++] = point.Matrix;
+                Visible++;
+            }
+        for (int kind = 0; kind < meshes.Length; kind++)
+        {
+            if (counts[kind] == 0) continue;
+            Graphics.DrawMeshInstanced(meshes[kind], 0, kind < WorldDetailMeshes.ShrubCount ? foliage : solid,
+                draws[kind], counts[kind], null, ShadowCastingMode.Off, true, 0, camera, LightProbeUsage.Off);
+            DrawCalls++;
+        }
+    }
+
+    private bool EnsureAssets()
+    {
+        if (meshes != null) return true;
+        if (assetsAttempted || !SystemInfo.supportsInstancing || Application.isBatchMode) return false;
+        assetsAttempted = true;
+        Shader shader = AssetStore.Shader(BundleResource, "Boscali/WorldDetail", 512 * 1024);
+        Texture2D atlas = shader != null ? AssetStore.Texture(AtlasResource, mipChain: true, linear: false, maxBytes: 256 * 1024) : null;
+        if (shader == null || atlas == null || atlas.width != 256 || atlas.height != 256 || atlas.mipmapCount != 9 || atlas.isReadable)
+        {
+            AssetStore.ReleaseBundle(BundleResource, true);
+            return false;
+        }
+
+        meshes = WorldDetailMeshes.Build();
+        foliage = new Material(shader) { name = "Boscali Brush", enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
+        foliage.SetTexture(ShaderIds.MainTex, atlas);
+        foliage.SetFloat(ShaderIds.Cull, (float)CullMode.Off);
+        Vector3 origin = Datum.originPosition;
+        foliage.SetFloat(ShaderIds.WindDatum, origin.x * .17f + origin.z * .11f);
+        foliage.SetVector(ShaderIds.Fade, new Vector4(85, PlantRange, 0, 0));
+        foliage.EnableKeyword("_LEAF_CUTOUT");
+        solid = new Material(shader) { name = "Boscali Rock and Deadwood", enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
+        solid.SetTexture(ShaderIds.MainTex, atlas);
+        solid.SetFloat(ShaderIds.Cull, (float)CullMode.Back);
+        solid.SetVector(ShaderIds.Fade, new Vector4(105, PropRange, 0, 0));
+        return true;
+    }
+
+    private void BuildNextCell()
+    {
+        for (int ring = 0; ring <= Ring; ring++)
+            for (int x = -ring; x <= ring; x++)
+                for (int z = -ring; z <= ring; z++)
+                {
+                    if (System.Math.Max(System.Math.Abs(x), System.Math.Abs(z)) != ring) continue;
+                    int gx = centerX + x, gz = centerZ + z;
+                    bool exists = false;
+                    foreach (Cell known in cells) if (known.X == gx && known.Z == gz) { exists = true; break; }
+                    if (exists) continue;
+                    Cell cell = spare.Count != 0 ? spare.Pop() : new Cell();
+                    cell.X = gx; cell.Z = gz; cell.Count = 0;
+                    var center = new GlobalPosition((gx + .5f) * CellSize, 0, (gz + .5f) * CellSize);
+                    if (!placement.Begin(center, CellSize))
+                    {
+                        if (placement.Retryable) spare.Push(cell);
+                        else cells.Add(cell);
+                        return;
+                    }
+                    cells.Add(cell);
+                    uint seed = Deterministic.Avalanche(unchecked((uint)gx * 73856093u ^ (uint)gz * 19349663u));
+                    float ax = gx * CellSize + 6 + Unit(seed) * 20;
+                    float az = gz * CellSize + 6 + Unit(Deterministic.Avalanche(seed)) * 20;
+                    for (int j = 0; j < PerCell; j++)
+                    {
+                        uint h = Deterministic.Avalanche(seed + (uint)j * 2654435761u);
+                        float px = ax + (Unit(h) - .5f) * 9f, pz = az + (Unit(Deterministic.Avalanche(h)) - .5f) * 9f;
+                        if (!placement.TryGround(px, pz, out GlobalPosition at, out Vector3 normal)) continue;
+                        Vector3 global = at.AsVector3();
+                        if (Burned(global)) continue;
+                        int kind = j < 3 ? (int)(h % 3u) : j < 5 ? WorldDetailMeshes.Rock : WorldDetailMeshes.Log;
+
+                        if (kind == WorldDetailMeshes.Log && (h & 3u) != 0u) continue;
+                        float scale = kind < 3 ? Mathf.Lerp(.8f, 1.45f, Unit(Deterministic.Avalanche(h + 4))) :
+                            kind == WorldDetailMeshes.Rock ? Mathf.Lerp(.7f, 1.65f, Unit(Deterministic.Avalanche(h + 4))) : 1f;
+                        float yaw = Unit(Deterministic.Avalanche(h + 9)) * 360;
+                        Quaternion rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, normal, .6f)) *
+                            Quaternion.Euler(0, yaw, 0);
+                        global.y -= kind == WorldDetailMeshes.Rock ? .2f * scale : .025f;
+                        var point = new Point
+                        {
+                            Global = global, Kind = kind, Radius = 2.5f * scale,
+                            Matrix = Matrix4x4.TRS(Vector3.zero, rotation, Vector3.one * scale)
+                        };
+                        SetTranslation(ref point);
+                        cell.Points[cell.Count++] = point;
+                    }
+                    return;
+                }
+        complete = true;
+    }
+
+    internal void RecordBlast(GlobalPosition position, float radius)
+    {
+        SynchronizeMap();
+        if (map == null || !float.IsFinite(radius) || radius <= 0 ||
+            !float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z)) return;
+        if (burnCount >= burns.Length) { damageOverflow = true; ClearCells(); return; }
+        Vector3 global = position.AsVector3();
+        burns[burnCount++] = new Burn { Center = global, Radius = radius };
+        foreach (Cell cell in cells)
+            for (int i = 0; i < cell.Count; i++)
+                if ((cell.Points[i].Global - global).sqrMagnitude <= radius * radius) cell.Points[i].Removed = true;
+    }
+
+    private bool Burned(Vector3 position)
+    {
+        for (int i = 0; i < burnCount; i++)
+            if ((position - burns[i].Center).sqrMagnitude <= burns[i].Radius * burns[i].Radius) return true;
+        return false;
+    }
+
+    private void SynchronizeMap()
+    {
+        MapSettings loaded = LevelInfo.i != null ? LevelInfo.i.LoadedMapSettings : null;
+        Transform current = loaded != null ? loaded.transform : null;
+        if (ReferenceEquals(current, map)) return;
+        ClearCells(); placement.Reset(); map = current; burnCount = 0; damageOverflow = false;
+        nextHeightProbe = 0;
+    }
+
+    private void SetTranslation(ref Point point)
+    {
+        Vector3 local = point.Global + Datum.originPosition;
+        point.Matrix.m03 = local.x; point.Matrix.m13 = local.y; point.Matrix.m23 = local.z;
+    }
+
+    private void ClearCells()
+    {
+        foreach (Cell cell in cells) spare.Push(cell);
+        cells.Clear(); centerX = centerZ = int.MaxValue; complete = false;
+    }
+
+    internal void Reset()
+    {
+        ClearCells(); placement.Reset();
+        if (meshes != null) foreach (Mesh mesh in meshes) UnityEngine.Object.Destroy(mesh);
+        meshes = null;
+        if (foliage != null) UnityEngine.Object.Destroy(foliage);
+        if (solid != null) UnityEngine.Object.Destroy(solid);
+        foliage = solid = null;
+        assetsAttempted = false;
+        Visible = DrawCalls = 0;
+    }
+
+    private static float Unit(uint value) => (value & 65535u) / 65535f;
+}

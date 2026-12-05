@@ -5,12 +5,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
@@ -298,8 +294,7 @@ namespace BoscaliSummer.Core.Ui
                 foreach (var faction in factions) faction.Refresh();
                 AvText.Set(link, (GameManager.gameState == GameState.Multiplayer ? "MULTIPLAYER" : "SINGLE PLAYER") +
                     "  /  " + (GameAccess.IsServer() ? "HOST" : "CLIENT") + "\nLOCAL " + DateTime.Now.ToString("HH:mm") + "  /  MISSION LINK ACTIVE");
-                bool has = ModuleServices.TryGet<IMissionDashboardView>(out var view) && view.TryRead(out _);
-                if (has && view.TryRead(out var state))
+                if (MissionState.TryReadDashboard(out var state))
                 {
                     AvText.Set(title, state.Name.ToUpperInvariant());
                     AvText.Set(phase, state.Phase);

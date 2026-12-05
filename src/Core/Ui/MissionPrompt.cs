@@ -4,9 +4,7 @@ using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {

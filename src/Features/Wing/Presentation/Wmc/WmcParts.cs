@@ -1,0 +1,879 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Wing.Domain;
+
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc;
+
+internal interface IWmcPage
+{
+    void Build(AvFlow flow, AvTicker ticker, int pageIndex);
+    void Refresh(WmcContext c);
+    string Hint { get; }
+    string Alert { get; }
+    void Shown(WmcContext c);
+}
+
+internal static class WmcState
+{
+    public static AvState Of(string cls) =>
+        cls == "danger" ? AvState.Danger : cls == "warn" || cls == "armed" || cls == "caution" ? AvState.Caution
+        : cls == "live" || cls == "ready" ? AvState.Ready : cls == "info" ? AvState.Info : AvState.Inert;
+
+    public static Color Color(string cls) => WmcDraw.RailColor(cls);
+}
+
+internal sealed class WmcSubPages : AvPart
+{
+    private readonly AvFlow outer;
+    private readonly AvFlow[] flows;
+    private readonly RectTransform[] rects;
+    private int current = -1;
+    private AvControl[] tabs;
+
+    public WmcSubPages(AvFlow outerFlow, int count)
+    {
+        outer = outerFlow; Rect = AvLay.Child(outerFlow.Content, "SubPages");
+        flows = new AvFlow[count]; rects = new RectTransform[count];
+        for (int i = 0; i < count; i++)
+        {
+            rects[i] = AvLay.Child(Rect, "Sub" + i);
+            flows[i] = new AvFlow(rects[i], outerFlow.Ticker, outerFlow.Width) { Host = this };
+            rects[i].gameObject.SetActive(false);
+        }
+    }
+
+    public static AvControl[] Tabs(AvFlow flow, string[] labels, AvIcon[] icons, Action<int> show)
+    {
+        var specs = new AvControl.Spec[labels.Length];
+        for (int i = 0; i < specs.Length; i++) { int k = i; specs[i] = new AvControl.Spec(labels[i], () => show(k), AvButtonStyle.Quiet, icons[i]); }
+        AvControl[] controls = flow.Buttons(specs).Controls;
+        foreach (AvControl control in controls) { control.SingleLine(); control.Cue = AvUiCue.Navigate; }
+        return controls;
+    }
+
+    public static WmcSubPages AddTabbed(AvFlow flow, string[] labels, AvIcon[] icons)
+    {
+        var pages = new WmcSubPages(flow, labels.Length);
+        pages.tabs = Tabs(flow, labels, icons, pages.Show);
+        flow.Add(pages); pages.Show(0);
+        return pages;
+    }
+
+    public int Current => current;
+    public AvFlow Flow(int i) => flows[i];
+
+    public void Show(int i)
+    {
+        if (i < 0 || i >= flows.Length || i == current) return;
+        bool switching = current >= 0;
+        if (switching) { WmcNameField.BlurAny(); AvPopup.CloseAny(); }
+        current = i;
+        for (int k = 0; k < rects.Length; k++) { rects[k].gameObject.SetActive(k == i); if (tabs != null) tabs[k].Latched = k == i; }
+        if (switching && outer.Content.gameObject.activeInHierarchy) outer.Relayout(); else outer.RequestRelayout();
+    }
+
+    public override float Measure(float width)
+    {
+        if (current < 0) return 0f;
+        flows[current].EnsureLayout(width + 2f * AvGridTokens.Pad);
+        return Mathf.Max(0f, flows[current].ContentHeight - 2f * AvGridTokens.Pad);
+    }
+
+    public override void Place(AvSlot slot)
+    {
+        float h = slot.H + 2f * AvGridTokens.Pad, w = slot.W + 2f * AvGridTokens.Pad;
+        AvLay.Place(Rect, slot.X - AvGridTokens.Pad, slot.Y - AvGridTokens.Pad, w, h);
+        if (current >= 0) AvLay.Place(rects[current], 0f, 0f, w, h);
+    }
+}
+
+internal sealed class WmcButtonGrid : AvPart
+{
+    private readonly AvControl[] cells;
+    private readonly int columns;
+    private int shown;
+
+    public WmcButtonGrid(RectTransform parent, int columnCount, int count, Func<int, AvControl.Spec> spec)
+    {
+        Rect = AvLay.Child(parent, "ButtonGrid"); columns = Mathf.Max(1, columnCount); cells = new AvControl[count];
+        for (int i = 0; i < count; i++) { cells[i] = AvControl.Make(Rect, spec(i)); cells[i].gameObject.SetActive(false); }
+    }
+
+    public AvControl this[int i] => cells[i];
+
+    public bool SetShownCount(int n)
+    {
+        n = Mathf.Clamp(n, 0, cells.Length);
+        if (n == shown) return false;
+        shown = n;
+        for (int i = 0; i < cells.Length; i++) if (cells[i].gameObject.activeSelf != (i < n)) cells[i].gameObject.SetActive(i < n);
+        return true;
+    }
+
+    public override float Measure(float width)
+    {
+        if (shown == 0) return 0f;
+        float w = AvFlowMath.ColumnWidth(width, columns, AvGridTokens.Gap), lineH = AvGridTokens.Row;
+        for (int i = 0; i < shown; i++) lineH = Mathf.Max(lineH, cells[i].PreferredHeight(w));
+        int rows = (shown + columns - 1) / columns;
+        return rows * Mathf.Ceil(lineH) + (rows - 1) * AvGridTokens.Gap;
+    }
+
+    public override void Place(AvSlot slot)
+    {
+        base.Place(slot);
+        if (shown == 0) return;
+        float w = AvFlowMath.ColumnWidth(slot.W, columns, AvGridTokens.Gap);
+        int rows = (shown + columns - 1) / columns;
+        float lineH = (slot.H - (rows - 1) * AvGridTokens.Gap) / rows;
+        for (int i = 0; i < shown; i++) AvLay.Place(cells[i].Rect, i % columns * (w + AvGridTokens.Gap), i / columns * (lineH + AvGridTokens.Gap), w, lineH);
+    }
+
+    public override void Restyle() { foreach (AvControl c in cells) c.Restyle(); }
+}
+
+internal sealed class WmcLabeledButtons : AvPart
+{
+    private const float KeyW = WmcCommandCard.Gutter;
+    private readonly TMP_Text key;
+    private readonly Image rail;
+    private readonly AvControl[] controls;
+    private readonly AvState state;
+
+    public WmcLabeledButtons(RectTransform parent, string keyText, AvState railState, AvControl.Spec[] specs)
+    {
+        Rect = AvLay.Child(parent, "Buttons " + keyText); state = railState;
+        rail = AvLay.Solid(Rect, "Rail", Color.clear);
+        key = WmcSheet.Text(Rect, "Key", AvTextRole.Label, TextAlignmentOptions.MidlineLeft, keyText);
+        controls = new AvControl[specs.Length];
+        for (int i = 0; i < specs.Length; i++) controls[i] = AvControl.Make(Rect, specs[i]);
+        Restyle();
+    }
+
+    public AvControl[] Controls => controls;
+
+    public override float Measure(float width)
+    {
+        float w = AvFlowMath.ColumnWidth(width - KeyW, controls.Length, AvGridTokens.Gap / 2f), h = AvGridTokens.Row;
+        foreach (AvControl c in controls) h = Mathf.Max(h, c.PreferredHeight(w));
+        return Mathf.Ceil(h);
+    }
+
+    public override void Place(AvSlot slot)
+    {
+        base.Place(slot);
+        float gap = AvGridTokens.Gap / 2f, w = AvFlowMath.ColumnWidth(slot.W - KeyW, controls.Length, gap);
+        AvLay.Place(rail.rectTransform, 0f, 0f, 2f, slot.H);
+        AvLay.Place(key.rectTransform, 8f, 0f, KeyW - 10f, slot.H);
+        for (int i = 0; i < controls.Length; i++) AvLay.Place(controls[i].Rect, KeyW + i * (w + gap), 0f, w, slot.H);
+    }
+
+    public override void Restyle()
+    {
+        rail.color = WmcState.Color(AvStates.Class(state));
+        key.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+        foreach (AvControl c in controls) c.Restyle();
+    }
+}
+
+internal sealed class WmcLines : AvPart
+{
+    private readonly TMP_Text[] lines;
+    private readonly string colorClass;
+
+    public WmcLines(RectTransform parent, int count, AvTextRole textRole = AvTextRole.ProseSmall, string cssClass = "row-sub")
+    {
+        Rect = AvLay.Child(parent, "Lines"); colorClass = cssClass;
+        lines = new TMP_Text[count];
+        for (int i = 0; i < count; i++) lines[i] = AvText.Make(Rect, "Line" + i, textRole, "", TextAlignmentOptions.TopLeft, true);
+        Restyle();
+    }
+
+    public bool Set(int i, string text) { if (i < 0 || i >= lines.Length) return false; text = text ?? ""; if (lines[i].text == text) return false; lines[i].text = text; return true; }
+
+    public override float Measure(float width)
+    {
+        float h = 0f;
+        foreach (TMP_Text t in lines) if (t.text.Length > 0) h += AvText.Height(t, width) + 2f;
+        return Mathf.Max(0f, h - 2f);
+    }
+
+    public override void Place(AvSlot slot)
+    {
+        base.Place(slot); float y = 0f;
+        foreach (TMP_Text t in lines) { if (t.text.Length == 0) continue; float h = AvText.Height(t, slot.W); AvLay.Place(t.rectTransform, 0f, y, slot.W, h); y += h + 2f; }
+    }
+
+    public override void Restyle() { Color c = AvStyleHost.FuiInk(colorClass, AvTheme.Dim); foreach (TMP_Text t in lines) t.color = c; }
+}
+
+internal static class WmcPopup
+{
+    public static Rect Area(RectTransform content, RectTransform anchor, int entries, float width = 0f)
+    {
+        Rect r = WmcKit.RectIn(content, anchor);
+        float popupH = BezelLayout.PopupHeight(entries);
+        var viewport = content.parent as RectTransform;
+        float view = viewport != null ? viewport.rect.height : content.rect.height, scrolled = Mathf.Max(0f, content.anchoredPosition.y);
+        float depth = BezelLayout.PopupPlace(-r.y - scrolled, r.height, popupH, view, 0f, out _) + scrolled;
+        return new Rect(r.x, -depth, width > 0f ? width : r.width, popupH);
+    }
+}
+
+internal sealed class WmcNameField : AvPart
+{
+    private const float ButtonW = 92f;
+    private static WmcNameField focusedField;
+    private readonly TMP_Text key;
+    private readonly AvField inner;
+    private readonly TMP_InputField input;
+    private readonly Action<string, string> commit;
+    private readonly float height, keyWidth;
+    private string idAtFocus, shown;
+    private bool focused, blurPending, committing;
+
+    public static bool Typing => focusedField != null || Time.frameCount <= MapTool.TypingUntilFrame;
+
+    public WmcNameField(RectTransform parent, string keyText, int limit, Action<string, string> onCommit, string tip,
+        string placeholder = "NAME", bool multiline = false, float height = AvGridTokens.Row, float keyWidth = 56f,
+        AvControl.Spec? button = null)
+    {
+        commit = onCommit; this.height = height; this.keyWidth = keyWidth;
+        Rect = AvLay.Child(parent, "NameField " + (keyText ?? placeholder));
+        if (keyText != null) key = WmcSheet.Text(Rect, "Key", AvTextRole.Label, TextAlignmentOptions.MidlineLeft, keyText);
+        inner = new AvField(Rect, placeholder, limit, null);
+        input = inner.Rect.GetComponent<TMP_InputField>();
+        input.richText = false; input.restoreOriginalTextOnEscape = true;
+        if (multiline)
+        {
+            input.lineType = TMP_InputField.LineType.MultiLineNewline;
+            foreach (TMP_Text t in inner.Rect.GetComponentsInChildren<TMP_Text>(true)) { t.enableWordWrapping = true; t.alignment = TextAlignmentOptions.TopLeft; }
+        }
+        input.onEndEdit.AddListener(OnEndEdit);
+        input.onSelect.AddListener(_ => OnFocus());
+        input.onDeselect.AddListener(_ => OnBlur());
+        AvHelpTip.Attach(inner.Rect.gameObject, tip);
+        inner.Rect.gameObject.AddComponent<BlurOnDisable>().Owner = this;
+        if (button.HasValue) Button = AvControl.Make(Rect, button.Value);
+        Restyle();
+    }
+
+    public AvControl Button { get; }
+    public string EditingId { get; set; }
+    public bool Dirty => focused && input != null && input.text != shown;
+    public string Text => input != null ? input.text : "";
+    public override float Measure(float width) => height;
+
+    public override void Place(AvSlot slot)
+    {
+        base.Place(slot);
+        float x = key != null ? keyWidth : 0f, right = Button != null ? ButtonW + AvGridTokens.Gap : 0f;
+        if (key != null) AvLay.Place(key.rectTransform, 0f, 0f, keyWidth - 6f, slot.H);
+        inner.Place(new AvSlot(x, 0f, slot.W - x - right, slot.H));
+        if (Button != null) AvLay.Place(Button.Rect, slot.W - ButtonW, 0f, ButtonW, AvGridTokens.Row);
+    }
+
+    public override void Restyle() { if (key != null) key.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim); inner.Restyle(); if (Button != null) Button.Restyle(); }
+
+    public void SetText(string text) { if ((focused && !committing) || input == null) return; shown = text ?? ""; if (input.text != shown) input.SetTextWithoutNotify(shown); }
+    public void SetInteractable(bool on) { if (input == null || input.interactable == on) return; if (!on) Blur(); input.interactable = on; }
+
+    private void OnFocus() { blurPending = false; focused = true; idAtFocus = EditingId; focusedField = this; PauseKeyHold.Set(KeyHold.Field, true); }
+
+    private void OnEndEdit(string text)
+    {
+        if (idAtFocus != null) { committing = true; try { commit?.Invoke(idAtFocus, text); } finally { committing = false; } }
+        blurPending = true;
+    }
+
+    private void OnBlur()
+    {
+        blurPending = false; focused = false;
+        if (ReferenceEquals(focusedField, this)) focusedField = null;
+        MapTool.TypingUntilFrame = Time.frameCount + 1;
+        PauseKeyHold.Set(KeyHold.Field, false);
+    }
+
+    public void Blur()
+    {
+        blurPending = false;
+        EventSystem es = EventSystem.current;
+        if (input != null && es != null && es.currentSelectedGameObject == input.gameObject) es.SetSelectedGameObject(null);
+        if (!focused) return;
+        focused = false; if (ReferenceEquals(focusedField, this)) focusedField = null;
+        PauseKeyHold.Set(KeyHold.Field, false, now: true);
+    }
+
+    public static void BlurAny() { focusedField?.Blur(); if (focusedField == null) PauseKeyHold.Set(KeyHold.Field, false, now: true); }
+    public static void TickAll() { if (focusedField != null && focusedField.blurPending) focusedField.Blur(); PauseKeyHold.Tick(); }
+    private sealed class BlurOnDisable : MonoBehaviour { public WmcNameField Owner; internal void OnDisable() => Owner?.Blur(); }
+}
+
+internal sealed class WmcHeadBar : AvPart
+{
+    private const float MinH = 26f;
+    private readonly AvSection section;
+    private readonly AvControl[] controls;
+    private readonly float[] widths;
+    private readonly Image rule;
+    private float secW, secH;
+    private readonly float ctlW;
+
+    public WmcHeadBar(RectTransform parent, AvIcon icon, string title, params AvControl.Spec[] specs)
+    {
+        Rect = AvLay.Child(parent, "Head " + title);
+        section = new AvSection(Rect, icon, title, "") { Parent = this };
+        controls = new AvControl[specs.Length]; widths = new float[specs.Length];
+        for (int i = 0; i < specs.Length; i++)
+        {
+            controls[i] = AvControl.Make(Rect, specs[i]);
+            widths[i] = string.IsNullOrEmpty(specs[i].Label) ? 30f : WmcSheet.ChipW(specs[i].Label);
+            ctlW += widths[i] + 2f;
+        }
+        rule = AvLay.Solid(Rect, "Rule", Color.clear);
+        Restyle();
+    }
+
+    public AvControl Control(int i) => controls[i];
+    public void SetCaption(string text) => section.SetCaption(text);
+
+    public override float Measure(float width)
+    {
+        secW = Mathf.Max(40f, width - (controls.Length > 0 ? ctlW + 4f : 0f));
+        secH = section.Measure(secW);
+        return controls.Length > 0 ? Mathf.Max(MinH, secH) : secH;
+    }
+
+    public override void Place(AvSlot s)
+    {
+        base.Place(s);
+        secW = Mathf.Max(40f, s.W - (controls.Length > 0 ? ctlW + 4f : 0f));
+        secH = section.Measure(secW);
+        section.Place(new AvSlot(0f, s.H - secH, secW, secH));
+        float x = s.W;
+        for (int i = controls.Length - 1; i >= 0; i--) { x -= widths[i]; AvLay.Place(controls[i].Rect, x, (s.H - WmcSheet.CtlH) * 0.5f - 1f, widths[i], WmcSheet.CtlH); x -= 2f; }
+        AvLay.Place(rule.rectTransform, secW, s.H - 1f, Mathf.Max(0f, s.W - secW), 1f);
+    }
+
+    public override void Restyle()
+    {
+        section.Restyle();
+        rule.color = AvStyleHost.FuiBorder("section", AvTheme.Hairline);
+        if (controls != null) foreach (AvControl c in controls) c.Restyle();
+    }
+}
+
+internal sealed class WmcStripBlock : AvPart
+{
+    private sealed class Strip
+    {
+        public RectTransform Root;
+        public AvFrame Frame;
+        public Image Rail, Track, Fill;
+        public TMP_Text Tag, Main, Sub, Num;
+        public string TagFull, MainFull, SubFull, NumFull;
+        public AvControl[] Buttons;
+        public AvState State = AvState.Info, TagState = AvState.Info, NumState = AvState.Info;
+        public float Bar = -1f;
+        public bool Shown;
+    }
+
+    private readonly Strip[] strips;
+    private readonly float[] buttonW;
+    private readonly AvControl pagerPrev, pagerNext;
+    private readonly TMP_Text pagerRange;
+    private float width;
+    private bool paged;
+
+    public WmcStripBlock(RectTransform parent, string name, int rowCount, Action<int> turn, Action<int, int> onButton, params AvControl.Spec[] buttonSpecs)
+    {
+        Rect = AvLay.Child(parent, name);
+        if (turn != null)
+        {
+            pagerPrev = WmcSheet.Chevron(Rect, () => turn(-1), true, "Previous page");
+            pagerNext = WmcSheet.Chevron(Rect, () => turn(1), false, "Next page");
+            pagerRange = WmcSheet.Text(Rect, "Range", AvTextRole.DataSmall, TextAlignmentOptions.Center);
+            pagerPrev.gameObject.SetActive(false); pagerNext.gameObject.SetActive(false);
+        }
+        strips = new Strip[rowCount]; buttonW = new float[buttonSpecs.Length];
+        for (int k = 0; k < buttonSpecs.Length; k++) buttonW[k] = Mathf.Max(56f, WmcSheet.ChipW(buttonSpecs[k].Label));
+        for (int i = 0; i < rowCount; i++)
+        {
+            var s = new Strip { Root = AvLay.Child(Rect, "Strip" + i) };
+            s.Frame = WmcDraw.FillFrame(s.Root); s.Rail = AvLay.Solid(s.Root, "Rail", Color.clear);
+            s.Track = AvLay.Solid(s.Root, "BarTrack", Color.clear); s.Fill = AvLay.Solid(s.Root, "BarFill", Color.clear);
+            s.Tag = WmcSheet.Text(s.Root, "Tag", AvTextRole.Micro); s.Main = WmcSheet.Text(s.Root, "Main", AvTextRole.Label);
+            s.Sub = WmcSheet.Text(s.Root, "Sub", AvTextRole.ProseSmall); s.Num = WmcSheet.Text(s.Root, "Num", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
+            s.Buttons = new AvControl[buttonSpecs.Length];
+            for (int k = 0; k < buttonSpecs.Length; k++)
+            {
+                int row = i, button = k; AvControl.Spec b = buttonSpecs[k];
+                s.Buttons[k] = AvControl.Make(s.Root, new AvControl.Spec(b.Label, () => onButton?.Invoke(row, button), b.Style, b.Icon, b.IconRight));
+            }
+            s.Root.gameObject.SetActive(false); strips[i] = s;
+        }
+        Restyle();
+    }
+
+    public int Capacity => strips.Length;
+    public AvControl Button(int row, int k) => strips[row].Buttons[k];
+
+    public void SetPaging(int page, int pages, string range)
+    {
+        if (pagerPrev == null) return;
+        bool on = pages > 1;
+        pagerPrev.gameObject.SetActive(on); pagerNext.gameObject.SetActive(on); pagerRange.gameObject.SetActive(on);
+        pagerPrev.Interactable = page > 0; pagerNext.Interactable = page < pages - 1;
+        AvText.Set(pagerRange, range);
+        if (on != paged) { paged = on; Changed(); }
+    }
+
+    public int ShownCount { get { int n = 0; foreach (Strip s in strips) if (s.Shown) n++; return n; } }
+
+    public void Set(int i, string tag, AvState tagState, string main, string sub, float bar, string number, AvState numState, AvState state)
+    {
+        Strip s = strips[i];
+        if (!s.Shown) { s.Shown = true; s.Root.gameObject.SetActive(true); }
+        s.TagFull = tag; s.TagState = tagState; s.MainFull = main; s.SubFull = sub;
+        s.NumFull = number; s.NumState = numState; s.Bar = bar; s.State = state;
+        Fit(s); Paint(s); Changed();
+    }
+
+    public void Hide(int i) { Strip s = strips[i]; if (!s.Shown) return; s.Shown = false; s.Root.gameObject.SetActive(false); Changed(); }
+
+    public override float Measure(float w)
+    { int n = ShownCount; return n == 0 ? 0f : n * (WmcSheet.RowH + WmcSheet.RowGap) - WmcSheet.RowGap + (paged ? WmcSheet.RowH + 4f : 0f); }
+
+    public override void Place(AvSlot slot)
+    {
+        base.Place(slot); width = slot.W; int at = 0;
+        foreach (Strip s in strips) { if (!s.Shown) continue; AvLay.Place(s.Root, 0f, at * (WmcSheet.RowH + WmcSheet.RowGap), slot.W, WmcSheet.RowH); at++; Fit(s); }
+        if (paged)
+        {
+            float y = at * (WmcSheet.RowH + WmcSheet.RowGap) + 2f;
+            AvLay.Place(pagerPrev.Rect, 0f, y, 60f, WmcSheet.RowH); AvLay.Place(pagerNext.Rect, slot.W - 60f, y, 60f, WmcSheet.RowH);
+            AvLay.Place(pagerRange.rectTransform, 64f, y, slot.W - 128f, WmcSheet.RowH);
+        }
+    }
+
+    private void Fit(Strip s)
+    {
+        float w = width > 0f ? width : 400f, h = WmcSheet.RowH;
+        AvLay.Place(s.Rail.rectTransform, 0f, 0f, 2f, h);
+        float x = 10f, right = w - 8f;
+        for (int k = s.Buttons.Length - 1; k >= 0; k--)
+        { AvLay.Place(s.Buttons[k].Rect, right - buttonW[k], (h - WmcSheet.CtlH) * 0.5f, buttonW[k], WmcSheet.CtlH); right -= buttonW[k] + 3f; }
+        AvText.Set(s.Num, s.NumFull);
+        float nw = s.Num.text.Length == 0 ? 0f : Mathf.Clamp(AvText.Width(s.Num) + 4f, 20f, 90f);
+        if (nw > 0f) { AvLay.Place(s.Num.rectTransform, right - nw, 0f, nw, h); right -= nw + 6f; }
+        bool bar = s.Bar >= 0f; s.Track.enabled = s.Fill.enabled = bar;
+        if (bar)
+        {
+            const float bw = 54f;
+            AvLay.Place(s.Track.rectTransform, right - bw, (h - 4f) * 0.5f, bw, 4f);
+            AvLay.Place(s.Fill.rectTransform, right - bw, (h - 4f) * 0.5f, bw * Mathf.Clamp01(s.Bar), 4f);
+            right -= bw + 6f;
+        }
+        AvText.Set(s.Tag, s.TagFull); float tw = s.Tag.text.Length == 0 ? 0f : AvText.Width(s.Tag) + 4f;
+        AvLay.Place(s.Tag.rectTransform, x, 0f, tw, h); x += tw > 0f ? tw + 8f : 0f;
+        AvText.Set(s.Main, s.MainFull); float mw = Mathf.Max(0f, Mathf.Min(AvText.Width(s.Main) + 4f, right - x));
+        AvLay.Place(s.Main.rectTransform, x, 0f, mw, h); x += mw > 0f ? mw + 8f : 0f;
+        AvText.Set(s.Sub, s.SubFull); AvLay.Place(s.Sub.rectTransform, x, 0f, Mathf.Max(0f, right - x), h);
+    }
+
+    private void Paint(Strip s)
+    {
+        WmcSheet.PaintRow(s.Frame, s.Rail, s.State, null);
+        s.Tag.color = WmcState.Color(AvStates.Class(s.TagState)); s.Main.color = AvInk.Ink; s.Sub.color = AvInk.Dim;
+        s.Num.color = s.NumState == AvState.Info ? AvInk.Ink : WmcState.Color(AvStates.Class(s.NumState));
+        s.Track.color = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline); s.Fill.color = WmcState.Color(AvStates.Class(s.TagState));
+    }
+
+    public override void Restyle()
+    {
+        if (strips == null) return;
+        foreach (Strip s in strips) { Paint(s); foreach (AvControl c in s.Buttons) c.Restyle(); }
+        if (pagerPrev == null) return;
+        pagerRange.color = AvInk.Dim; pagerPrev.Restyle(); pagerNext.Restyle();
+    }
+}
+
+internal sealed class WmcPickRow : AvPart
+{
+    private const float KeyW = 66f, ArrowW = 34f, H = 26f;
+    private readonly TMP_Text key, pick, pos;
+    private readonly AvFrame frame;
+    private readonly Image icon;
+    private readonly bool splitArrows;
+    private string pickFull = "", posFull = "";
+    private float width;
+
+    public WmcPickRow(RectTransform parent, string keyText, bool splitArrows, Action<int> step)
+    {
+        Rect = AvLay.Child(parent, "PickRow " + keyText); this.splitArrows = splitArrows;
+        key = WmcSheet.Text(Rect, "Key", AvTextRole.Micro); key.text = keyText;
+        frame = AvFrame.Add(Rect, "Frame", default(AvChamfer));
+        icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
+        pick = WmcSheet.Text(Rect, "Pick", AvTextRole.Label); pos = WmcSheet.Text(Rect, "Pos", AvTextRole.DataSmall);
+        Prev = WmcSheet.Chevron(Rect, () => step(-1), true, null); Next = WmcSheet.Chevron(Rect, () => step(1), false, null);
+        Restyle();
+    }
+
+    public AvControl Prev { get; }
+    public AvControl Next { get; }
+
+    public void Set(string word, string position, Sprite sprite)
+    { pickFull = word ?? ""; posFull = position ?? ""; icon.sprite = sprite; icon.enabled = sprite != null; Fit(); }
+
+    public void SetEnabled(bool on, string help) { Prev.Interactable = Next.Interactable = on; Prev.Help = Next.Help = help; }
+    public override float Measure(float w) => H;
+    public override void Place(AvSlot s) { base.Place(s); width = s.W; Fit(); }
+
+    private void Fit()
+    {
+        float w = width > 0f ? width : 400f;
+        AvLay.Place(key.rectTransform, 0f, 0f, KeyW - 4f, H);
+        float x = KeyW; if (splitArrows) { AvLay.Place(Prev.Rect, x, 1f, ArrowW, H - 2f); x += ArrowW + 2f; }
+        float boxW = w - x - (splitArrows ? ArrowW + 2f : 2f * (ArrowW + 2f));
+        AvLay.Place(frame.rectTransform, x, 0f, boxW, H);
+        float tx = x + 8f; if (icon.enabled) { AvLay.Place(icon.rectTransform, tx, 3f, 20f, 20f); tx += 26f; }
+        AvText.Set(pos, posFull);
+        float pw = posFull.Length == 0 ? 0f : AvText.Width(pos) + 4f;
+        float avail = Mathf.Max(0f, x + boxW - 8f - tx - (pw > 0f ? pw + 6f : 0f));
+        AvText.Set(pick, pickFull); float ww = Mathf.Min(avail, AvText.Width(pick) + 4f);
+        AvLay.Place(pick.rectTransform, tx, 0f, ww, H); AvLay.Place(pos.rectTransform, tx + ww + 6f, 0f, pw, H);
+        float ax = x + boxW + 2f; if (!splitArrows) AvLay.Place(Prev.Rect, ax, 1f, ArrowW, H - 2f);
+        AvLay.Place(Next.Rect, splitArrows ? ax : ax + ArrowW + 2f, 1f, ArrowW, H - 2f);
+    }
+
+    public override void Restyle()
+    {
+        key.color = AvStyleHost.FuiColor("info", AvTheme.RailInfo);
+        WmcDraw.PaintRow(frame, AvStyleHost.FuiStyle("row info"));
+        pick.color = AvInk.Ink; pos.color = AvInk.Dim; icon.color = AvTheme.Friendly;
+        if (Prev != null) Prev.Restyle();
+        if (Next != null) Next.Restyle();
+    }
+}
+
+internal sealed class WmcStationBoard : AvPart
+{
+    public const int MaxStations = 24, RowsPerPage = 8;
+    private const float BoxSize = 16f, RowMin = 22f, RowGap = 2f, Clear = 24f, NumW = 20f;
+    private static readonly float[] OutlineX = { 0, 7, 11, 14, 96, 100, 16, 15, 46, 46, 12, 8, -8, -12, -46, -46, -15, -16, -100, -96, -14, -11, -7 };
+    private static readonly float[] OutlineY = { -118, -90, -52, -30, 18, 32, 22, 54, 82, 92, 86, 98, 98, 86, 92, 82, 54, 22, 32, 18, -30, -52, -90 };
+
+    private sealed class Row
+    {
+        public RectTransform Root; public AvFrame Frame; public Image Rail; public TMP_Text Num, Store;
+        public AvControl Clear, Link; public string StoreFull, StateClass = "inert"; public bool Shown, CanClear, Enabled = true, Hover;
+    }
+
+    private sealed class Box { public RectTransform Root; public AvFrame Frame; public TMP_Text Label; public int Station = -1; }
+
+    private readonly Row[] rows = new Row[RowsPerPage];
+    private readonly Box[] boxes = new Box[MaxStations * 2];
+    private readonly RectTransform mapRoot;
+    private readonly AvVector outline;
+    private readonly AvControl prev, next;
+    private readonly TMP_Text range;
+    private readonly string[] states = new string[MaxStations], stationStore = new string[MaxStations];
+    private readonly int[] pylons = new int[MaxStations], linkState = new int[MaxStations];
+    private readonly bool[] mirrored = new bool[MaxStations], canClear = new bool[MaxStations], enabled = new bool[MaxStations];
+    private readonly StationMapMath.Spot[] spots = new StationMapMath.Spot[MaxStations * 2];
+    private int count, page, selected = -1;
+    private float mapW, mapH;
+    private int[] subset = Array.Empty<int>();
+
+    public WmcStationBoard(RectTransform parent, Action<int> onSelect, Action<int> onClear, Action<int> onPage, Action<int> onLink)
+    {
+        Rect = AvLay.Child(parent, "StationBoard"); mapRoot = AvLay.Child(Rect, "Map"); outline = AvVector.Create(mapRoot, "Outline", 96);
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            var b = new Box { Root = AvLay.Child(mapRoot, "Box" + i) };
+            b.Frame = WmcDraw.FillFrame(b.Root); b.Label = WmcSheet.Text(b.Root, "N", AvTextRole.DataSmall, TextAlignmentOptions.Center);
+            AvLay.Fill(b.Label.rectTransform);
+            Box self = b; AvHit.On(b.Frame).Click = e => { if (self.Station >= 0) onSelect(self.Station); };
+            b.Root.gameObject.SetActive(false); boxes[i] = b;
+        }
+        for (int i = 0; i < RowsPerPage; i++)
+        {
+            int slot = i;
+            var r = new Row { Root = AvLay.Child(Rect, "Row" + i) };
+            r.Frame = WmcDraw.FillFrame(r.Root); r.Rail = AvLay.Solid(r.Root, "Rail", Color.clear);
+            r.Num = WmcSheet.Text(r.Root, "Num", AvTextRole.DataSmall, TextAlignmentOptions.Center);
+            r.Store = AvText.Make(r.Root, "Store", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
+            r.Clear = AvControl.Make(r.Root, new AvControl.Spec("", () => onClear(page * RowsPerPage + slot), AvButtonStyle.Quiet, AvIcon.X));
+            r.Clear.Help = "Empty this station.";
+            r.Link = AvControl.Make(r.Root, new AvControl.Spec("", () => onLink(page * RowsPerPage + slot), AvButtonStyle.Quiet, AvIcon.Link));
+            AvHit hit = AvHit.On(r.Frame); hit.Hover = h => { r.Hover = h; Paint(r); }; hit.Click = e => onSelect(page * RowsPerPage + slot);
+            r.Root.gameObject.SetActive(false); rows[i] = r;
+        }
+        prev = WmcSheet.Chevron(Rect, () => onPage(-1), true, "Previous stations");
+        next = WmcSheet.Chevron(Rect, () => onPage(1), false, "Next stations");
+        range = WmcSheet.Text(Rect, "Range", AvTextRole.DataSmall, TextAlignmentOptions.Center);
+        Restyle();
+    }
+
+    public int Page => page;
+    public int Pages => Mathf.Max(1, (count + RowsPerPage - 1) / RowsPerPage);
+
+    public void SetStations(int n, IList<int> pylonCounts, IList<bool> withPrev = null)
+    {
+        count = Mathf.Clamp(n, 0, MaxStations);
+        for (int i = 0; i < count; i++)
+        {
+            pylons[i] = pylonCounts != null && i < pylonCounts.Count ? pylonCounts[i] : 1;
+            mirrored[i] = withPrev != null && i < withPrev.Count && withPrev[i];
+            if (stationStore[i] == null) stationStore[i] = ""; if (states[i] == null) states[i] = "inert";
+        }
+        page = Mathf.Clamp(page, 0, Pages - 1); Rebuild();
+    }
+
+    public void SetPage(int p) { page = Mathf.Clamp(p, 0, Pages - 1); Rebuild(); }
+    public void SetSelected(int station) { selected = station; Rebuild(); }
+
+    public void Bind(int station, string store, string stateClass, bool clearable, bool canPick, string tip, int link = 0)
+    {
+        if (station < 0 || station >= MaxStations) return;
+        stationStore[station] = store ?? ""; states[station] = stateClass; canClear[station] = clearable;
+        enabled[station] = canPick; linkState[station] = link;
+        int slot = station - page * RowsPerPage;
+        if (slot >= 0 && slot < RowsPerPage) AvHelpTip.Attach(rows[slot].Frame.gameObject, tip);
+    }
+
+    public void Rebuild()
+    {
+        int first = page * RowsPerPage;
+        for (int i = 0; i < RowsPerPage; i++)
+        {
+            Row r = rows[i]; int st = first + i; bool on = st < count;
+            if (r.Shown != on) { r.Shown = on; r.Root.gameObject.SetActive(on); }
+            if (!on) continue;
+            r.StoreFull = stationStore[st]; r.StateClass = states[st]; r.CanClear = canClear[st]; r.Enabled = enabled[st];
+            AvText.Set(r.Num, (st + 1).ToString()); AvText.Set(r.Store, r.StoreFull);
+            r.Clear.gameObject.SetActive(r.CanClear); r.Clear.Interactable = true;
+            r.Link.gameObject.SetActive(linkState[st] != 0);
+            if (linkState[st] != 0)
+            {
+                r.Link.SetIcon(linkState[st] == 1 ? AvIcon.Link : AvIcon.Unlink);
+                r.Link.Help = linkState[st] == 1 ? "Linked with the other side: a pick fits both. Click to split the pair."
+                    : "Split: each side takes its own store. Click to link, the other side taking this one's store.";
+            }
+            if (r.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = r.Enabled;
+            Paint(r);
+        }
+        bool paged = Pages > 1;
+        prev.gameObject.SetActive(paged); next.gameObject.SetActive(paged); range.gameObject.SetActive(paged);
+        prev.Interactable = page > 0; next.Interactable = page < Pages - 1;
+        AvText.Set(range, count == 0 ? "" : (first + 1) + "–" + Mathf.Min(count, first + RowsPerPage) + " OF " + count);
+        if (mapRoot.gameObject.activeSelf != (count > 0)) mapRoot.gameObject.SetActive(count > 0);
+        LayoutMap(); Changed();
+    }
+
+    private float RowHeight(Row r, float w) => Mathf.Max(RowMin, AvText.Height(r.Store, StoreW(w)) + 8f);
+    private float StoreW(float w) => Mathf.Max(40f, w - 3f - NumW - 2f * Clear - 16f);
+    private float TableWidth(float w) => w - Mathf.Clamp(w * 0.31f, 112f, 150f) - 6f;
+
+    private float TableHeight(float w)
+    {
+        float h = 0f; int n = 0;
+        foreach (Row r in rows) { if (!r.Shown) continue; h += RowHeight(r, TableWidth(w)) + RowGap; n++; }
+        if (n > 0) h -= RowGap;
+        return h + (Pages > 1 ? WmcSheet.RowH + 4f : 0f);
+    }
+
+    public override float Measure(float w) => count == 0 ? 0f : Mathf.Max(150f, TableHeight(w));
+
+    public override void Place(AvSlot s)
+    {
+        base.Place(s); mapW = Mathf.Clamp(s.W * 0.31f, 112f, 150f); mapH = Mathf.Max(150f, TableHeight(s.W));
+        AvLay.Place(mapRoot, 0f, 0f, mapW, mapH);
+        float tx = mapW + 6f, tw = s.W - tx, y = 0f;
+        foreach (Row r in rows)
+        {
+            if (!r.Shown) continue;
+            float h = RowHeight(r, tw);
+            AvLay.Place(r.Root, tx, y, tw, h); AvLay.Place(r.Rail.rectTransform, 0f, 0f, 3f, h);
+            AvLay.Place(r.Num.rectTransform, 5f, 0f, NumW, h); AvLay.Place(r.Store.rectTransform, 5f + NumW + 2f, 0f, StoreW(tw), h);
+            AvLay.Place(r.Link.Rect, tw - 2f * Clear - 6f, (h - 22f) * 0.5f, Clear, 22f);
+            AvLay.Place(r.Clear.Rect, tw - Clear - 4f, (h - 22f) * 0.5f, Clear, 22f);
+            y += h + RowGap;
+        }
+        if (Pages > 1)
+        {
+            y += 2f; AvLay.Place(prev.Rect, tx, y, 60f, WmcSheet.RowH); AvLay.Place(next.Rect, tx + tw - 60f, y, 60f, WmcSheet.RowH);
+            AvLay.Place(range.rectTransform, tx + 64f, y, tw - 128f, WmcSheet.RowH);
+        }
+        LayoutMap();
+    }
+
+    private void LayoutMap()
+    {
+        if (mapW <= 0f) return;
+        float k = Mathf.Min(mapW / 230f, mapH / 240f), cx = mapW * 0.5f, cy = mapH * 0.5f + 10f * k;
+        AvQuadBuffer b = outline.Buffer; b.Clear();
+        var xs = new float[OutlineX.Length]; var ys = new float[OutlineX.Length];
+        for (int i = 0; i < xs.Length; i++) { xs[i] = cx + OutlineX[i] * k; ys[i] = mapH - (cy + OutlineY[i] * k); }
+        Color line = AvStyleHost.FuiColor("frame", AvTheme.Frame);
+        AvStrokes.Polyline(b, xs, ys, xs.Length, true, 1.4f, new Rgba(line.r, line.g, line.b, line.a));
+        outline.Commit();
+        int n = StationMapMath.Spots(Subset(), 92f * k, 100f * k, BoxSize, spots, mirrored);
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            Box box = boxes[i]; bool on = i < n; box.Station = on ? spots[i].Station : -1;
+            if (box.Root.gameObject.activeSelf != on) box.Root.gameObject.SetActive(on);
+            if (!on) continue;
+            AvLay.Place(box.Root, cx + spots[i].X - BoxSize * 0.5f, cy - 10f * k + spots[i].Y - BoxSize * 0.5f, BoxSize, BoxSize);
+            int st = spots[i].Station; AvText.Set(box.Label, (st + 1).ToString()); bool sel = st == selected;
+            Color c = states[st] == "ready" ? WmcState.Color("ready") : states[st] == "caution" ? WmcState.Color("caution") : AvInk.Dim;
+            box.Frame.Fill = true;
+            box.Frame.Paint(sel ? c.WithAlpha(0.35f) : AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), sel ? WmcState.Color("caution") : c);
+            box.Frame.Stroke = sel ? 1.6f : 0.9f; box.Label.color = c;
+            if (box.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled[st];
+        }
+    }
+
+    private int[] Subset() { if (subset.Length != count) subset = new int[count]; for (int i = 0; i < count; i++) subset[i] = pylons[i]; return subset; }
+
+    private void Paint(Row r)
+    {
+        AvState st = WmcState.Of(r.StateClass);
+        WmcSheet.PaintRow(r.Frame, r.Rail, st, !r.Enabled ? "disabled" : r.Hover ? "hover" : null);
+        int slot = Array.IndexOf(rows, r); bool sel = page * RowsPerPage + slot == selected;
+        r.Frame.Bracket = sel ? 6f : 0f; r.Frame.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent); r.Frame.SetVerticesDirty();
+        if (sel) r.Rail.color = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        r.Num.color = sel ? AvStyleHost.FuiColor("select", AvTheme.Accent) : AvInk.Dim;
+        r.Store.color = !r.Enabled ? AvTheme.Disabled : AvInk.Ink;
+        r.Clear.Restyle(); r.Link.Restyle();
+    }
+
+    public override void Restyle() { if (rows == null) return; foreach (Row r in rows) Paint(r); range.color = AvInk.Dim; prev.Restyle(); next.Restyle(); if (mapW > 0f) LayoutMap(); }
+}
+
+internal sealed class WmcStorePicker : AvPart
+{
+    public const int PerPage = 12;
+    private const float HeadH = 24f, CellH = 34f, CellGap = 2f;
+
+    private sealed class Cell
+    {
+        public RectTransform Root; public AvFrame Frame; public Image Rail; public TMP_Text Name, Verdict;
+        public string NameFull, VerdictFull, Level = ""; public bool Selected, Hover, Shown;
+    }
+
+    private readonly Cell[] cells = new Cell[PerPage];
+    private readonly TMP_Text head, note, noteBody;
+    private readonly AvControl prev, next;
+    private string headFull = "", noteFull = "", bodyFull = "";
+    private int shown, page, total;
+    private float width;
+
+    public WmcStorePicker(RectTransform parent, Action<int> pick, Action<int> turn)
+    {
+        Rect = AvLay.Child(parent, "StorePicker");
+        head = WmcSheet.Text(Rect, "Head", AvTextRole.Label);
+        note = WmcSheet.Text(Rect, "Note", AvTextRole.ProseSmall, TextAlignmentOptions.MidlineRight);
+        noteBody = AvText.Make(Rect, "Body", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
+        noteBody.gameObject.SetActive(false);
+        prev = WmcSheet.Chevron(Rect, () => turn(-1), true, "Previous stores");
+        next = WmcSheet.Chevron(Rect, () => turn(1), false, "Next stores");
+        for (int i = 0; i < PerPage; i++)
+        {
+            int slot = i;
+            var c = new Cell { Root = AvLay.Child(Rect, "Cell" + i) };
+            c.Frame = WmcDraw.FillFrame(c.Root); c.Rail = AvLay.Solid(c.Root, "Rail", Color.clear);
+            c.Name = WmcSheet.Text(c.Root, "Name", AvTextRole.ProseSmall); c.Verdict = WmcSheet.Text(c.Root, "Verdict", AvTextRole.Micro);
+            AvHit hit = AvHit.On(c.Frame); hit.Hover = h => { c.Hover = h; Paint(c); }; hit.Click = e => pick(page * PerPage + slot);
+            c.Root.gameObject.SetActive(false); cells[i] = c;
+        }
+        Restyle();
+    }
+
+    public void SetHead(string title, string holding) { headFull = title ?? ""; noteFull = holding ?? ""; Fit(); }
+    public void SetBody(string text) { bodyFull = text ?? ""; noteBody.gameObject.SetActive(text != null); AvText.Set(noteBody, bodyFull); Changed(); }
+
+    public void SetPaging(int currentPage, int totalStores)
+    {
+        page = currentPage; total = totalStores; bool paged = totalStores > PerPage;
+        prev.gameObject.SetActive(paged); next.gameObject.SetActive(paged);
+        prev.Interactable = page > 0; next.Interactable = (page + 1) * PerPage < totalStores;
+        Changed();
+    }
+
+    public void SetCount(int n)
+    {
+        shown = Mathf.Clamp(n, 0, PerPage);
+        for (int i = 0; i < PerPage; i++) { bool on = i < shown; cells[i].Shown = on; if (cells[i].Root.gameObject.activeSelf != on) cells[i].Root.gameObject.SetActive(on); }
+        Changed();
+    }
+
+    public void Bind(int slot, string name, string verdict, string level, bool selected, string tip)
+    {
+        Cell c = cells[slot]; c.NameFull = name; c.VerdictFull = verdict; c.Level = level ?? ""; c.Selected = selected;
+        AvHelpTip.Attach(c.Frame.gameObject, tip); FitCell(c); Paint(c);
+    }
+
+    private bool BodyOnly => noteBody.gameObject.activeSelf;
+    private int Rows => (shown + 1) / 2;
+
+    public override float Measure(float w)
+    {
+        float h = HeadH + 4f;
+        if (BodyOnly) return h + Mathf.Max(WmcSheet.RowH, AvText.Height(noteBody, w - 16f) + 8f);
+        return h + (Rows == 0 ? 0f : Rows * (CellH + CellGap) - CellGap);
+    }
+
+    public override void Place(AvSlot s)
+    {
+        base.Place(s); width = s.W; float arrows = total > PerPage ? 2f * 36f : 0f;
+        AvLay.Place(prev.Rect, s.W - arrows, 1f, 34f, HeadH - 2f); AvLay.Place(next.Rect, s.W - 36f, 1f, 34f, HeadH - 2f);
+        Fit();
+        AvLay.Place(noteBody.rectTransform, 8f, HeadH + 4f, s.W - 16f, AvText.Height(noteBody, s.W - 16f));
+        float cw = (s.W - CellGap) * 0.5f;
+        for (int i = 0; i < PerPage; i++)
+        {
+            Cell c = cells[i]; if (!c.Shown) continue;
+            AvLay.Place(c.Root, i % 2 * (cw + CellGap), HeadH + 4f + i / 2 * (CellH + CellGap), cw, CellH);
+            FitCell(c);
+        }
+    }
+
+    private void Fit()
+    {
+        float w = width > 0f ? width : 400f, arrows = total > PerPage ? 2f * 36f : 0f;
+        AvText.Set(head, headFull); float hw = AvText.Width(head) + 4f;
+        AvLay.Place(head.rectTransform, 2f, 0f, hw, HeadH);
+        AvText.Set(note, noteFull); AvLay.Place(note.rectTransform, hw + 8f, 0f, Mathf.Max(0f, w - arrows - hw - 10f), HeadH);
+    }
+
+    private void FitCell(Cell c)
+    {
+        float w = width > 0f ? (width - CellGap) * 0.5f : 200f;
+        AvLay.Place(c.Rail.rectTransform, 0f, 0f, 2f, CellH);
+        AvText.Set(c.Name, c.NameFull); AvLay.Place(c.Name.rectTransform, 8f, 1f, Mathf.Max(0f, w - 20f), 18f);
+        AvText.Set(c.Verdict, c.VerdictFull); AvLay.Place(c.Verdict.rectTransform, 8f, 18f, Mathf.Max(0f, w - 14f), 15f);
+    }
+
+    private void Paint(Cell c)
+    {
+        AvStyle row = AvStyleHost.FuiStyle("row info", c.Selected ? "armed" : c.Hover ? "hover" : null);
+        WmcDraw.PaintRow(c.Frame, row);
+        c.Rail.color = c.Selected ? AvStyleHost.FuiColor("select", AvTheme.Accent) : c.Level.Length > 0 ? WmcSheet.Level(c.Level) : AvTheme.RailInfo;
+        c.Frame.Bracket = c.Selected ? 5f : 0f; c.Frame.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent); c.Frame.SetVerticesDirty();
+        c.Name.color = AvInk.Ink; c.Verdict.color = c.Level.Length > 0 ? WmcSheet.Level(c.Level) : AvInk.Dim;
+    }
+
+    public override void Restyle()
+    {
+        head.color = AvStyleHost.FuiColor("info", AvTheme.RailInfo); note.color = AvInk.Dim; noteBody.color = AvInk.Dim;
+        prev.Restyle(); next.Restyle();
+        foreach (Cell c in cells) Paint(c);
+    }
+}

@@ -1,0 +1,301 @@
+using System;
+using UnityEngine;
+
+namespace BoscaliSummer.Core.State;
+
+internal enum CarrierBayAction { Launch, Recall, WaveOff }
+
+internal struct CarrierBayStatus
+{
+    internal string Slots;
+    internal string LaunchBlocked;
+    internal string RecallBlocked;
+    internal string WaveOffBlocked;
+}
+
+internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy }
+
+internal static class AircraftCapabilityState
+{
+    public static Predicate<Aircraft> IsOrbitalSortie;
+    public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
+    public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
+
+    public static bool IsOrbitalCapable(Aircraft a) =>
+        a != null && (OrbitalCapableProvider?.Invoke(a) ?? false);
+
+    public static bool IsOrbitalBoosterFitted(Aircraft a) =>
+        a != null && (OrbitalBoosterFittedProvider?.Invoke(a) ?? false);
+
+    internal static class Skylark
+    {
+        private static Func<bool> active;
+        private static Func<int> drive;
+        private static Func<int> vector;
+        private static Func<string> battery;
+        private static Action<int> setDrive;
+        private static Action<int> setVector;
+        private static Func<bool> mastDeployed;
+        private static Action toggleMast;
+        private static Func<bool> getAutopilotOwnsFans;
+        private static Action<bool> setAutopilotOwnsFans;
+
+        public static bool Available => active != null;
+        public static bool Active => active != null && active();
+        public static int Drive => drive != null ? drive() : 0;
+        public static int Vector => vector != null ? vector() : 0;
+        public static string Battery => battery != null ? battery() : string.Empty;
+        public static void SetDrive(int mode) => setDrive?.Invoke(mode);
+        public static void SetVector(int mode) => setVector?.Invoke(mode);
+        public static bool MastDeployed => mastDeployed != null && mastDeployed();
+        public static void ToggleMast() => toggleMast?.Invoke();
+        public static bool AutopilotOwnsFans
+        {
+            get => getAutopilotOwnsFans != null && getAutopilotOwnsFans();
+            set => setAutopilotOwnsFans?.Invoke(value);
+        }
+
+        public static void Bind(
+            Func<bool> onActive,
+            Func<int> onDrive,
+            Func<int> onVector,
+            Func<string> onBattery,
+            Action<int> onSetDrive,
+            Action<int> onSetVector,
+            Func<bool> onMastDeployed,
+            Action onToggleMast,
+            Func<bool> onGetAutopilotOwnsFans,
+            Action<bool> onSetAutopilotOwnsFans)
+        {
+            active = onActive;
+            drive = onDrive;
+            vector = onVector;
+            battery = onBattery;
+            setDrive = onSetDrive;
+            setVector = onSetVector;
+            mastDeployed = onMastDeployed;
+            toggleMast = onToggleMast;
+            getAutopilotOwnsFans = onGetAutopilotOwnsFans;
+            setAutopilotOwnsFans = onSetAutopilotOwnsFans;
+        }
+
+        public static void Unbind()
+        {
+            active = mastDeployed = getAutopilotOwnsFans = null;
+            drive = vector = null;
+            battery = null;
+            setDrive = setVector = null;
+            toggleMast = null;
+            setAutopilotOwnsFans = null;
+        }
+    }
+
+    internal static class Skywell
+    {
+        private static Func<bool> carried;
+        private static Func<bool> deployed;
+        private static Func<string> stock;
+        private static Action toggle;
+        private static Func<bool> pitAvailable;
+        private static Func<byte> pitMode;
+        private static Action<byte> setPitMode;
+        private static Func<int> pitStationCount;
+        private static Func<int, int> pitStationAt;
+        private static Func<int, string> pitStationLabel;
+        private static Func<int, string> pitStationStatus;
+        private static Action<int> prioritiseStation;
+
+        public static bool Available => carried != null || pitAvailable != null;
+        public static bool Carried => carried != null && carried();
+        public static bool Deployed => deployed != null && deployed();
+        public static string Stock => stock != null ? stock() : string.Empty;
+        public static void Toggle() => toggle?.Invoke();
+        public static bool PitAvailable => pitAvailable != null && pitAvailable();
+        public static byte PitMode => pitMode != null ? pitMode() : (byte)0;
+        public static void SetPitMode(byte mode) => setPitMode?.Invoke(mode);
+        public static int PitStationCount => pitStationCount != null ? pitStationCount() : 0;
+        public static int PitStationAt(int slot) => pitStationAt != null ? pitStationAt(slot) : -1;
+        public static string PitStationLabel(int station) => pitStationLabel != null ? pitStationLabel(station) : null;
+        public static string PitStationStatus(int station) => pitStationStatus != null ? pitStationStatus(station) : null;
+        public static void PrioritiseStation(int station) => prioritiseStation?.Invoke(station);
+
+        public static void Bind(
+            Func<bool> onCarried,
+            Func<bool> onDeployed,
+            Func<string> onStock,
+            Action onToggle,
+            Func<bool> onPitAvailable,
+            Func<byte> onPitMode,
+            Action<byte> onSetPitMode,
+            Func<int> onPitStationCount,
+            Func<int, int> onPitStationAt,
+            Func<int, string> onPitStationLabel,
+            Func<int, string> onPitStationStatus,
+            Action<int> onPrioritiseStation)
+        {
+            carried = onCarried;
+            deployed = onDeployed;
+            stock = onStock;
+            toggle = onToggle;
+            pitAvailable = onPitAvailable;
+            pitMode = onPitMode;
+            setPitMode = onSetPitMode;
+            pitStationCount = onPitStationCount;
+            pitStationAt = onPitStationAt;
+            pitStationLabel = onPitStationLabel;
+            pitStationStatus = onPitStationStatus;
+            prioritiseStation = onPrioritiseStation;
+        }
+
+        public static void Unbind()
+        {
+            carried = deployed = pitAvailable = null;
+            stock = null;
+            toggle = null;
+            pitMode = null;
+            setPitMode = null;
+            pitStationCount = null;
+            pitStationAt = null;
+            pitStationLabel = pitStationStatus = null;
+            prioritiseStation = null;
+        }
+    }
+
+    internal static class CarrierBay
+    {
+        public delegate bool StatusReader(out CarrierBayStatus status);
+
+        private static StatusReader reader;
+        private static Action<CarrierBayAction> requester;
+
+        public static bool Available => reader != null;
+
+        public static bool TryRead(out CarrierBayStatus status)
+        {
+            if (reader != null) return reader(out status);
+            status = default;
+            return false;
+        }
+
+        public static void Request(CarrierBayAction action) => requester?.Invoke(action);
+
+        public static void Bind(StatusReader onRead, Action<CarrierBayAction> onRequest)
+        {
+            reader = onRead;
+            requester = onRequest;
+        }
+
+        public static void Unbind()
+        {
+            reader = null;
+            requester = null;
+        }
+    }
+
+    internal static class Drones
+    {
+        internal interface IHandler
+        {
+            bool Striking { get; }
+            bool CanStrike { get; }
+            int Ready { get; }
+            void Strike();
+            void Screen();
+            bool RamMode { get; }
+            void ToggleRamMode();
+            bool HasTacticalDrones { get; }
+            string TacticalOrderBlock(DroneTacticalOrder order);
+            void IssueTacticalOrder(DroneTacticalOrder order);
+            int Linkable { get; }
+            int LinkedIndex { get; }
+            Unit Track(int index);
+            string Name(int index);
+            string State(int index);
+            void Link(int index);
+            bool Owns(int index);
+            bool IsShared(int index);
+            bool CanPilot(int index);
+            string PilotBlock(int index);
+            bool Piloting { get; }
+            void ToggleShare(int index);
+            void Pilot(int index);
+            void StopPiloting();
+            string PilotWeapon { get; }
+            string PilotTarget { get; }
+            bool PilotCanSwitchWeapon { get; }
+            bool PilotCanTarget { get; }
+            bool PilotChase { get; }
+            void PilotSwitchWeapon();
+            void PilotNextTarget();
+            void PilotSwitchView();
+            bool FeedShown { get; }
+            string LookWord { get; }
+            string ZoomWord { get; }
+            void ToggleFeed();
+            void ToggleLook();
+            void CycleZoom();
+            Texture WantFeed();
+        }
+
+        private static IHandler handler;
+
+        public static bool Available => handler != null;
+        public static bool Striking => handler != null && handler.Striking;
+        public static bool CanStrike => handler != null && handler.CanStrike;
+        public static int Ready => handler != null ? handler.Ready : 0;
+        public static void Strike() => handler?.Strike();
+        public static void Screen() => handler?.Screen();
+        public static bool RamMode => handler != null && handler.RamMode;
+        public static void ToggleRamMode() => handler?.ToggleRamMode();
+        public static bool HasTacticalDrones => handler != null && handler.HasTacticalDrones;
+        public static string TacticalOrderBlock(DroneTacticalOrder order) => handler != null ? handler.TacticalOrderBlock(order) : null;
+        public static void IssueTacticalOrder(DroneTacticalOrder order) => handler?.IssueTacticalOrder(order);
+        public static int Linkable => handler != null ? handler.Linkable : 0;
+        public static int LinkedIndex => handler != null ? handler.LinkedIndex : -1;
+        public static Unit Track(int index) => handler != null ? handler.Track(index) : null;
+        public static string Name(int index) => handler != null ? handler.Name(index) : string.Empty;
+        public static string State(int index) => handler != null ? handler.State(index) : string.Empty;
+        public static void Link(int index) => handler?.Link(index);
+        public static bool Owns(int index) => handler != null && handler.Owns(index);
+        public static bool IsShared(int index) => handler != null && handler.IsShared(index);
+        public static bool CanPilot(int index) => handler != null && handler.CanPilot(index);
+        public static string PilotBlock(int index) => handler != null ? handler.PilotBlock(index) : string.Empty;
+        public static bool Piloting => handler != null && handler.Piloting;
+        public static void ToggleShare(int index) => handler?.ToggleShare(index);
+        public static void Pilot(int index) => handler?.Pilot(index);
+        public static void StopPiloting() => handler?.StopPiloting();
+        public static string PilotWeapon => handler != null ? handler.PilotWeapon : string.Empty;
+        public static string PilotTarget => handler != null ? handler.PilotTarget : string.Empty;
+        public static bool PilotCanSwitchWeapon => handler != null && handler.PilotCanSwitchWeapon;
+        public static bool PilotCanTarget => handler != null && handler.PilotCanTarget;
+        public static bool PilotChase => handler != null && handler.PilotChase;
+        public static void PilotSwitchWeapon() => handler?.PilotSwitchWeapon();
+        public static void PilotNextTarget() => handler?.PilotNextTarget();
+        public static void PilotSwitchView() => handler?.PilotSwitchView();
+        public static bool FeedShown => handler != null && handler.FeedShown;
+        public static string LookWord => handler != null ? handler.LookWord : string.Empty;
+        public static string ZoomWord => handler != null ? handler.ZoomWord : string.Empty;
+        public static void ToggleFeed() => handler?.ToggleFeed();
+        public static void ToggleLook() => handler?.ToggleLook();
+        public static void CycleZoom() => handler?.CycleZoom();
+        public static Texture WantFeed() => handler != null ? handler.WantFeed() : null;
+
+        public static void Bind(IHandler impl) => handler = impl;
+        public static void Unbind() => handler = null;
+    }
+
+    public static void ResetForScene()
+    {
+    }
+
+    public static void ClearBindings()
+    {
+        IsOrbitalSortie = null;
+        OrbitalCapableProvider = null;
+        OrbitalBoosterFittedProvider = null;
+        Skylark.Unbind();
+        Skywell.Unbind();
+        CarrierBay.Unbind();
+        Drones.Unbind();
+    }
+}

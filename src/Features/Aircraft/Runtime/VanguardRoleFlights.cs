@@ -1,0 +1,1472 @@
+using System.Collections.Generic;
+using System.Reflection;
+using System;
+using UnityEngine;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
+using Cysharp.Threading.Tasks;
+using HarmonyLib;
+
+namespace BoscaliSummer.Features.Airframes.Runtime;
+
+internal sealed partial class VanguardFlight
+{
+    internal static readonly HashSet<Missile> HawcxGlowing = new HashSet<Missile>();
+    private static readonly Predicate<Missile> Gone = m => m == null || m.disabled;
+
+    private bool hawcxFinal, hawcxGlow;
+    private Unit hawcxDesignation;
+    internal GlidePhase HawcxPhase { get; private set; }
+    internal GlobalPosition HawcxAim { get; private set; }
+    internal bool HawcxGlows => hawcxGlow;
+
+    private void PlanHawcx(GlobalPosition pos, float age)
+    {
+        GlobalPosition aim;
+        Vector3 targetVel = Vector3.zero;
+        if (landingZone.HasValue) aim = landingZone.Value;
+        else aim = TargetPosition(out targetVel);
+        Vector3 to = aim - pos;
+        Vector3 flat = new Vector3(to.x, 0f, to.z);
+        GlidePlan plan = GlideProfile.Plan(age, flat.magnitude, pos.y, seed, hawcxFinal);
+        HawcxEvents(plan.Phase, age, pos.y);
+        if (plan.Phase != GlidePhase.Boost && !hawcxGlow && HawcxShift(aim))
+        {
+            aim = TargetPosition(out targetVel);
+            to = aim - pos;
+            flat = new Vector3(to.x, 0f, to.z);
+            plan = GlideProfile.Plan(age, flat.magnitude, pos.y, seed, hawcxFinal);
+            HawcxEvents(plan.Phase, age, pos.y);
+        }
+        HawcxPhase = plan.Phase;
+        HawcxAim = aim;
+        if (plan.Phase == GlidePhase.Terminal)
+        {
+            missile.SetAimpoint(aim, targetVel);
+            return;
+        }
+        Vector3 dir = flat.sqrMagnitude > 1f ? flat.normalized : bearing;
+        Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+        GlobalPosition point = pos + dir * 8000f + right * plan.Lateral;
+        point.y = plan.Altitude;
+        missile.SetAimpoint(point, Vector3.zero);
+    }
+
+    private void HawcxEvents(GlidePhase phase, float age, float altitude)
+    {
+        bool glow = GlideProfile.Glow(phase, age, missile.speed, altitude, hawcxGlow);
+        if (glow != hawcxGlow)
+        {
+            if (glow) HawcxGlowing.Add(missile);
+            else HawcxGlowing.Remove(missile);
+            HawcxGlowing.RemoveWhere(Gone);
+        }
+        hawcxGlow = glow;
+        if (phase == GlidePhase.Terminal && !hawcxFinal)
+        {
+            hawcxFinal = true;
+        }
+    }
+
+    private bool HawcxShift(GlobalPosition aim)
+    {
+        if (landingZone.HasValue) return false;
+        Unit designated = DroneOrders.StrikeTarget(launcher);
+        if (designated == hawcxDesignation) return false;
+        hawcxDesignation = designated;
+        if (designated == null || designated.disabled || designated == target) return false;
+        if (!GlideProfile.CanNudge(FastMath.Distance(aim, designated.GlobalPosition()))) return false;
+        target = designated;
+        missile.SetTarget(designated);
+        return true;
+    }
+}
+
+internal sealed partial class VanguardFlight
+{
+    private const string HamilcarCargo = "UGV1_grenade";
+    private const float HamilcarSecondLook = 2500f;
+    private const float HamilcarLookahead = 300f;
+    private const float HamilcarSettle = 1f;
+    private const float HamilcarMaxSink = 0.6f;
+    private const float HamilcarMaxClimb = 15f;
+    private const float HamilcarAheadSeconds = 3f;
+    private const float HamilcarLift = 20f;
+    private const float HamilcarLevelRate = 60f;
+
+    internal static float HamilcarHusk = HamilcarProfile.HuskSeconds;
+    internal static bool HamilcarHold;
+
+    private static int hamilcarSerial;
+
+    private HamilcarPhase hamilcarPhase;
+    private GlobalPosition hamilcarAim, hamilcarSpot, hamilcarRest;
+    private Vector3 hamilcarApproach, hamilcarHeading, hamilcarGround, hamilcarNormal = Vector3.up;
+    private Quaternion hamilcarRestRot;
+    private bool hamilcarNoLz, hamilcarShort, hamilcarLocked, hamilcarDry;
+    private float hamilcarPhaseAt, hamilcarDist, hamilcarAgl = 1000f, hamilcarAheadAgl = 1000f, hamilcarLineDist, hamilcarLineHeight;
+    private float hamilcarReleaseSpeed, hamilcarSeat, hamilcarSlid, hamilcarNextProbe;
+
+    internal bool OwnsGroundContact => role == VanguardRole.Lander && hamilcarPhase >= HamilcarPhase.Final && hamilcarPhase != HamilcarPhase.Lost;
+
+    internal bool HamilcarState(out HamilcarPhase phase, out float phaseAge, out float rangeToSpot, out bool isShort, out bool noLz)
+    {
+        phase = hamilcarPhase;
+        phaseAge = missile.timeSinceSpawn - hamilcarPhaseAt;
+        rangeToSpot = hamilcarDist;
+        isShort = hamilcarShort;
+        noLz = hamilcarNoLz;
+        return role == VanguardRole.Lander;
+    }
+
+    internal static void ResetHamilcar()
+    {
+        HamilcarHusk = HamilcarProfile.HuskSeconds;
+        HamilcarHold = false;
+    }
+
+    private void InitHamilcar()
+    {
+        hamilcarHeading = bearing;
+        hamilcarReleaseSpeed = missile.rb.velocity.magnitude;
+
+        Transform payload = missile.transform.Find("Payload");
+        hamilcarSeat = payload != null ? payload.localPosition.z : 0f;
+
+        hamilcarAim = landingZone ?? launchPos + bearing * HamilcarProfile.Reach(launchPos.y);
+        if (!landingZone.HasValue) hamilcarAim.y = 0f;
+        HamilcarPlan();
+        missile.onDisableUnit += _ =>
+        {
+            if (hamilcarPhase == HamilcarPhase.Husk) return;
+
+            Plugin.Logger?.LogWarning("[Vanguard] HAMILCAR lost in phase " + hamilcarPhase + " at agl " + missile.radarAlt.ToString("F0") +
+                " m, speed " + missile.speed.ToString("F0") + " m/s, age " + missile.timeSinceSpawn.ToString("F0") + " s, to aim " +
+                FastMath.Distance(missile.GlobalPosition(), hamilcarAim).ToString("F0") + " m");
+        };
+    }
+
+    private float HamilcarMinSpeed() => hamilcarPhase >= HamilcarPhase.Final ? 0f : 20f;
+
+    private float HamilcarLifetime() => hamilcarPhase >= HamilcarPhase.Slide ? float.MaxValue : 900f;
+
+    private void HamilcarPlan()
+    {
+        if (!landingZone.HasValue && target != null && !target.disabled) hamilcarAim = TargetPosition(out _);
+        GlobalPosition pos = missile.GlobalPosition();
+        float reach = HamilcarProfile.Reach(launchPos.y - hamilcarAim.y);
+        float standOff = landingZone.HasValue ? 0f : HamilcarProfile.StandOff;
+        var centre = new GlobalPosition(HamilcarProfile.Centre(launchPos.AsVector3(), hamilcarAim.AsVector3(), reach, standOff, out bool isShort));
+        bool found = HamilcarSearch(pos, centre, out GlobalPosition spot, out Vector3 approach);
+        if (!found && !hamilcarNoLz && hamilcarApproach != Vector3.zero) return;
+        hamilcarShort = isShort;
+        hamilcarNoLz = !found;
+        hamilcarSpot = spot;
+        hamilcarApproach = approach;
+        HamilcarLine(pos);
+    }
+
+    private bool HamilcarSearch(GlobalPosition from, GlobalPosition centre, out GlobalPosition spot, out Vector3 approach)
+    {
+        Vector3 origin = from.ToLocalPosition(), middle = centre.ToLocalPosition();
+        Vector3 forward = new Vector3(middle.x - origin.x, 0f, middle.z - origin.z);
+        forward = forward.sqrMagnitude > 1f ? forward.normalized : bearing;
+        Vector3 right = new Vector3(forward.z, 0f, -forward.x);
+        spot = centre;
+        approach = forward;
+        if (!Encyclopedia.Lookup.TryGetValue(HamilcarCargo, out UnitDefinition cargo)) return false;
+        for (int i = 0; i < HamilcarProfile.CandidateCount; i++)
+        {
+            Vector2 offset = HamilcarProfile.Candidate(i, seed);
+            Vector3 touch = middle + right * offset.x + forward * offset.y;
+            touch.y = Datum.LocalSeaY + 1400f;
+            Vector3 run = new Vector3(touch.x - origin.x, 0f, touch.z - origin.z);
+            if (Vector3.Dot(run, forward) < 1f) continue;
+            run.Normalize();
+            if (TryRunOut(touch, run, cargo, out spot, out approach)) return true;
+        }
+        for (int i = 0; i <= 24; i++)
+        {
+            Vector2 offset = HamilcarProfile.Candidate(i, seed);
+            Vector3 touch = middle + right * offset.x + forward * offset.y;
+            touch.y = Datum.LocalSeaY + 1400f;
+            Vector3 baseRun = new Vector3(touch.x - origin.x, 0f, touch.z - origin.z);
+            if (Vector3.Dot(baseRun, forward) < 1f) continue;
+            baseRun.Normalize();
+            if (TryRunOut(touch, Quaternion.Euler(0f, 60f, 0f) * baseRun, cargo, out spot, out approach) ||
+                TryRunOut(touch, Quaternion.Euler(0f, -60f, 0f) * baseRun, cargo, out spot, out approach))
+                return true;
+        }
+        return false;
+    }
+
+    private bool TryRunOut(Vector3 touch, Vector3 run, UnitDefinition cargo, out GlobalPosition spot, out Vector3 approach)
+    {
+        spot = default;
+        approach = run;
+        if (!GroundPlacement.DryGround(touch, out Vector3 a) ||
+            !GroundPlacement.DryGround(touch + run * (HamilcarProfile.SlideDistance * 0.5f), out Vector3 b) ||
+            !GroundPlacement.DryGround(touch + run * HamilcarProfile.SlideDistance, out Vector3 c) ||
+            Mathf.Abs(a.y - b.y) > 2f || Mathf.Abs(b.y - c.y) > 2f || Mathf.Abs(a.y - c.y) > 2f ||
+            !GroundPlacement.TryPlace(cargo, c + run * (hamilcarSeat + HamilcarProfile.RollOff), Quaternion.LookRotation(run), out _))
+            return false;
+        spot = a.ToGlobalPosition();
+        return true;
+    }
+
+    private float HamilcarAlong(GlobalPosition pos)
+    {
+        Vector3 to = hamilcarSpot - pos;
+        return to.x * hamilcarApproach.x + to.z * hamilcarApproach.z;
+    }
+
+    private void HamilcarLine(GlobalPosition pos)
+    {
+        hamilcarLineDist = Mathf.Max(HamilcarAlong(pos), HamilcarProfile.GateRange + 1f);
+        hamilcarLineHeight = pos.y - hamilcarSpot.y;
+    }
+
+    private float HamilcarPath(float dist) => HamilcarProfile.PathHeight(hamilcarPhase, dist,
+        HamilcarProfile.GateHeight + (hamilcarLineHeight - HamilcarProfile.GateHeight) *
+        (Mathf.Min(dist, hamilcarLineDist) - HamilcarProfile.GateRange) / (hamilcarLineDist - HamilcarProfile.GateRange));
+
+    private static bool HamilcarGround(Vector3 at, out Vector3 point, out Vector3 normal)
+    {
+        if (Physics.Raycast(at + Vector3.up * 5f, Vector3.down, out RaycastHit hit, 3000f, (int)PhysicsLayers.StaticsMask) &&
+            hit.point.y > Datum.LocalSeaY)
+        {
+            point = hit.point;
+            normal = hit.normal;
+            return true;
+        }
+        point = new Vector3(at.x, Datum.LocalSeaY, at.z);
+        normal = Vector3.up;
+        return false;
+    }
+
+    private static void HamilcarPush(Rigidbody rb, Vector3 accel)
+    {
+        if (rb.useGravity) accel -= Physics.gravity;
+        rb.AddForce(accel, ForceMode.Acceleration);
+    }
+
+    private void TickHamilcar()
+    {
+        Rigidbody rb = missile.rb;
+        float age = missile.timeSinceSpawn, dt = Time.fixedDeltaTime;
+        Vector3 here = missile.transform.position;
+        GlobalPosition pos = here.ToGlobalPosition();
+        missile.SetThrottle(0f);
+        if (!hamilcarLocked && hamilcarPhase == HamilcarPhase.Glide && HamilcarAlong(pos) <= HamilcarSecondLook)
+        {
+            hamilcarLocked = true;
+            HamilcarPlan();
+        }
+        hamilcarDist = Mathf.Max(0f, HamilcarAlong(pos));
+
+        if (hamilcarPhase < HamilcarPhase.Unload && (hamilcarPhase >= HamilcarPhase.Final || age >= hamilcarNextProbe))
+        {
+            hamilcarNextProbe = age + PlanInterval;
+            hamilcarDry = HamilcarGround(here, out hamilcarGround, out hamilcarNormal);
+            hamilcarAgl = here.y - hamilcarGround.y;
+
+            HamilcarGround(here + hamilcarHeading * (rb.velocity.magnitude * HamilcarAheadSeconds) + Vector3.up * 1000f, out Vector3 ahead, out _);
+            hamilcarAheadAgl = here.y - ahead.y;
+        }
+        float slide = HamilcarProfile.PhaseSpeed(HamilcarPhase.Slide, hamilcarSlid);
+        HamilcarPhase next = HamilcarProfile.Next(hamilcarPhase, age, hamilcarDist, hamilcarAgl, slide, age - hamilcarPhaseAt, !hamilcarNoLz);
+        if (next == HamilcarPhase.Slide && hamilcarPhase == HamilcarPhase.Flare && !hamilcarDry) next = HamilcarPhase.Lost;
+
+        if (next == hamilcarPhase && (hamilcarPhase == HamilcarPhase.Final || hamilcarPhase == HamilcarPhase.Flare) && hamilcarDry &&
+            hamilcarAgl <= HamilcarProfile.FlareHeight && rb.velocity.sqrMagnitude < 1f)
+        {
+            HamilcarEnter(HamilcarPhase.Slide, here);
+            next = HamilcarPhase.Unload;
+        }
+        if (next != hamilcarPhase)
+        {
+            HamilcarEnter(next, here);
+            if (missile.disabled) return;
+        }
+        switch (hamilcarPhase)
+        {
+            case HamilcarPhase.Release:
+                missile.SetAimpoint(pos + hamilcarHeading * 400f, Vector3.zero);
+                break;
+            case HamilcarPhase.Glide:
+            case HamilcarPhase.Final:
+            case HamilcarPhase.Flare:
+                HamilcarFly(rb, pos, dt);
+                break;
+            case HamilcarPhase.Slide:
+                HamilcarSlide(rb, here, slide, dt);
+                break;
+            default:
+                if (hamilcarPhase == HamilcarPhase.Husk && age - hamilcarPhaseAt >= HamilcarHusk) HamilcarRemove();
+                else HamilcarPin(rb);
+                break;
+        }
+    }
+
+    private void HamilcarEnter(HamilcarPhase next, Vector3 here)
+    {
+        if (next == HamilcarPhase.Husk && !HamilcarUnload()) next = HamilcarPhase.Lost;
+        hamilcarPhase = next;
+        hamilcarPhaseAt = missile.timeSinceSpawn;
+        GlobalPosition pos = here.ToGlobalPosition();
+        switch (next)
+        {
+            case HamilcarPhase.Glide:
+                HamilcarLine(pos);
+                break;
+            case HamilcarPhase.Final:
+
+                if (!hamilcarNoLz) LandingSmoke.Pop(hamilcarSpot.AsVector3(), 30f);
+                break;
+            case HamilcarPhase.Slide:
+                missile.SetTorque(0f, 0f);
+                break;
+            case HamilcarPhase.Unload:
+                hamilcarRest = new Vector3(here.x, hamilcarGround.y + HamilcarProfile.RestHeight, here.z).ToGlobalPosition();
+                hamilcarRestRot = missile.rb.rotation;
+                break;
+            case HamilcarPhase.Lost:
+                Detonate();
+                break;
+        }
+    }
+
+    private void HamilcarFly(Rigidbody rb, GlobalPosition pos, float dt)
+    {
+        Vector3 toSpot = hamilcarSpot - pos;
+        Vector3 want = new Vector3(toSpot.x, 0f, toSpot.z) - hamilcarApproach * (HamilcarAlong(pos) - HamilcarLookahead);
+        float turn = HamilcarProfile.MaxTurnRate * dt;
+        hamilcarHeading = Quaternion.Euler(0f, Mathf.Clamp(Vector3.SignedAngle(hamilcarHeading, want, Vector3.up), -turn, turn), 0f) * hamilcarHeading;
+
+        float speed = Mathf.Min(HamilcarProfile.PhaseSpeed(hamilcarPhase, hamilcarDist), HamilcarProfile.SpeedCap(hamilcarReleaseSpeed, launchPos.y - pos.y));
+        bool flare = hamilcarPhase == HamilcarPhase.Flare;
+
+        float height = flare ? hamilcarAgl - HamilcarProfile.RestHeight : pos.y - hamilcarSpot.y;
+        float path = HamilcarPath(hamilcarDist), slope = HamilcarPath(hamilcarDist + 1f) - path;
+        float floor = hamilcarPhase == HamilcarPhase.Final ? HamilcarProfile.FlareHeight : HamilcarProfile.GateHeight;
+        if (!flare) path = Mathf.Max(path, height - Mathf.Min(hamilcarAgl, hamilcarAheadAgl) + floor);
+        float climb = Mathf.Clamp((path - height) / HamilcarSettle - slope * speed, -HamilcarMaxSink * speed, HamilcarMaxClimb);
+
+        climb = Mathf.Max(climb, flare ? -(HamilcarProfile.TouchSink + 0.6f * hamilcarAgl)
+            : -HamilcarProfile.SinkLimit(Mathf.Min(height, hamilcarAgl) - floor));
+        Vector3 velocity = hamilcarHeading * speed + Vector3.up * climb;
+
+        Vector3 accel = (velocity - rb.velocity) / dt;
+        float lift = Mathf.Clamp(accel.y, -HamilcarLift, HamilcarLift);
+        accel.y = 0f;
+        HamilcarPush(rb, Vector3.ClampMagnitude(accel, Mathf.Sqrt(HamilcarProfile.MaxAccel * HamilcarProfile.MaxAccel - lift * lift)) + Vector3.up * lift);
+
+        missile.SetAimpoint(pos + (flare ? hamilcarHeading : velocity.normalized) * 400f, Vector3.zero);
+    }
+
+    private void HamilcarSlide(Rigidbody rb, Vector3 here, float speed, float dt)
+    {
+        hamilcarSlid += speed * dt;
+        Vector3 along = Vector3.ProjectOnPlane(hamilcarHeading, hamilcarNormal).normalized;
+        rb.velocity = along * speed + Vector3.up * ((hamilcarGround.y + HamilcarProfile.RestHeight - here.y) / dt);
+        rb.angularVelocity = Vector3.zero;
+        rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(along, hamilcarNormal), HamilcarLevelRate * dt));
+        HamilcarPush(rb, Vector3.zero);
+    }
+
+    private void HamilcarPin(Rigidbody rb)
+    {
+        Vector3 rest = hamilcarRest.ToLocalPosition();
+        rb.velocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.MovePosition(rest);
+        rb.MoveRotation(hamilcarRestRot);
+        HamilcarPush(rb, Vector3.zero);
+    }
+
+    private bool HamilcarUnload()
+    {
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (spawner == null || !Encyclopedia.Lookup.TryGetValue(HamilcarCargo, out UnitDefinition cargo)) return false;
+        Vector3 forward = Vector3.ProjectOnPlane(hamilcarRestRot * Vector3.forward, Vector3.up).normalized;
+        if (forward == Vector3.zero) forward = hamilcarHeading;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Quaternion rotation = Quaternion.LookRotation(forward);
+        Vector3 desired = hamilcarRest.ToLocalPosition() + forward * (hamilcarSeat + HamilcarProfile.RollOff);
+        if (!GroundPlacement.TryPlace(cargo, desired, rotation, out Vector3 point) &&
+            !GroundPlacement.TryPlace(cargo, desired + forward * 3f, rotation, out point) &&
+            !GroundPlacement.TryPlace(cargo, desired + right * 3f, rotation, out point) &&
+            !GroundPlacement.TryPlace(cargo, desired - right * 3f, rotation, out point))
+        {
+            Plugin.Logger?.LogWarning("[Vanguard] HAMILCAR found no clear ground at the ramp");
+            return false;
+        }
+        bool hold = HamilcarHold || (launcher != null && launcher is Aircraft aircraft && aircraft.Player != null);
+        return spawner.SpawnVehicle(cargo.unitPrefab, point.ToGlobalPosition(), rotation, Vector3.zero, missile.NetworkHQ,
+            "HAMILCAR_UGV_" + (++hamilcarSerial), 1f, hold, null) != null;
+    }
+
+    private void HamilcarRemove()
+    {
+        RemoveQuietly(missile);
+    }
+
+    internal static void RemoveQuietly(Missile missile)
+    {
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        GameObject shell = missile.gameObject;
+        missile.Networkdisabled = true;
+        shell.SetActive(false);
+        if (spawner != null && spawner.IsServer && spawner.ServerObjectManager != null) spawner.ServerObjectManager.Destroy(shell);
+        UnityEngine.Object.Destroy(shell);
+    }
+}
+
+internal sealed partial class VanguardFlight
+{
+    private GlaiveDrone gunDrone;
+
+    private void InitGunship(Unit requested, GlobalPosition aimpoint)
+    {
+        gunDrone = GlaiveDrone.Attach(missile);
+        if (gunDrone != null) gunDrone.Configure(requested, aimpoint);
+    }
+
+    private void TickGunship()
+    {
+        if (gunDrone == null) Detonate();
+        else gunDrone.TickHost();
+    }
+}
+
+internal sealed partial class VanguardFlight
+{
+    private bool orcaArmed;
+    private bool sleeper;
+    private bool asleep;
+    private GlobalPosition orcaAim;
+    private float restDepth = OrcaSleeper.SleepDepth;
+    private float runDepth = WaterRun.Depth;
+    private float sleptAge = -1f;
+    private float nextScan;
+
+    private float OrcaLifetime() => sleptAge < 0f ? 400f : sleptAge + OrcaSleeper.SleepSeconds + 120f;
+
+    private void PlanTorpedo(GlobalPosition pos)
+    {
+        if (!orcaArmed) ArmOrca();
+        if (underwater)
+        {
+            if (asleep) PlanSleep(pos);
+            else PlanSwim(pos);
+            return;
+        }
+        if (!sleeper && !HostileHull(target)) Retask(orcaAim);
+        Vector3 tVel = Vector3.zero;
+        GlobalPosition aim = sleeper ? orcaAim : TargetPosition(out tVel);
+        if (!sleeper) orcaAim = aim;
+        Vector3 to = aim - pos;
+        float flat = new Vector2(to.x, to.z).magnitude;
+        GlobalPosition point;
+        if (sleeper)
+        {
+            point = aim;
+            point.y = flat > OrcaSleeper.DiveRange ? Mathf.Clamp(flat * 0.05f, 30f, 2000f) : -20f;
+        }
+        else if (flat > WaterRun.EntryRange)
+        {
+            point = aim + tVel * (flat / 250f);
+            point.y = Mathf.Clamp(flat * 0.05f, 30f, 2000f);
+        }
+        else
+        {
+            Vector3 dir = flat > 1f ? new Vector3(to.x, 0f, to.z) / flat : missile.transform.forward;
+            point = pos + dir * 300f;
+            point.y = -20f;
+        }
+        missile.SetAimpoint(point, tVel);
+    }
+
+    private void ArmOrca()
+    {
+        orcaArmed = true;
+        if (HostileHull(target)) return;
+        if (LandingZones.TryGet(launcher, out GlobalPosition mark) && mark.y <= 0.5f)
+        {
+            Vector3 offset = mark - launchPos;
+            offset.y = 0f;
+            if (offset.sqrMagnitude <= 12000f * 12000f)
+            {
+                sleeper = true;
+                orcaAim = mark;
+                target = null;
+                missile.SetTarget(null);
+                return;
+            }
+        }
+        GlobalPosition aim = target != null && !target.disabled
+            ? TargetPosition(out _)
+            : launchPos + bearing * OrcaSleeper.DropRange(launchPos.y);
+        Retask(aim);
+    }
+
+    private void Retask(GlobalPosition aim)
+    {
+        Ship hull = NearestHostileShip(aim, OrcaSleeper.AttackRadius);
+        sleeper = hull == null;
+        orcaAim = aim;
+        target = hull;
+        missile.SetTarget(hull);
+    }
+
+    private Ship NearestHostileShip(GlobalPosition at, float radius, Vector3 heading = default)
+    {
+        FactionHQ own = missile.NetworkHQ;
+        if (own == null) return null;
+        Ship best = null;
+        float bestSq = radius * radius;
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            if (hq == null || hq == own) continue;
+            foreach (PersistentID id in hq.factionUnits)
+            {
+                if (!UnitRegistry.TryGetUnit(id, out Unit unit) || !(unit is Ship ship) || !HostileHull(ship)) continue;
+                Vector3 off = ship.GlobalPosition() - at;
+                off.y = 0f;
+                float sq = off.sqrMagnitude;
+                if (sq > bestSq || OutsideCloseTurn(heading, off)) continue;
+                bestSq = sq;
+                best = ship;
+            }
+        }
+        return best;
+    }
+
+    private bool HostileHull(Unit unit) => unit is Ship ship && ship != null && !ship.disabled && missile.NetworkHQ != null &&
+        ship.NetworkHQ != null && ship.NetworkHQ != missile.NetworkHQ;
+
+    private static bool OutsideCloseTurn(Vector3 heading, Vector3 to) =>
+        heading != Vector3.zero && to.sqrMagnitude < 600f * 600f && Vector3.Angle(heading, to) > 75f;
+
+    private void Sleep()
+    {
+        bool first = sleptAge < 0f;
+        if (first) sleptAge = missile.timeSinceSpawn;
+        asleep = true;
+        target = null;
+        missile.SetTarget(null);
+        missile.SetThrottle(0f);
+        lostFor = 0f;
+        searchFor = -1f;
+        nextScan = 0f;
+        Vector3 here = missile.transform.position;
+        restDepth = Physics.Raycast(here + Vector3.up * 5f, Vector3.down, out RaycastHit floor, 200f, (int)PhysicsLayers.StaticsMask)
+            ? OrcaSleeper.RestDepth(floor.point.GlobalY())
+            : OrcaSleeper.SleepDepth;
+        float km = launcher != null && !launcher.disabled ? FastMath.Distance(launcher.GlobalPosition(), missile.GlobalPosition()) / 1000f : 0f;
+        OrcaNet.Report(launcher, OrcaCall.Set, null, km);
+    }
+
+    private void PlanSleep(GlobalPosition pos)
+    {
+        float age = missile.timeSinceSpawn;
+        if (age < nextScan) return;
+        nextScan = age + OrcaSleeper.ScanInterval;
+        if (OrcaSleeper.Expired(age - sleptAge))
+        {
+            ScuttleOrca();
+            return;
+        }
+        Ship hull = NearestHostileShip(pos, OrcaSleeper.WakeRange);
+        if (hull == null) return;
+        asleep = false;
+        target = hull;
+        missile.SetTarget(hull);
+        missile.SetThrottle(1f);
+        Vector3 to = hull.GlobalPosition() - pos;
+        to.y = 0f;
+        if (to.sqrMagnitude > 1f) swimHeading = to.normalized;
+        OrcaNet.Report(launcher, OrcaCall.Awake, hull, 0f);
+    }
+
+    private void PlanSwim(GlobalPosition pos)
+    {
+        Vector3 here = missile.transform.position;
+        runDepth = Physics.Raycast(here + Vector3.up * 5f, Vector3.down, out RaycastHit floor, 60f, (int)PhysicsLayers.StaticsMask)
+            ? WaterRun.RunDepth(floor.point.GlobalY())
+            : WaterRun.Depth;
+        bool tracking = HostileHull(target);
+        Vector3 to = tracking ? target.GlobalPosition() - pos : Vector3.zero;
+        Vector3 flatTo = new Vector3(to.x, 0f, to.z);
+        if (tracking && OutsideCloseTurn(swimHeading, flatTo)) tracking = false;
+        if (tracking)
+        {
+            lostFor = 0f;
+            searchFor = -1f;
+            Vector3 lead = flatTo.magnitude > WaterRun.StopLeadRange && target.rb != null
+                ? flatTo + new Vector3(target.rb.velocity.x, 0f, target.rb.velocity.z) * (flatTo.magnitude / WaterRun.Speed)
+                : flatTo;
+            swimHeading = lead.normalized;
+            return;
+        }
+        lostFor += PlanInterval;
+        if (lostFor < WaterRun.LostLimit) return;
+        float age = missile.timeSinceSpawn;
+        if (age >= nextScan)
+        {
+            nextScan = age + OrcaSleeper.ScanInterval;
+            Ship replacement = NearestHostileShip(pos, OrcaSleeper.WakeRange, swimHeading);
+            if (replacement != null && replacement != target)
+            {
+                target = replacement;
+                missile.SetTarget(replacement);
+                return;
+            }
+        }
+        searchFor = searchFor < 0f ? 0f : searchFor + PlanInterval;
+        if (searchFor > WaterRun.SearchTime)
+        {
+            if (sleptAge < 0f || !OrcaSleeper.Expired(age - sleptAge)) Sleep();
+            else ScuttleOrca();
+            return;
+        }
+        swimHeading = Quaternion.Euler(0f, WaterRun.SnakeYaw(searchFor, seed) * PlanInterval, 0f) * swimHeading;
+    }
+
+    public bool SwimTick()
+    {
+        if (missile.disabled) return false;
+        float y = missile.GlobalPosition().y;
+        Rigidbody rb = missile.rb;
+        float dt = Time.fixedDeltaTime;
+        if (!underwater)
+        {
+            if (y > 0f) return false;
+            underwater = true;
+            Vector3 v0 = new Vector3(rb.velocity.x, 0f, rb.velocity.z);
+            swimHeading = v0.sqrMagnitude > 1f ? v0.normalized : missile.transform.forward;
+            if (sleeper || !WaterRun.Accepts(HostileHull(target))) Sleep();
+            else OrcaNet.Report(launcher, OrcaCall.Running, target, 0f);
+        }
+        if (asleep)
+        {
+            Vector3 hold = OrcaSleeper.Settle(new Vector3(rb.velocity.x, 0f, rb.velocity.z), dt);
+            hold.y = rb.velocity.y + (WaterRun.VerticalAccel(y, rb.velocity.y, restDepth) - Physics.gravity.y) * dt;
+            rb.velocity = hold;
+            rb.angularVelocity = Vector3.zero;
+            rb.MoveRotation(Quaternion.LookRotation(swimHeading));
+            return true;
+        }
+        Vector3 here = missile.transform.position;
+        if (HostileHull(target) && target is Ship keel)
+        {
+            Vector3 off = target.GlobalPosition() - missile.GlobalPosition();
+            if (WaterRun.UnderKeel(new Vector2(off.x, off.z).magnitude, keel.maxRadius))
+            {
+                Hit(keel);
+                missile.Detonate(Vector3.up, true, false);
+                return true;
+            }
+        }
+        if (Physics.Linecast(here, here + 1.1f * dt * rb.velocity, out RaycastHit hit,
+            (int)PhysicsLayers.ShipsMask | (int)PhysicsLayers.StaticsMask))
+        {
+            bool hull = ((1 << hit.collider.gameObject.layer) & (int)PhysicsLayers.ShipsMask) != 0;
+            if (hull) Hit(hit.collider.GetComponentInParent<Ship>());
+            missile.Detonate(hit.normal, hull, !hull);
+            return true;
+        }
+        Vector3 v = swimHeading * WaterRun.RunSpeed(new Vector2(rb.velocity.x, rb.velocity.z).magnitude, dt);
+
+        v.y = rb.velocity.y + (WaterRun.VerticalAccel(y, rb.velocity.y, runDepth) - Physics.gravity.y) * dt;
+        rb.velocity = v;
+        rb.angularVelocity = Vector3.zero;
+        rb.MoveRotation(Quaternion.LookRotation(new Vector3(v.x, v.y * 0.2f, v.z)));
+        return true;
+    }
+
+    private void Hit(Ship ship)
+    {
+        OrcaNet.Report(launcher, OrcaCall.Hit, ship != null ? ship : target, 0f);
+    }
+
+    private void ScuttleOrca()
+    {
+        OrcaNet.Report(launcher, OrcaCall.Expired, null, 0f);
+        RemoveQuietly(missile);
+    }
+}
+
+internal sealed partial class VanguardFlight
+{
+    private bool baitAnnounced;
+    private bool baitOrbiting;
+    private GlobalPosition chaffAt;
+    private Missile baitThreat;
+    private float baitBreakStarted, baitBreakSide;
+
+    private void PlanBait(GlobalPosition pos)
+    {
+        if (!baitAnnounced || !FastMath.InRange(pos, chaffAt, MaldxRules.ChaffSpacing))
+        {
+            if (!baitAnnounced) MaldxService.Launched(missile, launcher);
+            baitAnnounced = true;
+            chaffAt = pos;
+            MaldxService.Seed(missile, pos);
+        }
+        if (missile.timeSinceSpawn >= MaldxRules.SpoofDelay)
+            missile.RCS = MaldxRules.SpoofSignature(launcher != null ? launcher.RCS : 0f);
+        bool evading = baitThreat != null && !baitThreat.disabled && baitThreat.targetID == missile.persistentID;
+        missile.SetThrottle(MaldxRules.Throttle(missile.speed, evading));
+        if (evading)
+        {
+            Vector3 escape = MaldxRules.EvasiveDirection(pos - baitThreat.GlobalPosition(),
+                missile.transform.forward, baitBreakSide, Time.timeSinceLevelLoad - baitBreakStarted);
+            GlobalPosition jink = pos + escape * MaldxRules.EvasionLookahead;
+            jink.y = Mathf.Max(jink.y, pos.y - missile.radarAlt + MaldxRules.MinClearance);
+            missile.SetAimpoint(jink, Vector3.zero);
+            return;
+        }
+
+        Vector3 flown = pos - launchPos;
+        float travelled = new Vector2(flown.x, flown.z).magnitude;
+        Vector3 dir = bearing;
+        GlobalPosition point;
+        Unit lure = BaitLure();
+        Vector3 toLure = Vector3.zero;
+        GlobalPosition lurePos = default;
+        if (lure != null)
+        {
+            lurePos = missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(lure, out GlobalPosition known)
+                ? known : lure.GlobalPosition();
+            toLure = lurePos - pos;
+            toLure.y = 0f;
+        }
+        float orbitRange = baitOrbiting ? MaldxRules.OrbitEnter + DecoyRoute.Lookahead * 0.25f : MaldxRules.OrbitEnter;
+        baitOrbiting = lure != null && toLure.sqrMagnitude <= orbitRange * orbitRange;
+        if (baitOrbiting)
+        {
+            Vector2 off = MaldxRules.OrbitOffset(new Vector2(-toLure.x, -toLure.z), MaldxRules.OrbitRadius, MaldxRules.OrbitLeadDeg);
+            point = lurePos + new Vector3(off.x, 0f, off.y);
+        }
+        else
+        {
+            if (lure != null && toLure.sqrMagnitude > 1f) dir = toLure.normalized;
+            Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+            point = pos + dir * DecoyRoute.Lookahead + right * DecoyRoute.Lateral(travelled, seed);
+        }
+        point.y = MaldxRules.CruiseAltitude(launchPos.y, pos.y - missile.radarAlt);
+        missile.SetAimpoint(point, Vector3.zero);
+    }
+
+    private Unit BaitLure()
+    {
+        Unit lure = DroneOrders.StrikeTarget(launcher);
+        if (lure == null && launcher is Aircraft ai && ai.Player == null && GameAccess.AiPilotCombatAvailable &&
+            ai.pilots != null && ai.pilots.Length > 0 && ai.pilots[0] != null &&
+            ai.pilots[0].currentState is AIPilotCombatModes combat)
+            lure = GameAccess.GetAiCurrentTarget(combat);
+        if (lure == null || lure.disabled) lure = target;
+        return lure != null && !lure.disabled && lure != missile && lure.NetworkHQ != missile.NetworkHQ ? lure : null;
+    }
+
+    private void CountDrawn()
+    {
+        ThreatScan.Inbound(missile, inbound);
+        Missile closest = null;
+        float rangeLimit = MaldxRules.EvasionRange;
+        foreach (Missile threat in inbound)
+        {
+            if (!Hostile(threat, missile.NetworkHQ)) continue;
+            float closing = ClosingOn(threat, out float distance);
+            if (closing <= 20f || distance >= rangeLimit) continue;
+            closest = threat;
+            rangeLimit = distance;
+        }
+        if (closest != baitThreat)
+        {
+            baitThreat = closest;
+            if (closest != null)
+            {
+                Vector3 away = missile.GlobalPosition() - closest.GlobalPosition();
+                Vector3 across = Vector3.Cross(Vector3.up, away);
+                baitBreakSide = Vector3.Dot(across, missile.transform.forward) >= 0f ? 1f : -1f;
+                baitBreakStarted = Time.timeSinceLevelLoad;
+            }
+        }
+        ShedDecoy();
+    }
+
+    private int shedCharges = MaldxRules.ShedCharges;
+    private float lastShed = -99f;
+
+    private void ShedDecoy()
+    {
+        float now = Time.timeSinceLevelLoad;
+        if (shedCharges <= 0 || now - lastShed < MaldxRules.ShedInterval) return;
+        GlobalPosition self = missile.GlobalPosition();
+        bool shed = false;
+        for (int i = 0; i < inbound.Count && !shed; i++)
+        {
+            Missile threat = inbound[i];
+            if (threat.NetworkHQ == missile.NetworkHQ) continue;
+            float closing = ClosingOn(threat, out float range);
+            shed = MaldxRules.ShouldShed(SeductionRule.IsRadarSeeker(threat.GetSeekerType()), range, closing, shedCharges, now - lastShed);
+        }
+        if (!shed) return;
+        shedCharges--;
+        lastShed = now;
+        MaldxService.Seed(missile, self);
+        for (int i = 0; i < inbound.Count; i++)
+        {
+            Missile threat = inbound[i];
+            if (threat.NetworkHQ == missile.NetworkHQ || !SeductionRule.IsRadarSeeker(threat.GetSeekerType()) ||
+                !FastMath.InRange(threat.GlobalPosition(), self, MaldxRules.ShedRange)) continue;
+            if (UnityEngine.Random.value < MaldxRules.ShedBreak) { SeekerCapture.Drop(threat); }
+        }
+    }
+}
+
+internal sealed class MaldxService : MonoBehaviour, ISceneService
+{
+    private sealed class Bait
+    {
+        public Missile Missile;
+        public Unit Launcher;
+        public int Blinded, Drawn;
+    }
+
+    private struct Cloud
+    {
+        public GlobalPosition At;
+        public float Until;
+        public FactionHQ Hq;
+        public Bait Source;
+    }
+
+    private static readonly List<Bait> Baits = new List<Bait>();
+    private static readonly List<Cloud> Clouds = new List<Cloud>();
+    private static readonly FieldInfo SemiActiveAim = AccessTools.Field(typeof(SARHSeeker), "targetTransform");
+    private readonly HashSet<Missile> diverted = new HashSet<Missile>();
+    private static readonly Dictionary<FactionHQ, MaldxLedger> Ledgers = new Dictionary<FactionHQ, MaldxLedger>();
+    private readonly List<Radar> emitters = new List<Radar>();
+    private readonly HashSet<Radar> unique = new HashSet<Radar>();
+    private readonly List<uint> live = new List<uint>();
+    private float nextScan, nextScreen;
+
+    public void ResetForScene()
+    {
+        MaldxChaff.Clear();
+        Baits.Clear();
+        Clouds.Clear();
+        diverted.Clear();
+        Ledgers.Clear();
+        nextScan = nextScreen = 0f;
+    }
+
+    public static void Seed(Missile missile, GlobalPosition at)
+    {
+        Bait bait = Baits.Find(b => b.Missile == missile);
+        if (bait == null || missile.NetworkHQ == null) return;
+        Clouds.Add(new Cloud { At = at, Until = Time.timeSinceLevelLoad + MaldxRules.ChaffSeconds, Hq = missile.NetworkHQ, Source = bait });
+    }
+
+    private void Defend(float now)
+    {
+        Clouds.RemoveAll(c => c.Until <= now || c.Hq == null);
+        diverted.RemoveWhere(threat => threat == null || threat.disabled);
+        List<Unit> units = UnitRegistry.allUnits;
+        for (int i = 0; i < units.Count; i++)
+        {
+            if (units[i] is not Missile threat || threat.disabled || threat.NetworkHQ == null ||
+                !SeductionRule.IsRadarSeeker(threat.GetSeekerType())) continue;
+            if (!UnitRegistry.TryGetUnit(threat.targetID, out Unit target) || target is not Aircraft ||
+                target == null || target.disabled || target.NetworkHQ == null || target.NetworkHQ == threat.NetworkHQ) continue;
+            if (!TrySpoof(threat, target)) Screen(threat, target);
+        }
+    }
+
+    private bool TrySpoof(Missile threat, Unit target)
+    {
+        if (threat.seekerMode != Missile.SeekerMode.activeLock || threat.rb == null || diverted.Contains(threat)) return false;
+        GlobalPosition from = threat.GlobalPosition();
+        Vector3 toAircraft = target.GlobalPosition() - from;
+        Vector3 forward = threat.transform.forward;
+        Bait strongest = null;
+        float nearest = float.PositiveInfinity;
+        foreach (Bait bait in Baits)
+        {
+            Missile decoy = bait.Missile;
+            if (decoy == null || decoy.disabled || decoy.rb == null || decoy.NetworkHQ != target.NetworkHQ ||
+                decoy.timeSinceSpawn < MaldxRules.SpoofDelay) continue;
+            Vector3 toBait = decoy.GlobalPosition() - from;
+            if (toBait.sqrMagnitude >= nearest) continue;
+            float closing = Vector3.Dot(threat.rb.velocity - decoy.rb.velocity, toBait.normalized);
+            if (!MaldxRules.SpoofOpportunity(toAircraft, toBait, forward, closing) ||
+                Physics.Linecast(threat.transform.position, decoy.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
+            strongest = bait;
+            nearest = toBait.sqrMagnitude;
+        }
+        if (strongest == null || !TryCapture(threat, strongest.Missile)) return false;
+        diverted.Add(threat);
+        strongest.Drawn++;
+        MaldxNet.Send(MaldxNet.Spoofed, strongest.Missile, strongest.Launcher, target.persistentID.Id, strongest.Drawn);
+        return true;
+    }
+
+    private static void Screen(Missile threat, Unit target)
+    {
+        if (Clouds.Count == 0) return;
+        GlobalPosition from = threat.GlobalPosition();
+        Vector3 toTarget = target.GlobalPosition() - from;
+        bool needsLiveBait = threat.GetComponent<ARHSeeker>() == null;
+        int hit = Clouds.FindIndex(c => c.Hq == target.NetworkHQ && c.Hq != threat.NetworkHQ &&
+            (!needsLiveBait || (c.Source.Missile != null && !c.Source.Missile.disabled)) && MaldxRules.Screens(c.At - from, toTarget));
+        if (hit < 0) return;
+        Bait bait = Clouds[hit].Source;
+        if (!(needsLiveBait ? TryCapture(threat, bait.Missile) : SeekerCapture.Blind(threat, bait.Missile))) return;
+        Clouds.RemoveAt(hit);
+        bait.Blinded++;
+        MaldxNet.Send(MaldxNet.Chaffed, bait.Missile, bait.Launcher, target.persistentID.Id, bait.Blinded);
+    }
+
+    private static bool TryCapture(Missile threat, Missile decoy)
+    {
+        if (threat.TryGetComponent(out SARHSeeker seeker))
+        {
+            if (SemiActiveAim?.FieldType != typeof(Transform)) return false;
+            // The native semi-active seeker retains its own aim transform after a target-ID change.
+            SemiActiveAim.SetValue(seeker, decoy.transform);
+        }
+        SeekerCapture.Retarget(threat, decoy);
+        return true;
+    }
+
+    public static void Launched(Missile missile, Unit launcher)
+    {
+        if (missile == null || !missile.IsServer) return;
+        var bait = new Bait { Missile = missile, Launcher = launcher };
+        Baits.Add(bait);
+        missile.onDisableUnit += _ => Down(bait);
+        if (IsPlayer(launcher)) MaldxNet.Send(MaldxNet.Airborne, missile, launcher, 0u, 0);
+    }
+
+    private static void Down(Bait bait)
+    {
+        if (!Baits.Remove(bait)) return;
+        if (IsPlayer(bait.Launcher)) MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Drawn);
+    }
+
+    private static bool IsPlayer(Unit unit) => unit is Aircraft a && a.Player != null;
+
+    private void Update()
+    {
+        if (!GameAccess.IsServer()) return;
+        float now = Time.timeSinceLevelLoad;
+        if ((Baits.Count > 0 || Clouds.Count > 0 || diverted.Count > 0) && now >= nextScreen)
+        {
+            nextScreen = now + MaldxRules.ChaffInterval;
+            Defend(now);
+        }
+        if (now < nextScan) return;
+        nextScan = now + MaldxRules.ScanInterval;
+        if (Baits.Count > 0) Scan(now);
+        Refresh(now);
+    }
+
+    private void Scan(float now)
+    {
+        CollectEmitters();
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            if (hq == null) continue;
+            MaldxLedger ledger = null;
+            for (int i = 0; i < emitters.Count; i++)
+            {
+                Unit site = emitters[i].GetAttachedUnit();
+                if (site.NetworkHQ == hq) continue;
+                Bait seen = SeenBy(emitters[i], site, hq);
+                if (seen == null) continue;
+                if (ledger == null && !Ledgers.TryGetValue(hq, out ledger)) Ledgers[hq] = ledger = new MaldxLedger();
+                if (!ledger.See(site.persistentID.Id, now, MaldxRules.ScanInterval)) continue;
+                Plugin.Logger?.LogInfo("[Vanguard] MALD-X exposed " + site.definition.unitName + " to " + (hq.faction != null ? hq.faction.factionName : null));
+                MaldxNet.Send(MaldxNet.Exposed, seen.Missile, seen.Launcher, site.persistentID.Id, ledger.Exposed(now));
+            }
+        }
+    }
+
+    private void CollectEmitters()
+    {
+        emitters.Clear();
+        unique.Clear();
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            List<Radar> shared = GameAccess.GetHqRadars(hq);
+            if (shared != null)
+                for (int i = 0; i < shared.Count; i++) AddEmitter(shared[i]);
+        }
+        List<Unit> units = UnitRegistry.allUnits;
+        for (int i = 0; i < units.Count; i++)
+        {
+            Unit unit = units[i];
+            if (unit != null && !unit.disabled && !(unit is Aircraft) && !(unit is Missile)) AddEmitter(unit.radar as Radar);
+        }
+    }
+
+    private void AddEmitter(Radar radar)
+    {
+        if (radar == null || !radar.activated || !radar.IsOperational() || radar.GetRadarRange() <= 0f) return;
+        Unit site = radar.GetAttachedUnit();
+        if (site == null || site.disabled || site is Aircraft || site is Missile || site.NetworkHQ == null) return;
+        if (unique.Add(radar)) emitters.Add(radar);
+    }
+
+    private static Bait SeenBy(Radar radar, Unit site, FactionHQ hq)
+    {
+        if (radar.IsJammed()) return null;
+        Transform scan = radar.GetScanPoint();
+        if (scan == null) scan = site.transform;
+        GlobalPosition from = scan.GlobalPosition();
+        float range = radar.GetRadarRange();
+        for (int i = 0; i < Baits.Count; i++)
+        {
+            Missile m = Baits[i].Missile;
+            if (m == null || m.disabled || m.NetworkHQ != hq) continue;
+            GlobalPosition at = m.GlobalPosition();
+            Vector3 to = at - from;
+            if (to.sqrMagnitude > range * range) continue;
+            if (!MaldxRules.AboveHorizon(from.y, at.y, new Vector2(to.x, to.z).magnitude)) continue;
+            if (Physics.Linecast(scan.position, m.transform.position, (int)PhysicsLayers.StaticsMask)) continue;
+            return Baits[i];
+        }
+        return null;
+    }
+
+    private void Refresh(float now)
+    {
+        if (Ledgers.Count == 0) return;
+        foreach (KeyValuePair<FactionHQ, MaldxLedger> pair in Ledgers)
+        {
+            if (pair.Key == null) continue;
+            pair.Value.Live(now, live);
+            for (int i = 0; i < live.Count; i++)
+            {
+                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = live[i] }, out Unit site) || site.disabled)
+                {
+                    pair.Value.Forget(live[i]);
+                    continue;
+                }
+                pair.Key.RpcUpdateTrackingInfo(site.persistentID);
+            }
+        }
+    }
+}
+
+internal sealed partial class VanguardFlight
+{
+    private float shadowNextJam;
+    private float shadowNextPlan;
+
+    private void TickShadow()
+    {
+        if (!missile.IsServer) return;
+        float age = missile.timeSinceSpawn;
+        GlobalPosition here = missile.GlobalPosition();
+        if (target is Missile || missile.NetworkHQ == null || !Hostile(target, missile.NetworkHQ))
+        {
+            if (age >= MaldjShadow.ArmDelay)
+            {
+                MaldjNet.Send(MaldjNet.TargetLost, launcher, target, here);
+                RemoveQuietly(missile);
+            }
+            return;
+        }
+
+        GlobalPosition targetAt = target.GlobalPosition();
+        Vector3 relative = targetAt - here;
+        Vector3 targetVelocity = target.rb != null ? target.rb.velocity : Vector3.zero;
+        float now = Time.timeSinceLevelLoad;
+        float rangeSquared = relative.sqrMagnitude;
+        bool terminal = rangeSquared <= MaldjShadow.TerminalRange * MaldjShadow.TerminalRange;
+        bool inJamRange = MaldjShadow.Jamming(age, rangeSquared);
+        Vector3 step = (missile.rb.velocity - targetVelocity) * Time.fixedDeltaTime;
+
+        if (inJamRange && MaldjShadow.TryBurst(relative, step, out float fraction) && CanSeeShadowTarget())
+        {
+            GlobalPosition burstAt = here + missile.rb.velocity * (fraction * Time.fixedDeltaTime);
+            MaldjService.Discharge(target, launcher);
+            MaldjNet.Send(MaldjNet.Burst, launcher, target, burstAt);
+            RemoveQuietly(missile);
+            return;
+        }
+
+        if (inJamRange && now >= shadowNextJam)
+        {
+            shadowNextJam = now + MaldjShadow.JamInterval;
+            if (CanSeeShadowTarget()) MaldjService.Jam(target, missile);
+        }
+
+        if (terminal)
+        {
+            missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
+            missile.SetAimpoint(targetAt + targetVelocity * Mathf.Min(1.2f,
+                Mathf.Sqrt(rangeSquared) / Mathf.Max(missile.speed, 100f)), targetVelocity);
+        }
+        else if (now >= shadowNextPlan)
+        {
+            shadowNextPlan = now + PlanInterval;
+            GlobalPosition aim = TargetPosition(out _);
+            if (missile.TryGetComponent(out OpticalSeekerCruiseMissile seeker)) aim = seeker.TerrainWaypoint(aim);
+            missile.SetThrottle(MaldjShadow.Throttle(missile.speed));
+            missile.SetAimpoint(aim, Vector3.zero);
+        }
+    }
+
+    private bool CanSeeShadowTarget() => target.LineOfSight(missile.transform.position, 1000f);
+}
+
+internal sealed class MaldjService : MonoBehaviour, ISceneService
+{
+    private sealed class Pulse
+    {
+        public Unit Target, Source;
+        public float Until;
+    }
+
+    private static readonly List<Pulse> Bursts = new List<Pulse>();
+    private float next;
+
+    internal static void Configure(WeaponInfo info)
+    {
+        TargetRequirements limits = info.targetRequirements;
+        limits.maxAltitude = 12000f;
+        limits.maxSpeed = 450f;
+        info.targetRequirements = limits;
+        var roles = info.effectiveness;
+        roles.antiRadar = 1f;
+        roles.antiAir = 0.25f;
+        info.effectiveness = roles;
+    }
+
+    public void ResetForScene()
+    {
+        Bursts.Clear();
+        next = 0f;
+    }
+
+    private void OnDestroy() => Bursts.Clear();
+
+    public static void Jam(Unit target, Unit source) => target.Jam(new Unit.JamEventArgs
+    {
+        jammingUnit = source,
+        jamAmount = MaldjShadow.JamAmount,
+    });
+
+    public static void Discharge(Unit target, Unit source)
+    {
+        if (!GameAccess.IsServer()) return;
+        Jam(target, source);
+        Pulse pulse = Bursts.Find(active => active.Target == target);
+        if (pulse == null)
+        {
+            pulse = new Pulse { Target = target };
+            Bursts.Add(pulse);
+        }
+        pulse.Source = source;
+        pulse.Until = Time.timeSinceLevelLoad + MaldjShadow.BurstSeconds;
+    }
+
+    private void Update()
+    {
+        if (Bursts.Count == 0 || !GameAccess.IsServer()) return;
+        float now = Time.timeSinceLevelLoad;
+        if (now < next) return;
+        next = now + MaldjShadow.JamInterval;
+        for (int i = Bursts.Count - 1; i >= 0; i--)
+        {
+            Pulse pulse = Bursts[i];
+            if (pulse.Target == null || pulse.Target.disabled || now >= pulse.Until)
+                Bursts.RemoveAt(i);
+            else Jam(pulse.Target, pulse.Source != null ? pulse.Source : null);
+        }
+    }
+}
+
+internal sealed class AlexScreen : MonoBehaviour
+{
+    private const string Channel = "vg.alex";
+    private readonly List<Missile> inbound = new List<Missile>();
+    private Missile cartridge;
+    private IRSource heat;
+    private Light light;
+    private HudLineHandle line;
+    private float nextScan;
+
+    internal static void Attach(Missile missile)
+    {
+        if (missile.definition.jsonKey != VanguardKeys.AleX || missile.GetComponent<AlexScreen>() != null) return;
+        var screen = missile.gameObject.AddComponent<AlexScreen>();
+        screen.cartridge = missile;
+        screen.heat = new IRSource(missile.transform, 1f, flare: true);
+        Transform oldVisual = missile.transform.Find("VanguardVisual");
+        if (oldVisual != null) oldVisual.gameObject.SetActive(false);
+        missile.SetTangible(false);
+        missile.SetThrottle(0f);
+        if (!GameManager.IsHeadless) screen.light = AlexFlareVisuals.Ignite(missile.transform);
+    }
+
+    private void FixedUpdate()
+    {
+        if (cartridge == null || cartridge.disabled || !cartridge.IsServer) return;
+        float age = cartridge.timeSinceSpawn;
+        if (age >= AlexScreenProfile.Lifetime)
+        {
+            VanguardFlight.RemoveQuietly(cartridge);
+            return;
+        }
+        if (cartridge.rb != null)
+        {
+            var settle = new Vector3(0f, cartridge.radarAlt < 1f ? 3f : -7f, 0f);
+            cartridge.rb.velocity = Vector3.Lerp(cartridge.rb.velocity, settle, 1f - Mathf.Exp(-Time.fixedDeltaTime * 2.8f));
+            cartridge.rb.angularVelocity = Vector3.zero;
+        }
+        if (age < nextScan) return;
+        nextScan = age + AlexScreenProfile.EffectInterval;
+        Screen(age);
+    }
+
+    private void Screen(float age)
+    {
+        Unit carrier = cartridge.owner;
+        if (carrier == null || carrier.disabled || cartridge.NetworkHQ == null) return;
+        ThreatScan.Inbound(carrier, inbound);
+        foreach (Missile threat in inbound)
+        {
+            if (threat.NetworkHQ == null || threat.NetworkHQ == cartridge.NetworkHQ) continue;
+            float distance = FastMath.Distance(threat.GlobalPosition(), cartridge.GlobalPosition());
+            string seeker = threat.GetSeekerType();
+            if (!AlexScreenProfile.Covers(seeker, distance, age) ||
+                Physics.Linecast(threat.transform.position, cartridge.transform.position, PhysicsLayers.StaticsMask)) continue;
+            if (seeker == "IR" && threat.TryGetComponent(out IRSeeker ir))
+            {
+                ir.LoseLock();
+                ir.targetUnit = null;
+                ir.IRTarget = heat;
+            }
+            else if (SeductionRule.IsRadarSeeker(seeker)) SeekerCapture.Blind(threat, cartridge);
+        }
+    }
+
+    private void Update()
+    {
+        if (cartridge == null || cartridge.disabled)
+        {
+            if (light != null) light.gameObject.SetActive(false);
+            DropLine();
+            enabled = false;
+            return;
+        }
+        float left = Mathf.Max(0f, AlexScreenProfile.Lifetime - cartridge.timeSinceSpawn);
+        if (light != null)
+        {
+            light.intensity = 4f * Mathf.Clamp01(left);
+            bool burning = left > 0f;
+            if (light.gameObject.activeSelf != burning) light.gameObject.SetActive(burning);
+        }
+        if (left <= 0f || !GameManager.GetLocalAircraft(out Aircraft local) || local == null || cartridge.owner != local)
+        {
+            DropLine();
+            return;
+        }
+        if (line == null)
+        {
+            if (!HudBus.Bound) return;
+            VanguardHudFeeds.DeclareChannel(Channel, "ALE-X");
+            line = VanguardHudFeeds.Acquire(Channel, Channel, cartridge.persistentID.Id.ToString());
+        }
+        line?.Set(HudTone.Info, "SCREEN ACTIVE", Mathf.CeilToInt(left) + " s LEFT", left / AlexScreenProfile.Lifetime);
+    }
+
+    private void OnDisable() => DropLine();
+
+    private void DropLine()
+    {
+        line?.Release();
+        line = null;
+    }
+}
+
+internal sealed class AlexCountermeasure : Countermeasure, ICountermeasureCapacity
+{
+    private readonly List<MountedMissile> cells = new List<MountedMissile>();
+    private Hardpoint mount;
+    private bool rearmPending;
+    private AlexPodRig door;
+
+    public int MaxAmmo { get; private set; }
+
+    internal void AddCell(MountedMissile cell, Aircraft carrier, Hardpoint hardpoint)
+    {
+        if (!cells.Contains(cell)) cells.Add(cell);
+        if (aircraft != null) return;
+        mount = hardpoint;
+        if (mount.part != null) mount.part.onPartDetached += OnDetached;
+        displayName = AlexScreenProfile.DisplayName;
+        displayImage = cell.info != null ? cell.info.weaponIcon : null;
+        ammo = MaxAmmo = GetComponentsInChildren<MountedMissile>(true).Length;
+        door = AlexPodRig.Attach(transform);
+        AlexService.Add(carrier, this);
+        AttachToUnit(carrier);
+    }
+
+    public override List<string> GetThreatTypes() =>
+        threatTypes ??= new List<string> { "IR", "ARH", "SARH" };
+
+    public override void Fire() => AlexService.Fire(aircraft);
+
+    public override void UpdateHUD()
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        if (hud != null && aircraft != null && hud.aircraft == aircraft &&
+            AircraftReadout.ActiveCountermeasure(aircraft) is AlexCountermeasure)
+            hud.DisplayCountermeasures(displayName, displayImage, AlexService.TotalAmmo(aircraft));
+    }
+
+    internal int ReadyCell()
+    {
+        for (int i = 0; i < cells.Count; i++)
+            if (cells[i] != null && cells[i].ammo > 0 && cells[i].IsAttached()) return i;
+        return -1;
+    }
+
+    internal bool Eject(int slot)
+    {
+        if (slot < 0 || slot >= cells.Count) return false;
+        MountedMissile cell = cells[slot];
+        if (cell == null || cell.ammo <= 0 || !cell.IsAttached()) return false;
+        cell.railVector = cell.railDirection switch
+        {
+            MountedMissile.RailDirection.Forward => Vector3.forward,
+            MountedMissile.RailDirection.Backward => Vector3.back,
+            MountedMissile.RailDirection.Up => Vector3.up,
+            MountedMissile.RailDirection.Left => Vector3.left,
+            MountedMissile.RailDirection.Right => Vector3.right,
+            _ => Vector3.down,
+        };
+        cell.RemoveFromHardpoint();
+        cell.fired = true;
+        cell.ammo = 0;
+        Count();
+        if (mount.bayDoors != null) mount.SpringOpenBayDoors();
+        if (door != null) door.Open();
+        Release(cell).Forget();
+        return true;
+    }
+
+    private async UniTask Release(MountedMissile cell)
+    {
+        await cell.RailLaunch(aircraft, null);
+        if (this != null && aircraft != null && rearmPending) Rearm(aircraft, null);
+    }
+
+    public override void Rearm(Aircraft carrier, Unit rearmer)
+    {
+        rearmPending = false;
+        foreach (MountedMissile cell in cells)
+        {
+            if (cell == null || cell.ammo > 0 || !cell.IsAttached()) continue;
+            if (cell.gameObject.activeSelf) rearmPending = true;
+            else cell.Rearm(1, null);
+        }
+        Count();
+        Refresh();
+    }
+
+    private void Count()
+    {
+        ammo = 0;
+        foreach (MountedMissile cell in cells)
+            if (cell != null) ammo += cell.ammo;
+    }
+
+    internal void Refresh()
+    {
+        if (aircraft != null && GameManager.IsLocalAircraft(aircraft) &&
+            AircraftReadout.ActiveCountermeasure(aircraft) is AlexCountermeasure)
+            aircraft.countermeasureManager.UpdateHUD();
+    }
+
+    private void OnDetached(UnitPart _) => Destroy(this);
+
+    public override void OnDestroy()
+    {
+        if (mount != null && mount.part != null) mount.part.onPartDetached -= OnDetached;
+        if (aircraft != null) AlexService.Remove(aircraft, this);
+        base.OnDestroy();
+    }
+}
+
+internal static class AlexService
+{
+    private sealed class Rack
+    {
+        public readonly List<AlexCountermeasure> Pods = new List<AlexCountermeasure>();
+        public float ReadyAt;
+        public float LastTrigger = float.NegativeInfinity;
+    }
+
+    private static readonly Dictionary<Aircraft, Rack> Racks = new Dictionary<Aircraft, Rack>();
+
+    internal static void Reset() => Racks.Clear();
+
+    internal static void Add(Aircraft aircraft, AlexCountermeasure pod)
+    {
+        if (!Racks.TryGetValue(aircraft, out Rack rack)) Racks[aircraft] = rack = new Rack();
+        rack.Pods.Add(pod);
+    }
+
+    internal static void Remove(Aircraft aircraft, AlexCountermeasure pod)
+    {
+        if (!Racks.TryGetValue(aircraft, out Rack rack)) return;
+        rack.Pods.Remove(pod);
+        if (rack.Pods.Count == 0) Racks.Remove(aircraft);
+    }
+
+    internal static int TotalAmmo(Aircraft aircraft)
+    {
+        if (aircraft == null || !Racks.TryGetValue(aircraft, out Rack rack)) return 0;
+        int count = 0;
+        foreach (AlexCountermeasure pod in rack.Pods)
+            if (pod != null) count += pod.ammo;
+        return count;
+    }
+
+    internal static void Fire(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.disabled || !aircraft.IsServer || !Racks.TryGetValue(aircraft, out Rack rack)) return;
+        float now = Time.timeSinceLevelLoad;
+        bool fresh = now - rack.LastTrigger > AlexScreenProfile.TriggerGap;
+        rack.LastTrigger = now;
+        if (!fresh || now < rack.ReadyAt) return;
+        for (int i = 0; i < rack.Pods.Count; i++)
+        {
+            AlexCountermeasure pod = rack.Pods[i];
+            if (pod == null) continue;
+            int slot = pod.ReadyCell();
+            if (slot < 0 || !pod.Eject(slot)) continue;
+            rack.ReadyAt = now + AlexScreenProfile.Lifetime;
+            pod.Refresh();
+            AlexNet.Publish(aircraft, (byte)i, (byte)slot);
+            return;
+        }
+    }
+
+    internal static void Mirror(Aircraft aircraft, int podIndex, int slot)
+    {
+        if (aircraft == null || aircraft.IsServer || !Racks.TryGetValue(aircraft, out Rack rack) || podIndex >= rack.Pods.Count) return;
+        AlexCountermeasure pod = rack.Pods[podIndex];
+        if (pod != null && pod.Eject(slot)) pod.Refresh();
+    }
+}

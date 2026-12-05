@@ -1,0 +1,235 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fx;
+
+namespace BoscaliSummer.Core.Effects.Immersion;
+
+internal static class LightPoints
+{
+    private static Material glow;
+    private static ParticleSystem.Particle[] buffer = new ParticleSystem.Particle[64];
+
+    internal static Material Glow
+    {
+        get
+        {
+            if (glow != null) return glow;
+            Material puff = SmokeFx.Puff;
+            if (puff == null) return null;
+            glow = new Material(puff) { name = "BoscaliLightPoint", hideFlags = HideFlags.HideAndDontSave };
+            if (glow.HasProperty(ShaderIds.Blend)) glow.SetFloat(ShaderIds.Blend, 2f);
+            if (glow.HasProperty(ShaderIds.DstBlend)) glow.SetFloat(ShaderIds.DstBlend, (float)BlendMode.One);
+            const int res = 32;
+            var dot = new Texture2D(res, res, TextureFormat.RGBA32, false)
+                { name = "BoscaliLightPointTex", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            var px = new Color32[res * res];
+            for (int y = 0; y < res; y++)
+                for (int x = 0; x < res; x++)
+                {
+                    float u = (x + .5f) / res * 2f - 1f, v = (y + .5f) / res * 2f - 1f, r2 = u * u + v * v;
+                    float a = Mathf.Clamp01(Mathf.Exp(-r2 * 14f) + .35f * Mathf.Exp(-r2 * 3f) - .02f);
+                    px[y * res + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            dot.SetPixels32(px);
+            dot.Apply(false, true);
+            if (glow.HasProperty(ShaderIds.BaseMap)) glow.SetTexture(ShaderIds.BaseMap, dot);
+            if (glow.HasProperty(ShaderIds.MainTex)) glow.SetTexture(ShaderIds.MainTex, dot);
+            Night(0f);
+            return glow;
+        }
+    }
+
+    internal static void Night(float level)
+    {
+        if (glow == null) return;
+        var c = new Color(2.6f * level, 2.6f * level, 2.6f * level, Mathf.Clamp01(level));
+        if (glow.HasProperty(ShaderIds.BaseColor)) glow.SetColor(ShaderIds.BaseColor, c);
+        if (glow.HasProperty(ShaderIds.Color)) glow.SetColor(ShaderIds.Color, c);
+    }
+
+    internal static float NightLevel()
+    {
+        Light sun = RenderSettings.sun;
+        if (sun == null) return 0f;
+        float elevation = Vector3.Dot(-sun.transform.forward, Vector3.up);
+        return Mathf.InverseLerp(.1f, -.07f, elevation);
+    }
+
+    internal static ParticleSystem Build(Transform parent, string name, List<Vector3> points, List<Color32> colors,
+        float size, float minScreen, float maxScreen)
+    {
+        Material mat = Glow;
+        if (mat == null || points.Count == 0) return null;
+        var go = new GameObject(name) { hideFlags = HideFlags.DontSave };
+        go.transform.SetParent(parent, false);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.startSpeed = 0f;
+        main.startLifetime = 1e6f;
+        main.maxParticles = points.Count;
+        var emission = ps.emission;
+        emission.enabled = false;
+        var shape = ps.shape;
+        shape.enabled = false;
+        var renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = mat;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.minParticleSize = minScreen;
+        renderer.maxParticleSize = maxScreen;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.lightProbeUsage = LightProbeUsage.Off;
+        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        ps.Play();
+        for (int i = 0; i < points.Count; i++)
+            ps.Emit(new ParticleSystem.EmitParams
+            {
+                position = points[i], startColor = colors[i], startSize = size, startLifetime = 1e6f,
+                applyShapeToPosition = false,
+            }, 1);
+
+        ps.Simulate(.001f, false, false, true);
+        ps.Pause();
+        return ps;
+    }
+
+    internal static void Recolor(ParticleSystem ps, Color32[] colors)
+    {
+        if (ps == null) return;
+        if (buffer.Length < colors.Length) buffer = new ParticleSystem.Particle[colors.Length];
+        int n = ps.GetParticles(buffer);
+        for (int i = 0; i < n && i < colors.Length; i++) buffer[i].startColor = colors[i];
+        ps.SetParticles(buffer, n);
+    }
+
+    internal static void Release()
+    {
+        if (glow != null) Object.Destroy(glow);
+        glow = null;
+    }
+}
+
+internal sealed class CityLights
+{
+    private const float Cell = 3000f, Reach = 30000f, Drop = 36000f;
+    private const int BuildsPerTick = 2, MaxPerChunk = 900, MaxLive = 24000;
+    private static readonly Color32 Window = new Color32(255, 196, 120, 255), CoolWindow = new Color32(205, 220, 255, 255),
+        Sodium = new Color32(255, 150, 55, 255);
+
+    private sealed class Chunk
+    {
+        public Vector3 Center;
+        public readonly List<MapBuilding> Buildings = new List<MapBuilding>();
+        public GameObject Root;
+        public ParticleSystemRenderer Renderer;
+        public int Lights;
+        public bool Dirty;
+    }
+
+    private readonly Dictionary<long, Chunk> chunks = new Dictionary<long, Chunk>();
+    private bool indexed;
+    private int live;
+
+    internal int Lights => live;
+
+    internal void Tick(Vector3 eye, bool enabled, float night)
+    {
+        if (!enabled || Datum.origin == null) { Reset(); return; }
+        if (night <= .01f && !indexed) return;
+        if (!indexed) Index();
+        int budget = BuildsPerTick;
+        foreach (Chunk c in chunks.Values)
+        {
+            float d = (c.Center - eye).sqrMagnitude;
+            if (c.Root != null && (d > Drop * Drop || c.Dirty)) Clear(c);
+            if (c.Root != null) { if (c.Renderer != null && c.Renderer.enabled != night > .01f) c.Renderer.enabled = night > .01f; continue; }
+            if (night <= .01f || d > Reach * Reach || budget <= 0 || live >= MaxLive) continue;
+            budget--;
+            Build(c);
+        }
+    }
+
+    private void Index()
+    {
+        indexed = true;
+        foreach (MapBuilding b in Object.FindObjectsOfType<MapBuilding>())
+        {
+            if (b == null) continue;
+            Vector3 p = b.transform.GlobalPosition().AsVector3();
+            long key = ((long)Mathf.FloorToInt(p.x / Cell) << 32) ^ (uint)Mathf.FloorToInt(p.z / Cell);
+            if (!chunks.TryGetValue(key, out Chunk c))
+                chunks[key] = c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
+            c.Buildings.Add(b);
+            Chunk owner = c;
+            b.onBuildingDestroy += () => owner.Dirty = true;
+        }
+    }
+
+    private void Build(Chunk c)
+    {
+        c.Dirty = false;
+        var pts = new List<Vector3>();
+        var cols = new List<Color32>();
+        foreach (MapBuilding b in c.Buildings)
+        {
+            if (b == null || !b.gameObject.activeInHierarchy || b.hitPoints <= 0f || pts.Count >= MaxPerChunk) continue;
+            Vector3 p = b.transform.GlobalPosition().AsVector3() - c.Center;
+            uint h = Hash(p);
+            float r = Mathf.Clamp(b.radius, 4f, 60f);
+            int windows = 1 + (int)(h % 3u) + (r > 20f ? 2 : 0);
+            float top = Mathf.Clamp(r * 1.1f, 5f, 45f);
+            for (int i = 0; i < windows; i++)
+            {
+                uint k = h * 2654435761u + (uint)i * 40503u;
+                float a = (k & 1023u) / 1023f * Mathf.PI * 2f, y = 2.5f + ((k >> 10) & 255u) / 255f * (top - 2.5f);
+                pts.Add(p + new Vector3(Mathf.Cos(a) * r * .55f, y, Mathf.Sin(a) * r * .55f));
+                cols.Add(((k >> 18) & 7u) == 0u ? CoolWindow : Window);
+            }
+            if (h % 10u < 3u)
+            {
+                float a = (h >> 8 & 1023u) / 1023f * Mathf.PI * 2f;
+                pts.Add(p + new Vector3(Mathf.Cos(a) * (r + 5f), 7f, Mathf.Sin(a) * (r + 5f)));
+                cols.Add(Sodium);
+            }
+        }
+        c.Root = new GameObject("BoscaliCityLights") { hideFlags = HideFlags.DontSave };
+        c.Root.transform.SetParent(Datum.origin, false);
+        c.Root.transform.localPosition = c.Center;
+        ParticleSystem lights = LightPoints.Build(c.Root.transform, "Lights", pts, cols, 2f, .0016f, .005f);
+        c.Renderer = lights != null ? lights.GetComponent<ParticleSystemRenderer>() : null;
+        c.Lights = pts.Count;
+        live += c.Lights;
+    }
+
+    private static uint Hash(Vector3 p)
+    {
+        unchecked
+        {
+            uint h = (uint)Mathf.RoundToInt(p.x * 3f) * 73856093u ^ (uint)Mathf.RoundToInt(p.z * 3f) * 19349663u;
+            h ^= h >> 13;
+            h *= 0x5bd1e995u;
+            return h ^ (h >> 15);
+        }
+    }
+
+    private void Clear(Chunk c)
+    {
+        if (c.Root != null) Object.Destroy(c.Root);
+        c.Root = null;
+        live -= c.Lights;
+        c.Lights = 0;
+    }
+
+    internal void Reset()
+    {
+        foreach (Chunk c in chunks.Values) if (c.Root != null) Object.Destroy(c.Root);
+        chunks.Clear();
+        indexed = false;
+        live = 0;
+    }
+}

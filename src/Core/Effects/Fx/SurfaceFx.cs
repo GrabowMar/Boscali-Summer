@@ -1,0 +1,194 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace BoscaliSummer.Core.Effects.Fx;
+
+internal static class GlowFx
+{
+    private const string MaterialKey = "BoscaliSummer.Glow";
+    private static Texture2D texture;
+
+    public static Material Glow => Make();
+
+    private static Material Make()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
+        if (!MaterialPool.IsUsable(shader)) return null;
+        Material m = MaterialPool.GetOrCreate(MaterialKey, shader);
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        Set(m, ShaderIds.Surface, 1f); Set(m, ShaderIds.Blend, 2f); Set(m, ShaderIds.Mode, 4f);
+        Set(m, ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+        Set(m, ShaderIds.DstBlend, (float)BlendMode.One);
+        Set(m, ShaderIds.ZWrite, 0f); Set(m, ShaderIds.Cull, (float)CullMode.Off);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.EnableKeyword("_ALPHABLEND_ON");
+        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, Texture);
+        if (m.HasProperty(ShaderIds.MainTex)) m.SetTexture(ShaderIds.MainTex, Texture);
+        if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, new Color(1.6f, 1.6f, 1.6f, 1f));
+        if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, new Color(1.6f, 1.6f, 1.6f, 1f));
+        return m;
+    }
+
+    private static void Set(Material m, int id, float value) { if (m.HasProperty(id)) m.SetFloat(id, value); }
+
+    private static Texture2D Texture
+    {
+        get
+        {
+            if (texture != null) return texture;
+            const int res = 128;
+            texture = new Texture2D(res, res, TextureFormat.RGBA32, false)
+                { name = "BoscaliSummer.GlowTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color[res * res];
+            for (int y = 0; y < res; y++)
+                for (int x = 0; x < res; x++)
+                {
+                    float u = (x + 0.5f) / res * 2f - 1f, v = (y + 0.5f) / res * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    float a = Mathf.Exp(-r * r * 6f) + 0.32f * Mathf.Exp(-r * 3.2f);
+                    a *= 1f - Mathf.SmoothStep(0.8f, 1f, r);
+                    px[y * res + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+                }
+            texture.SetPixels(px);
+            texture.Apply(false, true);
+            return texture;
+        }
+    }
+}
+
+internal static class SmokeFx
+{
+    private const string MaterialKey = "BoscaliSummer.SmokePuff";
+    private static Texture2D puff;
+
+    public static Material Puff => Make();
+
+    private static Material Make()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
+        if (!MaterialPool.IsUsable(shader)) return null;
+        Material m = MaterialPool.GetOrCreate(MaterialKey, shader);
+        m.renderQueue = (int)RenderQueue.Transparent;
+        m.SetOverrideTag("RenderType", "Transparent");
+        Set(m, ShaderIds.Surface, 1f);
+        Set(m, ShaderIds.Blend, 0f);
+        Set(m, ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+        Set(m, ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
+        Set(m, ShaderIds.ZWrite, 0f);
+        Set(m, ShaderIds.Cull, (float)CullMode.Off);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.EnableKeyword("_ALPHABLEND_ON");
+        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, Texture);
+        if (m.HasProperty(ShaderIds.MainTex)) m.SetTexture(ShaderIds.MainTex, Texture);
+        if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, Color.white);
+        if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, Color.white);
+        return m;
+    }
+
+    private static void Set(Material m, int id, float value) { if (m.HasProperty(id)) m.SetFloat(id, value); }
+
+    private static Texture2D Texture
+    {
+        get
+        {
+            if (puff != null) return puff;
+            const int res = 64;
+            puff = new Texture2D(res, res, TextureFormat.RGBA32, false)
+                { name = "BoscaliSummer.SmokePuffTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color[res * res];
+            for (int y = 0; y < res; y++)
+                for (int x = 0; x < res; x++)
+                {
+                    float u = (x + 0.5f) / res * 2f - 1f, v = (y + 0.5f) / res * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    float rim = 1f - Mathf.SmoothStep(0.35f, 1f, r);
+                    float grain = 0.8f + 0.2f * Mathf.PerlinNoise(x * 0.31f, y * 0.31f);
+                    px[y * res + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(rim * rim * grain));
+                }
+            puff.SetPixels(px);
+            puff.Apply(false, true);
+            return puff;
+        }
+    }
+}
+
+internal static class LandingSmoke
+{
+    private const int MaximumParticles = 96;
+    private const float PuffsPerSecond = 14f;
+
+    public static void Pop(Vector3 globalLanding, float seconds) => Create(globalLanding, Mathf.Max(1f, seconds), false);
+
+    public static GameObject Mark(Vector3 globalLanding) => Create(globalLanding, 5f, true);
+
+    private static GameObject Create(Vector3 globalLanding, float seconds, bool persistent)
+    {
+        Material mat = SmokeFx.Puff;
+        if (Datum.origin == null || mat == null) return null;
+
+        var go = new GameObject(persistent ? "BoscaliSummer.LandingZoneSmoke" : "BoscaliSummer.LandingSmoke");
+        go.SetActive(false);
+        go.transform.SetParent(Datum.origin, false);
+        go.transform.position = new GlobalPosition(globalLanding.x, globalLanding.y, globalLanding.z).ToLocalPosition();
+        go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+
+        ParticleSystem particles = go.AddComponent<ParticleSystem>();
+        var main = particles.main;
+        main.playOnAwake = false;
+        main.loop = persistent;
+        main.duration = seconds;
+        main.stopAction = ParticleSystemStopAction.Destroy;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
+        main.startSize = new ParticleSystem.MinMaxCurve(2.4f, 3.6f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.55f, 0.95f, 0.6f, 1f), new Color(0.35f, 0.85f, 0.4f, 1f));
+        main.gravityModifier = -0.05f;
+        main.maxParticles = MaximumParticles;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
+
+        var emission = particles.emission;
+        emission.rateOverTime = persistent ? new ParticleSystem.MinMaxCurve(PuffsPerSecond) :
+            new ParticleSystem.MinMaxCurve(PuffsPerSecond, new AnimationCurve(
+                new Keyframe(0f, 1f), new Keyframe(0.8f, 1f), new Keyframe(1f, 0f)));
+
+        var shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 8f;
+        shape.radius = 2.5f;
+
+        var size = particles.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.5f), new Keyframe(0.35f, 1f), new Keyframe(1f, 1.7f)));
+
+        var fade = particles.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.55f, 0.15f),
+                new GradientAlphaKey(0.35f, 0.6f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+
+        var renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = mat;
+        renderer.minParticleSize = 0f;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+
+        go.SetActive(true);
+        particles.Play(true);
+
+        if (!persistent) Object.Destroy(go, seconds + 12f);
+        return go;
+    }
+}

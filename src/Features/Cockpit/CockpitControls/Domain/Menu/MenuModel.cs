@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
     internal enum MenuKind : byte { Action, Toggle, Cycle, Submenu, Picker, Danger }
 
     internal enum MenuTone : byte { Normal, Active, Caution, Danger, Dim }
@@ -322,4 +321,3 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             }
         }
     }
-}

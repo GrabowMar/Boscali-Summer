@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
     internal struct MenuToast
     {
         public string Text, Icon, Context;
@@ -890,4 +889,3 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             if (Toast.Text != null && t >= Toast.Until) Toast = default;
         }
     }
-}

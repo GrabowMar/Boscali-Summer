@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Features.CockpitControls.Domain.Menu;
-using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Features.CockpitControls.Presentation
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Presentation;
     internal sealed partial class MenuPainter
     {
         private float dockA = 1f, listA = 1f, dockX, listX;
@@ -307,4 +306,3 @@ namespace BoscaliSummer.Features.CockpitControls.Presentation
                 }
         }
     }
-}
