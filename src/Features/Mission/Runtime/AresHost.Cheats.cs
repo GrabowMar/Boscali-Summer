@@ -1,0 +1,212 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Mission.Runtime;
+
+internal static class AresCheats
+{
+    private const float OneHitScale = 50f;
+
+    public static bool God, Fuel, Ammo, Flares, NoBlackout, OneHit, Boost, LowGravity, Reveal, TimeStop, BulletTime;
+
+    public static bool Active => AresHost.Active != null && MissionProfile.AllowsModule("ares");
+
+    public static bool Protects(Unit unit) =>
+        Active && God && unit != null && GameManager.IsLocalAircraft(unit);
+
+    public static bool LocalDealer(PersistentID dealer) =>
+        GameManager.GetLocalAircraft(out Aircraft me) && me != null && me.persistentID.Equals(dealer);
+
+    public static void ApplyOneHit(PersistentID dealerId, ref float pierce, ref float blast, ref float fire, ref float impact)
+    {
+        if (!Active || !OneHit || !LocalDealer(dealerId)) return;
+        pierce *= OneHitScale;
+        blast *= OneHitScale;
+        fire *= OneHitScale;
+        impact *= OneHitScale;
+    }
+
+    public static void ResetAll()
+    {
+        God = Fuel = Ammo = Flares = NoBlackout = OneHit = Boost = LowGravity = Reveal = TimeStop = BulletTime = false;
+    }
+}
+
+internal sealed partial class AresHost
+{
+    private const float LowGravityScale = 0.3f, BulletTimeScale = 0.35f;
+    private static readonly Vector3 NormalGravity = new Vector3(0f, -9.81f, 0f);
+
+    private float nextCheatTick, nextRevealTick;
+
+    public string SetGodMode(bool on)
+    {
+        AresCheats.God = on;
+        if (on && GameAccess.IsServer() && LocalAircraft(out Aircraft me))
+        {
+            RepairUnit(me);
+            return Say("GOD MODE ON: aircraft repaired.");
+        }
+        return Say(on ? "GOD MODE ON." : "GOD MODE OFF.");
+    }
+
+    public string SetLowGravity(bool on)
+    {
+        AresCheats.LowGravity = on;
+        Physics.gravity = on ? NormalGravity * LowGravityScale : NormalGravity;
+        return Say(on ? "LOW GRAVITY: everything with physics on this machine falls at 30 %." : "Gravity is back.");
+    }
+
+    public string SetBulletTime(bool on)
+    {
+        if (on && GameManager.gameState != GameState.SinglePlayer) return Say("BULLET TIME is single player only.");
+        AresCheats.BulletTime = on;
+        TimeScaleManager.Scale = on ? BulletTimeScale : Speeds[SpeedIndex];
+        return Say(on ? "BULLET TIME." : "Time runs at speed again.");
+    }
+
+    private readonly List<Unit> cheatUnitBuffer = new List<Unit>(128);
+
+    public string SetTimeStop(bool on)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        AresCheats.TimeStop = on;
+        int n = 0;
+        if (on)
+        {
+            cheatUnitBuffer.Clear();
+            cheatUnitBuffer.AddRange(UnitRegistry.allUnits);
+            for (int i = 0; i < cheatUnitBuffer.Count; i++)
+            {
+                Unit unit = cheatUnitBuffer[i];
+                if (unit != null && !GameManager.IsLocalAircraft(unit) && Freeze(unit, true)) n++;
+            }
+            cheatUnitBuffer.Clear();
+            return Say("TIME STOP: " + n + " unit(s) frozen.");
+        }
+        cheatUnitBuffer.Clear();
+        foreach (KeyValuePair<Unit, Frozen> entry in frozen)
+            if (entry.Value.ByTimeStop) cheatUnitBuffer.Add(entry.Key);
+        for (int i = 0; i < cheatUnitBuffer.Count; i++)
+            if (Thaw(cheatUnitBuffer[i])) n++;
+        cheatUnitBuffer.Clear();
+        return Say("TIME RUNS: " + n + " unit(s) thawed.");
+    }
+
+    public string RepairMe()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!LocalAircraft(out Aircraft me)) return Say("You are not flying.");
+        RepairUnit(me);
+        return Say("REPAIRED: aircraft restored.");
+    }
+
+    public string FixMe()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!LocalAircraft(out Aircraft me)) return Say("You are not flying.");
+        RepairUnit(me);
+        RearmUnit(me);
+        return Say("FIXED: repaired, rearmed and refuelled.");
+    }
+
+    public string PlayAsGigachad()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!GigaflyBoss.Registered()) return Say("GIGAFLY AIRFRAME OFF.");
+        AircraftDefinition definition = GigaflyBoss.Airframe();
+        if (!LocalAircraft(out Aircraft me) || me.disabled) return Say("You are not flying.");
+        if (me.definition == definition) return Say("You are already GIGACHAD.");
+        if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (spawner == null) return Say("No spawner in this scene.");
+        Rigidbody body = me.CockpitRB();
+        Vector3 position = me.transform.position, velocity = body != null ? body.velocity : me.transform.forward * 150f;
+        Quaternion rotation = me.transform.rotation;
+        FactionHQ hq = me.NetworkHQ;
+        Remove(me);
+        StartCoroutine(Seat(spawner, definition, position, rotation, velocity, hq, player, null, -1f));
+        return Say("BZZZ. BECOMING GIGACHAD...");
+    }
+
+    public string ArmTeleportMe() =>
+        Arm("TELEPORT ME", "TELEPORT ME: right-click where you want to be; you keep your height above the ground.", false,
+            (at, heading) => TeleportMe(at));
+
+    public string TeleportMe(GlobalPosition at)
+    {
+        if (!LocalAircraft(out Aircraft me)) return Say("You are not flying.");
+        return Say(Teleport(me, at.ToLocalPosition()) ? "TELEPORTED." : "Could not move your aircraft.");
+    }
+
+    public string AddCredit()
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
+        player.AddAllocation(1000f);
+        return Say("+1000 CREDIT.");
+    }
+
+    private void ResetCheats()
+    {
+        if (AresCheats.LowGravity) Physics.gravity = NormalGravity;
+        AresCheats.LowGravity = false;
+        if (AresCheats.BulletTime || SpeedIndex != 2) TimeScaleManager.Scale = 1f;
+        AresCheats.BulletTime = false;
+        AresCheats.TimeStop = false;
+        SpeedIndex = 2;
+    }
+
+    private void TickCheats()
+    {
+        float now = Time.unscaledTime;
+        if (now < nextCheatTick) return;
+        nextCheatTick = now + 0.5f;
+        if (!GameAccess.IsServer()) return;
+        if ((AresCheats.Ammo || AresCheats.Flares) && LocalAircraft(out Aircraft me) && !me.disabled)
+        {
+            if (AresCheats.Ammo) RearmUnit(me, false);
+            else if (me.countermeasureManager != null) me.countermeasureManager.Rearm(new RearmEventArgs { Rearmer = me });
+        }
+        if (now >= nextRevealTick)
+        {
+            nextRevealTick = now + 2f;
+            if (AresCheats.Reveal) RevealAll();
+            else TrackSpawned();
+        }
+    }
+
+    private static void RevealAll()
+    {
+        if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) || player.HQ == null) return;
+        FactionHQ hq = player.HQ;
+        int added = 0;
+        foreach (Unit unit in UnitRegistry.allUnits)
+        {
+            if (unit == null || unit.disabled || unit.NetworkHQ == hq) continue;
+            TrackingInfo info = hq.GetTrackingData(unit.persistentID);
+            if (info != null) info.UpdateInfo(unit.GlobalPosition());
+            else if (added++ < 200) hq.RpcUpdateTrackingInfo(unit.persistentID);
+        }
+    }
+
+    private void FixedCheats()
+    {
+        if (!AresCheats.Boost || !LocalAircraft(out Aircraft me) || me.disabled) return;
+
+        Rigidbody body = me.CockpitRB();
+        if (body == null) return;
+        float thrust = 0f, rpm = 0f;
+        int engines = 0;
+        foreach (IEngine engine in me.engineStates)
+            if (engine != null && engine.transform != null)
+            {
+                thrust += engine.GetThrust();
+                rpm += engine.GetRPMRatio();
+                engines++;
+            }
+
+        if (thrust <= 0f && engines > 0) thrust = me.rb != null ? me.rb.mass * 9.81f * 0.35f * (rpm / engines) : 0f;
+        if (thrust > 0f) body.AddForce(me.transform.forward * thrust, ForceMode.Force);
+    }
+}

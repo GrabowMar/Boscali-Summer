@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Mirage;
+using NuclearOption.Networking;
+using NuclearOption.SavedMission;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Mission.Runtime;
+
+internal static class MissionUnitOps
+{
+    private static FieldInfo SceneIdField => GameRefs.MirageRefs.NetworkIdentitySceneId;
+    private static readonly HashSet<ulong> knownSceneIds = new HashSet<ulong>();
+    private static readonly System.Random sceneIdRandom = new System.Random();
+    private static readonly byte[] sceneIdBytes = new byte[8];
+    private static int knownSceneHandle = int.MinValue;
+
+    internal static ulong FreshSceneId()
+    {
+        int handle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (handle != knownSceneHandle)
+        {
+            knownSceneHandle = handle;
+            knownSceneIds.Clear();
+            FieldInfo sceneIdField = SceneIdField;
+            if (sceneIdField != null)
+            {
+                foreach (NetworkIdentity existing in Resources.FindObjectsOfTypeAll<NetworkIdentity>())
+                    knownSceneIds.Add((ulong)sceneIdField.GetValue(existing));
+            }
+        }
+        ulong id;
+        do
+        {
+            sceneIdRandom.NextBytes(sceneIdBytes);
+            id = BitConverter.ToUInt64(sceneIdBytes, 0);
+        }
+        while (id == 0 || !knownSceneIds.Add(id));
+        return id;
+    }
+
+    internal static void AssignSceneId(NetworkIdentity identity)
+    {
+        FieldInfo sceneIdField = SceneIdField;
+        if (identity != null && sceneIdField != null)
+            sceneIdField.SetValue(identity, FreshSceneId());
+    }
+
+    internal static void DefaultLoadout(AircraftDefinition definition, out Loadout loadout, out float fuel)
+    {
+        loadout = null;
+        fuel = 1f;
+        if (definition == null || definition.aircraftParameters == null) return;
+        StandardLoadout[] standard = definition.aircraftParameters.StandardLoadouts;
+        if (standard == null) return;
+        foreach (StandardLoadout option in standard)
+        {
+            if (option != null && !option.disabled && option.loadout != null)
+            {
+                loadout = option.loadout;
+                fuel = option.FuelRatio > 0f ? option.FuelRatio : 1f;
+                return;
+            }
+        }
+    }
+
+    // Server spawn of an AI-flown aircraft with no hangar and no player; null (and logged) on failure.
+    internal static Aircraft SpawnAi(AircraftDefinition definition, FactionHQ hq, string uniqueName, string unitName, Loadout loadout,
+        Vector3 at, Quaternion facing, Vector3 velocity)
+    {
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (definition == null || definition.unitPrefab == null || spawner == null) return null;
+        GameObject go = null;
+        try
+        {
+            go = UnityEngine.Object.Instantiate(definition.unitPrefab, at, facing);
+            Aircraft aircraft = go.GetComponent<Aircraft>();
+            aircraft.NetworkHQ = hq;
+            aircraft.NetworkUniqueName = uniqueName;
+            aircraft.NetworkspawningHangar = null;
+            aircraft.NetworkstartPosition = at.ToGlobalPosition();
+            aircraft.NetworkstartRotation = facing;
+            aircraft.NetworkstartingVelocity = velocity;
+            aircraft.Networkloadout = loadout;
+            aircraft.NetworkfuelLevel = 1f;
+            aircraft.skill = 1f;
+            aircraft.bravery = 1f;
+            aircraft.SetLiveryKey(default);
+            aircraft.NetworkplayerRef = PlayerRef.Invalid;
+            aircraft.NetworkunitName = unitName;
+            spawner.ServerObjectManager.Spawn(aircraft.Identity);
+            return aircraft;
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError("[Spooktober] " + unitName + " spawn failed: " + e);
+            if (go != null) UnityEngine.Object.Destroy(go);
+            return null;
+        }
+    }
+
+    internal static float CruiseSpeed(AircraftDefinition definition)
+    {
+        AircraftParameters p = definition != null ? definition.aircraftParameters : null;
+        if (p == null) return 150f;
+        if (p.takeoffSpeed < 5f) return 25f;
+        return Mathf.Max(80f, Mathf.Clamp(p.cornerSpeed, p.takeoffSpeed * 1.5f, Mathf.Max(p.takeoffSpeed * 1.5f, p.maxSpeed * 0.75f)));
+    }
+
+    internal static void WakeAi(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.pilots == null || aircraft.pilots.Length == 0) return;
+        Pilot pilot = aircraft.pilots[0];
+        if (pilot == null) return;
+        if (pilot.AICombatState != null) pilot.SwitchState(pilot.AICombatState);
+        else if (pilot.AIHeloCombatState != null) pilot.SwitchState(pilot.AIHeloCombatState);
+    }
+
+    internal static void DespawnUnit(Unit unit, bool clearPilots = true)
+    {
+        if (unit == null) return;
+        if (clearPilots && unit is Aircraft aircraft && aircraft.pilots != null)
+        {
+            foreach (Pilot pilot in aircraft.pilots)
+                if (pilot != null) pilot.SwitchState(null);
+        }
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        ServerObjectManager objects = network != null ? network.ServerObjectManager : null;
+        if (objects != null && unit.Identity != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
+        else UnityEngine.Object.Destroy(unit.gameObject);
+    }
+
+    internal static void ResetPrevVelocity(GameObject root)
+    {
+        if (root == null) return;
+        foreach (ImpactDetector detector in root.GetComponentsInChildren<ImpactDetector>(true))
+            detector.velocityPrev = Vector3.zero;
+        foreach (FuelTank tank in root.GetComponentsInChildren<FuelTank>(true))
+            tank.velocityPrev = Vector3.zero;
+    }
+
+    internal static Vector3 Flat(Vector3 v)
+    {
+        v.y = 0f;
+        return v.sqrMagnitude > 0.001f ? v.normalized : Vector3.forward;
+    }
+
+    internal static void FeedTracking(FactionHQ hq, Unit unit)
+    {
+        if (hq == null || unit == null || unit.disabled || unit.NetworkHQ == hq) return;
+        TrackingInfo info = hq.GetTrackingData(unit.persistentID);
+        if (info != null) info.UpdateInfo(unit.GlobalPosition());
+        else hq.RpcUpdateTrackingInfo(unit.persistentID);
+    }
+}
