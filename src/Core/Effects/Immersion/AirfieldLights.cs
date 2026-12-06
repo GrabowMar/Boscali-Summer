@@ -7,6 +7,7 @@ internal sealed class AirfieldLights
 {
     private const float Reach = 18000f, Drop = 22000f, EdgeStep = 60f, TaxiStep = 45f, BarSpacing = 30f;
     private const int MaxFields = 3, Barrettes = 15, MaxTaxiLights = 1500;
+    private static readonly RaycastHit[] GroundHits = new RaycastHit[16];
 
     private static readonly Color32 Steady = new Color32(150, 140, 120, 255);
     private static readonly Color32 White = new Color32(255, 240, 210, 255), Blue = new Color32(25, 70, 190, 255),
@@ -16,8 +17,11 @@ internal sealed class AirfieldLights
     {
         public Vector3 At, Out;
         public ParticleSystem Bar, Approach, Rabbit, Papi;
+        public ParticleSystemRenderer ApproachRenderer, RabbitRenderer, PapiRenderer;
         public Vector3 PapiAt;
-        public Color32[] BarColors, RabbitColors = new Color32[Barrettes], PapiColors = new Color32[4];
+        public Color32[] BarColors, RabbitColors, PapiColors = new Color32[4];
+        public int[] RabbitStations;
+        public int PapiCount;
         public int Lit = -2, PapiMask = -1, BarState = -1;
     }
 
@@ -140,31 +144,97 @@ internal sealed class AirfieldLights
         var end = new End { At = threshold, Out = outward };
         var pts = new List<Vector3>();
         var cols = new List<Color32>();
-        Vector3 local = threshold - center + Vector3.up * .5f;
+        Vector3 local = threshold - center;
 
-        for (float x = -half - 8f; x <= half + 8f; x += 3f) Add(pts, cols, local + outward * 2f + side * x, Green);
+        for (float x = -half - 8f; x <= half + 8f; x += 3f)
+        {
+            Vector3 candidate = local + outward * 2f + side * x;
+            if (Mathf.Abs(x) <= half + 1f) Add(pts, cols, candidate + Vector3.up * .5f, Green);
+            else if (TryGround(center, candidate, .45f, out Vector3 grounded)) Add(pts, cols, grounded, Green);
+        }
         end.Bar = LightPoints.Build(root, "Threshold", pts, cols, 1.6f, .0024f, .007f);
         end.BarColors = cols.ToArray();
 
         pts.Clear(); cols.Clear();
+        var rabbitPts = new List<Vector3>(Barrettes);
+        var rabbitCols = new List<Color32>(Barrettes);
+        var rabbitStations = new List<int>(Barrettes);
         for (int i = 1; i <= Barrettes; i++)
         {
             Vector3 c = local + outward * (i * BarSpacing);
-            for (int k = -2; k <= 2; k++) Add(pts, cols, c + side * k, Steady);
-            if (i == 10) for (int k = 3; k <= 15; k += 2) { Add(pts, cols, c + side * k, Steady); Add(pts, cols, c - side * k, Steady); }
+            for (int k = -2; k <= 2; k++)
+                if (TryGround(center, c + side * k, .45f, out Vector3 g))
+                {
+                    Add(pts, cols, g, Steady);
+                    if (k == 0) { rabbitPts.Add(g + Vector3.up * .15f); rabbitCols.Add(Off); rabbitStations.Add(i - 1); }
+                }
+            if (i == 10)
+                for (int k = 3; k <= 15; k += 2)
+                {
+                    if (TryGround(center, c + side * k, .45f, out Vector3 gl)) Add(pts, cols, gl, Steady);
+                    if (TryGround(center, c - side * k, .45f, out Vector3 gr)) Add(pts, cols, gr, Steady);
+                }
         }
         end.Approach = LightPoints.Build(root, "Approach", pts, cols, 1f, .0015f, .004f);
-        pts.Clear(); cols.Clear();
-        for (int i = 1; i <= Barrettes; i++) Add(pts, cols, local + outward * (i * BarSpacing) + Vector3.up * .6f, Off);
-        end.Rabbit = LightPoints.Build(root, "Flasher", pts, cols, 3f, .0035f, .012f);
+        end.ApproachRenderer = end.Approach != null ? end.Approach.GetComponent<ParticleSystemRenderer>() : null;
+
+        end.Rabbit = LightPoints.Build(root, "Flasher", rabbitPts, rabbitCols, 3f, .0035f, .012f);
+        end.RabbitRenderer = end.Rabbit != null ? end.Rabbit.GetComponent<ParticleSystemRenderer>() : null;
+        end.RabbitColors = rabbitCols.ToArray();
+        end.RabbitStations = rabbitStations.ToArray();
 
         Vector3 left = Vector3.Cross(-outward, Vector3.up);
-        end.PapiAt = threshold - outward * Mathf.Min(300f, length * .25f) + left * (half + 15f) + Vector3.up * .8f;
+        Vector3 papiLocal = local - outward * Mathf.Min(300f, length * .25f) + left * (half + 15f);
+        end.PapiAt = (TryGround(center, papiLocal, .6f, out Vector3 papiBase) ? papiBase : papiLocal + Vector3.up * .8f) + center;
         pts.Clear(); cols.Clear();
-        for (int i = 0; i < 4; i++) Add(pts, cols, end.PapiAt - center + left * (i * 9f), Off);
+        for (int i = 0; i < 4; i++)
+            if (TryGround(center, papiLocal + left * (i * 9f), .6f, out Vector3 box)) Add(pts, cols, box, Off);
+        end.PapiCount = pts.Count;
         end.Papi = LightPoints.Build(root, "PAPI", pts, cols, 2.4f, .003f, .009f);
+        end.PapiRenderer = end.Papi != null ? end.Papi.GetComponent<ParticleSystemRenderer>() : null;
         return end;
     }
+
+    private static bool TryGround(Vector3 center, Vector3 localPoint, float lift, out Vector3 grounded)
+    {
+        grounded = default;
+        Vector3 global = center + localPoint;
+        Vector3 world = new GlobalPosition(global.x, global.y, global.z).ToLocalPosition();
+        int n = Physics.RaycastNonAlloc(world + Vector3.up * 120f, Vector3.down, GroundHits, 300f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+        if (n <= 0 || n == GroundHits.Length) return false;
+        float best = float.MaxValue;
+        RaycastHit chosen = default;
+        float seaFloor = Datum.LocalSeaY + .1f;
+        for (int i = 0; i < n; i++)
+        {
+            RaycastHit hit = GroundHits[i];
+            if (hit.collider == null || hit.normal.y < .65f || hit.point.y <= seaFloor) continue;
+            if (!IsGroundSurface(hit.collider)) continue;
+            float delta = Mathf.Abs(hit.point.y - world.y);
+            if (delta < best) { best = delta; chosen = hit; }
+        }
+        if (best == float.MaxValue) return false;
+        grounded = chosen.point.ToGlobalPosition().AsVector3() - center + Vector3.up * lift;
+        return true;
+    }
+
+    internal static bool IsGroundColliderName(string name, bool isTerrain)
+    {
+        if (string.IsNullOrEmpty(name)) return isTerrain;
+        if (ContainsIgnoreCase(name, "building") || ContainsIgnoreCase(name, "hangar") || ContainsIgnoreCase(name, "shelter") ||
+            ContainsIgnoreCase(name, "warehouse") || ContainsIgnoreCase(name, "roof") || ContainsIgnoreCase(name, "tower"))
+            return false;
+        if (isTerrain) return true;
+        return ContainsIgnoreCase(name, "terrain") || ContainsIgnoreCase(name, "runway") || ContainsIgnoreCase(name, "airfield") ||
+            ContainsIgnoreCase(name, "helipad") || ContainsIgnoreCase(name, "road") || ContainsIgnoreCase(name, "ground") ||
+            ContainsIgnoreCase(name, "pavement") || ContainsIgnoreCase(name, "asphalt");
+    }
+
+    private static bool IsGroundSurface(Collider collider) =>
+        collider != null && IsGroundColliderName(collider.name, collider is TerrainCollider);
+
+    private static bool ContainsIgnoreCase(string haystack, string needle) =>
+        haystack.IndexOf(needle, System.StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static void Taxiways(Airbase a, Vector3 center, List<Vector3> pts, List<Color32> cols)
     {
@@ -182,11 +252,11 @@ internal sealed class AirfieldLights
                 float len = d.magnitude;
                 if (len < 1f || len > 1500f || ((p0 + p1) * .5f).sqrMagnitude > limit * limit) continue;
                 Vector3 side = Vector3.Cross(Vector3.up, d / len).normalized * 7f;
-                for (float t = 0f; t < len && count < MaxTaxiLights; t += TaxiStep, count += 2)
+                for (float t = 0f; t < len && count < MaxTaxiLights; t += TaxiStep)
                 {
-                    Vector3 p = p0 + d * (t / len) + Vector3.up * .3f;
-                    Add(pts, cols, p + side, Blue);
-                    Add(pts, cols, p - side, Blue);
+                    Vector3 p = p0 + d * (t / len);
+                    if (TryGround(center, p + side, .3f, out Vector3 gl)) { Add(pts, cols, gl, Blue); count++; }
+                    if (count < MaxTaxiLights && TryGround(center, p - side, .3f, out Vector3 gr)) { Add(pts, cols, gr, Blue); count++; }
                 }
             }
         }
@@ -224,27 +294,28 @@ internal sealed class AirfieldLights
             e.BarState = bar;
         }
         bool approach = landing && outside > -50f;
-        Show(e.Approach, approach);
-        Show(e.Rabbit, approach);
-        Show(e.Papi, approach);
+        Show(e.ApproachRenderer, approach);
+        Show(e.RabbitRenderer, approach);
+        Show(e.PapiRenderer, approach);
         if (!approach) return;
 
         int lit = Barrettes - 1 - Mathf.FloorToInt(Mathf.Repeat(time * 2f, 1f) * Barrettes);
-        if (lit != e.Lit)
+        if (lit != e.Lit && e.Rabbit != null && e.RabbitColors != null && e.RabbitColors.Length > 0)
         {
-            for (int i = 0; i < Barrettes; i++) e.RabbitColors[i] = i == lit ? White : Off;
+            for (int i = 0; i < e.RabbitColors.Length; i++) e.RabbitColors[i] = e.RabbitStations[i] == lit ? White : Off;
             LightPoints.Recolor(e.Rabbit, e.RabbitColors);
             e.Lit = lit;
         }
 
+        if (e.Papi == null || e.PapiCount <= 0) return;
         Vector3 sight = eye - e.PapiAt;
         float along = Mathf.Max(1f, Vector3.Dot(sight, e.Out));
         float angle = Mathf.Atan2(sight.y, along) * Mathf.Rad2Deg;
         int mask = 0;
-        for (int i = 0; i < 4; i++) if (angle >= PapiSetting(i)) mask |= 1 << i;
+        for (int i = 0; i < e.PapiCount; i++) if (angle >= PapiSetting(i)) mask |= 1 << i;
         if (mask != e.PapiMask)
         {
-            for (int i = 0; i < 4; i++) e.PapiColors[i] = (mask & (1 << i)) != 0 ? White : Red;
+            for (int i = 0; i < e.PapiCount; i++) e.PapiColors[i] = (mask & (1 << i)) != 0 ? White : Red;
             LightPoints.Recolor(e.Papi, e.PapiColors);
             e.PapiMask = mask;
         }
@@ -282,11 +353,9 @@ internal sealed class AirfieldLights
         f.BeaconState = state;
     }
 
-    private static void Show(ParticleSystem ps, bool on)
+    private static void Show(ParticleSystemRenderer r, bool on)
     {
-        if (ps == null) return;
-        var r = ps.GetComponent<ParticleSystemRenderer>();
-        if (r.enabled != on) r.enabled = on;
+        if (r != null && r.enabled != on) r.enabled = on;
     }
 
     internal void Reset()

@@ -21,6 +21,9 @@ internal sealed class Vapour
 
     private readonly Dictionary<Aircraft, Craft> crafts = new Dictionary<Aircraft, Craft>();
     private readonly List<Aircraft> gone = new List<Aircraft>();
+    private GameObject sheetRoot;
+    private ParticleSystem sheetSystem;
+    private uint sheetNoise = 0x6C8E9CF5u;
     private int frame;
 
     internal int Tracked => crafts.Count;
@@ -31,6 +34,9 @@ internal sealed class Vapour
         mach < .93f || mach > 1.06f ? 0f : Mathf.Sin(Mathf.PI * (mach - .93f) / .13f);
 
     internal static float TipStrength(float g) => Mathf.InverseLerp(3f, 6f, g);
+
+    internal static float SheetStrength(float g, float speed) =>
+        Mathf.InverseLerp(3.5f, 6.5f, g) * Mathf.InverseLerp(75f, 160f, speed);
 
     internal void Tick(Vector3 eye, bool enabled, float humidity, float light)
     {
@@ -50,10 +56,11 @@ internal sealed class Vapour
                 Pilot pilot = a.pilots != null && a.pilots.Length > 0 ? a.pilots[0] : null;
                 float g = pilot != null ? pilot.gForce + a.transform.up.y : 1f;
                 float tips = TipStrength(g) * Mathf.InverseLerp(60f, 120f, a.speed);
+                float sheet = SheetStrength(g, a.speed);
                 float wet = humidity * Mathf.Lerp(.35f, 1f, thin);
                 PeakCone = Mathf.Max(PeakCone, cone * wet);
                 PeakTip = Mathf.Max(PeakTip, tips * wet);
-                if (cone * wet < .03f && tips * wet < .03f) continue;
+                if (cone * wet < .03f && tips * wet < .03f && sheet * wet < .04f) continue;
                 if (!crafts.TryGetValue(a, out Craft c))
                 {
                     if (crafts.Count >= MaxTracked) continue;
@@ -62,6 +69,7 @@ internal sealed class Vapour
                 }
                 c.Seen = frame;
                 Feed(a, c, cone * wet, tips * wet, light);
+                if (sheet * wet >= .04f) EmitSheet(a, sheet * wet, light);
             }
         }
         gone.Clear();
@@ -72,6 +80,74 @@ internal sealed class Vapour
             if (kv.Key == null || Empty(kv.Value.Cone) && Empty(kv.Value.Tips[0]) && Empty(kv.Value.Tips[1])) gone.Add(kv.Key);
         }
         foreach (Aircraft a in gone) { Free(crafts[a]); crafts.Remove(a); }
+        if (sheetRoot != null && sheetRoot.activeSelf && sheetSystem.particleCount == 0 && !enabled) sheetRoot.SetActive(false);
+    }
+
+    private void EmitSheet(Aircraft a, float strength, float light)
+    {
+        if (!EnsureSheet() || a.rb == null) return;
+        if (!sheetRoot.activeSelf) sheetRoot.SetActive(true);
+        float half = a.definition != null && a.definition.width > 2f ? a.definition.width * .5f : a.maxRadius * .8f;
+        Transform t = a.transform, datum = Datum.origin;
+        Vector3 vel = a.rb.velocity * .84f;
+        var tint = new Color(light, light, Mathf.Min(1f, light * 1.03f), .18f * Mathf.Clamp01(strength * 1.6f));
+        int count = strength > .5f ? 4 : 2;
+        for (int n = 0; n < count; n++)
+        {
+            float side = (n & 1) == 0 ? -1f : 1f;
+            float span = NextSheet(.16f, .56f) * half;
+            float aft = NextSheet(-.8f, 1.4f);
+            Vector3 p = t.position + t.right * (side * span) - t.forward * aft + t.up * NextSheet(.25f, .65f);
+            sheetSystem.Emit(new ParticleSystem.EmitParams
+            {
+                position = datum.InverseTransformPoint(p),
+                velocity = datum.InverseTransformDirection(vel),
+                startSize = NextSheet(1.3f, 2.6f) * (.75f + .45f * strength),
+                startLifetime = NextSheet(.09f, .16f),
+                rotation = NextSheet(0f, 360f),
+                startColor = tint,
+                applyShapeToPosition = false,
+            }, 1);
+        }
+    }
+
+    private float NextSheet(float min, float max)
+    {
+        sheetNoise ^= sheetNoise << 13; sheetNoise ^= sheetNoise >> 17; sheetNoise ^= sheetNoise << 5;
+        return min + (max - min) * (sheetNoise & 0xFFFFFFu) / 16777216f;
+    }
+
+    private bool EnsureSheet()
+    {
+        if (sheetSystem != null) return true;
+        Material puff = SmokeFx.Puff;
+        if (puff == null || Datum.origin == null) return false;
+        sheetRoot = new GameObject("BoscaliWingSheetVapour") { hideFlags = HideFlags.DontSave };
+        sheetSystem = sheetRoot.AddComponent<ParticleSystem>();
+        sheetSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = sheetSystem.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.maxParticles = 240;
+        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        main.customSimulationSpace = Datum.origin;
+        main.startSpeed = 0f;
+        var emission = sheetSystem.emission;
+        emission.rateOverTime = 0f;
+        var shape = sheetSystem.shape;
+        shape.enabled = false;
+        var fade = sheetSystem.colorOverLifetime;
+        fade.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, .25f), new GradientAlphaKey(0f, 1f) });
+        fade.color = g;
+        var grow = sheetSystem.sizeOverLifetime;
+        grow.enabled = true;
+        grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, .7f, 1f, 1.8f));
+        Quiet(sheetRoot.GetComponent<ParticleSystemRenderer>(), puff, false);
+        sheetSystem.Play();
+        return true;
     }
 
     private static void Feed(Aircraft a, Craft c, float cone, float tips, float light)
@@ -260,5 +336,8 @@ internal sealed class Vapour
     {
         foreach (Craft c in crafts.Values) Free(c);
         crafts.Clear();
+        if (sheetRoot != null) Object.Destroy(sheetRoot);
+        sheetRoot = null;
+        sheetSystem = null;
     }
 }

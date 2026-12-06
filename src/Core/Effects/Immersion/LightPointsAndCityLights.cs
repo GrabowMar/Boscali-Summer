@@ -56,6 +56,22 @@ internal static class LightPoints
         return Mathf.InverseLerp(.1f, -.07f, elevation);
     }
 
+    internal static float CloudDim(float cameraAlt, float cloudTop, float cover)
+    {
+        if (cover <= .5f || cameraAlt <= cloudTop + 150f) return 1f;
+        float c = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f, .95f, cover));
+        float h = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(150f, 900f, cameraAlt - cloudTop));
+        return 1f - .82f * c * h;
+    }
+
+    internal static float ImcGlow(float cover, float rain01)
+    {
+        if (cover <= .65f && rain01 <= .2f) return 0f;
+        float dark = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, .95f, cover));
+        float wet = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, .65f, rain01));
+        return Mathf.Clamp01(dark * .25f + wet * .45f) * .55f;
+    }
+
     internal static ParticleSystem Build(Transform parent, string name, List<Vector3> points, List<Color32> colors,
         float size, float minScreen, float maxScreen)
     {
@@ -134,11 +150,13 @@ internal sealed class CityLights
     private readonly Dictionary<long, Chunk> chunks = new Dictionary<long, Chunk>();
     private readonly List<MapBuilding> buildingScratch = new List<MapBuilding>(128);
     private readonly HashSet<int> indexedIds = new HashSet<int>();
+    private readonly HashSet<int> subscribedIds = new HashSet<int>();
     private readonly HashSet<Transform> scannedRoots = new HashSet<Transform>();
     private readonly List<Vector3> buildPoints = new List<Vector3>(MaxPerChunk);
     private readonly List<Color32> buildColors = new List<Color32>(MaxPerChunk);
     private bool indexed;
     private int indexedScene = -1;
+    private int subscribedScene = -1;
     private int live;
 
     internal int Lights => live;
@@ -147,6 +165,7 @@ internal sealed class CityLights
     {
         if (!enabled || Datum.origin == null) { Reset(); return; }
         int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (subscribedScene != activeScene) { subscribedIds.Clear(); subscribedScene = activeScene; }
         if (indexed && indexedScene != activeScene) Reset();
         if (night <= .01f && !indexed) return;
         if (!indexed) Index();
@@ -167,6 +186,7 @@ internal sealed class CityLights
         if (Datum.origin == null) return;
         indexed = true;
         indexedScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (subscribedScene != indexedScene) { subscribedIds.Clear(); subscribedScene = indexedScene; }
         indexedIds.Clear();
         scannedRoots.Clear();
 
@@ -178,14 +198,16 @@ internal sealed class CityLights
             for (int i = 0; i < buildingScratch.Count; i++)
             {
                 MapBuilding b = buildingScratch[i];
-                if (b == null || !indexedIds.Add(b.GetInstanceID())) continue;
+                if (b == null) continue;
+                int id = b.GetInstanceID();
+                if (!indexedIds.Add(id)) continue;
                 Vector3 p = b.transform.GlobalPosition().AsVector3();
                 long key = ((long)Mathf.FloorToInt(p.x / Cell) << 32) ^ (uint)Mathf.FloorToInt(p.z / Cell);
                 if (!chunks.TryGetValue(key, out Chunk c))
                     chunks[key] = c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
                 c.Buildings.Add(b);
-                Chunk owner = c;
-                b.onBuildingDestroy += () => owner.Dirty = true;
+                if (subscribedIds.Add(id))
+                    b.onBuildingDestroy += () => { if (chunks.TryGetValue(key, out Chunk current)) current.Dirty = true; };
             }
         }
 

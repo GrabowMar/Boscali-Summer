@@ -7,10 +7,12 @@ namespace BoscaliSummer.Core.Game
     internal static class ForeignMods
     {
         public const string NoAtmoFx = "paul.no.clouds";
+        public const string KellyUnified = "aaron.boscali.weather-unified";
         public const string KellyKrop = "aaron.boscali.krop-unified";
         public const string KellyAirfield = "aaron.boscali.airfield-lighting";
         public const string KellyMissileBoom = "aaron.boscali.missile-unified";
         public const string KellyControls = "aaron.boscali.control-unified";
+        public const string ShaderNightVision = "byt0rpilot.ShaderNightVision";
 
         public const string Expansion2082 = "Blueprinter.shippack1";
 
@@ -27,13 +29,14 @@ namespace BoscaliSummer.Core.Game
         public static bool MuffleYielded;
         public static bool AirfieldYielded;
         public static bool MissileBoomYielded;
+        public static bool NvgYielded;
 
         public static bool HudYielded;
 
         public static bool HudOverlaysYielded;
 
         public static void ClearYields() =>
-            SkyYielded = RainYielded = FrostYielded = WorldFxYielded = MuffleYielded = AirfieldYielded = MissileBoomYielded = HudYielded = HudOverlaysYielded = false;
+            SkyYielded = RainYielded = FrostYielded = WorldFxYielded = MuffleYielded = AirfieldYielded = MissileBoomYielded = NvgYielded = HudYielded = HudOverlaysYielded = false;
 
         public static BaseUnityPlugin Find(string guid) =>
             Chainloader.PluginInfos.TryGetValue(guid, out PluginInfo info) ? info.Instance : null;

@@ -107,6 +107,7 @@ internal static class CoreEffectsModules
             typeof(ParkedEnterPatch),
             typeof(ParkedLeavePatch),
             typeof(ParkedNavLightPatch),
+            typeof(NuclearShockwavePatch),
         };
 
         public override void Install(ModuleContext ctx)

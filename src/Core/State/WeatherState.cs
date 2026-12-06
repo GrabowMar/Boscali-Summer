@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.State;
 
@@ -173,6 +174,30 @@ internal static class WeatherState
 
     public static Action<LevelInfo> NativeOverride;
     public static Func<bool> ReducedFlashes;
+    public static Vector4 StormFlash;
+
+    private static Vector3 nuclearFlashGlobal;
+    private static float nuclearFlashYield;
+    private static float nuclearFlashAt = -100f;
+
+    public static void ReportNuclearFlash(Vector3 globalPos, float yieldKt, float now)
+    {
+        if (yieldKt < NuclearBlastMath.MinYieldKt) return;
+        nuclearFlashGlobal = globalPos;
+        nuclearFlashYield = yieldKt;
+        nuclearFlashAt = now;
+    }
+
+    public static bool TryGetNuclearFlash(float now, out Vector4 flashGlobal)
+    {
+        float gain = NuclearBlastMath.FlashGain(nuclearFlashYield, now - nuclearFlashAt);
+        if (gain <= 0.005f) { flashGlobal = Vector4.zero; return false; }
+        flashGlobal = new Vector4(nuclearFlashGlobal.x, nuclearFlashGlobal.y, nuclearFlashGlobal.z, gain);
+        return true;
+    }
+
+    public static float NuclearRadiation01(Vector3 eyeGlobal, float now) =>
+        NuclearBlastMath.Radiation01(nuclearFlashYield, Vector3.Distance(eyeGlobal, nuclearFlashGlobal), now - nuclearFlashAt);
 
     public static void BindEnvironment(EnvironmentReader reader) => environmentReader = reader;
     public static void BindSampler(SampleReader reader) => sampleReader = reader;
@@ -283,6 +308,11 @@ internal static class WeatherState
     public static void ResetForScene()
     {
         NuclearAftermath.Reset();
+        CloudClearance.ClearAll();
+        StormFlash = Vector4.zero;
+        nuclearFlashGlobal = Vector3.zero;
+        nuclearFlashYield = 0f;
+        nuclearFlashAt = -100f;
     }
 
     public static void ClearBindings()
@@ -293,6 +323,10 @@ internal static class WeatherState
         cameraExclusions.Clear();
         NativeOverride = null;
         ReducedFlashes = null;
+        StormFlash = Vector4.zero;
+        nuclearFlashGlobal = Vector3.zero;
+        nuclearFlashYield = 0f;
+        nuclearFlashAt = -100f;
         MapClimate.Current = () => null;
         CloudVolume.Unbind();
         Director.Unbind();

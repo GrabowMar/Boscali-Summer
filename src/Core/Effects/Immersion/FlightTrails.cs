@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
@@ -310,6 +311,239 @@ internal sealed class DustWake
     internal void Reset()
     {
         carry.Clear();
+        if (root != null) Object.Destroy(root);
+        root = null;
+        system = null;
+    }
+}
+
+internal static class RunwaySurfaceMath
+{
+    public static float AdvanceWetness(float current, float rain01, float dt)
+    {
+        float from = Scalar.Clamp01(current);
+        float target = Scalar.Clamp01(rain01);
+        float step = System.Math.Max(0f, dt) / (target > from ? 30f : 150f);
+        return target > from ? System.Math.Min(target, from + step) : System.Math.Max(target, from - step);
+    }
+
+    public static float SprayStrength(float speedMps, float agl, float wetness)
+    {
+        if (wetness <= 0.08f || speedMps < 14f || agl > 2.2f) return 0f;
+        float speed = Scalar.SmoothStep(14f, 85f, speedMps);
+        float ground = 1f - Scalar.SmoothStep(0.6f, 2.2f, agl);
+        return Scalar.Clamp01(speed * ground * Scalar.Clamp01(wetness));
+    }
+
+    public static float TouchdownIntensity(float sinkMps, float speedMps)
+    {
+        if (speedMps < 15f) return 0f;
+        float impact = Scalar.SmoothStep(0.4f, 6.5f, System.Math.Abs(sinkMps));
+        float roll = Scalar.SmoothStep(15f, 65f, speedMps);
+        return Scalar.Clamp01((0.35f + 0.65f * impact) * roll);
+    }
+}
+
+internal sealed class RunwaySurfaceFx
+{
+    private const int MaxParticles = 320;
+    private const float Reach = 3000f, SprayRate = 75f;
+    private static readonly Color SmokeTint = new Color(0.84f, 0.84f, 0.86f);
+    private static readonly Color SprayTint = new Color(0.76f, 0.80f, 0.86f);
+
+    private struct TrackState { public bool Grounded; public float LastVy; public float Carry; public int Seen; }
+
+    private GameObject root;
+    private ParticleSystem system;
+    private readonly Dictionary<int, TrackState> tracked = new Dictionary<int, TrackState>(16);
+    private readonly List<int> prune = new List<int>(8);
+    private uint noise = 0x9E3779B9u;
+    private float wetness;
+    private int frame;
+
+    internal int Particles => system != null ? system.particleCount : 0;
+
+    internal void Tick(Vector3 eye, bool enabled, float rain01, float light, float dt)
+    {
+        frame++;
+        wetness = RunwaySurfaceMath.AdvanceWetness(wetness, rain01, dt);
+        List<Aircraft> aircraft = UnitRegistry.allAircraft;
+        if (enabled && aircraft != null && Datum.origin != null)
+        {
+            float seaY = Datum.LocalSeaY;
+            for (int i = 0; i < aircraft.Count; i++)
+            {
+                Aircraft plane = aircraft[i];
+                if (plane == null || plane.disabled || plane.rb == null) continue;
+                Vector3 at = plane.transform.position;
+                if ((at - eye).sqrMagnitude > Reach * Reach) continue;
+                float agl = plane.radarAlt;
+                // Ignore aircraft flying over open sea (SeaSpray handles water).
+                if (agl > at.y - seaY - 1.5f) continue;
+
+                int id = plane.GetInstanceID();
+                bool known = tracked.TryGetValue(id, out TrackState st);
+                bool onGround = agl <= 1.25f;
+                float vy = plane.rb.velocity.y;
+                if (known && onGround && !st.Grounded)
+                {
+                    float puff = RunwaySurfaceMath.TouchdownIntensity(st.LastVy, plane.speed);
+                    if (puff > 0.05f) EmitTouchdown(plane, at, agl, puff, light);
+                }
+                st.Grounded = onGround || (st.Grounded && agl < 1.8f);
+                st.LastVy = vy;
+                st.Seen = frame;
+
+                float spray = RunwaySurfaceMath.SprayStrength(plane.speed, agl, wetness);
+                if (spray > 0.02f)
+                {
+                    st.Carry += SprayRate * spray * dt;
+                    int count = Mathf.Min((int)st.Carry, 10);
+                    st.Carry -= (int)st.Carry;
+                    if (count > 0) EmitSpray(plane, at, agl, spray, count, light);
+                }
+                else st.Carry = 0f;
+                tracked[id] = st;
+            }
+        }
+        if ((frame & 31) == 0 && tracked.Count > 0)
+        {
+            prune.Clear();
+            foreach (KeyValuePair<int, TrackState> kv in tracked) if (kv.Value.Seen != frame) prune.Add(kv.Key);
+            for (int i = 0; i < prune.Count; i++) tracked.Remove(prune[i]);
+        }
+        if (root != null && root.activeSelf && system.particleCount == 0 && !enabled) root.SetActive(false);
+    }
+
+    internal void Touchdown(Aircraft plane, float sinkMps, float light)
+    {
+        if (plane == null || plane.rb == null || Datum.origin == null) return;
+        Vector3 at = plane.transform.position;
+        float agl = plane.radarAlt;
+        if (agl > at.y - Datum.LocalSeaY - 1.5f) return;
+        float puff = RunwaySurfaceMath.TouchdownIntensity(sinkMps, plane.speed);
+        if (puff > 0.05f) EmitTouchdown(plane, at, agl, puff, light);
+    }
+
+    private void EmitTouchdown(Aircraft plane, Vector3 at, float agl, float strength, float light)
+    {
+        if (!Ensure()) return;
+        if (!root.activeSelf) root.SetActive(true);
+        Vector3 vel = plane.rb.velocity;
+        Vector3 flat = new Vector3(vel.x, 0f, vel.z);
+        Vector3 fwd = flat.sqrMagnitude > 1f ? flat.normalized : plane.transform.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+        float track = Mathf.Clamp(plane.maxRadius * 0.28f, 1.1f, 3.8f);
+        float groundY = at.y - agl + 0.25f;
+        int puffs = 4 + Mathf.RoundToInt(strength * 6f);
+        Transform datum = Datum.origin;
+        Color tint = SmokeTint * light;
+        for (int n = 0; n < puffs; n++)
+        {
+            float side = (n & 1) == 0 ? -1f : 1f;
+            Vector3 p = new Vector3(at.x, groundY, at.z) + right * (side * track + Next(-0.5f, 0.5f)) - fwd * Next(0.5f, 2.5f);
+            Vector3 v = flat * Next(0.12f, 0.28f) + Vector3.up * Next(0.8f, 2.6f) + right * (side * Next(0.6f, 2.2f));
+            tint.a = Next(0.28f, 0.50f) * strength;
+            system.Emit(new ParticleSystem.EmitParams
+            {
+                position = datum.InverseTransformPoint(p),
+                velocity = datum.InverseTransformDirection(v),
+                startSize = Next(1.4f, 3.2f) * (0.75f + 0.5f * strength),
+                startLifetime = Next(1.2f, 2.4f),
+                rotation = Next(0f, 360f),
+                startColor = tint,
+                applyShapeToPosition = false,
+            }, 1);
+        }
+    }
+
+    private void EmitSpray(Aircraft plane, Vector3 at, float agl, float strength, int count, float light)
+    {
+        if (!Ensure()) return;
+        if (!root.activeSelf) root.SetActive(true);
+        Vector3 vel = plane.rb.velocity;
+        Vector3 flat = new Vector3(vel.x, 0f, vel.z);
+        Vector3 fwd = flat.sqrMagnitude > 1f ? flat.normalized : plane.transform.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+        float track = Mathf.Clamp(plane.maxRadius * 0.28f, 1.1f, 3.8f);
+        float groundY = at.y - agl + 0.2f;
+        Transform datum = Datum.origin;
+        Color tint = SprayTint * light;
+        for (int n = 0; n < count; n++)
+        {
+            float side = (n & 1) == 0 ? -1f : 1f;
+            Vector3 p = new Vector3(at.x, groundY, at.z) + right * (side * track + Next(-0.4f, 0.4f)) - fwd * Next(1.2f, 4.5f);
+            Vector3 v = flat * Next(0.22f, 0.45f) + Vector3.up * (Next(1.2f, 4.2f) * (0.5f + 0.5f * strength)) + right * (side * Next(0.8f, 2.8f));
+            tint.a = Next(0.16f, 0.34f) * strength;
+            system.Emit(new ParticleSystem.EmitParams
+            {
+                position = datum.InverseTransformPoint(p),
+                velocity = datum.InverseTransformDirection(v),
+                startSize = Next(1.6f, 3.8f) * (0.7f + 0.6f * strength),
+                startLifetime = Next(0.65f, 1.4f),
+                rotation = Next(0f, 360f),
+                startColor = tint,
+                applyShapeToPosition = false,
+            }, 1);
+        }
+    }
+
+    private float Next(float min, float max)
+    {
+        noise ^= noise << 13; noise ^= noise >> 17; noise ^= noise << 5;
+        return min + (max - min) * (noise & 0xFFFFFFu) / 16777216f;
+    }
+
+    private bool Ensure()
+    {
+        if (system != null) return true;
+        Material puff = SmokeFx.Puff;
+        if (puff == null) return false;
+        root = new GameObject("BoscaliRunwaySurface") { hideFlags = HideFlags.DontSave };
+        system = root.AddComponent<ParticleSystem>();
+        system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = system.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.maxParticles = MaxParticles;
+        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        main.customSimulationSpace = Datum.origin;
+        main.startSpeed = 0f;
+        main.gravityModifier = 0.08f;
+        var emission = system.emission;
+        emission.rateOverTime = 0f;
+        var shape = system.shape;
+        shape.enabled = false;
+        var drag = system.limitVelocityOverLifetime;
+        drag.enabled = true;
+        drag.drag = 0.9f;
+        drag.multiplyDragByParticleSize = false;
+        var size = system.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.55f, 1f, 2.4f));
+        var colour = system.colorOverLifetime;
+        colour.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0.5f, 0.55f), new GradientAlphaKey(0f, 1f) });
+        colour.color = gradient;
+        var renderer = root.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = puff;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.lightProbeUsage = LightProbeUsage.Off;
+        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        renderer.maxParticleSize = 0.45f;
+        system.Play();
+        return true;
+    }
+
+    internal void Reset()
+    {
+        tracked.Clear();
+        prune.Clear();
+        wetness = 0f;
         if (root != null) Object.Destroy(root);
         root = null;
         system = null;

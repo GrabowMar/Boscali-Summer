@@ -239,10 +239,11 @@ internal sealed class CanopyWindAudio
 internal sealed class CockpitFoley
 {
     private const float PingGap = .45f, ThudGap = .3f;
+    internal const float HarnessCutoffHz = 1100f;
     private static readonly string[] Pings = { "hit-ping-0", "hit-ping-1", "hit-ping-2", "hit-ping-3" };
     private static readonly string[] Creaks = { "harness-creak-0", "harness-creak-1", "harness-creak-2" };
     private readonly System.Random rng = new System.Random(7331);
-    private AudioSource source;
+    private AudioSource source, harness;
     private StrainCreak strain;
     private float pingAt, thudAt;
     private bool routed;
@@ -255,6 +256,17 @@ internal sealed class CockpitFoley
         source.loop = false;
         source.playOnAwake = false;
         source.spatialBlend = 0f;
+
+        // Broadband creak clips need an isolated low-pass voice so they read as dull webbing, not crackle.
+        var strap = new GameObject("BoscaliHarnessCreak");
+        strap.transform.SetParent(host.transform, false);
+        harness = strap.AddComponent<AudioSource>();
+        harness.loop = false;
+        harness.playOnAwake = false;
+        harness.spatialBlend = 0f;
+        AudioLowPassFilter muffle = strap.AddComponent<AudioLowPassFilter>();
+        muffle.cutoffFrequency = HarnessCutoffHz;
+        muffle.lowpassResonanceQ = 1f;
     }
 
     internal void Hit(float pierce, float blast)
@@ -263,10 +275,10 @@ internal sealed class CockpitFoley
         switch (FoleyMath.Hit(pierce, blast))
         {
             case HitSound.Thud:
-                if (now >= thudAt && Play("hull-thud", .8f)) thudAt = now + ThudGap;
+                if (now >= thudAt && Play("hull-thud", .8f, source)) thudAt = now + ThudGap;
                 break;
             case HitSound.Ping:
-                if (now >= pingAt && Play(Pings[rng.Next(Pings.Length)], FoleyMath.PingVolume(pierce))) pingAt = now + PingGap;
+                if (now >= pingAt && Play(Pings[rng.Next(Pings.Length)], FoleyMath.PingVolume(pierce), source)) pingAt = now + PingGap;
                 break;
         }
     }
@@ -274,34 +286,36 @@ internal sealed class CockpitFoley
     internal void Tick(float loadG, float dt, bool enabled)
     {
         if (strain.Step(loadG, dt) && enabled)
-            Play(Creaks[rng.Next(Creaks.Length)], Mathf.Lerp(.25f, .55f, (loadG - 3f) / 5f));
+            Play(Creaks[rng.Next(Creaks.Length)], Mathf.Lerp(.18f, .35f, (loadG - StrainCreak.MinLoadG) / 5f), harness);
     }
 
-    internal void PageFlip() => Play("page-flip", .5f);
+    internal void PageFlip() => Play("page-flip", .5f, source);
 
     internal void Reset() { strain = default; routed = false; }
 
     internal void Release()
     {
         if (source != null) UnityEngine.Object.Destroy(source);
-        source = null;
+        if (harness != null) UnityEngine.Object.Destroy(harness.gameObject);
+        source = harness = null;
         routed = false;
     }
 
-    private bool Play(string name, float volume)
+    private bool Play(string name, float volume, AudioSource voice)
     {
-        if (source == null) return false;
+        if (voice == null) return false;
         if (!routed)
         {
             SoundManager sound = SoundManager.i;
             AudioMixerGroup group = sound != null ? sound.EffectsMixer : null;
             if (group == null) return false;
-            source.outputAudioMixerGroup = group;
+            if (source != null) source.outputAudioMixerGroup = group;
+            if (harness != null) harness.outputAudioMixerGroup = group;
             routed = true;
         }
         AudioClip clip = SfxClips.Get(name);
         if (clip == null || !FxVoiceBus.TryOneShot(clip.length)) return false;
-        source.PlayOneShot(clip, volume);
+        voice.PlayOneShot(clip, volume);
         Played++;
         return true;
     }

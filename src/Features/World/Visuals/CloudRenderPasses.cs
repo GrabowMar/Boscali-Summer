@@ -136,6 +136,7 @@ internal sealed class CloudProbePass : ScriptableRenderPass, IDisposable
     private static readonly int FarStepsId = Shader.PropertyToID("_CloudFarSteps");
 
     private Material source, probe;
+    private readonly MaterialPropertyBlock probeBlock = new MaterialPropertyBlock();
     private int passIndex = -1, copiedFrame = -1;
     private bool hooked;
 
@@ -186,14 +187,14 @@ internal sealed class CloudProbePass : ScriptableRenderPass, IDisposable
         }
         RenderTextureDescriptor face = renderingData.cameraData.cameraTargetDescriptor;
         Matrix4x4 inverseView = camera.worldToCameraMatrix.inverse;
-        probe.SetVector(SizeId, new Vector4(face.width, face.height, 1f / face.width, 1f / face.height));
-        probe.SetVector(ForwardId, inverseView.MultiplyVector(Vector3.back).normalized);
+        probeBlock.SetVector(SizeId, new Vector4(face.width, face.height, 1f / face.width, 1f / face.height));
+        probeBlock.SetVector(ForwardId, inverseView.MultiplyVector(Vector3.back).normalized);
         CommandBuffer cmd = CommandBufferPool.Get("Boscali Cloud Probe");
         try
         {
             cmd.SetGlobalMatrix(FrustumId, VolumeFrustum.Rays(inverseView, renderingData.cameraData.GetProjectionMatrix().inverse));
             cmd.SetGlobalVector(CameraPosId, inverseView.GetColumn(3));
-            cmd.DrawProcedural(Matrix4x4.identity, probe, passIndex, MeshTopology.Triangles, 3);
+            cmd.DrawProcedural(Matrix4x4.identity, probe, passIndex, MeshTopology.Triangles, 3, 1, probeBlock);
             context.ExecuteCommandBuffer(cmd);
         }
         finally { CommandBufferPool.Release(cmd); }

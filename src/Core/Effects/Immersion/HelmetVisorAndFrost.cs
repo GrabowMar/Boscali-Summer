@@ -275,3 +275,172 @@ internal sealed class CanopyFrost
         Level = 0f;
     }
 }
+
+internal struct StElmosCharge
+{
+    public float Charge { get; private set; }
+
+    public float Step(float airspeedMps, float turbulence01, float cloudDensity01, float precip01, float stormFlash01, float dt)
+    {
+        if (!(dt > 0f) || dt > 0.25f) return Charge;
+        float speed = Scalar.SmoothStep(65f, 175f, airspeedMps);
+        float stormAir = Scalar.SmoothStep(0.28f, 0.85f, turbulence01) * System.Math.Max(Scalar.Clamp01(cloudDensity01), Scalar.Clamp01(precip01));
+        float target = Scalar.Clamp01(speed * (stormAir * 0.9f + Scalar.Clamp01(stormFlash01) * 0.75f));
+        float rate = target > Charge ? 0.55f : 0.30f;
+        float step = dt * rate;
+        Charge = target > Charge ? System.Math.Min(target, Charge + step) : System.Math.Max(target, Charge - step);
+        return Charge;
+    }
+
+    public void Reset() => Charge = 0f;
+}
+
+internal sealed class CanopyCorona
+{
+    private const float ActiveFloor = 0.14f;
+    private GameObject root;
+    private CoronaGraphic graphic;
+    private StElmosCharge charge;
+    private int lastBucket = -1;
+
+    internal float Level => charge.Charge;
+    internal bool Visible => graphic != null && graphic.enabled;
+
+    internal void Tick(bool enabled, bool cockpit, bool reducedFlashes, float airspeedMps,
+        float turbulence01, float cloudDensity01, float precip01, float stormFlash01, float ambient01, float dt)
+    {
+        if (!enabled || !cockpit || reducedFlashes || ForeignMods.HudOverlaysYielded)
+        {
+            charge.Reset();
+            Hide();
+            return;
+        }
+        float level = charge.Step(airspeedMps, turbulence01, cloudDensity01, precip01, stormFlash01, dt);
+        if (level < ActiveFloor) { Hide(); return; }
+        if (graphic == null && !Create()) return;
+
+        // Stronger visual contrast at dusk/night while remaining faintly visible inside dark storm cores by day.
+        float visibility = Mathf.Clamp01((level - ActiveFloor) / (1f - ActiveFloor)) * Mathf.Lerp(1f, 0.45f, Mathf.Clamp01(ambient01));
+        int bucket = Mathf.FloorToInt(Time.unscaledTime * 16f);
+        if (bucket != lastBucket || !graphic.enabled)
+        {
+            lastBucket = bucket;
+            graphic.Intensity = visibility;
+            graphic.Seed = unchecked((uint)(bucket * 2654435761u ^ 0x5E1F05u));
+            graphic.SetVerticesDirty();
+        }
+        if (!graphic.enabled) graphic.enabled = true;
+    }
+
+    private bool Create()
+    {
+        int order = VisorOverlay.UnderHud(out int layer, out _);
+        root = new GameObject("Boscali.StElmosFire");
+        Canvas canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = order - 1;
+        canvas.sortingLayerID = layer;
+        var node = new GameObject("Corona", typeof(RectTransform));
+        node.transform.SetParent(root.transform, false);
+        var rect = (RectTransform)node.transform;
+        rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
+        graphic = node.AddComponent<CoronaGraphic>();
+        graphic.raycastTarget = false;
+        graphic.enabled = false;
+        return true;
+    }
+
+    internal void Hide()
+    {
+        if (graphic != null && graphic.enabled) graphic.enabled = false;
+        lastBucket = -1;
+    }
+
+    internal void Release()
+    {
+        if (root != null) Object.Destroy(root);
+        root = null;
+        graphic = null;
+        lastBucket = -1;
+        charge.Reset();
+    }
+
+    private sealed class CoronaGraphic : MaskableGraphic
+    {
+        private static readonly Vector2[] Anchors =
+        {
+            new Vector2(-0.48f, 0.44f),
+            new Vector2(0.48f, 0.44f),
+            new Vector2(-0.49f, 0.14f),
+            new Vector2(0.49f, 0.14f),
+            new Vector2(0.0f, 0.49f),
+        };
+
+        internal float Intensity;
+        internal uint Seed;
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            if (Intensity <= 0.01f) return;
+            Rect r = rectTransform.rect;
+            if (r.width <= 1f || r.height <= 1f) return;
+            uint rng = Seed == 0u ? 1u : Seed;
+            float span = Mathf.Min(r.width, r.height) * (0.09f + 0.11f * Intensity);
+
+            for (int a = 0; a < Anchors.Length; a++)
+            {
+                float chance = 0.25f + 0.55f * Intensity;
+                if (Next01(ref rng) > chance) continue;
+                Vector2 origin = new Vector2(Anchors[a].x * r.width, Anchors[a].y * r.height);
+                Vector2 inward = (-origin).normalized;
+                float angleJitter = (Next01(ref rng) - 0.5f) * 0.7f;
+                Vector2 dir = Rotate(inward, angleJitter);
+                float length = span * (0.55f + 0.65f * Next01(ref rng));
+                float pulse = Intensity * (0.45f + 0.55f * Next01(ref rng));
+                DrawTendril(vh, origin, dir, length, 6, pulse, ref rng, allowFork: true);
+            }
+        }
+
+        private static void DrawTendril(VertexHelper vh, Vector2 start, Vector2 dir, float length, int steps, float alpha, ref uint rng, bool allowFork)
+        {
+            Vector2 p = start;
+            float stepLen = length / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                float t = (i + 1f) / steps;
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                Vector2 next = p + dir * stepLen + perp * ((Next01(ref rng) - 0.5f) * stepLen * 0.85f);
+                float fade = alpha * (1f - t * 0.78f);
+                float w = Mathf.Lerp(1f, 0.35f, t);
+                byte haloA = (byte)Mathf.Clamp(Mathf.RoundToInt(fade * 52f), 0, 255);
+                byte midA = (byte)Mathf.Clamp(Mathf.RoundToInt(fade * 120f), 0, 255);
+                byte coreA = (byte)Mathf.Clamp(Mathf.RoundToInt(fade * 215f), 0, 255);
+                BoscaliSummer.Core.Ui.AvMesh.Segment(vh, p, next, 4.2f * w, new Color32(125, 145, 255, haloA), 0.35f);
+                BoscaliSummer.Core.Ui.AvMesh.Segment(vh, p, next, 1.8f * w, new Color32(175, 210, 255, midA), 0.35f);
+                BoscaliSummer.Core.Ui.AvMesh.Segment(vh, p, next, 0.7f * w, new Color32(238, 248, 255, coreA), 0.35f);
+
+                if (allowFork && i == 2 && Next01(ref rng) < 0.65f)
+                {
+                    float sign = Next01(ref rng) < 0.5f ? -1f : 1f;
+                    DrawTendril(vh, next, Rotate(dir, sign * (0.45f + 0.35f * Next01(ref rng))), length * 0.45f, 3, fade * 0.75f, ref rng, allowFork: false);
+                }
+                p = next;
+            }
+        }
+
+        private static Vector2 Rotate(Vector2 v, float rad)
+        {
+            float c = Mathf.Cos(rad), s = Mathf.Sin(rad);
+            return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+
+        private static float Next01(ref uint state)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (state & 0xFFFFFFu) / 16777216f;
+        }
+    }
+}

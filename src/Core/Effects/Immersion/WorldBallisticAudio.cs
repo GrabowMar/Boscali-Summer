@@ -90,6 +90,9 @@ internal sealed class MissileBoom
     private readonly Dictionary<Missile, bool> inside = new Dictionary<Missile, bool>();
     private readonly HashSet<Missile> heard = new HashSet<Missile>();
     private readonly List<Missile> drop = new List<Missile>();
+    private readonly AudioSource[] voices = new AudioSource[2];
+    private int nextVoice;
+    private bool routed;
     private float nextScan, lastBoom = -10f;
 
     internal int Played { get; private set; }
@@ -140,29 +143,61 @@ internal sealed class MissileBoom
     {
         AudioClip clip = GameAssets.i != null ? GameAssets.i.sonicBoom : null;
         if (clip == null || host == null) return false;
-        var go = new GameObject("BoscaliMissileBoom") { hideFlags = HideFlags.DontSave };
-        go.transform.SetParent(host, false);
+        const float pitch = 1.3f;
+        if (!FxVoiceBus.TryOneShot(clip.length / pitch)) return false;
+        AudioSource s = AcquireVoice(host);
+        if (s == null) return false;
         float distance = Vector3.Distance(listener, missile);
-
-        go.transform.position = listener + (missile - listener) * Mathf.Min(1f, 60f / Mathf.Max(1f, distance));
-        AudioSource s = go.AddComponent<AudioSource>();
-        s.clip = clip;
-        s.outputAudioMixerGroup = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
-        s.spatialBlend = 1f;
-        s.dopplerLevel = 0f;
-        s.minDistance = 40f;
-        s.maxDistance = 400f;
-        s.volume = Mathf.Lerp(.7f, .25f, distance / Reach);
-        s.pitch = 1.3f;
-        s.Play();
-        Object.Destroy(go, clip.length / s.pitch + .2f);
+        s.transform.position = listener + (missile - listener) * Mathf.Min(1f, 60f / Mathf.Max(1f, distance));
+        s.pitch = pitch;
+        s.PlayOneShot(clip, Mathf.Lerp(.7f, .25f, distance / Reach));
         Played++;
         return true;
+    }
+
+    private AudioSource AcquireVoice(Transform host)
+    {
+        AudioSource voice = voices[nextVoice];
+        if (voice == null)
+        {
+            var go = new GameObject("BoscaliMissileBoom" + nextVoice) { hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(host, false);
+            voice = go.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
+            voice.spatialBlend = 1f;
+            voice.dopplerLevel = 0f;
+            voice.minDistance = 40f;
+            voice.maxDistance = 400f;
+            voices[nextVoice] = voice;
+            routed = false;
+        }
+        nextVoice = (nextVoice + 1) % voices.Length;
+        if (!routed)
+        {
+            AudioMixerGroup group = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
+            if (group != null)
+            {
+                for (int i = 0; i < voices.Length; i++) if (voices[i] != null) voices[i].outputAudioMixerGroup = group;
+                routed = true;
+            }
+        }
+        return voice;
     }
 
     internal void Reset()
     {
         inside.Clear();
         heard.Clear();
+        routed = false;
+    }
+
+    internal void Release()
+    {
+        Reset();
+        for (int i = 0; i < voices.Length; i++)
+        {
+            if (voices[i] != null) Object.Destroy(voices[i].gameObject);
+            voices[i] = null;
+        }
     }
 }

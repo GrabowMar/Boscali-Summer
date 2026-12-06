@@ -23,16 +23,18 @@ internal static class FoleyMath
 
 internal struct StrainCreak
 {
+    public const float MinLoadG = 4f;
+    public const float CooldownSeconds = 3f;
     private float level, cooldown;
 
     public bool Step(float g, float dt)
     {
         cooldown -= dt;
         if (!(System.Math.Abs(g - level) >= 1.5f)) return false;
-        bool loaded = System.Math.Max(g, level) >= 3f;
+        bool loaded = System.Math.Max(g, level) >= MinLoadG;
         level = g;
         if (!loaded || cooldown > 0f) return false;
-        cooldown = 1.2f;
+        cooldown = CooldownSeconds;
         return true;
     }
 }

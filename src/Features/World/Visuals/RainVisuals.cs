@@ -352,6 +352,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         main.startLifetime = lifetime;
 
         float alpha = RainVisualMath.StreakAlpha(rainIntensity) * (1f - 0.45f * mistShare);
+        if (!flakes) alpha *= RainVisualMath.HeadOnFade(Vector3.Dot(targetCamera.transform.forward, streamDir), apparentSpeed);
         RainSkyMath.StreakColor(fogTint.r, fogTint.g, fogTint.b, Mathf.Clamp(lightLevel, 0.04f, 1f),
             out float r, out float g, out float b);
         float pale = 0.45f * mistShare * Mathf.Clamp01(lightLevel);

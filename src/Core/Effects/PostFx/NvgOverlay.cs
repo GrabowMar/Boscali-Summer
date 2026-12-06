@@ -7,7 +7,7 @@ namespace BoscaliSummer.Core.Effects.PostFx;
 internal sealed class NvgOverlay
 {
     private const float OpenSeconds = 0.45f, BlinkClose = 0.1f, BlinkOpen = 0.25f, WarmSeconds = 1f;
-    private const int Specks = 6;
+    private const int BaseSpecks = 6, Specks = 14;
     private static readonly Color SpeckColour = new Color(0.9f, 0.96f, 1f);
 
     private Canvas canvas;
@@ -18,7 +18,7 @@ internal sealed class NvgOverlay
     private float phaseStart = -10f, warmUntil;
     private bool blinking;
 
-    public void Tick(bool on, Transform parent)
+    public void Tick(bool on, Transform parent, float radiation01 = 0f, bool reducedFlashes = false)
     {
         float now = Time.unscaledTime;
         if (on != wasOn)
@@ -47,17 +47,20 @@ internal sealed class NvgOverlay
         bottom.gameObject.SetActive(closed > 0f);
 
         bool warming = now < warmUntil;
-
-        float chance = !specksOn ? 0f : (warming ? 16f : 2f) * Mathf.Min(Time.unscaledDeltaTime, 0.1f) / Specks;
+        float rad = Mathf.Clamp01(radiation01);
+        int activePool = rad > 0.01f ? Specks : BaseSpecks;
+        float rate = (warming ? 16f : 2f) + rad * (reducedFlashes ? 24f : 72f);
+        float chance = !specksOn ? 0f : rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f) / activePool;
         for (int i = 0; i < Specks; i++)
         {
             Image speck = specks[i];
-            bool lit = Random.value < chance;
+            bool lit = i < activePool && Random.value < chance;
             speck.enabled = lit;
             if (!lit) continue;
             speck.rectTransform.anchorMin = speck.rectTransform.anchorMax = new Vector2(Random.value, Random.value);
-            Color c = SpeckColour;
-            c.a = warming ? Random.Range(0.2f, 0.5f) : Random.Range(0.12f, 0.32f);
+            Color c = Color.Lerp(SpeckColour, Color.white, rad);
+            float baseAlpha = warming ? Random.Range(0.2f, 0.5f) : Random.Range(0.12f, 0.32f);
+            c.a = Mathf.Clamp01(baseAlpha + rad * Random.Range(0.22f, 0.48f));
             speck.color = c;
         }
     }

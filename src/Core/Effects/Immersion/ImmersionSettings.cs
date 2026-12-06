@@ -103,9 +103,9 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Motion, requires: master);
 
         SunGlareEnabled = s.ClientToggle("SunGlareEnabled", true,
-            "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings and clouds.",
+            "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings, clouds and your own airframe.",
             "SUN GLARE",
-            "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings and clouds.",
+            "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings, clouds and your airframe.",
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         MfdGlowEnabled = s.ClientToggle("MfdGlowEnabled", true,
@@ -127,9 +127,9 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, Look, null, master, () => AirfieldLightsEnabled.Value ? null : "Turn on AIRFIELD LIGHTS first.");
 
         CanopyFrostEnabled = s.ClientToggle("CanopyFrostEnabled", true,
-            "Cloud or precipitation below freezing rimes the canopy from the frame inward; it melts in warmer air.",
-            "CANOPY FROST",
-            "Cloud or precipitation below freezing rimes the canopy from the frame inward; it melts in warmer air.",
+            "Cloud or precipitation below freezing rimes the canopy from the frame inward and melts in warmer air; turbulent storm air also sparks faint St. Elmo's Fire along the frame.",
+            "CANOPY FROST & CORONA",
+            "Freezing cloud/rain rimes the canopy from the frame inward; intense storm air sparks faint St. Elmo's Fire along the windscreen frame.",
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         SurfaceImmersionEnabled = s.ClientToggle("SurfaceImmersionEnabled", true,
@@ -225,9 +225,9 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         DustWakeEnabled = s.ClientToggle("DustWakeEnabled", true,
-            "Aircraft flying fast and very low over land kick up a dust wake behind them (Weather's sea spray covers water).",
-            "DUST WAKE",
-            "Aircraft fast and very low over land kick up a dust wake behind them.",
+            "Aircraft flying low over land kick up dust wakes, touchdown tire smoke and wet-runway spray (Weather's sea spray covers water).",
+            "DUST & RUNWAY WAKE",
+            "Low-flying dust wakes over land, touchdown tire smoke puffs and wet-runway rooster-tail spray.",
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         AirfieldLightsEnabled = s.ClientToggle("AirfieldLightsEnabled", true,
@@ -255,9 +255,9 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, "GROUND", ClientPreset.Heavy, master);
 
         VapourEnabled = s.ClientToggle("VapourEnabled", true,
-            "In humid air: a transonic vapour cone near Mach 1 and white wingtip vapour above about 3 G.",
+            "In humid air: a transonic vapour cone near Mach 1, wingtip vapour ribbons and over-wing condensation sheets in hard turns.",
             "VAPOUR",
-            "In humid air: a vapour cone around aircraft near Mach 1 and white vapour ribbons off the wingtips in hard turns (above about 3 G).",
+            "In humid air: a vapour cone near Mach 1, wingtip ribbons and over-wing condensation sheets in high-G turns.",
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         SkyOpticsEnabled = s.ClientToggle("SkyOpticsEnabled", true,

@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Visuals;
 
@@ -31,18 +32,26 @@ internal sealed partial class WeatherManager
         Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
 
         if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }
-        else { environmentSnapshot = default; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }
+        else { environmentSnapshot = default; WeatherState.StormFlash = Vector4.zero; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }
         if (!Application.isBatchMode && IsEnabled) heatHaze.Update(Time.unscaledTime);
         else heatHaze.Restore();
         sunShafts.Tick(LevelInfo.i, renderView, liveWeather && settings.SunShaftsEnabled.Value && !SkyYielded, viewTransmission, atmosHaze);
         bool wantClouds = liveWeather && settings.CinematicCloudsEnabled.Value && !SkyYielded;
         if (wantClouds)
         {
+            float cloudFlash = lightning.FlashNow;
+            Vector4 cloudFlashA = lightning.FlashA, cloudFlashB = lightning.FlashB;
+            if (!settings.ReducedFlashes.Value && WeatherState.TryGetNuclearFlash(Time.time, out Vector4 nukeFlash))
+            {
+                if (nukeFlash.w > cloudFlashA.w) { cloudFlashB = cloudFlashA; cloudFlashA = nukeFlash; }
+                else if (nukeFlash.w > cloudFlashB.w) cloudFlashB = nukeFlash;
+                cloudFlash = Mathf.Max(cloudFlash, nukeFlash.w);
+            }
             flightClouds ??= new WeatherVolumeDressing(logger);
             flightClouds.Update(LevelInfo.i, Field, renderView,
                 weatherTime, settings.CloudHalfResolution.Value,
                 settings.CloudTemporalUpdate.Value, settings.CloudSteps.Value, settings.CloudFarSteps.Value,
-                lightning.FlashNow, lightning.FlashA, lightning.FlashB,
+                cloudFlash, cloudFlashA, cloudFlashB,
                 RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f), settings.CloudFuzz.Value);
             if (flightClouds.Active)
             {
@@ -153,6 +162,12 @@ internal sealed partial class WeatherManager
         float snow = WeatherClimate.SnowNow(viewTemperature);
         viewSnow = snow;
         rainIntensity = airMass.Rain;
+        if (!forcedRainIntensity.HasValue && rainIntensity > 0.001f)
+        {
+            CloudClearanceSphere[] blasts = CloudClearance.Current;
+            if (blasts.Length > 0)
+                rainIntensity *= CloudClearance.Keep(blasts, cloudPosition.x, Mathf.Max(cloudPosition.y, airPoint.CloudBase + 200f), cloudPosition.z);
+        }
         rainIntensity = Mathf.Clamp01(rainIntensity * RainVisualMath.GustFactor(missionTime, missionSeed));
         float incomingRain = rainIntensity;
         cloudMoisture = Mathf.MoveTowards(cloudMoisture, airMass.CloudMoisture, Time.deltaTime * 0.65f);
@@ -264,6 +279,7 @@ internal sealed partial class WeatherManager
             lightningSuspended = false;
             lightning.Reset();
         }
+        WeatherState.StormFlash = !settings.ReducedFlashes.Value && bolts ? lightning.FlashA : Vector4.zero;
 
         float cloudMist = RainVisualsEnabled ? cloudMoisture * rainExposure : 0f;
         bool wantSystems = visualIntensity > 0.02f || canopyWetness > 0.001f || cloudMist > 0.02f ||

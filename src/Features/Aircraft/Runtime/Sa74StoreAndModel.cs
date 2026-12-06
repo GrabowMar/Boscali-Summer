@@ -483,10 +483,7 @@ internal static class Sa74Model
 
 internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
 {
-    private const int Maximum = 4;
-    private static readonly int CountId = Shader.PropertyToID("_CloudBlastCount");
-    private static readonly int CentersId = Shader.PropertyToID("_CloudBlastA");
-    private static readonly int ShapesId = Shader.PropertyToID("_CloudBlastB");
+    private const int Maximum = CloudClearance.MaxSpheres;
     private readonly Vector4[] centers = new Vector4[Maximum], shapes = new Vector4[Maximum];
     private int previousCount;
     private int previousStamp = int.MinValue, observedEvents = -1;
@@ -523,13 +520,7 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
         if (count == previousCount && stamp == previousStamp) return;
         var snapshot = count == 0 ? Array.Empty<CloudClearanceSphere>() : new CloudClearanceSphere[count];
         for (int i = 0; i < count; i++) snapshot[i] = new CloudClearanceSphere(centers[i].x, centers[i].y, centers[i].z, centers[i].w, shapes[i].x, shapes[i].y);
-        CloudClearance.Publish(snapshot, count == 0 ? 0 : shadowStamp);
-        if (!Application.isBatchMode)
-        {
-            Shader.SetGlobalFloat(CountId, count);
-            Shader.SetGlobalVectorArray(CentersId, centers);
-            Shader.SetGlobalVectorArray(ShapesId, shapes);
-        }
+        CloudClearance.PublishChannel(CloudClearance.Sa74Channel, snapshot, count == 0 ? 0 : shadowStamp, stamp);
         previousCount = count;
         previousStamp = stamp;
     }
@@ -537,8 +528,7 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
     {
         previousCount = 0;
         previousStamp = int.MinValue; observedEvents = -1; newestStarted = float.NaN; nextPublish = 0f;
-        CloudClearance.Publish(Array.Empty<CloudClearanceSphere>(), 0);
-        if (!Application.isBatchMode) Shader.SetGlobalFloat(CountId, 0f);
+        CloudClearance.PublishChannel(CloudClearance.Sa74Channel, Array.Empty<CloudClearanceSphere>(), 0, 0);
     }
     private void OnDestroy() => Clear();
 }
