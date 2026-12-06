@@ -12,5 +12,7 @@
 **/MODULE.md text eol=lf
 /tools/arch/** text eol=lf
 
-# The Blueprinter pack is over GitHub's 100 MB file limit, so it goes through Git LFS.
-/assets/BoscaliSummer.nobp filter=lfs diff=lfs merge=lfs -text
+*.bsa binary
+
+# The asset packs are large (some over GitHub's 100 MB file limit), so they go through Git LFS.
+/assets/*.bsa filter=lfs diff=lfs merge=lfs -text

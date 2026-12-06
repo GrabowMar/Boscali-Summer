@@ -1,1 +1,0 @@
-The former nine CC0 pilot cuts have been replaced with 18 ElevenLabs recordings at Core/Fx/Audio/pilot/. Current prompts, generation IDs, hashes and processing settings are in Core/Fx/Audio/production/. Historical credits are retained in production/legacy-provenance.txt; those older recordings are no longer shipped.
