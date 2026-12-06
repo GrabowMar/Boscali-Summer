@@ -228,15 +228,20 @@ internal static class AsatAirStore
             }
         }
 
-        foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>(true))
+        var allAircraft = UnitRegistry.allAircraft;
+        if (allAircraft != null)
         {
-            if (live == null || live.definition == null || !allowed.Contains(live.definition.jsonKey)) continue;
-            WeaponManager wm = live.weaponManager;
-            if (wm == null || wm.hardpointSets == null) continue;
-            foreach (HardpointSet set in wm.hardpointSets)
+            for (int i = 0; i < allAircraft.Count; i++)
             {
-                if (set == null || set.weaponOptions == null || !HasCompatibleOption(set.weaponOptions)) continue;
-                if (!set.weaponOptions.Contains(mount)) set.weaponOptions.Add(mount);
+                Aircraft live = allAircraft[i];
+                if (live == null || live.definition == null || !allowed.Contains(live.definition.jsonKey)) continue;
+                WeaponManager wm = live.weaponManager;
+                if (wm == null || wm.hardpointSets == null) continue;
+                foreach (HardpointSet set in wm.hardpointSets)
+                {
+                    if (set == null || set.weaponOptions == null || !HasCompatibleOption(set.weaponOptions)) continue;
+                    if (!set.weaponOptions.Contains(mount)) set.weaponOptions.Add(mount);
+                }
             }
         }
     }

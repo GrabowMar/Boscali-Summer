@@ -63,8 +63,6 @@ internal struct StoresScope
 
 internal enum StoreState : byte { Armed, Safe, Firing, Launch, Release, Reload, Empty }
 
-internal enum CmCellState : byte { Ready, Selected, Firing, Low, Empty, Dispense }
-
 internal static class StoresMath
 {
     public const float LowShare = 0.2f;
@@ -128,20 +126,6 @@ internal static class StoresMath
         return d.Safe ? StoreState.Safe : StoreState.Armed;
     }
 
-    public static string Word(StoreState s)
-    {
-        switch (s)
-        {
-            case StoreState.Safe: return "SAFE";
-            case StoreState.Firing: return "FIRING";
-            case StoreState.Launch: return "LAUNCH";
-            case StoreState.Release: return "RELEASE";
-            case StoreState.Reload: return "RELOAD";
-            case StoreState.Empty: return "EMPTY";
-            default: return "ARMED";
-        }
-    }
-
     public static bool Called(in CmStation s, byte call) => !s.Chargeable && (s.Mask & call) != 0;
 
     public static int Cued(int ammo, int targets, bool salvo) => ammo <= 0 || targets <= 0 ? 0 : salvo ? Math.Min(ammo, targets) : 1;
@@ -160,8 +144,6 @@ internal static class StoresMath
 
     public static ScopeTone ArtTone(StoreState s, bool low) => low || s == StoreState.Reload || s == StoreState.Empty ? ScopeTone.Amber : s == StoreState.Safe ? ScopeTone.Dim : ScopeTone.Hi;
 
-    public static ScopeTone ClassTone(StoreClass c) => c == StoreClass.Gun ? ScopeTone.Dim : ScopeTone.Ink;
-
     public static bool Magazine(StoreClass c, int max) => (c == StoreClass.Gun || c == StoreClass.Pod) && max > 1;
 
     public const float SpentArtAlpha = 0.4f;
@@ -174,10 +156,6 @@ internal static class StoresMath
         return new RailMark(q.Reloading ? ScopeTone.Amber : selected ? ScopeTone.Hi : ScopeTone.Ink, spent ? SpentMarkAlpha : 1f, spent, selected || q.Reloading, selected);
     }
 
-    public const float CellW = 7f, CellH = 10f, CellPitch = 9f;
-
-    public static int Cells(float width) => Math.Max(1, (int)Math.Floor((width + CellPitch - CellW) / CellPitch));
-
     public const float ShotMinShare = 0.04f, ShotMinKj = 5f, ShotMinRate = 100f;
 
     public const float ShotWordS = 1.1f;
@@ -188,13 +166,7 @@ internal static class StoresMath
         return drop >= Math.Max(ShotMinKj, maxKj * ShotMinShare) && drop >= ShotMinRate * Math.Max(seconds, 0.02f);
     }
 
-    public static string StateWord(CmCellState s) =>
-        s == CmCellState.Dispense ? "DISPENSE" : s == CmCellState.Firing ? "FIRING" : s == CmCellState.Low ? "LOW" : s == CmCellState.Selected ? "SEL" : null;
-
     public static ScopeTone CountTone(CmLevel l, bool selected) => l == CmLevel.Empty ? ScopeTone.Red : l == CmLevel.Low ? ScopeTone.Amber : selected ? ScopeTone.Hi : ScopeTone.Ink;
-
-    public static float BarShare(in CmStation c) =>
-        c.Chargeable ? Math.Max(0f, Math.Min(1f, c.Charge)) : c.Max > 0 ? Math.Max(0f, Math.Min(1f, c.Ammo / (float)c.Max)) : c.Ammo > 0 ? 1f : 0f;
 
     public static bool CapLow(float kj, float max) => max > 0f && kj / max <= CapLowShare;
 }
@@ -212,7 +184,7 @@ internal static partial class StoresLayout
 {
     private const float Advance = 0.65f;
 
-    public const float NumeralX = 1f, NumeralGap = 8f, MaxSize = 12f, MaxGap = 5f, MaxDy = 4f;
+    public const float NumeralX = 1f, NumeralGap = 8f, MaxSize = 12f, MaxGap = 5f;
 
     public const float ArmWordX = 200f;
     public const float NameSize = HudType.Label, WordSize = 12f, WordGap = 10f, TagGap = 10f;

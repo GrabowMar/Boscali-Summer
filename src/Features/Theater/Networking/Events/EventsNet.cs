@@ -1,5 +1,8 @@
+using System.Collections;
 using Mirage;
 using Mirage.Serialization;
+using NuclearOption.Networking;
+using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Runtime.Events;
 
@@ -42,9 +45,45 @@ internal sealed class EventsNet
         }, authenticatedOnly: true, excludeLocalPlayer: true);
     }
 
+    internal void OnServerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null || manager == null) return;
+        SendSnapshot(player);
+        manager.StartCoroutine(SendLateJoinSnapshot(player));
+    }
+
+    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+    {
+        yield return new WaitForSecondsRealtime(3f);
+        SendSnapshot(player);
+    }
+
+    private void SendSnapshot(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null || !player.IsAuthenticated || manager == null) return;
+        NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = net != null ? net.Server : null;
+        if (server == null || !server.Active || ReferenceEquals(player, server.LocalPlayer)) return;
+        if (!manager.TryGetSnapshot(out sbyte index, out int target, out float start, out float end, out float strength))
+            return;
+        player.Send(new ActiveEventChanged
+        {
+            Protocol = ProtocolVersion,
+            CatalogIndex = index,
+            TargetFactionHash = target,
+            StartedAtMissionTime = start,
+            EndsAtMissionTime = end,
+            EffectStrength = strength,
+        });
+    }
+
     internal void ReceiveChanged(INetworkPlayer _, ActiveEventChanged message)
     {
-        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion || manager == null) return;
+        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion || manager == null ||
+            !MissionProfile.AllowsModule("events")) return;
+        if (message.CatalogIndex >= 0 && (!float.IsFinite(message.StartedAtMissionTime) ||
+            !float.IsFinite(message.EndsAtMissionTime) || message.EndsAtMissionTime < message.StartedAtMissionTime))
+            return;
         manager.ApplyRemote(message.CatalogIndex, message.TargetFactionHash,
             message.StartedAtMissionTime, message.EndsAtMissionTime, message.EffectStrength);
     }

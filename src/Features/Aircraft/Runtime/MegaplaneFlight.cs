@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine;
@@ -52,16 +51,31 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         reactor = GetComponent<MegaplaneReactor>();
         noseFans = GetComponentsInChildren<MegaplaneNoseFan>(true);
-        Transform[] all = GetComponentsInChildren<Transform>(true);
-        var pods = all.Where(t => t.name.StartsWith("Pod_") && !t.name.EndsWith("_Nozzle")).ToArray();
-        podOwners = pods.Select(p => p.GetComponentInParent<AeroPart>(true)).ToArray();
-        portPod = pods.Select(p => p.name.StartsWith("Pod_L")).ToArray();
-        liftDoors = all.Where(t => t.name.StartsWith("LiftDoor_")).ToArray();
-        liftVanes = all.Where(t => t.name.StartsWith("LiftVane_")).ToArray();
-        liftGlows = all.Where(t => t.name.StartsWith("LiftGlow_")).ToArray();
-        doorRest = liftDoors.Select(t => t.localRotation).ToArray();
-        vaneRest = liftVanes.Select(t => t.localRotation).ToArray();
-        foreach (Transform g in liftGlows) g.gameObject.SetActive(false);
+        var podOwnerList = new List<AeroPart>(8);
+        var portList = new List<bool>(8);
+        var doorList = new List<Transform>(4);
+        var vaneList = new List<Transform>(4);
+        var glowList = new List<Transform>(4);
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name.StartsWith("Pod_") && !t.name.EndsWith("_Nozzle"))
+            {
+                podOwnerList.Add(t.GetComponentInParent<AeroPart>(true));
+                portList.Add(t.name.StartsWith("Pod_L"));
+            }
+            else if (t.name.StartsWith("LiftDoor_")) doorList.Add(t);
+            else if (t.name.StartsWith("LiftVane_")) vaneList.Add(t);
+            else if (t.name.StartsWith("LiftGlow_")) { glowList.Add(t); t.gameObject.SetActive(false); }
+        }
+        podOwners = podOwnerList.ToArray();
+        portPod = portList.ToArray();
+        liftDoors = doorList.ToArray();
+        liftVanes = vaneList.ToArray();
+        liftGlows = glowList.ToArray();
+        doorRest = new Quaternion[liftDoors.Length];
+        for (int i = 0; i < liftDoors.Length; i++) doorRest[i] = liftDoors[i].localRotation;
+        vaneRest = new Quaternion[liftVanes.Length];
+        for (int i = 0; i < liftVanes.Length; i++) vaneRest[i] = liftVanes[i].localRotation;
     }
 
     private void Update()
@@ -223,13 +237,29 @@ internal sealed class MegaplaneGear : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        Transform[] all = GetComponentsInChildren<Transform>(true);
-        legs = all.Where(t => t.name.StartsWith("Gear_")).ToArray();
-        doors = all.Where(t => t.name.StartsWith("GearDoor_") && (t.name.EndsWith("_L") || t.name.EndsWith("_R"))).ToArray();
-        legRest = legs.Select(t => t.localRotation).ToArray();
-        doorRest = doors.Select(t => t.localRotation).ToArray();
-        legSign = legs.Select(t => t.name.EndsWith("_Aft") ? 1f : -1f).ToArray();
-        doorSign = doors.Select(t => t.name.EndsWith("_L") ? -1f : 1f).ToArray();
+        var legList = new List<Transform>(4);
+        var doorList = new List<Transform>(4);
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name.StartsWith("Gear_")) legList.Add(t);
+            else if (t.name.StartsWith("GearDoor_") && (t.name.EndsWith("_L") || t.name.EndsWith("_R"))) doorList.Add(t);
+        }
+        legs = legList.ToArray();
+        doors = doorList.ToArray();
+        legRest = new Quaternion[legs.Length];
+        legSign = new float[legs.Length];
+        for (int i = 0; i < legs.Length; i++)
+        {
+            legRest[i] = legs[i].localRotation;
+            legSign[i] = legs[i].name.EndsWith("_Aft") ? 1f : -1f;
+        }
+        doorRest = new Quaternion[doors.Length];
+        doorSign = new float[doors.Length];
+        for (int i = 0; i < doors.Length; i++)
+        {
+            doorRest[i] = doors[i].localRotation;
+            doorSign[i] = doors[i].name.EndsWith("_L") ? -1f : 1f;
+        }
     }
 
     private void Update()
@@ -408,7 +438,14 @@ internal static class MegaplaneHangars
         if (hangar == null || mega == null) return;
         MegaplaneStores.CompletePreset(mega);
         AircraftDefinition[] aircraft = hangar.availableAircraft;
-        if (aircraft == null || aircraft.Contains(mega) || !aircraft.Any(IsDarkreach)) return;
+        if (aircraft == null) return;
+        bool hasDarkreach = false;
+        for (int i = 0; i < aircraft.Length; i++)
+        {
+            if (aircraft[i] == mega) return;
+            if (IsDarkreach(aircraft[i])) hasDarkreach = true;
+        }
+        if (!hasDarkreach) return;
         var expanded = new AircraftDefinition[aircraft.Length + 1];
         Array.Copy(aircraft, expanded, aircraft.Length);
         expanded[aircraft.Length] = mega;

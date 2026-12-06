@@ -75,6 +75,9 @@ internal static class FireNet
     private static void OnServerAuthenticated(INetworkPlayer player)
     {
         if (!GameAccess.IsServer() || player == null || WorldFireService.Active == null) return;
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        if (client != null && ReferenceEquals(player, client.Player)) return;
         WorldFireService.Active.StartCoroutine(SendLateJoinSnapshot(player));
     }
 
@@ -95,25 +98,37 @@ internal static class FireNet
 
     private static void ReceiveFire(INetworkPlayer player, FireIgnitedMessage message)
     {
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("fire-and-destruction")) return;
         if (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
             !float.IsFinite(message.RemainingLifetime) || message.RemainingLifetime <= 0f ||
             !float.IsFinite(message.ClusterScale) || message.ClusterScale <= 0f)
             return;
         if (fire != null && FireVisualsManager.Active != null)
+        {
+            float maxLife = Mathf.Max(1f, fire.FireLifetime * 2f);
+            float lifetime = Mathf.Min(message.RemainingLifetime, maxLife);
+            float scale = Mathf.Clamp(message.ClusterScale, 0.25f, 10f);
             FireVisualsManager.Active.ShowFire(new GlobalPosition(message.X, message.Y, message.Z),
-                message.RemainingLifetime, fire.FireLifetime, message.Forest, message.ClusterScale);
+                lifetime, fire.FireLifetime, message.Forest, scale);
+        }
     }
 
     private static void ReceiveRuin(INetworkPlayer player, RuinCreatedMessage message)
     {
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("fire-and-destruction")) return;
         if (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
             !float.IsFinite(message.HalfX) || !float.IsFinite(message.HalfZ) ||
             message.HalfX <= 0f || message.HalfZ <= 0f ||
             !float.IsFinite(message.AgeSeconds) || message.AgeSeconds < 0f)
             return;
         if (FireVisualsManager.Active != null)
+        {
+            float halfX = Mathf.Clamp(message.HalfX, 1f, 64f);
+            float halfZ = Mathf.Clamp(message.HalfZ, 1f, 64f);
+            float age = Mathf.Clamp(message.AgeSeconds, 0f, 7200f);
             FireVisualsManager.Active.ShowRuin(new GlobalPosition(message.X, message.Y, message.Z),
-                new Vector2(message.HalfX, message.HalfZ), message.AgeSeconds);
+                new Vector2(halfX, halfZ), age);
+        }
     }
 
     private static void WriteFire(NetworkWriter writer, FireIgnitedMessage message)

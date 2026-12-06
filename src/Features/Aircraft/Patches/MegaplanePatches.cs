@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
@@ -164,7 +163,13 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         {
             Aircraft aircraft = __instance.aircraft;
             if (!MegaplaneTemplate.Is(aircraft)) return true;
-            existingStation = weaponInfo == null ? null : System.Linq.Enumerable.FirstOrDefault(aircraft.weaponStations, s => s.WeaponInfo == weaponInfo);
+            existingStation = null;
+            if (weaponInfo != null)
+            {
+                List<WeaponStation> stations = aircraft.weaponStations;
+                for (int i = 0; i < stations.Count; i++)
+                    if (stations[i].WeaponInfo == weaponInfo) { existingStation = stations[i]; break; }
+            }
             __result = existingStation != null;
             return false;
         }
@@ -197,12 +202,18 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneBatterySafetyPatch
     {
-        private static IEnumerable<MethodBase> TargetMethods() => new MethodBase[]
+        private static IEnumerable<MethodBase> TargetMethods()
         {
-            AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(Vector3) }),
-            AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(WeaponStation) }),
-        }.Where(m => m != null);
-        private static bool Prepare() => TargetMethods().Any();
+            MethodBase byPos = AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(Vector3) });
+            if (byPos != null) yield return byPos;
+            MethodBase byStation = AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(WeaponStation) });
+            if (byStation != null) yield return byStation;
+        }
+        private static bool Prepare()
+        {
+            foreach (MethodBase _ in TargetMethods()) return true;
+            return false;
+        }
 
         private static void Postfix(Turret __instance)
         {

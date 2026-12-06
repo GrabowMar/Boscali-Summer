@@ -31,6 +31,7 @@ internal sealed class CruiseTasking
     private const float LegTimeoutSeconds = 180f;
 
     private readonly List<Strike> strikes = new List<Strike>(MaxStrikes);
+    private readonly List<StrikeWaypoint> routeScratch = new List<StrikeWaypoint>(StrikeBallistics.MaxWaypoints);
     private readonly Action<IEnumerator> run;
     private readonly Action<Strike, SupportResult> changed;
 
@@ -47,6 +48,16 @@ internal sealed class CruiseTasking
         for (int i = 0; i < strikes.Count; i++)
             if (strikes[i].RequesterId == requesterId && strikes[i].RequestId == requestId) return strikes[i];
         return null;
+    }
+
+    public void CopyActiveFor(ulong requesterId, FactionHQ owner, List<Strike> into)
+    {
+        into.Clear();
+        for (int i = 0; i < strikes.Count; i++)
+        {
+            Strike s = strikes[i];
+            if (s.RequesterId == requesterId && s.Owner == owner && FirstMissile(s, out _)) into.Add(s);
+        }
     }
 
     public Strike Track(int requestId, ulong requesterId, FactionHQ owner, GlobalPosition target, Missile first)
@@ -115,15 +126,15 @@ internal sealed class CruiseTasking
         Vector3 at = missile.transform.position;
         Vector3 goal = strike.Target.ToLocalPosition();
         float topSpeed = missile.GetTopSpeed(at.y, goal.y);
-        var route = new List<StrikeWaypoint>(StrikeBallistics.MaxWaypoints);
-        route.Add(new StrikeWaypoint(at.x, at.z));
-        for (int i = 0; i < strike.Legs.Count && route.Count < StrikeBallistics.MaxWaypoints - 1; i++)
+        routeScratch.Clear();
+        routeScratch.Add(new StrikeWaypoint(at.x, at.z));
+        for (int i = 0; i < strike.Legs.Count && routeScratch.Count < StrikeBallistics.MaxWaypoints - 1; i++)
         {
             Vector3 leg = strike.Legs[i].ToLocalPosition();
-            route.Add(new StrikeWaypoint(leg.x, leg.z));
+            routeScratch.Add(new StrikeWaypoint(leg.x, leg.z));
         }
-        route.Add(new StrikeWaypoint(goal.x, goal.z));
-        return StrikeBallistics.MultiLegTimeOfFlight(route, topSpeed);
+        routeScratch.Add(new StrikeWaypoint(goal.x, goal.z));
+        return StrikeBallistics.MultiLegTimeOfFlight(routeScratch, topSpeed);
     }
 
     private IEnumerator Drive(Strike strike)

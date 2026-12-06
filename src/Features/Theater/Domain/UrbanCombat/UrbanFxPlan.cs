@@ -77,6 +77,28 @@ internal static class UrbanFxPlan
         }
     }
 
+    public const int MaxActiveZones = 3;
+    public const float ZoneActivateRange = 6000f;
+    public const float ZoneReleaseRange = 7000f;
+    public const float FxRange = 4000f;
+
+    public static UrbanWarzoneLevel Effective(UrbanWarzoneLevel setting, int fxQuality)
+    {
+        int cap = Math.Clamp(fxQuality, 0, 2) + 1;
+        return (int)setting <= cap ? setting : (UrbanWarzoneLevel)cap;
+    }
+
+    public static int FxQuads(UrbanWarzoneLevel level) => level switch
+    {
+        UrbanWarzoneLevel.Low => 192,
+        UrbanWarzoneLevel.Medium => 384,
+        UrbanWarzoneLevel.High => 768,
+        _ => 0,
+    };
+
+    public static float ZoomFactor(float fovDegrees) =>
+        Math.Clamp(60f / Math.Max(1f, fovDegrees), 1f, 3f);
+
     public static float HeavyBurstChance(BattleStage stage)
     {
         switch (stage)

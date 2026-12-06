@@ -135,6 +135,11 @@ internal sealed class TheaterModule : FeatureModule
         ctx.AddNetMessage<FactionMoraleChanged>(FactionMoraleNet.Write, FactionMoraleNet.Read, onClient: moraleNet.Receive);
         NetHub.ClientStateChanged += moraleNet.OnClientState;
         ctx.OnTeardown(() => NetHub.ClientStateChanged -= moraleNet.OnClientState);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += moraleNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= moraleNet.OnServerAuthenticated);
+        }
         ctx.OnTeardown(BattleSaves.Register("morale",
             () =>
             {
@@ -161,6 +166,11 @@ internal sealed class TheaterModule : FeatureModule
         ctx.AddNetMessage<NationSnapshot>(NationNet.WriteSnapshot, NationNet.ReadSnapshot, onClient: nationNet.ReceiveSnapshot);
         NetHub.ServerStateChanged += nationNet.OnServerState;
         ctx.OnTeardown(() => NetHub.ServerStateChanged -= nationNet.OnServerState);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += nationNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= nationNet.OnServerAuthenticated);
+        }
 
         // High Command
         HighCommandNet hcNet = ctx.AddComponent<HighCommandNet>();
@@ -197,6 +207,11 @@ internal sealed class TheaterModule : FeatureModule
         var eventsNet = new EventsNet(events);
         events.Configure(eventsSettings, eventsNet);
         ctx.AddNetMessage<ActiveEventChanged>(EventsNet.Write, EventsNet.Read, onClient: eventsNet.ReceiveChanged);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += eventsNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= eventsNet.OnServerAuthenticated);
+        }
         ctx.OnTeardown(BattleSaves.Register("events",
             () => new JArray(events.SaveRotation()),
             saved => events.LoadRotation(saved.ToObject<int[]>())));
@@ -256,12 +271,25 @@ internal sealed class TheaterModule : FeatureModule
         NetHub.ClientStateChanged += priorityNet.OnClientState;
         NetHub.ServerStateChanged += livingNet.OnServerState;
         NetHub.ClientStateChanged += livingNet.OnClientState;
+        var currentNet = GameAccess.NetworkManagerOrNull;
+        if (currentNet != null && currentNet.Server != null && currentNet.Server.Active)
+            livingNet.OnServerState(true);
+        if (currentNet != null && currentNet.Client != null && currentNet.Client.MessageHandler != null)
+        {
+            priorityNet.OnClientState(true);
+            livingNet.OnClientState(true);
+        }
         ctx.OnTeardown(() =>
         {
             NetHub.ClientStateChanged -= priorityNet.OnClientState;
             NetHub.ServerStateChanged -= livingNet.OnServerState;
             NetHub.ClientStateChanged -= livingNet.OnClientState;
         });
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += priorityNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= priorityNet.OnServerAuthenticated);
+        }
 
         // CombatAdjust
         if (externalCombat)
@@ -290,6 +318,11 @@ internal sealed class TheaterModule : FeatureModule
         ctx.AddNetMessage<RopeExfilEvent>(AirAssaultNet.WriteEvent, AirAssaultNet.ReadEvent, onClient: assaultNet.ReceiveEvent);
         ctx.AddNetMessage<LandingZoneOrder>(LandingZoneNet.WriteOrder, LandingZoneNet.ReadOrder, onServer: lzNet.ReceiveOrder);
         ctx.AddNetMessage<LandingZoneEvent>(LandingZoneNet.WriteEvent, LandingZoneNet.ReadEvent, onClient: lzNet.ReceiveEvent);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += lzNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= lzNet.OnServerAuthenticated);
+        }
 
         // Core.State & Core.Effects bindings
         WorldFireService.IsBuildingOccupied = GarrisonOccupancy.IsOccupied;

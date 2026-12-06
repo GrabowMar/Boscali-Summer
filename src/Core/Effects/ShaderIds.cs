@@ -96,6 +96,4 @@ internal static class ShaderIds
     public static readonly int ColorAltitude = Shader.PropertyToID("_ColorAltitude");
     public static readonly int HueVariation = Shader.PropertyToID("_HueVariation");
     public static readonly int ValueVariation = Shader.PropertyToID("_ValueVariation");
-    public static readonly int WindDatum = Shader.PropertyToID("_WindDatum");
-    public static readonly int Fade = Shader.PropertyToID("_Fade");
 }

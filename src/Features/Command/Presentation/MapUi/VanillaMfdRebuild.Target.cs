@@ -251,10 +251,12 @@ internal static partial class VanillaMfdRebuild
             dropAll.Help = any ? "Drop every held target." : "No held targets to drop.";
             for (int i = 0; i < targetGroups.Length; i++)
             {
-                targetGroups[i].RemoveAll(unit => unit == null || unit.disabled);
+                List<Unit> group = targetGroups[i];
+                for (int j = group.Count - 1; j >= 0; j--)
+                    if (group[j] == null || group[j].disabled) group.RemoveAt(j);
                 storeGroup[i].Interactable = any;
-                recallGroup[i].Interactable = targetGroups[i].Count > 0;
-                recallGroup[i].Label = "GROUP " + (i + 1) + " · " + (targetGroups[i].Count > 0 ? targetGroups[i].Count.ToString() : "EMPTY");
+                recallGroup[i].Interactable = group.Count > 0;
+                recallGroup[i].Label = "GROUP " + (i + 1) + " · " + (group.Count > 0 ? group.Count.ToString() : "EMPTY");
             }
         }
 
@@ -333,8 +335,9 @@ internal static partial class VanillaMfdRebuild
                 if (settings.TargetWeaponOnly.Value &&
                     (station == null || station.CalcOpportunityThreat(unit.definition, hud.aircraft).opportunity <= 0f))
                     continue;
-                int insert = candidates.FindIndex(c => c.DistanceKm > distance);
-                if (insert < 0) insert = candidates.Count;
+                int insert = candidates.Count;
+                for (int j = 0; j < candidates.Count; j++)
+                    if (candidates[j].DistanceKm > distance) { insert = j; break; }
                 if (insert >= 128) continue;
                 Vector3 offset = known - own;
                 candidates.Insert(insert, new TargetCandidate
@@ -578,7 +581,7 @@ internal static partial class VanillaMfdRebuild
         private static string OpenWords(List<TargetListSelector_ToggleButton> entries, out int open, string allOpen)
         {
             int total = entries.Count;
-            open = CountEnabled(entries);
+            open = CountEnabled(entries, static e => e.status);
             if (open == total) return allOpen;
             if (open == 0) return "NONE";
             bool listOpen = open * 2 <= total;
@@ -597,20 +600,8 @@ internal static partial class VanillaMfdRebuild
         private static readonly string[] UnitFallback =
             { "AIRCRAFT", "MISSILES", "GROUND", "BUILDINGS", "SHIPS" };
 
-        private static AvIcon FilterGlyph(List<TargetListSelector_ToggleButton> entries, int index, string fallback = "")
-        {
-            switch (entries != null && index >= 0 && index < entries.Count ? NativeTargetLabel(entries[index]) : fallback)
-            {
-                case "FRIENDLY": return AvIcon.Shield;
-                case "ENEMY": return AvIcon.Skull;
-                case "AIRCRAFT": return AvIcon.Plane;
-                case "MISSILES": return AvIcon.ArrowUpRight;
-                case "GROUND": return AvIcon.ChartArrows;
-                case "BUILDINGS": return AvIcon.BuildingBank;
-                case "SHIPS": return AvIcon.Flag;
-                default: return AvIcon.Circle;
-            }
-        }
+        private static AvIcon FilterGlyph(List<TargetListSelector_ToggleButton> entries, int index, string fallback = "") =>
+            CategoryGlyph(entries != null && index >= 0 && index < entries.Count ? NativeTargetLabel(entries[index]) : fallback, AvIcon.Circle);
 
         private string SavedNote() =>
             TargetPresetRuntime.Library.Count + " / " + TargetPresetLibrary.MaxCustomPresets + " SAVED";
@@ -1027,10 +1018,13 @@ internal static partial class VanillaMfdRebuild
 
         private bool Ready => TargetPresetRuntime.Ready(selector);
 
+        private MfdPagingGrid[] filterGrids;
+
         private void SetFilterInput(bool enabled)
         {
-            foreach (MfdPagingGrid grid in new[] { selectedGrid, candidateGrid, presetGrid, factionGrid, unitGrid, vehicleGrid })
-                grid.SetInteractable(enabled);
+            filterGrids ??= new[] { selectedGrid, candidateGrid, presetGrid, factionGrid, unitGrid, vehicleGrid };
+            for (int i = 0; i < filterGrids.Length; i++)
+                filterGrids[i].SetInteractable(enabled);
             foreach (AvControl control in rangeChoice) control.Interactable = enabled;
             foreach (AvControl control in slotKeys) control.Interactable = enabled;
             weaponReach.Interactable = laser.Interactable = resetFilters.Interactable = saveAs.Interactable = enabled;
@@ -1050,15 +1044,6 @@ internal static partial class VanillaMfdRebuild
             updatePreset.Help = custom ? "Overwrite " + selectedPreset + " with the switches as they stand." : wait;
             renamePreset.Help = custom ? "Rename " + selectedPreset + "." : wait;
             deletePreset.Help = custom ? "Delete " + selectedPreset + ". Asks for a second press." : wait;
-        }
-
-        private static int CountEnabled(List<TargetListSelector_ToggleButton> entries)
-        {
-            if (entries == null) return 0;
-            int count = 0;
-            for (int i = 0; i < entries.Count; i++)
-                if (entries[i] != null && entries[i].status) count++;
-            return count;
         }
 
         private static string NativeTargetLabel(TargetListSelector_ToggleButton entry)

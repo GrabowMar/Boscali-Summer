@@ -33,8 +33,31 @@ internal sealed class FeedCamera
     private bool Hdr => true;
 
     private static readonly HashSet<Camera> Lenses = new HashSet<Camera>();
+    private static readonly HashSet<UniversalAdditionalCameraData> KnownCameraData = new HashSet<UniversalAdditionalCameraData>();
+    private static readonly List<UniversalAdditionalCameraData> PruneScratch = new List<UniversalAdditionalCameraData>();
 
     internal static bool IsLens(Camera camera) => Lenses.Contains(camera);
+
+    internal static void TrackCameraData(UniversalAdditionalCameraData data)
+    {
+        if (data != null) KnownCameraData.Add(data);
+    }
+
+    internal static void CollectProtectedStacks(HashSet<VolumeStack> protectedStacks)
+    {
+        if (protectedStacks == null) return;
+        foreach (Camera lens in Lenses)
+            if (lens != null && lens.TryGetComponent(out UniversalAdditionalCameraData data) && data.volumeStack != null)
+                protectedStacks.Add(data.volumeStack);
+        PruneScratch.Clear();
+        foreach (UniversalAdditionalCameraData data in KnownCameraData)
+        {
+            if (data == null) PruneScratch.Add(data);
+            else if (data.volumeStack != null) protectedStacks.Add(data.volumeStack);
+        }
+        for (int i = 0; i < PruneScratch.Count; i++) KnownCameraData.Remove(PruneScratch[i]);
+        PruneScratch.Clear();
+    }
 
     public FeedCamera(string name, int width, int height, FeedLook look, bool pointFilter)
     {
@@ -129,6 +152,7 @@ internal sealed class FeedCamera
         UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
         if (data != null)
         {
+            TrackCameraData(data);
             data.antialiasing = AntialiasingMode.None;
             data.renderShadows = false;
             data.requiresDepthTexture = true;
@@ -209,6 +233,7 @@ internal static class FeedStackRecoveryPatch
     [HarmonyPostfix]
     private static void Postfix(UniversalAdditionalCameraData __instance)
     {
+        FeedCamera.TrackCameraData(__instance);
         VolumeStack stack = __instance.volumeStack;
         if (stack == null || stack.GetComponent<DepthOfField>() != null) return;
         __instance.volumeStack = VolumeManager.instance.CreateStack();

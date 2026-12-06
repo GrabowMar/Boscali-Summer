@@ -15,8 +15,9 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts;
 internal sealed partial class ShadowRoom : IFrontRoom
 {
     private const float TopH = 480f, FootX = 560f, FootRight = 190f;
-    private const int Cols = 12, Rows = 8, MaxTeams = 4, MaxTargets = SofWire.MaxTargets, MaxCamps = CampRules.MaxCamps, MaxGhosts = FrontRules.MaxQueue, MaxHeld = 4, MaxEnemies = 4,
+    private const int Cols = 12, Rows = 8, MaxTeams = 4, MaxTargets = SofWire.MaxTargets, MaxCamps = CampRules.MaxCamps, MaxHeld = 4, MaxEnemies = 4,
         Missions = 5;
+    private static readonly Vector2[] triPts = new Vector2[3], diaPts = new Vector2[4];
     private static readonly string[] OrderWord = { "PUSH", "HOLD", "EXFIL", "LIFT" };
     private static readonly string[] OrderHelp =
     {
@@ -35,7 +36,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
     private FrontBox situation;
     private FrontMap.AirbaseLayer airbases;
     private readonly TMP_Text[] teamLabels = new TMP_Text[MaxTeams], targetLabels = new TMP_Text[MaxTargets], campLabels = new TMP_Text[MaxCamps],
-        ghostLabels = new TMP_Text[MaxGhosts], heldLabels = new TMP_Text[MaxHeld], enemyMarks = new TMP_Text[MaxEnemies];
+        heldLabels = new TMP_Text[MaxHeld], enemyMarks = new TMP_Text[MaxEnemies];
     private TMP_Text footLabel;
     private readonly Image[] teamHits = new Image[MaxTeams];
     private readonly int[] hitSlots = new int[MaxTeams], hitTargets = new int[MaxTargets];
@@ -112,7 +113,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
             Red = RoomInk.Rgb(0x7F1A12), Olive = RoomInk.Rgb(0x364216), Amber = RoomInk.Rgb(0x5E3700), Blue = RoomInk.Rgb(0x1B4152), Biro = RoomInk.Rgb(0x1F3F8F),
             BoardInk = RoomInk.BoardInk, Hole = RoomInk.Rgb(0x0C0B08), Khaki = RoomInk.Khaki, TabIdle = RoomInk.Rgb(0xA8966A),
             PhotoPaper = RoomInk.Rgb(0xEFE9D6), PhotoDark = RoomInk.Rgb(0x1E261B), BackTop = RoomInk.Rgb(0x9FB1B6), BackLow = RoomInk.Rgb(0x7E9096),
-            Silhouette = RoomInk.Rgb(0x25303A), Gear = RoomInk.Rgb(0x3D4A38), Steel = RoomInk.Rgb(0x7E8791),
+            Silhouette = RoomInk.Rgb(0x25303A), Gear = RoomInk.Rgb(0x3D4A38),
             GaugeOk = RoomInk.Rgb(0x9DB84A), GaugeWarn = RoomInk.Rgb(0xE8A93A), GaugeAmmo = RoomInk.Rgb(0x6FA3B8),
             Shadow = RoomInk.Rgba(0f, 0f, 0f, 0.4f), Well = RoomInk.Rgb(0x1B160D, 0.92f);
 
@@ -131,61 +132,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
 
     private static class Hand
     {
-        public static float Noise(int seed, float t)
-        {
-            float a = seed * 12.9898f;
-            return 0.6f * Mathf.Sin(t * 1.3f + a) + 0.3f * Mathf.Sin(t * 3.1f + a * 1.7f) + 0.1f * Mathf.Sin(t * 7.3f + a * 2.3f);
-        }
-
-        public static float Hash(int seed, int i)
-        {
-            float s = Mathf.Sin(seed * 12.9898f + i * 78.233f) * 43758.5453f;
-            return s - Mathf.Floor(s);
-        }
-
-        public static void Stroke(FrontVector g, Vector2 a, Vector2 b, float w, Color k, int seed, float amp = 1.6f)
-        {
-            Vector2 d = b - a;
-            float len = d.magnitude;
-            if (len < 1f) return;
-            Vector2 n = new Vector2(-d.y, d.x) / len;
-            int seg = Mathf.Max(2, Mathf.CeilToInt(len / 9f));
-            Vector2 prev = a;
-            for (int i = 1; i <= seg; i++)
-            {
-                float t = (float)i / seg;
-                Vector2 p = a + d * t + n * (Noise(seed, t * len * 0.08f) * amp * Mathf.Sin(t * Mathf.PI));
-                g.Line(prev, p, w, k);
-                prev = p;
-            }
-        }
-
-        public static void Circle(FrontVector g, Vector2 c, float r, float w, Color k, int seed)
-        {
-            int steps = Mathf.Clamp(Mathf.CeilToInt(r * 1.1f), 18, 96);
-            float a0 = seed * 0.7f;
-            Vector2 prev = default;
-            for (int i = 0; i <= steps; i++)
-            {
-                float t = (float)i / steps;
-                float a = a0 + t * 1.12f * 2f * Mathf.PI;
-                float rr = r * (1f + 0.045f * Noise(seed + 3, t * 6f) + 0.07f * t);
-                Vector2 p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
-                if (i > 0) g.Line(prev, p, w, k);
-                prev = p;
-            }
-        }
-
-        public static void Hatch(FrontVector g, Vector2 c, float r, float gap, float w, Color k, bool mirror = false)
-        {
-            Vector2 n = mirror ? new Vector2(0.7071f, -0.7071f) : new Vector2(0.7071f, 0.7071f), t = mirror ? new Vector2(0.7071f, 0.7071f) : new Vector2(0.7071f, -0.7071f);
-            for (float d = -r + gap * 0.5f; d < r; d += gap)
-            {
-                float h = Mathf.Sqrt(Mathf.Max(0f, r * r - d * d));
-                g.Line(c + n * d - t * h, c + n * d + t * h, w, k);
-            }
-        }
-
         public static void DashRect(FrontVector g, float x, float y, float w, float h, float t, Color k, float dash = 4f, float gap = 3f)
         {
             g.Dashed(new Vector2(x, y), new Vector2(x + w, y), t, k, dash, gap);
@@ -196,47 +142,8 @@ internal sealed partial class ShadowRoom : IFrontRoom
 
         public static void Pin(FrontVector g, Vector2 p, float r, Color head)
         {
-            g.Disc(p + new Vector2(r * 0.5f, r * 0.7f), r, RoomInk.Rgba(0f, 0f, 0f, 0.42f), 14);
-            g.Disc(p, r + 1f, RoomInk.Rgba(0f, 0f, 0f, 0.55f), 14);
+            g.Disc(p, r + 1f, RoomInk.Rgba(0f, 0f, 0f, 0.5f), 14);
             g.Disc(p, r, head, 14);
-            g.Disc(p + new Vector2(-r * 0.32f, -r * 0.36f), r * 0.34f, RoomInk.Rgba(1f, 1f, 1f, 0.8f), 8);
-        }
-
-        public static void Hole(FrontVector g, float x, float y, float r = 2.6f)
-        {
-            g.Disc(new Vector2(x, y), r + 0.9f, RoomInk.Rgba(0f, 0f, 0f, 0.3f), 12);
-            g.Disc(new Vector2(x, y), r, Paper.Hole, 12);
-        }
-
-        public static void Clip(FrontVector g, float x, float y)
-        {
-            Color k = Paper.Steel, sh = RoomInk.Rgba(0f, 0f, 0f, 0.4f);
-            for (int pass = 0; pass < 2; pass++)
-            {
-                float o = pass == 0 ? 1.2f : 0f;
-                Color c = pass == 0 ? sh : k;
-                float x0 = x + o, y0 = y + o;
-                g.Line(new Vector2(x0 - 3.6f, y0), new Vector2(x0 - 3.6f, y0 - 14f), 1.6f, c);
-                ArcTop(g, new Vector2(x0, y0 - 14f), 3.6f, 1.6f, c);
-                g.Line(new Vector2(x0 + 3.6f, y0 - 14f), new Vector2(x0 + 3.6f, y0 + 1f), 1.6f, c);
-                g.Line(new Vector2(x0 + 3.6f, y0 + 1f), new Vector2(x0 + 1.4f, y0 + 3f), 1.6f, c);
-                g.Line(new Vector2(x0 + 1.4f, y0 + 3f), new Vector2(x0 - 1f, y0 + 1f), 1.6f, c);
-                g.Line(new Vector2(x0 - 1f, y0 + 1f), new Vector2(x0 - 1f, y0 - 10f), 1.6f, c);
-                ArcTop(g, new Vector2(x0 + 0.4f, y0 - 10f), 1.4f, 1.5f, c);
-                g.Line(new Vector2(x0 + 1.8f, y0 - 10f), new Vector2(x0 + 1.8f, y0 - 2f), 1.5f, c);
-            }
-        }
-
-        private static void ArcTop(FrontVector g, Vector2 c, float r, float w, Color k)
-        {
-            Vector2 prev = c + new Vector2(-r, 0f);
-            for (int i = 1; i <= 6; i++)
-            {
-                float a = Mathf.PI * (1f - i / 6f);
-                Vector2 p = c + new Vector2(Mathf.Cos(a) * r, -Mathf.Sin(a) * r);
-                g.Line(prev, p, w, k);
-                prev = p;
-            }
         }
 
         public static void HalfDisc(FrontVector g, Vector2 c, float rad, Color k)
@@ -292,8 +199,8 @@ internal sealed partial class ShadowRoom : IFrontRoom
             }
             if (lost)
             {
-                Stroke(g, new Vector2(r.xMin + 2f, r.yMin + 2f), new Vector2(r.xMax - 2f, r.yMax - 2f), 2.4f, Paper.Grease, 7, 1f);
-                Stroke(g, new Vector2(r.xMax - 2f, r.yMin + 2f), new Vector2(r.xMin + 2f, r.yMax - 2f), 2.4f, Paper.Grease, 9, 1f);
+                g.Line(new Vector2(r.xMin + 2f, r.yMin + 2f), new Vector2(r.xMax - 2f, r.yMax - 2f), 2.4f, Paper.Grease);
+                g.Line(new Vector2(r.xMax - 2f, r.yMin + 2f), new Vector2(r.xMin + 2f, r.yMax - 2f), 2.4f, Paper.Grease);
             }
         }
 
@@ -327,7 +234,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
             g.Frame(x, y, w, h, 1f, Paper.Pen);
         }
 
-        public static void Recon(FrontVector g, Rect r, int seed, TargetKind kind, bool live, bool printed = false)
+        public static void Recon(FrontVector g, Rect r, TargetKind kind, bool live, bool printed = false)
         {
             if (printed) g.Frame(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, 2f, Paper.PhotoPaper);
             else
@@ -335,42 +242,15 @@ internal sealed partial class ShadowRoom : IFrontRoom
                 g.Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, Paper.PhotoPaper);
                 g.Rect(r.x, r.y, r.width, r.height, Paper.PhotoDark);
             }
+            if (!live) return;
             Vector2 c = r.center;
-            if (!live)
-            {
-                for (float d = -r.height; d < r.width; d += 7f)
-                {
-                    Vector2 a = new Vector2(r.x + d, r.yMax), b = new Vector2(r.x + d + r.height, r.y);
-                    if (a.x < r.x) { a = new Vector2(r.x, r.yMax - (r.x - a.x)); }
-                    if (b.x > r.xMax) { b = new Vector2(r.xMax, r.y + (b.x - r.xMax)); }
-                    if (a.x < r.xMax && b.x > r.x) g.Line(a, b, 1f, RoomInk.Rgba(1f, 1f, 1f, 0.07f));
-                }
-                return;
-            }
-            for (int i = 0; i < 9 && !printed; i++)
-            {
-                float u = Hash(seed, i * 3), v = Hash(seed, i * 3 + 1), s = 0.08f + 0.12f * Hash(seed, i * 3 + 2);
-                float bw = Mathf.Min(r.width * s * 1.4f, r.width), bh = Mathf.Min(r.height * s * 1.2f, r.height);
-                float bx = r.x + (r.width - bw) * u, by = r.y + (r.height - bh) * v;
-                g.Rect(bx, by, bw, bh, RoomInk.Rgba(0.36f, 0.45f, 0.30f, 0.55f));
-            }
-            if (!printed) g.Line(new Vector2(r.x, r.y + r.height * (0.25f + 0.5f * Hash(seed, 40))), new Vector2(r.xMax, r.y + r.height * (0.25f + 0.5f * Hash(seed, 41))), 1.6f, RoomInk.Rgba(0.62f, 0.7f, 0.5f, 0.4f));
-            if (!printed) g.Line(new Vector2(r.x + r.width * (0.2f + 0.6f * Hash(seed, 42)), r.y), new Vector2(r.x + r.width * (0.2f + 0.6f * Hash(seed, 43)), r.yMax), 1.4f, RoomInk.Rgba(0.62f, 0.7f, 0.5f, 0.35f));
             Color cross = RoomInk.Rgba(0.94f, 0.95f, 0.82f, 0.7f);
             g.Line(new Vector2(r.x + 3f, c.y), new Vector2(c.x - 11f, c.y), 1f, cross);
             g.Line(new Vector2(c.x + 11f, c.y), new Vector2(r.xMax - 3f, c.y), 1f, cross);
             g.Line(new Vector2(c.x, r.y + 3f), new Vector2(c.x, c.y - 11f), 1f, cross);
             g.Line(new Vector2(c.x, c.y + 11f), new Vector2(c.x, r.yMax - 3f), 1f, cross);
-            Circle(g, c, Mathf.Min(13f, r.height * 0.28f), 1.8f, Paper.Grease, seed);
+            g.Ring(c, Mathf.Min(13f, r.height * 0.28f), 1.8f, Paper.Grease, 24);
             TargetGlyph(g, kind, c, 4.5f, Paper.Cream);
-            for (int sx = 0; sx < 2; sx++)
-                for (int sy = 0; sy < 2; sy++)
-                {
-                    Vector2 q = new Vector2(sx == 0 ? r.x + 3f : r.xMax - 3f, sy == 0 ? r.y + 3f : r.yMax - 3f);
-                    float dx = sx == 0 ? 5f : -5f, dy = sy == 0 ? 5f : -5f;
-                    g.Line(q, q + new Vector2(dx, 0f), 1f, cross);
-                    g.Line(q, q + new Vector2(0f, dy), 1f, cross);
-                }
         }
     }
 
@@ -384,7 +264,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
         for (int i = 0; i < MaxTeams; i++) teamLabels[i] = Pool(b, "TeamLabel" + i, 170f, 28f);
         for (int i = 0; i < MaxTargets; i++) targetLabels[i] = Pool(b, "TargetLabel" + i, 170f, 14f);
         for (int i = 0; i < MaxCamps; i++) campLabels[i] = Pool(b, "CampLabel" + i, 170f, 28f);
-        for (int i = 0; i < MaxGhosts; i++) ghostLabels[i] = Pool(b, "GhostLabel" + i, 200f, 14f);
         for (int i = 0; i < MaxHeld; i++) heldLabels[i] = Pool(b, "HeldLabel" + i, 170f, 28f);
         for (int i = 0; i < MaxEnemies; i++)
         {
@@ -439,15 +318,8 @@ internal sealed partial class ShadowRoom : IFrontRoom
         Hand.DashRect(g, x - 0.5f, y - 0.5f, w + 1f, h + 1f, 1f, Paper.PenDim);
     }
 
-    private AvControl Button(RectTransform p, string label, float x, float y, float w, float h, AvButtonStyle style, Action click, string help)
-    {
-        AvControl c = AvControl.Make(p, new AvControl.Spec(label, click, style));
-        c.Accent = RoomInk.Gold;
-        AvLay.Place(c.Rect, x, y, w, h);
-        c.SingleLine();
-        if (!string.IsNullOrEmpty(help)) c.Help = help;
-        return c;
-    }
+    private AvControl Button(RectTransform p, string label, float x, float y, float w, float h, AvButtonStyle style, Action click, string help) =>
+        FrontKit.Button(p, label, x, y, w, h, RoomInk.Gold, click, help, style);
 
     public void Paint(FrontRoomView v)
     {
@@ -501,14 +373,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
 
     public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse) => plate.Cursor(mouse, pick != PickMode.None);
 
-    private bool ToBox(Vector2 screen, out Vector2 p)
-    {
-        RectTransform box = situation.Rect;
-        p = default;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(box, screen, null, out Vector2 lp)) return false;
-        p = new Vector2(lp.x - box.rect.xMin, box.rect.yMax - lp.y);
-        return true;
-    }
+    private bool ToBox(Vector2 screen, out Vector2 p) => FrontKit.Local(situation.Rect, screen, out p);
 
     private bool Near(Vector2 p, float u, float v) => (P(u, v) - p).sqrMagnitude < MarkerClear * MarkerClear;
 
@@ -579,15 +444,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
             labels.Take(new Rect(p.x - 14f, p.y - 14f, 28f, 28f));
         }
 
-        for (int i = 0; i < s.Ghosts.Count; i++)
-        {
-            Vector2 p = P(s.Ghosts[i].U, s.Ghosts[i].V);
-            g.Disc(p, 9f, AvInk.Ground.WithAlpha(0.6f), 18);
-            g.Ring(p, 9f, 1.6f, own.WithAlpha(0.9f), 24, 3f, 2f);
-            g.Disc(p, 3f, own.WithAlpha(0.6f), 10);
-            labels.Take(new Rect(p.x - 12f, p.y - 12f, 24f, 24f));
-        }
-
         int placed = 0;
         for (int pass = 0; pass < 2; pass++)
             for (int i = 0; i < MaxTargets; i++)
@@ -612,13 +468,12 @@ internal sealed partial class ShadowRoom : IFrontRoom
             TargetGlyph(g, t.Kind, p, 7f, k);
             if (t.Resisted) g.Line(p + new Vector2(-9f, 9f), p + new Vector2(9f, -9f), 1.6f, dim);
             Color mark = t.Resisted ? dim.WithAlpha(0.8f) : grease;
-            Hand.Circle(g, p, 12f, 1.9f, mark, t.Id * 5 + 1);
-            Hand.Circle(g, p, 16.5f, 1.7f, mark.WithAlpha(0.85f), t.Id * 5 + 3);
-            if (t.Exploit) Hand.Circle(g, p, 21f, 1.5f, amber, t.Id * 5 + 4);
+            g.Ring(p, 13f, 1.8f, mark, 28);
+            if (t.Exploit) g.Ring(p, 18f, 1.4f, amber, 32, 3f, 2f);
             if (t.Selected)
             {
                 FrontKit.Brackets(g, p, 19f, AvInk.Select);
-                g.Ring(p, 27f, 1.2f, AvInk.Select.WithAlpha(0.7f), 36, 1f, 1f);
+                g.Ring(p, 25f, 1.2f, AvInk.Select.WithAlpha(0.75f), 36, 1f, 1f);
             }
             labels.Take(new Rect(p.x - 18f, p.y - 18f, 36f, 36f));
         }
@@ -634,8 +489,12 @@ internal sealed partial class ShadowRoom : IFrontRoom
         {
             if (i >= s.Enemies.Count) { enemyMarks[i].gameObject.SetActive(false); continue; }
             Vector2 p = P(s.Enemies[i].X, s.Enemies[i].Y);
-            g.Quad(p + new Vector2(0f, -11f), p + new Vector2(11f, 0f), p + new Vector2(0f, 11f), p + new Vector2(-11f, 0f), foe.WithAlpha(0.22f));
-            g.Polyline(new[] { p + new Vector2(0f, -11f), p + new Vector2(11f, 0f), p + new Vector2(0f, 11f), p + new Vector2(-11f, 0f) }, 1.6f, foe, true);
+            diaPts[0] = p + new Vector2(0f, -11f);
+            diaPts[1] = p + new Vector2(11f, 0f);
+            diaPts[2] = p + new Vector2(0f, 11f);
+            diaPts[3] = p + new Vector2(-11f, 0f);
+            g.Quad(diaPts[0], diaPts[1], diaPts[2], diaPts[3], foe.WithAlpha(0.22f));
+            g.Polyline(diaPts, 1.6f, foe, true);
             enemyMarks[i].gameObject.SetActive(true);
             enemyMarks[i].text = i < s.EnemyMark.Count ? s.EnemyMark[i] : "?";
             AvLay.Place(enemyMarks[i].rectTransform, p.x - 9f, p.y - 9f, 18f, 18f);
@@ -669,28 +528,19 @@ internal sealed partial class ShadowRoom : IFrontRoom
             Vector2 p = P(t.X, t.Y);
             float er = 14f + t.Exposure / 100f * 56f;
             Color ek = ExposureInk(t.Exposure);
-            g.Ring(p, 70f, 1f, ek.WithAlpha(0.18f), 56, 1f, 1f);
-            Hand.Hatch(g, p, er, 5f, 1.1f, ek.WithAlpha(0.45f));
-            if (t.Exposure >= 70) Hand.Hatch(g, p, er, 5f, 1f, ek.WithAlpha(0.3f), true);
-            g.Ring(p, er, 1.6f, ek.WithAlpha(0.9f), 56);
+            g.Ring(p, 70f, 1f, ek.WithAlpha(0.18f), 48, 1f, 1f);
+            g.Disc(p, er, ek.WithAlpha(t.Exposure >= 70 ? 0.14f : 0.08f), 36);
+            g.Ring(p, er, 1.6f, ek.WithAlpha(0.9f), 48);
+            if (t.Exposure >= 70) g.Ring(p, er + 4f, 1.2f, ek.WithAlpha(0.7f), 48, 3f, 2f);
             if (t.HasDest)
             {
                 Vector2 d = P(t.DestX, t.DestY), u = (d - p).normalized, nrm = new Vector2(-u.y, u.x);
-                int seed = 17 + t.Slot * 29;
-                Vector2 a0 = p + u * 12f, a1 = d - u * 3f;
-                if (t.Selected) Hand.Stroke(g, a0, a1, 3.2f, grease, seed, 2.2f);
-                else
-                {
-                    Hand.Stroke(g, a0, a1, 5.8f, RoomInk.Rgba(0.96f, 0.93f, 0.82f, 0.5f), seed, 2.2f);
-                    Hand.Stroke(g, a0, a1, 3.4f, RoomInk.Rgba(0.05f, 0.04f, 0.03f, 0.97f), seed, 2.2f);
-                }
                 Color pen = t.Selected ? grease : RoomInk.Rgba(0.07f, 0.06f, 0.04f, 0.96f);
+                g.Line(p + u * 12f, d - u * 3f, t.Selected ? 2.6f : 2.2f, pen);
                 Vector2 h1 = d - u * 11f + nrm * 5.5f, h2 = d - u * 11f - nrm * 5.5f;
-                if (!t.Selected) { g.Line(d, h1, 4f, RoomInk.Rgba(0.96f, 0.93f, 0.82f, 0.55f)); g.Line(d, h2, 4f, RoomInk.Rgba(0.96f, 0.93f, 0.82f, 0.55f)); }
                 g.Line(d, h1, 2.2f, pen);
                 g.Line(d, h2, 2.2f, pen);
-                if (!t.Selected) Hand.Circle(g, d + u * 3f, 7f, 4f, RoomInk.Rgba(0.96f, 0.93f, 0.82f, 0.5f), seed + 2);
-                Hand.Circle(g, d + u * 3f, 7f, t.Selected ? 2f : 2.2f, pen, seed + 2);
+                g.Ring(d + u * 3f, 6.5f, t.Selected ? 2f : 1.8f, pen, 20);
                 labels.Take(new Rect(d.x - 9f, d.y - 9f, 18f, 18f));
             }
             if (t.Lasing)
@@ -746,20 +596,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
         }
         for (int i = cl; i < MaxCamps; i++) campLabels[i].gameObject.SetActive(false);
 
-        int gl = 0;
-        for (int i = 0; i < s.Ghosts.Count && gl < MaxGhosts; i++)
-        {
-            Vector2 p = P(s.Ghosts[i].U, s.Ghosts[i].V);
-            if (!plate.Shown(p, 12f)) continue;
-            TMP_Text lt = ghostLabels[gl];
-            lt.gameObject.SetActive(true);
-            FrontKit.Set(lt, s.Ghosts[i].Label, own);
-            Rect spot = labels.Place(lt, p, 14f, true, true);
-            if (spot.width <= 0f) { lt.gameObject.SetActive(false); continue; }
-            Tape(g, spot, own);
-            gl++;
-        }
-        for (int i = gl; i < MaxGhosts; i++) ghostLabels[i].gameObject.SetActive(false);
         for (int i = 0; i < MaxHeld && i < s.Held.Count; i++)
         {
             SofHeldView hv = s.Held[i];
@@ -810,10 +646,17 @@ internal sealed partial class ShadowRoom : IFrontRoom
         switch (kind)
         {
             case TargetKind.Ground:
-                g.Polyline(new[] { p + new Vector2(-r, -r * 0.7f), p + new Vector2(r, -r * 0.7f), p + new Vector2(0f, r) }, 1.6f, k, true);
+                triPts[0] = p + new Vector2(-r, -r * 0.7f);
+                triPts[1] = p + new Vector2(r, -r * 0.7f);
+                triPts[2] = p + new Vector2(0f, r);
+                g.Polyline(triPts, 1.6f, k, true);
                 break;
             case TargetKind.Anchor:
-                g.Polyline(new[] { p + new Vector2(0f, -r), p + new Vector2(r, 0f), p + new Vector2(0f, r), p + new Vector2(-r, 0f) }, 1.6f, k, true);
+                diaPts[0] = p + new Vector2(0f, -r);
+                diaPts[1] = p + new Vector2(r, 0f);
+                diaPts[2] = p + new Vector2(0f, r);
+                diaPts[3] = p + new Vector2(-r, 0f);
+                g.Polyline(diaPts, 1.6f, k, true);
                 g.Disc(p, 2f, k, 8);
                 break;
             case TargetKind.Relay:
@@ -1005,7 +848,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
             Hand.Bust(g, photo, slot, t.Wounded, t.Stamp == "LOST");
             Hand.Gauge(g, 118f, TabH + 39f, 84f, 7f, t.Exposure / 100f, Paper.ExposureBar(t.Exposure));
             Hand.Gauge(g, 118f, TabH + 52.5f, 84f, 7f, t.Ammo / 100f, t.Ammo < SofDesk.AmmoPerMission ? Paper.Grease : Paper.GaugeAmmo);
-            if (sel) Hand.Clip(g, 49f, TabH + 19f);
 
             for (int i = 0; i < verbs.Length; i++)
             {

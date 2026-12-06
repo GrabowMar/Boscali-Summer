@@ -32,7 +32,6 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
     private static readonly int ParamsId = Shader.PropertyToID("_EmblemParams");
 
     internal static string Status { get; private set; } = string.Empty;
-    internal static TailPaint Live { get; private set; }
 
     private readonly struct Spot
     {
@@ -121,16 +120,11 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
     private ManualLogSource log;
     private CrestBoard crests;
     private ProgressionNet net;
-    private string gatherText, ownText, forcedEmblem;
+    private string gatherText, ownText;
     private EmblemDesign gatherDesign = EmblemDesign.Default, ownDesign = EmblemDesign.Default;
     private Material bake;
     private bool bakeTried, finsShared;
     private float nextPoll;
-    private double lastBakeMs;
-    private int bakes, packs;
-    private EmblemPaint? forcedMode;
-    private Transform shotFin;
-    private Spot shotSpot;
 
     private readonly List<Coat> coats = new List<Coat>(MaximumCoats);
     private readonly List<Worn> worn = new List<Worn>(MaximumWorn);
@@ -145,7 +139,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
 
     public void Configure(WingSettings wingSettings, ManualLogSource logger, CrestBoard board, ProgressionNet network)
     {
-        settings = wingSettings; log = logger; crests = board; net = network; Live = this;
+        settings = wingSettings; log = logger; crests = board; net = network;
     }
 
     public void ResetForScene()
@@ -161,7 +155,6 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
         for (int i = 0; i < arts.Count; i++) if (arts[i].Texture != null) Destroy(arts[i].Texture);
         arts.Clear();
         if (bake != null) Destroy(bake);
-        if (Live == this) Live = null;
     }
 
     private void Update()
@@ -191,7 +184,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
             }
             net.PublishCrest(ownDesign, settings.EmblemPaint.Value);
         }
-        EmblemPaint mode = forcedMode ?? settings.EmblemPaint.Value;
+        EmblemPaint mode = settings.EmblemPaint.Value;
         if (mode == EmblemPaint.Off)
         {
             if (worn.Count > 0 || coats.Count > 0) StripAll();
@@ -234,13 +227,13 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
     private void Gather(EmblemFinish finish)
     {
         wanted.Clear();
-        string emblemText = forcedEmblem ?? settings.Emblem.Value;
+        string emblemText = settings.Emblem.Value;
         if (!string.Equals(emblemText, gatherText, StringComparison.Ordinal))
         {
             gatherText = emblemText;
             gatherDesign = EmblemDesign.Parse(emblemText, EmblemDesign.Default);
         }
-        var own = new Marking(gatherDesign, finish, forcedEmblem != null ? string.Empty : settings.EmblemFile.Value);
+        var own = new Marking(gatherDesign, finish, settings.EmblemFile.Value);
 
         flight.Clear();
         if (WingRosterState.Count > 0) WingRosterState.ResolveAircraft(flight);
@@ -351,7 +344,6 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
                 Mesh mesh = filter != null ? filter.sharedMesh : null;
                 if (mesh != null && fins.Count < fins.Capacity && Spots.TryGetValue(mesh.name, out Spot spot))
                 {
-                    if (fins.Count == 0) { shotFin = renderer.transform; shotSpot = spot; }
                     finsShared |= spot.Shared;
                     fins.Add(new KeyValuePair<Mesh, Spot>(mesh, spot));
                 }
@@ -452,10 +444,8 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
             Graphics.Blit(work, painted);
             painted.GenerateMips();
             if (source is Texture2D atlas && atlas.streamingMipmaps) atlas.ClearRequestedMipmapLevel();
-            lastBakeMs = watch.Elapsed.TotalMilliseconds;
-            bakes++;
             log?.LogInfo("[TailPaint] baked " + fins.Count + " fin(s) into " + source.name + " " + source.width + "x" +
-                source.height + " in " + lastBakeMs.ToString("0.0") + " ms (CPU submit; one-off).");
+                source.height + " in " + watch.Elapsed.TotalMilliseconds.ToString("0.0") + " ms (CPU submit; one-off).");
             bool opaque = source is Texture2D flat && (flat.format == TextureFormat.DXT1 || flat.format == TextureFormat.DXT1Crunched);
             return new Coat { Source = source, Marking = marking, Painted = painted, Alpha = !opaque, Srgb = srgb };
         }
@@ -525,7 +515,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
                 for (int k = 0; k < worn.Count; k++)
                     if (worn[k].Coat == coat && worn[k].Aircraft != null) Repaint(worn[k].Aircraft, working, packed);
                 coat.Packed = packed; coat.Painted = null;
-                working.Release(); Destroy(working); packs++;
+                working.Release(); Destroy(working);
             }
             catch (Exception error) { log?.LogWarning("[TailPaint] packing failed; keeping the unpacked copy: " + error.Message); }
         }
@@ -545,69 +535,5 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
         if (coat.Painted != null) { coat.Painted.Release(); Destroy(coat.Painted); coat.Painted = null; }
         if (coat.Packed != null) { Destroy(coat.Packed); coat.Packed = null; }
         coat.Packing = null;
-    }
-
-    internal Dictionary<string, object> Readout()
-    {
-        long bytes = 0; int packedCoats = 0;
-        for (int i = 0; i < coats.Count; i++)
-        {
-            Texture current = coats[i].Current;
-            if (current == null) continue;
-            if (coats[i].Packed != null) { packedCoats++; bytes += LiveryCodec.Size(current.width, current.height, coats[i].Alpha); }
-            else bytes += (long)current.width * current.height * 4L * 4L / 3L;
-        }
-        return new Dictionary<string, object>
-        {
-            ["ok"] = true, ["mode"] = (forcedMode ?? settings.EmblemPaint.Value).ToString(),
-            ["emblem"] = forcedEmblem ?? settings.Emblem.Value, ["status"] = Status, ["shader"] = bake != null ? 1 : 0,
-            ["aircraftPainted"] = worn.Count, ["coats"] = coats.Count, ["coatsPacked"] = packedCoats,
-            ["coatBytes"] = bytes, ["bakes"] = bakes, ["packs"] = packs, ["lastBakeMs"] = lastBakeMs,
-            ["unfit"] = unfit.Count, ["numberLeftOff"] = finsShared ? 1 : 0,
-        };
-    }
-
-    internal Dictionary<string, object> Shoot(string name, float side, float distance)
-    {
-        if (shotFin == null) return new Dictionary<string, object> { ["ok"] = false, ["error"] = "no fin surveyed yet" };
-        var rig = new GameObject("BoscaliTailPaintShot");
-        RenderTexture target = RenderTexture.GetTemporary(1280, 720, 24, RenderTextureFormat.ARGB32);
-        RenderTexture previous = RenderTexture.active;
-        try
-        {
-            Vector3 centre = shotFin.TransformPoint(shotSpot.Centre);
-            Vector3 normal = shotFin.TransformDirection(shotSpot.Normal).normalized * (side < 0f ? -1f : 1f);
-            Vector3 up = shotFin.TransformDirection(shotSpot.Up).normalized;
-            rig.transform.position = centre + normal * distance + up * (distance * 0.12f);
-            rig.transform.rotation = Quaternion.LookRotation(centre - rig.transform.position, up);
-            Camera camera = rig.AddComponent<Camera>();
-            camera.fieldOfView = 30f; camera.nearClipPlane = 0.3f; camera.farClipPlane = 30000f;
-            camera.targetTexture = target; camera.Render();
-            RenderTexture.active = target;
-            var read = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
-            read.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
-            read.Apply();
-            string folder = System.IO.Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer");
-            System.IO.Directory.CreateDirectory(folder);
-            string file = System.IO.Path.Combine(folder, "tailpaint-" + System.IO.Path.GetFileNameWithoutExtension(name ?? "shot") + ".png");
-            System.IO.File.WriteAllBytes(file, read.EncodeToPNG());
-            Destroy(read);
-            Dictionary<string, object> result = Readout();
-            result["file"] = file; result["fin"] = shotFin.name;
-            return result;
-        }
-        catch (Exception error) { return new Dictionary<string, object> { ["ok"] = false, ["error"] = error.Message }; }
-        finally { RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); Destroy(rig); }
-    }
-
-    internal Dictionary<string, object> Apply(Dictionary<string, object> args)
-    {
-        if (args != null)
-        {
-            if (args.TryGetValue("mode", out object mode) && mode is string modeText && Enum.TryParse(modeText, true, out EmblemPaint parsed)) forcedMode = parsed;
-            if (args.TryGetValue("emblem", out object emblem) && emblem is string emblemText && EmblemDesign.TryParse(emblemText, out _)) forcedEmblem = emblemText;
-        }
-        nextPoll = 0f;
-        return Readout();
     }
 }

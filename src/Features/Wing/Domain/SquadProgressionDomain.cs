@@ -434,9 +434,6 @@ internal readonly struct EmblemDesign : IEquatable<EmblemDesign>
     private static readonly int[] AnyTincture = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
     private static readonly int[] HostileField = { 2, 5, 11, 6 };
     private static readonly int[] HostileInk = { 0, 1, 5, 2, 6 };
-    private const int LegacyShapeCount = 4, LegacyChargeCount = 5, LegacyPaletteCount = 6;
-    private static readonly byte[] LegacyField = { 4, 3, 1, 2, 5, 5 };
-    private static readonly byte[] LegacyInk = { 0, 0, 5, 0, 8, 1 };
 
     public readonly byte Shape, Division, Charge, Accent, Field, Second, Ink, Number;
 
@@ -523,21 +520,11 @@ internal readonly struct EmblemDesign : IEquatable<EmblemDesign>
         design = default;
         if (string.IsNullOrEmpty(text)) return false;
         string[] parts = text.Split('.');
-        if (parts.Length != LayerCount && parts.Length != 3) return false;
-        var values = new byte[parts.Length];
-        for (int i = 0; i < parts.Length; i++)
-            if (!byte.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i])) return false;
-
-        if (parts.Length == 3)
-        {
-            if (values[0] >= LegacyShapeCount || values[1] >= LegacyChargeCount || values[2] >= LegacyPaletteCount)
-                return false;
-            byte field = LegacyField[values[2]];
-            design = new EmblemDesign(values[0], 0, values[1], 0, field, field, LegacyInk[values[2]], 0);
-            return true;
-        }
+        if (parts.Length != LayerCount) return false;
+        var values = new byte[LayerCount];
         for (int i = 0; i < LayerCount; i++)
-            if (values[i] >= Count((EmblemLayer)i)) return false;
+            if (!byte.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i]) ||
+                values[i] >= Count((EmblemLayer)i)) return false;
         design = new EmblemDesign(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
         return true;
     }

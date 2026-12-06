@@ -315,15 +315,7 @@ internal static class ThirdPersonWeaponProjection
 
 internal static class VisorIdentity
 {
-    public const int CallsignMax = 14, AirframeMax = 18;
-
-    public static string Callsign()
-    {
-        string name = null;
-        if (WingRosterState.RosterAvailable) name = WingRosterState.Pilot.Callsign;
-        if (string.IsNullOrWhiteSpace(name)) name = EventFeed.OwnPlayer();
-        return Clean(name, CallsignMax, "PILOT");
-    }
+    private const int AirframeMax = 18;
 
     public static string Airframe(Aircraft aircraft)
     {

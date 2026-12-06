@@ -123,23 +123,15 @@ internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService,
         internal Operation Active;
         internal int Revision, NextId = 1, ObjectiveCursor;
         internal float NextReview, NextHold, FirstDealAt = -1f, OfferDeadline, SensedAt = -1f, LastVetoUntil;
-#pragma warning disable CS0649
-        internal float FrozenUntil;
-#pragma warning restore CS0649
         internal bool DeadlineArmed, InReview, GroundSeen, HasObjectives;
         internal RejectTally Tally;
         internal GroundReason GroundShown = GroundReason.Unknown, GroundPending = GroundReason.Unknown;
         internal TheaterCensus Census = TheaterCensus.Unmeasured;
         internal TheaterResultView LastResult;
         internal float LastResultAt;
-
         internal TheaterWarSnapshot Published;
 
         internal float PublishedAt;
-
-        internal int HostileFixes, PostsHit;
-        internal int StaffPicks, PilotPicks, StaffOverrides, Redirects, TrendWrites, RewardPaidTotal, ResultFunds;
-        internal float FirstDeckAt = -1f, StaffPickedAt = -1f, AgeAtRefreshMax = -1f;
     }
 
     internal void Configure(TheaterOpsSettings config, TheaterPriorityService priorityService, LivingFrontNet transport,
@@ -203,7 +195,7 @@ internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService,
         FactionWar war = StateOf(hq.faction.factionName);
         if (war == null) return;
         war.HQ = hq;
-        if (now >= war.NextReview && now >= war.FrozenUntil) { BeginScan(war, now); FinishScanStep(now); }
+        if (now >= war.NextReview) { BeginScan(war, now); FinishScanStep(now); }
     }
 
     private void FinishScanStep(float now)
@@ -277,8 +269,6 @@ internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService,
     {
         FactionWar war = reviewWar;
         float now = reviewNow;
-        float age = SnapshotAge.Host(now, war.SensedAt);
-        if (age > war.AgeAtRefreshMax) war.AgeAtRefreshMax = age;
         war.InReview = true;
         try
         {

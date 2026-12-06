@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using BepInEx.Bootstrap;
 using Cysharp.Threading.Tasks;
@@ -60,11 +59,22 @@ internal static class MapKitCatalog
         return found != null ? found.gameObject : null;
     }
 
+    private static Material FindKitMaterial(GameObject target)
+    {
+        if (target == null) return null;
+        foreach (MeshRenderer r in target.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Material m = r != null ? r.sharedMaterial : null;
+            if (m != null && m.name == "KitModel") return m;
+        }
+        return null;
+    }
+
     public static void Dress()
     {
         if (dressed) return;
         Open();
-        Material material = root != null ? root.GetComponentsInChildren<MeshRenderer>(true).Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name == "KitModel") : null;
+        Material material = FindKitMaterial(root);
         if (material == null) return;
         Plugin.Logger?.LogInfo("[Maps] Scenery kit surfaces: detail " +
             (material.GetTexture("_DetailTex") != null ? "on" : "off") +
@@ -107,9 +117,16 @@ internal static class MapKitCatalog
         }
         material.SetVector("_TexGain", gains);
         dressed = found[0] != null && found[1] != null && found[2] != null;
+        var foundAlbedoNames = new List<string>(4);
+        var foundNormalNames = new List<string>(4);
+        for (int i = 0; i < 4; i++)
+        {
+            if (found[i] != null) foundAlbedoNames.Add(wanted[i]);
+            if (foundNormals[i] != null) foundNormalNames.Add(wantedNormals[i]);
+        }
         Plugin.Logger?.LogInfo("[Maps] Scenery kit dressed: albedo [" +
-            string.Join(", ", wanted.Where((w, i) => found[i] != null)) + "], normals [" +
-            string.Join(", ", wantedNormals.Where((w, i) => foundNormals[i] != null)) + "].");
+            string.Join(", ", foundAlbedoNames) + "], normals [" +
+            string.Join(", ", foundNormalNames) + "].");
     }
 
     public static void Close()
@@ -154,8 +171,17 @@ internal static class MapKitCatalog
                 tried = true;
                 return;
             }
-            manifest.kinds = manifest.kinds.Where(k => k != null && !string.IsNullOrEmpty(k.name)).ToArray();
-            Plugin.Logger?.LogInfo("[Maps] Scenery kit opened from " + source + ": " + manifest.kinds.Length + " kinds, " + manifest.kinds.Sum(k => k.variants) + " shapes." +
+            var validKinds = new List<KitManifest.Kind>(manifest.kinds.Length);
+            int totalVariants = 0;
+            for (int i = 0; i < manifest.kinds.Length; i++)
+            {
+                KitManifest.Kind k = manifest.kinds[i];
+                if (k == null || string.IsNullOrEmpty(k.name)) continue;
+                validKinds.Add(k);
+                totalVariants += k.variants;
+            }
+            manifest.kinds = validKinds.ToArray();
+            Plugin.Logger?.LogInfo("[Maps] Scenery kit opened from " + source + ": " + manifest.kinds.Length + " kinds, " + totalVariants + " shapes." +
                 " Atlas: mirror_field (instanced) _Atlas = " + AtlasFlag("mirror_field", true) + ", cargo_ship (solid) _Atlas = " + AtlasFlag("cargo_ship", false) + ".");
         }
         catch (Exception error)
@@ -201,7 +227,15 @@ internal sealed class MapMissions
         mode = null;
         foreach (MapEntry e in MapCatalog.All)
         {
-            MapMode m = e.Modes.FirstOrDefault(x => string.Equals(Title(e, x), name, StringComparison.OrdinalIgnoreCase));
+            MapMode m = null;
+            for (int i = 0; i < e.Modes.Length; i++)
+            {
+                if (string.Equals(Title(e, e.Modes[i]), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    m = e.Modes[i];
+                    break;
+                }
+            }
             if (m == null && !string.Equals(e.Manifest.displayName, name, StringComparison.OrdinalIgnoreCase)) continue;
             entry = e;
             mode = m;
@@ -214,8 +248,17 @@ internal sealed class MapMissions
     {
         internal Group() : base("Boscali Summer Maps") { }
 
-        public override IEnumerable<MissionKey> GetMissions() =>
-            MapCatalog.All.SelectMany(e => new[] { e.Manifest.displayName }.Concat(e.Modes.Select(m => Title(e, m)))).Select(name => new MissionKey(name, this));
+        public override IEnumerable<MissionKey> GetMissions()
+        {
+            var keys = new List<MissionKey>();
+            foreach (MapEntry e in MapCatalog.All)
+            {
+                keys.Add(new MissionKey(e.Manifest.displayName, this));
+                for (int i = 0; i < e.Modes.Length; i++)
+                    keys.Add(new MissionKey(Title(e, e.Modes[i]), this));
+            }
+            return keys;
+        }
 
         public override bool TryGetJson(MissionKey key, out string json)
         {
@@ -252,8 +295,13 @@ internal sealed class MapMissions
                 Own(root, entry.Manifest, mode);
                 Stand(root, entry.Manifest, mode?.sides);
                 if (mode != null && root["airbases"] is JArray bases)
-                    Plugin.Logger?.LogInfo("[Maps] " + key.Key + " airbases: " + string.Join(", ", bases.OfType<JObject>().Select(a =>
-                        (string)a["UniqueName"] + "=" + ((bool?)a["Disabled"] == true ? "off" : (string)a["faction"]))));
+                {
+                    var airbaseLog = new List<string>(bases.Count);
+                    for (int i = 0; i < bases.Count; i++)
+                        if (bases[i] is JObject a)
+                            airbaseLog.Add((string)a["UniqueName"] + "=" + ((bool?)a["Disabled"] == true ? "off" : (string)a["faction"]));
+                    Plugin.Logger?.LogInfo("[Maps] " + key.Key + " airbases: " + string.Join(", ", airbaseLog));
+                }
                 json = root.ToString(Formatting.None);
                 return true;
             }
@@ -271,7 +319,10 @@ internal sealed class MapMissions
             {
                 MapManifest.Strip strip = manifest.strips[n];
                 string name = manifest.displayName + " Strip " + (n + 1);
-                if (!(airbases.FirstOrDefault(a => a is JObject && (string)a["UniqueName"] == name) is JObject airbase))
+                JObject airbase = null;
+                for (int i = 0; i < airbases.Count; i++)
+                    if (airbases[i] is JObject cand && (string)cand["UniqueName"] == name) { airbase = cand; break; }
+                if (airbase == null)
                 {
                     string side = strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
                     airbases.Add(airbase = mode != null

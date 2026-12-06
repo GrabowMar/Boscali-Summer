@@ -22,14 +22,32 @@ internal static class MaterialProvider
 
     private static Material FindCargoHookRope()
     {
-        SlingloadHook[] allHooks = UnityEngine.Object.FindObjectsByType<SlingloadHook>(FindObjectsSortMode.None);
-        for (int i = 0; i < allHooks.Length; i++)
+        if (UnitRegistry.allAircraft != null)
         {
-            if (allHooks[i] != null)
+            for (int i = 0; i < UnitRegistry.allAircraft.Count; i++)
             {
-                LineRenderer lr = allHooks[i].GetComponentInChildren<LineRenderer>();
-                if (lr != null && lr.sharedMaterial != null)
-                    return lr.sharedMaterial;
+                Aircraft ac = UnitRegistry.allAircraft[i];
+                if (ac == null) continue;
+                SlingloadHook hook = ac.GetComponentInChildren<SlingloadHook>(true);
+                if (hook != null)
+                {
+                    LineRenderer lr = hook.GetComponentInChildren<LineRenderer>();
+                    if (lr != null && lr.sharedMaterial != null) return lr.sharedMaterial;
+                }
+            }
+        }
+        if (Encyclopedia.i != null && Encyclopedia.i.aircraft != null)
+        {
+            for (int i = 0; i < Encyclopedia.i.aircraft.Count; i++)
+            {
+                AircraftDefinition def = Encyclopedia.i.aircraft[i];
+                if (def == null || def.unitPrefab == null) continue;
+                SlingloadHook hook = def.unitPrefab.GetComponentInChildren<SlingloadHook>(true);
+                if (hook != null)
+                {
+                    LineRenderer lr = hook.GetComponentInChildren<LineRenderer>();
+                    if (lr != null && lr.sharedMaterial != null) return lr.sharedMaterial;
+                }
             }
         }
         return null;

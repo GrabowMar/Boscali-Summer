@@ -118,11 +118,13 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
     internal void ReceiveRequest(INetworkPlayer sender, RopeExfilRequest message)
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat") || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+            !MissionProfile.AllowsModule("urban-combat") || sender == null || !sender.IsAuthenticated ||
+            !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
         Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled) return;
-        if (!throttle.Allow((ulong)aircraft.persistentID.Id, Time.unscaledTime, RequestInterval)) return;
+        if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != player.HQ) return;
+        ulong actorId = PlayerIdentity.Of(player);
+        if (actorId == PlayerIdentity.None) actorId = (ulong)aircraft.persistentID.Id;
+        if (!throttle.Allow(actorId, Time.unscaledTime, RequestInterval)) return;
         Exfil(aircraft);
     }
 
@@ -130,7 +132,12 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
             !MissionProfile.AllowsModule("urban-combat")) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) || !(unit is Aircraft aircraft)) return;
+        if (message.Count == 0 || message.Count > 32 ||
+            !float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
+            !float.IsFinite(message.Height) || message.Height < 0f || message.Height > 500f)
+            return;
+        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) ||
+            !(unit is Aircraft aircraft) || aircraft.disabled) return;
         if (AirAssaultController.Instance != null)
             AirAssaultController.Instance.PlayExfil(aircraft, new Vector3(message.X, message.Y, message.Z), message.Count, message.Height);
     }

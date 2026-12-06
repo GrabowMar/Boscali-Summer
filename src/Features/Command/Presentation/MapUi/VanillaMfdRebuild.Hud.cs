@@ -80,8 +80,8 @@ internal static partial class VanillaMfdRebuild
             gates.SetGlyphs(i =>
             {
                 HUDOptions o = Options;
-                return GateGlyph(o != null && o.listCategories != null && i < o.listCategories.Count
-                    ? NativeCategoryLabel(o.listCategories[i], i) : "");
+                return CategoryGlyph(o != null && o.listCategories != null && i < o.listCategories.Count
+                    ? NativeCategoryLabel(o.listCategories[i], i) : "", AvIcon.Filter);
             });
 
             vehicleSection = page.Section(AvIcon.ChartArrows, "HUD GROUND TYPES", "LISTED = FULL MARKER");
@@ -156,28 +156,13 @@ internal static partial class VanillaMfdRebuild
                 icons: i => DefinitionIcon(o.listBuildingTypes[i]),
                 details: i => i < BuildingNotes.Length ? BuildingNotes[i] : null);
 
-            int veh = CountEnabled(o.listVehicleTypes), bld = CountEnabled(o.listBuildingTypes);
+            int veh = CountEnabled(o.listVehicleTypes, static b => b.status), bld = CountEnabled(o.listBuildingTypes, static b => b.status);
             vehicleSection.SetCaption(veh + "/" + o.listVehicleTypes.Count + " LISTED IN " + o.currentMode);
             buildingSection.SetCaption(bld + "/" + o.listBuildingTypes.Count + " LISTED IN " + o.currentMode);
             vehAll.Interactable = veh < o.listVehicleTypes.Count;
             vehClear.Interactable = veh > 0;
             bldAll.Interactable = bld < o.listBuildingTypes.Count;
             bldClear.Interactable = bld > 0;
-        }
-
-        private static AvIcon GateGlyph(string label)
-        {
-            switch (label)
-            {
-                case "FRIENDLY": return AvIcon.Shield;
-                case "ENEMY": return AvIcon.Skull;
-                case "AIRCRAFT": return AvIcon.Plane;
-                case "MISSILES": return AvIcon.ArrowUpRight;
-                case "VEHICLES": return AvIcon.ChartArrows;
-                case "BUILDINGS": return AvIcon.BuildingBank;
-                case "SHIPS": return AvIcon.Flag;
-                default: return AvIcon.Filter;
-            }
         }
 
         private string TypeLabel(bool buildings, int i)

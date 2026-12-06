@@ -10,7 +10,6 @@ internal sealed class VegetationDressing
     {
         internal TreeRenderer Renderer;
         internal Material Original, Owned;
-        internal Mesh OriginalMesh, OwnedMesh;
         internal float Alt, Lush, Large, Small;
         internal float AppliedAlt, AppliedLush, AppliedLarge, AppliedSmall;
     }
@@ -23,6 +22,8 @@ internal sealed class VegetationDressing
 
     private readonly List<TreeStyle> trees = new List<TreeStyle>(2);
     private readonly List<GrassStyle> grass = new List<GrassStyle>(2);
+    private readonly List<TreeRenderer> treeScratch = new List<TreeRenderer>(4);
+    private readonly List<GrassRenderer> grassScratch = new List<GrassRenderer>(4);
     private Transform map;
     private bool forestEnabled, brushEnabled;
 
@@ -57,9 +58,12 @@ internal sealed class VegetationDressing
     {
         ClimateProfile climate = MapClimate.Current();
         string biome = climate != null ? climate.profile : "";
-        foreach (TreeRenderer renderer in Resources.FindObjectsOfTypeAll<TreeRenderer>())
+        treeScratch.Clear();
+        map.GetComponentsInChildren(true, treeScratch);
+        for (int i = 0; i < treeScratch.Count; i++)
         {
-            if (!InMap(renderer)) continue;
+            TreeRenderer renderer = treeScratch[i];
+            if (renderer == null || !renderer.gameObject.scene.IsValid()) continue;
             bool isNativeCustom = renderer.PositionData != null && renderer.PositionData.name == "forest_native";
             Material original = renderer.material;
             if (original == null || original.shader == null || original.shader.name != "Shader Graphs/TreeShader_Instanced" ||
@@ -67,13 +71,9 @@ internal sealed class VegetationDressing
                 !original.HasProperty(ShaderIds.HueVariation) || !original.HasProperty(ShaderIds.ValueVariation)) continue;
             RenderParams draw = renderer.renderParams;
             if (draw.material != null && draw.material != original) continue;
-            Mesh originalMesh = renderer.mesh;
-            Mesh ownedMesh = ForestClumpArt.Create(originalMesh);
-            if (ownedMesh == null) continue;
             var style = new TreeStyle
             {
                 Renderer = renderer, Original = original,
-                OriginalMesh = originalMesh, OwnedMesh = ownedMesh,
                 Alt = renderer.AltIntensity, Lush = renderer.LushIntensity,
                 Large = renderer.LargeNoiseScale, Small = renderer.NoiseSmallScale
             };
@@ -105,17 +105,20 @@ internal sealed class VegetationDressing
             style.AppliedLarge = renderer.LargeNoiseScale = style.Large * .65f;
             style.AppliedSmall = renderer.NoiseSmallScale = style.Small * .25f;
             renderer.material = style.Owned;
-            renderer.mesh = style.OwnedMesh;
             if (draw.material == original) { draw.material = style.Owned; renderer.renderParams = draw; }
             trees.Add(style);
         }
+        treeScratch.Clear();
     }
 
     private void StyleGrass()
     {
-        foreach (GrassRenderer renderer in Resources.FindObjectsOfTypeAll<GrassRenderer>())
+        grassScratch.Clear();
+        map.GetComponentsInChildren(true, grassScratch);
+        for (int i = 0; i < grassScratch.Count; i++)
         {
-            if (!InMap(renderer)) continue;
+            GrassRenderer renderer = grassScratch[i];
+            if (renderer == null || !renderer.gameObject.scene.IsValid()) continue;
             Material material = renderer.grassMaterial;
             Mesh mesh = renderer.grassMesh;
             Texture2D[] textures = renderer.mainTextures;
@@ -149,11 +152,9 @@ internal sealed class VegetationDressing
             if (!Upload(renderer, owned)) { renderer.config = original; continue; }
             grass.Add(new GrassStyle { Renderer = renderer, Original = original, Owned = owned });
         }
+        grassScratch.Clear();
         if (grass.Count != 0 && SceneSingleton<TerrainHeightMap>.i != null) SceneSingleton<TerrainHeightMap>.i.SetDirty();
     }
-
-    private bool InMap(Component component) => component != null && component.gameObject.scene.IsValid() &&
-        component.transform.IsChildOf(map);
 
     private static bool Upload(GrassRenderer renderer, GrassRenderer.GrassConfig[] values)
     {
@@ -173,7 +174,6 @@ internal sealed class VegetationDressing
             if (renderer != null)
             {
                 if (renderer.material == style.Owned) renderer.material = style.Original;
-                if (renderer.mesh == style.OwnedMesh) renderer.mesh = style.OriginalMesh;
                 RenderParams draw = renderer.renderParams;
                 if (draw.material == style.Owned) { draw.material = style.Original; renderer.renderParams = draw; }
 
@@ -183,7 +183,6 @@ internal sealed class VegetationDressing
                 if (renderer.NoiseSmallScale == style.AppliedSmall) renderer.NoiseSmallScale = style.Small;
             }
             if (style.Owned != null) Object.Destroy(style.Owned);
-            if (style.OwnedMesh != null) Object.Destroy(style.OwnedMesh);
         }
         trees.Clear();
     }

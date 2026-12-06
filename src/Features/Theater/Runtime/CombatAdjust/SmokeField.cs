@@ -49,7 +49,7 @@ internal sealed class SmokeField
             if (m.rb != null && Vector3.Dot(m.rb.velocity, toVehicle) <= 0f) continue;
             e.SmokeJudged = true;
             uint mid = MissileBook.Id(m);
-            if (CombatStats.ForceReactions || Triggers.Reacts(mid, vid, ReactChance))
+            if (Triggers.Reacts(mid, vid, ReactChance))
                 pending.Add(new Pending { Vehicle = vid, At = now + Triggers.ReactDelay(mid, vid), TowardThreat = -toVehicle });
         }
         for (int i = pending.Count - 1; i >= 0; i--)
@@ -79,7 +79,6 @@ internal sealed class SmokeField
             if (blocked)
             {
                 e.SmokeUntil = now + 1f;
-                if (e.Smoke == Vector3.zero) CombatStats.SmokeBlinds++;
                 uint mid = MissileBook.Id(m);
                 float angle = Seeded.Roll01(mid, 0x5309u, 0) * 2f * Mathf.PI + 0.3f * now;
                 float length = Seeded.Range(mid, 0x5309u, 1, 20f, 50f);
@@ -139,7 +138,6 @@ internal sealed class SmokeField
         if (clouds[slot].Visual != null) Object.Destroy(clouds[slot].Visual);
         clouds[slot] = new Cloud { Centre = centre, Born = now, Visual = SmokeCloudVisual.Screen(centre) };
         Any = true;
-        CombatStats.SmokePops++;
     }
 
     private int Oldest()

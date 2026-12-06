@@ -125,7 +125,7 @@ internal static class WingSquad
         }
         catch (Exception error)
         {
-            ReleaseWing(result.ToArray(), destroy: true);
+            ReleaseWing(result, destroy: true);
             WingLog.Logger?.LogWarning("[WingSquad] Spawn rolled back: " + error.Message);
             return Array.Empty<Aircraft>();
         }
@@ -150,11 +150,12 @@ internal static class WingSquad
         return changed;
     }
 
-    internal static void ReleaseWing(Aircraft[] wing, bool destroy)
+    internal static void ReleaseWing(IReadOnlyList<Aircraft> wing, bool destroy)
     {
-        if (wing == null || wing.Length > MaxAircraft) return;
-        foreach (Aircraft aircraft in wing)
+        if (wing == null || wing.Count > MaxAircraft) return;
+        for (int i = 0; i < wing.Count; i++)
         {
+            Aircraft aircraft = wing[i];
             if (ReferenceEquals(aircraft, null) || !owned.ContainsKey(aircraft)) continue;
             if (destroy || aircraft == null || !aircraft.IsServer || aircraft.Player != null)
                 WingSurvivalPerks.RemoveAce(aircraft);
@@ -273,11 +274,14 @@ internal static class WingSquad
         return true;
     }
 
+    private static readonly List<string> interceptKeys = new List<string>(32);
+    private static readonly List<WingLoadoutCatalog.StoreOption> interceptOptions = new List<WingLoadoutCatalog.StoreOption>(32);
+
     internal static void Reset()
     {
         stale.Clear();
         stale.AddRange(owned.Keys);
-        ReleaseWing(stale.ToArray(), destroy: true);
+        ReleaseWing(stale, destroy: true);
         owned.Clear();
         WingSurvivalPerks.ClearAces();
         stale.Clear();
@@ -329,24 +333,23 @@ internal static class WingSquad
     {
         int pylons = WingLoadoutCatalog.PylonCount(definition);
         if (pylons <= 0 || pylons > 32) return null;
-        var keys = new List<string>(pylons);
-        var options = new List<WingLoadoutCatalog.StoreOption>();
+        interceptKeys.Clear();
         bool armed = false;
         for (int i = 0; i < pylons; i++)
         {
-            options.Clear();
-            WingLoadoutCatalog.OptionsFor(definition, i, options);
+            interceptOptions.Clear();
+            WingLoadoutCatalog.OptionsFor(definition, i, interceptOptions);
             string key = null; float value = 0f;
-            for (int j = 0; j < Math.Min(options.Count, 128); j++)
+            for (int j = 0; j < Math.Min(interceptOptions.Count, 128); j++)
             {
-                var option = options[j];
+                var option = interceptOptions[j];
                 if (option.Cargo || option.AntiAir <= value || option.Ammo == 0) continue;
                 value = option.AntiAir; key = option.Key;
             }
             armed |= key != null;
-            keys.Add(key);
+            interceptKeys.Add(key);
         }
-        return armed ? WingLoadoutCatalog.FillScratch(definition, keys) : null;
+        return armed ? WingLoadoutCatalog.FillScratch(definition, interceptKeys) : null;
     }
 
     private static void Prune()

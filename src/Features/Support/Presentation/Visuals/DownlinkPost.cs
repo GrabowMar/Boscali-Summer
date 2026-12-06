@@ -25,17 +25,24 @@ internal sealed class DownlinkPost
     private DownlinkMode look, shownLook;
     private int glowCount, block = 1, frame;
     private float resolved = 1f, nextAt, pendingAt, lastProcess = -100f, goodAt = -100f, failingSince = -1f, refusedUntil;
-    private bool pending, hasFrame, disposed;
+    private bool pending, hasFrame, disposed, visible = true;
 
     public DownlinkPost() { onRead = OnRead; }
 
     public string Words { get; private set; } = "";
 
+    public void SetVisible(bool on)
+    {
+        if (visible == on) return;
+        visible = on;
+        if (!visible) pending = false;
+    }
+
     public Texture Process(Texture source, DownlinkMode mode, int finalBlock, float resolve01, Vector2[] glowUv, int glowN)
     {
         float wall = Time.unscaledTime;
         Words = "";
-        if (disposed) return null;
+        if (disposed || !visible) return null;
         if (!SystemInfo.supportsAsyncGPUReadback) { Words = "NEGATIVE: NO GPU READBACK HERE — USE EO"; return null; }
         if (!Ensure(wall)) { Words = "NEGATIVE: VIDEO MEMORY BUDGET FULL — USE EO"; return null; }
         if (wall - lastProcess > 2f * Interval)
@@ -69,7 +76,11 @@ internal sealed class DownlinkPost
 
     private bool Ensure(float wall)
     {
-        if (small != null && output != null) return true;
+        if (small != null && output != null)
+        {
+            if (!small.IsCreated()) small.Create();
+            return true;
+        }
         if (wall < refusedUntil) return false;
         small = new RenderTexture(Width, Height, 0, RenderTextureFormat.ARGB32) { name = "BoscaliDownlinkPost" };
         small.Create();
@@ -92,7 +103,7 @@ internal sealed class DownlinkPost
 
     private void OnRead(AsyncGPUReadbackRequest request)
     {
-        if (disposed) return;
+        if (disposed || !visible) { pending = false; return; }
         pending = false;
         float wall = Time.unscaledTime;
         if (request.hasError || output == null) { Fail(wall); return; }

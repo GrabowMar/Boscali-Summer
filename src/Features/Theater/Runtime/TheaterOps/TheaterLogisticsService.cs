@@ -40,9 +40,6 @@ internal sealed class TheaterLogisticsService : MonoBehaviour, ISceneService
 
     private TheaterOpsSettings settings;
 
-    internal float LastPoolBefore = -1f, LastPoolAfter = -1f, LastCost = -1f, LastGrant, SpentTotal;
-    internal int Purchases;
-
     public void Configure(TheaterOpsSettings config) => settings = config;
 
     private void Awake() => Active = this;
@@ -55,9 +52,6 @@ internal sealed class TheaterLogisticsService : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         lastGroup.Clear();
-        LastPoolBefore = LastPoolAfter = LastCost = -1f;
-        LastGrant = SpentTotal = 0f;
-        Purchases = 0;
     }
 
     private bool Authoritative => settings != null && settings.Enabled.Value &&
@@ -101,7 +95,6 @@ internal sealed class TheaterLogisticsService : MonoBehaviour, ISceneService
         float cost = group.GetCost();
         if (!float.IsFinite(cost) || cost < 0f) { why = "NO PRICE"; return false; }
         grant = Mathf.Max(0f, grant);
-        float before = hq.factionFunds;
         if (grant > 0f) hq.AddFunds(grant);
         try { hq.AddConvoy(group); }
         catch (Exception error)
@@ -113,9 +106,6 @@ internal sealed class TheaterLogisticsService : MonoBehaviour, ISceneService
         }
         hq.AddFunds(-cost);
         lastGroup[hq.GetInstanceID()] = quote.GroupIndex;
-        LastPoolBefore = before; LastPoolAfter = hq.factionFunds; LastCost = cost; LastGrant = grant;
-        SpentTotal += cost - grant;
-        Purchases++;
         Plugin.Logger?.LogInfo("Reinforcement " + group.Name + " funded for " + hq.faction.factionName + " at " + cost.ToString("F0") + " (" + source + ").");
         return true;
     }

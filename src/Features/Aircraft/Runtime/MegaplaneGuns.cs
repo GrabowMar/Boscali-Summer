@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
@@ -76,10 +76,23 @@ internal static class MegaplaneGuns
                 if (!(turret.weaponStations is WeaponStation[] st) || st.Length == 0 || st[0].Weapons == null || st[0].Weapons.Count == 0) continue;
                 Transform root = turret.transform;
                 while (root.parent != null && root.parent.GetComponent<UnitPart>() == null) root = root.parent;
-                if (root.parent == null || !st.All(s => s.Weapons.All(w => w != null && w.transform.IsChildOf(root)))) continue;
+                if (root.parent == null) continue;
+                bool allInRoot = true;
+                int totalAmmo = 0;
+                for (int sIdx = 0; sIdx < st.Length && allInRoot; sIdx++)
+                {
+                    List<Weapon> weapons = st[sIdx].Weapons;
+                    for (int wIdx = 0; wIdx < weapons.Count; wIdx++)
+                    {
+                        Weapon w = weapons[wIdx];
+                        if (w == null || !w.transform.IsChildOf(root)) { allInRoot = false; break; }
+                        totalAmmo += w.ammo;
+                    }
+                }
+                if (!allInRoot) continue;
                 if (st[0].Weapons[0] is MissileLauncher ml && ml.info != null)
                 {
-                    silos.Add(new Donor { Root = root, Info = ml.info, Rate = st.Sum(s => s.Weapons.Sum(w => w.ammo)), Ship = def.jsonKey });
+                    silos.Add(new Donor { Root = root, Info = ml.info, Rate = totalAmmo, Ship = def.jsonKey });
                     continue;
                 }
                 if (!(st[0].Weapons[0] is Gun gun) || gun.info == null || gun.info.missile) continue;
@@ -87,27 +100,67 @@ internal static class MegaplaneGuns
             }
         }
         if (donors.Count == 0) { Debug.LogWarning("[Megaplane] no ship gun turret to borrow"); return; }
-        Donor railDonor = donors.FirstOrDefault(d => d.Info.name == "Railgun1");
-        Gun stockRail = railDonor.Root == null ? null : railDonor.Root.GetComponentsInChildren<Gun>(true).FirstOrDefault(g => g.info == railDonor.Info);
-        Donor heavy = donors.OrderByDescending(d => d.Info.massPerRound).First();
-        Donor ciws = donors.OrderByDescending(d => d.Rate).First();
-        WeaponMount side = encyclopedia.weaponMounts.FirstOrDefault(m => m != null && (m.jsonKey == SideDonor || m.name == SideDonor));
-        Donor[] siloTypes = silos.OrderByDescending(d => d.Rate).ThenBy(d => d.Ship, StringComparer.Ordinal).GroupBy(d => d.Info).Select(g => g.First()).ToArray();
+        Donor railDonor = default;
+        Donor heavy = donors[0], ciws = donors[0];
+        for (int i = 0; i < donors.Count; i++)
+        {
+            Donor d = donors[i];
+            if (railDonor.Root == null && d.Info.name == "Railgun1") railDonor = d;
+            if (d.Info.massPerRound > heavy.Info.massPerRound) heavy = d;
+            if (d.Rate > ciws.Rate) ciws = d;
+        }
+        Gun stockRail = null;
+        if (railDonor.Root != null)
+        {
+            foreach (Gun g in railDonor.Root.GetComponentsInChildren<Gun>(true))
+                if (g.info == railDonor.Info) { stockRail = g; break; }
+        }
+        WeaponMount side = null;
+        for (int i = 0; i < encyclopedia.weaponMounts.Count; i++)
+        {
+            WeaponMount m = encyclopedia.weaponMounts[i];
+            if (m != null && (m.jsonKey == SideDonor || m.name == SideDonor)) { side = m; break; }
+        }
+        silos.Sort((a, b) =>
+        {
+            int cmp = b.Rate.CompareTo(a.Rate);
+            return cmp != 0 ? cmp : string.CompareOrdinal(a.Ship, b.Ship);
+        });
+        var siloTypesList = new List<Donor>();
+        var seenSiloInfo = new HashSet<WeaponInfo>();
+        for (int i = 0; i < silos.Count; i++)
+            if (seenSiloInfo.Add(silos[i].Info)) siloTypesList.Add(silos[i]);
+        Donor[] siloTypes = siloTypesList.ToArray();
         Donor forwardSilo = Silo(siloTypes, "NL-98");
         Donor aftSilo = Silo(siloTypes, "StratoLance R9", forwardSilo.Info);
         if (aftSilo.Root == null) aftSilo = forwardSilo;
         Picked = (side != null ? side.jsonKey + " x" + SideScale : "no side mount") + " + " + ciws.Ship + "/" + ciws.Root.name + (railgun ? " + rail " + heavy.Ship + "/" + heavy.Root.name : "");
-        PickedSilo = string.Join(", ", new[] { forwardSilo, aftSilo }.Where(d => d.Root != null).Select(d => d.Ship + "/" + d.Info.weaponName + " x" + d.Rate));
+
+        var siloLoadsList = new List<Donor>(2);
+        if (forwardSilo.Root != null) siloLoadsList.Add(forwardSilo);
+        if (aftSilo.Root != null && aftSilo.Info != forwardSilo.Info) siloLoadsList.Add(aftSilo);
+        var pickedSb = new StringBuilder();
+        for (int i = 0; i < 2; i++)
+        {
+            Donor d = i == 0 ? forwardSilo : aftSilo;
+            if (d.Root == null) continue;
+            if (pickedSb.Length > 0) pickedSb.Append(", ");
+            pickedSb.Append(d.Ship).Append('/').Append(d.Info.weaponName).Append(" x").Append(d.Rate);
+        }
+        PickedSilo = pickedSb.ToString();
         Debug.Log("[Megaplane] gun donors: " + Picked + "; silo donors: " + PickedSilo);
         if (Coil == null)
             Coil = Railify(ciws.Info, "WI_BS_Megaplane_Coil", "CR-30 Coil Battery",
                 "COIL", "Turreted coilgun batteries. They guard against missiles first and rake soft ground targets below the wings.",
                 CoilVelocity, 1.5f, 1f, ciws.Info.fireInterval, CoilRange, .5f);
 
-        Donor[] siloLoads = new[] { forwardSilo, aftSilo }.Where(d => d.Root != null).GroupBy(d => d.Info).Select(g => g.First()).ToArray();
         SiloKinds.Clear();
-        foreach (KeyValuePair<string, Transform> node in nodes.Where(n => n.Key.StartsWith("GunMount_") || n.Key.StartsWith("SiloMount_")).ToList())
+        var mountNodes = new List<KeyValuePair<string, Transform>>();
+        foreach (KeyValuePair<string, Transform> node in nodes)
+            if (node.Key.StartsWith("GunMount_") || node.Key.StartsWith("SiloMount_")) mountNodes.Add(node);
+        for (int n = 0; n < mountNodes.Count; n++)
         {
+            KeyValuePair<string, Transform> node = mountNodes[n];
             AeroPart host = node.Value.GetComponentInParent<AeroPart>(true);
             if (node.Key.StartsWith("GunMount_Side_"))
             {
@@ -124,8 +177,9 @@ internal static class MegaplaneGuns
             }
             // Every silo cell carries each missile type, switched on by the VLS loadout rows (MegaplaneOutfit).
             string group = node.Key == "SiloMount_2" || node.Key == "SiloMount_3" ? MegaplaneOutfit.VlsAft : MegaplaneOutfit.VlsForward;
-            foreach (Donor d in siloLoads)
+            for (int lIdx = 0; lIdx < siloLoadsList.Count; lIdx++)
             {
+                Donor d = siloLoadsList[lIdx];
                 string kind = SiloKind(d.Info);
                 GameObject battery = InstallBattery(aircraft, host, d, node.Key + "_" + kind, node.Value.position, down, 0f);
                 FitSiloCells(aircraft, battery, node.Value);
@@ -134,19 +188,38 @@ internal static class MegaplaneGuns
                 part.Kind = kind;
                 battery.SetActive(false);
                 if (!SiloKinds.Exists(k => k.Kind == kind))
-                    SiloKinds.Add((kind, d.Info, battery.GetComponentsInChildren<MissileLauncher>(true).Sum(l => l.ammo)));
+                {
+                    int ammo = 0;
+                    foreach (MissileLauncher ml in battery.GetComponentsInChildren<MissileLauncher>(true)) ammo += ml.ammo;
+                    SiloKinds.Add((kind, d.Info, ammo));
+                }
             }
         }
         if (side == null) Debug.LogWarning("[Megaplane] side gun donor absent: " + SideDonor);
         if (railgun && nodes.TryGetValue("Railgun_Pitch", out Transform pitch)) Rail(aircraft, heavy, nodes, pitch, stockRail);
     }
 
-    internal static string SiloKind(WeaponInfo info) => new string(info.weaponName.Where(char.IsLetterOrDigit).ToArray());
+    internal static string SiloKind(WeaponInfo info)
+    {
+        string raw = info.weaponName;
+        var chars = new char[raw.Length];
+        int len = 0;
+        for (int i = 0; i < raw.Length; i++)
+            if (char.IsLetterOrDigit(raw[i])) chars[len++] = raw[i];
+        return new string(chars, 0, len);
+    }
 
     private static Donor Silo(Donor[] donors, string name, WeaponInfo used = null)
     {
-        Donor preferred = donors.FirstOrDefault(d => d.Info != used && d.Info.weaponName == name);
-        return preferred.Root != null ? preferred : donors.FirstOrDefault(d => d.Info != used);
+        Donor fallback = default;
+        for (int i = 0; i < donors.Length; i++)
+        {
+            Donor d = donors[i];
+            if (d.Info == used) continue;
+            if (d.Info.weaponName == name) return d;
+            if (fallback.Root == null) fallback = d;
+        }
+        return fallback;
     }
 
     private static void FitSiloCells(Aircraft aircraft, GameObject battery, Transform hatch)
@@ -155,14 +228,19 @@ internal static class MegaplaneGuns
         // aircraft supplies both, on the same roof section as the native launcher.
         foreach (LODGroup donorLod in battery.GetComponentsInChildren<LODGroup>(true)) donorLod.enabled = false;
         foreach (MeshRenderer donorMesh in battery.GetComponentsInChildren<MeshRenderer>(true)) donorMesh.enabled = false;
-        Transform[] cells = hatch.Cast<Transform>().Where(t => t.name.StartsWith("SiloCell_", StringComparison.Ordinal))
-            .OrderBy(t => t.name, StringComparer.Ordinal).ToArray();
-        if (cells.Length != SiloRounds) throw new InvalidOperationException("Incomplete Groza VLS deck at " + hatch.name);
-        foreach (Transform cell in cells) cell.rotation = Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward);
+        var cellList = new List<Transform>(SiloRounds);
+        foreach (Transform t in hatch)
+            if (t.name.StartsWith("SiloCell_", StringComparison.Ordinal)) cellList.Add(t);
+        cellList.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        if (cellList.Count != SiloRounds) throw new InvalidOperationException("Incomplete Groza VLS deck at " + hatch.name);
+        Quaternion up = Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward);
+        for (int i = 0; i < cellList.Count; i++) cellList[i].rotation = up;
         int first = 0;
         foreach (MissileLauncher launcher in battery.GetComponentsInChildren<MissileLauncher>(true))
         {
-            launcher.launchTransforms = cells.Skip(first).Take(launcher.ammo).ToArray();
+            var slice = new Transform[launcher.ammo];
+            for (int i = 0; i < slice.Length; i++) slice[i] = cellList[first + i];
+            launcher.launchTransforms = slice;
             first += launcher.ammo;
         }
     }
@@ -230,7 +308,16 @@ internal static class MegaplaneGuns
         // NL-98 / R9 donors keep half their cells outside the turret; cloned, those still point at the donor prefab
         // (near the floating origin, i.e. beside the player), so missiles fired from them spawned there.
         foreach (MissileLauncher l in clone.GetComponentsInChildren<MissileLauncher>(true))
-            if (l.launchTransforms != null) l.launchTransforms = l.launchTransforms.Where(t => t != null && t.IsChildOf(clone.transform)).ToArray();
+            if (l.launchTransforms != null)
+            {
+                var kept = new List<Transform>(l.launchTransforms.Length);
+                for (int i = 0; i < l.launchTransforms.Length; i++)
+                {
+                    Transform lt = l.launchTransforms[i];
+                    if (lt != null && lt.IsChildOf(clone.transform)) kept.Add(lt);
+                }
+                l.launchTransforms = kept.ToArray();
+            }
         foreach (Joint j in clone.GetComponentsInChildren<Joint>(true)) Object.DestroyImmediate(j);
         foreach (Rigidbody rb in clone.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(rb);
         foreach (UnitPart part in clone.GetComponentsInChildren<UnitPart>(true)) Object.DestroyImmediate(part);
@@ -277,7 +364,9 @@ internal static class MegaplaneGuns
         Transform t = clone.transform;
         t.localScale = Vector3.one * SideScale;
         t.rotation = aircraft.transform.rotation * Quaternion.Euler(0f, key.EndsWith("_R") ? 180f : 0f, 0f);
-        Transform plate = clone.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == "angleOffset");
+        Transform plate = null;
+        foreach (Transform x in clone.GetComponentsInChildren<Transform>(true))
+            if (x.name == "angleOffset") { plate = x; break; }
         if (plate == null) plate = t;
         t.position += mount.position - plate.position;
         MegaplaneBatteryArt.Fit(aircraft, clone, true, mount);
@@ -340,8 +429,9 @@ internal static class MegaplaneGuns
             r.enabled = false;
             if (r.TryGetComponent(out MeshFilter filter)) filter.sharedMesh = null;
         }
-        foreach (Gun other in clone.GetComponentsInChildren<Gun>(true).Where(g => g != gun))
+        foreach (Gun other in clone.GetComponentsInChildren<Gun>(true))
         {
+            if (other == gun) continue;
             if (turret.weaponStations is WeaponStation[] st) foreach (WeaponStation s in st) s.Weapons.Remove(other);
             Object.DestroyImmediate(other);
         }
@@ -443,7 +533,9 @@ internal static class MegaplaneGuns
         foreach (WeaponStation into in battery.Values)
         {
             if (into.Weapons.Count == 0 || aircraft.weaponStations.Contains(into)) continue;
-            into.Rearm(into.Weapons.Sum(w => w.GetFullAmmo()) - into.GetAmmoTotal());
+            int fullAmmo = 0;
+            for (int i = 0; i < into.Weapons.Count; i++) fullAmmo += into.Weapons[i].GetFullAmmo();
+            into.Rearm(fullAmmo - into.GetAmmoTotal());
             aircraft.RegisterWeaponStation(into);
         }
     }
@@ -461,9 +553,13 @@ internal sealed class MegaplaneWingBay : MonoBehaviour
     internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var points = new List<Transform>(6);
-        foreach (var node in nodes.Where(n => n.Key.StartsWith(HardpointPrefix, StringComparison.Ordinal))
-                                  .OrderBy(n => n.Key, StringComparer.Ordinal))
+        var matched = new List<KeyValuePair<string, Transform>>(6);
+        foreach (KeyValuePair<string, Transform> node in nodes)
+            if (node.Key.StartsWith(HardpointPrefix, StringComparison.Ordinal)) matched.Add(node);
+        matched.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        for (int i = 0; i < matched.Count; i++)
         {
+            KeyValuePair<string, Transform> node = matched[i];
             string key = node.Key.Substring(HardpointPrefix.Length);
             Transform cell = node.Value.parent;
             Transform port = nodes["WingBayDoor_Port_" + key], starboard = nodes["WingBayDoor_Starboard_" + key];
@@ -517,7 +613,10 @@ internal sealed class MegaplaneWingBay : MonoBehaviour
             }
         }
         foreach (WeaponStation station in aircraft.weaponStations)
-            if (station.Weapons.Any(byRail.Contains)) station.SortWeapons(aircraft);
+        {
+            for (int i = 0; i < station.Weapons.Count; i++)
+                if (byRail.Contains(station.Weapons[i])) { station.SortWeapons(aircraft); break; }
+        }
     }
 
 }
@@ -569,8 +668,17 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
     internal Turret Turret => turret;
     // Capture the donor's own barrels before its station is merged with other turrets.
     // Each refit can then restore a previously unloaded sibling battery.
-    internal Weapon[] LocalWeapons(WeaponStation station) => localWeapons ??=
-        station.Weapons.Where(w => w != null && w.transform.IsChildOf(transform)).ToArray();
+    internal Weapon[] LocalWeapons(WeaponStation station)
+    {
+        if (localWeapons != null) return localWeapons;
+        var list = new List<Weapon>(station.Weapons.Count);
+        for (int i = 0; i < station.Weapons.Count; i++)
+        {
+            Weapon w = station.Weapons[i];
+            if (w != null && w.transform.IsChildOf(transform)) list.Add(w);
+        }
+        return localWeapons = list.ToArray();
+    }
     internal bool Available => turret != null && part != null && part.hitPoints > 0f && !part.IsDetached() && !turret.stowed;
 
     internal void Bind(AeroPart owner, Turret mount)

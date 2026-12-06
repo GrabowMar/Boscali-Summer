@@ -596,9 +596,8 @@ internal sealed class TabHostile
         OpsKit.Enable(go, engage);
         pickPad.gameObject.SetActive(has && !outgoing && !queued);
         OpsKit.Enable(pickPad, engage);
-        chip.gameObject.SetActive(ap > 0);
-        OpsKit.Label(chip, "CHIP " + ap);
-        OpsKit.Enable(chip, ap > 0 && v.Allocation >= ap);
+        if (queued) FrontPanels.SetChipIn(chip, v, q);
+        else FrontKit.Show(chip, false);
 
         if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null && AsatAirStore.AircraftCarriesAsat(ac))
         {

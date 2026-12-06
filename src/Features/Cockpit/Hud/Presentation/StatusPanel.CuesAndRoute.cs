@@ -16,17 +16,9 @@ internal sealed partial class StatusPanel
 {
     private const int CueQuads = 120;
 
-    internal struct CueSpot
-    {
-        public Cue Cue;
-        public float Y, TextX, TextW, LeftBar, RightBar, Alpha;
-        public int Locked;
-    }
-
     private readonly CueLog cueLog = CueFeed.Log;
     private readonly NativeCues cueNatives = new NativeCues();
     private readonly Cue[] cueShown = new Cue[CueLog.MaxShown];
-    private readonly CueSpot[] cueSpots = new CueSpot[CueLog.MaxShown];
     private readonly char[] cueChars = new char[96];
     private RectTransform cueRoot, cueSurface;
     private float cueBottom, cueLit;
@@ -38,8 +30,6 @@ internal sealed partial class StatusPanel
     private int cueCount, cueCharge, cueSig;
     private Vector2 seenCueCanvas;
 
-    private float cueClockOverride = float.NaN;
-
     private bool cueFinding = true;
     private float cueFindAt;
 
@@ -49,14 +39,9 @@ internal sealed partial class StatusPanel
     private int tickerSourceCount, tickerSourcePhase;
     private HudTone tickerSourceTone;
 
-    private float CueClock() => float.IsNaN(cueClockOverride) ? Time.timeSinceLevelLoad : cueClockOverride;
-
-    internal int CueDrawn => cueCount;
-    internal int CueInCharge => cueCharge;
-
     private void CueFrame(bool tick)
     {
-        float clock = CueClock();
+        float clock = Time.timeSinceLevelLoad;
         cueLog.Tick(clock);
         if (cueFinding && !cueNatives.Complete && Time.unscaledTime >= cueFindAt)
         {
@@ -150,10 +135,9 @@ internal sealed partial class StatusPanel
         top += CueLayout.ShelfBlock;
         for (int i = 0; i < CueLog.MaxShown; i++)
         {
-            cueSpots[i] = default;
             if (i >= shown) continue;
             float y = Mathf.Round(top + CueLayout.Offset(cueShown, i, clock));
-            DrawCue(g, i, cueShown[i], y, clock, furniture, out float alpha);
+            DrawCue(g, cueShown[i], y, clock, furniture, out float alpha);
             if (alpha <= 0f) continue;
             inkBottom = Mathf.Max(inkBottom, y + CueLayout.Pitch - 3f);
             lit = Mathf.Max(lit, alpha);
@@ -219,7 +203,7 @@ internal sealed partial class StatusPanel
         g.FitText(TickerWords(line), tx, cy, room, tone, HudType.Body, HudType.Label, ScopeAlign.Left, bold, dip ? 0.8f : 1f);
     }
 
-    private float DrawCue(ScopeCanvas g, int place, Cue cue, float y, float clock, bool furniture, out float alpha)
+    private float DrawCue(ScopeCanvas g, Cue cue, float y, float clock, bool furniture, out float alpha)
     {
         float age = cue.Age(clock), life = cue.Life;
         alpha = CueTimeline.Alpha(age, life);
@@ -247,7 +231,6 @@ internal sealed partial class StatusPanel
         }
         else g.ToneTick(x + 3f, row - 6f, line, alpha);
         g.Text(new ReadOnlySpan<char>(cueChars, 0, length), tx, row, words, size, ScopeAlign.Left, bold, alpha);
-        cueSpots[place] = new CueSpot { Cue = cue, Y = y, TextX = tx, TextW = textW, LeftBar = lBar, RightBar = rBar, Alpha = alpha, Locked = CueTimeline.Locked(age, cue.Text.Length) };
         return Math.Max(hugR, furniture ? x + shelfW + 8f : 0f);
     }
 
@@ -267,7 +250,6 @@ internal sealed partial class StatusPanel
         noticeHas = noticeOn = false;
         tickerWords = tickerCount = tickerSourceText = null;
         seenCueCanvas = default;
-        Array.Clear(cueSpots, 0, cueSpots.Length);
     }
 }
 
@@ -289,9 +271,6 @@ internal sealed partial class StatusPanel
     private float routeTop;
     private Vector2 routeCanvasSeen;
     private int routeSig;
-
-    internal ScopePage RouteFaceDrawn => routeFaceDrawn;
-    internal float RouteTop => routeTop;
 
     private void UpdateRoute()
     {

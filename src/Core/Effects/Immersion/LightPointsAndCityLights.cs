@@ -132,7 +132,13 @@ internal sealed class CityLights
     }
 
     private readonly Dictionary<long, Chunk> chunks = new Dictionary<long, Chunk>();
+    private readonly List<MapBuilding> buildingScratch = new List<MapBuilding>(128);
+    private readonly HashSet<int> indexedIds = new HashSet<int>();
+    private readonly HashSet<Transform> scannedRoots = new HashSet<Transform>();
+    private readonly List<Vector3> buildPoints = new List<Vector3>(MaxPerChunk);
+    private readonly List<Color32> buildColors = new List<Color32>(MaxPerChunk);
     private bool indexed;
+    private int indexedScene = -1;
     private int live;
 
     internal int Lights => live;
@@ -140,6 +146,8 @@ internal sealed class CityLights
     internal void Tick(Vector3 eye, bool enabled, float night)
     {
         if (!enabled || Datum.origin == null) { Reset(); return; }
+        int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (indexed && indexedScene != activeScene) Reset();
         if (night <= .01f && !indexed) return;
         if (!indexed) Index();
         int budget = BuildsPerTick;
@@ -156,28 +164,70 @@ internal sealed class CityLights
 
     private void Index()
     {
+        if (Datum.origin == null) return;
         indexed = true;
-        foreach (MapBuilding b in Object.FindObjectsOfType<MapBuilding>())
+        indexedScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        indexedIds.Clear();
+        scannedRoots.Clear();
+
+        void ScanRoot(Transform root)
         {
-            if (b == null) continue;
-            Vector3 p = b.transform.GlobalPosition().AsVector3();
-            long key = ((long)Mathf.FloorToInt(p.x / Cell) << 32) ^ (uint)Mathf.FloorToInt(p.z / Cell);
-            if (!chunks.TryGetValue(key, out Chunk c))
-                chunks[key] = c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
-            c.Buildings.Add(b);
-            Chunk owner = c;
-            b.onBuildingDestroy += () => owner.Dirty = true;
+            if (root == null || !scannedRoots.Add(root)) return;
+            buildingScratch.Clear();
+            root.GetComponentsInChildren(false, buildingScratch);
+            for (int i = 0; i < buildingScratch.Count; i++)
+            {
+                MapBuilding b = buildingScratch[i];
+                if (b == null || !indexedIds.Add(b.GetInstanceID())) continue;
+                Vector3 p = b.transform.GlobalPosition().AsVector3();
+                long key = ((long)Mathf.FloorToInt(p.x / Cell) << 32) ^ (uint)Mathf.FloorToInt(p.z / Cell);
+                if (!chunks.TryGetValue(key, out Chunk c))
+                    chunks[key] = c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
+                c.Buildings.Add(b);
+                Chunk owner = c;
+                b.onBuildingDestroy += () => owner.Dirty = true;
+            }
         }
+
+        Transform datumRoot = Datum.origin.root != null ? Datum.origin.root : Datum.origin;
+        ScanRoot(Datum.origin);
+        if (datumRoot != Datum.origin) ScanRoot(datumRoot);
+
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        MapSettings loaded = level != null ? level.LoadedMapSettings : null;
+        if (loaded != null)
+        {
+            if (!loaded.transform.IsChildOf(datumRoot)) ScanRoot(loaded.transform);
+            if (loaded.transform.root != null && loaded.transform.root != loaded.transform && !loaded.transform.root.IsChildOf(datumRoot))
+                ScanRoot(loaded.transform.root);
+        }
+        if (level != null)
+        {
+            if (!level.transform.IsChildOf(datumRoot)) ScanRoot(level.transform);
+            if (level.transform.root != null && level.transform.root != level.transform && !level.transform.root.IsChildOf(datumRoot))
+                ScanRoot(level.transform.root);
+        }
+        if (FactionRegistry.airbaseLookup != null)
+        {
+            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+            {
+                if (airbase == null) continue;
+                if (!airbase.transform.IsChildOf(datumRoot)) ScanRoot(airbase.transform);
+            }
+        }
+        buildingScratch.Clear();
+        indexedIds.Clear();
+        scannedRoots.Clear();
     }
 
     private void Build(Chunk c)
     {
         c.Dirty = false;
-        var pts = new List<Vector3>();
-        var cols = new List<Color32>();
+        buildPoints.Clear();
+        buildColors.Clear();
         foreach (MapBuilding b in c.Buildings)
         {
-            if (b == null || !b.gameObject.activeInHierarchy || b.hitPoints <= 0f || pts.Count >= MaxPerChunk) continue;
+            if (b == null || !b.gameObject.activeInHierarchy || b.hitPoints <= 0f || buildPoints.Count >= MaxPerChunk) continue;
             Vector3 p = b.transform.GlobalPosition().AsVector3() - c.Center;
             uint h = Hash(p);
             float r = Mathf.Clamp(b.radius, 4f, 60f);
@@ -187,23 +237,25 @@ internal sealed class CityLights
             {
                 uint k = h * 2654435761u + (uint)i * 40503u;
                 float a = (k & 1023u) / 1023f * Mathf.PI * 2f, y = 2.5f + ((k >> 10) & 255u) / 255f * (top - 2.5f);
-                pts.Add(p + new Vector3(Mathf.Cos(a) * r * .55f, y, Mathf.Sin(a) * r * .55f));
-                cols.Add(((k >> 18) & 7u) == 0u ? CoolWindow : Window);
+                buildPoints.Add(p + new Vector3(Mathf.Cos(a) * r * .55f, y, Mathf.Sin(a) * r * .55f));
+                buildColors.Add(((k >> 18) & 7u) == 0u ? CoolWindow : Window);
             }
             if (h % 10u < 3u)
             {
                 float a = (h >> 8 & 1023u) / 1023f * Mathf.PI * 2f;
-                pts.Add(p + new Vector3(Mathf.Cos(a) * (r + 5f), 7f, Mathf.Sin(a) * (r + 5f)));
-                cols.Add(Sodium);
+                buildPoints.Add(p + new Vector3(Mathf.Cos(a) * (r + 5f), 7f, Mathf.Sin(a) * (r + 5f)));
+                buildColors.Add(Sodium);
             }
         }
         c.Root = new GameObject("BoscaliCityLights") { hideFlags = HideFlags.DontSave };
         c.Root.transform.SetParent(Datum.origin, false);
         c.Root.transform.localPosition = c.Center;
-        ParticleSystem lights = LightPoints.Build(c.Root.transform, "Lights", pts, cols, 2f, .0016f, .005f);
+        ParticleSystem lights = LightPoints.Build(c.Root.transform, "Lights", buildPoints, buildColors, 2f, .0016f, .005f);
         c.Renderer = lights != null ? lights.GetComponent<ParticleSystemRenderer>() : null;
-        c.Lights = pts.Count;
+        c.Lights = buildPoints.Count;
         live += c.Lights;
+        buildPoints.Clear();
+        buildColors.Clear();
     }
 
     private static uint Hash(Vector3 p)
@@ -230,6 +282,7 @@ internal sealed class CityLights
         foreach (Chunk c in chunks.Values) if (c.Root != null) Object.Destroy(c.Root);
         chunks.Clear();
         indexed = false;
+        indexedScene = -1;
         live = 0;
     }
 }

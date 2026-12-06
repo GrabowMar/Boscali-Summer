@@ -1052,6 +1052,8 @@ internal static class PilotPortrait
     private static bool loadAttempted;
     private static Texture2D previewTexture;
     private static Sprite previewSprite;
+    private static PortraitSelection lastPreview;
+    private static bool hasPreview;
 
     public static Sprite ForSelection(PortraitSelection selection)
     {
@@ -1067,7 +1069,10 @@ internal static class PilotPortrait
     public static Sprite Preview(PortraitSelection selection)
     {
         if (!LoadLayers()) return null;
-        byte[] pixels = PilotPortraitGenerator.Compose(PilotPortraitGenerator.Normalize(selection), layers);
+        selection = PilotPortraitGenerator.Normalize(selection);
+        if (hasPreview && previewTexture != null && previewSprite != null && lastPreview.Equals(selection))
+            return previewSprite;
+        byte[] pixels = PilotPortraitGenerator.Compose(selection, layers);
         if (previewTexture == null || previewSprite == null ||
             previewTexture.width != PilotPortraitGenerator.Width || previewTexture.height != PilotPortraitGenerator.Height)
         {
@@ -1082,6 +1087,8 @@ internal static class PilotPortrait
         }
         previewTexture.LoadRawTextureData(pixels);
         previewTexture.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+        lastPreview = selection;
+        hasPreview = true;
         return previewSprite;
     }
 
@@ -1249,6 +1256,8 @@ internal static class PilotPortrait
         DestroyObject(previewSprite);
         previewTexture = null;
         previewSprite = null;
+        lastPreview = default;
+        hasPreview = false;
     }
 
     private static void DestroyObject(UnityEngine.Object value)

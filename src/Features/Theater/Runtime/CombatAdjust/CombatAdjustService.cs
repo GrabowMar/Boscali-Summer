@@ -8,16 +8,6 @@ using BoscaliSummer.Features.Theater.Domain.CombatAdjust;
 
 namespace BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
 
-internal static class CombatStats
-{
-    public static int MissilesSeen, LinkShared, LinkDropped, Duds, Wanders, SmokePops, SmokeBlinds, DecoySalvos, Seduced, RadarsDark, Expired;
-
-    public const bool ForceReactions = false;
-
-    public static void Reset() =>
-        MissilesSeen = LinkShared = LinkDropped = Duds = Wanders = SmokePops = SmokeBlinds = DecoySalvos = Seduced = RadarsDark = Expired = 0;
-}
-
 internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
 {
     public static CombatAdjustService Active { get; private set; }
@@ -65,7 +55,6 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         book.Clear();
         smoke.Clear();
         decoys.Clear();
-        CombatStats.Reset();
         nextFast = nextSlow = nextExpiry = lastNow = 0f;
     }
 
@@ -109,13 +98,7 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         }
     }
 
-    public bool LinkShares(TargetDetector detector, PersistentID id)
-    {
-        bool shared = Shares(detector, id);
-        if (shared) CombatStats.LinkShared++;
-        else CombatStats.LinkDropped++;
-        return shared;
-    }
+    public bool LinkShares(TargetDetector detector, PersistentID id) => Shares(detector, id);
 
     private bool Shares(TargetDetector detector, PersistentID id)
     {
@@ -146,7 +129,6 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
     public void OnMissileStart(Missile missile)
     {
         if (!Enabled) return;
-        if (missile != null && !book.TryGet(missile, out _)) CombatStats.MissilesSeen++;
         book.Add(missile);
     }
 
@@ -160,10 +142,8 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         {
             case Fault.DudFuse:
                 e.Dud = true;
-                CombatStats.Duds++;
                 break;
             case Fault.SeekerFail:
-                CombatStats.Wanders++;
                 e.FailAt = MissileFaults.FailDelay(id);
                 float angle = Seeded.Roll01(id, 0xFA17u, 3) * 2f * Mathf.PI;
                 e.FailDirection = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));

@@ -433,12 +433,12 @@ internal static partial class VanillaMfdRebuild
         }
     }
 
-    private static int CountEnabled(List<HUDOptions_ToggleButton> sources)
+    private static int CountEnabled<T>(List<T> sources, Func<T, bool> isEnabled)
     {
-        if (sources == null) return 0;
+        if (sources == null || isEnabled == null) return 0;
         int count = 0;
         for (int i = 0; i < sources.Count; i++)
-            if (sources[i] != null && sources[i].status) count++;
+            if (sources[i] != null && isEnabled(sources[i])) count++;
         return count;
     }
 

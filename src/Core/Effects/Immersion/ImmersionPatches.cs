@@ -243,17 +243,6 @@ internal static class VrsWarningSoftPatch
     }
 }
 
-[HarmonyPatch(typeof(BlastManager), nameof(BlastManager.AddBlast))]
-internal static class WorldDetailBlastPatch
-{
-    private static void Postfix(GlobalPosition position, float radius, float ___radiusMultiplier)
-    {
-        if (Application.isBatchMode || GameManager.IsHeadless) return;
-        WorldFx world = WorldFx.Live;
-        if (world != null) world.RecordDetailBlast(position, radius * ___radiusMultiplier);
-    }
-}
-
 [HarmonyPatch(typeof(BulletSim.Bullet), nameof(BulletSim.Bullet.TrajectoryTrace))]
 internal static class NearMissCrackPatch
 {

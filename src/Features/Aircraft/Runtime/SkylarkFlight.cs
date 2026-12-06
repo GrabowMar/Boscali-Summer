@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine;
@@ -399,8 +398,14 @@ internal sealed class SkylarkAerodynamics : MonoBehaviour
     {
         var component = aircraft.gameObject.AddComponent<SkylarkAerodynamics>();
         component.parts = aircraft.GetComponentsInChildren<AeroPart>(true);
-        component.skins = aircraft.GetComponentsInChildren<SkylarkHitbox>(true).Select(h => h.GetComponent<Collider>()).ToArray();
-        component.skinOwners = component.skins.Select(c => c.GetComponent<SkylarkHitbox>().Owner).ToArray();
+        SkylarkHitbox[] hitboxes = aircraft.GetComponentsInChildren<SkylarkHitbox>(true);
+        component.skins = new Collider[hitboxes.Length];
+        component.skinOwners = new AeroPart[hitboxes.Length];
+        for (int i = 0; i < hitboxes.Length; i++)
+        {
+            component.skins[i] = hitboxes[i].GetComponent<Collider>();
+            component.skinOwners[i] = hitboxes[i].Owner;
+        }
         foreach (AeroPart part in component.parts)
         {
             if (part.name == "rudder" || part.name == "elevator_L" || part.name == "aileron_L" || part.name == "aileron_R" || part.name == "vstab1" || part.name == "vstab2") continue;

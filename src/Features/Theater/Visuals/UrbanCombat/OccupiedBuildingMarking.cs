@@ -1,9 +1,41 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
+
+internal static class GarrisonVisual
+{
+    public static void Apply(Building building)
+    {
+        if (building == null) return;
+        string unique = building.NetworkUniqueName;
+        if (!string.IsNullOrEmpty(unique) && unique.StartsWith(RooftopPlacement.NamePrefix, StringComparison.Ordinal))
+        {
+            Transform dugout = building.transform.Find("dugout");
+            if (dugout != null) dugout.gameObject.SetActive(false);
+            for (int i = 0; i < building.transform.childCount; i++)
+            {
+                Transform child = building.transform.GetChild(i);
+                if (child.name.StartsWith("GrassBlocker_Proxy", StringComparison.Ordinal))
+                    child.gameObject.SetActive(false);
+            }
+            OccupiedBuildingMarking.Apply(building.gameObject, building.NetworkHQ);
+            return;
+        }
+        Renderer[] renderers = building.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer != null) renderer.enabled = false;
+        }
+
+        if (!building.gameObject.name.StartsWith("BoscaliSummer.GarrisonLogic:", StringComparison.Ordinal))
+            building.gameObject.name = "BoscaliSummer.GarrisonLogic:" + building.gameObject.name;
+    }
+}
 
 internal sealed class OccupiedBuildingMarking : MonoBehaviour
 {
@@ -20,9 +52,7 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
     private UnitPart dugoutPart;
     private Transform shellRoot;
     private float nextCheck;
-    private string bannerIdentity;
     private FactionHQ bannerOwner;
-    private float bannerIdentityAt;
     private int lastStage = -1;
     private bool breaching;
     private bool detailVisible = true;
@@ -58,8 +88,7 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
     }
 
     private static Shader cachedShader;
-    private static Material sharedSand, sharedSteel, sharedCrate, sharedNet;
-    private static readonly Dictionary<string, Material> sharedBanners = new Dictionary<string, Material>(System.StringComparer.Ordinal);
+    private static Material sharedSand, sharedSteel, sharedCrate, sharedNet, sharedBanner;
 
     private static Shader SharedShader
     {
@@ -92,20 +121,6 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.05f);
         if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.05f);
         return material;
-    }
-
-    private static Material SharedBannerMaterial(string identity, FactionHQ owner)
-    {
-        if (string.IsNullOrEmpty(identity)) identity = "Default";
-        if (sharedBanners.TryGetValue(identity, out Material mat) && mat != null) return mat;
-        mat = NewMaterial(Color.white);
-        if (mat == null) return null;
-        Texture2D texture = FactionBannerTexture.Get(identity, FactionColor(owner));
-        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", texture);
-        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", texture);
-        mat.mainTexture = texture;
-        sharedBanners[identity] = mat;
-        return mat;
     }
 
     public void SetShellDamage(float fraction)
@@ -468,7 +483,7 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
         if (!Core.Game.GameAccess.IsServer() && dugoutPart != null)
             shellDamage = StrongpointHitPolicy.DugoutStage(dugoutPart.hitPoints) / 3f;
         FactionHQ owner = building.NetworkHQ;
-        if (owner != bannerOwner || (now >= bannerIdentityAt && FactionBannerTexture.Identity(owner) != bannerIdentity))
+        if (owner != bannerOwner)
             ApplyBanner(owner);
         ApplyStage(shellDamage >= 0.75f ? 3 : shellDamage >= 0.5f ? 2 : shellDamage >= 0.25f ? 1 : 0);
     }
@@ -478,7 +493,7 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
         if (stage == lastStage && !breaching) return;
         lastStage = stage;
         float scorch = stage / 3f;
-        Color bannerTint = Color.Lerp(Color.white, Char, scorch * 0.7f);
+        Color bannerTint = Color.Lerp(FactionColor(bannerOwner), Char, scorch * 0.7f);
         Color netTint = Color.Lerp(Net, Char, scorch * 0.85f);
         if (breaching)
         {
@@ -507,9 +522,8 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
     private void ApplyBanner(FactionHQ owner)
     {
         bannerOwner = owner;
-        bannerIdentityAt = Time.unscaledTime + 5f;
-        bannerIdentity = FactionBannerTexture.Identity(owner);
-        bannerMaterial = SharedBannerMaterial(bannerIdentity, owner);
+        lastStage = -1;
+        bannerMaterial = Shared(ref sharedBanner, Color.white);
         if (bannerMaterial == null) return;
         for (int i = 0; i < bannerRenderers.Count; i++)
             if (bannerRenderers[i] != null) bannerRenderers[i].sharedMaterial = bannerMaterial;
@@ -646,9 +660,7 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
         if (sharedSteel != null) { Destroy(sharedSteel); sharedSteel = null; }
         if (sharedCrate != null) { Destroy(sharedCrate); sharedCrate = null; }
         if (sharedNet != null) { Destroy(sharedNet); sharedNet = null; }
-        foreach (Material m in sharedBanners.Values) if (m != null) Destroy(m);
-        sharedBanners.Clear();
-        FactionBannerTexture.ClearCache();
+        if (sharedBanner != null) { Destroy(sharedBanner); sharedBanner = null; }
     }
 
     public void CleanUp()
@@ -656,7 +668,7 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
         if (root != null) { root.SetActive(false); Destroy(root); root = null; }
         foreach (Mesh mesh in meshes) if (mesh != null) Destroy(mesh);
         meshes.Clear(); banners.Clear(); bannerRenderers.Clear(); detailRenderers.Clear();
-        netRenderer = null; bannerMaterial = null; bannerIdentity = null; lastStage = -1; breaching = false;
+        netRenderer = null; bannerMaterial = null; bannerOwner = null; lastStage = -1; breaching = false;
     }
 
     private void OnDestroy() => CleanUp();

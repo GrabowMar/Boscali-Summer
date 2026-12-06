@@ -153,9 +153,26 @@ internal sealed class WeatherNet : MonoBehaviour
 
     internal void ReceiveWeatherSync(INetworkPlayer sender, WeatherSyncMessage message)
     {
-        if (message.Protocol != ProtocolVersion) return;
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("weather") || message.Protocol != ProtocolVersion ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected)
+            return;
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        if (client == null || !client.Active || !client.IsConnected || !ReferenceEquals(sender, client.Player))
+            return;
+        if (!ValidSyncFloats(message)) return;
         if (manager != null) manager.ApplyNetworkSync(message);
     }
+
+    private static bool ValidSyncFloats(in WeatherSyncMessage m) =>
+        float.IsFinite(m.TargetConditions) && float.IsFinite(m.TargetCloudHeight) &&
+        float.IsFinite(m.TargetWindX) && float.IsFinite(m.TargetWindZ) &&
+        float.IsFinite(m.TargetTurbulence) && float.IsFinite(m.ForcedRain) &&
+        float.IsFinite(m.FieldOpeningBase) && float.IsFinite(m.FieldHeading) &&
+        float.IsFinite(m.FieldEpoch) && float.IsFinite(m.FieldOffset) &&
+        float.IsFinite(m.FieldSystemSpeed) && float.IsFinite(m.FieldAnchorX) &&
+        float.IsFinite(m.FieldAnchorZ) && float.IsFinite(m.FieldSetOriginSquall) &&
+        float.IsFinite(m.FieldSetOriginSupercell) && float.IsFinite(m.FieldSetOriginCell);
 
     internal static void Write(NetworkWriter w, WeatherSyncMessage v)
     {

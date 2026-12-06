@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 using System.Text;
 using System;
@@ -440,7 +439,10 @@ internal static class StoreArt
                 AssetStore.UseGameShaders(go);
                 found[go.name] = go;
             }
-            string missing = string.Join(", ", Names.Where(n => !found.ContainsKey(n)));
+            var missingList = new List<string>();
+            for (int i = 0; i < Names.Length; i++)
+                if (!found.ContainsKey(Names[i])) missingList.Add(Names[i]);
+            string missing = string.Join(", ", missingList);
             Debug.Log("[Vanguard] vanguard-stores.bundle loaded: " + string.Join(", ", found.Keys) + (missing.Length > 0 ? "; missing " + missing : ""));
         }
         catch (Exception error) { Debug.LogError("[Vanguard] vanguard-stores.bundle: " + error.Message); }

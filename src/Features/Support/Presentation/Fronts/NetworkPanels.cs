@@ -18,9 +18,10 @@ internal sealed partial class NetworkRoom
 
     private FrontBox infra;
     private FrontVector infraG;
-    private TMP_Text funds, alloc, dcHead, dcNote, dcHint, trHead, trNote, trHint, orderHead, orderLock, orderLine;
+    private FrontFundsBar fundsBar;
+    private FrontStandingOrders standingOrders;
+    private TMP_Text dcHead, dcNote, dcHint, trHead, trNote, trHint;
     private AvControl buildDc, deploy;
-    private readonly AvControl[] orders = new AvControl[3];
     private readonly InfraCard[] centerCards = new InfraCard[FrontRules.DataCenterCap], truckCards = new InfraCard[FrontRules.TruckCap];
     private string dcWhy = "", trWhy = "";
 
@@ -41,8 +42,7 @@ internal sealed partial class NetworkRoom
             Key(infraG, CardX + 10f, KeyY + 38f, cardW * 0.5f);
             infraG.Flush();
         });
-        funds = FrontKit.Mono(b, "Funds", SecX + 2f, 26f, secW * 0.64f, 20f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
-        alloc = FrontKit.Mono(b, "Alloc", SecX + secW * 0.64f, 26f, secW * 0.36f - 2f, 20f, 10.5f, TextAlignmentOptions.MidlineRight);
+        fundsBar = new FrontFundsBar(b, skin, SecX, secW, Bright, PhosDim);
 
         dcHead = SecHead(b, "DcHead", DcY);
         dcNote = FrontKit.Mono(b, "DcNote", SecX + 190f, DcY + 5f, 170f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
@@ -62,24 +62,11 @@ internal sealed partial class NetworkRoom
         for (int i = 0; i < truckCards.Length; i++) truckCards[i] = new InfraCard(this, b, CardX, TrY + 32f + i * CardStep, cardW, true, i);
         trHint = Wrapped(b, "TrHint", CardX + 2f, TrY + SecH - 32f, cardW - 4f, 30f, 10.5f);
 
-        orderHead = SecHead(b, "OrderHead", OrderY);
-        orderHead.text = "STANDING ORDERS";
-        orderLock = FrontKit.Mono(b, "OrderLock", SecX + secW * 0.45f, OrderY + 5f, secW * 0.55f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
-        float ow = (cardW - 12f) / 3f;
-        string locks = ((int)FrontRules.LockSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        for (int i = 0; i < orders.Length; i++)
-        {
-            FrontDirective d = Orders[i];
-            orders[i] = Small(b, FrontRules.Name(d), CardX + i * (ow + 6f), OrderY + 30f, ow, () => { actions.Touch(); actions.SetDirective(Front.Cyber, d); },
-                FrontRules.Name(d) + ": " + FrontPanels.Describe(Front.Cyber, d) + " The directors follow it when nobody is driving. Free for any pilot on your side; a " + locks + " s lock follows.");
-        }
-        orderLine = FrontKit.Mono(b, "OrderLine", CardX + 2f, OrderY + 60f, cardW - 4f, 16f, 10.5f, TextAlignmentOptions.MidlineLeft);
-        TMP_Text orderNote = FrontKit.Mono(b, "OrderNote", CardX + 2f, OrderY + 80f, cardW - 4f, 16f, 10f, TextAlignmentOptions.MidlineLeft);
-        orderNote.text = "WHEN NOBODY IS DRIVING · ANY PILOT ON YOUR SIDE MAY CHANGE IT";
+        standingOrders = new FrontStandingOrders(b, skin, actions, Front.Cyber, Orders, SecX, secW, CardX, cardW, OrderY, Bright, PhosDim, Amber);
 
         TMP_Text keyHead = SecHead(b, "KeyHead", KeyY);
         keyHead.text = "ON THE MAP";
-        string[] words = { "YOURS (DATA CENTER, TRUCK)", "QUEUED BUILD · ITS TIMER", "TRUCK REACH", "BREACHED · AN ENEMY INSIDE", "IN REACH · HOP IT", "HELD", "HOPPING", "OUT OF REACH" };
+        string[] words = { "YOURS (DATA CENTER, TRUCK)", "QUEUED BUILD", "TRUCK REACH", "BREACHED · AN ENEMY INSIDE", "IN REACH · HOP IT", "HELD", "HOPPING", "OUT OF REACH" };
         var keyText = new TMP_Text[words.Length];
         for (int i = 0; i < words.Length; i++)
         {
@@ -88,17 +75,13 @@ internal sealed partial class NetworkRoom
         }
         skin.Add(() =>
         {
-            alloc.color = PhosDim; dcNote.color = PhosDim; trNote.color = PhosDim; orderNote.color = PhosDim; orderHead.color = Amber; keyHead.color = PhosDim;
+            dcNote.color = PhosDim; trNote.color = PhosDim; keyHead.color = PhosDim;
             foreach (TMP_Text t in keyText) t.color = PhosDim;
         });
     }
 
-    private static void Slab(FrontVector g, float x, float y, float w, float h, Color rail)
-    {
-        g.Rect(x, y, w, h, Glass.WithAlpha(0.88f));
-        g.Frame(x, y, w, h, 1f, Phos.WithAlpha(0.28f));
-        g.Rect(x, y, 3f, h, rail.WithAlpha(0.9f));
-    }
+    private static void Slab(FrontVector g, float x, float y, float w, float h, Color rail) =>
+        FrontKit.Slab(g, x, y, w, h, Glass.WithAlpha(0.88f), Phos.WithAlpha(0.28f), rail);
 
     private static void Key(FrontVector g, float x, float y, float colW)
     {
@@ -122,15 +105,8 @@ internal sealed partial class NetworkRoom
     private static TMP_Text SecHead(RectTransform p, string name, float y) =>
         FrontKit.Mono(p, name, SecX + 10f, y + 5f, 178f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
 
-    private AvControl Small(RectTransform p, string label, float x, float y, float w, Action click, string help)
-    {
-        AvControl c = AvControl.Make(p, new AvControl.Spec(label, click, AvButtonStyle.Default));
-        c.Accent = Phos;
-        AvLay.Place(c.Rect, x, y, w, 24f);
-        c.SingleLine();
-        c.Help = help;
-        return c;
-    }
+    private AvControl Small(RectTransform p, string label, float x, float y, float w, Action click, string help) =>
+        FrontKit.Button(p, label, x, y, w, 24f, Phos, click, help);
 
     private void CardClick(int ownId, float u, float v)
     {
@@ -148,11 +124,7 @@ internal sealed partial class NetworkRoom
     private void PaintInfra(FrontRoomView v)
     {
         NetworkRoomView n = v.Network;
-        FrontRow r = v.Row;
-        bool wait = FrontViews.IsWaiting(r);
-        FrontKit.Set(funds, wait ? "FRONT FUNDS — · WAITING FOR THE HOST" : "FRONT FUNDS " + r.Budget + " · +" + v.FundsRate + " / MIN · CAP " + (int)FrontRules.BudgetCap,
-            wait ? PhosDim : Bright);
-        FrontKit.Set(alloc, "YOUR ALLOCATION " + v.Allocation + " AP", PhosDim);
+        fundsBar.Paint(v);
         infra.SetMeta("DATA CENTERS " + n.CentersUp + "/" + FrontRules.DataCenterCap + " · TRUCKS " + n.TrucksUp + "/" + FrontRules.TruckCap, PhosDim);
 
         bool held = false;
@@ -177,15 +149,7 @@ internal sealed partial class NetworkRoom
             "AN EW TRUCK: " + Mathf.RoundToInt(n.DeployTruck.Cost) + " FUNDS · BUILDS " + FrontKit.Clock(n.DeployTruck.BuildSeconds) + " · WITHIN 20 KM OF A DATA CENTER · ITS REACH IS WHERE HACKS START");
         for (int i = 0; i < truckCards.Length; i++) truckCards[i].Paint(v);
 
-        float left = r.DirectiveLockUntil - v.Now;
-        bool locked = !wait && left > 0f, blocked = locked && !FrontPanels.SameName(r.DirectiveBy, v.Callsign);
-        for (int i = 0; i < orders.Length; i++)
-        {
-            orders[i].Latched = !wait && r.Directive == Orders[i];
-            OpsKit.Enable(orders[i], !wait && !blocked);
-        }
-        FrontKit.Set(orderLock, wait ? "WAITING FOR HOST" : locked ? FrontPanels.LockWord(!blocked, r.DirectiveBy, left) : FrontRules.Name(r.Directive) + " ACTIVE", locked ? Amber : PhosDim);
-        FrontKit.Set(orderLine, FrontKit.Fit(orderLine, wait ? "WAITING FOR THE HOST" : "> " + FrontPanels.Describe(Front.Cyber, r.Directive).ToUpperInvariant(), 10.5f), Bright);
+        standingOrders.Paint(v);
     }
 
     private void Hint(TMP_Text t, PickMode mode, string why, string verb, string offer)
@@ -318,8 +282,7 @@ internal sealed partial class NetworkRoom
                 k = Amber; sk = Amber; dashed = true;
                 st = "PACKING · REDEPLOYS IN ~" + FrontKit.Clock(Mathf.Max(0, left));
                 a = "OFFLINE · NO REACH UNTIL IT REDEPLOYS";
-                MapFrame f = FrontController.Frame();
-                b = room.PackDest(slot, out Vector2 to) ? "→ GRID " + OpsKit.Grid(f.X(to.x), f.Z(to.y)) : "REDEPLOYS AT THE PICKED SPOT";
+                b = "REDEPLOYS AT THE PICKED SPOT";
             }
             else if (truck)
             {
@@ -616,13 +579,9 @@ internal sealed partial class NetworkRoom
         return count;
     }
 
-    private static void Put(RectTransform t, float x, float y, float w, float h)
-    {
-        Vector2 p = t.anchoredPosition, s = t.sizeDelta;
-        if (p.x != x || p.y != -y || s.x != w || s.y != h) AvLay.Place(t, x, y, w, h);
-    }
+    private static void Put(RectTransform t, float x, float y, float w, float h) => FrontKit.Put(t, x, y, w, h);
 
-    private static void Show(GameObject go, bool on) { if (go.activeSelf != on) go.SetActive(on); }
+    private static void Show(GameObject go, bool on) => FrontKit.Show(go, on);
 
     private static int Lines(string s, float w) => string.IsNullOrEmpty(s) ? 1 : Math.Max(1, Mathf.CeilToInt(s.Length * Adv / (w - 24f)));
 
@@ -1076,7 +1035,6 @@ internal sealed partial class NetworkRoom
                 Vector2 a = wrapped ? new Vector2(x0 + 2f, my) : new Vector2(chipX[i - 1] + chipW[i - 1] + 2f, my), b = new Vector2(chipX[i] - 2f, my);
                 if (kind == 3) g.Dashed(a, b - new Vector2(5f, 0f), 1.6f, k, 4f, 3f); else g.Line(a, b - new Vector2(4f, 0f), 1.6f, k);
                 g.Tri(b, b + new Vector2(-6f, -4f), b + new Vector2(-6f, 4f), k);
-                if (kind != 3) { float f = (last.Now * 0.5f + i * 0.31f) % 1f; g.Disc(Vector2.Lerp(a, b - new Vector2(6f, 0f), f), 1.8f, Bright, 8); }
             }
             Show(t.gameObject, true);
             Put(t.rectTransform, chipX[i], chipY[i], chipW[i], ChipH);

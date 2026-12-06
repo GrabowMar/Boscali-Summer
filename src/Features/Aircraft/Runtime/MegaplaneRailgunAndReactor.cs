@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
@@ -328,10 +327,16 @@ internal static class MegaplaneRailShot
         var effects = new List<ParticleSystem>(stock.muzzleParticles.Length);
         var global = new List<ParticleSystem>();
         Transform stockMuzzle = stock.muzzles[0];
-        bool nativeTrees = trident && previous.Any(p => p != null && p.name == "movingEmitter");
+        bool nativeTrees = false;
+        if (trident)
+            for (int i = 0; i < previous.Length; i++)
+                if (previous[i] != null && previous[i].name == "movingEmitter") { nativeTrees = true; break; }
         foreach (ParticleSystem source in stock.muzzleParticles)
         {
-            ParticleSystem effect = nativeTrees ? previous.FirstOrDefault(p => p != null && p.name == source.name) : null;
+            ParticleSystem effect = null;
+            if (nativeTrees)
+                for (int i = 0; i < previous.Length; i++)
+                    if (previous[i] != null && previous[i].name == source.name) { effect = previous[i]; break; }
             if (effect == null)
                 effect = Object.Instantiate(source, holder.transform, false);
             else
@@ -350,15 +355,16 @@ internal static class MegaplaneRailShot
             }
             effects.Add(effect);
         }
-        foreach (ParticleSystem unused in previous.Except(effects))
-            if (unused != null)
-            {
-                // A naval muzzle can itself be the ballistic transform. Leave that
-                // transform intact when retiring the smaller gun's original flash.
-                unused.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                foreach (ParticleSystemRenderer renderer in unused.GetComponentsInChildren<ParticleSystemRenderer>(true))
-                    if (!renderer.transform.IsChildOf(holder.transform)) renderer.enabled = false;
-            }
+        for (int i = 0; i < previous.Length; i++)
+        {
+            ParticleSystem unused = previous[i];
+            if (unused == null || effects.Contains(unused)) continue;
+            // A naval muzzle can itself be the ballistic transform. Leave that
+            // transform intact when retiring the smaller gun's original flash.
+            unused.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            foreach (ParticleSystemRenderer renderer in unused.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                if (!renderer.transform.IsChildOf(holder.transform)) renderer.enabled = false;
+        }
         holder.AddComponent<SetGlobalParticles>().systems = global;
         gun.muzzleParticles = effects.ToArray();
     }
@@ -385,13 +391,19 @@ internal sealed class MegaplaneReactor : MonoBehaviour
     {
         carrier = GetComponent<Aircraft>();
         effects = GetComponent<MegaplaneFx>();
-        var parts = GetComponentsInChildren<AeroPart>(true);
-        core = parts.FirstOrDefault(p => p.name == "reactor");
-        left = parts.FirstOrDefault(p => p.name == "coolant_L");
-        right = parts.FirstOrDefault(p => p.name == "coolant_R");
+        var surroundingList = new List<AeroPart>(3);
+        foreach (AeroPart p in GetComponentsInChildren<AeroPart>(true))
+        {
+            if (p.name == "reactor") core = p;
+            else if (p.name == "coolant_L") left = p;
+            else if (p.name == "coolant_R") right = p;
+            else if (p.name == "hump" || p.name == "body_F" || p.name == "fuselage_R") surroundingList.Add(p);
+        }
         Installed = core != null && left != null && right != null;
-        surrounding = parts.Where(p => p.name == "hump" || p.name == "body_F" || p.name == "fuselage_R").ToArray();
-        var vent = GetComponentsInChildren<Transform>(true).FirstOrDefault(p => p.name == "ReactorVent");
+        surrounding = surroundingList.ToArray();
+        Transform vent = null;
+        foreach (Transform p in GetComponentsInChildren<Transform>(true))
+            if (p.name == "ReactorVent") { vent = p; break; }
         if (core != null) plantPosition = transform.InverseTransformPoint(vent != null ? vent.position : core.transform.position);
     }
 
@@ -480,9 +492,12 @@ internal static class MegaplaneCruiseBank
         if (donor == null || donor.prefab == null || donor.info == null ||
             donor.prefab.GetComponentsInChildren<MountedMissile>(true).Length != 1) return null;
         foreach (string slot in slots)
+        {
             if (!nodes.ContainsKey("CruiseRack_" + slot) || !nodes.ContainsKey("FighterDoor_" + slot + "_L") ||
-                !nodes.ContainsKey("FighterDoor_" + slot + "_R") ||
-                Enumerable.Range(0, PerPallet).Any(i => !nodes.ContainsKey($"CruiseSocket_{slot}_{i:00}"))) return null;
+                !nodes.ContainsKey("FighterDoor_" + slot + "_R")) return null;
+            for (int i = 0; i < PerPallet; i++)
+                if (!nodes.ContainsKey($"CruiseSocket_{slot}_{i:00}")) return null;
+        }
 
         WeaponMount mount = Object.Instantiate(donor);
         mount.name = mount.jsonKey = Key;
@@ -617,8 +632,24 @@ internal sealed class MegaplaneCruisePallet : MonoBehaviour
         LOD[] levels = interior.GetLODs();
         Vector3 reference = interior.localReferencePoint;
         float size = interior.size;
-        levels[0].renderers = (add ? levels[0].renderers.Concat(renderers) : levels[0].renderers.Except(renderers))
-            .Where(r => r != null).ToArray();
+        Renderer[] current = levels[0].renderers;
+        var updated = new List<Renderer>((current != null ? current.Length : 0) + (add ? renderers.Length : 0));
+        if (current != null)
+        {
+            for (int i = 0; i < current.Length; i++)
+            {
+                Renderer r = current[i];
+                if (r == null) continue;
+                if (!add && Array.IndexOf(renderers, r) >= 0) continue;
+                updated.Add(r);
+            }
+        }
+        if (add)
+        {
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null) updated.Add(renderers[i]);
+        }
+        levels[0].renderers = updated.ToArray();
         interior.SetLODs(levels);
         interior.localReferencePoint = reference;
         interior.size = size;

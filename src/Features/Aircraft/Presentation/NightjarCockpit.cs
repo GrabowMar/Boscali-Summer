@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO.Compression;
 using System.IO;
-using System.Linq;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -57,15 +56,23 @@ internal sealed class NightjarCockpit : MonoBehaviour
             throw new InvalidDataException("Missing the Nightjar stores-display profile.");
         int layer = original.gameObject.layer;
         Transform root = aircraft.transform;
-        Transform[] donor = root.GetComponentsInChildren<Transform>(true);
-        Transform warnings = donor.First(t => t.name == "warningLights");
+        Transform warnings = null;
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name == "warningLights") { warnings = t; break; }
+        if (warnings == null) throw new InvalidDataException("Nightjar missing warningLights.");
         Transform throttleSource = equipment.throttles[0].transform;
-        var retired = new HashSet<Renderer>(root.GetComponentsInChildren<Renderer>(true).Where(r =>
-            r.name.StartsWith("cockpit_int", StringComparison.Ordinal) ||
-            r.name.StartsWith("canopy", StringComparison.Ordinal) && r.name.Contains("_int") ||
-            r.name == "joystick" || r.name == "throttle"));
-        retired.Add(original);
-        donorTrim = retired.ToArray();
+        var retired = new HashSet<Renderer>();
+        var trimList = new List<Renderer>();
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == original || r.name.StartsWith("cockpit_int", StringComparison.Ordinal) ||
+                (r.name.StartsWith("canopy", StringComparison.Ordinal) && r.name.Contains("_int")) ||
+                r.name == "joystick" || r.name == "throttle")
+            {
+                if (retired.Add(r)) trimList.Add(r);
+            }
+        }
+        donorTrim = trimList.ToArray();
 
         // This parent carries both the native crew armature and the ejecting seat.
         // Moving it on the inactive prefab preserves every rest pose and linkage.
@@ -171,22 +178,48 @@ internal sealed class NightjarCockpit : MonoBehaviour
         BusNeedle = MountNeedle("BusNeedle", "DialBusFace", "Nightjar voltmeter spindle", out busAxis);
         if (MainDisplay == null || MainFlightDisplay == null || PortDisplay == null || StarboardDisplay == null)
             throw new InvalidDataException("Nightjar pressure cell has an incomplete instrument panel.");
-        if (headliner.Any(float.IsInfinity)) throw new InvalidDataException("Nightjar pilot reach extends beyond its roof.");
+        for (int i = 0; i < headliner.Length; i++)
+            if (float.IsInfinity(headliner[i])) throw new InvalidDataException("Nightjar pilot reach extends beyond its roof.");
         equipment.tacScreenRender = MainDisplay;
         FitForwardNose(layer);
         // The camera enables every entry in cockpitRenderers on entry. Keeping the stock
         // warning lenses in this list latched them red even with an empty warning receiver.
         // The deck supplies view visibility, and CockpitWarningLights drives their flash.
         var warningLenses = new HashSet<Renderer>(warnings.GetComponentsInChildren<Renderer>(true));
-        Renderer[] instruments = Deck.GetComponentsInChildren<Renderer>(true)
-            .Where(r => !warningLenses.Contains(r)).Concat(forwardNose).ToArray();
-        aircraft.cockpitRenderers = aircraft.cockpitRenderers.Where(r =>
-            r != null && !retired.Contains(r) && !warningLenses.Contains(r))
-            .Concat(instruments).Distinct().ToArray();
+        var instruments = new List<Renderer>();
+        foreach (Renderer r in Deck.GetComponentsInChildren<Renderer>(true))
+            if (!warningLenses.Contains(r)) instruments.Add(r);
+        for (int i = 0; i < forwardNose.Length; i++) instruments.Add(forwardNose[i]);
+        var cockpitSeen = new HashSet<Renderer>();
+        var cockpitList = new List<Renderer>();
+        for (int i = 0; i < aircraft.cockpitRenderers.Length; i++)
+        {
+            Renderer r = aircraft.cockpitRenderers[i];
+            if (r != null && !retired.Contains(r) && !warningLenses.Contains(r) && cockpitSeen.Add(r))
+                cockpitList.Add(r);
+        }
+        for (int i = 0; i < instruments.Count; i++)
+        {
+            Renderer r = instruments[i];
+            if (r != null && cockpitSeen.Add(r)) cockpitList.Add(r);
+        }
+        aircraft.cockpitRenderers = cockpitList.ToArray();
         foreach (Renderer lens in warningLenses) lens.enabled = false;
-        aircraft.exteriorRenderers = aircraft.exteriorRenderers.Where(r =>
-            r != null && !retired.Contains(r) && !r.transform.IsChildOf(Deck)).Concat(exteriorNose).Distinct().ToArray();
-        foreach (Renderer item in instruments) item.enabled = false;
+        var extSeen = new HashSet<Renderer>();
+        var extList = new List<Renderer>();
+        for (int i = 0; i < aircraft.exteriorRenderers.Length; i++)
+        {
+            Renderer r = aircraft.exteriorRenderers[i];
+            if (r != null && !retired.Contains(r) && !r.transform.IsChildOf(Deck) && extSeen.Add(r))
+                extList.Add(r);
+        }
+        for (int i = 0; i < exteriorNose.Length; i++)
+        {
+            Renderer r = exteriorNose[i];
+            if (r != null && extSeen.Add(r)) extList.Add(r);
+        }
+        aircraft.exteriorRenderers = extList.ToArray();
+        for (int i = 0; i < instruments.Count; i++) instruments[i].enabled = false;
         Deck.gameObject.SetActive(false);
         HideDonorTrim();
     }
@@ -196,9 +229,11 @@ internal sealed class NightjarCockpit : MonoBehaviour
         // Part boundaries serve damage, not visibility: the contiguous nose skin
         // starts behind the eye. Only the section ahead of the coaming is visible
         // from within. It still travels with the actual detachable nose part.
-        exteriorNose = aircraft.GetComponentsInChildren<MeshRenderer>(true)
-            .Where(r => r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null && f.sharedMesh.name == "Nightjar nose")
-            .ToArray();
+        var noseList = new List<MeshRenderer>();
+        foreach (MeshRenderer r in aircraft.GetComponentsInChildren<MeshRenderer>(true))
+            if (r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null && f.sharedMesh.name == "Nightjar nose")
+                noseList.Add(r);
+        exteriorNose = noseList.ToArray();
         var forward = new List<MeshRenderer>();
         foreach (MeshRenderer outer in exteriorNose)
         {
@@ -282,8 +317,11 @@ internal sealed class NightjarCockpit : MonoBehaviour
         if (axis.z < 0f) axis = -axis;
         Transform spindle = Child(name, Deck, Deck.gameObject.layer);
         spindle.localPosition = mesh.bounds.center;
-        foreach (Transform node in Deck.Cast<Transform>().Where(t => t.name == needle).ToArray())
-            node.SetParent(spindle, true);
+        for (int i = Deck.childCount - 1; i >= 0; i--)
+        {
+            Transform node = Deck.GetChild(i);
+            if (node.name == needle) node.SetParent(spindle, true);
+        }
         return spindle;
     }
 

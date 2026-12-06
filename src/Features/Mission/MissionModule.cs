@@ -164,6 +164,11 @@ internal sealed class MissionModule : FeatureModule
         runtime.Configure(network);
         ctx.AddNetMessage<GamemodeQuery>(GamemodeNet.WriteQuery, GamemodeNet.ReadQuery, onServer: network.ReceiveQuery);
         ctx.AddNetMessage<GamemodeReply>(GamemodeNet.WriteReply, GamemodeNet.ReadReply, onClient: network.ReceiveReply);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += network.OnPeerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= network.OnPeerAuthenticated);
+        }
         ctx.OnTeardown(BattleSaves.Register("gamemode",
             () => runtime.SaveMatch() is double[] saved ? new JArray(saved) : null,
             saved => runtime.LoadMatch(saved.ToObject<double[]>())));
@@ -261,6 +266,11 @@ internal sealed class MissionModule : FeatureModule
             ctx.AddNetMessage<KaijuSpikes>(KaijuNet.WriteSpikes, KaijuNet.ReadSpikes, onClient: KaijuNet.OnSpikes);
             KaijuDirector director = ctx.AddSceneService<KaijuDirector>(71);
             director.Configure(kaijuCfg);
+            if (ctx.Net != null)
+            {
+                ctx.Net.ClientAuthenticated += director.OnPeerAuthenticated;
+                ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= director.OnPeerAuthenticated);
+            }
             ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
         }
 

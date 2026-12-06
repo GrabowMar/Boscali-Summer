@@ -823,8 +823,7 @@ internal static class AirAssaultVisuals
             {
                 GameObject body = template != null
                     ? Instantiate(template, transform)
-                    : VanillaSoldierFactory.CreateVisualSoldier(transform.position, Quaternion.identity, transform);
-                if (body == null) body = new GameObject();
+                    : new GameObject();
                 body.transform.SetParent(transform, true);
                 body.name = "Trooper_" + (i + 1);
                 body.SetActive(false);
@@ -833,7 +832,7 @@ internal static class AirAssaultVisuals
             }
             Mesh mesh = meshes[0] != null ? meshes[0].sharedMesh : null;
             for (int s = 0; s < ShapeNames.Length; s++) shapes[s] = mesh != null ? mesh.GetBlendShapeIndex(ShapeNames[s]) : -1;
-            SetupAudio();
+            SetupAudio(aircraft);
         }
 
         private readonly Vector3[] doorsCache = new Vector3[2];
@@ -1023,49 +1022,49 @@ internal static class AirAssaultVisuals
             return lr;
         }
 
-        private static void EnsureWinchAudio()
+        private static bool TryExtractWinchAudio(SlingloadHook hook)
+        {
+            if (hook == null) return false;
+            if (cachedWinchStart == null) cachedWinchStart = hook.winchStartSound;
+            if (cachedWinchStop == null) cachedWinchStop = hook.winchStopSound;
+            if (cachedWinchLoop == null && hook.winchAudioSource != null && hook.winchAudioSource.clip != null)
+                cachedWinchLoop = hook.winchAudioSource.clip;
+            return cachedWinchStart != null && cachedWinchStop != null && cachedWinchLoop != null;
+        }
+
+        private static void EnsureWinchAudio(Aircraft carrier)
         {
             if (audioProbed) return;
             audioProbed = true;
 
-            try
-            {
-                SlingloadHook[] hooks = Resources.FindObjectsOfTypeAll<SlingloadHook>();
-                for (int i = 0; i < hooks.Length; i++)
-                {
-                    SlingloadHook hook = hooks[i];
-                    if (hook == null) continue;
-                    if (cachedWinchStart == null) cachedWinchStart = hook.winchStartSound;
-                    if (cachedWinchStop == null) cachedWinchStop = hook.winchStopSound;
-                    if (cachedWinchLoop == null && hook.winchAudioSource != null && hook.winchAudioSource.clip != null)
-                        cachedWinchLoop = hook.winchAudioSource.clip;
-                    if (cachedWinchStart != null && cachedWinchStop != null && cachedWinchLoop != null)
-                        break;
-                }
-            }
-            catch { }
-
-            if (cachedWinchStart != null && cachedWinchStop != null && cachedWinchLoop != null)
+            if (carrier != null && TryExtractWinchAudio(carrier.GetComponentInChildren<SlingloadHook>(true)))
                 return;
 
-            try
+            if (UnitRegistry.allAircraft != null)
             {
-                AudioClip[] clips = Resources.FindObjectsOfTypeAll<AudioClip>();
-                for (int i = 0; i < clips.Length; i++)
+                for (int i = 0; i < UnitRegistry.allAircraft.Count; i++)
                 {
-                    if (clips[i] == null) continue;
-                    string n = clips[i].name.ToLowerInvariant();
-                    if (cachedWinchStart == null && n.Contains("winchstart")) cachedWinchStart = clips[i];
-                    else if (cachedWinchStop == null && n.Contains("winchstop")) cachedWinchStop = clips[i];
-                    else if (cachedWinchLoop == null && n.Contains("winchloop")) cachedWinchLoop = clips[i];
+                    Aircraft ac = UnitRegistry.allAircraft[i];
+                    if (ac != null && TryExtractWinchAudio(ac.GetComponentInChildren<SlingloadHook>(true)))
+                        return;
                 }
             }
-            catch { }
+
+            if (Encyclopedia.i != null && Encyclopedia.i.aircraft != null)
+            {
+                for (int i = 0; i < Encyclopedia.i.aircraft.Count; i++)
+                {
+                    AircraftDefinition def = Encyclopedia.i.aircraft[i];
+                    if (def != null && def.unitPrefab != null &&
+                        TryExtractWinchAudio(def.unitPrefab.GetComponentInChildren<SlingloadHook>(true)))
+                        return;
+                }
+            }
         }
 
-        private void SetupAudio()
+        private void SetupAudio(Aircraft carrier)
         {
-            EnsureWinchAudio();
+            EnsureWinchAudio(carrier);
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.spatialBlend = 1f;
             audioSource.minDistance = 6f;

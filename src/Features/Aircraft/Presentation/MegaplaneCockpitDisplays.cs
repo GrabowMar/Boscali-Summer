@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using System;
 using UnityEngine.Rendering;
@@ -749,7 +748,12 @@ internal static class MegaplaneStatusDisplay
         StatusDisplay status = template.GetComponent<StatusDisplay>();
         Image backdrop = status.aircraftBackground;
         List<PartStatusDisplay> parts = status.statusDisplays;
-        var thresholds = parts.GroupBy(p => p.partImage.name).ToDictionary(g => g.Key, g => g.First().redStatusThreshold);
+        var thresholds = new Dictionary<string, float>(parts.Count);
+        for (int i = 0; i < parts.Count; i++)
+        {
+            string partName = parts[i].partImage.name;
+            if (!thresholds.ContainsKey(partName)) thresholds.Add(partName, parts[i].redStatusThreshold);
+        }
         thresholds["reactor"] = 35f;
         thresholds["coolant_L"] = thresholds["coolant_R"] = 50f;
         foreach (PartStatusDisplay part in parts) part.partImage.enabled = false;

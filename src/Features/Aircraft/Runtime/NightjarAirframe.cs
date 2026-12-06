@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
@@ -269,27 +268,48 @@ internal sealed class NightjarBays : MonoBehaviour
                     continue;
             }
 
+            Transform FindNode(string name)
+            {
+                for (int i = 0; i < nodes.Length; i++)
+                    if (nodes[i].name == name) return nodes[i];
+                throw new InvalidOperationException("Nightjar node missing: " + name);
+            }
+
             // Move the entire native hinge assembly and its independent hardpoint.
             // The damage part still owns them, and all associated rail, launch
             // and door rotations retain their original unscaled basis.
-            Transform[] mounts = leaves.Select(n => nodes.First(t => t.name == n + "_hinge1")).ToArray();
-            foreach (Transform mount in mounts) mount.position += root.TransformVector(doorsOffset);
+            for (int i = 0; i < leaves.Length; i++)
+                FindNode(leaves[i] + "_hinge1").position += root.TransformVector(doorsOffset);
             anchor.position += root.TransformVector(storeOffset);
-            var panels = leaves.Select(n => nodes.First(t => t.name == n).GetComponent<Renderer>()).ToArray();
-            Transform[] hinges = point.bayDoors.Select(door => door.transform).Distinct().ToArray();
-            AddVisibility(anchor, hinges, panels);
+            var panels = new Renderer[leaves.Length];
+            for (int i = 0; i < leaves.Length; i++)
+                panels[i] = FindNode(leaves[i]).GetComponent<Renderer>();
+            var hingeList = new List<Transform>(point.bayDoors.Length);
+            for (int i = 0; i < point.bayDoors.Length; i++)
+            {
+                Transform ht = point.bayDoors[i].transform;
+                if (!hingeList.Contains(ht)) hingeList.Add(ht);
+            }
+            AddVisibility(anchor, hingeList.ToArray(), panels);
+        }
+
+        Transform FindBayNode(string name)
+        {
+            for (int i = 0; i < nodes.Length; i++)
+                if (nodes[i].name == name) return nodes[i];
+            throw new InvalidOperationException("Nightjar node missing: " + name);
         }
 
         foreach (string side in new[] { "L", "R" })
         {
-            Transform mount = nodes.First(t => t.name == "flareDoorMount_" + side);
-            Transform hinge = nodes.First(t => t.name == "flareDoorHinge_" + side);
-            Transform ejector = nodes.First(t => t.name == "flareEjector_" + side);
+            Transform mount = FindBayNode("flareDoorMount_" + side);
+            Transform hinge = FindBayNode("flareDoorHinge_" + side);
+            Transform ejector = FindBayNode("flareEjector_" + side);
             // The dorsal shoulder at this span is lower than the donor's deck.
             Vector3 shift = root.TransformVector(Vector3.down * .49f);
             mount.position += shift;
             if (!ejector.IsChildOf(mount)) ejector.position += shift;
-            Renderer flap = nodes.First(t => t.name == "flareDoor_" + side).GetComponent<Renderer>();
+            Renderer flap = FindBayNode("flareDoor_" + side).GetComponent<Renderer>();
             AddVisibility(ejector, new[] { hinge }, new[] { flap });
         }
     }
@@ -298,7 +318,8 @@ internal sealed class NightjarBays : MonoBehaviour
     {
         var bay = anchor.gameObject.AddComponent<NightjarBays>();
         bay.hinges = hinges;
-        bay.closed = hinges.Select(t => t.localRotation).ToArray();
+        bay.closed = new Quaternion[hinges.Length];
+        for (int i = 0; i < hinges.Length; i++) bay.closed[i] = hinges[i].localRotation;
         bay.panels = panels;
         bay.RefreshStores();
     }

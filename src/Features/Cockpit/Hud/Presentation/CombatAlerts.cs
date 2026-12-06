@@ -48,18 +48,9 @@ internal sealed class CombatAlerts
     private readonly int[] numbers = new int[RingMax];
 
     internal bool Shown => root != null && root.gameObject.activeSelf;
-    internal bool TerrainAlert => on && board.IsUp(AlertKind.PullUp);
-
     internal bool WarningUp => on && (board.IsUp(AlertKind.PullUp) || board.IsUp(AlertKind.Missile) || board.IsUp(AlertKind.Fire) || board.IsUp(AlertKind.EngineOut) || board.IsUp(AlertKind.Locked));
-    internal string LineWord => line != null && line.gameObject.activeSelf ? kindWord.text : "";
-    internal string DetailText => line != null && line.gameObject.activeSelf ? middle.text : "";
-    internal string CallText => line != null && line.gameObject.activeSelf ? call.text : "";
-    internal bool JamShown => jamWord != null && jamWord.gameObject.activeSelf;
 
     public void SetJam(bool up) => jam = up;
-    internal int RingMarks { get; private set; }
-    internal string CalloutText => callout != null && callout.gameObject.activeSelf ? calloutWord.text : "";
-    internal bool NativeListHidden => nativeList != null && nativeList.alpha == 0f;
 
     public bool Ensure()
     {
@@ -336,7 +327,6 @@ internal sealed class CombatAlerts
             used++;
         }
         edgeLines.Commit();
-        RingMarks = used;
         for (int i = used; i < RingMax; i++)
             if (ringLabels[i].gameObject.activeSelf) ringLabels[i].gameObject.SetActive(false);
         ringLines.Commit();

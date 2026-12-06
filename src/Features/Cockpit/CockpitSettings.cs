@@ -146,28 +146,10 @@ internal sealed class HudSettings
             "Panel scale relative to the 1080p baseline (0.60 to 1.40; default 0.85). " +
             "Changeable in flight from SET > THIS PILOT > HUD > BOARD.",
             new AcceptableValueRange<float>(BoardOptions.ScaleMin, BoardOptions.ScaleMax));
-        ConfigEntry<int> smallerBoard = tac.Entry("SmallerDefaultScale", 0, "Migration marker for the 0.85 Tac Board default scale.");
-        if (smallerBoard.Value < 1)
-        {
-            if (Scale.Value == 1f) Scale.Value = d.Scale;
-            smallerBoard.Value = 1;
-        }
         Shade = tac.Entry("Shade", d.Shade,
             "Opacity of the soft dark backing behind the Tac Board and left-side cards (0 off to 1; default 0). " +
             "Turn it up if text gets lost over bright clouds. Changeable in flight from SET > THIS PILOT > HUD > BOARD.",
             new AcceptableValueRange<float>(0f, 1f));
-        ConfigEntry<int> noBackdrop = tac.Entry("GlowDefaultShade", 0, "Migration marker for the glow-backed Tac Board default shade.");
-        if (noBackdrop.Value < 1)
-        {
-            if (Math.Abs(Shade.Value - 0.45f) < 0.001f) Shade.Value = d.Shade;
-            noBackdrop.Value = 1;
-        }
-        ConfigEntry<int> frost = tac.Entry("ShadowOffShade", 0, "Migration marker for the clear-backed Tac Board default shade.");
-        if (frost.Value < 1)
-        {
-            if (Math.Abs(Shade.Value - 0.4f) < 0.001f) Shade.Value = d.Shade;
-            frost.Value = 1;
-        }
         Declutter = tac.Entry("Declutter", d.Declutter, "Unused: kept so older configs load without warnings.");
         ScopeMode = tac.Entry("ScopeMode", d.ScopeMode,
             "Contextual scope panel on the Tac Board: Auto (default) brings up threats, shots, approach, wing and strike pages; Off hides it.");
@@ -191,8 +173,8 @@ internal sealed class HudSettings
         Corners = tac.Toggle("Corners", d.Corners, "Draw the styled event log, action cues and corner map border.");
         CentreAlerts = tac.Toggle("CentreAlerts", d.CentreAlerts,
             "Draw the visor warning strip above the pitch ladder (PULL UP, MISSILE, FIRE, ENG OUT, LOCKED, BINGO) and hit / splash callouts below it.");
-        ArPath = tac.Toggle("ArPath", d.ArPath, "Unused: kept so older configs load without warnings.");
-        ArDomes = tac.Toggle("ArDomes", d.ArDomes, "Unused: kept so older configs load without warnings.");
+        ArPath = tac.Toggle("ArPath", false, "Unused: kept so older configs load without warnings.");
+        ArDomes = tac.Toggle("ArDomes", false, "Unused: kept so older configs load without warnings.");
         ArMissiles = tac.Toggle("ArMissiles", d.ArMissiles,
             "In cockpit view, project bearing and time-to-impact markers onto inbound missiles and radar locks.");
         ArBeacons = tac.Toggle("ArBeacons", d.ArBeacons,
@@ -238,8 +220,6 @@ internal sealed class HudSettings
         into.Sway = Sway.Value;
         into.Corners = Corners.Value;
         into.CentreAlerts = CentreAlerts.Value;
-        into.ArPath = ArPath.Value;
-        into.ArDomes = ArDomes.Value;
         into.ArMissiles = ArMissiles.Value;
         into.ArBeacons = ArBeacons.Value;
         into.HudFx = HudFx.Value;

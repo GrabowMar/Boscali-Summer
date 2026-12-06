@@ -39,7 +39,7 @@ internal sealed class OperationsNet : MonoBehaviour
     private const int MaximumOperationId = 1000000;
     private const int MaximumSubjectId = 63;
     private OperationsManager manager;
-    private readonly SenderThrottle nextReply = new SenderThrottle(), nextAction = new SenderThrottle(int.MaxValue);
+    private readonly SenderThrottle nextReply = new SenderThrottle(), nextAction = new SenderThrottle(128);
     private float nextPrune, lastQuery;
     private uint scene, token;
     private FactionHQ requestedHq;
@@ -139,7 +139,8 @@ internal sealed class OperationsNet : MonoBehaviour
 
     internal void ReceiveQuery(INetworkPlayer sender, OperationsQuery query)
     {
-        if (!GameAccess.IsServer() || query.Protocol != ProtocolVersion || sender == null ||
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("dynamic-operations") ||
+            query.Protocol != ProtocolVersion || sender == null ||
             !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null)
             return;
         ulong id = PlayerIdentity.Of(player);

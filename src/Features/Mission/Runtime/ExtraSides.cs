@@ -47,7 +47,10 @@ internal sealed class ExtraSide
         ManualLogSource log = ExtraSides.Log;
         try
         {
-            GameObject parent = GameObject.Find("SceneEssentials/FactionHQ");
+            GameObject parent = null;
+            foreach (FactionHQ existing in FactionRegistry.GetAllHQs())
+                if (existing != null && existing.transform.parent != null) { parent = existing.transform.parent.gameObject; break; }
+            if (parent == null) parent = GameObject.Find("SceneEssentials/FactionHQ");
             var go = new GameObject("FactionHQ_" + Key);
             if (parent != null) go.transform.SetParent(parent.transform);
             NetworkIdentity identity = go.AddComponent<NetworkIdentity>();

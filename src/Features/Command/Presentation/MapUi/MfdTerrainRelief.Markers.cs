@@ -24,21 +24,33 @@ internal static partial class MfdTerrainRelief
     private static void RedrawMinis()
     {
         minisForce = true;
-        nextRender = 0f;
+        renderDirty = true;
     }
 
-    private static void UpdateMinis()
+    private static bool UpdateMinis()
     {
         if (!MapSymbology.Enabled || CommandSettings.Current?.MapMinis3D?.Value != true)
         {
-            if (minisShown) RestoreGlyphs();
-            return;
+            if (minisShown)
+            {
+                RestoreGlyphs();
+                return true;
+            }
+            return false;
         }
 
         float time = Time.unscaledTime, size = camera.orthographicSize * MapSymbology.SizeFactor();
-        bool sweep = time >= lastMinis + MiniSweep;
-        if (!minisForce && !sweep && Mathf.Approximately(size, minisSize) &&
-            !(minisMoved && time >= nextMinis)) return;
+        bool rebuild = minisForce || !Mathf.Approximately(size, minisSize) || (minisMoved && time >= nextMinis);
+        if (!rebuild)
+        {
+            if (time >= lastMinis + MiniSweep)
+            {
+                lastMinis = time;
+                foreach (Image image in ghosted)
+                    if (image != null) image.canvasRenderer.SetAlpha(0f);
+            }
+            return false;
+        }
         nextMinis = time + MiniBeat;
         lastMinis = time;
         minisSize = size;
@@ -69,7 +81,7 @@ internal static partial class MfdTerrainRelief
             if (!MapMinis.Add(own, glyph, at, forward, length, image.color, lift <= .5f)) continue;
             nextGhosted.Add(image);
 
-            if (sweep || !ghosted.Contains(image)) image.canvasRenderer.SetAlpha(0f);
+            if (!ghosted.Contains(image)) image.canvasRenderer.SetAlpha(0f);
         }
         MapMinis.End();
         foreach (Image image in ghosted)
@@ -77,6 +89,7 @@ internal static partial class MfdTerrainRelief
         HashSet<Image> spare = ghosted;
         ghosted = nextGhosted;
         nextGhosted = spare;
+        return true;
     }
 
     private static bool MiniKind(UnitMapIcon icon, out MapGlyph glyph)
@@ -105,6 +118,7 @@ internal static partial class MfdTerrainRelief
     {
         minisShown = false;
         minisForce = true;
+        nextMinis = 0f;
         MapMinis.Clear();
         foreach (Image image in ghosted) if (image != null) image.canvasRenderer.SetAlpha(1f);
         ghosted.Clear();

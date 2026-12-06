@@ -15,7 +15,6 @@ internal sealed partial class LivingFrontService
 
     private void PublishFronts(FactionWar war, float now)
     {
-        if (!war.InReview) war.TrendWrites++;
         war.Fronts.Clear();
         for (int i = 0; i < war.Reads.Count && war.Fronts.Count < LivingWarRules.MaximumFronts; i++)
         {

@@ -64,12 +64,15 @@ internal sealed class ProgressionNet : MonoBehaviour
     private const int MaximumSenders = 64, MaximumGreeted = 64;
 
     private ProgressionManager manager;
+    private NetHub hub;
+    private NetworkServer hookedServer;
     private float nextCrestPublish;
     private uint scene, token;
     private ulong requestedPlayer;
     private FactionHQ requestedHq;
     private readonly Dictionary<ulong, float> lastTuneChange = new Dictionary<ulong, float>();
     private readonly Dictionary<uint, byte> tunes = new Dictionary<uint, byte>();
+    private readonly List<uint> staleTunes = new List<uint>(16);
     private readonly SenderThrottle nextQuery = new SenderThrottle(MaximumSenders);
     private readonly SenderThrottle nextIntent = new SenderThrottle(MaximumSenders);
     internal readonly CrestBoard Crests = new CrestBoard();
@@ -100,12 +103,84 @@ internal sealed class ProgressionNet : MonoBehaviour
     public void Configure(ProgressionManager progression, ModuleContext ctx)
     {
         manager = progression;
+        if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
+        hub = ctx.Net;
+        if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
+        NetHub.ServerStateChanged -= OnServerState;
+        NetHub.ServerStateChanged += OnServerState;
+        NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
+        if (nm != null && nm.Server != null && nm.Server.Active) OnServerState(true);
         ctx.AddNetMessage<ProgressionSubmit>(WriteSubmit, ReadSubmit, onServer: ReceiveSubmit);
         ctx.AddNetMessage<ProgressionSnapshot>(WriteSnapshot, ReadSnapshot, onClient: ReceiveSnapshot);
         ctx.AddNetMessage<PlaneTuneRequest>(WriteTuneRequest, ReadTuneRequest, onServer: ReceivePlaneTune);
         ctx.AddNetMessage<PlaneTuneState>(WriteTuneState, ReadTuneState, onClient: ReceivePlaneTuneState);
         ctx.AddNetMessage<CrestSubmit>(WriteCrestSubmit, ReadCrestSubmit, onServer: ReceiveCrestSubmit);
         ctx.AddNetMessage<CrestState>(WriteCrestState, ReadCrestState, onClient: ReceiveCrestState);
+    }
+
+    private void OnDestroy()
+    {
+        if (hub != null) { hub.ClientAuthenticated -= OnClientAuthenticated; hub = null; }
+        NetHub.ServerStateChanged -= OnServerState;
+        if (hookedServer != null)
+        {
+            try { hookedServer.Disconnected.RemoveListener(Forget); }
+            catch { }
+            hookedServer = null;
+        }
+        ResetScene();
+    }
+
+    private void OnServerState(bool active)
+    {
+        greeted.Clear();
+        if (hookedServer != null)
+        {
+            try { hookedServer.Disconnected.RemoveListener(Forget); }
+            catch { }
+            hookedServer = null;
+        }
+        if (!active) return;
+        NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
+        if (nm != null && nm.Server != null)
+        {
+            hookedServer = nm.Server;
+            hookedServer.Disconnected.AddListener(Forget);
+        }
+    }
+
+    private void Forget(INetworkPlayer player) => greeted.Remove(player);
+
+    private void OnClientAuthenticated(INetworkPlayer sender)
+    {
+        if (!GameAccess.IsServer() || sender == null || !sender.IsAuthenticated || sender.IsHost) return;
+        if (CrestActive)
+        {
+            if (greeted.Count >= MaximumGreeted) greeted.Clear();
+            if (greeted.Add(sender))
+            {
+                Crests.CopyTo(replay);
+                for (int i = 0; i < replay.Count; i++)
+                    SendTo(sender, CrestStateOf(replay[i].Key, replay[i].Value.Design, replay[i].Value.Paint));
+            }
+        }
+        if (ProgressionActive && tunes.Count > 0)
+        {
+            staleTunes.Clear();
+            foreach (KeyValuePair<uint, byte> pair in tunes)
+            {
+                var id = new PersistentID { Id = pair.Key };
+                if (!UnitRegistry.TryGetUnit<Aircraft>(id, out Aircraft aircraft) || aircraft == null || aircraft.disabled)
+                {
+                    staleTunes.Add(pair.Key);
+                    continue;
+                }
+                if (PlaneEngineMap.IsDefined(pair.Value))
+                    SendTo(sender, new PlaneTuneState { Protocol = ProtocolVersion, AircraftId = pair.Key, Mode = pair.Value, Accepted = 1 });
+            }
+            for (int i = 0; i < staleTunes.Count; i++) tunes.Remove(staleTunes[i]);
+            staleTunes.Clear();
+        }
     }
 
     private static bool ProgressionActive =>
@@ -256,11 +331,12 @@ internal sealed class ProgressionNet : MonoBehaviour
 
     private void ReceiveSubmit(INetworkPlayer sender, ProgressionSubmit submit)
     {
-        if (!ProgressionActive || !GameAccess.IsServer() || submit.Protocol != ProtocolVersion) return;
-        if (sender == null || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-        if (submit.Perk != QueryOnly && !PerkCatalog.IsDefined(submit.Perk)) return;
-        if (!Allow(submit.Perk == QueryOnly ? nextQuery : nextIntent, PlayerIdentity.Of(player),
+        if (!ProgressionActive || !GameAccess.IsServer() ||
+            sender == null || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        ulong playerId = PlayerIdentity.Of(player);
+        if (playerId == PlayerIdentity.None || !Allow(submit.Perk == QueryOnly ? nextQuery : nextIntent, playerId,
                 submit.Perk == QueryOnly ? QueryInterval : IntentInterval)) return;
+        if (submit.Protocol != ProtocolVersion || (submit.Perk != QueryOnly && !PerkCatalog.IsDefined(submit.Perk))) return;
         bool oldCareer = submit.Perk != QueryOnly && submit.Generation != manager.Generation(player);
         ProgressionSnapshot snapshot = manager.Handle(player, oldCareer ? QueryOnly : submit.Perk);
         if (oldCareer) snapshot.Result = ProgressionSnapshot.Denied;
@@ -278,6 +354,8 @@ internal sealed class ProgressionNet : MonoBehaviour
     private void ReceiveSnapshot(INetworkPlayer _, ProgressionSnapshot snapshot)
     {
         if (!ProgressionActive || GameAccess.IsServer() || snapshot.Protocol != ProtocolVersion || snapshot.Scene != scene || snapshot.Token != token) return;
+        if (snapshot.EarnedPoints > 20 || snapshot.MaximumPoints > 20) return;
+        if (!PlaneEngineMap.IsDefined(snapshot.EngineMap)) snapshot.EngineMap = PlaneEngineMap.Stock;
         ulong localId = GameManager.GetLocalPlayer<Player>(out Player local) && local != null ? PlayerIdentity.Of(local) : PlayerIdentity.None;
         if (localId == PlayerIdentity.None || localId != requestedPlayer || local.HQ != requestedHq) return;
         manager.Apply(snapshot, localId);

@@ -28,10 +28,6 @@ internal sealed class RenderTuning : MonoBehaviour, ISceneService
         }
     }
 
-    internal static int ReliefAoCalls { get; private set; }
-    internal static int ReliefAoSkipped { get; private set; }
-    internal static bool ReliefCameraRegistered => reliefCamera != null;
-
     public void Configure(PerformanceSettings config)
     {
         settings = config;
@@ -39,11 +35,7 @@ internal sealed class RenderTuning : MonoBehaviour, ISceneService
         ResetForScene();
     }
 
-    public void ResetForScene()
-    {
-        ReliefAoCalls = 0;
-        ReliefAoSkipped = 0;
-    }
+    public void ResetForScene() { }
 
     private void OnEnable() { if (settings != null) live = this; }
     private void OnDisable() { if (ReferenceEquals(live, this)) live = null; }
@@ -58,10 +50,7 @@ internal sealed class RenderTuning : MonoBehaviour, ISceneService
     internal static bool SkipReliefAo(Camera camera, object feature)
     {
         if (!Usable || reliefCamera == null || !ReferenceEquals(camera, reliefCamera)) return false;
-        ReliefAoCalls++;
-        if (!live.settings.SkipReliefAmbientOcclusion.Value || !ReliefAmbientOcclusionPatch.IsLightingOnly(feature)) return false;
-        ReliefAoSkipped++;
-        return true;
+        return live.settings.SkipReliefAmbientOcclusion.Value && ReliefAmbientOcclusionPatch.IsLightingOnly(feature);
     }
 }
 

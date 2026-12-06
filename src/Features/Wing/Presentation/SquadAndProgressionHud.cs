@@ -209,7 +209,7 @@ internal sealed class PlaneNativeDamageView
         for (int i = 0; i < overlays.Count; i++)
         {
             PartStatusDisplay overlay = overlays[i];
-            if (overlay?.partImage == null) continue;
+            if (overlay == null || overlay.partImage == null) continue;
             UnitPart match = null;
             if (parts != null)
                 for (int j = 0, count = Mathf.Min(parts.Count, 128); j < count; j++)
@@ -247,7 +247,7 @@ internal sealed class PlaneNativeDamageView
         {
             originalInk = new Color[overlays.Count];
             for (int i = 0; i < overlays.Count; i++)
-                originalInk[i] = overlays[i]?.partImage != null ? overlays[i].partImage.color : Color.white;
+                originalInk[i] = overlays[i] != null && overlays[i].partImage != null ? overlays[i].partImage.color : Color.white;
         }
         Image background = status.aircraftBackground;
         if (background != null) background.color = Color.white;

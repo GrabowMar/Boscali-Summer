@@ -61,6 +61,8 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
 
     private SupportActionId pendingAction;
     private readonly List<ActiveStrikeInfo> activeStrikes = new List<ActiveStrikeInfo>(8);
+    private readonly List<(FactionHQ HQ, ActiveStrikeInfo Info)> serverStrikes = new List<(FactionHQ, ActiveStrikeInfo)>(16);
+    private readonly List<CruiseTasking.Strike> lateJoinStrikes = new List<CruiseTasking.Strike>(CruiseTasking.MaxStrikes);
 
     private Action<GlobalPosition> localPick;
 
@@ -154,7 +156,7 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
         if (activeStrikes.Count >= 16) activeStrikes.RemoveAt(0);
 
         activeStrikes.Add(new ActiveStrikeInfo(requestId, action, target, radius, impact, expiry, start));
-        RegisterInboundStrike(name, etaSeconds);
+        if (etaSeconds > 0f) RegisterInboundStrike(name, etaSeconds);
     }
 
     public void RegisterInboundStrike(string strikeName, float etaSeconds)
@@ -315,6 +317,8 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
         localPick = null;
         ArmedFrame = 0;
         activeStrikes.Clear();
+        serverStrikes.Clear();
+        lateJoinStrikes.Clear();
         mapGesture.Reset();
         SupportMapMode.GestureArmed = false;
         Status = "Select support option, then right-click on map.";
@@ -712,10 +716,7 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
                 CameraSerial++;
                 Status = name + " accepted: imaging, " + Mathf.Max(0, message.Contacts) + " contact(s) revealed.";
             }
-            float eta = action != null && (action.Id == SupportActionId.Prsm || action.Id == SupportActionId.Cruise) ? message.Duration :
-                        action != null && (action.Id == SupportActionId.Artillery || action.Id == SupportActionId.Starfall) ? 8f :
-                        action != null && action.Id == SupportActionId.Emp ? SupportEffectPolicy.EmpDelay :
-                        action != null && action.Id == SupportActionId.FlareMissile ? 5.5f : 0f;
+            float eta = action != null ? StrikeEta(action.Id, message.Duration) : 0f;
             if (!float.IsFinite(message.Radius) || message.Radius < 0f || message.Radius > 200000f ||
                 !float.IsFinite(message.Duration) || message.Duration < 0f || message.Duration > 60f ||
                 !float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z)) return;
@@ -967,9 +968,8 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
         else Tasking.QueueLeg(strike, leg, MissionNow(), settings.MaximumRange.Value);
     }
 
-    private void BroadcastLegs(CruiseTasking.Strike strike, SupportResult result)
+    private static CruiseLegsMessage BuildCruiseLegsMessage(CruiseTasking.Strike strike, SupportResult result, float tti)
     {
-        if (strike == null || network == null) return;
         var message = new CruiseLegsMessage
         {
             Protocol = SupportNet.ProtocolVersion,
@@ -978,7 +978,7 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
             Result = (byte)result,
             FactionName = FactionKey(strike.Owner),
             Dive = strike.Dive,
-            Tti = Tasking.RouteTti(strike)
+            Tti = tti
         };
         int legs = Math.Min(strike.Legs.Count, StrikeBallistics.MaxLegs);
         message.LegCount = (byte)legs;
@@ -989,8 +989,151 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
             message.X[i] = strike.Legs[i].x;
             message.Z[i] = strike.Legs[i].z;
         }
+        return message;
+    }
+
+    private void BroadcastLegs(CruiseTasking.Strike strike, SupportResult result)
+    {
+        if (strike == null || network == null) return;
+        CruiseLegsMessage message = BuildCruiseLegsMessage(strike, result, Tasking.RouteTti(strike));
         network.BroadcastCruiseLegs(message);
         if (GameAccess.IsServer()) ReceiveCruiseLegs(message);
+    }
+
+    internal static float StrikeEta(SupportActionId id, float duration) =>
+        id == SupportActionId.Prsm || id == SupportActionId.Cruise ? duration :
+        id == SupportActionId.Artillery || id == SupportActionId.Starfall ? 8f :
+        id == SupportActionId.Emp ? SupportEffectPolicy.EmpDelay :
+        id == SupportActionId.FlareMissile ? 5.5f : 0f;
+
+    internal void RecordServerStrike(FactionHQ owner, in SupportResultMessage reply)
+    {
+        if (owner == null || reply.Result != (byte)SupportResult.Accepted) return;
+        if (!float.IsFinite(reply.Radius) || reply.Radius < 0f || reply.Radius > 200000f ||
+            !float.IsFinite(reply.Duration) || reply.Duration < 0f || reply.Duration > 60f ||
+            !float.IsFinite(reply.X) || !float.IsFinite(reply.Y) || !float.IsFinite(reply.Z)) return;
+        var action = (SupportActionId)reply.Action;
+        float eta = StrikeEta(action, reply.Duration);
+        if (eta <= 0f && (action == SupportActionId.Prsm || action == SupportActionId.Cruise)) return;
+        float now = MissionNow();
+        for (int i = serverStrikes.Count - 1; i >= 0; i--)
+        {
+            if (!serverStrikes[i].Info.IsActive(now) || serverStrikes[i].Info.RequestId == reply.RequestId)
+                serverStrikes.RemoveAt(i);
+        }
+        if (serverStrikes.Count >= 16) serverStrikes.RemoveAt(0);
+        float impact = now + eta;
+        float expiry = impact + reply.Duration;
+        serverStrikes.Add((owner, new ActiveStrikeInfo(reply.RequestId, action,
+            new GlobalPosition(reply.X, reply.Y, reply.Z), reply.Radius, impact, expiry, now)));
+    }
+
+    internal SupportSnapshotMessage BuildSnapshot(Player player)
+    {
+        float now = MissionNow();
+        var cdActions = new List<byte>(SupportSnapshotMessage.MaxCooldowns);
+        var cdRem = new List<float>(SupportSnapshotMessage.MaxCooldowns);
+        if (!DisableCooldowns && player != null)
+        {
+            foreach (CallRow row in CallSheet.Rows)
+            {
+                if (IsFreeCall(row.Id)) continue;
+                float rem = ServerCooldownRemaining(player, row.Id);
+                if (rem <= 0.25f) continue;
+                cdActions.Add((byte)row.Id);
+                cdRem.Add(rem);
+                if (cdActions.Count >= SupportSnapshotMessage.MaxCooldowns) break;
+            }
+        }
+        var strikeList = new List<ActiveStrikeInfo>(SupportSnapshotMessage.MaxStrikes);
+        FactionHQ owner = player != null ? player.HQ : null;
+        for (int i = serverStrikes.Count - 1; i >= 0; i--)
+        {
+            if (!serverStrikes[i].Info.IsActive(now)) { serverStrikes.RemoveAt(i); continue; }
+            if (owner != null && serverStrikes[i].HQ == owner && strikeList.Count < SupportSnapshotMessage.MaxStrikes)
+                strikeList.Add(serverStrikes[i].Info);
+        }
+        int cd = cdActions.Count, sc = strikeList.Count;
+        var msg = new SupportSnapshotMessage
+        {
+            Protocol = SupportNet.ProtocolVersion,
+            CooldownCount = (byte)cd,
+            CooldownAction = cdActions.ToArray(),
+            CooldownRemaining = cdRem.ToArray(),
+            StrikeCount = (byte)sc,
+            StrikeRequestId = new int[sc],
+            StrikeAction = new byte[sc],
+            StrikeX = new float[sc],
+            StrikeY = new float[sc],
+            StrikeZ = new float[sc],
+            StrikeRadius = new float[sc],
+            StrikeEta = new float[sc],
+            StrikeDuration = new float[sc]
+        };
+        for (int i = 0; i < sc; i++)
+        {
+            ActiveStrikeInfo s = strikeList[i];
+            msg.StrikeRequestId[i] = s.RequestId;
+            msg.StrikeAction[i] = (byte)s.ActionId;
+            msg.StrikeX[i] = (float)s.Target.x;
+            msg.StrikeY[i] = (float)s.Target.y;
+            msg.StrikeZ[i] = (float)s.Target.z;
+            msg.StrikeRadius[i] = s.Radius;
+            msg.StrikeEta[i] = Mathf.Max(0f, s.ImpactTime - now);
+            msg.StrikeDuration[i] = Mathf.Max(0f, s.ExpiryTime - s.ImpactTime);
+        }
+        return msg;
+    }
+
+    internal void SendLateJoinCruiseLegs(Player player, Mirage.INetworkPlayer conn)
+    {
+        if (player == null || player.HQ == null || conn == null || cruiseTasking == null) return;
+        ulong id = PlayerIdentity.Of(player);
+        if (id == PlayerIdentity.None) return;
+        Tasking.CopyActiveFor(id, player.HQ, lateJoinStrikes);
+        for (int i = 0; i < lateJoinStrikes.Count; i++)
+            conn.Send(BuildCruiseLegsMessage(lateJoinStrikes[i], SupportResult.Accepted, Tasking.RouteTti(lateJoinStrikes[i])));
+        lateJoinStrikes.Clear();
+    }
+
+    internal void ReceiveSnapshot(SupportSnapshotMessage msg)
+    {
+        if (msg.Protocol != SupportNet.ProtocolVersion) return;
+        float now = MissionNow();
+        int cd = msg.CooldownCount;
+        if (msg.CooldownAction != null && msg.CooldownRemaining != null)
+        {
+            int count = Math.Min(cd, Math.Min(msg.CooldownAction.Length, msg.CooldownRemaining.Length));
+            for (int i = 0; i < count; i++)
+            {
+                float rem = msg.CooldownRemaining[i];
+                if (!float.IsFinite(rem) || rem <= 0f || rem > 3600f) continue;
+                var action = (SupportActionId)msg.CooldownAction[i];
+                if (!IsFreeCall(action))
+                    localCooldownUntil[action] = DisableCooldowns ? 0f : now + rem;
+            }
+        }
+        int sc = msg.StrikeCount;
+        if (msg.StrikeRequestId != null && msg.StrikeAction != null && msg.StrikeX != null && msg.StrikeY != null &&
+            msg.StrikeZ != null && msg.StrikeRadius != null && msg.StrikeEta != null && msg.StrikeDuration != null)
+        {
+            int count = Math.Min(sc, Math.Min(msg.StrikeRequestId.Length, Math.Min(msg.StrikeAction.Length,
+                Math.Min(Math.Min(msg.StrikeX.Length, msg.StrikeY.Length), Math.Min(Math.Min(msg.StrikeZ.Length, msg.StrikeRadius.Length),
+                Math.Min(msg.StrikeEta.Length, msg.StrikeDuration.Length))))));
+            for (int i = 0; i < count; i++)
+            {
+                float r = msg.StrikeRadius[i], eta = msg.StrikeEta[i], dur = msg.StrikeDuration[i];
+                float x = msg.StrikeX[i], y = msg.StrikeY[i], z = msg.StrikeZ[i];
+                if (!float.IsFinite(r) || r < 0f || r > 200000f ||
+                    !float.IsFinite(eta) || eta < 0f || eta > 120f ||
+                    !float.IsFinite(dur) || dur < 0f || dur > 60f ||
+                    !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) continue;
+                var act = (SupportActionId)msg.StrikeAction[i];
+                SupportActionDefinition def = catalog != null ? catalog.Find(act) : null;
+                string name = def != null ? def.Name : act.ToString().ToUpperInvariant();
+                RegisterActiveStrike(msg.StrikeRequestId[i], act, new GlobalPosition(x, y, z), r, eta, name, dur);
+            }
+        }
     }
 
     private void BroadcastShell(Player player, int requestId, SupportResult result)

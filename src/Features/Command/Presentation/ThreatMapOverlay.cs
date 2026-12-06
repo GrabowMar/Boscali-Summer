@@ -56,10 +56,16 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
         if (circle != null && circle.enabled && circle.rectTransform.sizeDelta == Vector2.one) circle.enabled = false;
     }
 
+    private static void PruneNativeZones()
+    {
+        for (int i = nativeZones.Count - 1; i >= 0; i--)
+            if (nativeZones[i] == null) nativeZones.RemoveAt(i);
+    }
+
     internal static void AddNativeZone(GameObject circle)
     {
         if (circle == null) return;
-        nativeZones.RemoveAll(zone => zone == null);
+        PruneNativeZones();
         nativeZones.Add(circle);
         if (nativeZonesHidden) circle.SetActive(false);
     }
@@ -68,7 +74,7 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
     {
         if (nativeZonesHidden == hide) return;
         nativeZonesHidden = hide;
-        nativeZones.RemoveAll(zone => zone == null);
+        PruneNativeZones();
         foreach (GameObject zone in nativeZones) zone.SetActive(!hide);
     }
 

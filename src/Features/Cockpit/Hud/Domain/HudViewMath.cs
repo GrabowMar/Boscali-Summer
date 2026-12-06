@@ -382,14 +382,6 @@ internal static class FlightArcs
 
     public const float InkLift = 0.35f;
 
-    public static int Lit(float fraction)
-    {
-        if (!(fraction > 0f)) return 0;
-        if (fraction >= 1f) return Segments;
-        int n = (int)Math.Floor(fraction * Segments - 0.5f) + 1;
-        return n < 0 ? 0 : n > Segments ? Segments : n;
-    }
-
     public static float At(float fraction, bool reversed)
     {
         float f = fraction < 0f ? 0f : fraction > 1f ? 1f : fraction;

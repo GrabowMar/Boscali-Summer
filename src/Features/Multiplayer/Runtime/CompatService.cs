@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
@@ -11,6 +10,14 @@ namespace BoscaliSummer.Features.Multiplayer.Runtime;
 
 internal sealed class CompatService : MonoBehaviour, ISceneService
 {
+    private static readonly string[] ExpansionTargetingKeys = { "OneShotPerMissile", "MindYourOwn", "ShellsArentMissiles" };
+    private static readonly (string Section, string Key)[] NoAtmoMoveKeyTargets =
+    {
+        ("General", "ToggleKey"),
+        ("General", "MenuKey"),
+        ("Nuclear", "TestBlastKey"),
+    };
+
     private CompatibilitySettings settings;
     private ClientSettingsBoard board;
     private ManualLogSource log;
@@ -64,8 +71,8 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
             applied = picture;
             Push(noAtmo, krop, field, boom, kellyDraws);
             Set(expansion, "Haze", "Sweat", settings.ShipHaze.Value);
-            foreach (string key in new[] { "OneShotPerMissile", "MindYourOwn", "ShellsArentMissiles" })
-                Set(expansion, "Targeting", key, settings.ShipAaRules.Value);
+            for (int i = 0; i < ExpansionTargetingKeys.Length; i++)
+                Set(expansion, "Targeting", ExpansionTargetingKeys[i], settings.ShipAaRules.Value);
             if (uiPlus != null) LogUiPlus(uiPlus);
         }
         Link(noAtmo);
@@ -91,15 +98,22 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     {
         var ours = new HashSet<KeyCode>();
         if (board != null) foreach (ClientKeySetting k in board.Keys) ours.Add(k.Entry.Value);
-        foreach (var (section, key) in new[] { ("General", "ToggleKey"), ("General", "MenuKey"), ("Nuclear", "TestBlastKey") })
+        for (int i = 0; i < NoAtmoMoveKeyTargets.Length; i++)
         {
+            (string section, string key) = NoAtmoMoveKeyTargets[i];
             if (!plugin.Config.TryGetEntry(section, key, out ConfigEntry<KeyboardShortcut> entry)) continue;
             KeyboardShortcut shortcut = entry.Value;
-            if (shortcut.MainKey == KeyCode.None || shortcut.Modifiers.Any() || !ours.Contains(shortcut.MainKey)) continue;
+            if (shortcut.MainKey == KeyCode.None || HasModifiers(shortcut) || !ours.Contains(shortcut.MainKey)) continue;
             KeyCode modifier = shortcut.MainKey == KeyCode.F8 ? KeyCode.LeftAlt : KeyCode.LeftControl;
             entry.Value = new KeyboardShortcut(shortcut.MainKey, modifier);
             log?.LogInfo("[Compatibility] NoAtmoFX " + key + " clashed with a Boscali key; moved to " + entry.Value + ".");
         }
+    }
+
+    private static bool HasModifiers(KeyboardShortcut shortcut)
+    {
+        foreach (KeyCode _ in shortcut.Modifiers) return true;
+        return false;
     }
 
     private void Link(BaseUnityPlugin noAtmo)

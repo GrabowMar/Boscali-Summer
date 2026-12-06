@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine;
@@ -54,6 +53,7 @@ internal sealed class SkylarkDrive : MonoBehaviour
     private float nextGun;
     private bool heavyTold, dryTold, engineTold;
 
+    internal Aircraft Owner => aircraft;
     internal float Charge { get; private set; } = 1f;
     internal bool Electric { get; private set; }
     internal bool Boost { get; private set; }
@@ -558,18 +558,20 @@ internal sealed class SkylarkDamage : MonoBehaviour
         var fitColors = new List<Color>();
         var fitStarts = new List<int>();
         var fitCounts = new List<int>();
+        var partRenderers = new List<Renderer>();
         foreach (AeroPart part in parts)
         {
-            Renderer[] renderers = part.GetComponentsInChildren<Renderer>(true)
-                .Where(r => r != null && r.GetComponentInParent<AeroPart>(true) == part && IsScorchableFitting(r))
-                .ToArray();
-            if (renderers.Length == 0) continue;
+            partRenderers.Clear();
+            foreach (Renderer r in part.GetComponentsInChildren<Renderer>(true))
+                if (r != null && r.GetComponentInParent<AeroPart>(true) == part && IsScorchableFitting(r))
+                    partRenderers.Add(r);
+            if (partRenderers.Count == 0) continue;
             fitOwners.Add(part);
             fitStarts.Add(fitRenderers.Count);
-            fitCounts.Add(renderers.Length);
-            for (int i = 0; i < renderers.Length; i++)
+            fitCounts.Add(partRenderers.Count);
+            for (int i = 0; i < partRenderers.Count; i++)
             {
-                Renderer r = renderers[i];
+                Renderer r = partRenderers[i];
                 fitRenderers.Add(r);
                 fitColors.Add(r.sharedMaterial.HasProperty(BaseColorId) ? r.sharedMaterial.GetColor(BaseColorId)
                     : r.sharedMaterial.HasProperty(ColorId) ? r.sharedMaterial.color : Color.white);
@@ -882,7 +884,11 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
     private const float IntentInterval = .4f, ResendInterval = 5f;
 
     private static readonly SenderThrottle Throttle = new SenderThrottle();
+    private static SkylarkNet instance;
     private float nextResend;
+
+    private void Awake() => instance = this;
+    private void OnDestroy() { if (instance == this) instance = null; }
 
     internal static void WriteIntent(NetworkWriter w, SkylarkIntent v)
     {
@@ -914,7 +920,11 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
             : new SkylarkState { Protocol = protocol, Aircraft = r.ReadPackedUInt32(), Drive = r.ReadByte(), Mast = r.ReadByte(), Charge = r.ReadByte() };
     }
 
-    public void ResetForScene() => Throttle.Clear();
+    public void ResetForScene()
+    {
+        Throttle.Clear();
+        nextResend = 0f;
+    }
 
     internal static void Request(Aircraft aircraft, byte action, byte value)
     {
@@ -931,19 +941,44 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
         Broadcast(aircraft);
     }
 
-    internal static void Broadcast(Aircraft aircraft)
+    private static bool BuildState(Aircraft aircraft, out SkylarkState state)
     {
+        state = default;
+        if (aircraft == null || !aircraft.persistentID.IsValid) return false;
         SkylarkDrive drive = aircraft.GetComponent<SkylarkDrive>();
+        if (drive == null) return false;
         SkylarkMast mast = aircraft.GetComponent<SkylarkMast>();
-        if (drive == null) return;
-        if (NetHub.Live != null) NetHub.Live.Broadcast(new SkylarkState
+        state = new SkylarkState
         {
             Protocol = ProtocolVersion,
             Aircraft = aircraft.persistentID.Id,
             Drive = (byte)drive.Mode,
             Mast = (byte)(mast != null && mast.Deployed ? 1 : 0),
             Charge = (byte)Mathf.RoundToInt(drive.Charge * 255f)
-        }, excludeLocalPlayer: true);
+        };
+        return true;
+    }
+
+    internal static void Broadcast(Aircraft aircraft)
+    {
+        if (NetHub.Live != null && BuildState(aircraft, out SkylarkState state))
+            NetHub.Live.Broadcast(state, excludeLocalPlayer: true);
+    }
+
+    internal static void OnClientAuthenticated(INetworkPlayer player)
+    {
+        if (!MissionProfile.AllowsModule("skylark") || NetHub.Live == null) return;
+        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = manager != null ? manager.Server : null;
+        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
+            !player.IsAuthenticated || !player.IsConnected) return;
+        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
+        for (int i = SkylarkDrive.All.Count - 1; i >= 0; i--)
+        {
+            SkylarkDrive drive = SkylarkDrive.All[i];
+            if (drive == null) { SkylarkDrive.All.RemoveAt(i); continue; }
+            if (BuildState(drive.Owner, out SkylarkState state)) NetHub.Live.SendTo(player, state);
+        }
     }
 
     private void Update()
@@ -956,16 +991,22 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
         {
             SkylarkDrive drive = SkylarkDrive.All[i];
             if (drive == null) { SkylarkDrive.All.RemoveAt(i); continue; }
-            Aircraft owner = drive.GetComponent<Aircraft>();
+            Aircraft owner = drive.Owner;
             if (owner != null) Broadcast(owner);
         }
     }
 
     internal static void ReceiveIntent(INetworkPlayer sender, SkylarkIntent message)
     {
-        if (!MissionProfile.AllowsModule("skylark") || message.Protocol != ProtocolVersion || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("skylark") || message.Protocol != ProtocolVersion ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
+            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        bool valid = (message.Action == DriveAction && message.Value <= (byte)DriveMode.Hybrid) ||
+            (message.Action == MastAction && message.Value <= 1);
+        if (!valid) return;
         Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return;
+        if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
+            player.HQ != aircraft.NetworkHQ || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return;
         if (!Throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime, IntentInterval)) return;
         Apply(aircraft, message.Action, message.Value);
     }

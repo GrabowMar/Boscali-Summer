@@ -93,24 +93,26 @@ internal sealed partial class GroundFrontService
         return true;
     }
 
+    private readonly float[] markNear = new float[ForcesBuilder.MaxMarks];
+
     internal int CopyMarks(string faction, string key, GroundMark[] into)
     {
         FactionHQ hq = HqByName(faction);
         if (hq == null || into == null || into.Length == 0) return 0;
+        int cap = Math.Min(into.Length, markNear.Length);
         int count = 0;
-        var near = new float[into.Length];
         foreach (Group group in groups)
         {
             if (group.HQ != hq || !group.OnEffort || group.Key != key) continue;
             float distance = Scalar.Distance2DSquared(group.CentroidX, group.CentroidZ, group.FixX, group.FixZ);
             var mark = new GroundMark(group.CentroidX, group.CentroidZ, group.Stage, (byte)Math.Min(group.Members.Count, 6));
             int at = count;
-            while (at > 0 && near[at - 1] > distance) at--;
-            if (at >= into.Length) continue;
-            int last = Math.Min(count, into.Length - 1);
-            for (int i = last; i > at; i--) { into[i] = into[i - 1]; near[i] = near[i - 1]; }
-            into[at] = mark; near[at] = distance;
-            if (count < into.Length) count++;
+            while (at > 0 && markNear[at - 1] > distance) at--;
+            if (at >= cap) continue;
+            int last = Math.Min(count, cap - 1);
+            for (int i = last; i > at; i--) { into[i] = into[i - 1]; markNear[i] = markNear[i - 1]; }
+            into[at] = mark; markNear[at] = distance;
+            if (count < cap) count++;
         }
         return count;
     }

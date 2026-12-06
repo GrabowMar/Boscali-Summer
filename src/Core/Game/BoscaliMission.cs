@@ -162,6 +162,14 @@ internal static class BoscaliMission
     {
         var optional = new HashSet<string>(disabled, StringComparer.Ordinal);
         optional.RemoveWhere(MissionProfile.RequiredOff);
+        if (MissionProfile.HasRemoteBattlefieldOverrides)
+        {
+            foreach (string id in MissionProfile.BattlefieldModules)
+            {
+                if (MissionProfile.IsLocallyDisabled(id)) optional.Add(id);
+                else optional.Remove(id);
+            }
+        }
         string prior = Remembered().TryGetValue(mission, out string saved) ? saved : settings.Core.MissionDisabledModules.Value;
         foreach (string id in MissionProfile.Parse(prior))
             if (MissionProfile.RequiredOff(id)) optional.Add(id);
@@ -174,7 +182,7 @@ internal static class BoscaliMission
         }
         else settings.Core.MissionDisabledModules.Value = list;
         if (neverAsk) settings.Core.MissionAskAtStart.Value = false;
-        settings.File.Save();
+        if (settings.File.SaveOnConfigSet) settings.File.Save();
         answered = mission;
         PendingMission = null;
         MissionProfile.SetDisabled(MissionProfile.Parse(list));

@@ -57,8 +57,56 @@ internal static class RenderCacheMaintenance
             if (CachedStacks.GetValue(null) is not List<VolumeStack> cache || cache.Count == 0) return 0;
             VolumeManager manager = VolumeManager.instance;
             var protectedStacks = new HashSet<VolumeStack> { (VolumeStack)DefaultStack.GetValue(manager) };
-            foreach (UniversalAdditionalCameraData camera in Resources.FindObjectsOfTypeAll<UniversalAdditionalCameraData>())
-                if (camera != null && camera.volumeStack != null) protectedStacks.Add(camera.volumeStack);
+            foreach (Camera cam in Camera.allCameras)
+                ProtectCamera(cam);
+            CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+            if (cameras != null)
+            {
+                ProtectCamera(cameras.mainCamera);
+                ProtectCamera(cameras.cockpitCamRender);
+            }
+            FeedCamera.CollectProtectedStacks(protectedStacks);
+            var visitedRoots = new HashSet<Transform>();
+            var camScratch = new List<UniversalAdditionalCameraData>(8);
+            ScanRoot(Datum.origin);
+            if (cameras != null) ScanRoot(cameras.transform);
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            if (level != null) ScanRoot(level.transform);
+            GameplayUI gameplayUi = SceneSingleton<GameplayUI>.i;
+            if (gameplayUi != null)
+            {
+                if (gameplayUi.menuCanvas != null) ScanRoot(gameplayUi.menuCanvas.transform);
+                if (gameplayUi.gameplayCanvas != null) ScanRoot(gameplayUi.gameplayCanvas.transform);
+            }
+            DynamicMap dynamicMap = SceneSingleton<DynamicMap>.i;
+            if (dynamicMap != null) ScanRoot(dynamicMap.transform);
+
+            void ProtectCamera(Camera cam)
+            {
+                if (cam == null || !cam.TryGetComponent(out UniversalAdditionalCameraData data)) return;
+                if (data.volumeStack != null) protectedStacks.Add(data.volumeStack);
+                List<Camera> stack = data.cameraStack;
+                if (stack == null) return;
+                for (int i = 0; i < stack.Count; i++)
+                {
+                    Camera overlay = stack[i];
+                    if (overlay != null && overlay.TryGetComponent(out UniversalAdditionalCameraData overlayData) &&
+                        overlayData.volumeStack != null)
+                        protectedStacks.Add(overlayData.volumeStack);
+                }
+            }
+
+            void ScanRoot(Transform candidate)
+            {
+                if (candidate == null) return;
+                Transform root = candidate.root;
+                if (root == null || !visitedRoots.Add(root)) return;
+                camScratch.Clear();
+                root.GetComponentsInChildren(true, camScratch);
+                for (int c = 0; c < camScratch.Count; c++)
+                    if (camScratch[c] != null && camScratch[c].volumeStack != null)
+                        protectedStacks.Add(camScratch[c].volumeStack);
+            }
             VolumeStack[] unused = cache.ToArray();
             cache.Clear();
             var seen = new HashSet<VolumeStack>();

@@ -15,6 +15,7 @@ public static class AvBlurSource
     private static float nextGrab;
     private static RenderTexture a, b, c;
     private static Material blur;
+    private static CommandBuffer cmd;
     private static int frames;
     private static Recorder recorder;
     private static bool enabled;
@@ -60,6 +61,7 @@ public static class AvBlurSource
         if (!hooked) return;
         RenderPipelineManager.endCameraRendering -= OnEndCamera;
         hooked = false;
+        if (cmd != null) { cmd.Release(); cmd = null; }
         if (a != null) { a.Release(); Object.Destroy(a); a = null; }
         if (b != null) { b.Release(); Object.Destroy(b); b = null; }
         if (c != null) { c.Release(); Object.Destroy(c); c = null; }
@@ -84,7 +86,8 @@ public static class AvBlurSource
                 b = new RenderTexture(Mathf.Max(8, w / 2), Mathf.Max(8, h / 2), 0, RenderTextureFormat.ARGB32) { name = "NOA Blur B" };
                 c = new RenderTexture(Mathf.Max(4, w / 4), Mathf.Max(4, h / 4), 0, RenderTextureFormat.ARGB32) { name = "NOA Blur C" };
             }
-            var cmd = new CommandBuffer { name = "NOA.UI.Blur" };
+            cmd ??= new CommandBuffer { name = "NOA.UI.Blur" };
+            cmd.Clear();
             cmd.BeginSample("NOA.UI.Blur");
             cmd.Blit(BuiltinRenderTextureType.CameraTarget, a);
 
@@ -96,7 +99,6 @@ public static class AvBlurSource
             cmd.EndSample("NOA.UI.Blur");
 
             Graphics.ExecuteCommandBuffer(cmd);
-            cmd.Release();
             grabOk = true;
             frames++;
         }
@@ -142,22 +144,29 @@ public static class AvBlurSource
         return px.Length > 0 ? sum / px.Length : -1.0;
     }
 
-    private static string CountFrost()
-    {
-        int all = 0, shown = 0;
-        foreach (AvFrost f in Object.FindObjectsOfType<AvFrost>())
-        {
-            all++;
-            var img = f.GetComponent<RawImage>();
-            if (img != null && img.enabled && img.texture != null) shown++;
-        }
-        return shown + "/" + all;
-    }
+    private static string CountFrost() => AvFrost.CountText();
 }
 
 [RequireComponent(typeof(RawImage))]
 public sealed class AvFrost : MonoBehaviour
 {
+    private static readonly List<AvFrost> all = new List<AvFrost>(16);
+
+    internal static string CountText()
+    {
+        int total = 0, shown = 0;
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            AvFrost f = all[i];
+            if (f == null) { all.RemoveAt(i); continue; }
+            if (!f.gameObject.activeInHierarchy) continue;
+            total++;
+            RawImage img = f.image;
+            if (img != null && img.enabled && img.texture != null) shown++;
+        }
+        return shown + "/" + total;
+    }
+
     private RawImage img;
     private RawImage image => img != null ? img : img = GetComponent<RawImage>();
     private RectTransform rect => (RectTransform)transform;
@@ -196,6 +205,8 @@ public sealed class AvFrost : MonoBehaviour
         if (backdrop != null) backdrop.color = hasBlur ? backdropTint.WithAlpha(1f) : backdropTint;
     }
 
+    private void Awake() { if (!all.Contains(this)) all.Add(this); }
+    private void OnDestroy() => all.Remove(this);
     private void OnEnable() => AvBlurSource.Acquire();
     private void OnDisable() { AvBlurSource.Release(); image.enabled = false; SyncBackdrop(false); }
 

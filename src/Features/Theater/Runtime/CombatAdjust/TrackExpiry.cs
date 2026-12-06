@@ -41,7 +41,6 @@ internal sealed class TrackExpiry
         unit.onDisableUnit -= hq.DeregisterTrackedUnit;
         unit.onChangeFaction -= hq.HQ_OnUnitChangeFaction;
         hq.DeregisterTrackedUnit(unit);
-        CombatStats.Expired++;
         DropUi(hq, unit);
     }
 

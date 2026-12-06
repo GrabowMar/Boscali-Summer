@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -32,8 +31,20 @@ internal static class NightjarBooster
         info.massPerRound = 9f;
         info.costPerRound = .003f;
         info.useWeaponDoors = false;
-        WeaponMount iconSource = manager.hardpointSets.SelectMany(s => s.weaponOptions)
-            .FirstOrDefault(w => w != null && w.info != null && w.info.missile && w.info.weaponIcon != null);
+        WeaponMount iconSource = null;
+        for (int sIdx = 0; sIdx < manager.hardpointSets.Length && iconSource == null; sIdx++)
+        {
+            List<WeaponMount> options = manager.hardpointSets[sIdx].weaponOptions;
+            for (int wIdx = 0; wIdx < options.Count; wIdx++)
+            {
+                WeaponMount w = options[wIdx];
+                if (w != null && w.info != null && w.info.missile && w.info.weaponIcon != null)
+                {
+                    iconSource = w;
+                    break;
+                }
+            }
+        }
         if (iconSource != null) info.weaponIcon = iconSource.info.weaponIcon;
 
         // The authored pair is one store at the airframe origin. The native mount owns its lifetime,
@@ -61,7 +72,10 @@ internal static class NightjarBooster
         anchor.SetParent(aircraft.transform, false);
         // Both cassettes sit beside the aft engines. Their mass and damage follow that structural
         // section, including during ejection or loss of the front fuselage.
-        UnitPart fuselage = aircraft.GetComponentsInChildren<UnitPart>(true).First(p => p.name == "fuselage_R");
+        UnitPart fuselage = null;
+        foreach (UnitPart p in aircraft.GetComponentsInChildren<UnitPart>(true))
+            if (p.name == "fuselage_R") { fuselage = p; break; }
+        if (fuselage == null) throw new InvalidOperationException("Nightjar fuselage_R not found.");
         anchor.SetParent(fuselage.transform, true);
         var point = new Hardpoint
         {
@@ -76,7 +90,10 @@ internal static class NightjarBooster
         };
         var native = manager.hardpointSets;
         if (native.Length >= 16) throw new InvalidOperationException("Too many Nightjar hardpoint sets for a network loadout.");
-        manager.hardpointSets = native.Append(slot).ToArray();
+        var expanded = new HardpointSet[native.Length + 1];
+        Array.Copy(native, expanded, native.Length);
+        expanded[native.Length] = slot;
+        manager.hardpointSets = expanded;
         BuildPresets(definition.aircraftParameters, native);
     }
 
@@ -89,19 +106,40 @@ internal static class NightjarBooster
         {
             var row = native[i];
             if (row.BlockedByOtherHardpoint(patrol)) continue;
-            bool bay = row.hardpoints.Any(h => h.bayDoors?.Length > 0 ||
-                h.transform.name.IndexOf("bay", StringComparison.OrdinalIgnoreCase) >= 0);
+            bool bay = false;
+            for (int h = 0; h < row.hardpoints.Count; h++)
+            {
+                Hardpoint hp = row.hardpoints[h];
+                if (hp.bayDoors?.Length > 0 || hp.transform.name.IndexOf("bay", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    bay = true;
+                    break;
+                }
+            }
             if (bay)
             {
-                var missiles = row.weaponOptions.Where(w => w != null && w.info != null && !w.info.nuclear &&
-                    (w.jsonKey.StartsWith("AAM", StringComparison.OrdinalIgnoreCase) ||
-                     w.jsonKey.StartsWith("IRMS", StringComparison.OrdinalIgnoreCase) ||
-                     w.info.missile && w.info.effectiveness.antiAir > 0f));
-                patrol.weapons[i] = missiles.OrderByDescending(w => w.info.targetRequirements.maxRange)
-                    .ThenByDescending(w => w.ammo).FirstOrDefault();
+                WeaponMount best = null;
+                for (int wIdx = 0; wIdx < row.weaponOptions.Count; wIdx++)
+                {
+                    WeaponMount w = row.weaponOptions[wIdx];
+                    if (w == null || w.info == null || w.info.nuclear) continue;
+                    if (!w.jsonKey.StartsWith("AAM", StringComparison.OrdinalIgnoreCase) &&
+                        !w.jsonKey.StartsWith("IRMS", StringComparison.OrdinalIgnoreCase) &&
+                        !(w.info.missile && w.info.effectiveness.antiAir > 0f)) continue;
+                    if (best == null || w.info.targetRequirements.maxRange > best.info.targetRequirements.maxRange ||
+                        (w.info.targetRequirements.maxRange == best.info.targetRequirements.maxRange && w.ammo > best.ammo))
+                        best = w;
+                }
+                patrol.weapons[i] = best;
             }
             if (patrol.weapons[i] == null)
-                patrol.weapons[i] = row.weaponOptions.FirstOrDefault(w => w != null && w.GunAmmo);
+            {
+                for (int wIdx = 0; wIdx < row.weaponOptions.Count; wIdx++)
+                {
+                    WeaponMount w = row.weaponOptions[wIdx];
+                    if (w != null && w.GunAmmo) { patrol.weapons[i] = w; break; }
+                }
+            }
         }
         var climb = new Loadout { weapons = new List<WeaponMount>(patrol.weapons) };
         climb.weapons[native.Length] = mount;

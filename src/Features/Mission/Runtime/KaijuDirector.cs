@@ -144,13 +144,23 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     private void Broadcast()
     {
+        KaijuNet.Send(BuildState());
+    }
+
+    internal void OnPeerAuthenticated(Mirage.INetworkPlayer peer)
+    {
+        if (brain != null && GameAccess.IsServer()) KaijuNet.SendTo(peer, BuildState());
+    }
+
+    private KaijuState BuildState()
+    {
         KaijuBody body = brain.Body;
         Vector3 p = body.Position.AsVector3(), aim = body.Aim.AsVector3();
-        KaijuNet.Send(new KaijuState
+        return new KaijuState
         {
             Gen = gen, Action = (byte)body.Action, X = p.x, Y = p.y, Z = p.z, Yaw = body.Yaw,
             Elapsed = Time.time - body.ActionStart, AimX = aim.x, AimY = aim.y, AimZ = aim.z, HasAim = body.HasAim,
-        });
+        };
     }
 
     public void Receive(KaijuState s)

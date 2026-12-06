@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using Mirage;
 using Mirage.Serialization;
@@ -43,11 +44,50 @@ internal sealed class NationNet : MonoBehaviour
 
     private NationService owner;
     private readonly SenderThrottle intents = new SenderThrottle();
-    private float nextSend, nextHeartbeat;
+    private float nextSend, nextHeartbeat, nextPrune;
 
     internal void Configure(NationService service) => owner = service;
 
-    internal void OnServerState(bool _) => intents.Clear();
+    internal void OnServerState(bool _)
+    {
+        StopAllCoroutines();
+        intents.Clear();
+    }
+
+    private void OnDestroy()
+    {
+        StopAllCoroutines();
+        intents.Clear();
+    }
+
+    internal void OnServerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null) return;
+        SendSnapshot(player);
+        StartCoroutine(SendLateJoinSnapshot(player));
+    }
+
+    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+    {
+        yield return new WaitForSecondsRealtime(3f);
+        SendSnapshot(player);
+    }
+
+    private void SendSnapshot(INetworkPlayer connection)
+    {
+        if (owner == null || !GameAccess.IsServer() || !MissionManager.IsRunning ||
+            !MissionProfile.AllowsModule("nation") || connection == null || !connection.IsAuthenticated)
+            return;
+        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = networkManager != null ? networkManager.Server : null;
+        if (server == null || !server.Active || ReferenceEquals(connection, server.LocalPlayer)) return;
+        if (!connection.TryGetPlayer<Player>(out Player player) || player == null ||
+            player.HQ == null || player.HQ.faction == null)
+            return;
+        string name = player.HQ.faction.factionName;
+        if (string.IsNullOrEmpty(name) || !owner.TryPack(player.HQ, true, out byte[] bytes)) return;
+        connection.Send(new NationSnapshot { Protocol = ProtocolVersion, FactionHash = Hash(name), Payload = bytes, Count = bytes.Length });
+    }
 
     internal static void WriteIntent(NetworkWriter w, NationIntent m)
     {
@@ -96,6 +136,11 @@ internal sealed class NationNet : MonoBehaviour
     private void Update()
     {
         float now = Time.unscaledTime;
+        if (now >= nextPrune)
+        {
+            nextPrune = now + 2f;
+            intents.Prune(now);
+        }
         if (owner == null || !GameAccess.IsServer() || !MissionManager.IsRunning || now < nextSend) return;
         nextSend = now + SendInterval;
         bool heartbeat = now >= nextHeartbeat;
@@ -133,7 +178,8 @@ internal sealed class NationNet : MonoBehaviour
 
     internal void ReceiveIntent(INetworkPlayer sender, NationIntent intent)
     {
-        if (!Same(intent.Protocol) || owner == null || !GameAccess.IsServer() || sender == null ||
+        if (!Same(intent.Protocol) || owner == null || !GameAccess.IsServer() ||
+            !MissionProfile.AllowsModule("nation") || sender == null || !sender.IsAuthenticated ||
             !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
 
         NationOutcome outcome = !intents.Allow(PlayerIdentity.Of(player), Time.unscaledTime, IntentInterval) ? NationOutcome.Busy
@@ -165,14 +211,18 @@ internal sealed class NationNet : MonoBehaviour
 
     internal void ReceiveReply(INetworkPlayer _, NationReply reply)
     {
-        if (!Same(reply.Protocol) || owner == null || GameAccess.IsServer() || reply.Outcome > (byte)NationOutcome.NoSupport) return;
+        if (!Same(reply.Protocol) || owner == null || GameAccess.IsServer() ||
+            !MissionProfile.AllowsModule("nation") || reply.Outcome > (byte)NationOutcome.NoSupport) return;
         owner.Answer((NationOutcome)reply.Outcome);
     }
 
     internal void ReceiveSnapshot(INetworkPlayer _, NationSnapshot snapshot)
     {
-        if (!Same(snapshot.Protocol) || owner == null || GameAccess.IsServer() || snapshot.Payload == null) return;
-        if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || Hash(hq.faction.factionName) != snapshot.FactionHash) return;
+        if (!Same(snapshot.Protocol) || owner == null || GameAccess.IsServer() ||
+            !MissionProfile.AllowsModule("nation") || snapshot.Payload == null ||
+            snapshot.Count <= 0 || snapshot.Count > NationWire.MaxBytes) return;
+        if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq.faction == null ||
+            Hash(hq.faction.factionName) != snapshot.FactionHash) return;
         owner.Receive(snapshot.Payload, snapshot.Count);
     }
 

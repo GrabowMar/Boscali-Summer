@@ -493,6 +493,8 @@ internal sealed class BoscaliMod : IDisposable
         if (ReferenceEquals(ModuleServices.Active, services)) ModuleServices.Active = null;
         if (runtimeRoot != null) UnityEngine.Object.Destroy(runtimeRoot);
         BoscaliMission.Unregister();
+        MissionProfile.ClearRemoteBattlefieldOverrides();
+        MissionProfile.SetRequiredDisabled(null);
         MissionProfile.SetDisabled(null);
     }
 }

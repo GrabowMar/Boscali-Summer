@@ -46,13 +46,24 @@ internal static partial class VanillaMfdRebuild
         private Func<bool> get;
         private Action<bool> set;
         private string onWord, offWord;
-        private bool on, hover, interactable = true, hasIcon, tile;
+        private bool on, hover, interactable = true, hasIcon, tile, styledOnce, hasGlyph;
+        private AvIcon lastGlyph;
+        private string lastHelp;
         private TMP_Text glyph;
         private AvFx fx;
+        private AvHit hit;
 
         public Action OnRightClick;
 
-        public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
+        public string Help
+        {
+            set
+            {
+                if (string.Equals(lastHelp, value, StringComparison.Ordinal)) return;
+                lastHelp = value;
+                AvHelpTip.Attach(frame.gameObject, value);
+            }
+        }
 
         public static MfdIconCell Toggle(RectTransform parent, Func<bool> get, Action<bool> set,
             string onWord = "ON", string offWord = "OFF", bool tile = false)
@@ -73,9 +84,9 @@ internal static partial class VanillaMfdRebuild
                 AvText.Fit(c.title, true);
             }
             c.fx = AvFx.On(c.frame);
-            AvHit hit = AvHit.On(c.frame);
-            hit.Hover = h => { c.hover = h; c.Restyle(); };
-            hit.Click = e =>
+            c.hit = AvHit.On(c.frame);
+            c.hit.Hover = h => { if (c.hover != h) { c.hover = h; c.Restyle(); } };
+            c.hit.Click = e =>
             {
                 if (e.button == PointerEventData.InputButton.Right) { c.OnRightClick?.Invoke(); c.Refresh(); return; }
                 if (e.button != PointerEventData.InputButton.Left || c.set == null) return;
@@ -88,35 +99,53 @@ internal static partial class VanillaMfdRebuild
         public bool Interactable
         {
             get => interactable;
-            set { interactable = value; frame.GetComponent<AvHit>().Interactable = value; Restyle(); }
+            set
+            {
+                if (interactable == value) return;
+                interactable = value;
+                hit.Interactable = value;
+                Restyle();
+            }
         }
 
-        public void SetTitle(string titleText, string subText)
+        public bool SetTitle(string titleText, string subText)
         {
-            title.text = titleText ?? "";
-            sub.text = subText ?? "";
+            string nextTitle = titleText ?? "";
+            string nextSub = subText ?? "";
+            bool changed = false;
+            if (!string.Equals(title.text, nextTitle, StringComparison.Ordinal)) { title.text = nextTitle; changed = true; }
+            if (!string.Equals(sub.text, nextSub, StringComparison.Ordinal)) { sub.text = nextSub; changed = true; }
+            return changed;
         }
 
-        public void SetGlyph(AvIcon icon)
+        public bool SetGlyph(AvIcon icon)
         {
-            if (glyph == null) return;
-            if (icon == AvIcon.None) { glyph.text = ""; return; }
-            AvIcons.Set(glyph, icon, TileIcon);
+            if (glyph == null || (hasGlyph && lastGlyph == icon)) return false;
+            hasGlyph = true;
+            lastGlyph = icon;
+            if (icon == AvIcon.None) glyph.text = "";
+            else AvIcons.Set(glyph, icon, TileIcon);
+            return true;
         }
 
-        public void SetIcon(Sprite sprite)
+        public bool SetIcon(Sprite sprite)
         {
-            hasIcon = sprite != null;
+            bool nextHas = sprite != null;
+            if (hasIcon == nextHas && ReferenceEquals(icon.sprite, sprite)) return false;
+            hasIcon = nextHas;
             icon.sprite = sprite;
             icon.enabled = hasIcon;
+            return true;
         }
 
         public void Refresh()
         {
             bool now = get != null && get();
-            if (now != on) { on = now; if (on) fx.Play(AvFxKind.Shine, 0.4f); }
-            stateWord.text = on ? onWord : offWord;
-            Restyle();
+            string nextWord = now ? onWord : offWord;
+            bool stateChanged = now != on;
+            if (stateChanged) { on = now; if (on) fx.Play(AvFxKind.Shine, 0.4f); }
+            if (!string.Equals(stateWord.text, nextWord, StringComparison.Ordinal)) stateWord.text = nextWord;
+            if (stateChanged || !styledOnce) Restyle();
         }
 
         public override float Measure(float width)
@@ -161,6 +190,7 @@ internal static partial class VanillaMfdRebuild
 
         public override void Restyle()
         {
+            styledOnce = true;
             string st = !interactable ? "disabled" : on ? "on" : hover ? "hover" : null;
             AvStyle c = AvStyleHost.FuiStyle("cell", st);
             frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
@@ -170,6 +200,22 @@ internal static partial class VanillaMfdRebuild
             led.color = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
             icon.color = interactable ? Color.white : AvTheme.Disabled;
             if (glyph != null) glyph.color = !interactable ? AvTheme.Disabled : on ? AvStyleHost.Resolve(c.Color, AvTheme.TextPrimary) : AvTheme.Dim;
+        }
+    }
+
+    private static AvIcon CategoryGlyph(string label, AvIcon fallback)
+    {
+        switch (label)
+        {
+            case "FRIENDLY": return AvIcon.Shield;
+            case "ENEMY": return AvIcon.Skull;
+            case "AIRCRAFT": return AvIcon.Plane;
+            case "MISSILES": return AvIcon.ArrowUpRight;
+            case "GROUND":
+            case "VEHICLES": return AvIcon.ChartArrows;
+            case "BUILDINGS": return AvIcon.BuildingBank;
+            case "SHIPS": return AvIcon.Flag;
+            default: return fallback;
         }
     }
 

@@ -180,7 +180,7 @@ internal sealed class WingModule : FeatureModule
         });
 
         ctx.Logger.LogInfo($"Wing {WingLog.FullVersion} loaded.");
-        ctx.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.PluginReady, 0));
+        ctx.Logger.LogInfo("Plugin ready");
         if (WingSettings.SimRun)
             ctx.Logger.LogInfo("Wing simulation records go to " + WingSettings.RecordsRoot);
         WingLog.Verbose($"DevTools={settings.DevTools.Value} DataRoot={WingSettings.DataRoot}");

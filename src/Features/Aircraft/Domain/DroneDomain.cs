@@ -170,12 +170,6 @@ internal static class GlaiveProfile
     public static bool Retire(float onStation) => onStation >= Endurance;
     public static bool MaySurvey(float flatRangeSquared, bool vehicle, bool ship) =>
         (vehicle || ship) && flatRangeSquared <= SurveyRadius * SurveyRadius;
-
-    public static bool RetiredMount(string key) => key != null &&
-        (key == VanguardKeys.Glaive2A || key.StartsWith(VanguardKeys.Glaive2A + "_", StringComparison.Ordinal));
-
-    public static string SpectreMount(string retired) =>
-        RetiredMount(retired) ? VanguardKeys.Glaive2S + retired.Substring(VanguardKeys.Glaive2A.Length) : null;
     public static bool Crashing(float agl,float age) => age > 5f && agl <= RetireHeight;
     public static float Throttle(float speed) => Mathf.Clamp(.4f+(CruiseSpeed-speed)*.025f,0f,1f);
     public static float Bank(GlaivePhase phase) => phase == GlaivePhase.Orbit ? OrbitBank : 0f;

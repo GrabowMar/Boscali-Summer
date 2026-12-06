@@ -17,11 +17,14 @@ internal static class AvMesh
         vh.AddTriangle(i, i + 2, i + 3);
     }
 
-    public static void Fan(VertexHelper vh, AvV2[] p, Color c)
+    public static void Fan(VertexHelper vh, AvV2[] p, Color c) => Fan(vh, p, p.Length, c);
+
+    public static void Fan(VertexHelper vh, AvV2[] p, int count, Color c)
     {
+        if (count < 3) return;
         int i = vh.currentVertCount;
-        for (int k = 0; k < p.Length; k++) vh.AddVert(new Vector3(p[k].X, p[k].Y), c, Vector4.zero);
-        for (int k = 1; k + 1 < p.Length; k++) vh.AddTriangle(i, i + k, i + k + 1);
+        for (int k = 0; k < count; k++) vh.AddVert(new Vector3(p[k].X, p[k].Y), c, Vector4.zero);
+        for (int k = 1; k + 1 < count; k++) vh.AddTriangle(i, i + k, i + k + 1);
     }
 
     public static void Outline(VertexHelper vh, Rect r, Color c)
@@ -100,6 +103,8 @@ public sealed class AvHazardGraphic : MaskableGraphic
     public Color FillColor = Color.white, FrameColor = new Color(1f, 1f, 1f, 0.3f);
     public float Period = 8f;
     private float value;
+    private readonly AvV2[] polyA = new AvV2[8];
+    private readonly AvV2[] polyB = new AvV2[8];
 
     public float Value
     {
@@ -113,8 +118,38 @@ public sealed class AvHazardGraphic : MaskableGraphic
         Rect r = GetPixelAdjustedRect();
         AvMesh.Outline(vh, r, FrameColor);
         float x0 = r.xMin + 2f, x1 = r.xMax - 2f, y0 = r.yMin + 2f, y1 = r.yMax - 2f;
-        if (value <= 0f || x1 <= x0) return;
-        foreach (AvV2[] s in AvPortalMath.HazardStripes(x0, y0, x0 + (x1 - x0) * value, y1, Period)) AvMesh.Fan(vh, s, FillColor);
+        float fx = x0 + (x1 - x0) * value;
+        if (value <= 0f || Period < 2f || fx <= x0 || y1 <= y0) return;
+        float h = y1 - y0, band = Period * 0.5f;
+        for (float x = x0 - h; x < fx; x += Period)
+        {
+            polyA[0] = new AvV2(x, y0);
+            polyA[1] = new AvV2(x + band, y0);
+            polyA[2] = new AvV2(x + band + h, y1);
+            polyA[3] = new AvV2(x + h, y1);
+            int n = ClipVertical(polyA, 4, polyB, x0, minEdge: true);
+            n = ClipVertical(polyB, n, polyA, fx, minEdge: false);
+            if (n >= 3) AvMesh.Fan(vh, polyA, n, FillColor);
+        }
+    }
+
+    private static int ClipVertical(AvV2[] src, int count, AvV2[] dst, float xEdge, bool minEdge)
+    {
+        int outCount = 0;
+        for (int i = 0; i < count; i++)
+        {
+            AvV2 a = src[i], b = src[(i + 1) % count];
+            bool ai = minEdge ? a.X >= xEdge : a.X <= xEdge;
+            bool bi = minEdge ? b.X >= xEdge : b.X <= xEdge;
+            if (ai) dst[outCount++] = a;
+            if (ai != bi)
+            {
+                float dx = b.X - a.X;
+                float t = dx == 0f ? 0f : (xEdge - a.X) / dx;
+                dst[outCount++] = new AvV2(xEdge, a.Y + (b.Y - a.Y) * t);
+            }
+        }
+        return outCount;
     }
 }
 

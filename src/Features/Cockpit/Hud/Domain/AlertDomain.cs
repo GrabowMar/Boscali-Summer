@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System;
-using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Hud.Domain.Scope;
@@ -254,39 +253,12 @@ internal sealed class ShotCallouts
 
 internal static class ArRules
 {
-    public const float PathStepS = 0.5f;
-    public const int PathSamples = 16;
-
-    public const float DomeReach = 1.35f;
-    public const int DomeMax = 4, DomeLevels = 5, DomeSegments = 32, DomeStruts = 8;
-
     public const float ObjectiveMinM = 2000f;
 
     public const float SpinS = 0.35f, SpinFadeS = 0.12f, SpinStartPx = 64f, SpinGapPx = 6f;
 
     public const float GlitchS = 0.28f, GlitchGapS = 0.6f, GlitchJitterPx = 5f;
     public const int GlitchBars = 4;
-
-    public static void TurnRate(float ax, float ay, float az, float bx, float by, float bz, float dt, out float wx, out float wy, out float wz)
-    {
-        wx = wy = wz = 0f;
-        float cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
-        float cross = (float)Math.Sqrt(cx * cx + cy * cy + cz * cz), dot = ax * bx + ay * by + az * bz;
-        if (!(dt > 1e-4f) || cross < 1e-6f || dot <= 0f) return;
-        float perSecond = (float)Math.Atan2(cross, dot) / dt / cross;
-        wx = cx * perSecond; wy = cy * perSecond; wz = cz * perSecond;
-    }
-
-    public static bool IsDome(AirDefenceKind kind) => kind == AirDefenceKind.RadarSam || kind == AirDefenceKind.IrSam || kind == AirDefenceKind.Unknown;
-
-    public static bool DomeNear(float distance, float maxRange) => maxRange > 0f && distance < maxRange * DomeReach;
-
-    public static void Level(float maxRange, float minAltitude, float maxAltitude, int level, out float height, out float radius)
-    {
-        float floor = Math.Max(0f, Math.Min(minAltitude, maxAltitude));
-        height = floor + (maxAltitude - floor) * level / (DomeLevels - 1);
-        radius = AirDefenceRing.EffectiveRadius(maxRange, minAltitude, maxAltitude, Math.Min(height, maxAltitude));
-    }
 
     public static bool HomeWanted(bool joker, bool bingo, DamageFlags damage, int enginesOut, float detached) =>
         joker || bingo || damage != DamageFlags.None || enginesOut > 0 || detached > 0.02f;

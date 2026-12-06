@@ -138,8 +138,28 @@ internal sealed class EventsManager : MonoBehaviour, ISceneService, TheaterState
         wasEnabled = settings.Enabled.Value;
     }
 
+    internal bool TryGetSnapshot(out sbyte index, out int target, out float start, out float end, out float strength)
+    {
+        index = (sbyte)currentIndex;
+        target = targetHash;
+        start = currentStart;
+        end = currentEnd;
+        strength = settings != null ? settings.EffectStrength.Value : 1f;
+        if (!GameAccess.IsServer() || settings == null || !settings.Enabled.Value ||
+            !MissionProfile.AllowsModule("events") || !MissionManager.IsRunning)
+            return false;
+        if (current == null || index < 0)
+        {
+            index = -1;
+            target = 0;
+            start = end = 0f;
+        }
+        return true;
+    }
+
     public void ResetForScene()
     {
+        StopAllCoroutines();
         history.Clear();
         recent.Clear();
         usedSupers.Clear();
@@ -569,7 +589,7 @@ internal sealed class EventsManager : MonoBehaviour, ISceneService, TheaterState
             if (current != null) Retire();
             return;
         }
-        if (catalogIndex >= EventCatalog.Count) return;
+        if (catalogIndex >= EventCatalog.Count || end < start) return;
 
         EventDefinition applied = EventCatalog.At(catalogIndex);
         bool changed = currentIndex != catalogIndex || currentStart != start;

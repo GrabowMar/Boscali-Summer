@@ -1,3 +1,4 @@
+using System.Collections;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
@@ -5,6 +6,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Networking.UrbanCombat;
@@ -108,11 +110,49 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        StopAllCoroutines();
         local = null;
         localFrom = null;
         localBound = false;
         throttle.Clear();
         LandingZones.Clear();
+    }
+
+    internal void OnServerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null) return;
+        SendSnapshot(player);
+        StartCoroutine(SendLateJoinSnapshot(player));
+    }
+
+    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+    {
+        yield return new WaitForSecondsRealtime(3f);
+        SendSnapshot(player);
+    }
+
+    private static void SendSnapshot(INetworkPlayer connection)
+    {
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("urban-combat") ||
+            connection == null || !connection.IsAuthenticated || UnitRegistry.allAircraft == null)
+            return;
+        NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = net != null ? net.Server : null;
+        if (server == null || !server.Active || ReferenceEquals(connection, server.LocalPlayer)) return;
+        for (int i = 0; i < UnitRegistry.allAircraft.Count; i++)
+        {
+            Aircraft ac = UnitRegistry.allAircraft[i];
+            if (ac == null || ac.disabled || !LandingZones.TryGet(ac, out GlobalPosition point)) continue;
+            connection.Send(new LandingZoneEvent
+            {
+                Protocol = ProtocolVersion,
+                AircraftId = ac.persistentID.Id,
+                HasZone = true,
+                X = point.x,
+                Y = point.y,
+                Z = point.z,
+            });
+        }
     }
 
     public void SetLocal(GlobalPosition point)
@@ -223,11 +263,14 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
     internal void ReceiveOrder(INetworkPlayer sender, LandingZoneOrder message)
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat") || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+            !MissionProfile.AllowsModule("urban-combat") || sender == null || !sender.IsAuthenticated ||
+            !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
         Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled) return;
-        if (!throttle.Allow((ulong)aircraft.persistentID.Id, Time.unscaledTime, OrderInterval)) return;
+        if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != player.HQ) return;
+        if (message.HasZone && (!float.IsFinite(message.X) || !float.IsFinite(message.Z))) return;
+        ulong actorId = PlayerIdentity.Of(player);
+        if (actorId == PlayerIdentity.None) actorId = (ulong)aircraft.persistentID.Id;
+        if (!throttle.Allow(actorId, Time.unscaledTime, OrderInterval)) return;
         Apply(aircraft, message.HasZone, message.X, message.Z);
     }
 
@@ -235,7 +278,9 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
             !MissionProfile.AllowsModule("urban-combat")) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit)) return;
+        if (message.HasZone && (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z))) return;
+        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) ||
+            !(unit is Aircraft ac) || ac.disabled) return;
         LandingZones.Order(unit, message.HasZone
             ? new GlobalPosition(message.X, message.Y, message.Z)
             : (GlobalPosition?)null);

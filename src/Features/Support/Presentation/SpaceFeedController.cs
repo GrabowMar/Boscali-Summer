@@ -175,7 +175,14 @@ internal sealed partial class SpaceFeedController : MonoBehaviour, ISceneService
         visible = on;
         float now = SupportManager.MissionNow();
         if (on) { if (!draft.CanRestore(now)) draft.Clear(); draft.Touch(now); }
-        else draft.Close(now);
+        else
+        {
+            draft.Close(now);
+            if (imager != null) imager.Visible = false;
+            if (sar != null) sar.Visible = false;
+            post?.SetVisible(false);
+        }
+        if (on && post != null) post.SetVisible(true);
         dirty = true;
     }
 

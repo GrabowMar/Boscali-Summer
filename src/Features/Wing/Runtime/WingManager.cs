@@ -31,7 +31,7 @@ internal sealed class WingManager : MonoBehaviour, ISceneService
     private static void Report(string message, Exception e) => WingLog.Logger?.LogError($"[Wing] {message}: {e}");
 
     private void OnLoggingChanged(object sender, EventArgs e) =>
-        WingLog.Logger?.LogInfo(new WingDiagnostic(WingDiagnosticEvent.VerboseLoggingChanged, settings.VerboseLogging.Value ? 1 : 0));
+        WingLog.Logger?.LogInfo($"Verbose logging enabled={settings.VerboseLogging.Value}");
 
     private static WingMissionRole CurrentRole()
     {
@@ -70,9 +70,9 @@ internal sealed class WingManager : MonoBehaviour, ISceneService
         if (previous == WingMissionRole.Host) StopAllCoroutines();
         Mission.ChangeRole(next);
         if (next == WingMissionRole.Inactive)
-            WingLog.Logger?.LogInfo(new WingDiagnostic(WingDiagnosticEvent.WingReset, members));
+            WingLog.Logger?.LogInfo($"Wing reset: previousMemberCount={members}");
         else if (previous == WingMissionRole.Inactive)
-            WingLog.Logger?.LogInfo(new WingDiagnostic(WingDiagnosticEvent.MissionStarted, 0));
+            WingLog.Logger?.LogInfo("Mission started");
     }
 
     private void OnDestroy()

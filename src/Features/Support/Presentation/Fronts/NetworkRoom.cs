@@ -16,13 +16,13 @@ internal sealed partial class NetworkRoom : IFrontRoom
     private const float TopH = 540f, LinkKm = 12f, Adv = 6.3f, FootX = 560f, FootRight = 190f;
     private const int Cols = 12, Rows = 8, MaxHops = 3;
 
-    private const int MaxNodes = CyberWire.MaxNodes + CyberWire.MaxAnchors, MaxGhosts = FrontRules.MaxQueue + 1, MaxPts = MaxNodes + MaxGhosts;
+    private const int MaxNodes = CyberWire.MaxNodes + CyberWire.MaxAnchors;
     private static readonly string[] KindName = { "RADAR", "SAM C2", "RELAY", "UPLINK", "DATA CENTER" };
 
     private static readonly Color Phos = RoomInk.Phosphor, PhosDim = RoomInk.PhosphorDim, TraceRed = RoomInk.Trace,
         OutInk = RoomInk.Rgb(0x5E8795), Bright = RoomInk.PhosphorInk, Ally = RoomInk.Rgb(0x8FA8FF),
         HopInk = RoomInk.Hop, Amber = RoomInk.Rgb(0xFFB020), Glass = RoomInk.Rgb(0x02090F, 0.95f);
-    private static readonly Vector2[] hexPts = new Vector2[6];
+    private static readonly Vector2[] hexPts = new Vector2[6], triPts = new Vector2[3], diaPts = new Vector2[4];
 
     private readonly FrontController actions;
     private readonly FrontSkin skin;
@@ -31,18 +31,14 @@ internal sealed partial class NetworkRoom : IFrontRoom
 
     private FrontBox graph;
     private FrontMap.AirbaseLayer airbases;
-    private readonly TMP_Text[] nodeLabels = new TMP_Text[MaxNodes], hopLabels = new TMP_Text[MaxHops], ghostLabels = new TMP_Text[MaxGhosts];
+    private readonly TMP_Text[] nodeLabels = new TMP_Text[MaxNodes], hopLabels = new TMP_Text[MaxHops];
     private TMP_Text footLabel;
     private readonly Image[] nodeHits = new Image[MaxNodes];
     private readonly int[] hitIds = new int[MaxNodes];
 
-    private readonly Vector2[] nodeTrue = new Vector2[MaxPts], nodeAt = new Vector2[MaxPts];
-    private readonly int[] nodeCluster = new int[MaxPts];
+    private readonly Vector2[] nodeTrue = new Vector2[MaxNodes], nodeAt = new Vector2[MaxNodes];
+    private readonly int[] nodeCluster = new int[MaxNodes];
     private const float StackGap = 22f;
-
-    private readonly Vector2[] ghostUv = new Vector2[MaxGhosts], ghostFrom = new Vector2[MaxGhosts];
-    private readonly string[] ghostWord = new string[MaxGhosts];
-    private readonly byte[] ghostKind = new byte[MaxGhosts];
 
     private enum PickMode : byte { None, Center, Truck, Relocate }
     private PickMode pick;
@@ -55,8 +51,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
     private Vector2 pressAt, pressCenter;
     private float pressZoom;
 
-    private readonly float[] packSince = { -1f, -1f, -1f, -1f }, movedAt = { -100f, -100f, -100f, -100f };
-    private readonly Vector2[] packTo = new Vector2[4];
+    private readonly float[] packSince = { -1f, -1f, -1f, -1f };
 
     private int selected = -1, locateId;
 
@@ -111,11 +106,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
         {
             nodeLabels[i] = FrontKit.Mono(b, "NodeLabel" + i, 0f, 0f, 150f, 28f, 10.5f, TextAlignmentOptions.TopLeft);
             nodeLabels[i].gameObject.SetActive(false);
-        }
-        for (int i = 0; i < MaxGhosts; i++)
-        {
-            ghostLabels[i] = FrontKit.Mono(b, "GhostLabel" + i, 0f, 0f, 200f, 14f, 10f, TextAlignmentOptions.TopLeft);
-            ghostLabels[i].gameObject.SetActive(false);
         }
         for (int i = 0; i < MaxHops; i++)
         {
@@ -185,16 +175,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
     private int PackLeft(int ordinal, float now) =>
         ordinal >= 0 && ordinal < packSince.Length && packSince[ordinal] >= 0f ? Mathf.Max(0, Mathf.CeilToInt(FrontRules.TruckPackSeconds - (now - packSince[ordinal]))) : -1;
 
-    private bool PackDest(int ordinal, out Vector2 uv)
-    {
-        uv = default;
-        if (ordinal < 0 || ordinal >= packSince.Length || packSince[ordinal] < 0f) return false;
-        float lag = packSince[ordinal] - movedAt[ordinal];
-        if (lag < -1f || lag > 10f) return false;
-        uv = packTo[ordinal];
-        return true;
-    }
-
     private Vector2 P(float x, float y) => plate.P(x, y);
 
     private static Color StateInk(NetNodeState s) =>
@@ -228,64 +208,34 @@ internal sealed partial class NetworkRoom : IFrontRoom
 
     private static void Glow(FrontVector g, Vector2 a, Vector2 b, Color k, float core)
     {
-        g.Line(a, b, core + 9f, k.WithAlpha(0.06f));
-        g.Line(a, b, core + 5f, k.WithAlpha(0.13f));
+        g.Line(a, b, core + 4f, k.WithAlpha(0.14f));
         g.Line(a, b, core, k);
     }
 
-    private static void Packets(FrontVector g, Vector2 a, Vector2 b, float time, float phase, Color k, int count)
+    private void Spread(NetworkRoomView n, int count)
     {
         for (int i = 0; i < count; i++)
         {
-            float f = (i / (float)count + time * 0.3f + phase) % 1f;
-            Vector2 p = Vector2.Lerp(a, b, f);
-            g.Disc(p, 5f, k.WithAlpha(0.16f), 12);
-            g.Disc(p, 2.4f, k, 10);
-        }
-    }
-
-    private void Spread(NetworkRoomView n, int count, int ghosts)
-    {
-        int total = count + ghosts;
-        for (int i = 0; i < total; i++)
-        {
-            nodeTrue[i] = nodeAt[i] = i < count ? P(n.Nodes[i].X, n.Nodes[i].Y) : P(ghostUv[i - count].x, ghostUv[i - count].y);
+            nodeTrue[i] = nodeAt[i] = P(n.Nodes[i].X, n.Nodes[i].Y);
             nodeCluster[i] = -1;
         }
-        for (int i = 0; i < total; i++)
+        for (int i = 0; i < count; i++)
         {
             if (nodeCluster[i] >= 0) continue;
             int m = 0;
             Vector2 mid = Vector2.zero;
-            for (int j = i; j < total; j++)
+            for (int j = i; j < count; j++)
                 if (nodeCluster[j] < 0 && (nodeTrue[j] - nodeTrue[i]).sqrMagnitude < StackGap * StackGap) { nodeCluster[j] = i; mid += nodeTrue[j]; m++; }
             if (m < 2) continue;
             mid /= m;
             float r = StackGap * (m == 2 ? 0.55f : 0.75f);
-            for (int j = i, k = 0; j < total; j++)
+            for (int j = i, k = 0; j < count; j++)
             {
                 if (nodeCluster[j] != i) continue;
                 float a = Mathf.PI * (2f * k++ / m - (m == 2 ? 0f : 0.5f));
                 nodeAt[j] = mid + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
             }
         }
-    }
-
-    private int Ghosts(FrontRoomView v)
-    {
-        NetworkRoomView n = v.Network;
-        int k = 0;
-        for (int i = 0; i < n.Ghosts.Count && k < MaxGhosts; i++, k++)
-        {
-            ghostUv[k] = new Vector2(n.Ghosts[i].U, n.Ghosts[i].V); ghostWord[k] = n.Ghosts[i].Label; ghostKind[k] = n.Ghosts[i].Kind; ghostFrom[k] = new Vector2(-1f, -1f);
-        }
-        foreach (InfraTruckView t in n.Trucks)
-        {
-            if (k >= MaxGhosts || t.State != InfraState.Packing || !PackDest(t.Ordinal, out Vector2 to)) continue;
-            ghostUv[k] = to; ghostKind[k] = (byte)AnchorKind.EwTruck; ghostFrom[k] = new Vector2(t.U, t.V);
-            ghostWord[k++] = t.Name + " · REDEPLOYS ~" + FrontKit.Clock(Mathf.Max(0, PackLeft(t.Ordinal, v.Now)));
-        }
-        return k;
     }
 
     private Vector2 AnchorPoint(NetworkRoomView n, int t, int enemies, int count) => enemies + t < count ? nodeAt[enemies + t] : P(n.Anchors[t].X, n.Anchors[t].Y);
@@ -313,19 +263,12 @@ internal sealed partial class NetworkRoom : IFrontRoom
         FrontVector g = plate.G;
         FrontLabels labels = plate.Labels;
         Color own = Own, amber = Amber, danger = TraceRed, key = HopInk, dim = OutInk;
-        int count = Math.Min(n.Nodes.Count, MaxNodes), enemies = Math.Min(Enemies(n), count), ghosts = Ghosts(v);
-        Spread(n, count, ghosts);
+        int count = Math.Min(n.Nodes.Count, MaxNodes), enemies = Math.Min(Enemies(n), count);
+        Spread(n, count);
         if (pick != PickMode.None) labels.Take(new Rect(plate.X + FootX, plate.Y + plate.H - 24f, plate.W - FootX - FootRight, 24f));
 
         float px = mv.X, py = mv.Y, pw = mv.W, ph = mv.H;
-        g.Rect(px, py, pw, ph, RoomInk.Rgb(0x02101A, 0.19f));
-        g.Rect(px, py, pw, ph, RoomInk.Rgb(0x0B3A4A, 0.11f));
-        Color v0 = RoomInk.Crt.WithAlpha(0.19f), v1 = RoomInk.Crt.WithAlpha(0f);
-        const float e = 110f;
-        g.Grad(px, py, e, ph, v0, v1, v1, v0);
-        g.Grad(px + pw - e, py, e, ph, v1, v0, v0, v1);
-        g.Grad(px, py, pw, e * 0.55f, v0, v0, v1, v1);
-        g.Grad(px, py + ph - e * 0.55f, pw, e * 0.55f, v1, v1, v0, v0);
+        g.Rect(px, py, pw, ph, RoomInk.Rgb(0x02101A, 0.22f));
 
         FrontMap.AirbaseLayer.Glyphs(g, v.Airbases, P);
 
@@ -376,22 +319,14 @@ internal sealed partial class NetworkRoom : IFrontRoom
             else continue;
             if (nd.State == NetNodeState.Held)
             {
-                Color path = NodeInk(nd);
-                Glow(g, from, to, path, 2.2f);
-                Packets(g, from, to, v.Now, i * 0.37f, path, 2);
+                Glow(g, from, to, NodeInk(nd), 2.2f);
                 continue;
             }
             float f = Mathf.Clamp01(nd.HopPct / 100f);
             Vector2 lead = Vector2.Lerp(from, to, f), u = (to - from).normalized, nrm = new Vector2(-u.y, u.x);
             g.Dashed(from, to, 1.6f, key.WithAlpha(0.5f), 7f, 5f);
-            g.Line(from, lead, 9f, key.WithAlpha(0.07f));
-            g.Line(from, lead, 5f, key.WithAlpha(0.14f));
+            g.Line(from, lead, 6f, key.WithAlpha(0.14f));
             g.Line(from, lead, 2.6f, key);
-            for (int k = 0; k < 3; k++)
-            {
-                float tt = (k / 3f + (v.Now * 0.45f) % 1f) % 1f;
-                g.Disc(Vector2.Lerp(from, lead, tt), 2.4f, key, 10);
-            }
             g.Tri(lead + u * 8f, lead - u * 3f + nrm * 5f, lead - u * 3f - nrm * 5f, key);
             if (hl < MaxHops)
             {
@@ -414,17 +349,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
             Color k = OwnInk(a);
             g.Disc(p, a.Reach * mv.Scale, k.WithAlpha(0.03f), 64);
             g.Ring(p, a.Reach * mv.Scale, 1.2f, k.WithAlpha(0.6f), 72, 1f, 1f);
-        }
-
-        for (int i = 0; i < ghosts; i++)
-        {
-            Vector2 p = nodeAt[count + i];
-            if (ghostFrom[i].x >= 0f) g.Dashed(P(ghostFrom[i].x, ghostFrom[i].y), p, 1.4f, amber.WithAlpha(0.8f), 6f, 4f);
-            g.Disc(p, 13f, Glass.WithAlpha(0.6f), 6);
-            DashedHex(g, p, 13f, own.WithAlpha(0.85f));
-            if (ghostKind[i] == (byte)AnchorKind.EwTruck) Truck(g, p, own.WithAlpha(0.55f));
-            else Glyph(g, NodeKind.DataCenter, p, 8f, own.WithAlpha(0.55f), 1.2f);
-            labels.Take(new Rect(p.x - 14f, p.y - 14f, 28f, 28f));
         }
 
         for (int i = 0; i < enemies; i++)
@@ -505,20 +429,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
             }
         for (int i = count; i < MaxNodes; i++) { nodeLabels[i].gameObject.SetActive(false); nodeHits[i].gameObject.SetActive(false); }
 
-        int gw = 0;
-        for (int i = 0; i < ghosts && gw < ghostLabels.Length; i++)
-        {
-            Vector2 p = nodeAt[count + i];
-            if (!plate.Shown(p, 16f)) continue;
-            TMP_Text t = ghostLabels[gw];
-            t.gameObject.SetActive(true);
-            FrontKit.Set(t, ghostWord[i], ghostFrom[i].x >= 0f ? amber : own);
-            Rect spot = labels.Place(t, p, 16f, true, true);
-            if (spot.width <= 0f) { t.gameObject.SetActive(false); continue; }
-            FrontMap.Plate(g, spot);
-            gw++;
-        }
-        for (int i = gw; i < ghostLabels.Length; i++) ghostLabels[i].gameObject.SetActive(false);
         airbases.Names(g, v.Airbases, P, mv, (t, a) => labels.Place(t, a, 9f, true, true));
 
         footLabel.gameObject.SetActive(pick != PickMode.None);
@@ -592,21 +502,11 @@ internal sealed partial class NetworkRoom : IFrontRoom
         bool sent;
         if (pick == PickMode.Center) sent = actions.Queue(Front.Cyber, ProgrammeId.DataCenter, 0, true, uv.x, uv.y);
         else if (pick == PickMode.Truck) sent = actions.Queue(Front.Cyber, ProgrammeId.EwTruck, 0, true, uv.x, uv.y);
-        else
-        {
-            sent = actions.MoveTruck(moveTruck, f.X(uv.x), f.Z(uv.y));
-            if (sent && moveTruck >= 0 && moveTruck < packTo.Length) { packTo[moveTruck] = uv; movedAt[moveTruck] = last.Now; }
-        }
+        else sent = actions.MoveTruck(moveTruck, f.X(uv.x), f.Z(uv.y));
         if (sent) EndPicks(); else pickMiss = "NOT SENT · CLICK AGAIN";
     }
 
-    private bool Local(Vector2 mouse, out Vector2 p)
-    {
-        p = default;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(graph.Rect, mouse, null, out Vector2 lp)) return false;
-        p = new Vector2(lp.x - graph.Rect.rect.xMin, graph.Rect.rect.yMax - lp.y);
-        return true;
-    }
+    private bool Local(Vector2 mouse, out Vector2 p) => FrontKit.Local(graph.Rect, mouse, out p);
 
     private bool OnMap(Vector2 p)
     {
@@ -697,7 +597,10 @@ internal sealed partial class NetworkRoom : IFrontRoom
                 g.Disc(p, 2f, k, 8);
                 break;
             case NodeKind.SamC2:
-                g.Polyline(new[] { p + new Vector2(0f, -r), p + new Vector2(r * 0.95f, r * 0.8f), p + new Vector2(-r * 0.95f, r * 0.8f) }, w, k, true);
+                triPts[0] = p + new Vector2(0f, -r);
+                triPts[1] = p + new Vector2(r * 0.95f, r * 0.8f);
+                triPts[2] = p + new Vector2(-r * 0.95f, r * 0.8f);
+                g.Polyline(triPts, w, k, true);
                 g.Line(p + new Vector2(0f, -r * 0.2f), p + new Vector2(0f, r * 0.45f), w, k);
                 break;
             case NodeKind.Relay:
@@ -705,7 +608,11 @@ internal sealed partial class NetworkRoom : IFrontRoom
                 g.Disc(p, 2.4f, k, 8);
                 break;
             case NodeKind.Uplink:
-                g.Polyline(new[] { p + new Vector2(0f, r * 0.2f - r), p + new Vector2(r, r * 0.2f), p + new Vector2(0f, r * 1.1f), p + new Vector2(-r, r * 0.2f) }, w, k, true);
+                diaPts[0] = p + new Vector2(0f, r * 0.2f - r);
+                diaPts[1] = p + new Vector2(r, r * 0.2f);
+                diaPts[2] = p + new Vector2(0f, r * 1.1f);
+                diaPts[3] = p + new Vector2(-r, r * 0.2f);
+                g.Polyline(diaPts, w, k, true);
                 g.Line(p + new Vector2(0f, -r), p + new Vector2(0f, -r - 4f), w, k);
                 break;
             default:

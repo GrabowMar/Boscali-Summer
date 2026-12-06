@@ -265,22 +265,30 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
                 }
         }
 
-        private static void Square(VertexHelper vh, Vector2 c, float r, float px, Color ink)
-        {
-            Vector2 a = c + new Vector2(-r, -r), b = c + new Vector2(r, -r), d = c + new Vector2(r, r), e = c + new Vector2(-r, r);
-            Loop(vh, px, ink, a, b, d, e);
-        }
+        private static void Square(VertexHelper vh, Vector2 c, float r, float px, Color ink) =>
+            Loop4(vh, px, ink, c + new Vector2(-r, -r), c + new Vector2(r, -r), c + new Vector2(r, r), c + new Vector2(-r, r));
 
         private static void Diamond(VertexHelper vh, Vector2 c, float r, float px, Color ink) =>
-            Loop(vh, px, ink, c + Vector2.left * r, c + Vector2.up * r, c + Vector2.right * r, c + Vector2.down * r);
+            Loop4(vh, px, ink, c + Vector2.left * r, c + Vector2.up * r, c + Vector2.right * r, c + Vector2.down * r);
 
         private static void Triangle(VertexHelper vh, Vector2 c, float r, float px, Color ink) =>
-            Loop(vh, px, ink, c + Vector2.up * r, c + new Vector2(.87f * r, -.5f * r), c + new Vector2(-.87f * r, -.5f * r));
+            Loop3(vh, px, ink, c + Vector2.up * r, c + new Vector2(.87f * r, -.5f * r), c + new Vector2(-.87f * r, -.5f * r));
 
-        private static void Loop(VertexHelper vh, float px, Color ink, params Vector2[] corners)
+        private static void Loop3(VertexHelper vh, float px, Color ink, Vector2 a, Vector2 b, Vector2 c)
         {
-            for (int i = 0; i < corners.Length; i++)
-                MapStroke.Segment(vh, corners[i], corners[(i + 1) % corners.Length], .8f * px, px, ink);
+            float half = .8f * px;
+            MapStroke.Segment(vh, a, b, half, px, ink);
+            MapStroke.Segment(vh, b, c, half, px, ink);
+            MapStroke.Segment(vh, c, a, half, px, ink);
+        }
+
+        private static void Loop4(VertexHelper vh, float px, Color ink, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            float half = .8f * px;
+            MapStroke.Segment(vh, a, b, half, px, ink);
+            MapStroke.Segment(vh, b, c, half, px, ink);
+            MapStroke.Segment(vh, c, d, half, px, ink);
+            MapStroke.Segment(vh, d, a, half, px, ink);
         }
 
         private static void Dashed(VertexHelper vh, Vector2 a, Vector2 b, float dash, float gap, float half, float px, Color ink)

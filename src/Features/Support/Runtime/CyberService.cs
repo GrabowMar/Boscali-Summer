@@ -126,6 +126,7 @@ internal sealed partial class CyberService : MonoBehaviour, ISceneService
     private readonly List<Airbase> heldAirbases = new List<Airbase>(MaximumBases);
     private readonly List<(float X, float Z)> centers = new List<(float X, float Z)>(4);
     private readonly List<(float X, float Z)> truckSpots = new List<(float X, float Z)>(37);
+    private readonly List<FactionHQ> hqScratch = new List<FactionHQ>(MaximumFactions);
     private SupportManager manager;
     private SpaceService space;
     private PhasedGate tickGate;
@@ -206,8 +207,11 @@ internal sealed partial class CyberService : MonoBehaviour, ISceneService
             spawner.RetryCleanup();
             var hqs = FactionRegistry.GetAllHQs();
             if (hqs == null) return;
-            foreach (FactionHQ hq in new List<FactionHQ>(hqs))
+            hqScratch.Clear();
+            foreach (FactionHQ item in hqs) if (item != null) hqScratch.Add(item);
+            for (int i = 0; i < hqScratch.Count; i++)
             {
+                FactionHQ hq = hqScratch[i];
                 if (hq == null) continue;
                 if (!factions.TryGetValue(hq, out FactionCyber f))
                 {

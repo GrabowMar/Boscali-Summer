@@ -243,15 +243,15 @@ internal sealed class ImmersionSettings
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         ForestVariationEnabled = s.ClientToggle("ForestVariationEnabled", false,
-            "Mixed tree crowns, heights and colours using the native forest renderer. Client-local; applies now.",
+            "Forest palette and noise scale variation using the native forest renderer. Client-local; applies now.",
             "FOREST VARIETY",
-            "Mixed tree crowns, heights and colours using the native forest renderer. Client-local; applies now.",
+            "Forest palette and noise scale variation using the native forest renderer. Client-local; applies now.",
             SettingsTab.Visuals, "GROUND", ClientPreset.Heavy, master);
 
         UnderbrushEnabled = s.ClientToggle("UnderbrushEnabled", false,
-            "Handcrafted bushes, rocks and fallen wood nearby. Uses bounded instanced draws and reduces distant ground cover. Client-local; applies now.",
+            "Tunes nearby native shrub density and distant ground cover. Client-local; applies now.",
             "GROUND VEGETATION",
-            "Handcrafted bushes, rocks and fallen wood nearby. Uses bounded instanced draws and reduces distant ground cover. Client-local; applies now.",
+            "Tunes nearby native shrub density and distant ground cover. Client-local; applies now.",
             SettingsTab.Visuals, "GROUND", ClientPreset.Heavy, master);
 
         VapourEnabled = s.ClientToggle("VapourEnabled", true,

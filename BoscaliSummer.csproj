@@ -161,9 +161,6 @@
     <Warning Condition="!Exists('src\Features\World\Assets\Maps\mapkit.bskit')" Text="No src\Features\World\Assets\Maps\mapkit.bskit: this build ships without the scenery kit. Run nomod map kit." />
   </Target>
   <ItemGroup Label="SA-74N bomb artwork">
-    <EmbeddedResource Include="src\Features\Aircraft\Assets\Vanguard\sa74-mushroom.bundle" Condition="Exists('src\Features\Aircraft\Assets\Vanguard\sa74-mushroom.bundle')">
-      <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
-    </EmbeddedResource>
     <EmbeddedResource Include="src\Features\Aircraft\Assets\Vanguard\sa74n.bundle" Condition="Exists('src\Features\Aircraft\Assets\Vanguard\sa74n.bundle')" LogicalName="BoscaliSummer.Vanguard.sa74n.bundle" />
     <EmbeddedResource Include="src\Features\Aircraft\Assets\Vanguard\Source\sa74n\sa74n.lods.gz" LogicalName="BoscaliSummer.Vanguard.sa74n.lods.gz" />
   </ItemGroup>
@@ -281,8 +278,6 @@
   </ItemGroup>
 
   <ItemGroup Label="Cockpit pilot shader bundle">
-    <EmbeddedResource Include="src\Core\Effects\Assets\world-detail.bundle" Condition="Exists('src\Core\Effects\Assets\world-detail.bundle')" LogicalName="BoscaliSummer.WorldDetail.bundle" />
-    <EmbeddedResource Include="src\Core\Effects\Assets\WorldDetail\world-detail.png" LogicalName="BoscaliSummer.WorldDetail.png" />
     <EmbeddedResource Include="src\Core\Effects\Assets\pilot.bundle" Condition="Exists('src\Core\Effects\Assets\pilot.bundle')">
       <LogicalName>BoscaliSummer.Immersion.pilot.bundle</LogicalName>
     </EmbeddedResource>

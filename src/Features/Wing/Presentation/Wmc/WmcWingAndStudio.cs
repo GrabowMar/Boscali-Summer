@@ -710,14 +710,14 @@ internal sealed class WmcStudio
         unchecked { key = draftRevision * 31 + draftSerial * 7 + storeVersion * 131 + rosterVersion * 17 + (problem != null ? problem.GetHashCode() : 0) + (portrait != null ? portrait.GetInstanceID() : 0) * 3 + (WingSavedPilots.IsMe(draftNew ? null : draftOriginal) ? 5 : 0); }
         if (key == studioKey) return; studioKey = key; layout = true; bool has = draft != null; DraftState state = has ? StateOf() : DraftState.Saved; string rail = "inert";
         picker.Chip.Set(has ? StudioWords.Chip(state, out rail) : WmcText.Unknown, has ? WmcState.Of(rail) : AvState.Inert);
-        RefreshCard(has); PortraitSelection sel = has ? draft.Selection : PilotPortraitGenerator.DefaultSelection;
+        RefreshCard(has, portrait); PortraitSelection sel = has ? draft.Selection : PilotPortraitGenerator.DefaultSelection;
         layerText[0] = PilotPortraitGenerator.BodyLabel(sel.Body); layerText[1] = StudioWords.Face(sel.Face);
         layerText[2] = StudioWords.Hair(sel.Hair); layerText[3] = PilotPortraitGenerator.UniformLabel(sel.Uniform);
         layerText[4] = StudioWords.Scene(sel.Backdrop); layerText[5] = PilotPortraitGenerator.AccessoryLabel(sel.Accessory);
         look.RefreshValues(); radioText = has ? StudioWords.Radio(draft.Persona) : WmcText.Unknown; radioStepper.Refresh();
         bioSection.SetCaption(StudioWords.BioCounter(has ? (draft.Background ?? "").Length : 0));
         foreach (AvControl b in tracked) Enable(b, has);
-        bool png = has && FilePortrait() != null; Enable(clearPngButton, png);
+        bool png = has && portrait != null; Enable(clearPngButton, png);
         lookSection.SetCaption(png ? "PNG PORTRAIT · CLEAR PNG TO STEP" : "STEPS THE PORTRAIT");
         bool me = has && WingSavedPilots.IsMe(draftNew ? null : draftOriginal);
         meButton.Latched = me; meButton.Label = me ? "YOU" : "FLY AS"; Enable(meButton, has && WingSavedPilots.Me != null && !me && !draftNew && draftOriginal != null);
@@ -730,7 +730,7 @@ internal sealed class WmcStudio
         noteLines.Set(0, problem != null ? "" : !has ? StudioWords.NoPilot : state == DraftState.Edited ? "EDITED · SAVE keeps it, REVERT drops it" : "");
     }
 
-    private void RefreshCard(bool has)
+    private void RefreshCard(bool has, Sprite portrait)
     {
         if (!has)
         {
@@ -744,7 +744,7 @@ internal sealed class WmcStudio
         idFace.Rank = rank; idFace.RankWord = PilotPerks.RankName(rank).ToUpperInvariant(); idFace.Radio = StudioWords.Radio(draft.Persona);
         idFace.Number = PersonnelFile.Number(draft.Callsign, draft.Name);
         string excerpt = PersonnelFile.Excerpt(draft.Background, 150); idFace.Bio = excerpt.Length > 0 ? "\"" + excerpt + "\"" : "";
-        Sprite portrait = FilePortrait(); idFace.Portrait = portrait != null ? portrait : PilotPortrait.Preview(draft.Selection); idCard.Show(idFace);
+        idFace.Portrait = portrait != null ? portrait : PilotPortrait.Preview(draft.Selection); idCard.Show(idFace);
     }
 
     private Sprite FilePortrait()

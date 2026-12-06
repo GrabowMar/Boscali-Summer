@@ -98,8 +98,11 @@ internal sealed class TrenchNet : MonoBehaviour, ISceneService
             authenticatedOnly: true, excludeLocalPlayer: true);
     }
 
-    internal void OnServerAuthenticated(INetworkPlayer player) =>
+    internal void OnServerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null || player.IsHost) return;
         StartCoroutine(SendLateJoinSnapshot(player));
+    }
 
     private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
     {
@@ -115,7 +118,8 @@ internal sealed class TrenchNet : MonoBehaviour, ISceneService
 
     private void SendSnapshot(INetworkPlayer player)
     {
-        if (!GameAccess.IsServer() || player == null || !player.IsAuthenticated || manager == null) return;
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("trenches") ||
+            player == null || !player.IsAuthenticated || player.IsHost || manager == null) return;
         var lines = manager.Lines;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -126,7 +130,8 @@ internal sealed class TrenchNet : MonoBehaviour, ISceneService
 
     internal void ReceiveGeometry(INetworkPlayer player, TrenchGeometryMessage message)
     {
-        if (GameAccess.IsServer() || !MissionManager.IsRunning || manager == null) return;
+        if (GameAccess.IsServer() || !MissionManager.IsRunning ||
+            !MissionProfile.AllowsModule("trenches") || manager == null) return;
         if (message.Protocol != ProtocolVersion || message.LineId <= 0) return;
         if (!TrenchWire.ValidStage(message.Stage)) return;
         int curve = message.Curve != null ? message.Curve.Length : 0;
@@ -146,7 +151,8 @@ internal sealed class TrenchNet : MonoBehaviour, ISceneService
 
     internal void ReceiveState(INetworkPlayer player, TrenchStateMessage message)
     {
-        if (GameAccess.IsServer() || !MissionManager.IsRunning || manager == null) return;
+        if (GameAccess.IsServer() || !MissionManager.IsRunning ||
+            !MissionProfile.AllowsModule("trenches") || manager == null) return;
         if (message.Protocol != ProtocolVersion || message.LineId <= 0) return;
         if (!TrenchWire.ValidStage(message.Stage)) return;
         if (!TrenchWire.ValidDefenders(message.Defenders)) return;
@@ -156,7 +162,8 @@ internal sealed class TrenchNet : MonoBehaviour, ISceneService
 
     internal void ReceiveRemoved(INetworkPlayer player, TrenchLineRemovedMessage message)
     {
-        if (GameAccess.IsServer() || !MissionManager.IsRunning || manager == null) return;
+        if (GameAccess.IsServer() || !MissionManager.IsRunning ||
+            !MissionProfile.AllowsModule("trenches") || manager == null) return;
         if (message.Protocol != ProtocolVersion || message.LineId <= 0) return;
         manager.ReceiveRemoved(message.LineId);
     }

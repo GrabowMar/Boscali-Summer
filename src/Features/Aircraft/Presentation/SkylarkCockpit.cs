@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine.Rendering;
@@ -35,15 +34,25 @@ internal static class SkylarkCockpit
         RefitDash(aircraft, nodes);
 
         Vector3 aft = -aircraft.transform.forward * (SeatAft * SkylarkTemplate.Scale / 1.15f);
-        var seatParts = new[] { "EjectionSeat", "Seat_Pedestal", "pilot", "pilot_R" }
-            .Where(nodes.ContainsKey).Select(name => nodes[name]).ToList();
-        foreach (Transform part in seatParts)
-            if (!seatParts.Any(other => other != part && part.IsChildOf(other))) part.position += aft;
+        var seatParts = new List<Transform>(4);
+        foreach (string sName in new[] { "EjectionSeat", "Seat_Pedestal", "pilot", "pilot_R" })
+            if (nodes.TryGetValue(sName, out Transform foundPart)) seatParts.Add(foundPart);
+        for (int i = 0; i < seatParts.Count; i++)
+        {
+            Transform part = seatParts[i];
+            bool nested = false;
+            for (int j = 0; j < seatParts.Count; j++)
+                if (i != j && part.IsChildOf(seatParts[j])) { nested = true; break; }
+            if (!nested) part.position += aft;
+        }
 
         Pilot pilot = aircraft.pilots[0];
 
-        Pilot[] crew = nodes.ContainsKey("pilot_R") ? aircraft.pilots.Take(2).ToArray() : new[] { pilot };
-        foreach (Pilot extra in aircraft.pilots.Skip(crew.Length)) extra.gameObject.SetActive(false);
+        Pilot[] crew = nodes.ContainsKey("pilot_R") && aircraft.pilots.Length >= 2
+            ? new[] { aircraft.pilots[0], aircraft.pilots[1] }
+            : new[] { pilot };
+        for (int i = crew.Length; i < aircraft.pilots.Length; i++)
+            aircraft.pilots[i].gameObject.SetActive(false);
         aircraft.pilots = crew;
         for (int seat = 0; seat < crew.Length; seat++)
         {
@@ -89,20 +98,34 @@ internal static class SkylarkCockpit
         BindLighting(cockpit, cockpitPart, nodes, cockpitLayer);
         SkylarkCockpitDetails.Install(aircraft, cockpitPart, nodes, cockpitLayer);
 
-        var inside = nodes["Cockpit"].GetComponentsInChildren<Renderer>(true)
-            .Where(r => !r.name.EndsWith("_LOD") && r.name != "Cockpit_Ext"
-                && r.name != "MissileWarning_Lamp" && !crew.Any(member => r.transform.IsChildOf(member.transform))).ToList();
+        var insideList = new List<Renderer>();
+        var insideSet = new HashSet<Renderer>();
+        void AddInside(Renderer r) { if (r != null && insideSet.Add(r)) insideList.Add(r); }
+        foreach (Renderer r in nodes["Cockpit"].GetComponentsInChildren<Renderer>(true))
+        {
+            if (r.name.EndsWith("_LOD") || r.name == "Cockpit_Ext" || r.name == "MissileWarning_Lamp") continue;
+            bool inCrew = false;
+            for (int c = 0; c < crew.Length; c++)
+                if (r.transform.IsChildOf(crew[c].transform)) { inCrew = true; break; }
+            if (!inCrew) AddInside(r);
+        }
         foreach (string name in new[] { "Canopy_Int", "Canopy_InternalView" })
-            inside.Add(nodes[name].GetComponent<Renderer>());
-        inside.AddRange(nodes["Canopy_Frame_Int"].GetComponentsInChildren<Renderer>(true).Where(r => !r.name.EndsWith("_LOD")));
-        Renderer[] exterior = new[] { "Canopy", "Canopy_Frame", "Cockpit_Ext" }
-            .Select(name => nodes[name].GetComponent<Renderer>()).ToArray();
+            AddInside(nodes[name].GetComponent<Renderer>());
+        foreach (Renderer r in nodes["Canopy_Frame_Int"].GetComponentsInChildren<Renderer>(true))
+            if (!r.name.EndsWith("_LOD")) AddInside(r);
+        Renderer[] inside = insideList.ToArray();
+        var exterior = new[]
+        {
+            nodes["Canopy"].GetComponent<Renderer>(),
+            nodes["Canopy_Frame"].GetComponent<Renderer>(),
+            nodes["Cockpit_Ext"].GetComponent<Renderer>()
+        };
 
         foreach (Renderer renderer in inside) renderer.gameObject.layer = cockpitLayer;
         screen.gameObject.layer = cockpitLayer;
         nodes["MissileWarning_Lamp"].gameObject.layer = cockpitLayer;
         foreach (Renderer renderer in exterior) renderer.gameObject.layer = cockpitPart.gameObject.layer;
-        aircraft.cockpitRenderers = inside.Distinct().ToArray();
+        aircraft.cockpitRenderers = inside;
         aircraft.exteriorRenderers = exterior;
         aircraft.groundEquipment = Array.Empty<GameObject>();
         foreach (Renderer renderer in inside) renderer.enabled = false;
@@ -123,10 +146,15 @@ internal static class SkylarkCockpit
         float size = SkylarkTemplate.Scale / 1.15f;
         Matrix4x4 toCockpit = aircraft.transform.worldToLocalMatrix * dash.localToWorldMatrix, fromCockpit = toCockpit.inverse;
         Vector3[] vertices = source.vertices;
-        Vector3[] local = vertices.Select(v => toCockpit.MultiplyPoint3x4(v) / size).ToArray();
+        var local = new Vector3[vertices.Length];
+        var piece = new int[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            local[i] = toCockpit.MultiplyPoint3x4(vertices[i]) / size;
+            piece[i] = i;
+        }
 
         // Pieces: vertices joined by triangles, with UV-seam duplicates welded by position.
-        int[] piece = Enumerable.Range(0, vertices.Length).ToArray();
         int Find(int i) { while (piece[i] != i) i = piece[i] = piece[piece[i]]; return i; }
         void Join(int a, int b) { a = Find(a); b = Find(b); if (a != b) piece[a] = b; }
         var welded = new Dictionary<Vector3Int, int>();
@@ -135,7 +163,8 @@ internal static class SkylarkCockpit
             Vector3Int key = Vector3Int.RoundToInt(local[i] * 10000f);
             if (welded.TryGetValue(key, out int other)) Join(i, other); else welded[key] = i;
         }
-        int[][] triangles = Enumerable.Range(0, source.subMeshCount).Select(source.GetTriangles).ToArray();
+        var triangles = new int[source.subMeshCount][];
+        for (int s = 0; s < source.subMeshCount; s++) triangles[s] = source.GetTriangles(s);
         foreach (int[] list in triangles)
             for (int t = 0; t < list.Length; t += 3) { Join(list[t], list[t + 1]); Join(list[t + 1], list[t + 2]); }
         var extent = new Dictionary<int, Bounds>();
@@ -169,9 +198,17 @@ internal static class SkylarkCockpit
         }
         mesh.RecalculateBounds();
         filter.sharedMesh = mesh;
-        Transform[] riders = new[] { "Tacscreen", "MissileWarning", "MissileWarning_Lamp" }.Where(nodes.ContainsKey).Select(n => nodes[n]).ToArray();
-        foreach (Transform rider in riders)
-            if (!riders.Any(other => other != rider && rider.IsChildOf(other))) rider.position += aircraft.transform.up * (PanelLift * size);
+        var riders = new List<Transform>(3);
+        foreach (string rName in new[] { "Tacscreen", "MissileWarning", "MissileWarning_Lamp" })
+            if (nodes.TryGetValue(rName, out Transform rt)) riders.Add(rt);
+        for (int i = 0; i < riders.Count; i++)
+        {
+            Transform rider = riders[i];
+            bool nested = false;
+            for (int j = 0; j < riders.Count; j++)
+                if (i != j && rider.IsChildOf(riders[j])) { nested = true; break; }
+            if (!nested) rider.position += aircraft.transform.up * (PanelLift * size);
+        }
     }
 
     // The pack's stick is authored Z-up under a turned transform, while the pilot body's grip finder (like the game's own sticks)
@@ -183,11 +220,28 @@ internal static class SkylarkCockpit
         Matrix4x4 normals = bake.inverse.transpose;
         Mesh mesh = Object.Instantiate(filter.sharedMesh);
         mesh.name = "BS_Skylark_StickUpright";
-        mesh.vertices = mesh.vertices.Select(v => bake.MultiplyPoint3x4(v)).ToArray();
-        mesh.normals = mesh.normals.Select(n => normals.MultiplyVector(n).normalized).ToArray();
-        mesh.tangents = mesh.tangents.Select(t => { Vector3 d = bake.MultiplyVector(t).normalized; return new Vector4(d.x, d.y, d.z, t.w); }).ToArray();
+        Vector3[] verts = mesh.vertices;
+        for (int i = 0; i < verts.Length; i++) verts[i] = bake.MultiplyPoint3x4(verts[i]);
+        mesh.vertices = verts;
+        Vector3[] norms = mesh.normals;
+        for (int i = 0; i < norms.Length; i++) norms[i] = normals.MultiplyVector(norms[i]).normalized;
+        mesh.normals = norms;
+        Vector4[] tangs = mesh.tangents;
+        for (int i = 0; i < tangs.Length; i++)
+        {
+            Vector3 d = bake.MultiplyVector(tangs[i]).normalized;
+            tangs[i] = new Vector4(d.x, d.y, d.z, tangs[i].w);
+        }
+        mesh.tangents = tangs;
         if (bake.determinant < 0f)
-            for (int s = 0; s < mesh.subMeshCount; s++) mesh.SetTriangles(mesh.GetTriangles(s).Reverse().ToArray(), s);
+        {
+            for (int s = 0; s < mesh.subMeshCount; s++)
+            {
+                int[] tris = mesh.GetTriangles(s);
+                Array.Reverse(tris);
+                mesh.SetTriangles(tris, s);
+            }
+        }
         mesh.RecalculateBounds();
         filter.sharedMesh = mesh;
         visual.rotation = aircraft.rotation;
@@ -211,7 +265,7 @@ internal static class SkylarkCockpit
         if (lamp == null) throw new InvalidOperationException("Skylark requires a separate missile-warning lens.");
         CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
         CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
-        foreach (CockpitWarningLights extra in warnings.Skip(1)) Object.DestroyImmediate(extra);
+        for (int i = 1; i < warnings.Length; i++) Object.DestroyImmediate(warnings[i]);
         warning.aircraft = aircraft;
         warning.lightRenderers = new[] { lamp };
         lamp.enabled = false;
@@ -220,12 +274,17 @@ internal static class SkylarkCockpit
     private static void BindCanopy(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
     {
         Canopy[] donors = aircraft.GetComponentsInChildren<Canopy>(true);
-        Canopy canopy = (aircraft.canopies ?? Array.Empty<Canopy>())
-            .FirstOrDefault(c => c != null);
-        if (canopy == null) canopy = donors.FirstOrDefault();
+        Canopy canopy = null;
+        if (aircraft.canopies != null)
+        {
+            for (int i = 0; i < aircraft.canopies.Length; i++)
+                if (aircraft.canopies[i] != null) { canopy = aircraft.canopies[i]; break; }
+        }
+        if (canopy == null && donors.Length > 0) canopy = donors[0];
         if (canopy == null || !(cockpitPart is AeroPart part))
             throw new InvalidOperationException("Skylark requires the native canopy ejection system.");
-        foreach (Canopy extra in donors.Where(c => c != canopy)) Object.DestroyImmediate(extra);
+        for (int i = 0; i < donors.Length; i++)
+            if (donors[i] != canopy) Object.DestroyImmediate(donors[i]);
         Transform glass = nodes["Canopy"];
         glass.gameObject.layer = canopy.gameObject.layer;
         Transform hinge = MotionPivot(nodes["CanopyMount"], aircraft, "SkylarkCanopyHinge", Vector3.zero);
@@ -238,8 +297,13 @@ internal static class SkylarkCockpit
         Vector3 launchForce = canopy.ejectionForce;
         canopy.ejectionForce = glass.InverseTransformDirection(aircraft.transform.TransformDirection(launchForce));
         canopy.attachedPart = part;
-        Renderer[] shell = new[] { "Canopy", "Canopy_Frame", "Canopy_Int", "Canopy_Frame_Int" }
-            .Select(name => nodes[name].GetComponent<Renderer>()).ToArray();
+        Renderer[] shell =
+        {
+            nodes["Canopy"].GetComponent<Renderer>(),
+            nodes["Canopy_Frame"].GetComponent<Renderer>(),
+            nodes["Canopy_Int"].GetComponent<Renderer>(),
+            nodes["Canopy_Frame_Int"].GetComponent<Renderer>()
+        };
         Bounds bounds = SkylarkTemplate.LocalBounds(glass, shell);
         BoxCollider collider = glass.gameObject.AddComponent<BoxCollider>();
         collider.center = bounds.center;
@@ -248,15 +312,22 @@ internal static class SkylarkCockpit
         canopy.ejectionCollider = collider;
         canopy.canopyHinges = new[] { new Canopy.CanopyHinge { transform = hinge, hingeAngle = 55f } };
 
-        canopy.glassRenderers = shell.Where(r => r.sharedMaterial != null
-            && r.sharedMaterial.HasProperty("_Cracked_Amount")).ToArray();
+        var glassRenderers = new List<Renderer>(shell.Length);
+        for (int i = 0; i < shell.Length; i++)
+            if (shell[i].sharedMaterial != null && shell[i].sharedMaterial.HasProperty("_Cracked_Amount"))
+                glassRenderers.Add(shell[i]);
+        canopy.glassRenderers = glassRenderers.ToArray();
         aircraft.canopies = new[] { canopy };
     }
 
     private static void BindLighting(Cockpit cockpit, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
     {
-        Transform[] anchors = nodes.Where(pair => pair.Key.StartsWith("CockpitLighting_"))
-            .OrderBy(pair => pair.Key).Select(pair => pair.Value).ToArray();
+        var anchorPairs = new List<KeyValuePair<string, Transform>>();
+        foreach (KeyValuePair<string, Transform> pair in nodes)
+            if (pair.Key.StartsWith("CockpitLighting_")) anchorPairs.Add(pair);
+        anchorPairs.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        var anchors = new Transform[anchorPairs.Count];
+        for (int i = 0; i < anchorPairs.Count; i++) anchors[i] = anchorPairs[i].Value;
         int next = 0;
         foreach (BuildingLights lighting in cockpit.GetComponentsInChildren<BuildingLights>(true))
         {
@@ -1398,9 +1469,16 @@ internal static class SkylarkStatusDisplay
     {
         Sprite outline = LoadSprite("BS_Skylark_Status", true);
 
-        UnitPart[] parts = aircraft.GetComponentsInChildren<UnitPart>(true)
-            .Where(part => part.name != "elevator_R" && part.name != "nozzle_main").ToArray();
-        var masks = parts.ToDictionary(part => part, part => LoadSprite("BS_Skylark_Status_" + part.name, true));
+        UnitPart[] rawParts = aircraft.GetComponentsInChildren<UnitPart>(true);
+        var parts = new List<UnitPart>(rawParts.Length);
+        var masks = new Dictionary<UnitPart, Sprite>(rawParts.Length);
+        for (int i = 0; i < rawParts.Length; i++)
+        {
+            UnitPart part = rawParts[i];
+            if (part.name == "elevator_R" || part.name == "nozzle_main") continue;
+            parts.Add(part);
+            masks[part] = LoadSprite("BS_Skylark_Status_" + part.name, true);
+        }
         if (parameters.StatusDisplay == null) throw new InvalidOperationException("Native status display is unavailable.");
 
         GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
@@ -1408,10 +1486,15 @@ internal static class SkylarkStatusDisplay
         StatusDisplay status = prefab.GetComponent<StatusDisplay>();
         Image background = status.aircraftBackground;
         var oldParts = status.statusDisplays;
-        var thresholds = oldParts.Where(p => p.partImage != null).GroupBy(p => p.partImage.name)
-            .ToDictionary(g => g.Key, g => g.First().redStatusThreshold);
-        foreach (Image image in oldParts.Select(p => p.partImage).Distinct().ToArray())
-            if (image != null && image != background) Object.DestroyImmediate(image.gameObject);
+        var thresholds = new Dictionary<string, float>(oldParts.Count);
+        var seenImages = new HashSet<Image>();
+        for (int i = 0; i < oldParts.Count; i++)
+        {
+            Image image = oldParts[i].partImage;
+            if (image == null) continue;
+            if (!thresholds.ContainsKey(image.name)) thresholds.Add(image.name, oldParts[i].redStatusThreshold);
+            if (image != background && seenImages.Add(image)) Object.DestroyImmediate(image.gameObject);
+        }
         background.sprite = outline;
         background.preserveAspect = true;
         background.raycastTarget = false;

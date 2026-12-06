@@ -18,6 +18,10 @@ internal static partial class MenuGame
     {
         flareOwner = null;
         flareEjectors = null;
+        bayDoorOwner = null;
+        bayDoors = null;
+        unitScratch.Clear();
+        missileScratch.Clear();
         ExternalRadialBridge.Reset();
     }
 

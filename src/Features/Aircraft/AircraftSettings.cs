@@ -8,30 +8,15 @@ internal sealed class MegaplaneSettings
     public ConfigEntry<KeyboardShortcut> DropFighterKey { get; }
     public ConfigEntry<KeyboardShortcut> RecallFighterKey { get; }
 
-    public MegaplaneSettings(SettingsSection section, ConfigFile config)
+    public MegaplaneSettings(SettingsSection section)
     {
-        // BayFighter and BayPayload moved into the loadout (BELLY BAY row); what a player had set becomes the bay
-        // their old saved loadouts get (MegaplaneStores.UpgradeSelection).
-        string fighter = TakeRetired(config, section.Name, "BayFighter", "Fighter1");
         DropFighterKey = section.Shortcut("DropFighterKey", new KeyboardShortcut(KeyCode.Insert),
             "While flying the KY-44: open the belly bay, swing the next fighter down on its trapeze and release it as a live AI aircraft of your side.");
-        string payload = TakeRetired(config, section.Name, "BayPayload", "Fighters");
         RecallFighterKey = section.Shortcut("RecallFighterKey", new KeyboardShortcut(KeyCode.Delete),
             "While flying the KY-44: recall the released bay fighters. The bay opens and lowers its empty trapezes; the carrier's datalink flies each fighter to a gate behind and below the bay, then up onto the hook (an automated FICON / DARPA Gremlins style capture). Hold course and speed while they dock.");
-        LegacyBay = payload == "Railgun" ? Runtime.MegaplaneOutfit.Trident : fighter;
     }
 
     internal static MegaplaneSettings Current;
-    // The bay outfit kind (fighter unit key or Trident) from the retired settings.
-    internal static string LegacyBay = "Fighter1";
-
-    private static T TakeRetired<T>(ConfigFile config, string section, string key, T defaultValue)
-    {
-        if (config == null) return defaultValue;
-        T value = config.Bind(section, key, defaultValue).Value;
-        config.Remove(new ConfigDefinition(section, key));
-        return value;
-    }
 }
 
 internal sealed class DroneControlSettings

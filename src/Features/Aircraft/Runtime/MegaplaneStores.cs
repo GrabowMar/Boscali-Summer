@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
+using System.Text;
 using System;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -17,7 +17,7 @@ internal static class MegaplaneStores
     private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double", GunPod = "gunpod_20mm";
     // Rows 0-5 keep their old meaning (saved loadouts and mission files list mounts by row); 6+ were appended.
     private const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
-        BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, SlotCount = 11, LegacySlotCount = 6;
+        BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, SlotCount = 11;
     internal static string Summary { get; private set; } = "not built";
     internal const float DoorSeconds = 8f;
     private const float DoorHold = 25f;
@@ -46,23 +46,37 @@ internal static class MegaplaneStores
         "bomb_cluster1_single", "bomb_penetrator1_mount",
     };
 
-    private static WeaponMount Mount(Encyclopedia e, string key) => e.weaponMounts.FirstOrDefault(m => m != null && (m.jsonKey == key || m.name == key));
+    private static WeaponMount Mount(Encyclopedia e, string key)
+    {
+        if (key == null) return null;
+        List<WeaponMount> mounts = e.weaponMounts;
+        for (int i = 0; i < mounts.Count; i++)
+        {
+            WeaponMount m = mounts[i];
+            if (m != null && (m.jsonKey == key || m.name == key)) return m;
+        }
+        return null;
+    }
 
     internal static bool IsSpecialMount(WeaponMount mount) => mount != null && (mount.jsonKey is GrozaTenderMount or WingRemoraMount || MegaplaneOutfits.IsOutfit(mount));
 
     internal static void RegisterSpecialMounts(Encyclopedia encyclopedia)
     {
-        foreach (WeaponMount mount in new[] { grozaTender, wingRemora }.Concat(outfits))
+        RegisterMount(encyclopedia, grozaTender);
+        RegisterMount(encyclopedia, wingRemora);
+        for (int i = 0; i < outfits.Count; i++) RegisterMount(encyclopedia, outfits[i]);
+    }
+
+    private static void RegisterMount(Encyclopedia encyclopedia, WeaponMount mount)
+    {
+        if (mount == null || Encyclopedia.WeaponLookup.ContainsKey(mount.jsonKey)) return;
+        if (!encyclopedia.weaponMounts.Contains(mount)) encyclopedia.weaponMounts.Add(mount);
+        if (!encyclopedia.IndexLookup.Contains(mount))
         {
-            if (mount == null || Encyclopedia.WeaponLookup.ContainsKey(mount.jsonKey)) continue;
-            if (!encyclopedia.weaponMounts.Contains(mount)) encyclopedia.weaponMounts.Add(mount);
-            if (!encyclopedia.IndexLookup.Contains(mount))
-            {
-                ((INetworkDefinition)mount).LookupIndex = encyclopedia.IndexLookup.Count;
-                encyclopedia.IndexLookup.Add(mount);
-            }
-            Encyclopedia.WeaponLookup.Add(mount.jsonKey, mount);
+            ((INetworkDefinition)mount).LookupIndex = encyclopedia.IndexLookup.Count;
+            encyclopedia.IndexLookup.Add(mount);
         }
+        Encyclopedia.WeaponLookup.Add(mount.jsonKey, mount);
     }
 
     internal static void Build(Encyclopedia e, Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
@@ -83,8 +97,14 @@ internal static class MegaplaneStores
             }
         }
         MegaplaneWingBay.Install(aircraft, nodes);
-        List<WeaponMount> cargo = e.weaponMounts.Where(m => m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
-            m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null).ToList();
+        var cargo = new List<WeaponMount>();
+        for (int i = 0; i < e.weaponMounts.Count; i++)
+        {
+            WeaponMount m = e.weaponMounts[i];
+            if (m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
+                m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null)
+                cargo.Add(m);
+        }
 
         Transform exit = value;
         foreach (string side in new[] { "L", "R" })
@@ -102,7 +122,16 @@ internal static class MegaplaneStores
         door.closeSpeed = 1f / DoorSeconds;
         door.hingeAngle = 0f;
 
-        List<WeaponMount> Options(params string[] keys) => keys.Select(k => Mount(e, k)).Where(m => m != null && m.prefab != null).ToList();
+        List<WeaponMount> Options(params string[] keys)
+        {
+            var list = new List<WeaponMount>(keys.Length);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                WeaponMount m = Mount(e, keys[i]);
+                if (m != null && m.prefab != null) list.Add(m);
+            }
+            return list;
+        }
 
         manager.hardpointSets = new[]
         {
@@ -121,7 +150,8 @@ internal static class MegaplaneStores
 
         string revoker = BayKey("Fighter1"), vortex = BayKey("SmallFighter1"), trident = BayKey(MegaplaneOutfit.Trident);
         // Each VLS row offers its own marker per missile type; a preset names both rows' keys and Find takes the one it has.
-        string[] nl98 = Vls(0), r9 = Vls(1), vlsForward = nl98.Concat(r9).ToArray(), vlsAft = r9.Concat(nl98).ToArray();
+        string[] nl98 = Vls(0), r9 = Vls(1);
+        string[] vlsForward = JoinArrays(nl98, r9), vlsAft = JoinArrays(r9, nl98);
         Loadout invasion = Fit(manager,
             (CargoSlot, new[] { "6x6_1_APCx1", "6x6_1_AAx1" }), (TroopSlot, new[] { HaloMount }), (TenderSlot, new[] { GrozaTenderMount }),
             (Inboard, new[] { "AGM1_double", "AGM_heavy_single" }), (Outboard, new[] { Scythe }),
@@ -143,8 +173,31 @@ internal static class MegaplaneStores
             new StandardLoadout { Name = "DESTROYER", loadout = destroyer, FuelRatio = 1f },
         };
         aircraft.gameObject.AddComponent<MegaplaneRamp>();
-        Summary = string.Join(", ", manager.hardpointSets.Select(s => $"{s.name} x{s.hardpoints.Count} ({s.weaponOptions.Count(m => m != null)} options)"));
-        Debug.Log("[Megaplane] stores: " + Summary + "; fit " + string.Join(" / ", invasion.weapons.Select(w => w != null ? w.jsonKey : "-")));
+        var sb = new StringBuilder();
+        for (int i = 0; i < manager.hardpointSets.Length; i++)
+        {
+            HardpointSet s = manager.hardpointSets[i];
+            if (i > 0) sb.Append(", ");
+            int nonNull = 0;
+            for (int j = 0; j < s.weaponOptions.Count; j++) if (s.weaponOptions[j] != null) nonNull++;
+            sb.Append(s.name).Append(" x").Append(s.hardpoints.Count).Append(" (").Append(nonNull).Append(" options)");
+        }
+        Summary = sb.ToString();
+        sb.Clear();
+        for (int i = 0; i < invasion.weapons.Count; i++)
+        {
+            if (i > 0) sb.Append(" / ");
+            sb.Append(invasion.weapons[i] != null ? invasion.weapons[i].jsonKey : "-");
+        }
+        Debug.Log("[Megaplane] stores: " + Summary + "; fit " + sb);
+    }
+
+    private static string[] JoinArrays(string[] first, string[] second)
+    {
+        var result = new string[first.Length + second.Length];
+        Array.Copy(first, 0, result, 0, first.Length);
+        Array.Copy(second, 0, result, first.Length, second.Length);
+        return result;
     }
 
     private static List<WeaponMount> Mounted(WeaponMount mount) => mount != null ? new List<WeaponMount> { mount } : new List<WeaponMount>();
@@ -153,7 +206,14 @@ internal static class MegaplaneStores
     private static string VlsKey(string group, int kind) => kind < MegaplaneGuns.SiloKinds.Count
         ? MegaplaneOutfits.KeyPrefix + group + "_" + MegaplaneGuns.SiloKinds[kind].Kind : null;
     private static string[] Vls(int kind) => new[] { VlsKey(MegaplaneOutfit.VlsForward, kind), VlsKey(MegaplaneOutfit.VlsAft, kind) };
-    private static List<WeaponMount> Outfits(string group) => outfits.Where(m => m.prefab.GetComponent<MegaplaneOutfitMount>().Group == group).ToList();
+
+    private static List<WeaponMount> Outfits(string group)
+    {
+        var list = new List<WeaponMount>();
+        for (int i = 0; i < outfits.Count; i++)
+            if (outfits[i].prefab.GetComponent<MegaplaneOutfitMount>().Group == group) list.Add(outfits[i]);
+        return list;
+    }
 
     // The marker mounts for the BELLY BAY and VLS rows. A fighter pair bills its two airframes, the Trident and the
     // silo loads their rounds; the batteries they switch on hold the real ammunition.
@@ -187,8 +247,14 @@ internal static class MegaplaneStores
     private static List<WeaponMount> WingBay(Encyclopedia e)
     {
         List<WeaponMount> options = Mounted(wingRemora);
-        options.AddRange(WingBayMounts.Skip(1).Select(k => Mount(e, k)).Where(m => m != null && m.prefab != null && !options.Contains(m) &&
-            m.prefab.GetComponentInChildren<MountedMissile>(true) != null && m.prefab.GetComponentInChildren<MissileLauncher>(true) == null));
+        for (int i = 1; i < WingBayMounts.Length; i++)
+        {
+            WeaponMount m = Mount(e, WingBayMounts[i]);
+            if (m != null && m.prefab != null && !options.Contains(m) &&
+                m.prefab.GetComponentInChildren<MountedMissile>(true) != null &&
+                m.prefab.GetComponentInChildren<MissileLauncher>(true) == null)
+                options.Add(m);
+        }
         return options;
     }
 
@@ -237,11 +303,23 @@ internal static class MegaplaneStores
         options.Insert(0, null);
         var set = new HardpointSet { name = name, weaponOptions = options, precludingHardpointSets = new List<byte>() };
         bool wingBay = prefix == MegaplaneWingBay.HardpointPrefix;
-        foreach (var node in nodes.OrderBy(n => n.Key, StringComparer.Ordinal))
+        var matched = new List<KeyValuePair<string, Transform>>();
+        foreach (KeyValuePair<string, Transform> node in nodes)
         {
-            if (!node.Key.StartsWith(prefix, StringComparison.Ordinal) ||
-                (suffixes.Length > 0 && !suffixes.Any(s => node.Key.EndsWith(s, StringComparison.Ordinal)))) continue;
-            Transform position = node.Value;
+            if (!node.Key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            if (suffixes.Length > 0)
+            {
+                bool ends = false;
+                for (int s = 0; s < suffixes.Length; s++)
+                    if (node.Key.EndsWith(suffixes[s], StringComparison.Ordinal)) { ends = true; break; }
+                if (!ends) continue;
+            }
+            matched.Add(node);
+        }
+        matched.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        for (int i = 0; i < matched.Count; i++)
+        {
+            Transform position = matched[i].Value;
             BayDoor doorForPosition = wingBay ? position.GetComponentInParent<BayDoor>(true) : door;
             var hardpoint = new Hardpoint
             {
@@ -256,8 +334,20 @@ internal static class MegaplaneStores
         return set;
     }
 
-    private static WeaponMount Find(HardpointSet set, params string[] keys) =>
-        keys.Select(key => set.weaponOptions.Find(m => m != null && m.jsonKey == key)).FirstOrDefault(m => m != null);
+    private static WeaponMount Find(HardpointSet set, string[] keys)
+    {
+        for (int k = 0; k < keys.Length; k++)
+        {
+            string key = keys[k];
+            if (key == null) continue;
+            for (int i = 0; i < set.weaponOptions.Count; i++)
+            {
+                WeaponMount m = set.weaponOptions[i];
+                if (m != null && m.jsonKey == key) return m;
+            }
+        }
+        return null;
+    }
 
     // A preset: per row, the first of its keys that row offers (rows not named stay empty).
     private static Loadout Fit(WeaponManager manager, params (int Set, string[] Keys)[] rows)
@@ -267,7 +357,7 @@ internal static class MegaplaneStores
         foreach ((int set, string[] keys) in rows)
         {
             if (set >= sets.Length) continue;
-            preset.weapons[set] = Find(sets[set], keys.Where(k => k != null).ToArray());
+            preset.weapons[set] = Find(sets[set], keys);
             if (keys.Length > 0 && keys[0] == Manta && (preset.weapons[set] == null || preset.weapons[set].jsonKey != Manta)) wantsManta.Add((preset, set));
         }
         return preset;
@@ -276,7 +366,9 @@ internal static class MegaplaneStores
     private static Loadout Copy(Loadout preset)
     {
         var copy = new Loadout { weapons = new List<WeaponMount>(preset.weapons) };
-        wantsManta.AddRange(wantsManta.Where(w => w.Preset == preset).Select(w => (copy, w.Set)).ToList());
+        int count = wantsManta.Count;
+        for (int i = 0; i < count; i++)
+            if (wantsManta[i].Preset == preset) wantsManta.Add((copy, wantsManta[i].Set));
         return copy;
     }
 
@@ -304,9 +396,25 @@ internal static class MegaplaneStores
         if (parameters == null || parameters.StandardLoadouts == null) return null;
         FactionHQ hq = airbase != null ? airbase.CurrentHQ : manager.aircraft.NetworkHQ;
         HardpointSet[] sets = manager.hardpointSets;
-        List<StandardLoadout> legal = parameters.StandardLoadouts.Where(p => p != null && !p.disabled && p.loadout != null &&
-            p.loadout.weapons.Count <= sets.Length && p.loadout.weapons.Select((m, i) => m == null || sets[i].weaponOptions.Contains(m) &&
-                WeaponChecker.MountAllowedHQ(m, hq) && (airbase == null || WeaponChecker.MountAllowedAirbase(m, airbase))).All(ok => ok)).ToList();
+        var legal = new List<StandardLoadout>(parameters.StandardLoadouts.Length);
+        for (int pIdx = 0; pIdx < parameters.StandardLoadouts.Length; pIdx++)
+        {
+            StandardLoadout p = parameters.StandardLoadouts[pIdx];
+            if (p == null || p.disabled || p.loadout == null || p.loadout.weapons.Count > sets.Length) continue;
+            bool ok = true;
+            for (int i = 0; i < p.loadout.weapons.Count; i++)
+            {
+                WeaponMount m = p.loadout.weapons[i];
+                if (m == null) continue;
+                if (!sets[i].weaponOptions.Contains(m) || !WeaponChecker.MountAllowedHQ(m, hq) ||
+                    (airbase != null && !WeaponChecker.MountAllowedAirbase(m, airbase)))
+                {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) legal.Add(p);
+        }
         return legal.Count == 0 ? null : new Loadout { weapons = new List<WeaponMount>(legal[UnityEngine.Random.Range(0, legal.Count)].loadout.weapons) };
     }
 
@@ -329,29 +437,12 @@ internal static class MegaplaneStores
             misplacedTender && string.IsNullOrEmpty(tenderKey));
         bool replaceDrone = wingRemora != null && selection.Count > DroneBaySlot && key(selection[DroneBaySlot]) == Remora;
         if (selection.Count == SlotCount && !misplacedTender && !replaceTender && !replaceDrone) return selection;
-        int rows = selection.Count;
         var upgraded = new List<T>(selection);
         while (upgraded.Count < SlotCount) upgraded.Add(default);
         if (misplacedTender) upgraded[CargoSlot] = default;
         if (replaceTender) upgraded[TenderSlot] = wrap(grozaTender);
         if (replaceDrone) upgraded[DroneBaySlot] = wrap(wingRemora);
-        // A six-row fit from before the appended rows: one store loaded both pylon pairs, the bay came from the
-        // (now retired) bay settings and the silos were always NL-98 forward, StratoLance aft.
-        if (rows <= LegacySlotCount)
-        {
-            upgraded[InboardAft] = upgraded[Inboard];
-            upgraded[OutboardAft] = upgraded[Outboard];
-            upgraded[BaySlot] = Wrap(BayKey(MegaplaneSettings.LegacyBay), wrap);
-            upgraded[VlsForwardSlot] = Wrap(VlsKey(MegaplaneOutfit.VlsForward, 0), wrap);
-            upgraded[VlsAftSlot] = Wrap(VlsKey(MegaplaneOutfit.VlsAft, 1), wrap);
-        }
         return upgraded;
-    }
-
-    private static T Wrap<T>(string key, Func<WeaponMount, T> wrap)
-    {
-        WeaponMount mount = outfits.Find(m => m.jsonKey == key);
-        return mount != null ? wrap(mount) : default;
     }
 }
 
@@ -387,7 +478,9 @@ internal sealed class MegaplaneRamp : MonoBehaviour
 
     private void FitCargo()
     {
-        HardpointSet row = manager.hardpointSets.FirstOrDefault(s => s.name == "CARGO HOLD");
+        HardpointSet row = null;
+        for (int i = 0; i < manager.hardpointSets.Length; i++)
+            if (manager.hardpointSets[i].name == "CARGO HOLD") { row = manager.hardpointSets[i]; break; }
         if (row == null) return;
         foreach (Hardpoint point in row.hardpoints)
         {
@@ -484,13 +577,18 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
         cached = true;
         bay = GetComponent<MegaplaneBay>();
         rail = GetComponent<MegaplaneRailgun>();
-        Transform[] all = GetComponentsInChildren<Transform>(true);
-        railArt = all.Where(t => t.name.StartsWith("Railgun")).Select(t => t.gameObject).ToArray();
-        trapezeArt = all.Where(t => t.name.StartsWith("Trapeze") || t.name.StartsWith("FighterSlot_")).Select(t => t.gameObject).ToArray();
+        var railList = new List<GameObject>();
+        var trapezeList = new List<GameObject>();
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name.StartsWith("Railgun")) railList.Add(t.gameObject);
+            else if (t.name.StartsWith("Trapeze") || t.name.StartsWith("FighterSlot_")) trapezeList.Add(t.gameObject);
+            else if (liner == null && t.name == "FighterBay_Liner") liner = t.GetComponent<MeshFilter>();
+        }
+        railArt = railList.ToArray();
+        trapezeArt = trapezeList.ToArray();
         parts = GetComponentsInChildren<MegaplaneOutfitPart>(true);
         cruiseDoors = GetComponentsInChildren<MegaplaneCruiseDoor>(true);
-        Transform hangar = all.FirstOrDefault(t => t.name == "FighterBay_Liner");
-        if (hangar != null) liner = hangar.GetComponent<MeshFilter>();
     }
 
     internal void Fit(MegaplaneOutfitMount mount)
@@ -515,10 +613,20 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
         foreach (string group in Groups)
         {
             if (!fitted.TryGetValue(group, out MegaplaneOutfitMount current) || current == null) continue;
-            Transform anchor = current.transform.parent;
-            if (!rows.Any(row => row.hardpoints.Any(hp => hp.transform == anchor && hp.GetMount() != null)))
+            if (!HasMountAtAnchor(rows, current.transform.parent))
                 Clear(current);
         }
+    }
+
+    private static bool HasMountAtAnchor(HardpointSet[] rows, Transform anchor)
+    {
+        for (int i = 0; i < rows.Length; i++)
+        {
+            List<Hardpoint> hardpoints = rows[i].hardpoints;
+            for (int j = 0; j < hardpoints.Count; j++)
+                if (hardpoints[j].transform == anchor && hardpoints[j].GetMount() != null) return true;
+        }
+        return false;
     }
 
     private void Apply(string group)

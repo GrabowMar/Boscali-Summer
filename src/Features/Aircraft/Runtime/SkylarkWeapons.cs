@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine;
@@ -49,9 +48,20 @@ internal static class SkylarkWeapons
         AircraftDefinition definition = aircraft.definition;
         StandardLoadout[] standard = definition != null && definition.aircraftParameters != null ? definition.aircraftParameters.StandardLoadouts : null;
         if (carried?.weapons == null || standard == null) return null;
-        foreach (StandardLoadout s in standard)
-            if (s.loadout == carried || s.loadout?.weapons != null && s.loadout.weapons.SequenceEqual(carried.weapons)) return s.Name;
+        for (int i = 0; i < standard.Length; i++)
+        {
+            StandardLoadout s = standard[i];
+            if (s.loadout == carried || WeaponsEqual(s.loadout != null ? s.loadout.weapons : null, carried.weapons)) return s.Name;
+        }
         return null;
+    }
+
+    private static bool WeaponsEqual(List<WeaponMount> a, List<WeaponMount> b)
+    {
+        if (a == null || b == null || a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+            if (a[i] != b[i]) return false;
+        return true;
     }
 
     internal static WeaponMount TurretMount { get; private set; }
@@ -63,14 +73,25 @@ internal static class SkylarkWeapons
     {
         WeaponMount Find(string key)
         {
-            WeaponMount mount = mounts.FirstOrDefault(m => m != null && (m.jsonKey == key || m.name == key));
-            if (mount == null) Debug.LogWarning("[Skylark] weapon mount absent, option skipped: " + key);
-            return mount;
+            for (int i = 0; i < mounts.Count; i++)
+            {
+                WeaponMount m = mounts[i];
+                if (m != null && (m.jsonKey == key || m.name == key)) return m;
+            }
+            Debug.LogWarning("[Skylark] weapon mount absent, option skipped: " + key);
+            return null;
         }
 
         TurretMount = BuildTurret(holder, nodes, Find(TurretDonor));
-        int[] present = Enumerable.Range(0, Anchors.Length).Where(i => nodes.ContainsKey(Anchors[i])).ToArray();
-        if (present.Length < Anchors.Length) Debug.Log("[Skylark] stations without art anchors, not offered: " + string.Join(", ", Enumerable.Range(0, Anchors.Length).Except(present).Select(i => Names[i])));
+        var presentList = new List<int>(Anchors.Length);
+        var missingNames = new List<string>();
+        for (int i = 0; i < Anchors.Length; i++)
+        {
+            if (nodes.ContainsKey(Anchors[i])) presentList.Add(i);
+            else missingNames.Add(Names[i]);
+        }
+        int[] present = presentList.ToArray();
+        if (missingNames.Count > 0) Debug.Log("[Skylark] stations without art anchors, not offered: " + string.Join(", ", missingNames));
         var sets = new HardpointSet[present.Length];
         for (int n = 0; n < sets.Length; n++)
         {
@@ -84,7 +105,12 @@ internal static class SkylarkWeapons
             else
             {
                 options.Add(null);
-                options.AddRange(Options[i].Select(Find).Where(m => m != null));
+                string[] keys = Options[i];
+                for (int k = 0; k < keys.Length; k++)
+                {
+                    WeaponMount found = Find(keys[k]);
+                    if (found != null) options.Add(found);
+                }
             }
             sets[n] = new HardpointSet
             {
@@ -93,9 +119,23 @@ internal static class SkylarkWeapons
             };
         }
         aircraft.weaponManager.hardpointSets = sets;
-        var loadouts = Loadouts.Select(l => new Loadout { weapons = present.Select(i => i == 0 ? TurretMount : l.Stores[i] == null ? null : Find(l.Stores[i])).ToList() }).ToList();
+        var loadouts = new List<Loadout>(Loadouts.Length);
+        var standardLoadouts = new StandardLoadout[Loadouts.Length];
+        for (int k = 0; k < Loadouts.Length; k++)
+        {
+            var l = Loadouts[k];
+            var weapons = new List<WeaponMount>(present.Length);
+            for (int n = 0; n < present.Length; n++)
+            {
+                int i = present[n];
+                weapons.Add(i == 0 ? TurretMount : l.Stores[i] == null ? null : Find(l.Stores[i]));
+            }
+            var loadout = new Loadout { weapons = weapons };
+            loadouts.Add(loadout);
+            standardLoadouts[k] = new StandardLoadout { Name = l.Name, loadout = loadout, FuelRatio = l.Fuel };
+        }
         parameters.loadouts = loadouts;
-        parameters.StandardLoadouts = Loadouts.Select((l, k) => new StandardLoadout { Name = l.Name, loadout = loadouts[k], FuelRatio = l.Fuel }).ToArray();
+        parameters.StandardLoadouts = standardLoadouts;
     }
 
     internal static WeaponInfo Halberd { get; private set; }
@@ -144,8 +184,14 @@ internal static class SkylarkWeapons
 
         cannon.heatEnabled = false;
 
-        cannon.muzzleParticles = (cannon.muzzleParticles ?? Array.Empty<ParticleSystem>())
-            .Where(p => p != null && p.name.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
+        ParticleSystem[] rawMuzzle = cannon.muzzleParticles ?? Array.Empty<ParticleSystem>();
+        var keptMuzzle = new List<ParticleSystem>(rawMuzzle.Length);
+        for (int i = 0; i < rawMuzzle.Length; i++)
+        {
+            ParticleSystem p = rawMuzzle[i];
+            if (p != null && p.name.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) < 0) keptMuzzle.Add(p);
+        }
+        cannon.muzzleParticles = keptMuzzle.ToArray();
 
         // Turret.AimTurret clamps to +/-traverseRange; +/-82 deg keeps the muzzle and line-of-fire strictly ahead of the front fans (z=+4.14 m at 90 deg hover) and nose gear.
         turret.traverseRange = 82f;
@@ -237,7 +283,16 @@ internal sealed class SkylarkTurret : MonoBehaviour
                         nodes.TryGetValue("GunBayDoor_L", out Transform dl) ? dl : null };
         hasDoors = dr != null || dl != null;
         stowPitch = nodes.ContainsKey("ChinFairing") ? -19f : -8f;
-        coils = Enumerable.Range(0, 6).Select(i => nodes.TryGetValue("GunCoil" + i, out Transform c) ? c.GetComponent<Renderer>() : null).Where(r => r != null).ToArray();
+        var coilList = new List<Renderer>(6);
+        for (int i = 0; i < 6; i++)
+        {
+            if (nodes.TryGetValue("GunCoil" + i, out Transform c))
+            {
+                Renderer r = c.GetComponent<Renderer>();
+                if (r != null) coilList.Add(r);
+            }
+        }
+        coils = coilList.ToArray();
         glow = nodes.TryGetValue("GunGlow", out Transform g) ? g.GetComponent<Renderer>() : null;
         if (coils.Length > 0 || glow != null) CoilMaterial();
     }
@@ -264,7 +319,8 @@ internal sealed class SkylarkTurret : MonoBehaviour
         doorHinges = new SkylarkHinge[doors != null ? doors.Length : 0];
         for (int i = 0; i < doorHinges.Length; i++)
             if (doors[i] != null) doorHinges[i] = new SkylarkHinge(transform, doors[i], Vector3.forward, i == 0 ? -DoorOpenAngle : DoorOpenAngle);
-        coilRest = coils.Select(r => r.sharedMaterial).ToArray();
+        coilRest = new Material[coils.Length];
+        for (int i = 0; i < coils.Length; i++) coilRest[i] = coils[i].sharedMaterial;
         coilOn = new bool[coils.Length];
         armedBlock = new MaterialPropertyBlock();
         if (glow != null)
@@ -294,7 +350,8 @@ internal sealed class SkylarkTurret : MonoBehaviour
         if (gun == null) { turret = null; return false; }
         elevation = turret.elevationTransform;
         sources = gun.GetComponents<AudioSource>();
-        volumes = sources.Select(s => s.volume).ToArray();
+        volumes = new float[sources.Length];
+        for (int i = 0; i < sources.Length; i++) volumes[i] = sources[i].volume;
         flashes = gun.muzzleParticles ?? Array.Empty<ParticleSystem>();
         lastAmmo = gun.ammo;
         tuned = false;
