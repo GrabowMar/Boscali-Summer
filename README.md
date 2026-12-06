@@ -40,7 +40,9 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
 
-New in **0.2.17.1** (*Consolidation and Reorganization Update 1/4*): The Tassara Job retold, remade radio chatter, moving weather with real snow, the SPACE front in OPS, the Groza's Skywell keel pod and rebuilt building damage.
+New in **0.2.17.2** (*Consolidation and Reorganization Update 2/4*): the assets leave the DLL as 25 `.bsa` asset packs, Blueprinter is no longer needed, and the content pack loads in under a second.
+
+In **0.2.17.1** (*Consolidation and Reorganization Update 1/4*): The Tassara Job retold, remade radio chatter, moving weather with real snow, the SPACE front in OPS, the Groza's Skywell keel pod and rebuilt building damage.
 
 In **0.2.16** (*Territorial Expansion*, the full update): finished maps with sixty-four new scenery kinds, the rebuilt **KY-44 Groza** flying carrier, a sharper Skylark, drone feeds and drone guns, modern night vision and a lighter, faster mod.
 
@@ -61,13 +63,10 @@ Ordinary missions run the mod too: a prompt on the map screen asks which systems
 
 - Multiplayer can drop out of sync even with matching versions.
 - Settings can reset between alpha versions. If something misbehaves after an update, delete `BepInEx/config/com.marci.boscalisummer.cfg` and restart.
-- With Blueprinter installed, the log shows `PatchRunner ... Could not set ...` lines at start-up. They are harmless: a few material tweaks in the asset bundle don't apply.
 - Performance can dip late in long, busy matches and in heavy weather — see [Low frame rate](#troubleshooting).
 - Everything else that's open is on the [issue tracker](https://github.com/GrabowMar/Boscali-Summer/issues).
 
 ## What's inside
-
-Items marked 🧩 need [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases).
 
 <table>
 <tr>
@@ -75,7 +74,7 @@ Items marked 🧩 need [Blueprinter](https://github.com/nikkorap/NOBlueprinter-R
 
 ### ✈️ Your wing
 
-- 🧩 **VS-4 Skylark**, a flyable four-fan VTOL scout and precision attacker.
+- **VS-4 Skylark**, a flyable four-fan VTOL scout and precision attacker.
 - **XF-72 Nightjar**, a two-engine stratospheric interceptor available at KR-67 Ifrit hangars. Choose **Air patrol** for the clean airframe or **Stratospheric intercept** for the twin **ARP-7 Apogee** rockets. You can also fit them under **Special module**. Select **APOGEE** in flight and hold the weapon trigger to burn. Release to coast. The station count shows seconds of boost remaining, and ground rearm refills the packs.
   At 18 km or higher with Apogee fitted, open **OPS → SPACE**, select a hostile satellite track, then press **Air Intercept** and confirm. Your faction needs a live tracking pad and enough SPACE funds for an ASAT. The defending faction receives a launch warning and can move the satellite before the predicted encounter.
 - **KY-44 Groza**, a flying carrier with a 342 m wingspan, eight engines and an aft cargo ramp. Select it at a hangar that offers the Darkreach for an airborne start. Cargo / Invasion carries vehicles and paratroops. Drone / Fighter Carrier equips escort drones and two parasite fighters. **Insert** releases a fighter and **Delete** recalls it. Destroyer equips the belly railgun, both dorsal missile batteries and fixed gun pods. The BELLY BAY selector fits both positions together. Choose a fighter pair, the Trident with its machinery, or two twelve-round ALM-C450 cruise missile pallets.
@@ -103,7 +102,7 @@ Items marked 🧩 need [Blueprinter](https://github.com/nikkorap/NOBlueprinter-R
 
 - **Fire and ruin:** burning buildings and wrecks, forest fires that spread, craters that stay.
 - **Fortified towns and trenches** with rooftop MG, AT and AA nests. A garrisoned building has to be bombed out.
-- **Airborne insertions:** fast-rope and rappel drops, plus HALO jumps 🧩.
+- **Airborne insertions:** fast-rope and rappel drops, plus HALO jumps.
 - **World events and contracts** shift prices and rewards; sensor reports, track drift, missile faults and decoys each carry a host switch.
 
 </td>
@@ -146,7 +145,7 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 
 ### VANGUARD
 
-🧩 The experimental shelf, and nobody has signed off on any of it. Cargo-launched systems need an aircraft with a compatible cargo bay: **LANCE** railgun and **AEGIS** defence pod, **MALD** and **ALE-X** decoys, **REMORA** escort drones and **GLAIVE** gun drones, **HAWC-X** glide weapon and **ORCA** glide torpedo, **SKYWELL** refuel-and-rearm tender, **KESTREL** recon glider and **HAMILCAR** cargo glider.
+The experimental shelf, and nobody has signed off on any of it. Cargo-launched systems need an aircraft with a compatible cargo bay: **LANCE** railgun and **AEGIS** defence pod, **MALD** and **ALE-X** decoys, **REMORA** escort drones and **GLAIVE** gun drones, **HAWC-X** glide weapon and **ORCA** glide torpedo, **SKYWELL** refuel-and-rearm tender, **KESTREL** recon glider and **HAMILCAR** cargo glider.
 
 ## Screenshots
 
@@ -192,22 +191,25 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 | --- | --- | --- |
 | **Nuclear Option** | 0.34.6 | Other game versions may break the mod. |
 | **[BepInEx](https://github.com/BepInEx/BepInEx/releases)** | 5.4.23 or newer 5.x | BepInEx 6 is not supported. |
-| **[Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases)** | optional | Unlocks everything marked 🧩. |
 | **[ConfigurationManager](https://github.com/BepInEx/BepInEx.ConfigurationManager)** | optional | Adds the in-game **F1** settings window. |
 
 **Then:**
 
 1. Install BepInEx into the game folder, start the game once so it creates its folders, and close it.
-2. Download **`BoscaliSummer.dll`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.1-alpha) and put it here (create the `BoscaliSummer` folder). The maps are inside the DLL:
+2. Download the **`BoscaliSummer-<version>.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases) (about 850 MB) and extract it into `Nuclear Option/BepInEx/plugins`. You get one folder, about 965 MB on disk:
 
    ```text
-   Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
+   Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll     (about 8 MB)
+   Nuclear Option/BepInEx/plugins/BoscaliSummer/assets/*.bsa          (25 files: maps, aircraft, sounds, art)
    ```
+
+   The DLL alone is not a complete install: the `assets` folder has to sit next to it.
 
 3. If you used the stand-alone **Wing Command** mod, delete it — it's built in now, and the old plugin is switched off at startup.
 4. Start the game.
 
-**Updating?** Close the game, replace `BoscaliSummer.dll`, start again, and restart fully after every update. A `Maps` folder left by an older zip install is no longer needed and can be deleted.<br>
+**Updating?** Close the game, delete the old `BepInEx/plugins/BoscaliSummer` folder, extract the new zip in its place, and restart fully after every update.<br>
+**Coming from a single-file install?** Older versions were one `BoscaliSummer.dll` of about 800 MB with everything inside. Delete it before you install — a leftover copy still carries the old content pack. Blueprinter is no longer needed or used; it can stay installed for your other mods.<br>
 **Using NOMM, the community mod manager?** Close the game before you enable, disable or update anything in it: NOMM moves switched-off mods to `BepInEx/disabledPlugins`. Boscali Summer isn't in the NOMM catalogue, so install it by hand as above.<br>
 **Uninstalling?** Delete `BepInEx/plugins/BoscaliSummer`. To drop your settings and saved data too, also delete `com.marci.boscalisummer.cfg` and the `BoscaliSummer` folder in `BepInEx/config`.
 
@@ -240,7 +242,8 @@ Start with `BepInEx/LogOutput.log` — copy it **before** you restart, because t
 <summary><b>Nothing from the mod shows up in game</b></summary>
 <br>
 
-- Check the path: `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`. Make sure the browser saved the whole file (about 800 MB).
+- Check the path: `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`, with the `assets` folder of `.bsa` files next to it. Make sure the browser saved the whole zip (about 850 MB).
+- If the log says `assets folder missing next to BoscaliSummer.dll`, only the DLL was installed: extract the whole zip again.
 - Make sure you have **BepInEx 5**, not 6, and that you started the game once after installing it.
 - Search the log for `Boscali Summer`. No lines at all means BepInEx never loaded the plugin. A `Module failed` line names the module that didn't start and why.
 
@@ -280,7 +283,7 @@ Start with `BepInEx/LogOutput.log` — copy it **before** you restart, because t
 <summary><b>The log is full of warnings</b></summary>
 <br>
 
-Most of them are not the mod's. Expected and harmless: Blueprinter `PatchRunner ... Could not set` lines for Boscali Summer materials; four Blueprinter `[Ops] Aircraft Aryx_CargoPlane1 not found` lines at boot when the third-party Aryx MC-260 Chimera pack isn't installed — the optional second carrier for the paratroopers and the Skywell, Hamilcar and Kestrel pods simply isn't added, and everything still mounts on the Tarantula; Blueprinter `Game asset LOD ... has 2 matches` — the game itself ships two materials named `LOD`, and either renders the same; Discord `RPC` and Steam `SDR network config` retries; a Wing Command warning if the old stand-alone plugin is still installed (delete `WingCommand.dll` to clear it).
+Most of them are not the mod's. Expected and harmless: Discord `RPC` and Steam `SDR network config` retries; a Wing Command warning if the old stand-alone plugin is still installed (delete `WingCommand.dll` to clear it).
 
 Anything with `Boscali Summer` in it and the word `Error` or `Exception` is worth a [bug report](#reporting-a-bug).
 
@@ -310,14 +313,6 @@ Confirm everyone, the host included, has exactly the same mod version. If it sti
 <br>
 
 Yes, when they're ready. There's no roadmap or release schedule, so fixes and support for new game versions arrive now and then. Bug reports are welcome.
-
-</details>
-
-<details>
-<summary><b>Do I need Blueprinter?</b></summary>
-<br>
-
-No. Blueprinter is optional; it unlocks the features marked 🧩 — the VS-4 Skylark, VANGUARD and HALO jumps.
 
 </details>
 
@@ -402,7 +397,7 @@ Fixes to existing behaviour are the most likely to be merged, and review can tak
 
 - **Nuclear Option** by Shockfront Studios
 - **[BepInEx](https://github.com/BepInEx/BepInEx)** and **[ConfigurationManager](https://github.com/BepInEx/BepInEx.ConfigurationManager)** by the BepInEx team
-- **[Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases)** by nikkorap
+- **[Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases)** by nikkorap — not a dependency any more; the older single-file versions loaded their custom content through it
 
 Boscali Summer's own code is released under the [MIT licence](LICENSE). Versions 0.2.6 to 0.2.10 were published under the GNU GPL v3. Bundled third-party parts — fonts, icons, shaders, sounds and the Hell's Army creature's model — keep their own licences; the full list with sources is in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 

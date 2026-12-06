@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.17.2 — Consolidation and Reorganization Update 2/4
+
+> **Part two of four.** The mod's assets leave the DLL and the mod stops depending on Blueprinter. Saves and settings carry over.
+> Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
+
+### 📦 Asset packs
+
+- **The mod's assets left the DLL.** `BoscaliSummer.dll` shrinks from about 830 MB to about 7 MB; maps, aircraft, sounds and art ship beside it as 25 asset packs (`assets/*.bsa`, about 957 MB)
+- **Blueprinter is no longer needed.** The mod loads its own content pack — Skylark, VANGUARD, HALO jumps, the container ship — so all of it is there on every install
+- **Faster start.** In a development sandbox the content pack was ready in about 0.6 s; the same content took 7 to 24 s to load through Blueprinter in earlier sandbox runs. Your times will differ
+- Caches that older versions extracted to disk are removed on first start
+
+### 🌐 Multiplayer
+
+- The game version now ends in `_boscalisummer-v<version>`, so lobbies only match players on the same Boscali Summer version; vanilla lobbies are not listed
+- A host turns away a client whose asset packs differ from its own
+
+### ⚠️ Known differences without Blueprinter
+
+- Blueprinter's game-wide weapon-station ordering no longer comes with this mod. With Blueprinter installed for other mods it still applies
+
+### 📦 Install
+
+1. Delete the old single-file `BoscaliSummer.dll` (it still carries the old content pack), or the whole `Nuclear Option/BepInEx/plugins/BoscaliSummer/` folder.
+2. Extract the release zip into `Nuclear Option/BepInEx/plugins/`. It gives `BoscaliSummer/BoscaliSummer.dll` and `BoscaliSummer/assets/*.bsa`; the DLL alone is not a complete install.
+
+Requires **BepInEx 5.4.23+**. Blueprinter can stay installed for other mods. Back up saves and settings before updating.
+
 ## 0.2.17.1 — Consolidation and Reorganization Update 1/4
 
 > **Part one of four.** Everything finished since *Territorial Expansion*, gathered into one build, with the mod's
