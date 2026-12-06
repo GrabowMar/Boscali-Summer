@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using Mirage;
+using Mirage.Serialization;
+using NuclearOption.Networking;
+using UnityEngine;
+
+namespace BoscaliSummer.Core.Net;
+
+internal sealed class NetHub : MonoBehaviour, ISceneService
+{
+    private abstract class Binding
+    {
+        public MessageHandler BoundServer;
+        public MessageHandler BoundClient;
+
+        public abstract void AttachServer(MessageHandler handler);
+        public abstract void DetachServer();
+        public abstract void AttachClient(MessageHandler handler);
+        public abstract void DetachClient();
+    }
+
+    private sealed class Binding<T> : Binding
+    {
+        public Action<INetworkPlayer, T> OnServer;
+        public Action<INetworkPlayer, T> OnClient;
+
+        public override void AttachServer(MessageHandler handler)
+        {
+            if (ReferenceEquals(handler, BoundServer)) return;
+            DetachServer();
+            BoundServer = handler;
+            if (BoundServer != null && OnServer != null)
+                BoundServer.RegisterHandler<T>((p, m) => OnServer?.Invoke(p, m), false);
+        }
+
+        public override void DetachServer()
+        {
+            if (BoundServer != null && OnServer != null)
+            {
+                try { BoundServer.UnregisterHandler<T>(); }
+                catch (Exception ex) { ModLog.WarnOnce("NetHub.DetachServer", ex); }
+            }
+            BoundServer = null;
+        }
+
+        public override void AttachClient(MessageHandler handler)
+        {
+            if (ReferenceEquals(handler, BoundClient)) return;
+            DetachClient();
+            BoundClient = handler;
+            if (BoundClient != null && OnClient != null)
+                BoundClient.RegisterHandler<T>((p, m) => OnClient?.Invoke(p, m), false);
+        }
+
+        public override void DetachClient()
+        {
+            if (BoundClient != null && OnClient != null)
+            {
+                try { BoundClient.UnregisterHandler<T>(); }
+                catch (Exception ex) { ModLog.WarnOnce("NetHub.DetachClient", ex); }
+            }
+            BoundClient = null;
+        }
+    }
+
+    private readonly Dictionary<Type, Binding> bindings = new Dictionary<Type, Binding>();
+    private readonly HashSet<Type> serializers = new HashSet<Type>();
+    private NetworkServer subscribedServer;
+    private MessageHandler currentServerHandler;
+    private MessageHandler currentClientHandler;
+    private float nextPoll;
+    private bool destroyed;
+
+    public static NetHub Live { get; private set; }
+
+    public event Action<INetworkPlayer> ClientAuthenticated;
+    public static event Action<bool> ServerStateChanged;
+    public static event Action<bool> ClientStateChanged;
+
+    private void Awake()
+    {
+        destroyed = false;
+        Live = this;
+    }
+
+    private void OnDestroy()
+    {
+        destroyed = true;
+        DetachAll();
+        bindings.Clear();
+        ClientAuthenticated = null;
+        nextPoll = 0f;
+        if (Live == this || Live == null)
+        {
+            if (Live == this) Live = null;
+            ServerStateChanged = null;
+            ClientStateChanged = null;
+        }
+    }
+
+    public void ResetForScene()
+    {
+        DetachAll();
+        nextPoll = 0f;
+    }
+
+    private void Update()
+    {
+        if (destroyed || Time.unscaledTime < nextPoll) return;
+        nextPoll = Time.unscaledTime + 0.5f;
+        Poll();
+    }
+
+    public Action RegisterMessage<T>(
+        Action<NetworkWriter, T> write,
+        Func<NetworkReader, T> read,
+        Action<INetworkPlayer, T> onServer = null,
+        Action<INetworkPlayer, T> onClient = null)
+    {
+        if (destroyed) return () => { };
+
+        Type key = typeof(T);
+        if (serializers.Add(key))
+        {
+            Writer<T>.Write = write;
+            Reader<T>.Read = read;
+            MessagePacker.RegisterMessage<T>();
+        }
+
+        var binding = new Binding<T> { OnServer = onServer, OnClient = onClient };
+        if (bindings.TryGetValue(key, out Binding previous))
+        {
+            previous.DetachServer();
+            previous.DetachClient();
+        }
+        bindings[key] = binding;
+
+        Poll();
+        if (currentServerHandler != null) binding.AttachServer(currentServerHandler);
+        if (currentClientHandler != null) binding.AttachClient(currentClientHandler);
+
+        return () =>
+        {
+            if (bindings.TryGetValue(key, out Binding current) && ReferenceEquals(current, binding))
+            {
+                binding.DetachServer();
+                binding.DetachClient();
+                bindings.Remove(key);
+            }
+        };
+    }
+
+    public void Broadcast<T>(T message, bool excludeLocalPlayer = true)
+    {
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = network != null ? network.Server : null;
+        if (server != null && server.Active)
+            server.SendToAll(message, authenticatedOnly: true, excludeLocalPlayer: excludeLocalPlayer);
+    }
+
+    public void SendTo<T>(INetworkPlayer player, T message)
+    {
+        if (player == null || !GameAccess.IsServer()) return;
+        player.Send(message);
+    }
+
+    public void SendToServer<T>(T message)
+    {
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        if (client != null && client.Active && client.Player != null)
+            client.Player.Send(message);
+    }
+
+    internal void Poll()
+    {
+        if (destroyed) return;
+
+        NetworkManagerNuclearOption network;
+        try { network = GameAccess.NetworkManagerOrNull; }
+        catch (Exception ex) { network = null; ModLog.WarnOnce("NetHub.NetworkManager", ex); }
+
+        NetworkServer server = network != null ? network.Server : null;
+        NetworkClient client = network != null ? network.Client : null;
+
+        bool serverActive = server != null && server.Active;
+        if (serverActive)
+        {
+            if (!ReferenceEquals(subscribedServer, server))
+            {
+                if (subscribedServer != null)
+                {
+                    try { subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated); }
+                    catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerPoll", ex); }
+                }
+                subscribedServer = server;
+                subscribedServer.Authenticated.AddListener(OnServerAuthenticated);
+            }
+        }
+        else if (subscribedServer != null)
+        {
+            try { subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated); }
+            catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerStop", ex); }
+            subscribedServer = null;
+        }
+
+        MessageHandler nextServer = serverActive ? server.MessageHandler : null;
+        if (!ReferenceEquals(nextServer, currentServerHandler))
+        {
+            bool hadServer = currentServerHandler != null;
+            currentServerHandler = nextServer;
+            foreach (Binding binding in bindings.Values)
+            {
+                if (nextServer != null) binding.AttachServer(nextServer);
+                else binding.DetachServer();
+            }
+            if (hadServer && nextServer != null)
+            {
+                NotifyStateChanged(ServerStateChanged, false);
+                if (destroyed) return;
+                NotifyStateChanged(ServerStateChanged, true);
+            }
+            else
+            {
+                NotifyStateChanged(ServerStateChanged, nextServer != null);
+            }
+            if (destroyed) return;
+        }
+
+        MessageHandler nextClient = client != null ? client.MessageHandler : null;
+        if (!ReferenceEquals(nextClient, currentClientHandler))
+        {
+            bool hadClient = currentClientHandler != null;
+            currentClientHandler = nextClient;
+            foreach (Binding binding in bindings.Values)
+            {
+                if (nextClient != null) binding.AttachClient(nextClient);
+                else binding.DetachClient();
+            }
+            if (hadClient && nextClient != null)
+            {
+                NotifyStateChanged(ClientStateChanged, false);
+                if (destroyed) return;
+                NotifyStateChanged(ClientStateChanged, true);
+            }
+            else
+            {
+                NotifyStateChanged(ClientStateChanged, nextClient != null);
+            }
+        }
+    }
+
+    private void OnServerAuthenticated(INetworkPlayer player) => ClientAuthenticated?.Invoke(player);
+
+    private void DetachAll()
+    {
+        if (subscribedServer != null)
+        {
+            try { subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated); }
+            catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerDetach", ex); }
+            subscribedServer = null;
+        }
+        bool hadServer = currentServerHandler != null;
+        bool hadClient = currentClientHandler != null;
+        currentServerHandler = null;
+        currentClientHandler = null;
+        foreach (Binding binding in bindings.Values)
+        {
+            binding.DetachServer();
+            binding.DetachClient();
+        }
+        if (hadServer) NotifyStateChanged(ServerStateChanged, false);
+        if (hadClient) NotifyStateChanged(ClientStateChanged, false);
+    }
+
+    private static void NotifyStateChanged(Action<bool> handler, bool available)
+    {
+        if (handler == null) return;
+        try { handler(available); }
+        catch (Exception e) { Plugin.Logger?.LogWarning("NetHub state listener failed: " + e); }
+    }
+}

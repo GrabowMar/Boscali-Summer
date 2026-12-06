@@ -5,12 +5,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
@@ -31,6 +27,7 @@ namespace BoscaliSummer.Core.Ui
         private AvHit keyboardFocus;
         private bool systemsPage;
         private float nextDashboardTick;
+        private readonly List<KeyBindControl> keyBindScratch = new List<KeyBindControl>(8);
 
         private void UpdateDashboard()
         {
@@ -63,8 +60,12 @@ namespace BoscaliSummer.Core.Ui
             }
 
             if (Input.anyKeyDown)
-                foreach (var binding in window.Root.GetComponentsInChildren<KeyBindControl>())
-                    if (binding.ConsumingKeyboard) return;
+            {
+                keyBindScratch.Clear();
+                window.Root.GetComponentsInChildren(false, keyBindScratch);
+                for (int i = 0; i < keyBindScratch.Count; i++)
+                    if (keyBindScratch[i].ConsumingKeyboard) return;
+            }
             if (Input.GetKeyDown(KeyCode.Tab)) MoveFocus(Input.GetKey(KeyCode.LeftShift) ? -1 : 1);
             if (Input.GetKeyDown(KeyCode.Return) && keyboardFocus != null && keyboardFocus.Interactable)
                 keyboardFocus.OnPointerClick(new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left });
@@ -298,8 +299,7 @@ namespace BoscaliSummer.Core.Ui
                 foreach (var faction in factions) faction.Refresh();
                 AvText.Set(link, (GameManager.gameState == GameState.Multiplayer ? "MULTIPLAYER" : "SINGLE PLAYER") +
                     "  /  " + (GameAccess.IsServer() ? "HOST" : "CLIENT") + "\nLOCAL " + DateTime.Now.ToString("HH:mm") + "  /  MISSION LINK ACTIVE");
-                bool has = ModuleServices.TryGet<IMissionDashboardView>(out var view) && view.TryRead(out _);
-                if (has && view.TryRead(out var state))
+                if (MissionState.TryReadDashboard(out var state))
                 {
                     AvText.Set(title, state.Name.ToUpperInvariant());
                     AvText.Set(phase, state.Phase);

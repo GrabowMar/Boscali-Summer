@@ -1,56 +1,49 @@
 using UnityEngine;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Services;
 
-namespace BoscaliSummer.Core.Ui
+namespace BoscaliSummer.Core.Ui;
+
+internal abstract class HudLineWidget : MonoBehaviour, ISceneService
 {
-    internal abstract class HudLineWidget : MonoBehaviour, ISceneService
+    private HudLineHandle line;
+    private float nextRefresh;
+
+    protected abstract string Owner { get; }
+    protected abstract string ChannelKey { get; }
+    protected virtual float RefreshSeconds => 0.25f;
+
+    public void ResetForScene()
     {
-        private IHudBoard board;
-        private IHudLine line;
-        private float nextRefresh;
+        Release();
+        nextRefresh = 0f;
+    }
 
-        protected abstract string Owner { get; }
+    private void OnDestroy() => ResetForScene();
 
-        protected abstract string ChannelKey { get; }
+    private void Update()
+    {
+        if (Time.unscaledTime < nextRefresh) return;
+        nextRefresh = Time.unscaledTime + RefreshSeconds;
 
-        protected virtual float RefreshSeconds => 0.25f;
-
-        public void ResetForScene()
+        if (!HudBus.Bound) return;
+        if (!WantsLine())
         {
             Release();
-            nextRefresh = 0f;
+            return;
         }
 
-        private void OnDestroy() => ResetForScene();
+        if (line == null) line = HudBus.Acquire(Owner, ChannelKey, "widget");
+        if (line == null) return;
+        Write(line);
+    }
 
-        private void Update()
-        {
-            if (Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + RefreshSeconds;
+    protected virtual bool WantsLine() => true;
 
-            if (!ModuleServices.TryGet(out board)) return;
-            if (!WantsLine())
-            {
-                Release();
-                return;
-            }
+    protected abstract void Write(HudLineHandle line);
 
-            line = board.Acquire(Owner, ChannelKey, "widget");
-            if (line == null) return;
-            Write(line);
-        }
-
-        protected virtual bool WantsLine() => true;
-
-        protected abstract void Write(IHudLine line);
-
-        private void Release()
-        {
-            if (line == null) return;
-            line.Release();
-            line = null;
-        }
+    private void Release()
+    {
+        if (line == null) return;
+        line.Release();
+        line = null;
     }
 }

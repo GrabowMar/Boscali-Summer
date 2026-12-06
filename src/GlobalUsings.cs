@@ -1,0 +1,11 @@
+global using BoscaliSummer;
+global using BoscaliSummer.Core;
+global using BoscaliSummer.Core.Contracts;
+global using BoscaliSummer.Core.Diagnostics;
+global using BoscaliSummer.Core.Game;
+global using BoscaliSummer.Core.Lifecycle;
+global using BoscaliSummer.Core.Modules;
+global using BoscaliSummer.Core.Net;
+global using BoscaliSummer.Core.Services;
+global using BoscaliSummer.Core.Settings;
+global using BoscaliSummer.Core.State;

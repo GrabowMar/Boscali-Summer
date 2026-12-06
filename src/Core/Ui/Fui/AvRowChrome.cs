@@ -1,0 +1,156 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BoscaliSummer.Core.Ui.Pure;
+
+namespace BoscaliSummer.Core.Ui;
+
+public sealed class AvRowChrome
+{
+    public AvFrame Frame { get; }
+    public Image Rail { get; }
+
+    public AvRowChrome(
+        RectTransform parent,
+        AvChamfer chamfer = default,
+        bool withRail = true,
+        string frameName = "Frame",
+        string railName = "Rail")
+    {
+        Frame = AvFrame.Add(parent, frameName, chamfer);
+        AvLay.Fill(Frame.rectTransform);
+        Rail = withRail ? AvLay.Solid(parent, railName, Color.clear) : null;
+    }
+
+    public void Place(float height, float railInsetY = 0f, float railWidth = 2f)
+    {
+        if (Rail != null)
+            AvLay.Place(Rail.rectTransform, 0f, railInsetY, railWidth, Mathf.Max(0f, height - 2f * railInsetY));
+    }
+
+    public void Paint(
+        AvState state,
+        string subState = null,
+        bool activeRail = true,
+        bool armedHoverBoost = false,
+        string stylePrefix = "row")
+    {
+        AvStyle style = AvStyleHost.FuiStyle(stylePrefix + " " + AvStates.Class(state), subState);
+        Color edge = style.Border.HasValue ? AvStyleHost.Resolve(style.Border, Color.clear) : Color.clear;
+        if (armedHoverBoost) edge = Color.Lerp(edge, AvInk.Ink, .35f);
+        Frame.Paint(AvStyleHost.Resolve(style.Background, AvTheme.SurfaceInert), edge);
+        if (Rail != null)
+            Rail.color = activeRail ? AvStyleHost.Resolve(style.Rail, AvTheme.RailInfo) : Color.clear;
+    }
+
+    public void PaintCustom(Color fill, Color border, Color railColor)
+    {
+        Frame.Paint(fill, border);
+        if (Rail != null) Rail.color = railColor;
+    }
+}
+
+public sealed class AvKeyValueRow : AvPart
+{
+    private const float PadX = 10f, Gap = 6f, ValueMinW = 72f;
+    private readonly AvRowChrome chrome;
+    private readonly TMP_Text key, value;
+    private readonly Image meterTrack, meterFill;
+    private readonly float rowHeight;
+    private AvState state = AvState.Info;
+    private float fill01 = -1f;
+    private AvSlot lastSlot;
+    private bool placed;
+
+    public AvKeyValueRow(
+        RectTransform parent,
+        string keyText = "",
+        bool withMeter = false,
+        float height = 22f,
+        AvChamfer chamfer = default)
+    {
+        rowHeight = Mathf.Max(16f, height);
+        Rect = AvLay.Child(parent, "KeyValueRow");
+        chrome = new AvRowChrome(Rect, chamfer, withRail: true);
+        key = AvText.Make(Rect, "Key", AvTextRole.DataSmall, keyText ?? "", TextAlignmentOptions.MidlineLeft);
+        value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
+        AvText.Fit(key, false);
+        AvText.Fit(value, false);
+        if (withMeter)
+        {
+            meterTrack = AvLay.Solid(Rect, "Track", Color.clear);
+            meterFill = AvLay.Solid(Rect, "Fill", Color.clear);
+        }
+        Restyle();
+    }
+
+    public string Help
+    {
+        set
+        {
+            chrome.Frame.raycastTarget = !string.IsNullOrEmpty(value);
+            AvHelpTip.Attach(chrome.Frame.gameObject, value, key);
+        }
+    }
+
+    public void SetKey(string keyText)
+    {
+        if (AvText.Set(key, keyText) && placed) Place(lastSlot);
+    }
+
+    public void Set(string keyText, string valueText, AvState nextState = AvState.Info, float nextFill01 = -1f)
+    {
+        bool changed = AvText.Set(key, keyText);
+        changed |= AvText.Set(value, valueText);
+        bool stateChanged = state != nextState || !Mathf.Approximately(fill01, nextFill01);
+        state = nextState;
+        fill01 = nextFill01;
+        if (changed && placed) Place(lastSlot);
+        else if (meterFill != null && placed) PlaceMeter(lastSlot);
+        if (stateChanged) Restyle();
+    }
+
+    public override float Measure(float width) => rowHeight;
+
+    public override void Place(AvSlot slot)
+    {
+        base.Place(slot);
+        lastSlot = slot;
+        placed = true;
+        chrome.Place(slot.H, railInsetY: 2f);
+        float innerW = Mathf.Max(1f, slot.W - 2f * PadX - 4f);
+        float valW = Mathf.Min(Mathf.Max(ValueMinW, AvText.Width(value) + 4f), innerW * 0.55f);
+        float keyW = Mathf.Max(1f, innerW - valW - Gap);
+        float textH = meterTrack != null ? Mathf.Max(12f, slot.H - 5f) : slot.H;
+        AvLay.Place(key.rectTransform, PadX + 4f, 0f, keyW, textH);
+        AvLay.Place(value.rectTransform, slot.W - PadX - valW, 0f, valW, textH);
+        PlaceMeter(slot);
+    }
+
+    private void PlaceMeter(AvSlot slot)
+    {
+        if (meterTrack == null || meterFill == null) return;
+        bool hasFill = fill01 >= 0f && !float.IsNaN(fill01);
+        AvLay.Show(meterTrack, hasFill);
+        AvLay.Show(meterFill, hasFill);
+        if (!hasFill) return;
+        float barW = Mathf.Max(0f, slot.W - 2f * PadX - 4f);
+        float y = slot.H - 4f;
+        AvLay.Place(meterTrack.rectTransform, PadX + 4f, y, barW, 2f);
+        AvLay.Place(meterFill.rectTransform, PadX + 4f, y, barW * Mathf.Clamp01(fill01), 2f);
+    }
+
+    public override void Restyle()
+    {
+        chrome.Paint(state, activeRail: state != AvState.Inert);
+        key.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        value.color = state == AvState.Caution || state == AvState.Danger
+            ? AvInk.State(state)
+            : AvStyleHost.FuiInk("row-value " + AvStates.Class(state), AvTheme.TextPrimary);
+        if (meterTrack != null && meterFill != null)
+        {
+            meterTrack.color = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+            meterFill.color = AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
+        }
+    }
+}

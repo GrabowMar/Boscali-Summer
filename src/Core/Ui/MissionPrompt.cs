@@ -4,9 +4,7 @@ using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
@@ -85,6 +83,7 @@ namespace BoscaliSummer.Core.Ui
         private AvHazardBar cockpitLoad, battlefieldLoad;
         private InfoHead infoHead;
         private AvNote infoBody, infoEffect;
+        private bool applyingProfile, pendingRebuild;
 
         internal ModuleMetadata[] Offered = Array.Empty<ModuleMetadata>();
 
@@ -92,14 +91,29 @@ namespace BoscaliSummer.Core.Ui
 
         private void Update()
         {
+            if (pendingRebuild)
+            {
+                pendingRebuild = false;
+                bool wasSystems = systemsPage;
+                if (window != null) Close();
+                UpdateDashboard();
+                if (wasSystems && window != null) SelectPage(true);
+                return;
+            }
             UpdateDashboard();
         }
 
         private void OnDisable() => Close();
 
+        private void OnProfileChanged()
+        {
+            if (!applyingProfile && window != null) pendingRebuild = true;
+        }
+
         private void Open(string name)
         {
             mission = name;
+            pendingRebuild = false;
             off.Clear();
             cells.Clear();
             foreach (ModuleMetadata module in Offered)
@@ -121,6 +135,8 @@ namespace BoscaliSummer.Core.Ui
             window.Footer.Set("MISSION CONTROL  /  Select a faction to deploy. Configure your systems before joining the fight.");
             RefreshCells();
             window.Show();
+            MissionProfile.Changed -= OnProfileChanged;
+            MissionProfile.Changed += OnProfileChanged;
             Active = this;
         }
 
@@ -212,6 +228,12 @@ namespace BoscaliSummer.Core.Ui
                 cell.Help = "Switched off in config (enable F1 Expert mode to change); switch it on there to offer it here.";
                 return;
             }
+            else if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(id))
+            {
+                cell = grid.Toggle(title, "Controlled by host", () => !off.Contains(id), null, icon, offWord: "HOST OFF");
+                cell.Interactable = false;
+                cell.Help = "Controlled by the multiplayer host for this session; your local preference is preserved.";
+            }
             else cells.Add(cell = grid.Toggle(title, sub, () => !off.Contains(id), on => { Set(id, on); RefreshCells(); ShowInfo(id, title, info, icon); }, icon));
             cell.Hovered = h => { if (h) ShowInfo(id, title, info, icon); };
         }
@@ -250,6 +272,7 @@ namespace BoscaliSummer.Core.Ui
         private void Set(string id, bool on)
         {
             if (on && MissionProfile.RequiredOff(id)) return;
+            if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(id)) return;
             if (on ? !off.Remove(id) : !off.Add(id)) return;
             foreach (ModuleMetadata module in Offered)
             {
@@ -266,7 +289,14 @@ namespace BoscaliSummer.Core.Ui
                 foreach (ModuleMetadata module in Offered)
                     if (MissionProfile.IsBattlefield(module.Id)) off.Add(module.Id);
             foreach (ModuleMetadata module in Offered)
+            {
                 if (MissionProfile.RequiredOff(module.Id)) off.Add(module.Id);
+                if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(module.Id))
+                {
+                    if (!MissionProfile.AllowsModule(module.Id)) off.Add(module.Id);
+                    else off.Remove(module.Id);
+                }
+            }
             RefreshCells();
         }
 
@@ -318,7 +348,9 @@ namespace BoscaliSummer.Core.Ui
         private void Done(bool keepForMission, bool neverAsk)
         {
             if (window == null) return;
-            BoscaliMission.Confirm(mission, off, keepForMission, neverAsk);
+            applyingProfile = true;
+            try { BoscaliMission.Confirm(mission, off, keepForMission, neverAsk); }
+            finally { applyingProfile = false; }
             initialOff.Clear();
             initialOff.UnionWith(off);
             if (nativeMenu != null) SelectPage(false);
@@ -327,6 +359,8 @@ namespace BoscaliSummer.Core.Ui
 
         private void Close()
         {
+            MissionProfile.Changed -= OnProfileChanged;
+            pendingRebuild = false;
             RestoreNative();
             if (Active == this) Active = null;
             if (window == null) return;
