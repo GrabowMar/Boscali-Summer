@@ -167,7 +167,8 @@ internal sealed class WmcMapInput
     public event Action<GlobalPosition> Placed;
 
     public WmcMapInput() => active = this;
-    internal void ReleaseActive() { if (active == this) active = null; }
+    internal void ReleaseActive() { if (ReferenceEquals(active, this)) active = null; }
+    internal static void ClearActive() { active?.Disarm(); active = null; }
     public string Prompt(string scope) => MapOrders.Prompt(Mode, scope);
 
     public bool Arm(WmcContext c, MapMode mode)

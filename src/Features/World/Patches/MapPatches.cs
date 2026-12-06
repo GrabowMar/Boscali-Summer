@@ -165,7 +165,7 @@ internal static class MapAirfieldGroundPatch
     private const float MinLift = 0.02f;
     private const float MaxLift = 6f;
 
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Hangar), "OnStartServer");
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.HangarOnStartServer;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Hangar __instance)
@@ -214,7 +214,7 @@ internal static class MapAirfieldGroundPatch
 [HarmonyPatch]
 internal static class MapAirfieldGroundClientPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Hangar), "OnStartClient");
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.HangarOnStartClient;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Hangar __instance)
@@ -238,7 +238,7 @@ internal static class MapTaxiTiltPatch
     private const float TippedDot = 0.1f; // |dot(right, up)| = sin(bank): 5.7°
     private static readonly ConditionalWeakTable<AIPilotTaxiState, StrongBox<int>> Strikes = new ConditionalWeakTable<AIPilotTaxiState, StrongBox<int>>();
 
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(AIPilotTaxiState), "EjectCheck");
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotTaxiEjectCheck;
     private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(AIPilotTaxiState __instance)
@@ -265,7 +265,7 @@ internal static class MapTaxiTiltPatch
 [HarmonyPatch]
 internal static class MapTaxiRunwayExitPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(AIPilotTaxiState), "SearchForAirbase");
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotTaxiSearchForAirbase;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(AIPilotTaxiState __instance)

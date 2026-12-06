@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Logging;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -12,8 +11,6 @@ internal sealed class CameraPostQuality : IDisposable
 {
     internal static CameraPostQuality Live { get; private set; }
     internal UniversalAdditionalCameraData CameraData => camera;
-    private static readonly PropertyInfo PostPass = AccessTools.Property(typeof(UniversalRenderer), "postProcessPass");
-    private static readonly FieldInfo PostData = PostPass != null ? AccessTools.Field(PostPass.PropertyType, "m_Data") : null;
     private UniversalAdditionalCameraData camera;
     private Camera postOwner;
     private bool ownsDithering, savedDithering, ownsSmaa, warnedDithering, warnedSmaa;
@@ -135,11 +132,17 @@ internal sealed class CameraPostQuality : IDisposable
     {
         try
         {
-            if (PostPass == null || PostData == null || !(post.scriptableRenderer is UniversalRenderer renderer)) return null;
-            object pass = PostPass.GetValue(renderer);
-            return pass != null ? PostData.GetValue(pass) as PostProcessData : null;
+            PropertyInfo postPass = GameRefs.UrpRefs.UniversalRendererPostProcessPass;
+            FieldInfo postData = GameRefs.UrpRefs.PostProcessPassData;
+            if (postPass == null || postData == null || !(post.scriptableRenderer is UniversalRenderer renderer)) return null;
+            object pass = postPass.GetValue(renderer);
+            return pass != null ? postData.GetValue(pass) as PostProcessData : null;
         }
-        catch (Exception) { return null; }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("CameraPostQuality.Resources", ex);
+            return null;
+        }
     }
 
     private static bool Supported(Shader shader) => shader != null && shader.isSupported;

@@ -1,25 +1,27 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Patches;
 
-[HarmonyPatch]
+[HarmonyPatch(typeof(GridLabels), nameof(GridLabels.Maximize))]
 internal static class GridLabelsPatch
 {
     public const float MajorPadding = GridLabelsMath.MajorPadding;
     public const float MinorPadding = GridLabelsMath.MinorPadding;
     public const float FallbackSize = GridLabelsMath.FallbackSize;
 
-    private static readonly MethodInfo GetTopMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetTopEdge), BindingFlags.Public | BindingFlags.Static);
-    private static readonly MethodInfo GetLeftMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetLeftEdge), BindingFlags.Public | BindingFlags.Static);
-    private static readonly MethodInfo GetTopMinorMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetTopEdgeMinor), BindingFlags.Public | BindingFlags.Static);
-    private static readonly MethodInfo GetLeftMinorMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetLeftEdgeMinor), BindingFlags.Public | BindingFlags.Static);
-    private static readonly MethodInfo GetMapWidthMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetMapImageBaseWidth), BindingFlags.Public | BindingFlags.Static);
+    private static readonly MethodInfo GetTopMethod = ((Func<float>)GetTopEdge).Method;
+    private static readonly MethodInfo GetLeftMethod = ((Func<float>)GetLeftEdge).Method;
+    private static readonly MethodInfo GetTopMinorMethod = ((Func<float>)GetTopEdgeMinor).Method;
+    private static readonly MethodInfo GetLeftMinorMethod = ((Func<float>)GetLeftEdgeMinor).Method;
+    private static readonly MethodInfo GetMapWidthMethod = ((Func<float>)GetMapImageBaseWidth).Method;
 
     public static float CalculateTopEdge(float viewportHeight, float padding = MajorPadding) =>
         GridLabelsMath.CalculateTopEdge(viewportHeight, padding);
@@ -122,9 +124,7 @@ internal static class GridLabelsPatch
             aircraft.transform.localPosition = (Vector3)aircraftPos;
     }
 
-    [HarmonyPatch(typeof(GridLabels), nameof(GridLabels.GridLabels_OnMapChanged))]
-    [HarmonyTranspiler]
-    private static IEnumerable<CodeInstruction> OnMapChangedTranspiler(IEnumerable<CodeInstruction> instructions)
+    internal static IEnumerable<CodeInstruction> TranspileOnMapChanged(IEnumerable<CodeInstruction> instructions)
     {
         foreach (CodeInstruction instruction in instructions)
         {
@@ -145,9 +145,7 @@ internal static class GridLabelsPatch
         }
     }
 
-    [HarmonyPatch(typeof(GridLabels), "UpdateMinorGridLabels")]
-    [HarmonyTranspiler]
-    private static IEnumerable<CodeInstruction> UpdateMinorGridLabelsTranspiler(IEnumerable<CodeInstruction> instructions)
+    internal static IEnumerable<CodeInstruction> TranspileMinorLabels(IEnumerable<CodeInstruction> instructions)
     {
         foreach (CodeInstruction instruction in instructions)
         {
@@ -173,11 +171,30 @@ internal static class GridLabelsPatch
         }
     }
 
-    [HarmonyPatch(typeof(GridLabels), nameof(GridLabels.Maximize))]
     [HarmonyPostfix]
     private static void MaximizePostfix(GridLabels __instance, bool maximized)
     {
         if (!maximized) return;
         RepositionCornerReadouts(__instance);
     }
+}
+
+[HarmonyPatch]
+internal static class GridLabelsOnMapChangedPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.GridLabelsOnMapChanged;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+        GridLabelsPatch.TranspileOnMapChanged(instructions);
+}
+
+[HarmonyPatch]
+internal static class GridLabelsMinorPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.GridLabelsUpdateMinorGridLabels;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+        GridLabelsPatch.TranspileMinorLabels(instructions);
 }

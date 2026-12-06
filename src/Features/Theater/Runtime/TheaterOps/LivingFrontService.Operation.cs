@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
@@ -211,8 +212,8 @@ internal sealed partial class LivingFrontService
     {
         if (player == null) return default;
         string name = "";
-        try { name = PlaceNames.Clip(PlaceNames.StripTags(player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard)), Networking.TheaterOps.LivingFrontWire.MaximumCallsign); }
-        catch (Exception) {  }
+        try { name = PlaceNames.Clip(PlaceNames.StripTags(player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard)), LivingFrontWire.MaximumCallsign); }
+        catch (Exception ex) { ModLog.WarnOnce("TheaterOps.ActorName", ex); }
         return new IntentActor(PlayerIdentity.Of(player), name);
     }
 

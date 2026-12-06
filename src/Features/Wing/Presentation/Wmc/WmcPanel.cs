@@ -50,8 +50,9 @@ internal sealed class WmcPanel : MfdPage, IWingService
 
     internal void ReleaseInstance()
     {
+        Clear();
         context.Map.ReleaseActive();
-        if (Instance == this) Instance = null;
+        if (ReferenceEquals(Instance, this)) Instance = null;
     }
 
     public override bool Visible => base.Visible && DynamicMap.mapMaximized;
@@ -106,7 +107,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         fitButton = null; fitStep = -1;
         for (int i = 0; i < headerKeys.Length; i++) headerKeys[i] = -1;
         context.Selection.Clear(); context.Map.Disarm(); PauseKeyHold.ReleaseAll(); context.Draft.Clear();
-        overlay.Destroy(); WingMarkers.Reset(); warned = false;
+        overlay.Destroy(); WingMarkers.Reset(); WmcMotion.Reset(); warned = false;
     }
 
     private static readonly AvIcon[] TabIcons = { AvIcon.Flag, AvIcon.LayersSubtract, AvIcon.MapPin, AvIcon.AdjustmentsHorizontal, AvIcon.Coins };
@@ -381,6 +382,7 @@ internal static class WmcMotion
 
     public static bool Reduced => AvFxDriver.ReducedMotion || (WingSettings.Instance != null && WingSettings.Instance.ReduceMotion.Value);
     public static void Attach(GameObject root) { if (root != null && reveal == null) reveal = root.AddComponent<AvReveal>(); }
+    public static void Reset() => reveal = null;
 
     public static void Punch(Component target)
     {

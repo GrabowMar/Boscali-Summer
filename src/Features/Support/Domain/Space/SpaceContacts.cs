@@ -357,28 +357,34 @@ internal static class SpaceMarks
     /// <summary>
     /// The pad ring shows while a PAD pick is armed, in S1 (no live pad, none building) and in PADS FULL (every live pad
     /// full, none building, a pad slot still unused). Masks are per pad 0..2; <paramref name="occupied"/> is per satellite slot.
-    /// shortcut: assumes 3 satellites per pad and a pad cap of 3 (host SpaceSatsPerPad/SpacePadCap are not mirrored); upgrade with SatCap split on the wire.
     /// </summary>
-    public static bool ShowPadRing(bool pickPad, int padsPresent, int padsLive, int padsBuilding, int occupied)
+    public static bool ShowPadRing(bool pickPad, int padsPresent, int padsLive, int padsBuilding, int occupied,
+        int padCap = SpaceProgression.MaxPads, int satsPerPad = PerPad)
     {
         if (pickPad) return true;
         if (padsBuilding != 0) return false;
         if (padsLive == 0) return true;
-        if (padsPresent == (1 << SpaceProgression.MaxPads) - 1) return false;
-        for (int p = 0; p < SpaceProgression.MaxPads; p++)
-            if ((padsLive & (1 << p)) != 0 && Load(p, occupied) < PerPad) return false;
+        int capPads = SpaceProgression.HostPadCap(padCap);
+        int capSats = SpaceProgression.HostSatsPerPad(satsPerPad);
+        int allPadsMask = (1 << capPads) - 1;
+        if ((padsPresent & allPadsMask) == allPadsMask) return false;
+        for (int p = 0; p < capPads; p++)
+            if ((padsLive & (1 << p)) != 0 && Load(p, occupied) < capSats) return false;
         return true;
     }
 
     /// <summary>PAD [AUTO] as SpaceFleet.AutoPad: the live pad with most room, undamaged (<paramref name="padsUp"/>) first,
     /// lowest slot on ties; -1 when none has room.</summary>
-    public static int AutoPad(int padsLive, int padsUp, int occupied)
+    public static int AutoPad(int padsLive, int padsUp, int occupied,
+        int padCap = SpaceProgression.MaxPads, int satsPerPad = PerPad)
     {
+        int capPads = SpaceProgression.HostPadCap(padCap);
+        int capSats = SpaceProgression.HostSatsPerPad(satsPerPad);
         int best = -1, bestScore = 0;
-        for (int p = 0; p < SpaceProgression.MaxPads; p++)
+        for (int p = 0; p < capPads; p++)
         {
             if ((padsLive & (1 << p)) == 0) continue;
-            int free = PerPad - Load(p, occupied), score = free + ((padsUp & (1 << p)) != 0 ? 10 : 0);
+            int free = capSats - Load(p, occupied), score = free + ((padsUp & (1 << p)) != 0 ? 10 : 0);
             if (free > 0 && score > bestScore) { bestScore = score; best = p; }
         }
         return best;

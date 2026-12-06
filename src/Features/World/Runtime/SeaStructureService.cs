@@ -27,7 +27,8 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
-        if (Active == this) Active = null;
+        if (ReferenceEquals(Active, this)) Active = null;
+        settings = null;
     }
 
     public void ResetForScene()

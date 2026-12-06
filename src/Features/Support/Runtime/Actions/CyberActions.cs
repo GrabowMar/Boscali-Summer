@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Visuals;
 
@@ -209,7 +210,8 @@ internal sealed class FlareMissileAction : ISupportAction
 
             if (missile != null && !missile.disabled)
             {
-                try { missile.Detonate(Vector3.up, false, false); } catch { }
+                try { missile.Detonate(Vector3.up, false, false); }
+                catch (Exception ex) { ModLog.WarnOnce("Support.FlareBarrage.Detonate", ex); }
             }
         }
         finally
@@ -271,7 +273,8 @@ internal sealed class FlareMissileFlightTracker : MonoBehaviour
 
         if (missile != null && !missile.disabled)
         {
-            try { missile.Detonate(Vector3.up, false, false); } catch { }
+            try { missile.Detonate(Vector3.up, false, false); }
+            catch (Exception ex) { ModLog.WarnOnce("Support.FlareTracker.Detonate", ex); }
         }
 
         FlareMissileBurstVisuals.TriggerBarrage(impactPos, Radius, Duration, FlareCount, owner);

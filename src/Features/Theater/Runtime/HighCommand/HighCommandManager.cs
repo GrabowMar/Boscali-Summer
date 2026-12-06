@@ -6,7 +6,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Domain.HighCommand;
-using BoscaliSummer.Features.Theater.Networking.HighCommand;
 
 namespace BoscaliSummer.Features.Theater.Runtime.HighCommand;
 

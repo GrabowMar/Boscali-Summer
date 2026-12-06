@@ -40,23 +40,22 @@ internal static class VolumeFrustum
 
 internal static class RenderCacheMaintenance
 {
-    private static readonly FieldInfo CachedStacks = typeof(UniversalAdditionalCameraData).GetField("s_CachedVolumeStacks", BindingFlags.Static | BindingFlags.NonPublic);
-    private static readonly FieldInfo DefaultStack = typeof(VolumeManager).GetField("m_DefaultStack", BindingFlags.Instance | BindingFlags.NonPublic);
-
     public static int ClearUnusedStacks(out string error)
     {
         error = null;
         int cleared = 0;
         try
         {
-            if (CachedStacks == null || DefaultStack == null)
+            FieldInfo cachedStacks = GameRefs.UrpRefs.CameraDataCachedVolumeStacks;
+            FieldInfo defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStack;
+            if (cachedStacks == null || defaultStack == null)
             {
                 error = "Unused render cache is unavailable in this renderer version.";
                 return 0;
             }
-            if (CachedStacks.GetValue(null) is not List<VolumeStack> cache || cache.Count == 0) return 0;
+            if (cachedStacks.GetValue(null) is not List<VolumeStack> cache || cache.Count == 0) return 0;
             VolumeManager manager = VolumeManager.instance;
-            var protectedStacks = new HashSet<VolumeStack> { (VolumeStack)DefaultStack.GetValue(manager) };
+            var protectedStacks = new HashSet<VolumeStack> { (VolumeStack)defaultStack.GetValue(manager) };
             foreach (Camera cam in Camera.allCameras)
                 ProtectCamera(cam);
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;

@@ -29,6 +29,12 @@ internal static class WingToast
         if (ui != null) ui.GameMessage(text);
         WingLog.Verbose("[Toast] " + text);
     }
+
+    public static void Clear()
+    {
+        Last = null;
+        LastAt = float.NegativeInfinity;
+    }
 }
 
 internal static class WingAcks
@@ -71,13 +77,15 @@ internal static class LogRows
 
 internal static class WingOrders
 {
+    internal static event Action<WingOrder> PlayerOrdered;
+
     public static OrderResult Run(WingOrder o)
     {
         OrderResult r = OrderExecutor.Execute(o);
         WingAcks.Push(o, r);
         string text = r.Accepted ? r.Ack : r.Reason;
         if (!string.IsNullOrEmpty(text)) WingToast.Show(text);
-        if (r.Accepted && o.Source == OrderSource.Player) WingSortieOrders.OnPlayerOrder(o);
+        if (r.Accepted && o.Source == OrderSource.Player) PlayerOrdered?.Invoke(o);
         return r;
     }
 }
@@ -269,15 +277,19 @@ internal static class WingCommands
 internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
 {
     private readonly List<FormationDefinition> shapes = new List<FormationDefinition>(24);
+    private readonly WingService owner;
 
-    public int Members => WingService.Instance != null ? WingService.Instance.Members.Count : 0;
-    public bool IsMember(Aircraft aircraft) => aircraft != null && WingService.Instance?.MemberOf(aircraft) != null;
+    public WingRadialOrders(WingService wing = null) => owner = wing;
+    private WingService Wing => owner ?? WingService.Instance;
+
+    public int Members => Wing != null ? Wing.Members.Count : 0;
+    public bool IsMember(Aircraft aircraft) => aircraft != null && Wing?.MemberOf(aircraft) != null;
 
     public string Shape
     {
         get
         {
-            FormationSelection selection = WingService.Instance?.Selection;
+            FormationSelection selection = Wing?.Selection;
             return selection?.Current?.Name?.ToUpperInvariant() ?? "";
         }
     }
@@ -293,14 +305,14 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
     private List<FormationDefinition> Shapes()
     {
         shapes.Clear();
-        WingService.Instance?.Selection?.Suitable(shapes);
+        Wing?.Selection?.Suitable(shapes);
         return shapes;
     }
 
     public int ShapeCount => Shapes().Count;
     public string ShapeLabel(int index) => index >= 0 && index < Shapes().Count ? shapes[index].Name.ToUpperInvariant() : "";
     public string ShapeFamily(int index) => index >= 0 && index < Shapes().Count ? shapes[index].Family.ToUpperInvariant() : "";
-    public bool ShapeActive(int index) => index >= 0 && index < Shapes().Count && shapes[index] == WingService.Instance.Selection.Current;
+    public bool ShapeActive(int index) => index >= 0 && index < Shapes().Count && Wing?.Selection != null && shapes[index] == Wing.Selection.Current;
 
     public void SelectShape(int index)
     {
@@ -311,31 +323,44 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
 internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, IWingService
 {
     private readonly WingSortieTally tally = new WingSortieTally();
+    private readonly WingService owner;
     private Unit target;
     private float x, z, accumulated;
     private bool own, attacking;
 
-    public static WingSortieOrders Current { get; private set; }
+    public WingSortieOrders(WingService wing = null) => owner = wing;
+    private WingService Wing => owner ?? WingService.Instance;
+
     internal int AutoFormUps { get; private set; }
     internal float OrbitMax { get; private set; }
     public string Name => "Sorties";
 
-    public void Activate() { Current = this; tally.Clear(); target = null; AutoFormUps = 0; OrbitMax = 0f; accumulated = 0f; }
-    public void Deactivate() { tally.Clear(); target = null; if (Current == this) Current = null; }
+    public void Activate()
+    {
+        WingOrders.PlayerOrdered -= OnPlayerOrder;
+        WingOrders.PlayerOrdered += OnPlayerOrder;
+        tally.Clear(); target = null; AutoFormUps = 0; OrbitMax = 0f; accumulated = 0f;
+    }
+
+    public void Deactivate()
+    {
+        WingOrders.PlayerOrdered -= OnPlayerOrder;
+        tally.Clear(); target = null;
+    }
+
     public void FixedTick(float dt) { }
 
-    internal static void OnPlayerOrder(WingOrder order)
+    private void OnPlayerOrder(WingOrder order)
     {
-        WingSortieOrders s = Current;
-        if (s == null || s.own || !s.tally.Active || s.tally.Ended || !PlanRules.Holds(order.Kind)) return;
-        s.tally.End(WingSortieState.Recalled);
+        if (own || !tally.Active || tally.Ended || !PlanRules.Holds(order.Kind)) return;
+        tally.End(WingSortieState.Recalled);
     }
 
     public string Refusal(in WingSortieOrder order)
     {
         if (WingNet.ClientOnly) return WingSortieRules.HostOnly;
         if (order.Intent == WingSortieIntent.None) return string.IsNullOrEmpty(order.Why) ? WingSortieRules.NoTask : order.Why;
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         if (w?.Selection == null) return WingSortieRules.NotReady;
         if (w.Player == null) return WingSortieRules.NotFlying;
         int sendable = 0;
@@ -362,7 +387,7 @@ internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, I
     {
         string why = Refusal(in order);
         if (why != null) { answer = why; return false; }
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         Unit unit = null;
         bool tracked = false;
         if (order.Intent == WingSortieIntent.Destroy)
@@ -416,7 +441,7 @@ internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, I
         accumulated += dt;
         if (accumulated < 1f) return;
         accumulated = 0f;
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         if (w == null || !tally.Active || tally.Ended) return;
         int flying = 0; bool onStation = false;
         foreach (WingMember m in w.Members)
@@ -444,11 +469,15 @@ internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, I
 internal sealed class WingMapMenu : WingRosterState.IMapMenuHandler
 {
     public bool TakesRightClick => WmcMapInput.TakesRightClick;
+    private readonly WingService owner;
     private static string group;
+
+    public WingMapMenu(WingService wing = null) => owner = wing;
+    private WingService Wing => owner ?? WingService.Instance;
 
     public void Fill(Unit clicked, GlobalPosition ground, List<MapMenuRow> rows, List<MapMenuAction> actions)
     {
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         if (w == null || w.Selection == null || !AnyFlying(w)) return;
         WingMember member = clicked is Aircraft aircraft ? MemberOf(w, aircraft) : null;
         if (member != null)

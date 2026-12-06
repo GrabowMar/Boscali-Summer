@@ -461,9 +461,10 @@ internal sealed partial class VanguardFlight
 
     internal static void FireGun(Gun gun, ref BulletSim bullets, Transform aim, Missile shooter, Unit target, bool sound)
     {
+        if (gun == null) return;
         if (sound)
             try { gun.ShotSound(); }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("DroneTacticalFlight.ShotSound", ex); }
         ParticleSystem[] flashes = gun.muzzleParticles;
         if (flashes != null) foreach (ParticleSystem flash in flashes) if (flash != null)
         {

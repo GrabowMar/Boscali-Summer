@@ -87,8 +87,9 @@ internal static class PilotAssets
                 models = AssetStore.Bundle(ModelsResource, 24 * 1024 * 1024);
                 if (models != null) ReadArt(models);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("CockpitPilotRig.ModelsArt", ex);
                 ClearArt();
                 AssetStore.ReleaseBundle(ModelsResource, true);
                 models = null;
@@ -96,11 +97,12 @@ internal static class PilotAssets
             if (models == null && bundle != null)
             {
                 try { ReadArt(bundle); }
-                catch (Exception) { ClearArt(); }
+                catch (Exception ex) { ModLog.WarnOnce("CockpitPilotRig.FallbackArt", ex); ClearArt(); }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("CockpitPilotRig.LoadArt", ex);
             Release();
             artAttempted = true;
         }

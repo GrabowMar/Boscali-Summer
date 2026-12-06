@@ -229,6 +229,8 @@ internal sealed class AircraftModule : FeatureModule
             AircraftCapabilityState.Groza.Unbind();
             AircraftCapabilityState.TargetCycle.Unbind();
             MegaplaneTargetCycle.ClearPending();
+            MegaplanePreviewPatch.ClearDisplaced();
+            MegaplaneSettings.Current = null;
             if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
             if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;

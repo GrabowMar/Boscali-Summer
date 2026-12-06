@@ -4,6 +4,7 @@ using System;
 using TMPro;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Domain.Fronts;
@@ -52,6 +53,7 @@ internal sealed partial class SpaceMapLayer : MonoBehaviour, ISceneService
     private readonly bool[] present = new bool[Marks], darkMark = new bool[Marks];
     private readonly int[] trackIds = new int[Slots];
     private int alive, dark, launching;
+    private int padCap = SpaceProgression.MaxPads, satsPerPad = SpaceMarks.PerPad;
     private readonly OpsSiteRow[] pads = new OpsSiteRow[Pads];
     private readonly bool[] padRow = new bool[Pads];
     private readonly OpsSiteRow[] enemyPads = new OpsSiteRow[OpsWire.MaxEnemySites];
@@ -218,6 +220,8 @@ internal sealed partial class SpaceMapLayer : MonoBehaviour, ISceneService
     {
         Array.Clear(padRow, 0, Pads);
         padsPresent = padsLive = padsUp = padsPlaced = padsBuilding = 0;
+        padCap = ops != null && ops.PadCap > 0 ? SpaceProgression.HostPadCap(ops.PadCap) : SpaceProgression.MaxPads;
+        satsPerPad = ops != null && ops.SatsPerPad > 0 ? SpaceProgression.HostSatsPerPad(ops.SatsPerPad) : SpaceMarks.PerPad;
         IReadOnlyList<OpsSiteRow> own = manager.OpsMirror.Sites;
         for (int i = 0; i < own.Count; i++)
         {
@@ -231,7 +235,7 @@ internal sealed partial class SpaceMapLayer : MonoBehaviour, ISceneService
         }
         enemyPadCount = 0;
         for (int i = 0; i < ops.EnemySites.Count && enemyPadCount < enemyPads.Length; i++) enemyPads[enemyPadCount++] = ops.EnemySites[i];
-        ring = desk != null && SpaceMarks.ShowPadRing(desk.Pick == SpacePick.Pad, padsPresent, padsLive, padsBuilding, alive | launching);
+        ring = desk != null && SpaceMarks.ShowPadRing(desk.Pick == SpacePick.Pad, padsPresent, padsLive, padsBuilding, alive | launching, padCap, satsPerPad);
         baseCount = 0;
         if (active && ring) ReadBases();
 
@@ -267,7 +271,7 @@ internal sealed partial class SpaceMapLayer : MonoBehaviour, ISceneService
                 GlobalPosition p = (a.center != null ? a.center : a.transform).GlobalPosition();
                 baseX[baseCount] = p.x; baseZ[baseCount] = p.z; baseCount++;
             }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("Support.SpaceMapLayer.ReadBases", ex); }
         }
     }
 
@@ -461,7 +465,8 @@ internal sealed partial class SpaceMapLayer : MonoBehaviour, ISceneService
     // A re-home drop needs another live pad with room (the host no-ops on the home pad and refuses a full one).
     private bool DropOk(int slot, int pad) =>
         slot >= 0 && pad >= 0 && pad != SpaceFleet.Home(slot) && (alive & (1 << slot)) != 0 &&
-        (padsLive & (1 << pad)) != 0 && SpaceMarks.Load(pad, alive | launching) < SpaceMarks.PerPad;
+        (padsLive & (1 << pad)) != 0 &&
+        SpaceMarks.Load(pad, alive | launching) < SpaceProgression.SatsForTier(Math.Max(1, (int)pads[pad].Tier), satsPerPad);
 
     private void EndDrag()
     {

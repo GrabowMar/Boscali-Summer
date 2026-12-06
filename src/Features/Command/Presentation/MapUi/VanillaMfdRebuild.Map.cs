@@ -12,42 +12,52 @@ internal static partial class VanillaMfdRebuild
 {
     private sealed class MapPresenter : Presenter
     {
-        private const int NativeLayerCount = 6;
-        private const int OverlayLayerCount = 5;
-        private const int RoadsLayer = 4;
+        private const int NativeLayerCount = 6, OverlayLayerCount = 5, RoadsLayer = 4, ToolsPage = 0, LayersPage = 1;
 
-        private static readonly string[] LayerNames =
-            { "OBJECTIVES", "TARGET DETAILS", "JAMMING", "GRID LABELS", "PILOTS", "AIRBASES" };
-        private static readonly string[] LayerSubtitles =
-            { "Mission markers", "Target markers", "Jam indicators", "Grid coordinates", "Pilot icons", "Base icons" };
-        private static readonly string[] OverlayNames =
-            { "CONTROL FIELD", "FRONT LINE", "INDUSTRY", "SUPPLY ROUTES", "ROADS" };
-        private static readonly string[] OverlaySubtitles =
-            { "Sector control", "Control boundary", "Factories, depots, ammo dumps", "Depot lines and trucks", "Road network on the relief" };
-        private static readonly string[] HoverNames = { "OFF", "UNIT INFO", "AMMUNITION", "ORDERS" };
-        private static readonly string[] HoverNotes =
-            { "No hover tooltip", "Unit information", "Weapon and ammunition", "Current unit orders" };
-        private static readonly MapOptions.TooltipType[] HoverModes =
+        private static readonly (string Name, string Sub, AvIcon Glyph)[] LayerSpecs =
         {
-            MapOptions.TooltipType.None, MapOptions.TooltipType.Info,
-            MapOptions.TooltipType.Ammo, MapOptions.TooltipType.Order,
+            ("OBJECTIVES", "Mission markers", AvIcon.Flag),
+            ("TARGET DETAILS", "Target markers", AvIcon.Target),
+            ("JAMMING", "Jam indicators", AvIcon.WaveSine),
+            ("GRID LABELS", "Grid coordinates", AvIcon.Ruler2),
+            ("PILOTS", "Pilot icons", AvIcon.User),
+            ("AIRBASES", "Base icons", AvIcon.Plane),
         };
-        private static readonly string[] SizeNames = { "SMALL", "MEDIUM", "LARGE" };
-        private static readonly string[] SizeSubtitles = { "COMPACT", "BALANCED", "FULL SIZE" };
-        private static readonly string[] ReadoutKeys =
-            { "SECTOR CELL", "CONTROL DATA", "INDUSTRY", "CONVOYS" };
+
+        private static readonly (string Name, string Sub, AvIcon Glyph)[] OverlaySpecs =
+        {
+            ("CONTROL FIELD", "Sector control", AvIcon.Shield),
+            ("FRONT LINE", "Control boundary", AvIcon.Line),
+            ("INDUSTRY", "Factories, depots, ammo dumps", AvIcon.BuildingFactory),
+            ("SUPPLY ROUTES", "Depot lines and trucks", AvIcon.Truck),
+            ("ROADS", "Road network on the relief", AvIcon.Map2),
+        };
+
+        private static readonly (string Name, string Note, MapOptions.TooltipType Mode, AvIcon Glyph)[] HoverSpecs =
+        {
+            ("OFF", "No hover tooltip", MapOptions.TooltipType.None, AvIcon.X),
+            ("UNIT INFO", "Unit information", MapOptions.TooltipType.Info, AvIcon.InfoCircle),
+            ("AMMUNITION", "Weapon and ammunition", MapOptions.TooltipType.Ammo, AvIcon.Bolt),
+            ("ORDERS", "Current unit orders", MapOptions.TooltipType.Order, AvIcon.ListDetails),
+        };
+
+        private static readonly (string Name, string Sub, AvIcon Glyph)[] SizeSpecs =
+        {
+            ("SMALL", "COMPACT", AvIcon.Minimize),
+            ("MEDIUM", "BALANCED", AvIcon.Circle),
+            ("LARGE", "FULL SIZE", AvIcon.Maximize),
+        };
+
+        private static readonly (string Label, string Help)[] MetricSpecs =
+        {
+            ("SECTOR CELL", "Sector cell: the side of one control-field cell in metres. Cells only coarsen on very large theaters."),
+            ("CONTROL DATA", "Control data: LIVE when ground presence feeds the sector control field, NO DATA before either side has ground units."),
+            ("INDUSTRY", "Industry: factories, depots and ammo dumps your side knows of, both sides, and how many friendly ones have a line to the front."),
+            ("CONVOYS", "Convoys: supply trucks your side knows of, both sides."),
+        };
+
         private static readonly string[] LegendLabels =
             { "FRIENDLY GROUND", "HOSTILE GROUND", "CONTESTED", "FRONT LINE", "INDUSTRY SITE", "SUPPLY ROUTE" };
-        private static readonly AvIcon[] LayerGlyphs =
-            { AvIcon.Flag, AvIcon.Target, AvIcon.WaveSine, AvIcon.Ruler2, AvIcon.User, AvIcon.Plane };
-        private static readonly AvIcon[] OverlayGlyphs =
-            { AvIcon.Shield, AvIcon.Line, AvIcon.BuildingFactory, AvIcon.Truck, AvIcon.Map2 };
-        private static readonly AvIcon[] HoverGlyphs =
-            { AvIcon.X, AvIcon.InfoCircle, AvIcon.Bolt, AvIcon.ListDetails };
-        private static readonly AvIcon[] SizeGlyphs =
-            { AvIcon.Minimize, AvIcon.Circle, AvIcon.Maximize };
-
-        private const int ToolsPage = 0, LayersPage = 1;
 
         private static readonly string[] RuleNames =
             { "ARMED TOOL", "MOVE WING", "WAYPOINT", "A CARD ON THE SPOT" };
@@ -57,14 +67,12 @@ internal static partial class VanillaMfdRebuild
         private AvControl[] markTools, viewTools;
         private AvPart[] plotParts;
         private AvNote plotOff, ruleNote;
-        private int lastRule = -1;
+        private int lastRule = -1, selectedPage, visibleLayers;
         private string lastMarkCaption = "", lastSelCaption = "";
 
         private MfdPagingGrid layers, overlays, hover, sizes;
         private AvControl presetAll, presetNone, presetDefaults, plotInk;
         private AvMetric[] metrics;
-        private int selectedPage;
-        private int visibleLayers;
 
         public MapPresenter(MFDScreen screen, MapOptions options)
             : base(screen, VanillaMfdPanelId.Map) { this.options = options; }
@@ -75,38 +83,26 @@ internal static partial class VanillaMfdRebuild
             (AvIcon.LayersSubtract, "LAYERS"),
         };
 
-        protected override string[] TabTips { get; } = new[]
+        protected override string[] TabTips { get; } =
         {
             "Tools: marks, the shared plot, the relief camera and selection. Right mouse goes to the first claim.",
             "Layers: the game's map layers, the Boscali overlays, hover readout and symbol size, with the colour legend.",
         };
 
         private bool Available => options != null && SceneSingleton<DynamicMap>.i != null;
-
-        private ComMapOverlay Overlay => ComMapOverlay.Active;
-        private LogisticsMapOverlay Logistics => LogisticsMapOverlay.Active;
-        private RoadMapOverlay Roads => RoadMapOverlay.Active;
+        private static ComMapOverlay Overlay => ComMapOverlay.Active;
+        private static LogisticsMapOverlay Logistics => LogisticsMapOverlay.Active;
+        private static RoadMapOverlay Roads => RoadMapOverlay.Active;
 
         protected override void BuildContent()
         {
-            metrics = Console.Metrics(ReadoutKeys);
-            string[] metricTips =
-            {
-                "Sector cell: the side of one control-field cell in metres. Cells only coarsen on very large theaters.",
-                "Control data: LIVE when ground presence feeds the sector control field, NO DATA before either side has ground units.",
-                "Industry: factories, depots and ammo dumps your side knows of, both sides, and how many friendly ones have a line to the front.",
-                "Convoys: supply trucks your side knows of, both sides."
-            };
-            for (int i = 0; i < metrics.Length; i++) AvHelpTip.Attach(metrics[i].Rect.gameObject, metricTips[i]);
-
+            metrics = MakeMetrics(Console, MetricSpecs);
             BuildTools(CreatePage());
             BuildLayers(CreatePage());
-
-            Console.Orders(ToolsPage,
-                "Arm a MARK or PLOT tool here, then right-click the map. ESC puts it down.");
-            Console.Orders(LayersPage,
-                "Left-click a tile to show or hide that layer. ALL ON and HIDE ALL act on every layer.");
+            Console.Orders(ToolsPage, "Arm a MARK or PLOT tool here, then right-click the map. ESC puts it down.");
+            Console.Orders(LayersPage, "Left-click a tile to show or hide that layer. ALL ON and HIDE ALL act on every layer.");
         }
+
         protected override void OnPageChanged(int index)
         {
             selectedPage = index;
@@ -116,40 +112,40 @@ internal static partial class VanillaMfdRebuild
         private void BuildTools(AvFlow page)
         {
             markSection = page.Section(AvIcon.Ruler2, "MARK", "ARM ONE · RMB PLACES IT · ONLY YOU SEE IT");
-            markTools = page.Buttons(
-                new AvControl.Spec("RANGE", () => ArmMark(MfdMapInteractions.MarkTool.Range), AvButtonStyle.Toggle, AvIcon.Ruler2),
-                new AvControl.Spec("LANDING ZONE", () => ArmMark(MfdMapInteractions.MarkTool.Zone), AvButtonStyle.Toggle, AvIcon.Parachute),
-                new AvControl.Spec("COPY FIX", () => ArmMark(MfdMapInteractions.MarkTool.Fix), AvButtonStyle.Toggle, AvIcon.Copy),
-                new AvControl.Spec("CLEAR", () => { MfdMapInteractions.ClearMarks(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser)).Controls;
-            markTools[0].Help = "Range: right-click the map to drop your range mark.";
-            markTools[1].Help = "Landing zone: right-click the map; every HALO stick and glider you release aims there.";
-            markTools[2].Help = "Copy fix: right-click the map to copy that ground's X and Z to the clipboard.";
-            markTools[3].Help = "Clear: remove your range mark and your landing zone.";
+            markTools = MakeButtons(page,
+                new ButtonSpec("RANGE", () => ArmMark(MfdMapInteractions.MarkTool.Range), AvButtonStyle.Toggle, AvIcon.Ruler2,
+                    "Range: right-click the map to drop your range mark."),
+                new ButtonSpec("LANDING ZONE", () => ArmMark(MfdMapInteractions.MarkTool.Zone), AvButtonStyle.Toggle, AvIcon.Parachute,
+                    "Landing zone: right-click the map; every HALO stick and glider you release aims there."),
+                new ButtonSpec("COPY FIX", () => ArmMark(MfdMapInteractions.MarkTool.Fix), AvButtonStyle.Toggle, AvIcon.Copy,
+                    "Copy fix: right-click the map to copy that ground's X and Z to the clipboard."),
+                new ButtonSpec("CLEAR", () => { MfdMapInteractions.ClearMarks(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser,
+                    "Clear: remove your range mark and your landing zone."));
 
             plotOff = page.Add(new AvNote(page.Content, "PLOT off: COMMS is switched off in F1."));
             if (CommsState.PlotScreen.Available) plotParts = CommsState.PlotScreen.Build(page);
 
             page.Section(AvIcon.Focus2, "VIEW", "THE RELIEF CAMERA");
-            viewTools = page.Buttons(
-                new AvControl.Spec("NORTH UP", ReliefNavigator.North, AvButtonStyle.Default, AvIcon.CurrentLocation),
-                new AvControl.Spec("TOP / 3D", ReliefNavigator.TogglePerspective, AvButtonStyle.Toggle, AvIcon.Eye),
-                new AvControl.Spec("FIT MAP", ReliefNavigator.Fit, AvButtonStyle.Default, AvIcon.Maximize),
-                new AvControl.Spec("FOLLOW", ReliefNavigator.ToggleFollow, AvButtonStyle.Toggle, AvIcon.Plane),
-                new AvControl.Spec("WASD", ReliefNavigator.ToggleFly, AvButtonStyle.Toggle, AvIcon.AdjustmentsHorizontal)).Controls;
-            viewTools[0].Help = "North up (click again while North-Up to return to straight top-down view).";
-            viewTools[1].Help = "Switch between straight top-down chart view and tilted 3D relief.";
-            viewTools[2].Help = "Fit the whole mission map (Home key). Double-click empty ground to zoom in there.";
-            viewTools[3].Help = "Follow your aircraft, or drag the map to move freely.";
-            viewTools[4].Help = "Keyboard camera flight: W/A/S/D pan, Q/E turn, R/F tilt while the map is open.";
+            viewTools = MakeButtons(page,
+                new ButtonSpec("NORTH UP", ReliefNavigator.North, AvButtonStyle.Default, AvIcon.CurrentLocation,
+                    "North up (click again while North-Up to return to straight top-down view)."),
+                new ButtonSpec("TOP / 3D", ReliefNavigator.TogglePerspective, AvButtonStyle.Toggle, AvIcon.Eye,
+                    "Switch between straight top-down chart view and tilted 3D relief."),
+                new ButtonSpec("FIT MAP", ReliefNavigator.Fit, AvButtonStyle.Default, AvIcon.Maximize,
+                    "Fit the whole mission map (Home key). Double-click empty ground to zoom in there."),
+                new ButtonSpec("FOLLOW", ReliefNavigator.ToggleFollow, AvButtonStyle.Toggle, AvIcon.Plane,
+                    "Follow your aircraft, or drag the map to move freely."),
+                new ButtonSpec("WASD", ReliefNavigator.ToggleFly, AvButtonStyle.Toggle, AvIcon.AdjustmentsHorizontal,
+                    "Keyboard camera flight: W/A/S/D pan, Q/E turn, R/F tilt while the map is open."));
 
             selectSection = page.Section(AvIcon.Target, "SELECT", "LEFT MOUSE · SHIFT BOXES IN · CTRL BOXES OUT");
-            AvControl[] select = page.Buttons(
-                new AvControl.Spec("FRAME", MfdMapInteractions.FrameSelection, AvButtonStyle.Default, AvIcon.Focus2),
-                new AvControl.Spec("SAME TYPE", MfdMapInteractions.SelectSameType, AvButtonStyle.Default, AvIcon.Filter),
-                new AvControl.Spec("CLEAR", MfdMapInteractions.ClearSelectionTool, AvButtonStyle.Default, AvIcon.Eraser)).Controls;
-            select[0].Help = "Frame: centre the map on what is selected.";
-            select[1].Help = "Same type: select every visible contact of the first selected one's type and side.";
-            select[2].Help = "Clear: empty the selection, and with it your target list while flying.";
+            MakeButtons(page,
+                new ButtonSpec("FRAME", MfdMapInteractions.FrameSelection, AvButtonStyle.Default, AvIcon.Focus2,
+                    "Frame: centre the map on what is selected."),
+                new ButtonSpec("SAME TYPE", MfdMapInteractions.SelectSameType, AvButtonStyle.Default, AvIcon.Filter,
+                    "Same type: select every visible contact of the first selected one's type and side."),
+                new ButtonSpec("CLEAR", MfdMapInteractions.ClearSelectionTool, AvButtonStyle.Default, AvIcon.Eraser,
+                    "Clear: empty the selection, and with it your target list while flying."));
 
             ruleNote = page.Add(new AvNote(page.Content, ""));
         }
@@ -207,49 +203,48 @@ internal static partial class VanillaMfdRebuild
         private void BuildLayers(AvFlow page)
         {
             page.Section(AvIcon.Filter, "GAME LAYERS", "STOCK MAP OPTIONS");
-            layers = new MfdPagingGrid(page.Content, 3, 2, pager: false, rowHeight: 56f, tile: true);
-            layers.SetGlyphs(i => LayerGlyphs[Mathf.Clamp(i, 0, LayerGlyphs.Length - 1)]);
-            AddGrid(page, layers);
+            layers = AddGrid(page, 3, 2, pager: false, rowHeight: 56f, tile: true,
+                glyphs: i => LayerSpecs[Mathf.Clamp(i, 0, LayerSpecs.Length - 1)].Glyph);
 
             page.Section(AvIcon.Scale, "THEATER OVERLAYS", "BOSCALI PLOT");
-            overlays = new MfdPagingGrid(page.Content, 3, 2, pager: false, rowHeight: 56f, tile: true);
-            overlays.SetGlyphs(i => OverlayGlyphs[Mathf.Clamp(i, 0, OverlayGlyphs.Length - 1)]);
-            AddGrid(page, overlays);
+            overlays = AddGrid(page, 3, 2, pager: false, rowHeight: 56f, tile: true,
+                glyphs: i => OverlaySpecs[Mathf.Clamp(i, 0, OverlaySpecs.Length - 1)].Glyph);
 
-            AvButtons presetRow = page.Buttons(
-                new AvControl.Spec("ALL ON", () => SetAllLayers(true), AvButtonStyle.Default, AvIcon.LayersSubtract),
-                new AvControl.Spec("HIDE ALL", () => SetAllLayers(false), AvButtonStyle.Default, AvIcon.X),
-                new AvControl.Spec("DEFAULTS", ApplyDefaults, AvButtonStyle.Default, AvIcon.Refresh),
-                new AvControl.Spec("PLOT INK", () => { if (CommsState.PlotScreen.Available && CommsState.PlotScreen.On) CommsState.PlotScreen.ShowOnMap = !CommsState.PlotScreen.ShowOnMap; RequestRefresh(); }, AvButtonStyle.Toggle, AvIcon.Pencil));
-            presetAll = presetRow.Controls[0];
-            presetNone = presetRow.Controls[1];
-            presetDefaults = presetRow.Controls[2];
-            plotInk = presetRow.Controls[3];
-            plotInk.Help = "Plot ink: the pings, drawings and text your net team puts on the map. Tap to show or hide.";
+            AvControl[] presetRow = MakeButtons(page,
+                new ButtonSpec("ALL ON", () => SetAllLayers(true), AvButtonStyle.Default, AvIcon.LayersSubtract),
+                new ButtonSpec("HIDE ALL", () => SetAllLayers(false), AvButtonStyle.Default, AvIcon.X),
+                new ButtonSpec("DEFAULTS", ApplyDefaults, AvButtonStyle.Default, AvIcon.Refresh),
+                new ButtonSpec("PLOT INK", () =>
+                {
+                    if (CommsState.PlotScreen.Available && CommsState.PlotScreen.On)
+                        CommsState.PlotScreen.ShowOnMap = !CommsState.PlotScreen.ShowOnMap;
+                    RequestRefresh();
+                }, AvButtonStyle.Toggle, AvIcon.Pencil,
+                    "Plot ink: the pings, drawings and text your net team puts on the map. Tap to show or hide."));
+            presetAll = presetRow[0];
+            presetNone = presetRow[1];
+            presetDefaults = presetRow[2];
+            plotInk = presetRow[3];
 
             page.Section(AvIcon.Eye, "DISPLAY", "HOVER READOUT · SYMBOL SCALE");
-            hover = new MfdPagingGrid(page.Content, 4, 1, pager: false, rowHeight: 56f, tile: true);
-            hover.SetGlyphs(i => HoverGlyphs[Mathf.Clamp(i, 0, HoverGlyphs.Length - 1)]);
-            AddGrid(page, hover);
-            sizes = new MfdPagingGrid(page.Content, 3, 1, pager: false, rowHeight: 56f, tile: true);
-            sizes.SetGlyphs(i => SizeGlyphs[Mathf.Clamp(i, 0, SizeGlyphs.Length - 1)]);
-            AddGrid(page, sizes);
+            hover = AddGrid(page, 4, 1, pager: false, rowHeight: 56f, tile: true,
+                glyphs: i => HoverSpecs[Mathf.Clamp(i, 0, HoverSpecs.Length - 1)].Glyph);
+            sizes = AddGrid(page, 3, 1, pager: false, rowHeight: 56f, tile: true,
+                glyphs: i => SizeSpecs[Mathf.Clamp(i, 0, SizeSpecs.Length - 1)].Glyph);
 
             page.Add(new LegendCard(page.Content));
             page.Add(new SymbolKey(page.Content));
         }
-        private bool NativeLayer(int index)
+
+        private bool NativeLayer(int index) => index switch
         {
-            switch (index)
-            {
-                case 0: return options.showObjectives;
-                case 1: return options.showTargetInfo;
-                case 2: return options.showJamming;
-                case 3: return options.showGridLabels;
-                case 4: return options.showPilotIcons;
-                default: return options.showAirbaseIcon;
-            }
-        }
+            0 => options.showObjectives,
+            1 => options.showTargetInfo,
+            2 => options.showJamming,
+            3 => options.showGridLabels,
+            4 => options.showPilotIcons,
+            _ => options.showAirbaseIcon,
+        };
 
         private void ToggleNativeLayer(int index)
         {
@@ -264,15 +259,15 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        private bool OverlayLayer(int index)
+        private bool OverlayLayer(int index) => index switch
         {
-            if (index == 0) return Overlay != null && Overlay.ControlFieldVisible;
-            if (index == 1) return Overlay != null && Overlay.FrontLineVisible;
-            if (index == 2) return Logistics != null && Logistics.IndustryVisible;
-            if (index == 3) return Logistics != null && Logistics.SupplyVisible;
-            if (index == RoadsLayer) return Roads != null && Roads.Visible;
-            return false;
-        }
+            0 => Overlay != null && Overlay.ControlFieldVisible,
+            1 => Overlay != null && Overlay.FrontLineVisible,
+            2 => Logistics != null && Logistics.IndustryVisible,
+            3 => Logistics != null && Logistics.SupplyVisible,
+            RoadsLayer => Roads != null && Roads.Visible,
+            _ => false,
+        };
 
         private void SetOverlayLayer(int index, bool visible)
         {
@@ -283,47 +278,34 @@ internal static partial class VanillaMfdRebuild
             else if (index == RoadsLayer && Roads != null) Roads.SetVisible(visible);
         }
 
-        private bool OverlayReady(int index)
-        {
-            if (index < 2) return Overlay != null && Overlay.LayersAvailable;
-            if (index < 4) return Logistics != null && Logistics.Available;
-            if (index == RoadsLayer) return Roads != null && Roads.Available;
-            return false;
-        }
+        private bool OverlayReady(int index) =>
+            index < 2 ? Overlay != null && Overlay.LayersAvailable
+            : index < 4 ? Logistics != null && Logistics.Available
+            : index == RoadsLayer && Roads != null && Roads.Available;
 
         private void SetAllLayers(bool visible)
         {
-            if (!Available)
+            if (Available)
             {
-                RequestRefresh();
-                return;
+                for (int i = 0; i < NativeLayerCount; i++)
+                    if (NativeLayer(i) != visible) ToggleNativeLayer(i);
+                for (int i = 0; i < OverlayLayerCount; i++)
+                    if (OverlayReady(i) && OverlayLayer(i) != visible) SetOverlayLayer(i, visible);
             }
-
-            for (int i = 0; i < NativeLayerCount; i++)
-                if (NativeLayer(i) != visible) ToggleNativeLayer(i);
-
-            for (int i = 0; i < OverlayLayerCount; i++)
-                if (OverlayReady(i) && OverlayLayer(i) != visible) SetOverlayLayer(i, visible);
-
             RequestRefresh();
         }
 
         private void ApplyDefaults()
         {
-            if (!Available)
+            if (Available)
             {
-                RequestRefresh();
-                return;
+                for (int i = 0; i < NativeLayerCount; i++)
+                    if (!NativeLayer(i)) ToggleNativeLayer(i);
+                options.SetToolTipType((int)MapOptions.TooltipType.Info);
+                options.SetIconSize(2);
+                for (int i = 0; i < OverlayLayerCount; i++)
+                    if (i != RoadsLayer && OverlayReady(i) && !OverlayLayer(i)) SetOverlayLayer(i, true);
             }
-
-            for (int i = 0; i < NativeLayerCount; i++)
-                if (!NativeLayer(i)) ToggleNativeLayer(i);
-            options.SetToolTipType((int)MapOptions.TooltipType.Info);
-            options.SetIconSize(2);
-
-            for (int i = 0; i < OverlayLayerCount; i++)
-                if (i != RoadsLayer && OverlayReady(i) && !OverlayLayer(i)) SetOverlayLayer(i, true);
-
             RequestRefresh();
         }
 
@@ -332,40 +314,34 @@ internal static partial class VanillaMfdRebuild
             : side == MapSide.Hostile ? AvTheme.RailDanger
             : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
 
-        private static void MakeSymbol(RectTransform parent, MapSide side, MapGlyph glyph,
-            out Image plate, out Image mark)
-        {
-            plate = NewSymbolImage(parent, "Plate", null, Color.clear);
-            plate.enabled = false;
-            mark = NewSymbolImage(parent, "Glyph", MapSymbolAtlas.Glyph(glyph), SideTint(side));
-        }
-
         private static Image NewSymbolImage(RectTransform parent, string name, Sprite sprite, Color tint)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            Image image = go.GetComponent<Image>();
+            Image image = AvLay.Solid(parent, name, tint);
             image.sprite = sprite;
-            image.color = tint;
-
             image.enabled = sprite != null;
-            image.raycastTarget = false;
             RectTransform rect = image.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(.5f, .5f);
             return image;
         }
 
-        private static void PlaceSymbol(Image plate, Image mark, float centreX, float centreY, float size)
+        private abstract class CardPartBase : AvPart
         {
-            plate.rectTransform.anchoredPosition = mark.rectTransform.anchoredPosition =
-                new Vector2(centreX, -centreY);
-            plate.rectTransform.sizeDelta = new Vector2(size, size);
-            float inner = size / MapSymbology.PlateRatio;
-            mark.rectTransform.sizeDelta = new Vector2(inner, inner);
+            protected readonly AvFrame Frame;
+
+            protected CardPartBase(RectTransform parent, string name)
+            {
+                Rect = AvLay.Child(parent, name);
+                Frame = AvLay.Framed(Rect, "Frame", AvChamfer.Diagonal(6f), AvTheme.SurfaceInert, AvTheme.Hairline);
+                AvLay.Fill(Frame.rectTransform);
+            }
+
+            protected void PaintCard() =>
+                Frame.Paint(AvStyleHost.FuiFill("card", AvTheme.SurfaceInert),
+                            AvStyleHost.FuiBorder("card", AvTheme.Hairline));
         }
 
-        private sealed class SymbolKey : AvPart
+        private sealed class SymbolKey : CardPartBase
         {
             private const int Columns = 6;
             private const float Pitch = 62f, Inset = 12f, Size = 32f;
@@ -378,21 +354,17 @@ internal static partial class VanillaMfdRebuild
                 ("ANTI-AIR", MapSide.Friendly, MapGlyph.AntiAir), ("SAM", MapSide.Friendly, MapGlyph.Sam),
                 ("RADAR", MapSide.Friendly, MapGlyph.Radar), ("SHIP", MapSide.Friendly, MapGlyph.Hull),
             };
-            private readonly AvFrame frame;
             private readonly Image[] plates = new Image[Entries.Length];
             private readonly Image[] marks = new Image[Entries.Length];
             private readonly TMP_Text[] labels = new TMP_Text[Entries.Length];
 
-            public SymbolKey(RectTransform parent)
+            public SymbolKey(RectTransform parent) : base(parent, "Symbol Key")
             {
-                Rect = AvLay.Child(parent, "Symbol Key");
-                frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(6f));
-                AvLay.Fill(frame.rectTransform);
                 for (int i = 0; i < Entries.Length; i++)
                 {
-                    MakeSymbol(Rect, Entries[i].Side, Entries[i].Glyph, out plates[i], out marks[i]);
-                    labels[i] = AvText.Make(Rect, "Label " + i, AvTextRole.Micro, Entries[i].Label,
-                        TextAlignmentOptions.Center);
+                    plates[i] = NewSymbolImage(Rect, "Plate", null, Color.clear);
+                    marks[i] = NewSymbolImage(Rect, "Glyph", MapSymbolAtlas.Glyph(Entries[i].Glyph), SideTint(Entries[i].Side));
+                    labels[i] = AvText.Make(Rect, "Label " + i, AvTextRole.Micro, Entries[i].Label, TextAlignmentOptions.Center);
                 }
                 Restyle();
             }
@@ -404,21 +376,23 @@ internal static partial class VanillaMfdRebuild
             {
                 base.Place(s);
                 float cell = (s.W - Inset * 2f) / Columns;
-
                 int rows = Mathf.CeilToInt(Entries.Length / (float)Columns);
                 float pitch = Mathf.Max(Pitch, (s.H - Inset * 2f) / rows);
+                float inner = Size / MapSymbology.PlateRatio;
                 for (int i = 0; i < Entries.Length; i++)
                 {
-                    float x = Inset + (i % Columns) * cell;
-                    float y = Inset + (i / Columns) * pitch;
-                    PlaceSymbol(plates[i], marks[i], x + cell * .5f, y + Size * .5f, Size);
-                    AvLay.Place(labels[i].rectTransform, x, y + Size + 4f, cell, 16f);
+                    float x = Inset + (i % Columns) * cell, y = Inset + (i / Columns) * pitch;
+                    Vector2 pos = new Vector2(x + cell * .5f, -(y + Size * .5f));
+                    plates[i].rectTransform.anchoredPosition = marks[i].rectTransform.anchoredPosition = pos;
+                    plates[i].rectTransform.sizeDelta = new Vector2(Size, Size);
+                    marks[i].rectTransform.sizeDelta = new Vector2(inner, inner);
+                    AvLay.Place(labels[i], x, y + Size + 4f, cell, 16f);
                 }
             }
+
             public override void Restyle()
             {
-                frame.Paint(AvStyleHost.FuiFill("card", AvTheme.SurfaceInert),
-                            AvStyleHost.FuiBorder("card", AvTheme.Hairline));
+                PaintCard();
                 Color ink = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
                 for (int i = 0; i < Entries.Length; i++)
                 {
@@ -428,30 +402,20 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        private sealed class LegendCard : AvPart
+        private sealed class LegendCard : CardPartBase
         {
             private const float Pitch = 24f, BlockW = 10f, BlockH = 12f, Inset = 12f;
-            private readonly AvFrame frame;
-            private readonly Image[] left, right;
-            private readonly TMP_Text[] labels;
+            private readonly Image[] left = new Image[LegendLabels.Length], right = new Image[LegendLabels.Length];
+            private readonly TMP_Text[] labels = new TMP_Text[LegendLabels.Length];
 
-            public LegendCard(RectTransform parent)
+            public LegendCard(RectTransform parent) : base(parent, "Legend")
             {
-                Rect = AvLay.Child(parent, "Legend");
-                frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(6f));
-                AvLay.Fill(frame.rectTransform);
-
-                int n = LegendLabels.Length;
-                left = new Image[n];
-                right = new Image[n];
-                labels = new TMP_Text[n];
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < LegendLabels.Length; i++)
                 {
                     left[i] = AvLay.Solid(Rect, "Swatch " + i + "a", Color.white);
                     right[i] = AvLay.Solid(Rect, "Swatch " + i + "b", Color.white);
                     labels[i] = AvText.Make(Rect, "Label " + i, AvTextRole.DataSmall, LegendLabels[i]);
                 }
-                Paint();
                 Restyle();
             }
 
@@ -481,20 +445,17 @@ internal static partial class VanillaMfdRebuild
                 float half = s.W / 2f;
                 for (int i = 0; i < LegendLabels.Length; i++)
                 {
-                    float colX = Inset + (i % 2) * half;
-                    float rowY = Inset + (i / 2) * Pitch;
+                    float colX = Inset + (i % 2) * half, rowY = Inset + (i / 2) * Pitch;
                     AvLay.Place(left[i].rectTransform, colX, rowY, BlockW, BlockH);
                     AvLay.Place(right[i].rectTransform, colX + BlockW, rowY, BlockW, BlockH);
-                    AvLay.Place(labels[i].rectTransform, colX + BlockW * 2f + 8f, rowY - 2f,
-                        half - BlockW * 2f - Inset - 8f, 16f);
+                    AvLay.Place(labels[i], colX + BlockW * 2f + 8f, rowY - 2f, half - BlockW * 2f - Inset - 8f, 16f);
                 }
             }
 
             public override void Restyle()
             {
                 Paint();
-                frame.Paint(AvStyleHost.FuiFill("card", AvTheme.SurfaceInert),
-                            AvStyleHost.FuiBorder("card", AvTheme.Hairline));
+                PaintCard();
                 Color ink = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
                 foreach (TMP_Text t in labels) t.color = ink;
             }
@@ -515,27 +476,28 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < OverlayLayerCount; i++)
                 if (OverlayReady(i) && OverlayLayer(i)) visibleLayers++;
 
-            layers.SetData(NativeLayerCount, i => LayerNames[i], i => available && NativeLayer(i),
-                i => { if (ToggleReady()) ToggleNativeLayer(i); RequestRefresh(); }, i => available,
-                details: i => available ? LayerNames[i] + ": " + LayerSubtitles[i].ToLowerInvariant() + " on the map. Tap to show or hide." :
+            layers.SetData(NativeLayerCount, i => LayerSpecs[i].Name, i => available && NativeLayer(i),
+                i => { if (ToggleReady()) ToggleNativeLayer(i); RequestRefresh(); }, _ => available,
+                details: i => available ? LayerSpecs[i].Name + ": " + LayerSpecs[i].Sub.ToLowerInvariant() + " on the map. Tap to show or hide." :
                     "Map options are not available yet.");
-            overlays.SetData(OverlayLayerCount, i => OverlayNames[i], i => OverlayReady(i) && OverlayLayer(i),
+            overlays.SetData(OverlayLayerCount, i => OverlaySpecs[i].Name, i => OverlayReady(i) && OverlayLayer(i),
                 i => { if (ToggleReady() && OverlayReady(i)) SetOverlayLayer(i, !OverlayLayer(i)); RequestRefresh(); },
-                i => OverlayReady(i),
-                details: i => OverlayReady(i) ? OverlayNames[i] + ": " + OverlaySubtitles[i].ToLowerInvariant() + " drawn over the map. Tap to show or hide." :
+                OverlayReady,
+                details: i => OverlayReady(i) ? OverlaySpecs[i].Name + ": " + OverlaySpecs[i].Sub.ToLowerInvariant() + " drawn over the map. Tap to show or hide." :
                     "Waiting for the map and a faction headquarters.");
 
-            hover.SetData(HoverNames.Length, i => HoverNames[i],
-                i => available && options.tooltipType == HoverModes[i],
-                i => { if (ToggleReady()) options.SetToolTipType((int)HoverModes[i]); RequestRefresh(); },
-                i => available,
-                details: i => available ? "Hover a map unit: " + HoverNotes[i].ToLowerInvariant() + ". Tap to make it the tooltip." :
+            hover.SetData(HoverSpecs.Length, i => HoverSpecs[i].Name,
+                i => available && options.tooltipType == HoverSpecs[i].Mode,
+                i => { if (ToggleReady()) options.SetToolTipType((int)HoverSpecs[i].Mode); RequestRefresh(); },
+                _ => available,
+                details: i => available ? "Hover a map unit: " + HoverSpecs[i].Note.ToLowerInvariant() + ". Tap to make it the tooltip." :
                     "Map options are not available yet.");
-            sizes.SetData(SizeNames.Length, i => SizeNames[i] + " " + AvNum.Percent((60 + 20 * i) / 100f, 0),
+            sizes.SetData(SizeSpecs.Length, i => SizeSpecs[i].Name + " " + AvNum.Percent((60 + 20 * i) / 100f, 0),
                 i => available && Mathf.Approximately(options.iconSize, .6f + .2f * i),
-                i => { if (ToggleReady()) options.SetIconSize(i); RequestRefresh(); }, i => available,
+                i => { if (ToggleReady()) options.SetIconSize(i); RequestRefresh(); }, _ => available,
                 details: i => available ? "Draw map symbols at " + AvNum.Percent((60 + 20 * i) / 100f, 0) +
-                    " (" + SizeSubtitles[i].ToLowerInvariant() + ")." : "Map options are not available yet.");
+                    " (" + SizeSpecs[i].Sub.ToLowerInvariant() + ")." : "Map options are not available yet.");
+
             bool anyLayer = available && visibleLayers > 0;
             bool everyLayer = available && visibleLayers == ShownLayerTarget();
             presetAll.Interactable = available && !everyLayer;
@@ -548,15 +510,15 @@ internal static partial class VanillaMfdRebuild
                 ? "Restore the game's defaults: every layer on, unit tooltips and full-size symbols."
                 : "Map is not available yet.";
 
-            plotInk.Interactable = CommsState.PlotScreen.Available && CommsState.PlotScreen.On;
-            plotInk.Latched = CommsState.PlotScreen.Available && CommsState.PlotScreen.On && CommsState.PlotScreen.ShowOnMap;
+            bool plotActive = CommsState.PlotScreen.Available && CommsState.PlotScreen.On;
+            plotInk.Interactable = plotActive;
+            plotInk.Latched = plotActive && CommsState.PlotScreen.ShowOnMap;
 
             metrics[0].Set(overlaysReady ? AvNum.Fixed(source.CellMetres, 0) : "—", "M",
                 overlaysReady ? 1f : 0f, overlaysReady ? AvState.Ready : AvState.Inert);
             metrics[1].Set(overlaysReady ? (source.HasControlData ? "LIVE" : "NO DATA") : "—", "",
                 overlaysReady ? 1f : 0f,
                 !overlaysReady ? AvState.Inert : source.HasControlData ? AvState.Ready : AvState.Caution);
-
             metrics[2].Set(logisticsReady ? AvNum.Fixed(logisticsSource.SiteCount, 0) : "—",
                 logisticsReady ? AvNum.Fixed(logisticsSource.RouteCount, 0) + " TO FRONT" : "",
                 logisticsReady ? 1f : 0f, logisticsReady ? AvState.Ready : AvState.Inert);

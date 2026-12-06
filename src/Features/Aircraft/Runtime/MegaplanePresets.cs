@@ -71,7 +71,7 @@ internal static class MegaplanePresets
 
     private static Action<LoadoutSelector, bool> BuildUpdateWeaponsDelegate()
     {
-        MethodInfo method = AccessTools.Method(typeof(LoadoutSelector), "UpdateWeapons", new[] { typeof(bool) });
+        MethodInfo method = GameRefs.AircraftRefs.LoadoutSelectorUpdateWeapons;
         if (method == null) return null;
         return AccessTools.MethodDelegate<Action<LoadoutSelector, bool>>(method);
     }

@@ -58,10 +58,10 @@ namespace BoscaliSummer.Core.Game
         {
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
-                MethodInfo original = AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.AddSupplyUnit));
-                MethodInfo credit = AccessTools.Method(typeof(InventoryReturn), nameof(Credit));
+                MethodInfo original = GameRefs.NativeCore.FactionHqAddSupplyUnit;
+                MethodInfo credit = ((System.Action<FactionHQ, UnitDefinition, int, Aircraft>)Credit).Method;
                 var codes = new List<CodeInstruction>(instructions);
-                int at = codes.FindIndex(op => op.Calls(original));
+                int at = original == null ? -1 : codes.FindIndex(op => op.Calls(original));
                 if (at < 0 || codes.FindIndex(at + 1, op => op.Calls(original)) >= 0)
                 {
                     Plugin.Logger?.LogWarning("Free-airframe stock guard skipped: the native inventory credit changed.");

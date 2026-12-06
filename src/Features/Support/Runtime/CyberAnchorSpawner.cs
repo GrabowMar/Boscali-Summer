@@ -237,7 +237,7 @@ internal sealed class CyberAnchorSpawner
             VehicleDefinition d = UplinkSpawner.Find(keys[i]);
             if (d == null) continue;
             if (different == null || d != different) return d;
-            fallback ??= d;
+            if (fallback == null) fallback = d;
         }
         return fallback;
     }

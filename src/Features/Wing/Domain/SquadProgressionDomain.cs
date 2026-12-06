@@ -708,9 +708,11 @@ internal static class EmblemMarks
                 planes[mark] = art;
                 return art;
             }
-            catch (Exception) { return null; }
+            catch (Exception e) { LoadError = e.Message; return null; }
         }
     }
+
+    internal static string LoadError { get; private set; }
 
     private static void Open()
     {
@@ -745,7 +747,7 @@ internal static class EmblemMarks
                     }
                 }
             }
-            catch (Exception) { found = 0; }
+            catch (Exception e) { LoadError = e.Message; found = 0; }
             count = found;
         }
     }

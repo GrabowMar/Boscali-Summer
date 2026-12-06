@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -9,7 +8,6 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
-using HarmonyLib;
 using TMPro;
 using Object = UnityEngine.Object;
 
@@ -338,14 +336,40 @@ internal static class SkylarkCockpit
                 if (light == null || anchors.Length == 0) continue;
                 light.transform.SetParent(anchors[next++ % anchors.Length], false);
                 light.transform.localPosition = Vector3.zero;
-                light.type = LightType.Point;
-                light.range = .8f;
-                light.color = new Color(.71f, .83f, .92f);
-                light.intensity *= .55f;
-
-                light.cullingMask = 1 << cockpitLayer;
+                ConfigurePointLight(light, .8f, new Color(.71f, .83f, .92f), light.intensity * .55f, cockpitLayer);
             }
         }
+    }
+
+    internal static void ConfigurePointLight(Light light, float range, Color color, float intensity, int layer)
+    {
+        light.type = LightType.Point;
+        light.range = range;
+        light.color = color;
+        light.intensity = intensity;
+        light.cullingMask = 1 << layer;
+    }
+
+    internal static TextMeshPro CreateLabel(TMP_FontAsset font, string name, Transform parent, string textValue,
+        Vector3 localPos, float scale, Vector2 sizeDelta, float fontSize, Color color, int layer = -1)
+    {
+        if (font == null) return null;
+        var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshPro));
+        if (layer >= 0) go.layer = layer;
+        var tmp = go.GetComponent<TextMeshPro>();
+        tmp.rectTransform.SetParent(parent, false);
+        tmp.rectTransform.SetLocalPositionAndRotation(localPos, Quaternion.identity);
+        tmp.rectTransform.localScale = Vector3.one * scale;
+        tmp.rectTransform.sizeDelta = sizeDelta;
+        tmp.font = font;
+        tmp.fontSize = fontSize;
+        tmp.isOrthographic = true;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.enableWordWrapping = false;
+        tmp.color = color;
+        tmp.text = textValue;
+        tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
+        return tmp;
     }
 }
 
@@ -437,13 +461,11 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         BuildRightConsole(font, root, layer);
 
         Transform eject = Frame("EjectionHandle", root, new Vector3(0f, -.365f, 1.38f), Quaternion.Euler(-20f, 0f, 0f), layer);
-        var ejYel = new SkylarkMeshKit.Builder();
-        ejYel.HollowRing(Vector3.zero, Vector3.right, .032f, .044f, .016f, 24);
-        ejYel.Attach("EjectPullLoop", eject, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.HazardYellow, layer, false);
-        var ejBlk = new SkylarkMeshKit.Builder();
-        ejBlk.Box(new Vector3(0f, .036f, 0f), new Vector3(.018f, .014f, .022f));
-        ejBlk.Box(new Vector3(0f, -.036f, 0f), new Vector3(.018f, .014f, .022f));
-        ejBlk.Attach("EjectPullStripes", eject, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
+        SkylarkMeshKit.Part("EjectPullLoop", eject, SkylarkMeshKit.HazardYellow, layer,
+            b => b.HollowRing(Vector3.zero, Vector3.right, .032f, .044f, .016f, 24), false);
+        SkylarkMeshKit.Part("EjectPullStripes", eject, SkylarkMeshKit.ConsoleDark, layer, b => b
+            .Box(new Vector3(0f, .036f, 0f), new Vector3(.018f, .014f, .022f))
+            .Box(new Vector3(0f, -.036f, 0f), new Vector3(.018f, .014f, .022f)), false);
 
         // The pilot rig rests its ankles at z 1.70, y -.53, x +-.14, so the pedals stand 13 cm ahead of them (toe reach) at x +-.15.
         // Rails sit on feet down to the footwell floor (y = -.603 + (z - 1.735) * .078) instead of hanging above it.
@@ -453,23 +475,21 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             foreach (float rx in new[] { sx - .04f, sx + .04f })
             {
                 rails.Cylinder(new Vector3(rx, -.52f, 1.68f), new Vector3(rx, -.52f, 1.98f), .009f, .009f, 12);
-                railFeet.Box(new Vector3(rx, -.5645f, 1.695f), new Vector3(.022f, .089f, .02f));
-                railFeet.Box(new Vector3(rx, -.554f, 1.965f), new Vector3(.022f, .068f, .02f));
+                railFeet.Box(new Vector3(rx, -.5645f, 1.695f), new Vector3(.022f, .089f, .02f))
+                    .Box(new Vector3(rx, -.554f, 1.965f), new Vector3(.022f, .068f, .02f));
             }
-        rails.Attach("PedalRails", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer, false);
-        railFeet.Attach("PedalRailFeet", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
+        rails.Attach("PedalRails", root, SkylarkMeshKit.Chrome, layer, false);
+        railFeet.Attach("PedalRailFeet", root, SkylarkMeshKit.DarkAlloy, layer, false);
 
         (Transform carriage, Transform plate) BuildPedal(string name, float sx)
         {
             Transform carriage = Frame(name + "Carriage", root, new Vector3(sx, -.51f, 1.83f), Quaternion.identity, layer);
-            var cMesh = new SkylarkMeshKit.Builder();
-            cMesh.Box(new Vector3(0f, .0125f, 0f), new Vector3(.096f, .028f, .06f));
-            cMesh.Attach(name + "Base", carriage, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
+            SkylarkMeshKit.Part(name + "Base", carriage, SkylarkMeshKit.DarkAlloy, layer,
+                b => b.Box(new Vector3(0f, .0125f, 0f), new Vector3(.096f, .028f, .06f)), false);
             Transform plate = Frame(name + "Plate", carriage, new Vector3(0f, .0305f, 0f), Quaternion.Euler(-16f, 0f, 0f), layer);
-            var pMesh = new SkylarkMeshKit.Builder();
-            pMesh.BevelBox(new Vector3(0f, .055f, 0f), new Vector3(.10f, .11f, .014f), .003f);
-            pMesh.BevelBox(new Vector3(0f, .005f, -.016f), new Vector3(.10f, .016f, .030f), .003f);
-            pMesh.Attach(name + "Face", plate, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
+            SkylarkMeshKit.Part(name + "Face", plate, SkylarkMeshKit.ConsoleDark, layer, b => b
+                .BevelBox(new Vector3(0f, .055f, 0f), new Vector3(.10f, .11f, .014f), .003f)
+                .BevelBox(new Vector3(0f, .005f, -.016f), new Vector3(.10f, .016f, .030f), .003f), false);
             return (carriage, plate);
         }
         (pedalL, pedalPlateL) = BuildPedal("RudderPedalL", -.15f);
@@ -477,13 +497,10 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
         if (nodes.TryGetValue("Throttle", out Transform throttleNode))
         {
-            thumbwheel = new GameObject("ThrottleFanThumbwheel") { layer = layer }.transform;
-            thumbwheel.SetParent(throttleNode, false);
-            thumbwheel.SetLocalPositionAndRotation(new Vector3(-.02f, .02f, .09f), Quaternion.identity);
-            var wheelMesh = new SkylarkMeshKit.Builder();
-            wheelMesh.Cylinder(new Vector3(-.012f, 0f, 0f), new Vector3(.012f, 0f, 0f), .016f, .016f, 20);
-            wheelMesh.Box(new Vector3(0f, .014f, 0f), new Vector3(.014f, .010f, .006f));
-            wheelMesh.Attach("ThumbwheelGrip", thumbwheel, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
+            thumbwheel = Frame("ThrottleFanThumbwheel", throttleNode, new Vector3(-.02f, .02f, .09f), Quaternion.identity, layer);
+            SkylarkMeshKit.Part("ThumbwheelGrip", thumbwheel, SkylarkMeshKit.DarkAlloy, layer, b => b
+                .Cylinder(new Vector3(-.012f, 0f, 0f), new Vector3(.012f, 0f, 0f), .016f, .016f, 20)
+                .Box(new Vector3(0f, .014f, 0f), new Vector3(.014f, .010f, .006f)), false);
         }
 
         if (nodes.TryGetValue("Canopy_Frame_Int", out Transform bowInt))
@@ -493,21 +510,19 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             bowFrame.SetPositionAndRotation(owner.transform.position, owner.transform.rotation);
             bowFrame.localScale = Vector3.one * size;
 
-            var bowKit = new SkylarkMeshKit.Builder();
-            foreach (float hx in new[] { -.49f, .49f })
-            {
-                bowKit.Cylinder(new Vector3(hx, .42f, 1.38f), new Vector3(hx, .42f, 1.56f), .011f, .011f, 12);
-                bowKit.Box(new Vector3(hx, .39f, 1.38f), new Vector3(.024f, .045f, .022f));
-                bowKit.Box(new Vector3(hx, .39f, 1.56f), new Vector3(.024f, .045f, .022f));
-                bowKit.Box(new Vector3(hx * 1.06f, .29f, 1.15f), new Vector3(.022f, .028f, .042f));
-            }
             // Matte black: in metal the grab bars caught sky and flood highlights and became the brightest thing in the cockpit.
-            bowKit.Attach("CanopyBowHardware", bowFrame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer, false);
+            SkylarkMeshKit.Part("CanopyBowHardware", bowFrame, SkylarkMeshKit.KnobBlack, layer, bowKit =>
+            {
+                foreach (float hx in new[] { -.49f, .49f })
+                    bowKit.Cylinder(new Vector3(hx, .42f, 1.38f), new Vector3(hx, .42f, 1.56f), .011f, .011f, 12)
+                        .Box(new Vector3(hx, .39f, 1.38f), new Vector3(.024f, .045f, .022f))
+                        .Box(new Vector3(hx, .39f, 1.56f), new Vector3(.024f, .045f, .022f))
+                        .Box(new Vector3(hx * 1.06f, .29f, 1.15f), new Vector3(.022f, .028f, .042f));
+            }, false);
         }
 
         // Dim warm floods: one per side console and one under the glareshield over the fascia and knee well, so the dash keeps
         // its shape at night instead of leaving the lit plates floating in black.
-        // The centre one sits under the glareshield lip, out of the eye's direct view.
         Vector3[] floodAt = { new Vector3(-.30f, .16f, 1.46f), new Vector3(.30f, .16f, 1.46f), new Vector3(0f, .10f, 1.58f) };
         consoleFloods = new Light[floodAt.Length];
         for (int i = 0; i < floodAt.Length; i++)
@@ -516,12 +531,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             lgo.transform.SetParent(root, false);
             lgo.transform.localPosition = floodAt[i];
             Light flood = lgo.AddComponent<Light>();
-            flood.type = LightType.Point;
-            flood.range = .75f * size;
-            flood.color = new Color(1f, .58f, .42f);
-            flood.intensity = i < 2 ? .14f : .05f; // the centre one is only ~.2 from the fascia
+            SkylarkCockpit.ConfigurePointLight(flood, .75f * size, new Color(1f, .58f, .42f), i < 2 ? .14f : .05f, layer);
             flood.shadows = LightShadows.None;
-            flood.cullingMask = 1 << layer;
             flood.enabled = false;
             consoleFloods[i] = flood;
         }
@@ -535,9 +546,6 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
     // The fascia closes the gap between the bezel lip and the knee blocks: a centre facet behind the flight strip and a cheek
     // facet each side that turns toward the pilot, with a skirt down into the knee block. Hidden faces run inside the pack dash.
-    // A lower skirt under the centre facet is the knee well's back wall, joined to the cheek skirts in one plane.
-    // The facets map the DashTrim panel border; the skirts take its plain interior (the 0..1 border squashed onto them read as
-    // smears), and dark shadow-gap strips mark every facet join.
     private static void BuildFascia(Transform root, int layer)
     {
         var body = new SkylarkMeshKit.Builder();
@@ -560,11 +568,9 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         body.Slab(tl, tr, br, bl, back);
         skirt.Slab(bl, br, new Vector3(br.x, FasciaSkirt, br.z), new Vector3(bl.x, FasciaSkirt, bl.z), back);
         Seam(bl, br);
-        body.FaceUvs();
-        skirt.SolidUvs();
-        body.Attach("DashFascia", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashTrim, layer);
-        skirt.Attach("DashFasciaSkirt", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashTrim, layer);
-        seams.Attach("DashFasciaSeams", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer, false);
+        body.FaceUvs().Attach("DashFascia", root, SkylarkMeshKit.DashTrim, layer);
+        skirt.SolidUvs().Attach("DashFasciaSkirt", root, SkylarkMeshKit.DashTrim, layer);
+        seams.Attach("DashFasciaSeams", root, SkylarkMeshKit.KnobBlack, layer, false);
     }
 
     // Cheek frame: origin on the facet centre, local -z toward the pilot, local y up the slope, local x to the pilot's right.
@@ -585,9 +591,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         const float w = .152f, h = .112f, rim = .006f;
         panel.Plate(w, h, .001f);
         // Raised rounded surround, so the plate reads as a switch panel set into the dash.
-        var surround = new SkylarkMeshKit.Builder();
-        surround.Bezel(new Vector3(0f, 0f, -.0035f), new Vector2(w + 2f * rim, h + 2f * rim), new Vector2(w, h), .007f, .006f, .0015f);
-        surround.Attach(name + "Surround", frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DashFrame, layer);
+        SkylarkMeshKit.Part(name + "Surround", frame, SkylarkMeshKit.DashFrame, layer,
+            s => s.Bezel(new Vector3(0f, 0f, -.0035f), new Vector2(w + 2f * rim, h + 2f * rim), new Vector2(w, h), .007f, .006f, .0015f));
         return panel;
     }
 
@@ -605,20 +610,15 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         foreach (float rx in new[] { -.0065f, .0065f })
             panel.Hardware.Box(new Vector3(gx + rx, 0f, f - .003f), new Vector3(.004f, .062f, .006f));
         gearLever = Frame("GearHandle", frame, new Vector3(gx, .000f, f - .003f), Quaternion.identity, layer);
-        var leverMesh = new SkylarkMeshKit.Builder();
-        leverMesh.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.025f), .0045f, .0045f, 12);
-        leverMesh.Attach("GearShaft", gearLever, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer);
-        var wheel = new SkylarkMeshKit.Builder();
-        wheel.HollowRing(new Vector3(0f, 0f, -.031f), Vector3.forward, .006f, .012f, .010f, 20);
-        wheel.Attach("GearWheel", gearLever, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.HandleWhite, layer);
-        var hub = new SkylarkMeshKit.Builder();
-        hub.Cylinder(new Vector3(0f, 0f, -.025f), new Vector3(0f, 0f, -.0345f), .0065f, .0065f, 20);
-        hub.Attach("GearWheelHub", gearLever, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer);
-        var lamp = new SkylarkMeshKit.Builder();
-        lamp.Cylinder(new Vector3(0f, 0f, -.0343f), new Vector3(0f, 0f, -.0357f), .0045f, .0045f, 16);
-        gearKnobLed = lamp.Attach("GearKnob", gearLever, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.LampBase, layer, false).GetComponent<Renderer>();
-        panel.Caption(font, "UP", new Vector2(gx, .040f), .00055f);
-        panel.Caption(font, "DN", new Vector2(gx, -.040f), .00055f);
+        SkylarkMeshKit.Part("GearShaft", gearLever, SkylarkMeshKit.Chrome, layer,
+            b => b.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.025f), .0045f, .0045f, 12));
+        SkylarkMeshKit.Part("GearWheel", gearLever, SkylarkMeshKit.HandleWhite, layer,
+            b => b.HollowRing(new Vector3(0f, 0f, -.031f), Vector3.forward, .006f, .012f, .010f, 20));
+        SkylarkMeshKit.Part("GearWheelHub", gearLever, SkylarkMeshKit.KnobBlack, layer,
+            b => b.Cylinder(new Vector3(0f, 0f, -.025f), new Vector3(0f, 0f, -.0345f), .0065f, .0065f, 20));
+        gearKnobLed = SkylarkMeshKit.Part("GearKnob", gearLever, SkylarkMeshKit.LampBase, layer,
+            b => b.Cylinder(new Vector3(0f, 0f, -.0343f), new Vector3(0f, 0f, -.0357f), .0045f, .0045f, 16), false).GetComponent<Renderer>();
+        panel.Captions(font, .00055f, ("UP", new Vector2(gx, .040f)), ("DN", new Vector2(gx, -.040f)));
 
         gearWheelLeds = new Renderer[3];
         Vector2[] wheelAt = { new Vector2(-.020f, .029f), new Vector2(-.027f, .015f), new Vector2(-.013f, .015f) };
@@ -635,19 +635,14 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         modeDrnLed = MakeLed("ModeDrnLed", panel, new Vector2(.019f, -.021f), new Vector2(.020f, .010f), font, "DRN", .00048f);
 
         driveKnob = Frame("DriveDial", frame, new Vector3(.052f, .000f, f + .0005f), Quaternion.identity, layer);
-        var dialMesh = new SkylarkMeshKit.Builder();
-        dialMesh.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.018f), .016f, .014f, 20);
-        dialMesh.Attach("DriveDialKnob", driveKnob, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer);
-        var dialMark = new SkylarkMeshKit.Builder();
-        dialMark.Box(new Vector3(0f, .008f, -.0185f), new Vector3(.003f, .012f, .002f));
-        dialMark.Attach("DriveDialPointer", driveKnob, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleWhite, layer, false);
+        SkylarkMeshKit.Part("DriveDialKnob", driveKnob, SkylarkMeshKit.KnobBlack, layer,
+            b => b.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.018f), .016f, .014f, 20));
+        SkylarkMeshKit.Part("DriveDialPointer", driveKnob, SkylarkMeshKit.ConsoleWhite, layer,
+            b => b.Box(new Vector3(0f, .008f, -.0185f), new Vector3(.003f, .012f, .002f)), false);
 
-        panel.Caption(font, "GEAR", new Vector2(-.022f, .047f), .00072f);
-        panel.Caption(font, "VEC", new Vector2(.019f, -.045f), .00072f);
+        panel.Captions(font, .00072f, ("GEAR", new Vector2(-.022f, .047f)), ("VEC", new Vector2(.019f, -.045f)));
         panel.Caption(font, "DRIVE", new Vector2(.052f, -.045f), .00066f);
-        panel.Caption(font, "AUTO", new Vector2(.036f, .022f), .00048f);
-        panel.Caption(font, "EV", new Vector2(.052f, .029f), .00048f);
-        panel.Caption(font, "HYB", new Vector2(.069f, .022f), .00048f);
+        panel.Captions(font, .00048f, ("AUTO", new Vector2(.036f, .022f)), ("EV", new Vector2(.052f, .029f)), ("HYB", new Vector2(.069f, .022f)));
         panel.Finish();
     }
 
@@ -663,12 +658,10 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         for (int i = 0; i < 5; i++)
             coilChargeLeds[i] = MakeLed("CoilCapLed_" + i, panel, new Vector2(-.040f + i * .0095f, .018f), new Vector2(.0078f, .013f));
         panel.Caption(font, "ARM", new Vector2(-.060f, .045f), .00072f);
-        panel.Caption(font, "COIL CHG", new Vector2(-.021f, .045f), .00066f);
+        panel.Captions(font, .00066f, ("COIL CHG", new Vector2(-.021f, .045f)), ("C2 MAST", new Vector2(.046f, .045f)));
 
-        mastSwitch = MakeToggle("C2MastSwitch", panel, new Vector2(.032f, .014f));
-        mastGuard = MakeGuard("C2MastGuard", panel, new Vector2(.032f, .014f), SkylarkMeshKit.SwitchRed);
+        (mastSwitch, mastGuard) = MakeGuardedToggle("C2MastSwitch", "C2MastGuard", panel, new Vector2(.032f, .014f), SkylarkMeshKit.SwitchRed);
         c2TxLed = MakeLed("C2TxLed", panel, new Vector2(.061f, .014f), new Vector2(.018f, .011f), font, "TX", .00050f);
-        panel.Caption(font, "C2 MAST", new Vector2(.046f, .045f), .00066f);
 
         annunciatorLeds = new Renderer[AnnunciatorLabels.Length];
         for (int i = 0; i < AnnunciatorLabels.Length; i++)
@@ -684,31 +677,26 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     {
         Transform quad = Frame("ThrottleQuadrant", root, new Vector3(-.4725f, -.012f, 1.33f), Quaternion.Euler(90f, 0f, 0f), layer);
         var panel = new Panel("ThrottleQuadrant", quad, 0f, layer);
-        var housing = new SkylarkMeshKit.Builder();
-        housing.BevelBox(new Vector3(0f, 0f, .024f), new Vector3(.134f, .28f, .048f), .005f);
-        housing.Attach("ThrottleQuadrantHousing", quad, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer);
+        SkylarkMeshKit.Part("ThrottleQuadrantHousing", quad, SkylarkMeshKit.ConsoleDark, layer,
+            b => b.BevelBox(new Vector3(0f, 0f, .024f), new Vector3(.134f, .28f, .048f), .005f));
         // Slot along the lever line (x -.448) with brush strips either side; tick marks at idle, mid and full travel.
         panel.Black.Box(new Vector3(.0245f, 0f, -.0004f), new Vector3(.012f, .25f, .001f));
-        panel.Hardware.Box(new Vector3(.0165f, 0f, -.0008f), new Vector3(.004f, .25f, .0016f));
-        panel.Hardware.Box(new Vector3(.0325f, 0f, -.0008f), new Vector3(.004f, .25f, .0016f));
+        panel.Hardware.Box(new Vector3(.0165f, 0f, -.0008f), new Vector3(.004f, .25f, .0016f))
+            .Box(new Vector3(.0325f, 0f, -.0008f), new Vector3(.004f, .25f, .0016f));
         foreach (float tick in new[] { -.078f, .002f, .082f })
             panel.White.Box(new Vector3(-.012f, tick, -.0006f), new Vector3(.018f, .0025f, .0012f));
-        panel.Caption(font, "IDLE", new Vector2(-.040f, -.078f), .00045f);
-        panel.Caption(font, "MAX", new Vector2(-.040f, .082f), .00045f);
-        panel.Caption(font, "THR", new Vector2(-.040f, .002f), .00045f);
+        panel.Captions(font, .00045f, ("IDLE", new Vector2(-.040f, -.078f)), ("MAX", new Vector2(-.040f, .082f)), ("THR", new Vector2(-.040f, .002f)));
         panel.Finish();
     }
 
     private void BuildPedestal(TMP_FontAsset font, Transform root, int layer)
     {
         Transform ped = Frame("CenterPedestal", root, new Vector3(0f, -.175f, 1.63f), Quaternion.Euler(38f, 0f, 0f), layer);
-        var pedBox = new SkylarkMeshKit.Builder();
-        pedBox.BevelBox(Vector3.zero, new Vector3(.18f, .24f, .08f), .006f);
-        pedBox.Attach("PedestalHousing", ped, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer);
+        SkylarkMeshKit.Part("PedestalHousing", ped, SkylarkMeshKit.ConsoleDark, layer,
+            b => b.BevelBox(Vector3.zero, new Vector3(.18f, .24f, .08f), .006f));
         // Stem from the housing underside to the floor (-.611 at z 1.6), so the pedestal no longer floats between the knees.
-        var stem = new SkylarkMeshKit.Builder();
-        stem.Box(new Vector3(0f, -.4275f, 1.595f), new Vector3(.10f, .375f, .06f));
-        stem.Attach("PedestalStem", root, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer);
+        SkylarkMeshKit.Part("PedestalStem", root, SkylarkMeshKit.ConsoleDark, layer,
+            b => b.Box(new Vector3(0f, -.4275f, 1.595f), new Vector3(.10f, .375f, .06f)));
 
         // Data-entry keypad: unlit black stepped caps; only the legends are backlit, dimly, when the jet has power.
         var keys = new SkylarkMeshKit.Builder();
@@ -717,16 +705,15 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             for (int c = 0; c < 4; c++)
             {
                 var at = new Vector3((c - 1.5f) * .028f, .055f - r * .025f, 0f);
-                keys.Box(at + new Vector3(0f, 0f, -.0415f), new Vector3(.019f, .016f, .003f));
-                keys.Box(at + new Vector3(0f, 0f, -.04425f), new Vector3(.016f, .013f, .0025f));
+                keys.Box(at + new Vector3(0f, 0f, -.0415f), new Vector3(.019f, .016f, .003f))
+                    .Box(at + new Vector3(0f, 0f, -.04425f), new Vector3(.016f, .013f, .0025f));
                 keypadTexts[r * 4 + c] = AddCaption(font, ped, KeypadLegends[r * 4 + c], at + new Vector3(0f, 0f, -.0460f), .00050f, layer);
             }
-        keys.Attach("UfcKeys", ped, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, layer);
+        keys.Attach("UfcKeys", ped, SkylarkMeshKit.KnobBlack, layer);
 
-        var tHandle = new SkylarkMeshKit.Builder();
-        tHandle.Cylinder(new Vector3(.055f, -.05f, -.042f), new Vector3(.055f, -.05f, -.068f), .005f, .005f, 12);
-        tHandle.Box(new Vector3(.055f, -.05f, -.072f), new Vector3(.042f, .012f, .012f));
-        tHandle.Attach("EmergencyGearHandle", ped, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.HazardYellow, layer);
+        SkylarkMeshKit.Part("EmergencyGearHandle", ped, SkylarkMeshKit.HazardYellow, layer, b => b
+            .Cylinder(new Vector3(.055f, -.05f, -.042f), new Vector3(.055f, -.05f, -.068f), .005f, .005f, 12)
+            .Box(new Vector3(.055f, -.05f, -.072f), new Vector3(.042f, .012f, .012f)));
     }
 
     // Left (throttle) console: plates on the deck band |x| .40-.545, clear of the throttle base (x -.542..-.405, z 1.30-1.39),
@@ -737,14 +724,12 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
         Panel lights = DeckPanel("ConsoleLights", root, side, across, .90f, true, .140f, .110f, layer);
         navToggle = MakeToggle("NavLightsToggle", lights, new Vector2(-.045f, .008f));
-        MakeToggle("StrobeToggle", lights, new Vector2(-.015f, .008f)).localRotation = Quaternion.Euler(-24f, 0f, 0f);
-        MakeToggle("FloodToggle", lights, new Vector2(.015f, .008f)).localRotation = Quaternion.Euler(24f, 0f, 0f);
+        MakeToggle("StrobeToggle", lights, new Vector2(-.015f, .008f), -24f);
+        MakeToggle("FloodToggle", lights, new Vector2(.015f, .008f), 24f);
         Knob(lights, new Vector2(.050f, .006f), .010f);
         lights.Caption(font, "LIGHTS", new Vector2(0f, .042f), .00060f);
-        lights.Caption(font, "NAV", new Vector2(-.045f, -.022f), .00038f);
-        lights.Caption(font, "STRB", new Vector2(-.015f, -.022f), .00038f);
-        lights.Caption(font, "FLOOD", new Vector2(.015f, -.022f), .00038f);
-        lights.Caption(font, "PNL", new Vector2(.050f, -.022f), .00038f);
+        lights.Captions(font, .00038f, ("NAV", new Vector2(-.045f, -.022f)), ("STRB", new Vector2(-.015f, -.022f)),
+            ("FLOOD", new Vector2(.015f, -.022f)), ("PNL", new Vector2(.050f, -.022f)));
         lights.Finish();
 
         Panel fans = DeckPanel("ConsoleFans", root, side, across, 1.05f, true, .140f, .100f, layer);
@@ -752,7 +737,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             float x = -.048f + i * .032f;
-            MakeToggle("FanToggle" + fanNames[i], fans, new Vector2(x, 0f)).localRotation = Quaternion.Euler(24f, 0f, 0f);
+            MakeToggle("FanToggle" + fanNames[i], fans, new Vector2(x, 0f), 24f);
             fans.Caption(font, fanNames[i], new Vector2(x, -.026f), .00040f);
         }
         for (int i = 0; i < 5; i++)
@@ -765,33 +750,27 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         Knob(display, new Vector2(-.050f, -.004f), .009f);
         Knob(display, new Vector2(.005f, -.004f), .009f);
         display.Caption(font, "DISPLAY", new Vector2(-.020f, .019f), .00045f);
-        display.Caption(font, "HUD", new Vector2(-.028f, -.004f), .00038f);
-        display.Caption(font, "MFD", new Vector2(.027f, -.004f), .00038f);
+        display.Captions(font, .00038f, ("HUD", new Vector2(-.028f, -.004f)), ("MFD", new Vector2(.027f, -.004f)));
         display.Finish();
 
         Panel driveDeck = DeckPanel("ConsoleDrive", root, side, .4625f, 1.62f, false, .120f, .100f, layer);
         driveToggle = MakeToggle("DriveModeToggle", driveDeck, new Vector2(-.045f, .006f));
         ecsToggle = MakeToggle("EcsToggle", driveDeck, new Vector2(-.012f, .006f));
-        MakeToggle("CoilPrechargeToggle", driveDeck, new Vector2(.030f, .006f)).localRotation = Quaternion.Euler(26f, 0f, 0f);
-        MakeGuard("CoilPrechargeGuard", driveDeck, new Vector2(.030f, .006f), SkylarkMeshKit.HazardYellow);
+        MakeGuardedToggle("CoilPrechargeToggle", "CoilPrechargeGuard", driveDeck, new Vector2(.030f, .006f), SkylarkMeshKit.HazardYellow, 26f);
         driveDeck.Caption(font, "DRIVE", new Vector2(0f, .038f), .00060f);
-        driveDeck.Caption(font, "EV/HYB", new Vector2(-.045f, -.024f), .00038f);
-        driveDeck.Caption(font, "ECS", new Vector2(-.012f, -.024f), .00038f);
-        driveDeck.Caption(font, "COIL", new Vector2(.030f, -.024f), .00038f);
+        driveDeck.Captions(font, .00038f, ("EV/HYB", new Vector2(-.045f, -.024f)), ("ECS", new Vector2(-.012f, -.024f)), ("COIL", new Vector2(.030f, -.024f)));
         driveDeck.Finish();
 
         // Canopy lock: a fore-aft lever on the outboard deck edge aft of the throttle base; it lifts its front end when the canopy opens.
         float lockAcross = .556f;
         Transform lockFrame = Frame("CanopyLock", root, new Vector3(side * lockAcross, -.057f + (lockAcross - .44f) * .25f, 1.17f),
             Quaternion.Euler(0f, 0f, side * DeckRoll) * Quaternion.Euler(90f, 0f, 0f), layer);
-        var hinge = new SkylarkMeshKit.Builder();
-        hinge.Box(new Vector3(0f, 0f, -.006f), new Vector3(.020f, .016f, .013f));
-        hinge.Attach("CanopyLockHinge", lockFrame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
+        SkylarkMeshKit.Part("CanopyLockHinge", lockFrame, SkylarkMeshKit.DarkAlloy, layer,
+            b => b.Box(new Vector3(0f, 0f, -.006f), new Vector3(.020f, .016f, .013f)), false);
         canopyLockHandle = Frame("CanopyLockHandle", lockFrame, Vector3.zero, Quaternion.identity, layer);
-        var lockMesh = new SkylarkMeshKit.Builder();
-        lockMesh.BevelBox(new Vector3(0f, .045f, -.007f), new Vector3(.012f, .09f, .014f), .002f);
-        lockMesh.BevelBox(new Vector3(0f, .085f, -.009f), new Vector3(.018f, .016f, .018f), .003f);
-        lockMesh.Attach("CanopyLockBar", canopyLockHandle, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.HazardYellow, layer, false);
+        SkylarkMeshKit.Part("CanopyLockBar", canopyLockHandle, SkylarkMeshKit.HazardYellow, layer, b => b
+            .BevelBox(new Vector3(0f, .045f, -.007f), new Vector3(.012f, .09f, .014f), .002f)
+            .BevelBox(new Vector3(0f, .085f, -.009f), new Vector3(.018f, .016f, .018f), .003f), false);
 
         // Wall plates fill the frame bay between the pack's wall ribs at z 1.24-1.26 and 1.59-1.61.
         Panel breakers = WallPanel("WallBreakers", root, side, 1.425f, .09f, .29f, .12f, layer);
@@ -809,58 +788,48 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         const float side = 1f, across = .4925f;
 
         Panel gear = DeckPanel("ConsoleGear", root, side, across, .84f, true, .100f, .110f, layer);
-        MakeToggle("SteerToggle", gear, new Vector2(-.022f, .008f)).localRotation = Quaternion.Euler(24f, 0f, 0f);
-        MakeToggle("ParkBrakeToggle", gear, new Vector2(.022f, .008f)).localRotation = Quaternion.Euler(-24f, 0f, 0f);
+        MakeToggle("SteerToggle", gear, new Vector2(-.022f, .008f), 24f);
+        MakeToggle("ParkBrakeToggle", gear, new Vector2(.022f, .008f), -24f);
         gear.Caption(font, "GEAR", new Vector2(0f, .040f), .00060f);
-        gear.Caption(font, "STEER", new Vector2(-.022f, -.022f), .00038f);
-        gear.Caption(font, "BRAKE", new Vector2(.022f, -.022f), .00038f);
+        gear.Captions(font, .00038f, ("STEER", new Vector2(-.022f, -.022f)), ("BRAKE", new Vector2(.022f, -.022f)));
         gear.Finish();
 
         Panel elec = DeckPanel("ConsoleElec", root, side, across, .975f, true, .100f, .100f, layer);
         string[] elecNames = { "BATT", "GEN", "BUS" };
         for (int i = 0; i < 3; i++)
         {
-            MakeToggle("Elec" + elecNames[i] + "Toggle", elec, new Vector2(-.030f + i * .030f, .006f)).localRotation = Quaternion.Euler(24f, 0f, 0f);
+            MakeToggle("Elec" + elecNames[i] + "Toggle", elec, new Vector2(-.030f + i * .030f, .006f), 24f);
             elec.Caption(font, elecNames[i], new Vector2(-.030f + i * .030f, -.022f), .00038f);
         }
         elec.Caption(font, "ELEC", new Vector2(0f, .036f), .00060f);
         elec.Finish();
 
         Panel coil = DeckPanel("ConsoleCoil", root, side, across, 1.25f, false, .100f, .220f, layer);
-        MakeToggle("CoilChargeToggle", coil, new Vector2(-.020f, .045f)).localRotation = Quaternion.Euler(26f, 0f, 0f);
-        MakeGuard("CoilChargeGuard", coil, new Vector2(-.020f, .045f), SkylarkMeshKit.HazardYellow);
-        MakeToggle("CoilDumpToggle", coil, new Vector2(.022f, .045f)).localRotation = Quaternion.Euler(26f, 0f, 0f);
-        MakeGuard("CoilDumpGuard", coil, new Vector2(.022f, .045f), SkylarkMeshKit.SwitchRed);
+        MakeGuardedToggle("CoilChargeToggle", "CoilChargeGuard", coil, new Vector2(-.020f, .045f), SkylarkMeshKit.HazardYellow, 26f);
+        MakeGuardedToggle("CoilDumpToggle", "CoilDumpGuard", coil, new Vector2(.022f, .045f), SkylarkMeshKit.SwitchRed, 26f);
         Knob(coil, new Vector2(0f, -.020f), .012f);
         coilReadyLed = MakeLed("CoilReadyLed", coil, new Vector2(-.018f, -.075f), new Vector2(.018f, .009f), font, "RDY", .00030f);
         coilLowLed = MakeLed("CoilLowLed", coil, new Vector2(.018f, -.075f), new Vector2(.018f, .009f), font, "LOW", .00030f);
         coil.Caption(font, "COIL", new Vector2(0f, .095f), .00060f);
-        coil.Caption(font, "CHG", new Vector2(-.020f, .014f), .00038f);
-        coil.Caption(font, "DUMP", new Vector2(.022f, .014f), .00038f);
-        coil.Caption(font, "RATE", new Vector2(0f, -.045f), .00038f);
+        coil.Captions(font, .00038f, ("CHG", new Vector2(-.020f, .014f)), ("DUMP", new Vector2(.022f, .014f)), ("RATE", new Vector2(0f, -.045f)));
         coil.Finish();
 
         Panel arm = DeckPanel("ConsoleArm", root, side, .505f, 1.54f, false, .066f, .220f, layer, .006f);
-        masterArmToggle = MakeToggle("MasterArmToggle", arm, new Vector2(0f, .050f));
-        masterArmGuard = MakeGuard("MasterArmGuard", arm, new Vector2(0f, .050f), SkylarkMeshKit.SwitchRed);
-        MakeToggle("JettisonToggle", arm, new Vector2(0f, -.035f)).localRotation = Quaternion.Euler(26f, 0f, 0f);
-        MakeGuard("JettisonGuard", arm, new Vector2(0f, -.035f), SkylarkMeshKit.HazardYellow);
+        (masterArmToggle, masterArmGuard) = MakeGuardedToggle("MasterArmToggle", "MasterArmGuard", arm, new Vector2(0f, .050f), SkylarkMeshKit.SwitchRed);
+        MakeGuardedToggle("JettisonToggle", "JettisonGuard", arm, new Vector2(0f, -.035f), SkylarkMeshKit.HazardYellow, 26f);
         arm.Caption(font, "ARM", new Vector2(0f, .095f), .00060f);
-        arm.Caption(font, "MASTER", new Vector2(0f, .020f), .00038f);
-        arm.Caption(font, "JETT", new Vector2(0f, -.065f), .00038f);
+        arm.Captions(font, .00038f, ("MASTER", new Vector2(0f, .020f)), ("JETT", new Vector2(0f, -.065f)));
         arm.Finish();
 
         Panel link = WallPanel("WallC2Link", root, side, 1.425f, .09f, .26f, .10f, layer);
         Knob(link, new Vector2(-.090f, -.004f), .013f);
         Knob(link, new Vector2(-.045f, -.004f), .013f);
-        MakeToggle("C2XmitToggle", link, new Vector2(.010f, -.004f)).localRotation = Quaternion.Euler(24f, 0f, 0f);
-        MakeToggle("C2SquelchToggle", link, new Vector2(.045f, -.004f)).localRotation = Quaternion.Euler(-24f, 0f, 0f);
+        MakeToggle("C2XmitToggle", link, new Vector2(.010f, -.004f), 24f);
+        MakeToggle("C2SquelchToggle", link, new Vector2(.045f, -.004f), -24f);
         linkLed = MakeLed("C2LinkLed", link, new Vector2(.095f, -.004f), new Vector2(.022f, .012f), font, "LINK", .00038f);
         link.Caption(font, "C2 LINK", new Vector2(0f, .038f), .00060f);
-        link.Caption(font, "CHAN", new Vector2(-.090f, -.034f), .00038f);
-        link.Caption(font, "VOL", new Vector2(-.045f, -.034f), .00038f);
-        link.Caption(font, "XMIT", new Vector2(.010f, -.034f), .00038f);
-        link.Caption(font, "SQL", new Vector2(.045f, -.034f), .00038f);
+        link.Captions(font, .00038f, ("CHAN", new Vector2(-.090f, -.034f)), ("VOL", new Vector2(-.045f, -.034f)),
+            ("XMIT", new Vector2(.010f, -.034f)), ("SQL", new Vector2(.045f, -.034f)));
         link.Finish();
     }
 
@@ -895,10 +864,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     {
         const float rim = .0015f;
         panel.Hardware.Bezel(new Vector3(at.x, at.y, panel.Face - .001f), size + Vector2.one * (2f * rim), size, .003f, .0012f, .0006f, 1);
-        var lens = new SkylarkMeshKit.Builder();
-        lens.Box(Vector3.zero, new Vector3(size.x, size.y, .0015f));
-        Renderer renderer = lens.Attach(name, panel.Frame, new Vector3(at.x, at.y, panel.Face - .0005f), Quaternion.identity, Vector3.one,
-            SkylarkMeshKit.LampBase, panel.Layer, false).GetComponent<Renderer>();
+        Renderer renderer = SkylarkMeshKit.Part(name, panel.Frame, new Vector3(at.x, at.y, panel.Face - .0005f), Quaternion.identity, Vector3.one,
+            SkylarkMeshKit.LampBase, panel.Layer, b => b.Box(Vector3.zero, new Vector3(size.x, size.y, .0015f)), false).GetComponent<Renderer>();
         if (legend != null)
         {
             TextMeshPro text = AddCaption(font, panel.Frame, legend, new Vector3(at.x, at.y, panel.Face - .0018f), legendScale, panel.Layer);
@@ -911,43 +878,45 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         return renderer;
     }
 
-    private static Transform MakeToggle(string name, Panel panel, Vector2 at)
+    private static Transform MakeToggle(string name, Panel panel, Vector2 at, float? tiltDeg = null)
     {
         panel.Hardware.Cylinder(new Vector3(at.x, at.y, panel.Face + .0005f), new Vector3(at.x, at.y, panel.Face - .0075f), .007f, .0065f, 16);
-        Transform pivot = Frame(name + "Pivot", panel.Frame, new Vector3(at.x, at.y, panel.Face - .0055f), Quaternion.identity, panel.Layer);
-        var batMesh = new SkylarkMeshKit.Builder();
-        batMesh.Cylinder(Vector3.zero, new Vector3(0f, 0f, -.021f), .0025f, .004f, 16);
+        Transform pivot = Frame(name + "Pivot", panel.Frame, new Vector3(at.x, at.y, panel.Face - .0055f),
+            tiltDeg.HasValue ? Quaternion.Euler(tiltDeg.Value, 0f, 0f) : Quaternion.identity, panel.Layer);
         // Ball tip from two frustums; it ends at face -.0305, just short of the guard frames (face -.0315).
-        batMesh.Cylinder(new Vector3(0f, 0f, -.021f), new Vector3(0f, 0f, -.023f), .004f, .0045f, 12);
-        batMesh.Cylinder(new Vector3(0f, 0f, -.023f), new Vector3(0f, 0f, -.025f), .0045f, .0025f, 12);
-        batMesh.Attach(name + "Bat", pivot, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, panel.Layer);
+        SkylarkMeshKit.Part(name + "Bat", pivot, SkylarkMeshKit.Chrome, panel.Layer, batMesh => batMesh
+            .Cylinder(Vector3.zero, new Vector3(0f, 0f, -.021f), .0025f, .004f, 16)
+            .Cylinder(new Vector3(0f, 0f, -.021f), new Vector3(0f, 0f, -.023f), .004f, .0045f, 12)
+            .Cylinder(new Vector3(0f, 0f, -.023f), new Vector3(0f, 0f, -.025f), .0045f, .0025f, 12));
         return pivot;
     }
 
-    // Flip guard over a toggle at `at`: hinged 18 mm above it, a thin U-cover (two cheeks down to the plate and a top frame open
-    // in the middle) clears the bat tip (z face-.034), so the switch stays visible through the cover.
+    // Flip guard over a toggle at `at`: hinged 18 mm above it, a thin U-cover clears the bat tip so the switch stays visible.
     private static Transform MakeGuard(string name, Panel panel, Vector2 at, Material material)
     {
         float hingeZ = panel.Face - .001f;
         panel.Hardware.Cylinder(new Vector3(at.x - .012f, at.y + .018f, hingeZ - .002f), new Vector3(at.x + .012f, at.y + .018f, hingeZ - .002f), .0025f, .0025f, 12);
         Transform hinge = Frame(name, panel.Frame, new Vector3(at.x, at.y + .018f, hingeZ), Quaternion.identity, panel.Layer);
-        var guard = new SkylarkMeshKit.Builder();
-        foreach (float sx in new[] { -1f, 1f })
+        SkylarkMeshKit.Part(name + "Cap", hinge, material, panel.Layer, guard =>
         {
-            guard.Box(new Vector3(sx * .0085f, -.018f, -.015f), new Vector3(.002f, .034f, .034f));
-            guard.Box(new Vector3(sx * .0075f, -.018f, -.032f), new Vector3(.005f, .034f, .003f));
-        }
-        guard.Box(new Vector3(0f, -.0015f, -.032f), new Vector3(.020f, .003f, .003f));
-        guard.Box(new Vector3(0f, -.0335f, -.032f), new Vector3(.020f, .003f, .003f));
-        guard.Attach(name + "Cap", hinge, Vector3.zero, Quaternion.identity, Vector3.one, material, panel.Layer);
+            foreach (float sx in new[] { -1f, 1f })
+                guard.Box(new Vector3(sx * .0085f, -.018f, -.015f), new Vector3(.002f, .034f, .034f))
+                    .Box(new Vector3(sx * .0075f, -.018f, -.032f), new Vector3(.005f, .034f, .003f));
+            guard.Box(new Vector3(0f, -.0015f, -.032f), new Vector3(.020f, .003f, .003f))
+                .Box(new Vector3(0f, -.0335f, -.032f), new Vector3(.020f, .003f, .003f));
+        });
         return hinge;
     }
+
+    private static (Transform toggle, Transform guard) MakeGuardedToggle(string toggleName, string guardName, Panel panel,
+        Vector2 at, Material guardMaterial, float? tiltDeg = null) =>
+        (MakeToggle(toggleName, panel, at, tiltDeg), MakeGuard(guardName, panel, at, guardMaterial));
 
     private static void Knob(Panel panel, Vector2 at, float radius)
     {
         float f = panel.Face;
-        panel.Black.Cylinder(new Vector3(at.x, at.y, f + .0005f), new Vector3(at.x, at.y, f - .004f), radius * 1.2f, radius * 1.2f, 20);
-        panel.Black.Cylinder(new Vector3(at.x, at.y, f - .004f), new Vector3(at.x, at.y, f - .013f), radius, radius * .9f, 20);
+        panel.Black.Cylinder(new Vector3(at.x, at.y, f + .0005f), new Vector3(at.x, at.y, f - .004f), radius * 1.2f, radius * 1.2f, 20)
+            .Cylinder(new Vector3(at.x, at.y, f - .004f), new Vector3(at.x, at.y, f - .013f), radius, radius * .9f, 20);
         panel.White.Box(new Vector3(at.x, at.y + radius * .45f, f - .0135f), new Vector3(.0022f, radius * .8f, .0015f));
     }
 
@@ -958,25 +927,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         panel.White.HollowRing(new Vector3(at.x, at.y, f - .0045f), Vector3.forward, .0055f, .0072f, .003f, 12);
     }
 
-    private static TextMeshPro AddCaption(TMP_FontAsset font, Transform parent, string textValue, Vector3 localPos, float scale, int layer)
-    {
-        if (font == null) return null;
-        var go = new GameObject("Lbl_" + textValue, typeof(RectTransform), typeof(TextMeshPro)) { layer = layer };
-        var tmp = go.GetComponent<TextMeshPro>();
-        tmp.rectTransform.SetParent(parent, false);
-        tmp.rectTransform.SetLocalPositionAndRotation(localPos, Quaternion.identity);
-        tmp.rectTransform.localScale = Vector3.one * scale;
-        tmp.rectTransform.sizeDelta = new Vector2(80f, 18f);
-        tmp.font = font;
-        tmp.fontSize = 14f;
-        tmp.isOrthographic = true;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.enableWordWrapping = false;
-        tmp.color = new Color(.68f, .76f, .78f);
-        tmp.text = textValue;
-        tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return tmp;
-    }
+    private static TextMeshPro AddCaption(TMP_FontAsset font, Transform parent, string textValue, Vector3 localPos, float scale, int layer) =>
+        SkylarkCockpit.CreateLabel(font, "Lbl_" + textValue, parent, textValue, localPos, scale, new Vector2(80f, 18f), 14f, new Color(.68f, .76f, .78f), layer);
 
     private void Awake()
     {
@@ -1016,6 +968,11 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         inputs = aircraft.GetInputs();
     }
 
+    private static void SetEulerX(Transform part, float degrees)
+    {
+        if (part != null) part.localRotation = Quaternion.Euler(degrees, 0f, 0f);
+    }
+
     private void LateUpdate()
     {
         if (aircraft == null || gearKnobLed == null) return;
@@ -1037,11 +994,11 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         bool gearDown = aircraft.gearState == LandingGear.GearState.LockedExtended || aircraft.gearState == LandingGear.GearState.Extending;
         gearPos = Mathf.MoveTowards(gearPos, gearDown ? 1f : 0f, dt * 6f);
         // +x tips the lever up the plate, so gear down (gearPos 1) puts the wheel low, as on every gear handle.
-        if (gearLever != null) gearLever.localRotation = Quaternion.Euler(Mathf.Lerp(26f, -26f, gearPos), 0f, 0f);
+        SetEulerX(gearLever, Mathf.Lerp(26f, -26f, gearPos));
 
         bool plane = flight != null && flight.Mode == VectorMode.Plane;
         modePos = Mathf.MoveTowards(modePos, plane ? 1f : 0f, dt * 8f);
-        if (modeSwitch != null) modeSwitch.localRotation = Quaternion.Euler(Mathf.Lerp(-26f, 26f, modePos), 0f, 0f);
+        SetEulerX(modeSwitch, Mathf.Lerp(-26f, 26f, modePos));
 
         float targetDial = drive == null ? 0f : drive.Mode == DriveMode.Auto ? -42f : drive.Mode == DriveMode.Ev ? 0f : 42f;
         driveAngle = Mathf.MoveTowards(driveAngle, targetDial, dt * 240f);
@@ -1049,24 +1006,24 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
         bool mastUp = mast != null && mast.Deployed;
         mastPos = Mathf.MoveTowards(mastPos, mastUp ? 1f : 0f, dt * 7f);
-        if (mastGuard != null) mastGuard.localRotation = Quaternion.Euler(Mathf.Lerp(0f, 72f, mastPos), 0f, 0f);
-        if (mastSwitch != null) mastSwitch.localRotation = Quaternion.Euler(Mathf.Lerp(26f, -26f, mastPos), 0f, 0f);
+        SetEulerX(mastGuard, Mathf.Lerp(0f, 72f, mastPos));
+        SetEulerX(mastSwitch, Mathf.Lerp(26f, -26f, mastPos));
 
         bool armed = aircraft.weaponStations.Count > 0 && aircraft.weaponManager.currentWeaponStation == aircraft.weaponStations[0];
         armPos = Mathf.MoveTowards(armPos, armed ? 1f : 0f, dt * 8f);
-        if (armSwitch != null) armSwitch.localRotation = Quaternion.Euler(Mathf.Lerp(26f, -26f, armPos), 0f, 0f);
-        if (masterArmGuard != null) masterArmGuard.localRotation = Quaternion.Euler(Mathf.Lerp(0f, 72f, armPos), 0f, 0f);
-        if (masterArmToggle != null) masterArmToggle.localRotation = Quaternion.Euler(Mathf.Lerp(26f, -26f, armPos), 0f, 0f);
+        SetEulerX(armSwitch, Mathf.Lerp(26f, -26f, armPos));
+        SetEulerX(masterArmGuard, Mathf.Lerp(0f, 72f, armPos));
+        SetEulerX(masterArmToggle, Mathf.Lerp(26f, -26f, armPos));
 
         float openAmt = canopy != null ? canopy.openAmount : 0f;
         canopyPos = Mathf.MoveTowards(canopyPos, openAmt > .05f ? 1f : 0f, dt * 5f);
-        if (canopyLockHandle != null) canopyLockHandle.localRotation = Quaternion.Euler(canopyPos * -30f, 0f, 0f);
-        if (ecsToggle != null) ecsToggle.localRotation = Quaternion.Euler(aircraft.Ignition ? 24f : -24f, 0f, 0f);
-        if (driveToggle != null) driveToggle.localRotation = Quaternion.Euler(drive != null && drive.Electric ? 24f : -24f, 0f, 0f);
+        SetEulerX(canopyLockHandle, canopyPos * -30f);
+        SetEulerX(ecsToggle, aircraft.Ignition ? 24f : -24f);
+        SetEulerX(driveToggle, drive != null && drive.Electric ? 24f : -24f);
         if (navToggle != null)
         {
             bool navOn = navSourceLens != null && navSourceLens.sharedMaterial != null && navSourceLens.sharedMaterial.name.Contains("Lit");
-            navToggle.localRotation = Quaternion.Euler(navOn ? 24f : -24f, 0f, 0f);
+            SetEulerX(navToggle, navOn ? 24f : -24f);
         }
 
         if (inputs != null)
@@ -1153,21 +1110,19 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         SetKeypad(KeyBacklight);
     }
 
+    private void DarkenLeds(params Renderer[] leds)
+    {
+        if (leds == null) return;
+        foreach (Renderer r in leds) SetLed(r, LedOff, 0f);
+    }
+
     private void SetAllDark()
     {
         powered = false;
-        SetLed(gearKnobLed, LedOff, 0f);
-        SetLed(hoverLed, LedOff, 0f);
-        SetLed(landingLed, LedOff, 0f);
-        SetLed(modeDrnLed, LedOff, 0f);
-        SetLed(modePlnLed, LedOff, 0f);
-        SetLed(c2TxLed, LedOff, 0f);
-        SetLed(linkLed, LedOff, 0f);
-        SetLed(coilReadyLed, LedOff, 0f);
-        SetLed(coilLowLed, LedOff, 0f);
-        if (gearWheelLeds != null) foreach (Renderer r in gearWheelLeds) SetLed(r, LedOff, 0f);
-        if (coilChargeLeds != null) foreach (Renderer r in coilChargeLeds) SetLed(r, LedOff, 0f);
-        if (annunciatorLeds != null) foreach (Renderer r in annunciatorLeds) SetLed(r, LedOff, 0f);
+        DarkenLeds(gearKnobLed, hoverLed, landingLed, modeDrnLed, modePlnLed, c2TxLed, linkLed, coilReadyLed, coilLowLed);
+        DarkenLeds(gearWheelLeds);
+        DarkenLeds(coilChargeLeds);
+        DarkenLeds(annunciatorLeds);
         SetKeypad(LegendDark);
     }
 
@@ -1208,9 +1163,8 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         // Plate from `back` (sunk into the host surface) to the face, with a screw head in each corner.
         internal void Plate(float width, float height, float back)
         {
-            var plate = new SkylarkMeshKit.Builder();
-            plate.Box(new Vector3(0f, 0f, (Face + back) * .5f), new Vector3(width, height, back - Face));
-            plate.Attach(name + "Plate", Frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.PanelGrey, Layer);
+            SkylarkMeshKit.Part(name + "Plate", Frame, SkylarkMeshKit.PanelGrey, Layer,
+                p => p.Box(new Vector3(0f, 0f, (Face + back) * .5f), new Vector3(width, height, back - Face)));
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sy in new[] { -1f, 1f })
                 {
@@ -1222,11 +1176,16 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         internal void Caption(TMP_FontAsset font, string text, Vector2 at, float scale) =>
             AddCaption(font, Frame, text, new Vector3(at.x, at.y, Face - .0005f), scale, Layer);
 
+        internal void Captions(TMP_FontAsset font, float scale, params (string text, Vector2 at)[] items)
+        {
+            for (int i = 0; i < items.Length; i++) Caption(font, items[i].text, items[i].at, scale);
+        }
+
         internal void Finish()
         {
-            if (!Hardware.IsEmpty) Hardware.Attach(name + "Hardware", Frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, Layer);
-            if (!Black.IsEmpty) Black.Attach(name + "Knobs", Frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.KnobBlack, Layer);
-            if (!White.IsEmpty) White.Attach(name + "Marks", Frame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleWhite, Layer, false);
+            if (!Hardware.IsEmpty) Hardware.Attach(name + "Hardware", Frame, SkylarkMeshKit.DarkAlloy, Layer);
+            if (!Black.IsEmpty) Black.Attach(name + "Knobs", Frame, SkylarkMeshKit.KnobBlack, Layer);
+            if (!White.IsEmpty) White.Attach(name + "Marks", Frame, SkylarkMeshKit.ConsoleWhite, Layer, false);
         }
     }
 }
@@ -1277,10 +1236,9 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         if (bezelMaterial == null) bezelMaterial = Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f);
         surface.sharedMaterial = glassMaterial;
         surface.shadowCastingMode = ShadowCastingMode.Off;
-        var bezel = new SkylarkMeshKit.Builder();
-        bezel.Bezel(new Vector3(0f, 0f, -.0015f), new Vector2(.620f, .072f), new Vector2(.596f, .054f), .027f, .010f, .002f, 5);
-        bezel.Attach("FlightStripBezel", mount, Vector3.zero, Quaternion.identity, Vector3.one,
-            bezelMaterial, mount.gameObject.layer, castShadows: false);
+        int layer = mount.gameObject.layer;
+        SkylarkMeshKit.Part("FlightStripBezel", mount, bezelMaterial, layer,
+            b => b.Bezel(new Vector3(0f, 0f, -.0015f), new Vector2(.620f, .072f), new Vector2(.596f, .054f), .027f, .010f, .002f, 5), castShadows: false);
 
         var strip = panel.GetComponent<SkylarkFlightStrip>();
         strip.aircraft = aircraft;
@@ -1288,35 +1246,20 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         strip.housing = surface;
         strip.readouts = new TextMeshPro[Headers.Length];
         for (int i = 0; i < strip.readouts.Length; i++)
+            strip.readouts[i] = SkylarkCockpit.CreateLabel(font, Headers[i], mount, string.Empty,
+                new Vector3((i - 1.5f) * .151f, .001f, -.013f), .00155f, new Vector2(94f, 38f), 17f, Normal);
+
+        SkylarkMeshKit.Part("FlightStripTrim", mount, SkylarkMeshKit.DarkAlloy, layer, trim =>
         {
-            var field = new GameObject(Headers[i], typeof(RectTransform), typeof(TextMeshPro));
-            var text = field.GetComponent<TextMeshPro>();
-            text.rectTransform.SetParent(mount, false);
-            text.rectTransform.localPosition = new Vector3((i - 1.5f) * .151f, .001f, -.013f);
-            text.rectTransform.localScale = Vector3.one * .00155f;
-            text.rectTransform.sizeDelta = new Vector2(94f, 38f);
-            text.font = font;
-            text.fontSize = 17f;
-            text.isOrthographic = true;
-            text.alignment = TextAlignmentOptions.Center;
-            text.enableWordWrapping = false;
-            text.color = Normal;
-            text.text = string.Empty;
-            text.renderer.shadowCastingMode = ShadowCastingMode.Off;
-            strip.readouts[i] = text;
-        }
+            for (int d = 0; d < 3; d++)
+                trim.Box(new Vector3((d - 1f) * .151f, 0f, -.0126f), new Vector3(.0022f, .048f, .002f));
+            foreach (float cx in new[] { -.298f, .298f })
+                foreach (float cy in new[] { -.024f, .024f })
+                    trim.Cylinder(new Vector3(cx, cy, -.016f), new Vector3(cx, cy, -.013f), .004f, .004f, 12);
+        }, castShadows: false);
 
-        var trim = new SkylarkMeshKit.Builder();
-        for (int d = 0; d < 3; d++)
-            trim.Box(new Vector3((d - 1f) * .151f, 0f, -.0126f), new Vector3(.0022f, .048f, .002f));
-        foreach (float cx in new[] { -.298f, .298f })
-            foreach (float cy in new[] { -.024f, .024f })
-                trim.Cylinder(new Vector3(cx, cy, -.016f), new Vector3(cx, cy, -.013f), .004f, .004f, 12);
-        trim.Attach("FlightStripTrim", mount, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, mount.gameObject.layer, castShadows: false);
-
-        var barMesh = new SkylarkMeshKit.Builder();
-        barMesh.Box(new Vector3(.052f, 0f, 0f), new Vector3(.104f, .0045f, .0018f));
-        Transform bar = barMesh.Attach("FlightStripBattBar", mount, new Vector3(1.5f * .151f - .203f, -.0275f, -.0132f), Quaternion.identity, Vector3.one, SkylarkMeshKit.LampBase, mount.gameObject.layer, castShadows: false);
+        Transform bar = SkylarkMeshKit.Part("FlightStripBattBar", mount, new Vector3(1.5f * .151f - .203f, -.0275f, -.0132f),
+            Quaternion.identity, Vector3.one, SkylarkMeshKit.LampBase, layer, b => b.Box(new Vector3(.052f, 0f, 0f), new Vector3(.104f, .0045f, .0018f)), castShadows: false);
         strip.batteryBar = bar;
         strip.batteryBarRenderer = bar.GetComponent<MeshRenderer>();
     }

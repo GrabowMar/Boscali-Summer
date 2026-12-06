@@ -67,6 +67,10 @@ internal static class Reflect
     {
         if (type == null || string.IsNullOrEmpty(name)) return null;
         try { return AccessTools.FieldRefAccess<T>(type, name); }
-        catch (Exception) { return null; }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("Reflect.FieldRef:" + type.Name + "." + name, ex);
+            return null;
+        }
     }
 }

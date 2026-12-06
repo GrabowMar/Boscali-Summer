@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using BepInEx.Configuration;
+using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Patches;
 using BoscaliSummer.Features.World.Presentation;
 using BoscaliSummer.Features.World.Runtime;
@@ -103,6 +104,9 @@ internal sealed class WorldModule : FeatureModule
         ctx.OnTeardown(() =>
         {
             WeatherState.ClearBindings();
+            CanopyGlassResolver.ResetForScene();
+            HighAltitudeSky.Clear();
+            WeatherClimate.Local = null;
             MapLoadPatch.BeforeLoad -= MapLoaderListPatch.EnsureListed;
             BoscaliMission.ExtraGroups -= missions.Groups;
             BoscaliMission.Labels -= missions.Label;

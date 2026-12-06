@@ -10,9 +10,12 @@ using BoscaliSummer.Features.Theater.Runtime.Trenches;
 
 namespace BoscaliSummer.Features.Theater.Patches;
 
-[HarmonyPatch(typeof(Factory), "ProduceUnit")]
+[HarmonyPatch]
 internal static class NationFactoryPatch
 {
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.FactoryProduceUnit;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static bool Prefix(Factory __instance) => !NationService.Manages(__instance);
 }
 
@@ -25,7 +28,7 @@ internal static class NationConvoyDrawPatch
 [HarmonyPatch]
 internal static class NationConvoyGatePatch
 {
-    private static System.Reflection.MethodBase TargetMethod() => NativeRpc.Find(typeof(NuclearOption.Networking.Player), "UserCode_CmdPurchaseConvoy");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.PlayerCmdPurchaseConvoy;
 
     private static bool Prepare() => TargetMethod() != null;
 
@@ -60,7 +63,7 @@ internal static class HighCommandDamagePatch
 [HarmonyPatch]
 internal static class TrenchNestClientPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Building), "OnStartClient");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BuildingOnStartClient;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Building __instance)
@@ -72,7 +75,7 @@ internal static class TrenchNestClientPatch
 [HarmonyPatch]
 internal static class TrenchNestServerPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Building), "OnStartServer");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BuildingOnStartServer;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Building __instance)

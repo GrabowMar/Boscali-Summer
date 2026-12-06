@@ -48,6 +48,7 @@ internal sealed class RadioModule : FeatureModule
             ctx.AddMfdPage(new RadioMfdPanel(radio));
             ScopeBus.RegisterGauge("radio", (GaugeProvider)radio.ReadScopeGauge);
             ctx.OnTeardown(() => ScopeBus.UnregisterGauge("radio", (GaugeProvider)radio.ReadScopeGauge));
+            ctx.OnTeardown(RadioStationIconCache.Clear);
         }
 
         ChatterService chatter = ctx.AddSceneService<ChatterService>(35);

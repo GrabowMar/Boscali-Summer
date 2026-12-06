@@ -222,14 +222,14 @@ internal static class SpaceCockpitThreatProbe
         bool rwr = now < spikeUntil;
         bool missile;
         try { MissileWarning warning = aircraft.GetMissileWarningSystem(); missile = warning != null && warning.IsWarning(); }
-        catch (Exception) { missile = false; }
+        catch (Exception ex) { ModLog.WarnOnce("Support.ThreatProbe.Missile", ex); missile = false; }
         float terrain = 0f;
         try
         {
             TerrainWarningSystem system = aircraft.autopilot != null ? aircraft.autopilot.GetTerrainWarningSystem() : null;
             if (system != null && aircraft.rb != null && aircraft.cockpit != null) { system.CheckTerrain(); terrain = system.urgency; }
         }
-        catch (Exception) { terrain = 0f; }
+        catch (Exception ex) { ModLog.WarnOnce("Support.ThreatProbe.Terrain", ex); terrain = 0f; }
         cached = new CockpitThreatSnapshot(true, rwr, missile, NearestKnownBandit(player, aircraft), terrain, true);
         haveCached = true;
         snapshot = cached;
@@ -284,7 +284,7 @@ internal static class SpaceCockpitThreatProbe
             }
             if (spike) spikeUntil = now + SpikeHoldSeconds;
         }
-        catch (Exception) {  }
+        catch (Exception ex) { ModLog.WarnOnce("Support.ThreatProbe.Rwr", ex); }
     }
 
     private static void PruneEmitters(float now)

@@ -192,11 +192,9 @@ internal static class PmcPatches
     {
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            foreach (string name in new[] { "Rearmer_OnInitialize", "Rearmer_OnUnitDisabled", "Rearmer_OnChangeFaction" })
-            {
-                MethodBase method = AccessTools.Method(typeof(Rearmer), name);
-                if (method != null) yield return method;
-            }
+            if (GameRefs.NativeCore.RearmerOnInitialize != null) yield return GameRefs.NativeCore.RearmerOnInitialize;
+            if (GameRefs.NativeCore.RearmerOnUnitDisabled != null) yield return GameRefs.NativeCore.RearmerOnUnitDisabled;
+            if (GameRefs.NativeCore.RearmerOnChangeFaction != null) yield return GameRefs.NativeCore.RearmerOnChangeFaction;
         }
 
         [HarmonyPrefix]
@@ -243,11 +241,9 @@ internal static class PmcPatches
     [HarmonyPatch]
     internal static class EditorUnitColorPatch
     {
-        private static MethodBase Target() => AccessTools.Method("NuclearOption.MissionEditorScripts.EditorCursor:SetUnitColor");
+        private static bool Prepare() => GameRefs.EditorRefs.EditorCursorSetUnitColor != null;
 
-        private static bool Prepare() => Target() != null;
-
-        private static MethodBase TargetMethod() => Target();
+        private static MethodBase TargetMethod() => GameRefs.EditorRefs.EditorCursorSetUnitColor;
 
         [HarmonyPrefix]
         private static void Before(Unit unit, ref Faction faction)

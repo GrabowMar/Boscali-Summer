@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
 internal static class AegisRegisterPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponManager), nameof(WeaponManager.RegisterWeapon));
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerRegisterWeapon;
     private static bool Prepare() => TargetMethod() != null && AegisCountermeasure.HasNativeRail;
 
     private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
@@ -44,7 +44,7 @@ internal static class AegisRegisterPatch
 [HarmonyPatch]
 internal static class AegisCountermeasureOrderPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(CountermeasureManager), nameof(CountermeasureManager.RegisterCountermeasure));
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.CountermeasureManagerRegister;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(CountermeasureManager __instance)
@@ -77,7 +77,7 @@ internal static class AegisCountermeasureOrderPatch
 [HarmonyPatch]
 internal static class AegisCountermeasureRemovalPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(CountermeasureManager), "DeregisterCountermeasure");
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.CountermeasureManagerDeregister;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(CountermeasureManager __instance, Countermeasure countermeasure)
@@ -103,7 +103,7 @@ internal static class AegisCountermeasureRemovalPatch
 [HarmonyPatch]
 internal static class AegisCountermeasureRearmPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(CountermeasureManager), "Rearm");
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.CountermeasureManagerRearm;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(CountermeasureManager __instance)
@@ -116,12 +116,12 @@ internal static class AegisCountermeasureRearmPatch
 [HarmonyPatch]
 internal static class AegisIndicatorPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(CountermeasureIndicator), nameof(CountermeasureIndicator.Refresh));
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.CountermeasureIndicatorRefresh;
     private static bool Prepare() => TargetMethod() != null &&
-        AccessTools.Field(typeof(CountermeasureIndicator), "aircraft")?.FieldType == typeof(Aircraft) &&
-        AccessTools.Field(typeof(CountermeasureIndicator), "counterImage")?.FieldType == typeof(Image) &&
-        AccessTools.Field(typeof(CountermeasureIndicator), "counterName")?.FieldType == typeof(Text) &&
-        AccessTools.Field(typeof(CountermeasureIndicator), "counterAmmo")?.FieldType == typeof(Text);
+        GameRefs.AircraftRefs.CountermeasureIndicatorAircraft?.FieldType == typeof(Aircraft) &&
+        GameRefs.AircraftRefs.CountermeasureIndicatorCounterImage?.FieldType == typeof(Image) &&
+        GameRefs.AircraftRefs.CountermeasureIndicatorCounterName?.FieldType == typeof(Text) &&
+        GameRefs.AircraftRefs.CountermeasureIndicatorCounterAmmo?.FieldType == typeof(Text);
 
     private static bool Prefix(CountermeasureIndicator __instance, Aircraft ___aircraft, Image ___counterImage, Text ___counterName, Text ___counterAmmo)
     {
@@ -174,10 +174,10 @@ internal static class AegisCombatHudPatch
         else manager.UpdateHUD();
     }
 
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(CombatHUD), nameof(CombatHUD.DisplayCountermeasureAmmo));
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.CombatHudDisplayCountermeasureAmmo;
     private static bool Prepare() => TargetMethod() != null &&
-        AccessTools.Field(typeof(CombatHUD), "countermeasureName")?.FieldType == typeof(TextMeshProUGUI) &&
-        AccessTools.Field(typeof(CombatHUD), "countermeasureAmmo")?.FieldType == typeof(TextMeshProUGUI);
+        GameRefs.UiRefs.CombatHudCountermeasureName?.FieldType == typeof(TextMeshProUGUI) &&
+        GameRefs.UiRefs.CombatHudCountermeasureAmmo?.FieldType == typeof(TextMeshProUGUI);
 
     private static void Postfix(TextMeshProUGUI ___countermeasureName, TextMeshProUGUI ___countermeasureAmmo)
     {
@@ -197,7 +197,7 @@ internal static class AegisCombatHudPatch
 [HarmonyPatch]
 internal static class AegisFinsPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "StartMissile");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileStartMissile;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Missile __instance)
@@ -209,7 +209,7 @@ internal static class AegisFinsPatch
 [HarmonyPatch]
 internal static class AlexRegisterPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponManager), nameof(WeaponManager.RegisterWeapon));
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerRegisterWeapon;
     private static bool Prepare() => TargetMethod() != null && AegisCountermeasure.HasNativeRail;
 
     private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)

@@ -49,7 +49,14 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
     }
 
     internal void ConfigureBypass(ConfigEntry<bool> bypass) => bypassRequirements = bypass;
-    private void OnDestroy() { if (ProgressionRuntime.Active == this) ProgressionRuntime.Active = null; }
+
+    internal void ReleaseInstance()
+    {
+        ResetForScene();
+        if (ReferenceEquals(ProgressionRuntime.Active, this)) ProgressionRuntime.Active = null;
+    }
+
+    private void OnDestroy() => ReleaseInstance();
     internal void ReportOffline() { unlockPending = false; LastResult = "No host connection."; }
     internal void RequestTune(Aircraft aircraft, int index) { if (IsActive && network != null) network.RequestPlaneTune(aircraft, index); }
     internal bool HasTunes => IsActive && network != null && network.HasTunes;

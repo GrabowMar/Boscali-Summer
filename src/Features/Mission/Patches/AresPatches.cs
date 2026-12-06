@@ -32,8 +32,10 @@ internal static class AresShockwavePatch
 {
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        yield return AccessTools.Method(typeof(UnitPart), nameof(UnitPart.TakeShockwave));
-        yield return AccessTools.Method(typeof(AeroPart), nameof(AeroPart.TakeShockwave));
+        if (GameRefs.NativeCore.UnitPartTakeShockwave != null)
+            yield return GameRefs.NativeCore.UnitPartTakeShockwave;
+        if (GameRefs.NativeCore.AeroPartTakeShockwave != null)
+            yield return GameRefs.NativeCore.AeroPartTakeShockwave;
     }
 
     private static bool Prefix(UnitPart __instance) => !AresCheats.Protects(__instance.parentUnit);

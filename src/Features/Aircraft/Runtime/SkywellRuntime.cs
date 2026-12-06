@@ -541,6 +541,7 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (instance == this) instance = null;
     }
 }

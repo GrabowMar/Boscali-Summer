@@ -257,6 +257,7 @@ internal static class MapCatalog
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException || error is NotSupportedException)
         {
+            ModLog.WarnOnce("MapCatalog.LooseMatches:" + manifest.id, error);
             return false;
         }
     }

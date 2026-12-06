@@ -191,8 +191,10 @@ internal static partial class FrontViews
         switch (v.Front)
         {
             case Front.Space:
-                t[0] = "SATELLITES UP " + v.BirdsUp + " / " + FrontRules.BirdCap;
-                t[1] = "PADS LIVE " + v.PadsUp + " / " + FrontRules.PadCap;
+                int padCap = v.Ops != null && v.Ops.Active && v.Slots != null ? v.Slots.PadCap : FrontRules.PadCap;
+                int birdCap = v.Ops != null && v.Ops.Active && v.Slots != null ? v.Slots.PadCap * v.Slots.SatsPerPad : FrontRules.BirdCap;
+                t[0] = "SATELLITES UP " + v.BirdsUp + " / " + birdCap;
+                t[1] = "PADS LIVE " + v.PadsUp + " / " + padCap;
 
                 int jam = Lean(v.Row, 2);
                 t[2] = "JAMMING THEIR SATELLITES · " + (jam == 1 ? "YES" : jam == 2 ? "NO · THEY JAM YOURS" : "NO");

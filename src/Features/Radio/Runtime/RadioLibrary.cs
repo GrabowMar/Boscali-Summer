@@ -185,8 +185,9 @@ internal sealed class VanillaSoundtrackCatalog
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             map = level != null ? level.LoadedMapSettings : null;
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("RadioLibrary.LevelInfo", ex);
             return false;
         }
         if (map == null || FactionRegistry.factions.Count == 0) return false;
@@ -212,7 +213,10 @@ internal sealed class VanillaSoundtrackCatalog
                 AddMapTracks(maps[i] != null ? maps[i].Prefab : null, factions, clips, clipIds,
                     ref agrapol, ref maris, false);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("RadioLibrary.OtherMapTracks", ex);
+        }
 
         if (clips.Count == 0) return false;
         if (agrapol == null) agrapol = clips[0];
@@ -263,7 +267,10 @@ internal sealed class VanillaSoundtrackCatalog
                 if (maris == null && name.Contains("Primeva", StringComparison.OrdinalIgnoreCase))
                     maris = seed;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                ModLog.WarnOnce("RadioLibrary.FactionMusic:" + (faction.factionName ?? "?"), ex);
+            }
         }
     }
 }

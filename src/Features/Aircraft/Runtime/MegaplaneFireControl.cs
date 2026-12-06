@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -125,8 +123,6 @@ internal static class MegaplaneAutoAim
     private const float CoilMinElevation = -6f;
     private const float CoilConeAngle = 96f;
 
-    private static readonly MethodInfo ChooseTargetMethod = AccessTools.Method(typeof(Turret), "ChooseTarget", new[] { typeof(bool) });
-
     [ThreadStatic] internal static Turret AutoFiringTurret;
 
     internal static bool IsCoilTurret(Turret turret)
@@ -213,8 +209,8 @@ internal static class MegaplaneAutoAim
             }
         }
 
-        if (added && ChooseTargetMethod != null)
-            ChooseTargetMethod.Invoke(turret, new object[] { true });
+        if (added)
+            GameRefs.AircraftRefs.TurretChooseTarget?.Invoke(turret, new object[] { true });
     }
 
     // Coordinated multi-turret target spreading and priority ranking (adapted from SuperheavyGroundDefense).

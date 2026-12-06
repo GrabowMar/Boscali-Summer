@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -12,15 +11,7 @@ namespace BoscaliSummer.Features.Theater.Patches.UrbanCombat;
 [HarmonyPatch]
 internal static class UrbanDefensePatch
 {
-    private static MethodBase TargetMethod()
-    {
-        MethodBase direct = AccessTools.Method(typeof(Airbase), "ICapturable.get_CaptureDefense");
-        if (direct != null) return direct;
-        foreach (MethodInfo candidate in typeof(Airbase).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic))
-            if (candidate.Name.EndsWith(".get_CaptureDefense", StringComparison.Ordinal))
-                return candidate;
-        return null;
-    }
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AirbaseCaptureDefenseGetter;
 
     private static bool Prepare() => TargetMethod() != null;
 
@@ -41,7 +32,9 @@ internal static class SiegeFloorPatch
 {
     private static readonly Dictionary<int, float> floorLogAt = new Dictionary<int, float>();
 
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Capture), "ApplyChange");
+    internal static void Reset() => floorLogAt.Clear();
+
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.CaptureApplyChange;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(Capture __instance, ref float change, ICapturable ___target)
@@ -77,7 +70,7 @@ internal static class SiegeFloorPatch
 [HarmonyPatch]
 internal static class UrbanArmorPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Unit), "get_CaptureStrength");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitGetCaptureStrength;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Unit __instance, ref float __result)

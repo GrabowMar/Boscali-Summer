@@ -22,7 +22,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
     private static readonly Color Phos = RoomInk.Phosphor, PhosDim = RoomInk.PhosphorDim, TraceRed = RoomInk.Trace,
         OutInk = RoomInk.Rgb(0x5E8795), Bright = RoomInk.PhosphorInk, Ally = RoomInk.Rgb(0x8FA8FF),
         HopInk = RoomInk.Hop, Amber = RoomInk.Rgb(0xFFB020), Glass = RoomInk.Rgb(0x02090F, 0.95f);
-    private static readonly Vector2[] hexPts = new Vector2[6], triPts = new Vector2[3], diaPts = new Vector2[4];
+    private static readonly Vector2[] triPts = new Vector2[3], diaPts = new Vector2[4];
 
     private readonly FrontController actions;
     private readonly FrontSkin skin;
@@ -46,10 +46,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
     private int moveTruck = -1, selOwn;
     private FrontRoomView last;
     private readonly List<Vector2> rings = new List<Vector2>(FrontRoomView.MaxAirbases);
-
-    private bool pressed;
-    private Vector2 pressAt, pressCenter;
-    private float pressZoom;
 
     private readonly float[] packSince = { -1f, -1f, -1f, -1f };
 
@@ -115,12 +111,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
         for (int i = 0; i < MaxNodes; i++)
         {
             int slot = i;
-            Image hit = FrontKit.Solid(b, "NodeHit" + i, 0f, 0f, 30f, 30f, Color.clear);
-            hit.raycastTarget = true;
-
-            AvHit.On(hit).Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Do(() => PickNode(hitIds[slot])); };
-            hit.gameObject.SetActive(false);
-            nodeHits[i] = hit;
+            nodeHits[i] = FrontKit.ClickHit(b, "NodeHit" + i, 0f, 0f, 30f, 30f, () => Do(() => PickNode(hitIds[slot])), active: false);
         }
 
         footLabel = FrontKit.Mono(b, "FootLabel", plate.X + FootX, plate.Y + plate.H - 20f, plate.W - FootX - FootRight, 16f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
@@ -275,13 +266,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
         if (pick != PickMode.None)
         {
             float r = Mathf.Max(10f, RingMetres(pick) / FrontController.Frame().W * mv.Scale);
-            foreach (Vector2 c in Rings(v, pick))
-            {
-                Vector2 p = P(c.x, c.y);
-                g.Disc(p, r, own.WithAlpha(0.1f), 48);
-                g.Ring(p, r, 1.8f, own.WithAlpha(0.95f), 64);
-                g.Ring(p, r + 4f, 1f, own.WithAlpha(0.4f), 64, 1f, 1f);
-            }
+            foreach (Vector2 c in Rings(v, pick)) FrontKit.PickRing(g, P(c.x, c.y), r, own);
         }
 
         for (int i = 0; i < enemies; i++)
@@ -359,7 +344,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
             if ((p - nodeTrue[i]).sqrMagnitude > 4f) { g.Line(nodeTrue[i], p, 1f, k.WithAlpha(0.5f)); g.Disc(nodeTrue[i], 2f, k.WithAlpha(0.8f), 8); }
             if (nd.State == NetNodeState.Held) { g.Disc(p, 19f, k.WithAlpha(0.07f), 24); g.Disc(p, 15f, k.WithAlpha(0.18f), 24); }
             g.Disc(p, 13f, Glass, 6);
-            Hex(g, p, 13f, k.WithAlpha(0.45f), 1f);
+            g.Hex(p, 13f, k.WithAlpha(0.45f), 1f);
             Glyph(g, nd.Kind, p, 9f, k, nd.State == NetNodeState.Held ? 2f : 1.5f);
             if (AllyHeld(nd)) g.Ring(p, 17f, 1.2f, k.WithAlpha(0.9f), 28, 1f, 1f);
             if (nd.State == NetNodeState.Traced)
@@ -380,7 +365,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
             if ((p - nodeTrue[i]).sqrMagnitude > 4f) { g.Line(nodeTrue[i], p, 1f, k.WithAlpha(0.5f)); g.Disc(nodeTrue[i], 2f, k.WithAlpha(0.8f), 8); }
             g.Disc(p, 16f, k.WithAlpha(0.1f), 24);
             g.Disc(p, 13f, Glass, 6);
-            if (a.Packing) DashedHex(g, p, 13f, k); else Hex(g, p, 13f, k, 1.8f);
+            g.Hex(p, 13f, k, a.Packing ? 1.6f : 1.8f, dashed: a.Packing);
             if (a.Kind == AnchorKind.EwTruck) Truck(g, p, k); else Glyph(g, NodeKind.DataCenter, p, 8f, k, 1.4f);
             if (a.Health == AnchorHealth.Down) FrontKit.Cross(g, p, 9f, danger);
             if (a.LockLeft > 0) g.Ring(p, 17f, 1.4f, danger.WithAlpha(0.9f), 24, 1f, 1f);
@@ -506,43 +491,23 @@ internal sealed partial class NetworkRoom : IFrontRoom
         if (sent) EndPicks(); else pickMiss = "NOT SENT · CLICK AGAIN";
     }
 
-    private bool Local(Vector2 mouse, out Vector2 p) => FrontKit.Local(graph.Rect, mouse, out p);
-
-    private bool OnMap(Vector2 p)
-    {
-        FrontMapView mv = plate.View;
-        return p.x >= mv.X && p.x <= mv.X + mv.W && p.y >= mv.Y && p.y <= mv.Y + mv.H;
-    }
-
     internal void ForgetPick() => handPicked = false;
 
     public bool Tick(Vector2 mouse)
     {
-        if (last == null) { pressed = false; return false; }
+        if (last == null) { plate.ResetLeftClick(); return false; }
         FrontMapView mv = plate.View;
         Vector2 center = mv.Center;
         float zoomStep = mv.Zoom;
         bool changed = plate.Tick(mouse, pick != PickMode.None);
         if (plate.RightClick(mouse, out Vector2 ruv) && pick != PickMode.None) { PickAt(ruv); return true; }
-        float wheel = FrontPointer.Wheel;
-        if (Mathf.Abs(wheel) > 0.01f && nodesBox.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(nodesBox.Rect, mouse, null))
+        if (FrontKit.WheelScroll(nodesBox.Rect, mouse, ref scroll, listCount, listMoreBelow)) PaintNodes(last);
+        if (plate.TickLeftClick(mouse, pick != PickMode.None, requireOnPlate: true, center, zoomStep, out Vector2 p))
         {
-            int to = Mathf.Clamp(scroll + (wheel > 0f ? -1 : 1), 0, Math.Max(0, listCount - 1));
-            if (to != scroll && (wheel > 0f || listMoreBelow)) { scroll = to; PaintNodes(last); }
+            PickAt(mv.UV(p));
+            return true;
         }
-        if (FrontPointer.Down(0))
-        {
-            pressed = pick != PickMode.None && Local(mouse, out pressAt) && OnMap(pressAt);
-            pressCenter = center; pressZoom = zoomStep;
-        }
-        if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;
-        if (!pressed || !FrontPointer.Up(0)) return MapOnly(changed);
-        pressed = false;
-
-        if (pick == PickMode.None || !Local(mouse, out Vector2 p) || !OnMap(p) || (p - pressAt).sqrMagnitude > FrontMapPlate.ClickSlop * FrontMapPlate.ClickSlop || Mathf.Abs(mv.Zoom - pressZoom) > 1e-4f ||
-            (mv.Center - pressCenter).sqrMagnitude > 1e-8f) return MapOnly(changed);
-        PickAt(mv.UV(p));
-        return true;
+        return MapOnly(changed);
     }
 
     private bool MapOnly(bool changed)
@@ -553,15 +518,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
 
     public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse) => plate.Cursor(mouse, pick != PickMode.None);
 
-    private static void DashedHex(FrontVector g, Vector2 p, float r, Color k)
-    {
-        for (int i = 0; i < 6; i++)
-        {
-            float a0 = Mathf.PI / 3f * i, a1 = Mathf.PI / 3f * (i + 1);
-            g.Dashed(p + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r, p + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r, 1.6f, k, 3f, 2f);
-        }
-    }
-
     private static void Flag(FrontVector g, Vector2 foot, float h, Color k)
     {
         Vector2 top = foot + new Vector2(0f, -h);
@@ -570,12 +526,6 @@ internal sealed partial class NetworkRoom : IFrontRoom
     }
 
     private static string Fit(TMP_Text t, string s, float width) => s.Length * 7.5f <= width ? s : C2Kit.FitTo(t, s, width);
-
-    private static void Hex(FrontVector g, Vector2 p, float r, Color k, float w)
-    {
-        for (int i = 0; i < 6; i++) { float a = Mathf.PI / 3f * i; hexPts[i] = p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r; }
-        g.Polyline(hexPts, w, k, true);
-    }
 
     private static void Truck(FrontVector g, Vector2 p, Color k)
     {
@@ -604,7 +554,7 @@ internal sealed partial class NetworkRoom : IFrontRoom
                 g.Line(p + new Vector2(0f, -r * 0.2f), p + new Vector2(0f, r * 0.45f), w, k);
                 break;
             case NodeKind.Relay:
-                Hex(g, p, r, k, w);
+                g.Hex(p, r, k, w);
                 g.Disc(p, 2.4f, k, 8);
                 break;
             case NodeKind.Uplink:

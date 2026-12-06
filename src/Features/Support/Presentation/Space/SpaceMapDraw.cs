@@ -178,7 +178,7 @@ internal sealed partial class SpaceMapLayer
             if (desk.Pad == p) AvStrokes.Bracket(b, mx - 16f * px, my - 14f * px, 32f * px, 31f * px, 6f * px, 1.7f * px, FocusInk.ToRgba());
             LaunchComplex(b, mx, my, px, ink, s.Phase == PadPhase.Countdown && !down && !rebuilding, down, tier);
             if (rebuilding || s.Upgrading || padShare[p] > 0f) Pie(b, mx, my + 26f * px, 6f * px, padShare[p], px, FocusInk.ToRgba());
-            int cap = SpaceProgression.SatsForTier(tier, SpaceMarks.PerPad);
+            int cap = SpaceProgression.SatsForTier(tier, satsPerPad);
             for (int k = 0; k < cap; k++)
                 Pip(b, mx + (k - (cap - 1) * 0.5f) * 9f * px, my - 10f * px, px, SpaceMarks.Pip(p * SpaceMarks.PerPad + k, alive, dark, launching));
             if (!down && !rebuilding)
@@ -320,7 +320,7 @@ internal sealed partial class SpaceMapLayer
     {
         u = v = 0f;
         if (desk.HasStation) { u = desk.StationU; v = desk.StationV; return true; }
-        int pad = desk.DraftPad >= 0 && desk.DraftPad < Pads ? desk.DraftPad : SpaceMarks.AutoPad(padsLive, padsUp, alive | launching);
+        int pad = desk.DraftPad >= 0 && desk.DraftPad < Pads ? desk.DraftPad : SpaceMarks.AutoPad(padsLive, padsUp, alive | launching, padCap, satsPerPad);
         if (pad < 0 || (padsPlaced & (1 << pad)) == 0) return false;
         u = GeoSpace.U(pads[pad].X, width); v = GeoSpace.V(pads[pad].Z, height);
         return true;
@@ -415,14 +415,7 @@ internal sealed partial class SpaceMapLayer
                 // 55 km Air-Launched ASAT (ASAT-79 Apogee) engagement corridor ring.
                 float hx = SpaceMarks.X(u, width), hz = SpaceMarks.Z(v, height);
                 SpaceMarks.Circle(hx, hz, AsatAirEnvelope.MaxRangeM, rx, rz);
-                Rgba corr = CorridorInk.ToRgba().WithAlpha(0.72f);
-                for (int k = 0; k < RingPoints; k += 2)
-                {
-                    int k2 = (k + 1) % RingPoints;
-                    if (Project(rx[k], rz[k], factor, projected, out float p0x, out float p0y) &&
-                        Project(rx[k2], rz[k2], factor, projected, out float p1x, out float p1y))
-                        AvStrokes.Line(b, p0x, p0y, p1x, p1y, 1.5f * px, corr);
-                }
+                ProjectRing(b, rx, rz, RingPoints, factor, projected, 1.5f * px, CorridorInk.ToRgba().WithAlpha(0.72f), step: 2);
             }
         }
     }
@@ -585,13 +578,27 @@ internal sealed partial class SpaceMapLayer
         if (Project(cx, cz, factor, projected, out float ox, out float oy)) AvStrokes.Cross(b, ox, oy, 4f * px, 1f * px, ink.WithAlpha(0.6f));
     }
 
-    private void PolyRing(AvQuadBuffer b, float factor, bool projected, float w, Rgba ink)
+    private void PolyRing(AvQuadBuffer b, float factor, bool projected, float w, Rgba ink) =>
+        ProjectRing(b, rx, rz, RingPoints, factor, projected, w, ink);
+
+    private void ProjectRing(AvQuadBuffer b, float[] wx, float[] wz, int count, float factor, bool projected, float w, Rgba ink, int step = 1)
     {
+        if (step > 1)
+        {
+            for (int k = 0; k < count; k += step)
+            {
+                int k2 = (k + 1) % count;
+                if (Project(wx[k], wz[k], factor, projected, out float p0x, out float p0y) &&
+                    Project(wx[k2], wz[k2], factor, projected, out float p1x, out float p1y))
+                    AvStrokes.Line(b, p0x, p0y, p1x, p1y, w, ink);
+            }
+            return;
+        }
         float fx = 0f, fy = 0f, lx = 0f, ly = 0f;
         bool first = false, last = false;
-        for (int i = 0; i < RingPoints; i++)
+        for (int i = 0; i < count; i++)
         {
-            bool ok = Project(rx[i], rz[i], factor, projected, out float mx, out float my);
+            bool ok = Project(wx[i], wz[i], factor, projected, out float mx, out float my);
             if (i == 0) { first = ok; fx = mx; fy = my; }
             else if (ok && last) AvStrokes.Line(b, lx, ly, mx, my, w, ink);
             lx = mx; ly = my; last = ok;
@@ -731,17 +738,7 @@ internal sealed partial class SpaceMapLayer
             {
                 float f = Mathf.Repeat(t / 2.4f + i * 0.3f, 1f);
                 SpaceMarks.Circle(cx, cz, r * f, sx, sz);
-                float lx = 0f, ly = 0f, fx0 = 0f, fy0 = 0f;
-                bool last = false, first = false;
-                Rgba c = ink.WithAlpha(signal * 0.5f * (1f - f));
-                for (int k = 0; k < SweepPoints; k++)
-                {
-                    bool ok = Project(sx[k], sz[k], factor, projected, out float mx, out float my);
-                    if (k == 0) { first = ok; fx0 = mx; fy0 = my; }
-                    else if (ok && last) AvStrokes.Line(b, lx, ly, mx, my, 1.2f * px, c);
-                    lx = mx; ly = my; last = ok;
-                }
-                if (first && last) AvStrokes.Line(b, lx, ly, fx0, fy0, 1.2f * px, c);
+                ProjectRing(b, sx, sz, SweepPoints, factor, projected, 1.2f * px, ink.WithAlpha(signal * 0.5f * (1f - f)));
                 break;
             }
         }

@@ -8,8 +8,17 @@ public static class AvTheme
 {
     private static Color Live(System.Func<ColorTheme, Color> read, float r, float g, float b)
     {
-        try { return read(ThemeManager.Active.ColorTheme); }
-        catch { return new Color(r, g, b, 1f); }
+        try
+        {
+            ThemeGroup active = ThemeManager.Active;
+            ColorTheme theme = active != null ? active.ColorTheme : null;
+            if (theme != null) return read(theme);
+        }
+        catch (System.Exception ex)
+        {
+            ModLog.WarnOnce("AvTheme.Live", ex);
+        }
+        return new Color(r, g, b, 1f);
     }
 
     public static Color Accent => Live(t => t.AllClear, 0.30f, 1.00f, 0.35f);

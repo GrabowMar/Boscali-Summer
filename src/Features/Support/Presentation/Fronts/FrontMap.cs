@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Presentation;
 using BoscaliSummer.Core.Ui.Pure;
@@ -113,11 +114,11 @@ internal sealed class FrontMapPlate
     private readonly Rect miniRect;
     private readonly List<Vector2> dotPos = new List<Vector2>(16);
     private readonly List<Color> dotInk = new List<Color>(16);
-    private bool dragging;
+    private bool dragging, leftPressed;
     private int dragButton = -1;
-    private Vector2 dragStart, lastBox;
+    private Vector2 dragStart, lastBox, leftPressAt, leftPressCenter;
     private string idle;
-    private float lastLeftClick = -1f, lastInsetClick = -1f;
+    private float lastLeftClick = -1f, lastInsetClick = -1f, leftPressZoom;
     private Vector2 lastLeftAt, lastInsetAt;
 
     public FrontMapPlate(RectTransform body, FrontSkin skin, float boxW, float boxH, int cols, int rows)
@@ -131,23 +132,16 @@ internal sealed class FrontMapPlate
         RectTransform clip = AvLay.Child(body, "MapClip");
         AvLay.Place(clip, x, y, w, h);
         clip.gameObject.AddComponent<RectMask2D>();
-        var go = new GameObject("MapImage", typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(clip, false);
-        image = go.AddComponent<RawImage>();
-        image.raycastTarget = false;
+        image = FrontKit.Raw(clip, "MapImage");
         AvLay.Place(image.rectTransform, 0f, 0f, w, h);
         G = FrontVector.Add(clip, "Map");
         AvLay.Place(G.rectTransform, -x, -y, boxW, boxH);
 
         float mh = Mathf.Round(MiniW / Mathf.Max(0.5f, FrontMap.Aspect));
         miniRect = new Rect(x + w - 8f - MiniW, y + h - 8f - mh, MiniW, mh);
-        var mg = new GameObject("MapInset", typeof(RectTransform), typeof(CanvasRenderer));
-        mg.transform.SetParent(body, false);
-        mini = mg.AddComponent<RawImage>();
-        mini.raycastTarget = false;
+        mini = FrontKit.Raw(body, "MapInset");
         AvLay.Place(mini.rectTransform, miniRect.x, miniRect.y, miniRect.width, miniRect.height);
-        chrome = FrontVector.Add(body, "MapChrome");
-        AvLay.Place(chrome.rectTransform, 0f, 0f, boxW, boxH);
+        chrome = FrontKit.Vec(body, "MapChrome", boxW, boxH);
 
         colLabels = new TMP_Text[GridAxis.MaxCells]; rowLabels = new TMP_Text[GridAxis.MaxCells];
         for (int i = 0; i < GridAxis.MaxCells; i++) colLabels[i] = GridLabel(body, "Col" + i);
@@ -338,6 +332,29 @@ internal sealed class FrontMapPlate
         return true;
     }
 
+    public bool OnPlate(Vector2 p) => p.x >= View.X && p.x <= View.X + View.W && p.y >= View.Y && p.y <= View.Y + View.H;
+
+    public void ResetLeftClick() => leftPressed = false;
+
+    public bool TickLeftClick(Vector2 mouse, bool active, bool requireOnPlate, Vector2 centerBefore, float zoomBefore, out Vector2 boxPos)
+    {
+        boxPos = default;
+        if (!active) { leftPressed = false; return false; }
+        if (FrontPointer.Down(0))
+        {
+            leftPressed = ToBox(mouse, out leftPressAt) && (!requireOnPlate || OnPlate(leftPressAt));
+            leftPressCenter = centerBefore;
+            leftPressZoom = zoomBefore;
+        }
+        if (leftPressed && (DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) leftPressed = false;
+        if (!leftPressed || !FrontPointer.Up(0)) return false;
+        leftPressed = false;
+        return ToBox(mouse, out boxPos) && (!requireOnPlate || OnPlate(boxPos)) &&
+            (boxPos - leftPressAt).sqrMagnitude <= ClickSlop * ClickSlop &&
+            Mathf.Abs(View.Zoom - leftPressZoom) <= 1e-4f &&
+            (View.Center - leftPressCenter).sqrMagnitude <= 1e-8f;
+    }
+
     public CursorShape Cursor(Vector2 mouse, bool armed)
     {
         if (dragging) return CursorShape.Grab;
@@ -355,7 +372,7 @@ internal sealed class FrontMapPlate
             return false;
         }
         FrontMapView v = View;
-        bool inPlate = p.x >= v.X && p.x <= v.X + v.W && p.y >= v.Y && p.y <= v.Y + v.H;
+        bool inPlate = OnPlate(p);
         bool inMini = miniRect.Contains(p);
         bool changed = false;
         Hover(inPlate ? v.UV(p) : (Vector2?)null);
@@ -501,7 +518,7 @@ internal static class FrontMap
                 return true;
             }
         }
-        catch (System.Exception) {  }
+        catch (System.Exception ex) { ModLog.WarnOnce("Support.FrontMap.Source", ex); }
         tex = null;
         return false;
     }

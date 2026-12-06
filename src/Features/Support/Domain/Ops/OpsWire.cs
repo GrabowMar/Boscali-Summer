@@ -52,6 +52,7 @@ internal struct OpsSiteRow
     public byte Health;
     public bool AutoRebuild;
     public bool Upgrading;
+    public bool UnderAttack;
     public float CoolingEnd;
 
     // Enemy rows: true while the position is exact (LAUNCH DETECTED), else a 2 km fuzz.
@@ -93,6 +94,9 @@ internal sealed class OpsStateData : FactionStateData<OpsStateData>
 
     // Enemy slots alive and linked; a tracked enemy slot outside it is dark (draw hollow).
     public ushort EnemyLive;
+    public byte PadCap = SpaceProgression.MaxPads;
+    public byte SatsPerPad = SpaceProgression.MaxSatsPerPad;
+    public byte KineticCap = SpaceProgression.MaxKinetic;
     public byte SatCap;
     public byte BirdsLaunched;
     public readonly OpsSlotRow[] Slots = new OpsSlotRow[OpsWire.SlotCount];
@@ -173,7 +177,8 @@ internal sealed class OpsStateData : FactionStateData<OpsStateData>
         var c = new OpsStateData
         {
             Protocol = Protocol, Faction = Faction, Epoch = Epoch, Active = Active, CyberOps = CyberOps, SofOps = SofOps, Seq = Seq, Now = Now,
-            AliveMask = AliveMask, DarkMask = DarkMask, LaunchingMask = LaunchingMask, EnemyLive = EnemyLive, SatCap = SatCap, BirdsLaunched = BirdsLaunched
+            AliveMask = AliveMask, DarkMask = DarkMask, LaunchingMask = LaunchingMask, EnemyLive = EnemyLive,
+            PadCap = PadCap, SatsPerPad = SatsPerPad, KineticCap = KineticCap, SatCap = SatCap, BirdsLaunched = BirdsLaunched
         };
         Array.Copy(Slots, c.Slots, Slots.Length);
         Array.Copy(Geo, c.Geo, Geo.Length);
@@ -191,7 +196,8 @@ internal sealed class OpsStateData : FactionStateData<OpsStateData>
     public override bool SameAs(OpsStateData o)
     {
         if (o == null || Active != o.Active || CyberOps != o.CyberOps || SofOps != o.SofOps || AliveMask != o.AliveMask || DarkMask != o.DarkMask ||
-            LaunchingMask != o.LaunchingMask || EnemyLive != o.EnemyLive || SatCap != o.SatCap || BirdsLaunched != o.BirdsLaunched ||
+            LaunchingMask != o.LaunchingMask || EnemyLive != o.EnemyLive || PadCap != o.PadCap || SatsPerPad != o.SatsPerPad ||
+            KineticCap != o.KineticCap || SatCap != o.SatCap || BirdsLaunched != o.BirdsLaunched ||
             Rows.Count != o.Rows.Count || Pings.Count != o.Pings.Count || Events.Count != o.Events.Count || Flights.Count != o.Flights.Count ||
             Sites.Count != o.Sites.Count || EnemySites.Count != o.EnemySites.Count || Log.Count != o.Log.Count) return false;
         for (int i = 0; i < OpsWire.SlotCount; i++)
@@ -233,7 +239,7 @@ internal sealed class OpsStateData : FactionStateData<OpsStateData>
     private static bool SameSite(in OpsSiteRow a, in OpsSiteRow b) =>
         a.Slot == b.Slot && a.Tier == b.Tier && a.State == b.State && SpaceMirror.SamePoint(a.X, b.X) && SpaceMirror.SamePoint(a.Z, b.Z) && a.Phase == b.Phase &&
         SameTime(a.PhaseEnd, b.PhaseEnd) && a.Health == b.Health && a.AutoRebuild == b.AutoRebuild && a.Upgrading == b.Upgrading &&
-        SameTime(a.CoolingEnd, b.CoolingEnd) && a.Exact == b.Exact;
+        a.UnderAttack == b.UnderAttack && SameTime(a.CoolingEnd, b.CoolingEnd) && a.Exact == b.Exact;
 }
 
 internal static class OpsWire
@@ -323,7 +329,10 @@ internal static class OpsWire
         if (!s.Active) { WriteLog(w, s); return; }
         int alive = s.AliveMask & SlotMask, launching = s.LaunchingMask & SlotMask & ~alive;
         Put16(w, alive); Put16(w, s.DarkMask & alive); Put16(w, launching);
-        w.WriteByte(s.SatCap); w.WriteByte(s.BirdsLaunched);
+        byte caps = (byte)((Math.Clamp((int)s.PadCap, 1, SpaceProgression.MaxPads) & 3)
+            | ((Math.Clamp((int)s.SatsPerPad, 1, SpaceProgression.MaxSatsPerPad) & 3) << 2)
+            | ((Math.Clamp((int)s.KineticCap, 0, SpaceProgression.MaxKinetic) & 3) << 4));
+        w.WriteByte(caps); w.WriteByte(s.BirdsLaunched);
         for (int i = 0; i < SlotCount; i++)
         {
             int bit = 1 << i;
@@ -410,7 +419,7 @@ internal static class OpsWire
         {
             OpsSiteRow site = s.Sites[i];
             w.WriteByte(SiteBits(site, site.AutoRebuild));
-            w.WriteByte((byte)((site.Tier & 3) | (site.Upgrading ? 0x04 : 0)));
+            w.WriteByte((byte)((site.Tier & 3) | (site.Upgrading ? 0x04 : 0) | (site.UnderAttack ? 0x08 : 0)));
             w.WriteByte((byte)Math.Min((int)site.Health, 100));
             SpaceWire.WriteCoordinate(w, site.X); SpaceWire.WriteCoordinate(w, site.Z);
             SpaceWire.WriteExpiry(w, site.PhaseEnd, s.Now);
@@ -497,8 +506,12 @@ internal static class OpsWire
         s.Active = (flags & FlagActive) != 0; s.CyberOps = (flags & FlagCyber) != 0; s.SofOps = (flags & FlagSof) != 0;
         if (!s.Active) return ReadLog(r, s) ? s : Bad();
         if (!Get16(r, out int alive) || !Get16(r, out int dark) || !Get16(r, out int launching) || (alive & ~SlotMask) != 0 || (dark & ~alive) != 0 ||
-            (launching & ~SlotMask) != 0 || (launching & alive) != 0 || !r.TryReadByte(out s.SatCap) || s.SatCap > SlotCount ||
+            (launching & ~SlotMask) != 0 || (launching & alive) != 0 || !r.TryReadByte(out byte caps) || (caps & ~0x3F) != 0 ||
             !r.TryReadByte(out s.BirdsLaunched) || (s.BirdsLaunched & ~7) != 0) return Bad();
+        byte padCap = (byte)(caps & 3), satsPerPad = (byte)((caps >> 2) & 3), kineticCap = (byte)((caps >> 4) & 3);
+        if (padCap < 1 || padCap > SpaceProgression.MaxPads || satsPerPad < 1 || satsPerPad > SpaceProgression.MaxSatsPerPad ||
+            kineticCap > SpaceProgression.MaxKinetic) return Bad();
+        s.PadCap = padCap; s.SatsPerPad = satsPerPad; s.KineticCap = kineticCap; s.SatCap = (byte)(padCap * satsPerPad);
         s.AliveMask = (ushort)alive; s.DarkMask = (ushort)dark; s.LaunchingMask = (ushort)launching;
         for (int i = 0; i < SlotCount; i++)
         {
@@ -573,12 +586,13 @@ internal static class OpsWire
         for (int i = 0; i < n; i++)
         {
             if (!r.TryReadByte(out byte bits) || !ReadSiteBits(bits, false, out OpsSiteRow site) ||
-                !r.TryReadByte(out byte tierMeta) || (tierMeta & ~7) != 0 || (tierMeta & 3) > SpaceProgression.MaxPadTier ||
+                !r.TryReadByte(out byte tierMeta) || (tierMeta & ~0x0F) != 0 || (tierMeta & 3) > SpaceProgression.MaxPadTier ||
                 !r.TryReadByte(out site.Health) || site.Health > 100 ||
                 !SpaceWire.ReadCoordinate(r, out site.X) || !SpaceWire.ReadCoordinate(r, out site.Z) ||
                 !SpaceWire.ReadExpiry(r, now, out site.PhaseEnd) || !SpaceWire.ReadExpiry(r, now, out site.CoolingEnd)) return Bad();
             site.Tier = (byte)(tierMeta & 3);
             site.Upgrading = (tierMeta & 4) != 0;
+            site.UnderAttack = (tierMeta & 8) != 0;
             s.Sites.Add(site);
         }
         if (!r.TryReadByte(out n) || n > MaxEnemySites || r.Remaining < n * MinEnemySiteBytes) return Bad();

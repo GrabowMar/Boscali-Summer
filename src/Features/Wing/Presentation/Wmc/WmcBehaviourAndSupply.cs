@@ -71,6 +71,8 @@ internal static class WmcStanceFiles
     private static bool unreadable;
     private static string FilePath => Path.Combine(WingSettings.RecordsRoot, "stances.user.json");
 
+    public static void Reset() { book = null; unreadable = false; }
+
     public static StanceBook Book
     {
         get
@@ -89,6 +91,37 @@ internal static class WmcStanceFiles
         StanceBook b = Book;
         if (unreadable) { WingLog.Logger?.LogWarning("[Stances] not saving: stances.user.json could not be read this session, so it is left as it is"); return false; }
         return WmcUserFile.Write("[Stances]", FilePath, b.ToJson());
+    }
+}
+
+internal static class WmcCtrl
+{
+    public static void SetControl(AvControl control, bool on, string why, string tip)
+    {
+        if (control == null) return;
+        if (control.Interactable != on) control.Interactable = on;
+        string help = on ? tip : why;
+        if (help != null && control.Help != help) control.Help = help;
+    }
+
+    public static void BindRow(AvControl[] options, bool on, string[] tips, string disabledTip)
+    {
+        for (int i = 0; i < options.Length; i++)
+            SetControl(options[i], on, disabledTip, tips != null ? tips[i] : null);
+    }
+
+    public static void BindRow(AvControl[] options, bool on, string tip, string disabledTip)
+    {
+        for (int i = 0; i < options.Length; i++)
+            SetControl(options[i], on, disabledTip, tip);
+    }
+
+    public static Image MakeIcon(RectTransform parent)
+    {
+        Image icon = AvLay.Solid(parent, "Icon", Color.white);
+        icon.preserveAspect = true;
+        icon.enabled = false;
+        return icon;
     }
 }
 
@@ -121,6 +154,31 @@ internal sealed class WmcBehaviour : IWmcPage
     private const string MembersOnlyWhy = "Pick the wing or an element: this setting is the same for a whole element.";
     private enum Kind { Axis, Missiles, FallBack, Winchester, Bingo, Power, Radio }
     private sealed class Row { public WmcTuneRow Seg; public string[] Tips; public Kind Kind; public DoctrineAxis Axis; public int Value = -2, Base = -2; }
+    private readonly struct RowSpec
+    {
+        public readonly string Key; public readonly string[] Labels, Tips; public readonly Kind Kind; public readonly DoctrineAxis Axis;
+        public RowSpec(string key, string[] labels, string[] tips, Kind kind, DoctrineAxis axis = DoctrineAxis.Guard)
+        { Key = key; Labels = labels; Tips = tips; Kind = kind; Axis = axis; }
+    }
+
+    private static readonly RowSpec[] TuneSpecs =
+    {
+        new RowSpec("SHOOT AT", new[] { "HOLD", "AIR", "GROUND", "BOTH", "COVER" },
+            new[] { "Hold fire: shoot only when ordered.", "Engage enemy aircraft in range on their own.", "Engage ground targets in range on their own.", "Engage air and ground targets in range on their own.", "Cover: take the one air threat nearest the protected aircraft." }, Kind.Axis, DoctrineAxis.Targets),
+        new RowSpec("RANGE", new[] { "6 KM", "12 KM" }, new[] { "Short: engage what comes within 6 km.", "Long: reach out to 12 km." }, Kind.Axis, DoctrineAxis.Reach),
+        new RowSpec("WEAPONS", new[] { "AUTO", "MISSILE", "GUN", "NO A-G" }, new[] { "Every weapon aboard.", "Missiles only: no guns, no bombs.", "Guns only.", "Every weapon, at air targets only (keep the bombs)." }, Kind.Axis, DoctrineAxis.Weapons),
+        new RowSpec("RADAR", new[] { "ON", "SILENT", "OFF" }, new[] { "Radar on: the wing sees and shares its picture.", "Silent: radar off until engaged (enemy warners stay quiet).", "Off: no radar, no radar-guided shots; they find little on their own." }, Kind.Axis, DoctrineAxis.Radar),
+        new RowSpec("MISSILES", new[] { "HOLD SLOT", "BREAK", "PRESS" }, new[] { "Incoming missile: stay in formation, flares and chaff only.", "Incoming missile: notch, beam or flare out of it.", "Incoming radar missile while ours is in the air: hold heading (chaff) until it is 3 s out, then break." }, Kind.Missiles),
+    };
+
+    private static readonly RowSpec[] RuleSpecs =
+    {
+        new RowSpec("FALL BACK", new[] { "NEVER", "1.5 : 1", "2 : 1", "3 : 1" }, new[] { "Never fall back, however outnumbered.", "Fall back into formation facing 1.5 enemy aircraft per fighting wingman.", "Fall back facing 2 enemy aircraft per fighting wingman.", "Fall back facing 3 enemy aircraft per fighting wingman." }, Kind.FallBack),
+        new RowSpec("WINCHESTER", new[] { "REJOIN", "RTB", "REFIT" }, new[] { "Out of ammunition: rejoin the formation.", "Out of ammunition: land and return to the reserve.", "Out of ammunition: land, rearm and take off again." }, Kind.Winchester),
+        new RowSpec("BINGO", new[] { "RTB", "REFIT" }, new[] { "At bingo fuel: land and return to the reserve.", "At bingo fuel: land, refuel and take off again." }, Kind.Bingo),
+        new RowSpec("POWER", new[] { "BUSTER", "GATE" }, new[] { "Full power, no afterburner.", "Afterburner allowed." }, Kind.Power),
+        new RowSpec("CALLS", new[] { "OFF", "ESSENTIAL", "FULL" }, new[] { "No wingman radio calls.", "Emergencies, tactical and status calls only.", "Everything, chatter included." }, Kind.Radio),
+    };
 
     private readonly List<Row> rows = new List<Row>(12);
     private readonly ConfirmGate gate = new ConfirmGate();
@@ -162,30 +220,20 @@ internal sealed class WmcBehaviour : IWmcPage
         for (int i = 0; i < keys.Length; i++) keyRow.Options[i].Help = "Wing key + " + (i + 1) + " flies the lit profile.";
 
         tuneSection = tuning.Section(AvIcon.AdjustmentsHorizontal, "TUNE", "");
-        Add("SHOOT AT", new[] { "HOLD", "AIR", "GROUND", "BOTH", "COVER" },
-            new[] { "Hold fire: shoot only when ordered.", "Engage enemy aircraft in range on their own.", "Engage ground targets in range on their own.", "Engage air and ground targets in range on their own.", "Cover: take the one air threat nearest the protected aircraft." }, Kind.Axis, DoctrineAxis.Targets);
-        Add("RANGE", new[] { "6 KM", "12 KM" }, new[] { "Short: engage what comes within 6 km.", "Long: reach out to 12 km." }, Kind.Axis, DoctrineAxis.Reach);
-        Add("WEAPONS", new[] { "AUTO", "MISSILE", "GUN", "NO A-G" }, new[] { "Every weapon aboard.", "Missiles only: no guns, no bombs.", "Guns only.", "Every weapon, at air targets only (keep the bombs)." }, Kind.Axis, DoctrineAxis.Weapons);
-        Add("RADAR", new[] { "ON", "SILENT", "OFF" }, new[] { "Radar on: the wing sees and shares its picture.", "Silent: radar off until engaged (enemy warners stay quiet).", "Off: no radar, no radar-guided shots; they find little on their own." }, Kind.Axis, DoctrineAxis.Radar);
-        Add("MISSILES", new[] { "HOLD SLOT", "BREAK", "PRESS" }, new[] { "Incoming missile: stay in formation, flares and chaff only.", "Incoming missile: notch, beam or flare out of it.", "Incoming radar missile while ours is in the air: hold heading (chaff) until it is 3 s out, then break." }, Kind.Missiles, DoctrineAxis.Guard);
-
+        foreach (RowSpec spec in TuneSpecs) Add(spec);
         tuning.Section(AvIcon.Radio, "WING RULES", "WHOLE WING");
-        Add("FALL BACK", new[] { "NEVER", "1.5 : 1", "2 : 1", "3 : 1" }, new[] { "Never fall back, however outnumbered.", "Fall back into formation facing 1.5 enemy aircraft per fighting wingman.", "Fall back facing 2 enemy aircraft per fighting wingman.", "Fall back facing 3 enemy aircraft per fighting wingman." }, Kind.FallBack, DoctrineAxis.Guard);
-        Add("WINCHESTER", new[] { "REJOIN", "RTB", "REFIT" }, new[] { "Out of ammunition: rejoin the formation.", "Out of ammunition: land and return to the reserve.", "Out of ammunition: land, rearm and take off again." }, Kind.Winchester, DoctrineAxis.Guard);
-        Add("BINGO", new[] { "RTB", "REFIT" }, new[] { "At bingo fuel: land and return to the reserve.", "At bingo fuel: land, refuel and take off again." }, Kind.Bingo, DoctrineAxis.Guard);
-        Add("POWER", new[] { "BUSTER", "GATE" }, new[] { "Full power, no afterburner.", "Afterburner allowed." }, Kind.Power, DoctrineAxis.Guard);
-        Add("CALLS", new[] { "OFF", "ESSENTIAL", "FULL" }, new[] { "No wingman radio calls.", "Emergencies, tactical and status calls only.", "Everything, chatter included." }, Kind.Radio, DoctrineAxis.Guard);
+        foreach (RowSpec spec in RuleSpecs) Add(spec);
 
         overrideSection = tuning.Section(AvIcon.Target, "OVERRIDES", "");
         overrides = tuning.Add(new OverrideView(tuning.Content, ticker, MaxOverrides, BindOverride));
         overrides.Prime(MaxOverrides); overrideSection.SetShown(false);
     }
 
-    private void Add(string key, string[] labels, string[] tips, Kind kind, DoctrineAxis axis)
+    private void Add(in RowSpec spec)
     {
-        var row = new Row { Tips = tips, Kind = kind, Axis = axis };
-        row.Seg = tuning.Add(new WmcTuneRow(tuning.Content, key, labels, i => Pick(row, i)));
-        for (int i = 0; i < labels.Length; i++) row.Seg.Options[i].Help = tips[i];
+        var row = new Row { Tips = spec.Tips, Kind = spec.Kind, Axis = spec.Axis };
+        row.Seg = tuning.Add(new WmcTuneRow(tuning.Content, spec.Key, spec.Labels, i => Pick(row, i)));
+        WmcCtrl.BindRow(row.Seg.Options, true, spec.Tips, null);
         rows.Add(row);
     }
 
@@ -228,12 +276,12 @@ internal sealed class WmcBehaviour : IWmcPage
             }
             changed = true;
         }
-        Enable(saveButton, host && live != null && Book.All.Count < StanceBook.MaxStances, !host ? WmcPostureActions.Cannot(c) : live == null ? "Line the scope up on one setting first." : "The profile list is full.", "Keep what the scope flies now (and the wing rules) as a new profile.");
+        WmcCtrl.SetControl(saveButton, host && live != null && Book.All.Count < StanceBook.MaxStances, !host ? WmcPostureActions.Cannot(c) : live == null ? "Line the scope up on one setting first." : "The profile list is full.", "Keep what the scope flies now (and the wing rules) as a new profile.");
         bool canUpdate = host && live != null && nearest != null && !nearest.BuiltIn && nearMask != 0;
         updateButton.Label = canUpdate ? "UPDATE " + nearest.Name : "UPDATE";
-        Enable(updateButton, canUpdate, "Tune one of your profiles, then UPDATE writes the changes into it (built-ins stay as they are).", "Write what the scope flies now into " + (nearest?.Name ?? "") + ".");
+        WmcCtrl.SetControl(updateButton, canUpdate, "Tune one of your profiles, then UPDATE writes the changes into it (built-ins stay as they are).", "Write what the scope flies now into " + (nearest?.Name ?? "") + ".");
         deleteButton.Label = own && gate.IsArmed("del" + lit.Id, Time.unscaledTime) ? "DELETE?" : "DELETE";
-        Enable(deleteButton, own, "Fly one of your profiles to delete it (built-ins stay).", "Delete the lit profile (asks first).");
+        WmcCtrl.SetControl(deleteButton, own, "Fly one of your profiles to delete it (built-ins stay).", "Delete the lit profile (asks first).");
         changed |= nameGate.Set(own);
         if (own) { nameField.EditingId = lit.Id; nameField.SetText(lit.Name); nameField.SetInteractable(true); }
         keyRow.Show(SlotOf(lit), -1, false);
@@ -249,9 +297,7 @@ internal sealed class WmcBehaviour : IWmcPage
             if (r.Value != v || r.Base != b) { r.Value = v; r.Base = b; r.Seg.Show(v, b, b >= 0 && v >= 0 && b != v); }
             bool perElement = r.Kind == Kind.Missiles || (r.Kind == Kind.Axis && !MemberDoctrines.PerAircraft(r.Axis));
             bool on = r.Kind == Kind.Radio || (host && !(members && perElement));
-            string why = !host ? WmcPostureActions.Cannot(c) : MembersOnlyWhy;
-            AvControl[] options = r.Seg.Options;
-            for (int i = 0; i < options.Length; i++) { if (options[i].Interactable != on) options[i].Interactable = on; string tip = on ? r.Tips[i] : why; if (options[i].Help != tip) options[i].Help = tip; }
+            WmcCtrl.BindRow(r.Seg.Options, on, r.Tips, !host ? WmcPostureActions.Cannot(c) : MembersOnlyWhy);
         }
     }
 
@@ -280,8 +326,6 @@ internal sealed class WmcBehaviour : IWmcPage
         for (int i = 1; i < ratios.Length; i++) if (Mathf.Abs(ratios[i] - v) < Mathf.Abs(ratios[best] - v)) best = i;
         return best;
     }
-
-    private static void Enable(AvControl b, bool on, string why, string tip) { if (b.Interactable != on) b.Interactable = on; string help = on ? tip : why; if (help != null && b.Help != help) b.Help = help; }
 
     private void Pick(Row r, int i)
     {
@@ -391,7 +435,7 @@ internal sealed class WmcBehaviour : IWmcPage
         private readonly AvList list; private int count; public readonly AvControl[] Clears;
         public OverrideView(RectTransform parent, AvTicker ticker, int max, Action<int, AvRow> binder) { Rect = AvLay.Child(parent, "Overrides"); Clears = new AvControl[max]; list = new AvList(Rect, ticker, max, binder); SetCount(0); }
         public void Prime(int max) { list.SetCount(max); SetCount(0); }
-        public void SetCount(int n) { count = n; list.SetCount(n); list.Rect.gameObject.SetActive(n > 0); SetShown(n > 0); }
+        public void SetCount(int n) { count = n; list.SetCount(n); AvLay.Show(list.Rect, n > 0); SetShown(n > 0); }
         public override float Measure(float width) => count > 0 ? list.Measure(width) : 0f;
         public override void Place(AvSlot s) { base.Place(s); if (count > 0) list.Place(new AvSlot(0f, 0f, s.W, s.H)); }
         public override void Restyle() { }
@@ -416,7 +460,7 @@ internal sealed class WmcStanceSlots : AvPart
 {
     public const int Count = StanceBook.Slots;
     private const float CellH = 46f, SlimH = 24f, Gap = 4f;
-    private sealed class Slot { public AvFrame Frame; public Image Rail; public TMP_Text Hint, Name, Detail; public bool On, Hover, Filled; }
+    private sealed class Slot { public RectTransform Root; public AvRowChrome Chrome; public TMP_Text Hint, Name, Detail; public bool On, Hover, Filled; }
     private readonly Slot[] slots;
     private readonly Action<int> pick;
     private readonly bool book;
@@ -427,19 +471,23 @@ internal sealed class WmcStanceSlots : AvPart
         Rect = AvLay.Child(parent, "StanceSlots"); pick = picked; book = isBook; shown = count; slots = new Slot[count];
         for (int i = 0; i < count; i++)
         {
-            int k = i; var s = new Slot { Frame = AvFrame.Add(Rect, "Slot" + i, AvChamfer.Diagonal(4f)) };
-            AvHit hit = AvHit.On(s.Frame); hit.Hover = h => { s.Hover = h; Style(s); }; hit.Click = e => pick(k); bind?.Invoke(k, hit);
-            s.Rail = AvLay.Solid(Rect, "SlotRail" + i, Color.clear);
-            s.Hint = Text("Hint" + i, AvTextRole.DataSmall, TextAlignmentOptions.TopLeft); s.Hint.text = "W+" + (i + 1);
-            s.Name = Text("Name" + i, AvTextRole.Label, TextAlignmentOptions.TopLeft);
-            s.Detail = Text("Detail" + i, AvTextRole.ProseSmall, TextAlignmentOptions.TopLeft);
+            int k = i;
+            RectTransform root = AvLay.Child(Rect, "Slot" + i);
+            var chrome = new AvRowChrome(root, AvChamfer.Diagonal(4f), true, "Slot", "SlotRail");
+            var s = new Slot
+            {
+                Root = root, Chrome = chrome,
+                Hint = WmcSheet.Text(root, "Hint", AvTextRole.DataSmall, TextAlignmentOptions.TopLeft, "W+" + (i + 1)),
+                Name = WmcSheet.Text(root, "Name", AvTextRole.Label, TextAlignmentOptions.TopLeft),
+                Detail = WmcSheet.Text(root, "Detail", AvTextRole.ProseSmall, TextAlignmentOptions.TopLeft),
+            };
+            AvHit hit = AvHit.On(chrome.Frame); hit.Hover = h => { s.Hover = h; Style(s); }; hit.Click = e => pick(k); bind?.Invoke(k, hit);
             slots[i] = s;
         }
         Restyle();
     }
 
-    public void SetHelp(int i, string tip) => AvHelpTip.Attach(slots[i].Frame.gameObject, tip);
-    private TMP_Text Text(string name, AvTextRole role, TextAlignmentOptions align) => WmcSheet.Text(Rect, name, role, align);
+    public void SetHelp(int i, string tip) => AvHelpTip.Attach(slots[i].Chrome.Frame.gameObject, tip);
     private bool SlimRow => !book && !slots[3].Filled && !slots[4].Filled && !slots[5].Filled;
 
     public override float Measure(float width)
@@ -448,7 +496,7 @@ internal sealed class WmcStanceSlots : AvPart
     public bool SetShown(int n)
     {
         n = Mathf.Clamp(n, 0, slots.Length); if (n == shown) return false; shown = n;
-        for (int i = 0; i < slots.Length; i++) { Slot s = slots[i]; foreach (Component part in new Component[] { s.Frame, s.Rail, s.Hint, s.Name, s.Detail }) if (part.gameObject.activeSelf != (i < n)) part.gameObject.SetActive(i < n); }
+        for (int i = 0; i < slots.Length; i++) AvLay.Show(slots[i].Root, i < n);
         return true;
     }
 
@@ -461,9 +509,10 @@ internal sealed class WmcStanceSlots : AvPart
         for (int i = 0; i < slots.Length; i++)
         {
             float x = i % columns * (w + Gap), y = i / columns * (CellH + Gap); bool slim = i >= 3 && SlimRow; float h = slim ? SlimH : CellH; Slot c = slots[i];
-            AvLay.Place(c.Frame.rectTransform, x, y, w, h); AvLay.Place(c.Rail.rectTransform, x, y, 2f, h); AvLay.Place(c.Hint.rectTransform, x + w - 38f, y + 4f, 32f, 18f);
-            if (!book && c.Name.gameObject.activeSelf == slim) c.Name.gameObject.SetActive(!slim);
-            AvLay.Place(c.Name.rectTransform, x + 8f, y + 4f, w - 50f, 18f); AvLay.Place(c.Detail.rectTransform, x + 8f, y + (slim ? 3f : 23f), w - (slim ? 50f : 16f), 18f);
+            AvLay.Place(c.Root, x, y, w, h); c.Chrome.Place(h, railWidth: 2f);
+            AvLay.Place(c.Hint.rectTransform, w - 38f, 4f, 32f, 18f);
+            if (!book) AvLay.Show(c.Name, !slim);
+            AvLay.Place(c.Name.rectTransform, 8f, 4f, w - 50f, 18f); AvLay.Place(c.Detail.rectTransform, 8f, slim ? 3f : 23f, w - (slim ? 50f : 16f), 18f);
         }
     }
 
@@ -473,8 +522,11 @@ internal sealed class WmcStanceSlots : AvPart
     private void Style(Slot s)
     {
         Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), accent = AvStyleHost.FuiColor("select", AvTheme.Accent), surface = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-        s.Frame.Paint(s.On ? Color.Lerp(surface, accent, 0.16f) : s.Hover ? Color.Lerp(surface, Color.white, 0.07f) : surface, s.On ? accent : AvStyleHost.FuiColor("frame", AvTheme.Frame));
-        s.Rail.color = s.On ? accent : Color.clear; s.Hint.color = key;
+        s.Chrome.PaintCustom(
+            s.On ? Color.Lerp(surface, accent, 0.16f) : s.Hover ? Color.Lerp(surface, Color.white, 0.07f) : surface,
+            s.On ? accent : AvStyleHost.FuiColor("frame", AvTheme.Frame),
+            s.On ? accent : Color.clear);
+        s.Hint.color = key;
         s.Name.color = s.Filled ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary) : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
         s.Detail.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
     }
@@ -707,9 +759,9 @@ internal sealed class WmcSupply : IWmcPage
             AvControl c = fitRow.Options[i]; bool on = why == null && (i < 2 || custom != null);
             c.Interactable = on; c.Help = why ?? (on ? FitTips[i] : "No custom loadout for this airframe yet: build one with EDIT LOADOUT.");
         }
-        editButton.Interactable = why == null; editButton.Help = why ?? "Show this airframe's hardpoints, stores and livery to edit.";
+        WmcCtrl.SetControl(editButton, why == null, why, "Show this airframe's hardpoints, stores and livery to edit.");
         fuelRow.Show(SupplyWords.FuelIndex(fuel), -1, false);
-        foreach (AvControl c in fuelRow.Options) { c.Interactable = !client; c.Help = client ? ClientWhy : "Fuel at launch. Less is lighter and needs less runway, but reaches bingo sooner; a refit refuels to full."; }
+        WmcCtrl.BindRow(fuelRow.Options, !client, "Fuel at launch. Less is lighter and needs less runway, but reaches bingo sooner; a refit refuels to full.", ClientWhy);
     }
 
     private void PickFit(int i) { if (!client && selected != null && i >= 0 && i < fitIds.Length && (i != 2 || fitIds[2] != null)) { WingRequisition.SetFit(selected, fitIds[i]); WmcPanel.Instance?.Refresh(); } }
@@ -730,10 +782,9 @@ internal sealed class WmcSupply : IWmcPage
         modeRow.Show(WingRequisition.Mode == LaunchMode.Nearest ? 0 : 1, -1, false);
         if ((client ? 1 : 0) != modeKey)
         {
-            modeKey = client ? 1 : 0; AvControl nearest = modeRow.Options[0], anyField = modeRow.Options[1];
-            nearest.Interactable = anyField.Interactable = !client;
-            nearest.Help = client ? ClientWhy : "Launch from the field picked on the radial when it is ON, else the nearest ON field.";
-            anyField.Help = client ? ClientWhy : "Launch from the nearest ON field with a hangar ready for this airframe, else as NEAREST.";
+            modeKey = client ? 1 : 0;
+            WmcCtrl.SetControl(modeRow.Options[0], !client, ClientWhy, "Launch from the field picked on the radial when it is ON, else the nearest ON field.");
+            WmcCtrl.SetControl(modeRow.Options[1], !client, ClientWhy, "Launch from the nearest ON field with a hangar ready for this airframe, else as NEAREST.");
         }
         int per = BezelLayout.BaseRows, pages = Pages.Count(fields.Count, per);
         basePage = Pages.Clamp(basePage, fields.Count, per);
@@ -770,8 +821,8 @@ internal sealed class WmcSupply : IWmcPage
         string km = caller != null ? SupplyWords.FieldDistance((f.transform.position - caller.transform.position).magnitude / 1000f) : "";
         string sub = (km.Length > 0 ? km : "") + (picked ? (km.Length > 0 ? " · " : "") + "LAUNCH FIELD" : "");
         baseList.Set(slot, "●", state, BaseName.Short(WingRequisition.NameOf(f), 40), sub, -1f, AvStates.Glyph(state) + status, state, picked ? AvState.Ready : state);
-        AvControl toggle = baseList.Button(slot, 0); toggle.Label = isOn ? "ON" : "OFF"; toggle.Latched = isOn; toggle.Interactable = !client;
-        toggle.Help = client ? ClientWhy : isOn ? "Turn this field OFF: requisitions will not launch from it." : "Turn this field ON.";
+        AvControl toggle = baseList.Button(slot, 0); toggle.Label = isOn ? "ON" : "OFF"; toggle.Latched = isOn;
+        WmcCtrl.SetControl(toggle, !client, ClientWhy, isOn ? "Turn this field OFF: requisitions will not launch from it." : "Turn this field ON.");
     }
 
     private void TurnBases(int dir) { basePage = Pages.Clamp(basePage + dir, WingRequisition.Fields.Count, BezelLayout.BaseRows); baseKey = int.MinValue; WmcPanel.Instance?.Refresh(); }
@@ -884,7 +935,11 @@ internal sealed class WmcSupply : IWmcPage
         SetStepper(free.Count > 1, free.Count == 1 ? "Only one pilot is free." : "Nobody is free: a new pilot is drafted at launch.");
     }
 
-    private void SetStepper(bool on, string why) { foreach (AvControl b in new[] { pilotCard.Prev, pilotCard.Next }) { b.Interactable = on; b.Help = on ? PilotTip : why; } }
+    private void SetStepper(bool on, string why)
+    {
+        WmcCtrl.SetControl(pilotCard.Prev, on, why, PilotTip);
+        WmcCtrl.SetControl(pilotCard.Next, on, why, PilotTip);
+    }
 
     private void StepPilot(int dir)
     {
@@ -1162,8 +1217,8 @@ internal sealed class WmcLoadout
 internal sealed class WmcBuildCard : AvPart
 {
     private const float Pad = 8f, ChipW = 96f, TopH = 22f, TapeH = 6f;
-    private readonly AvFrame frame;
-    private readonly Image rail, icon, track, fill;
+    private readonly AvRowChrome chrome;
+    private readonly Image icon, track, fill;
     private readonly AvChip chip;
     private readonly TMP_Text title, chain;
     private AvState state = AvState.Inert;
@@ -1172,8 +1227,9 @@ internal sealed class WmcBuildCard : AvPart
 
     public WmcBuildCard(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "BuildCard"); frame = WmcDraw.FillFrame(Rect, AvChamfer.Diagonal(6f));
-        rail = AvLay.Solid(Rect, "Rail", Color.clear); icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
+        Rect = AvLay.Child(parent, "BuildCard");
+        chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(6f));
+        icon = WmcCtrl.MakeIcon(Rect);
         chip = new AvChip(Rect); title = WmcSheet.Text(Rect, "Title", AvTextRole.Label);
         chain = AvText.Make(Rect, "Chain", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         track = AvLay.Solid(Rect, "TapeTrack", Color.clear); fill = AvLay.Solid(Rect, "TapeFill", Color.clear); Restyle();
@@ -1183,8 +1239,7 @@ internal sealed class WmcBuildCard : AvPart
 
     public void Set(string titleText, string chainText, string word, string stateClass, string railClass, Sprite sprite, float tapeFraction)
     {
-        if (title.text != (titleText ?? "")) title.text = titleText ?? "";
-        if (chain.text != (chainText ?? "")) chain.text = chainText ?? "";
+        AvText.Set(title, titleText); AvText.Set(chain, chainText);
         chip.Set(word, WmcState.Of(stateClass)); icon.sprite = sprite; icon.enabled = sprite != null;
         tape = Mathf.Clamp01(tapeFraction); state = WmcState.Of(stateClass); tapeState = stateClass; railState = railClass;
         Restyle(); PlaceTape();
@@ -1196,7 +1251,7 @@ internal sealed class WmcBuildCard : AvPart
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H); AvLay.Place(icon.rectTransform, Pad + 2f, Pad, 36f, 26f);
+        base.Place(s); chrome.Place(s.H, railWidth: 3f); AvLay.Place(icon.rectTransform, Pad + 2f, Pad, 36f, 26f);
         chip.Place(new AvSlot(s.W - Pad - ChipW, Pad, ChipW, AvGridTokens.ChipStrip));
         AvLay.Place(title.rectTransform, TextX, Pad, Mathf.Max(0f, s.W - TextX - ChipW - 2f * Pad), TopH);
         float ch = Mathf.Max(AvText.Height(chain, ChainW(s.W)), 15f);
@@ -1208,8 +1263,8 @@ internal sealed class WmcBuildCard : AvPart
 
     public override void Restyle()
     {
-        WmcDraw.PaintCard(frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
-        rail.color = WmcState.Color(railState); title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        WmcDraw.PaintCard(chrome.Frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
+        chrome.Rail.color = WmcState.Color(railState); title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         chain.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim); track.color = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
         fill.color = WmcState.Color(tapeState); icon.color = AvTheme.Friendly; chip.Restyle();
     }
@@ -1219,7 +1274,7 @@ internal sealed class WmcAirGrid : AvPart
 {
     public const int Capacity = 30;
     private const float TileH = 58f, Gap = 4f;
-    private sealed class Tile { public RectTransform Root; public AvFrame Frame; public Image Rail, Icon; public TMP_Text Code, Name, Foot, Status; public string CodeFull, NameFull, FootFull, StatusFull, Level = ""; public int Key = int.MinValue; public bool Selected, Enabled = true, Hover, Shown; public AvState State = AvState.Inert; }
+    private sealed class Tile { public RectTransform Root; public AvRowChrome Chrome; public Image Icon; public TMP_Text Code, Name, Foot, Status; public string CodeFull, NameFull, FootFull, StatusFull, Level = ""; public int Key = int.MinValue; public bool Selected, Enabled = true, Hover, Shown; public AvState State = AvState.Inert; }
     private readonly Tile[] tiles = new Tile[Capacity];
     private readonly TMP_Text emptyText;
     private bool empty;
@@ -1230,18 +1285,17 @@ internal sealed class WmcAirGrid : AvPart
         Rect = AvLay.Child(parent, "AirGrid");
         for (int i = 0; i < Capacity; i++) tiles[i] = Build(i, pick);
         emptyText = AvText.Make(Rect, "EmptyText", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
-        emptyText.gameObject.SetActive(false); Restyle();
+        AvLay.Show(emptyText, false); Restyle();
     }
 
     private Tile Build(int slot, Action<int> pick)
     {
-        var t = new Tile { Root = AvLay.Child(Rect, "Tile" + slot) };
-        t.Frame = WmcDraw.FillFrame(t.Root, AvChamfer.Diagonal(5f)); t.Rail = AvLay.Solid(t.Root, "Rail", Color.clear);
-        t.Icon = AvLay.Solid(t.Root, "Icon", Color.white); t.Icon.preserveAspect = true;
-        t.Code = WmcSheet.Text(t.Root, "Code", AvTextRole.Label); t.Name = WmcSheet.Text(t.Root, "Name", AvTextRole.ProseSmall);
-        t.Foot = WmcSheet.Text(t.Root, "Foot", AvTextRole.DataSmall); t.Status = WmcSheet.Text(t.Root, "Status", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
-        AvHit hit = AvHit.On(t.Frame); hit.Hover = h => { t.Hover = h; Paint(t); }; hit.Click = e => pick(slot);
-        t.Root.gameObject.SetActive(false); return t;
+        RectTransform root = AvLay.Child(Rect, "Tile" + slot);
+        var t = new Tile { Root = root, Chrome = new AvRowChrome(root, AvChamfer.Diagonal(5f)), Icon = WmcCtrl.MakeIcon(root) };
+        t.Code = WmcSheet.Text(root, "Code", AvTextRole.Label); t.Name = WmcSheet.Text(root, "Name", AvTextRole.ProseSmall);
+        t.Foot = WmcSheet.Text(root, "Foot", AvTextRole.DataSmall); t.Status = WmcSheet.Text(root, "Status", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
+        AvHit hit = AvHit.On(t.Chrome.Frame); hit.Hover = h => { t.Hover = h; Paint(t); }; hit.Click = e => pick(slot);
+        AvLay.Show(root, false); return t;
     }
 
     public bool NeedsBind(int slot, int key) { Tile t = tiles[slot]; if (t.Key == key && t.Shown) return false; t.Key = key; return true; }
@@ -1249,15 +1303,15 @@ internal sealed class WmcAirGrid : AvPart
     public void Bind(int slot, Sprite icon, string code, string name, string foot, string status, string level, string railClass, bool selected, bool enabled, string tip)
     {
         Tile t = tiles[slot];
-        if (!t.Shown) { t.Shown = true; t.Root.gameObject.SetActive(true); Changed(); }
+        if (!t.Shown) { t.Shown = true; AvLay.Show(t.Root, true); Changed(); }
         t.Icon.sprite = icon; t.Icon.enabled = icon != null; t.CodeFull = code ?? ""; t.NameFull = name ?? ""; t.FootFull = foot ?? ""; t.StatusFull = status ?? ""; t.Level = level ?? "";
         t.State = WmcState.Of(railClass); t.Selected = selected; t.Enabled = enabled;
-        if (t.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled;
-        AvHelpTip.Attach(t.Frame.gameObject, tip); Fit(t); Paint(t);
+        if (t.Chrome.Frame.TryGetComponent<AvHit>(out var hit)) hit.Interactable = enabled;
+        AvHelpTip.Attach(t.Chrome.Frame.gameObject, tip); Fit(t); Paint(t);
     }
 
-    public void Hide(int slot) { Tile t = tiles[slot]; t.Key = int.MinValue; if (!t.Shown) return; t.Shown = false; t.Root.gameObject.SetActive(false); Changed(); }
-    public void ShowEmpty(string text) { bool on = text != null; if (on) AvText.Set(emptyText, text); if (on == empty) return; empty = on; emptyText.gameObject.SetActive(on); Changed(); }
+    public void Hide(int slot) { Tile t = tiles[slot]; t.Key = int.MinValue; if (!t.Shown) return; t.Shown = false; AvLay.Show(t.Root, false); Changed(); }
+    public void ShowEmpty(string text) { bool on = text != null; if (on) AvText.Set(emptyText, text); if (on == empty) return; empty = on; AvLay.Show(emptyText, on); Changed(); }
     private int ShownCount() { int n = 0; foreach (Tile t in tiles) if (t.Shown) n++; return n; }
     private static int Columns(float width) => Mathf.Clamp(Mathf.FloorToInt((width + Gap) / (180f + Gap)), 1, 3);
 
@@ -1275,7 +1329,7 @@ internal sealed class WmcAirGrid : AvPart
     private void Fit(Tile t)
     {
         float w = tileW, textX = 44f, textW = Mathf.Max(0f, w - textX - 6f);
-        AvLay.Place(t.Rail.rectTransform, 0f, 0f, 3f, TileH); AvLay.Place(t.Icon.rectTransform, 8f, 6f, 30f, 30f);
+        t.Chrome.Place(TileH, railWidth: 3f); AvLay.Place(t.Icon.rectTransform, 8f, 6f, 30f, 30f);
         AvText.Set(t.Code, t.CodeFull); AvLay.Place(t.Code.rectTransform, textX, 4f, textW, 18f);
         AvText.Set(t.Name, t.NameFull); AvLay.Place(t.Name.rectTransform, textX, 21f, textW, 15f);
         float inner = Mathf.Max(0f, w - 12f);
@@ -1286,8 +1340,8 @@ internal sealed class WmcAirGrid : AvPart
 
     private void Paint(Tile t)
     {
-        WmcSheet.PaintRow(t.Frame, t.Rail, t.State, !t.Enabled ? "disabled" : t.Selected ? "armed" : t.Hover ? "hover" : null);
-        t.Frame.Bracket = t.Selected ? 6f : 0f; t.Frame.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent); t.Frame.SetVerticesDirty();
+        t.Chrome.Paint(t.State, !t.Enabled ? "disabled" : t.Selected ? "armed" : t.Hover ? "hover" : null, activeRail: true);
+        t.Chrome.Frame.Bracket = t.Selected ? 6f : 0f; t.Chrome.Frame.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent); t.Chrome.Frame.SetVerticesDirty();
         t.Code.color = !t.Enabled ? AvTheme.Disabled : AvInk.Ink; t.Name.color = AvInk.Dim; t.Foot.color = AvInk.Ink;
         t.Status.color = t.Level.Length == 0 ? AvInk.Dim : WmcSheet.Level(t.Level);
         t.Icon.color = t.Selected ? Color.white : t.Enabled ? AvTheme.Friendly : AvTheme.Dim;
@@ -1299,8 +1353,7 @@ internal sealed class WmcAirGrid : AvPart
 internal sealed class WmcPilotCard : AvPart
 {
     private const float Height = 40f, ArrowW = 34f;
-    private readonly AvFrame frame;
-    private readonly Image rail;
+    private readonly AvRowChrome chrome;
     private readonly TMP_Text nameText, infoText;
     private string nameFull = "", infoFull = "";
     private float width;
@@ -1311,7 +1364,7 @@ internal sealed class WmcPilotCard : AvPart
 
     public WmcPilotCard(RectTransform parent, Action<int> step)
     {
-        Rect = AvLay.Child(parent, "PilotCard"); frame = WmcDraw.FillFrame(Rect); rail = AvLay.Solid(Rect, "Rail", Color.clear);
+        Rect = AvLay.Child(parent, "PilotCard"); chrome = new AvRowChrome(Rect);
         Portrait = WmcPortrait.Build(Rect, new Rect(8f, -3f, 30f, 34f));
         nameText = WmcSheet.Text(Rect, "Name", AvTextRole.Label); infoText = WmcSheet.Text(Rect, "Info", AvTextRole.ProseSmall);
         Prev = WmcSheet.Chevron(Rect, () => step(-1), true, null); Next = WmcSheet.Chevron(Rect, () => step(1), false, null);
@@ -1328,7 +1381,7 @@ internal sealed class WmcPilotCard : AvPart
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); width = s.W; AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+        base.Place(s); width = s.W; chrome.Place(s.H, railWidth: 3f);
         AvLay.Place(Next.Rect, s.W - 6f - ArrowW, 6f, ArrowW, 28f); AvLay.Place(Prev.Rect, s.W - 8f - 2f * ArrowW, 6f, ArrowW, 28f); Fit();
     }
 
@@ -1341,8 +1394,7 @@ internal sealed class WmcPilotCard : AvPart
 
     public override void Restyle()
     {
-        AvStyle r = AvStyleHost.FuiStyle("row " + AvStates.Class(state)); WmcDraw.PaintRow(frame, r);
-        rail.color = AvStyleHost.Resolve(r.Rail, AvTheme.RailInfo); nameText.color = AvInk.Ink; infoText.color = AvInk.Dim;
+        chrome.Paint(state, activeRail: true); nameText.color = AvInk.Ink; infoText.color = AvInk.Dim;
         if (Prev != null) Prev.Restyle();
         if (Next != null) Next.Restyle();
     }
@@ -1351,8 +1403,8 @@ internal sealed class WmcPilotCard : AvPart
 internal sealed class WmcDispatchCard : AvPart
 {
     private const float Pad = 8f, ChipW = 96f, TopH = 20f, ButtonH = 26f;
-    private readonly AvFrame frame;
-    private readonly Image rail, icon;
+    private readonly AvRowChrome chrome;
+    private readonly Image icon;
     private readonly AvChip chip;
     private readonly TMP_Text title, line, meta, blocker;
     private AvState state = AvState.Info;
@@ -1362,9 +1414,8 @@ internal sealed class WmcDispatchCard : AvPart
 
     public WmcDispatchCard(RectTransform parent, string requisitionLabel, Action requisition)
     {
-        Rect = AvLay.Child(parent, "DispatchCard"); frame = WmcDraw.FillFrame(Rect, AvChamfer.Diagonal(6f));
-        rail = AvLay.Solid(Rect, "Rail", Color.clear); chip = new AvChip(Rect); title = WmcSheet.Text(Rect, "Title", AvTextRole.Label);
-        icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
+        Rect = AvLay.Child(parent, "DispatchCard"); chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(6f));
+        chip = new AvChip(Rect); title = WmcSheet.Text(Rect, "Title", AvTextRole.Label); icon = WmcCtrl.MakeIcon(Rect);
         line = AvText.Make(Rect, "Line", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         meta = AvText.Make(Rect, "Meta", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
         blocker = AvText.Make(Rect, "Blocker", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
@@ -1390,7 +1441,7 @@ internal sealed class WmcDispatchCard : AvPart
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); width = s.W; AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+        base.Place(s); width = s.W; chrome.Place(s.H, railWidth: 3f);
         chip.Place(new AvSlot(Pad, Pad + 1f, ChipW, AvGridTokens.ChipStrip)); AvLay.Place(icon.rectTransform, s.W - Pad - 20f, Pad, 20f, 20f); Fit();
         float y = Pad + TopH + 4f, lh = AvText.Height(line, LineW(s.W)); AvLay.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), lh); y += lh + 4f;
         float rc = RowC(s.W), bw = ButtonW(s.W); AvLay.Place(meta.rectTransform, Pad + 4f, y, MetaW(s.W), rc);
@@ -1402,8 +1453,8 @@ internal sealed class WmcDispatchCard : AvPart
 
     public override void Restyle()
     {
-        WmcDraw.PaintCard(frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
-        rail.color = WmcState.Color(AvStates.Class(state)); title.color = AvInk.Ink; line.color = AvInk.Dim; meta.color = AvInk.Dim;
+        WmcDraw.PaintCard(chrome.Frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
+        chrome.Rail.color = WmcState.Color(AvStates.Class(state)); title.color = AvInk.Ink; line.color = AvInk.Dim; meta.color = AvInk.Dim;
         blocker.color = blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo) : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color;
         chip.Restyle(); if (Button != null) Button.Restyle();
     }

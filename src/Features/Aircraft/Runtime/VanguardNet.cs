@@ -490,6 +490,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (instance == this) instance = null;
         DroneRoster.Clear();
     }
@@ -711,6 +712,7 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (instance == this)
         {
             instance = null;
@@ -731,7 +733,11 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
     private static float nextCue;
 
     private void Awake() => instance = this;
-    private void OnDestroy() { if (instance == this) instance = null; }
+    private void OnDestroy()
+    {
+        ResetForScene();
+        if (instance == this) instance = null;
+    }
 
     internal static void WriteIntent(NetworkWriter w, LanceIntent v)
     {
@@ -1007,6 +1013,7 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (instance == this) instance = null;
         if (RemoraBoard.Changed == (Action<RemoraView>)Broadcast) RemoraBoard.Changed = null;
     }
@@ -1021,7 +1028,11 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
     private float nextSnapshot;
 
     private void Awake() => instance = this;
-    private void OnDestroy() { if (instance == this) instance = null; }
+    private void OnDestroy()
+    {
+        ResetForScene();
+        if (instance == this) instance = null;
+    }
 
     internal static void WriteState(NetworkWriter w, Sa74State v)
     {

@@ -4,6 +4,7 @@ using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Support.Domain.Cyber;
@@ -110,7 +111,7 @@ internal struct FrontStateMessage { public FrontStateData Data; }
 
 internal sealed class SupportNet
 {
-    internal const byte ProtocolVersion = 52;
+    internal const byte ProtocolVersion = 53;
 
     private const float QueryInterval = 0.4f;
     private const float RequestInterval = 0.15f;
@@ -712,7 +713,7 @@ internal sealed class SupportNet
     {
         WireIn.R = r;
         try { return new SpaceCommandMessage { Command = SpaceWire.ReadCommand(WireIn, ProtocolVersion) }; }
-        catch (Exception) { return default; }
+        catch (Exception ex) { ModLog.WarnOnce("Support.Net.ReadCommand", ex); return default; }
         finally { WireIn.R = null; }
     }
 
@@ -727,7 +728,7 @@ internal sealed class SupportNet
     {
         WireIn.R = r;
         try { return new SpaceReplyMessage { Reply = SpaceWire.ReadReply(WireIn, ProtocolVersion) }; }
-        catch (Exception) { return default; }
+        catch (Exception ex) { ModLog.WarnOnce("Support.Net.ReadReply", ex); return default; }
         finally { WireIn.R = null; }
     }
 
@@ -746,7 +747,7 @@ internal sealed class SupportNet
         {
             WireIn.R = r;
             try { return wrap(read(WireIn, ProtocolVersion)); }
-            catch (Exception) { return default; }
+            catch (Exception ex) { ModLog.WarnOnce("Support.Net.ReadState." + typeof(TData).Name, ex); return default; }
             finally { WireIn.R = null; }
         };
 }

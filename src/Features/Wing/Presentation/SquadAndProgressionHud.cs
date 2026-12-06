@@ -6,6 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
@@ -33,7 +34,7 @@ internal static class EmblemRenderer
         get
         {
             try { return Path.Combine(BepInEx.Paths.ConfigPath, "BoscaliSummer", "Emblems"); }
-            catch (Exception) { return string.Empty; }
+            catch (Exception e) { ModLog.WarnOnce("EmblemRenderer.Directory", e); return string.Empty; }
         }
     }
 
@@ -49,11 +50,11 @@ internal static class EmblemRenderer
             for (int i = 0; i < found.Length && result.Count < MaximumCachedFiles; i++)
             {
                 try { if (new FileInfo(found[i]).Length <= 1 << 20) result.Add(found[i]); }
-                catch (Exception) { }
+                catch (Exception e) { ModLog.WarnOnce("EmblemRenderer.ScanFile", e); }
             }
             return result.ToArray();
         }
-        catch (Exception) { return Array.Empty<string>(); }
+        catch (Exception e) { ModLog.WarnOnce("EmblemRenderer.ScanFiles", e); return Array.Empty<string>(); }
     }
 
     public static Sprite Procedural(EmblemDesign design)
@@ -127,7 +128,18 @@ internal static class EmblemRenderer
             { UnityEngine.Object.Destroy(texture); return null; }
             return files[path] = Wrap(texture);
         }
-        catch (Exception) { return null; }
+        catch (Exception e) { ModLog.WarnOnce("EmblemRenderer.LoadFile", e); return null; }
+    }
+
+    internal static void Clear()
+    {
+        foreach (Sprite s in designs.Values)
+            if (s != null) { UnityEngine.Object.Destroy(s.texture); UnityEngine.Object.Destroy(s); }
+        designs.Clear();
+        designOrder.Clear();
+        foreach (Sprite s in files.Values)
+            if (s != null) { UnityEngine.Object.Destroy(s.texture); UnityEngine.Object.Destroy(s); }
+        files.Clear();
     }
 }
 
@@ -145,6 +157,12 @@ internal sealed class EmblemCanvas
         drawn = design;
         return sprite;
     }
+
+    public void Clear()
+    {
+        if (sprite != null) { UnityEngine.Object.Destroy(sprite); sprite = null; }
+        if (texture != null) { UnityEngine.Object.Destroy(texture); texture = null; }
+    }
 }
 
 internal sealed class SquadronInsignia
@@ -157,7 +175,7 @@ internal sealed class SquadronInsignia
     private EmblemDesign design = EmblemDesign.Default;
 
     public SquadronInsignia(WingSettings settings) { this.settings = settings; Instance = this; }
-    internal void Release() { if (Instance == this) Instance = null; }
+    internal void Release() { canvas.Clear(); fileSprite = null; if (ReferenceEquals(Instance, this)) Instance = null; }
 
     public Sprite Current
     {
@@ -978,7 +996,7 @@ internal sealed class PlaneDossier
 
         WeaponManager manager = aircraft.weaponManager;
         WeaponStation selected = manager != null ? manager.currentWeaponStation : null;
-        WeaponInfo selectedInfo = selected?.WeaponInfo;
+        WeaponInfo selectedInfo = selected != null ? selected.WeaponInfo : null;
         planeSelected.Set(selectedInfo != null ? "SELECTED · " + (string.IsNullOrEmpty(selectedInfo.shortName) ? selectedInfo.weaponName : selectedInfo.shortName) : "NO STATION SELECTED",
             null, selectedInfo != null ? selected.GetAmmoReadout() : null, null, selectedInfo != null ? AvState.Info : AvState.Inert);
         List<WeaponStation> stations = aircraft.weaponStations;
@@ -989,7 +1007,7 @@ internal sealed class PlaneDossier
         {
             int index = first + i;
             WeaponStation station = index < count ? stations[index] : null;
-            WeaponInfo info = station?.WeaponInfo;
+            WeaponInfo info = station != null ? station.WeaponInfo : null;
             string name = info != null ? (string.IsNullOrEmpty(info.shortName) ? info.weaponName : info.shortName) : "EMPTY";
             planeStores[i].SetShown(index < count);
             if (index < count)

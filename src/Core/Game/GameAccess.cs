@@ -108,7 +108,11 @@ namespace BoscaliSummer.Core.Game
                 NetworkManagerNuclearOption network = NetworkManagerOrNull;
                 return network != null && network.Server != null && network.Server.Active;
             }
-            catch { return false; }
+            catch (System.Exception ex)
+            {
+                ModLog.WarnOnce("GameAccess.IsServer", ex);
+                return false;
+            }
         }
 
         public static NetworkManagerNuclearOption NetworkManagerOrNull =>

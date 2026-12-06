@@ -88,8 +88,9 @@ internal static class CommsInput
         {
             events.RaycastAll(pointer, hits);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("CommsInput.RaycastAll", ex);
             return false;
         }
         if (hits.Count == 0) return false;

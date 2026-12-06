@@ -200,7 +200,7 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     private static bool ReadBool(PropertyInfo prop)
     {
         try { return prop.GetValue(null) is bool value && value; }
-        catch (Exception) { return false; }
+        catch (Exception ex) { ModLog.WarnOnce("CompatService.FollowingHost", ex); return false; }
     }
 
     private void UnlinkWeather()
@@ -252,5 +252,9 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     {
         Unlink();
         ForeignMods.ClearYields();
+        applied = null;
+        settings = null;
+        board = null;
+        log = null;
     }
 }

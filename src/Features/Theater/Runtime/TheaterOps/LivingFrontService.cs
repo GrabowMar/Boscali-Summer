@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
-using BoscaliSummer.Features.Theater.Networking.TheaterOps;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
 
 namespace BoscaliSummer.Features.Theater.Runtime.TheaterOps;
@@ -255,7 +255,7 @@ internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService,
         EnforceCeiling(war, now);
         if (!war.Faults.Healthy && war.SensedAt >= 0f)
             try { Publish(war, now); }
-            catch (Exception) {  }
+            catch (Exception ex) { ModLog.WarnOnce("TheaterOps.ReviewPublish", ex); }
     }
 
     private static float NextReviewAfter(FactionWar war, float now)
@@ -290,7 +290,11 @@ internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService,
     {
         if (war.Active == null || now - war.Active.Started < LivingWarRules.OperationLimitSeconds) return;
         try { EndOperation(war, TheaterOutcome.Stalled, TheaterWhy.TimeLimit, now, ""); }
-        catch (Exception) { war.Active = null; }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("TheaterOps.EnforceCeiling", ex);
+            war.Active = null;
+        }
     }
 
     private void ReadHold(FactionWar war)

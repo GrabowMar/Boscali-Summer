@@ -61,8 +61,9 @@ internal static class CanopyShaderBundle
             Graphics.Blit(src, dst, material);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("CanopyShaderBundle.WarmOne", ex);
             return false;
         }
         finally

@@ -1,9 +1,10 @@
 using System;
-using HarmonyLib;
-using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 
 namespace BoscaliSummer.Features.Theater.Patches.TheaterOps;
 
@@ -33,8 +34,10 @@ internal static class MissionPositionPriorityQuery
 internal static class MissionPositionAdvancePriorityPatch
 {
     [HarmonyTargetMethod]
-    private static MethodBase Target() => ResolveOrThrow(
-        new[] { typeof(Unit), typeof(GlobalPosition).MakeByRefType() });
+    private static MethodBase Target() => GameRefs.TheaterAndAiRefs.MissionPositionTryGetClosestPosition;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => Target() != null;
 
     [HarmonyPostfix]
     private static void Postfix(Unit unit, ref GlobalPosition destination, ref bool __result)
@@ -50,23 +53,16 @@ internal static class MissionPositionAdvancePriorityPatch
         }
         catch (Exception error) { GroundFrontService.LogFault("destination query", error); }
     }
-
-    private static MethodBase ResolveOrThrow(Type[] parameters)
-    {
-        MethodInfo target = AccessTools.Method(typeof(MissionPosition), "TryGetClosestPosition", parameters);
-        if (target == null)
-            throw new MissingMethodException(
-                "MissionPosition.TryGetClosestPosition(Unit, out GlobalPosition)");
-        return target;
-    }
 }
 
 [HarmonyPatch]
 internal static class MissionPositionDeliveryPriorityPatch
 {
     [HarmonyTargetMethod]
-    private static MethodBase Target() => ResolveOrThrow(
-        new[] { typeof(FactionHQ), typeof(Transform), typeof(float).MakeByRefType() });
+    private static MethodBase Target() => GameRefs.TheaterAndAiRefs.MissionPositionTryGetClosestDistance;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => Target() != null;
 
     [HarmonyPostfix]
     private static void Postfix(
@@ -82,14 +78,5 @@ internal static class MissionPositionDeliveryPriorityPatch
         distance = FastMath.Distance(
             new GlobalPosition(directive.X, directive.Y, directive.Z), transform.GlobalPosition());
         __result = true;
-    }
-
-    private static MethodBase ResolveOrThrow(Type[] parameters)
-    {
-        MethodInfo target = AccessTools.Method(typeof(MissionPosition), "TryGetClosestDistance", parameters);
-        if (target == null)
-            throw new MissingMethodException(
-                "MissionPosition.TryGetClosestDistance(FactionHQ, Transform, out float)");
-        return target;
     }
 }

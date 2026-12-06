@@ -128,6 +128,7 @@ internal sealed class SeaStructure : MonoBehaviour
 
     private void OnDestroy()
     {
+        All.Remove(this);
         if (views == null) return;
         foreach (View view in views)
             if (view?.Own != null) Destroy(view.Own);

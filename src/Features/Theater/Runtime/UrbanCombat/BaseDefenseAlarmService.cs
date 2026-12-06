@@ -31,6 +31,8 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
     private void Awake() => Active = this;
     private void OnDestroy()
     {
+        ResetForScene();
+        OnSiegeEvent = null;
         if (ReferenceEquals(Active, this)) Active = null;
     }
 

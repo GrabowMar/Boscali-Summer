@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.Trenches;
-using BoscaliSummer.Features.Theater.Networking.Trenches;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
 using BoscaliSummer.Features.Theater.Visuals.Trenches;
 

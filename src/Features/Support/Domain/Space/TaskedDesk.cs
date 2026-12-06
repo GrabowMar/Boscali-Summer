@@ -487,7 +487,9 @@ internal sealed class TaskedDesk
 
     private void Warn(string message)
     {
-        try { ports.Warn("[Support.Tasked] " + message); } catch { }
+        if (ports == null) return;
+        try { ports.Warn("[Support.Tasked] " + message); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[Support.Tasked] Warn sink failed: " + ex.Message); }
     }
 
     internal bool CanLaunch(TaskedLaunchJob job)

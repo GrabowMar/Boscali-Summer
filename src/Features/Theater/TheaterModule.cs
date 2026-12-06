@@ -7,14 +7,6 @@ using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Features.Theater.Networking.DynamicOperations;
-using BoscaliSummer.Features.Theater.Networking.Events;
-using BoscaliSummer.Features.Theater.Networking.HighCommand;
-using BoscaliSummer.Features.Theater.Networking.Nation;
-using BoscaliSummer.Features.Theater.Networking.Strategic;
-using BoscaliSummer.Features.Theater.Networking.TheaterOps;
-using BoscaliSummer.Features.Theater.Networking.Trenches;
-using BoscaliSummer.Features.Theater.Networking.UrbanCombat;
 using BoscaliSummer.Features.Theater.Patches;
 using BoscaliSummer.Features.Theater.Patches.AirSurvival;
 using BoscaliSummer.Features.Theater.Patches.CombatAdjust;
@@ -342,6 +334,9 @@ internal sealed class TheaterModule : FeatureModule
 
         ctx.OnTeardown(() =>
         {
+            assault.TeardownReset();
+            garrisons.TeardownReset();
+            SiegeFloorPatch.Reset();
             AirMissileFlarePatch.Reset();
             TheaterState.ClearBindings();
             SecondaryObjectivesState.Unbind();

@@ -33,23 +33,7 @@ internal sealed partial class WingService
     private Action<GroundEventKind> GroundSink(WingMember m) =>
         m.GroundEventSink ??= kind => Events?.Push(new WingEvent { Time = missionTime, Member = m.Seat, Kind = MapGroundEvent(kind) });
 
-    private static WingEventKind MapGroundEvent(GroundEventKind kind) => kind switch
-    {
-        GroundEventKind.Taxiing => WingEventKind.Taxiing,
-        GroundEventKind.HoldingShort => WingEventKind.HoldingShort,
-        GroundEventKind.LiningUp => WingEventKind.LiningUp,
-        GroundEventKind.Rolling => WingEventKind.Rolling,
-        GroundEventKind.Airborne => WingEventKind.Airborne,
-        GroundEventKind.Rerouted => WingEventKind.Rerouted,
-        GroundEventKind.Relocated => WingEventKind.Relocated,
-        GroundEventKind.DepartureAborted => WingEventKind.DepartureAborted,
-        GroundEventKind.Parked => WingEventKind.Parked,
-        GroundEventKind.PulledAside => WingEventKind.PulledAside,
-        GroundEventKind.Landed => WingEventKind.Landed,
-        GroundEventKind.LandingFailed => WingEventKind.LandingFailed,
-        GroundEventKind.Serviced => WingEventKind.Serviced,
-        _ => WingEventKind.Reserved,
-    };
+    private static WingEventKind MapGroundEvent(GroundEventKind kind) => WingDutyRules.MapGroundEvent(kind);
 
     public bool Recover(WingMember m, RecoveryIntent intent)
     {
@@ -354,7 +338,7 @@ internal sealed partial class WingService
     private int LandHere(bool cargoOnly, out string refusal, Func<WingMember, bool> who)
     {
         refusal = null;
-        if (Wing == null || Wing.Frame == null) { refusal = "no formation to land from"; return 0; }
+        if (Wing == null || Wing.Frame == null) { refusal = WingDutyRules.SettleRefusal(false, 0, 0, 0, cargoOnly); return 0; }
         int rotary = 0, free = 0, n = 0;
         foreach (WingMember m in Members)
         {
@@ -372,9 +356,7 @@ internal sealed partial class WingService
             m.Job = cargoOnly ? new SettleJob(SettleTask.Cargo) : null;
             n++;
         }
-        if (rotary == 0) refusal = cargoOnly ? "no helicopter carries cargo" : "no helicopters in the wing";
-        else if (free == 0) refusal = "no helicopter free to land";
-        else if (n == 0) refusal = "no dry, level ground here";
+        refusal = WingDutyRules.SettleRefusal(true, rotary, free, n, cargoOnly);
         WingLog.Logger?.LogInfo($"[Wing] {(cargoOnly ? "deliver cargo" : "land here")}: {n} of {rotary} helicopters{(refusal != null ? " (" + refusal + ")" : "")}");
         return n;
     }
@@ -387,8 +369,7 @@ internal sealed partial class WingService
         toward = toward.SqrLength > 1f ? toward.Normalized : Vec3.Forward;
         for (int side = 0; side < 4; side++)
         {
-            Vec3 dir = side == 0 ? toward : side == 1 ? new Vec3(toward.Z, 0f, -toward.X) : side == 2 ? -toward : new Vec3(-toward.Z, 0f, toward.X);
-            Vec3 point = at + dir * RescueStandoff;
+            Vec3 point = at + WingDutyRules.RescueStandoffDir(toward, side) * RescueStandoff;
             if (!TerrainProbe.Landing(point, out float groundY, out float normalY) || !SettlePilot.Landable(true, normalY)) continue;
             if (NearAnotherSettle(heli, point)) continue;
             EndDefence(heli);
@@ -435,7 +416,11 @@ internal sealed partial class WingService
             float d = (u.GlobalPosition().ToVec3() - from).SqrLength;
             if (d < best) { best = d; survivor = u; }
         }
-        if (survivor == null) { why = already != null ? $"#{already.Number} is already on the way" : unreachable ?? "no downed wing pilot on land"; return false; }
+        if (survivor == null)
+        {
+            why = WingDutyRules.RescuePickRefusal(false, already != null ? already.Number : 0, unreachable);
+            return false;
+        }
         Vec3 at = survivor.GlobalPosition().ToVec3(); best = float.MaxValue;
         foreach (WingMember m in Members)
         {
@@ -450,9 +435,7 @@ internal sealed partial class WingService
     }
 
     private static string PickUpBlock(PilotDismounted p) =>
-        p.IsSlung() ? "on another helicopter's sling"
-        : p.transform.position.GlobalY() < 0.5f ? "down at sea"
-        : p.radarAlt > 3f ? "still under the canopy" : null;
+        WingDutyRules.RescueBlockReason(p.IsSlung(), p.transform.position.GlobalY(), p.radarAlt);
 
     private WingMember RescuerOf(Unit survivor)
     {
@@ -630,7 +613,7 @@ internal sealed partial class WingService
                     WingLog.Logger?.LogInfo($"[Recovery] trace t={missionTime:0} #{m.Number} {r.Phase} to {r.Field.Field.Name}: " +
                                           $"{(point - pos).Horizontal.Length:0} m from the approach point, alt {pos.Y:0} (point {point.Y:0}), " +
                                           $"radar {m.Aircraft.radarAlt:0}, v {m.Aircraft.speed:0}, holding {r.Holding}, tries {r.FailedLandings}, " +
-                                          $"state {(m.Pilot != null ? m.Pilot.currentState : null)?.GetType().Name ?? "none"} {NativeLandingBridge.Mode(m.Pilot)}");
+                                          $"state {(m.Pilot != null && m.Pilot.currentState != null ? m.Pilot.currentState.GetType().Name : "none")} {NativeLandingBridge.Mode(m.Pilot)}");
                 }
                 else if (r == null && m.Profile.Class != AirframeClass.FixedWing && m.Aircraft != null)
                     WingLog.Logger?.LogInfo($"[Wing] rotor trace t={missionTime:0} #{m.Number} {m.Brain.Mind.Current} alt {m.Last.Pos.Y:0} radar " +

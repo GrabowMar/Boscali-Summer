@@ -448,14 +448,8 @@ internal static partial class VanillaMfdRebuild
         {
             if (category.listUnitTypes != null && category.listUnitTypes.Count > 0 && category.listUnitTypes[0] != null)
             {
-                switch (category.listUnitTypes[0].GetType().Name)
-                {
-                    case "AircraftDefinition": return "AIRCRAFT";
-                    case "MissileDefinition": return "MISSILES";
-                    case "VehicleDefinition": return "VEHICLES";
-                    case "BuildingDefinition": return "BUILDINGS";
-                    case "ShipDefinition": return "SHIPS";
-                }
+                string label = DefinitionClassWord(category.listUnitTypes[0], plural: true, fallback: null);
+                if (label != null) return label;
             }
             if (category.context == HUDOptions_Category.ButtonContext.FRIENDLY) return "FRIENDLY";
             if (category.context == HUDOptions_Category.ButtonContext.HOSTILE) return "ENEMY";

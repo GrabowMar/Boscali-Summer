@@ -3,7 +3,6 @@ using System;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
 using NuclearOption.Networking;
 using Rewired;
@@ -27,11 +26,11 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
 
     public static DronePilot Active { get; private set; }
     internal static bool Supported { get; } =
-        AccessTools.Method(typeof(PilotPlayerState), nameof(PilotPlayerState.FixedUpdateState), new[] { typeof(Pilot) }) != null
-        && AccessTools.Method(typeof(PilotPlayerState), nameof(PilotPlayerState.UpdateState), new[] { typeof(Pilot) }) != null
-        && AccessTools.Method(typeof(Missile), "Steering", Type.EmptyTypes) != null
-        && AccessTools.Field(typeof(Missile), "inputs")?.FieldType == typeof(Vector3)
-        && AccessTools.Field(typeof(Missile), "localAngularVel")?.FieldType == typeof(Vector3);
+        GameRefs.TheaterAndAiRefs.PilotPlayerStateFixedUpdateState != null
+        && GameRefs.TheaterAndAiRefs.PilotPlayerStateUpdateState != null
+        && GameRefs.NativeCore.MissileSteering != null
+        && GameRefs.NativeCore.MissileInputs?.FieldType == typeof(Vector3)
+        && GameRefs.NativeCore.MissileLocalAngularVel?.FieldType == typeof(Vector3);
     public Missile Current { get; private set; }
     public Vector3 LastAxes { get; private set; }
     internal bool ThirdPerson { get; private set; }

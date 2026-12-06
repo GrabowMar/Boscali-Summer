@@ -6,7 +6,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.DynamicOperations;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
-using BoscaliSummer.Features.Theater.Networking.DynamicOperations;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
 using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 using BoscaliSummer.Features.Theater.Runtime.UrbanCombat;

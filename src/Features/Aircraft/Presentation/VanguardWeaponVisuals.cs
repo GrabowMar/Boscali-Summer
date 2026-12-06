@@ -18,19 +18,14 @@ internal sealed class WeaponArticulation : MonoBehaviour
     private const float OrcaLatchStart = 0.05f;
     private const float OrcaLatchEnd = 0.28f;
     private const float OrcaLatchTravel = 0.025f;
+    private const float MantaFold = 180f;
     private Missile missile;
-    private Transform left;
-    private Transform right;
+    private RigJoint left, right;
     private Transform wingLatches;
     private Vector3 latchRest;
     private Vector3 latchTravel;
-    private Quaternion leftDeployed;
-    private Quaternion rightDeployed;
-    private Vector3 leftAxis;
-    private Vector3 rightAxis;
     private float swing;
     private float sign = 1f;
-    private const float MantaFold = 180f;
 
     public static void Attach(Missile missile)
     {
@@ -40,20 +35,16 @@ internal sealed class WeaponArticulation : MonoBehaviour
         if (missile.GetComponent<WeaponArticulation>() != null) return;
         Transform visual = missile.transform.Find("VanguardVisual");
         if (visual == null) return;
-        Transform left = null, right = null;
+        Transform leftPart = null, rightPart = null;
         foreach (Transform joint in visual.GetComponentsInChildren<Transform>(true))
         {
-            if (joint.name == "WingL") left = joint;
-            else if (joint.name == "WingR") right = joint;
+            if (joint.name == "WingL") leftPart = joint;
+            else if (joint.name == "WingR") rightPart = joint;
         }
-        if (left == null || right == null) return;
+        if (leftPart == null || rightPart == null) return;
         var animation = missile.gameObject.AddComponent<WeaponArticulation>();
         animation.missile = missile;
-        animation.left = left;
-        animation.right = right;
 
-        animation.leftAxis = left.parent.InverseTransformDirection(missile.transform.up);
-        animation.rightAxis = right.parent.InverseTransformDirection(missile.transform.up);
         if (role == VanguardRole.Torpedo)
         {
             animation.wingLatches = visual.Find("WingKit/Dark.001");
@@ -66,25 +57,23 @@ internal sealed class WeaponArticulation : MonoBehaviour
 
         if (missile.definition.jsonKey == VanguardKeys.Manta && StoreArt.Prefab(StoreArt.Manta) != null)
         {
-            animation.leftAxis = left.parent.InverseTransformDirection(missile.transform.forward);
-            animation.rightAxis = right.parent.InverseTransformDirection(missile.transform.forward);
             animation.swing = MantaFold;
             animation.sign = -1f;
-            animation.leftDeployed = left.localRotation;
-            animation.rightDeployed = right.localRotation;
+            animation.left = RigJoint.Of(leftPart, missile.transform.forward);
+            animation.right = RigJoint.Of(rightPart, missile.transform.forward);
             animation.Apply();
             return;
         }
         animation.swing = role == VanguardRole.Drone ? 68f : 90f;
-        bool stowedRest = role != VanguardRole.Decoy;
-        animation.leftDeployed = stowedRest ? Quaternion.AngleAxis(animation.swing, animation.leftAxis) * left.localRotation : left.localRotation;
-        animation.rightDeployed = stowedRest ? Quaternion.AngleAxis(-animation.swing, animation.rightAxis) * right.localRotation : right.localRotation;
+        float restOffset = role != VanguardRole.Decoy ? animation.swing : 0f;
+        animation.left = RigJoint.Of(leftPart, missile.transform.up, restOffset);
+        animation.right = RigJoint.Of(rightPart, missile.transform.up, -restOffset);
         animation.Apply();
     }
 
     private void Update()
     {
-        if (missile == null || missile.disabled || left == null || right == null)
+        if (missile == null || missile.disabled || !left.Valid || !right.Valid)
         {
             enabled = false;
             return;
@@ -103,8 +92,8 @@ internal sealed class WeaponArticulation : MonoBehaviour
         float deployment = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DeployStart, DeployEnd, age));
 
         float fold = swing * (1f - deployment);
-        left.localRotation = Quaternion.AngleAxis(-fold * sign, leftAxis) * leftDeployed;
-        right.localRotation = Quaternion.AngleAxis(fold * sign, rightAxis) * rightDeployed;
+        left.Turn(-fold * sign);
+        right.Turn(fold * sign);
         if (deployment >= 1f) enabled = false;
     }
 
@@ -113,9 +102,105 @@ internal sealed class WeaponArticulation : MonoBehaviour
         foreach (Transform joint in model.GetComponentsInChildren<Transform>(true))
         {
             if (joint.name != "WingL" && joint.name != "WingR") continue;
-            Vector3 axis = joint.parent.InverseTransformDirection(frame.forward);
-            joint.localRotation = Quaternion.AngleAxis(joint.name == "WingL" ? degrees : -degrees, axis) * joint.localRotation;
+            RigJoint.Of(joint, frame.forward).Turn(joint.name == "WingL" ? degrees : -degrees);
         }
+    }
+}
+
+internal static class VfxBuild
+{
+    public static Shader FindUnlitShader()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        return shader != null ? shader : Shader.Find("Sprites/Default");
+    }
+
+    public static Material CreateAdditiveMaterial(Color? color = null)
+    {
+        Shader shader = FindUnlitShader();
+        if (shader == null) return null;
+        Material mat = color.HasValue ? new Material(shader) { color = color.Value } : new Material(shader);
+        LanceFxPlayer.MakeAdditive(mat);
+        return mat;
+    }
+
+    public static LineRenderer CreateLine(string name, Transform parent, Material material, int positions, bool worldSpace,
+        float width = 0f, int caps = 0, bool enabled = true, bool loop = false)
+    {
+        var go = new GameObject(name);
+        if (parent != null) go.transform.SetParent(parent, false);
+        LineRenderer line = go.AddComponent<LineRenderer>();
+        line.sharedMaterial = material;
+        line.positionCount = positions;
+        line.loop = loop;
+        line.useWorldSpace = worldSpace;
+        if (width > 0f) line.widthMultiplier = width;
+        if (caps > 0) line.numCapVertices = caps;
+        line.shadowCastingMode = ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        line.enabled = enabled;
+        return line;
+    }
+
+    public static void DetachDebris(Transform part, float mass, float drag, float angularDrag,
+        Vector3 velocity, Vector3 angularVelocity, float lifetime, bool checkLodGroup = true)
+    {
+        part.SetParent(Datum.origin, true);
+        if (!checkLodGroup || !part.TryGetComponent<LODGroup>(out _))
+            foreach (Renderer r in part.GetComponentsInChildren<Renderer>(true))
+                if (r.name.EndsWith("_LOD1") || r.name.EndsWith("_LOD2")) r.enabled = false;
+        var body = part.gameObject.AddComponent<Rigidbody>();
+        body.mass = mass;
+        body.drag = drag;
+        body.angularDrag = angularDrag;
+        body.velocity = velocity;
+        body.angularVelocity = angularVelocity;
+        UnityEngine.Object.Destroy(part.gameObject, lifetime);
+    }
+
+    public static void SetPropertyColor(Renderer[] renderers, MaterialPropertyBlock block, int propertyId, Color color)
+    {
+        if (renderers == null || block == null) return;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null) continue;
+            renderer.GetPropertyBlock(block);
+            block.SetColor(propertyId, color);
+            renderer.SetPropertyBlock(block);
+        }
+    }
+
+    public static ParticleSystem CreateParticles(string name, Transform parent, Material material, int maxParticles,
+        ParticleSystemSimulationSpace space, bool loop, bool playOnAwake, float gravity, bool emissionEnabled, bool shapeEnabled,
+        ParticleSystemCullingMode? culling = null, ParticleSystemRenderMode? renderMode = null, float? maxParticleSize = null,
+        float? minParticleSize = null)
+    {
+        var go = new GameObject(name);
+        go.SetActive(false);
+        if (parent != null) go.transform.SetParent(parent, false);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = ps.main;
+        main.playOnAwake = playOnAwake;
+        main.loop = loop;
+        main.startSpeed = 0f;
+        main.gravityModifier = gravity;
+        main.maxParticles = maxParticles;
+        main.simulationSpace = space;
+        if (culling.HasValue) main.cullingMode = culling.Value;
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.enabled = emissionEnabled;
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.enabled = shapeEnabled;
+        ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+        pr.sharedMaterial = material;
+        if (renderMode.HasValue) pr.renderMode = renderMode.Value;
+        if (maxParticleSize.HasValue) pr.maxParticleSize = maxParticleSize.Value;
+        if (minParticleSize.HasValue) pr.minParticleSize = minParticleSize.Value;
+        pr.shadowCastingMode = ShadowCastingMode.Off;
+        pr.receiveShadows = false;
+        return ps;
     }
 }
 
@@ -125,6 +210,16 @@ internal struct RigJoint
     private Quaternion rest;
     private Vector3 axis;
     private float shown;
+
+    public bool Valid => Part != null;
+
+    public static RigJoint Of(Transform part, Vector3 worldAxis, float restOffsetDegrees = 0f)
+    {
+        if (part == null || part.parent == null) return default;
+        Vector3 localAxis = part.parent.InverseTransformDirection(worldAxis);
+        Quaternion baseRest = restOffsetDegrees != 0f ? Quaternion.AngleAxis(restOffsetDegrees, localAxis) * part.localRotation : part.localRotation;
+        return new RigJoint { Part = part, rest = baseRest, axis = localAxis, shown = float.NaN };
+    }
 
     public static RigJoint Find(Transform[] parts, string name, Vector3 worldAxis, ref string missing)
     {
@@ -140,6 +235,11 @@ internal struct RigJoint
         if (degrees == shown || Part == null) return;
         shown = degrees;
         Part.localRotation = Quaternion.AngleAxis(degrees, axis) * rest;
+    }
+
+    public void Rotate(float degrees)
+    {
+        if (Part != null) Part.localRotation = Quaternion.AngleAxis(degrees, axis) * rest;
     }
 }
 
@@ -361,18 +461,18 @@ internal static class AlexFlareVisuals
         Material glow = GlowFx.Glow;
         if (glow != null)
         {
-            var flame = emitter.AddComponent<ParticleSystem>();
-            var main = flame.main;
+            ParticleSystem flame = emitter.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = flame.main;
             main.startColor = new Color(1f, 0.66f, 0.30f);
             main.startSize = new ParticleSystem.MinMaxCurve(1.7f, 3f);
             main.startSpeed = 0f;
             main.startLifetime = 0.15f;
             main.maxParticles = 24;
-            var emission = flame.emission;
+            ParticleSystem.EmissionModule emission = flame.emission;
             emission.rateOverTime = 25f;
-            var shape = flame.shape;
+            ParticleSystem.ShapeModule shape = flame.shape;
             shape.enabled = false;
-            var renderer = flame.GetComponent<ParticleSystemRenderer>();
+            ParticleSystemRenderer renderer = flame.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = glow;
             renderer.maxParticleSize = 0.1f;
         }
@@ -425,15 +525,13 @@ internal sealed class MaldjPulse : MonoBehaviour
     public static void Play(GlobalPosition at)
     {
         if (GameManager.IsHeadless || Datum.origin == null) return;
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (shader == null) shader = Shader.Find("Sprites/Default");
-        if (shader == null) return;
+        Material mat = VfxBuild.CreateAdditiveMaterial();
+        if (mat == null) return;
         var go = new GameObject("Vanguard / Shadow EMP pulse");
         go.transform.SetParent(Datum.origin, false);
         go.transform.position = at.ToLocalPosition();
         var pulse = go.AddComponent<MaldjPulse>();
-        pulse.material = new Material(shader);
-        LanceFxPlayer.MakeAdditive(pulse.material);
+        pulse.material = mat;
         pulse.horizontal = pulse.AddRing(go.transform, Vector3.up);
         pulse.vertical = pulse.AddRing(go.transform, Vector3.right);
         pulse.Show(0f);
@@ -443,21 +541,13 @@ internal sealed class MaldjPulse : MonoBehaviour
 
     private LineRenderer AddRing(Transform parent, Vector3 normal)
     {
-        var child = new GameObject("Pulse ring");
-        child.transform.SetParent(parent, false);
-        child.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, normal);
-        var line = child.AddComponent<LineRenderer>();
-        line.sharedMaterial = material;
-        line.positionCount = Segments;
-        line.loop = true;
-        line.useWorldSpace = false;
+        LineRenderer line = VfxBuild.CreateLine("Pulse ring", parent, material, Segments, worldSpace: false, loop: true);
+        line.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, normal);
         for (int i = 0; i < Segments; i++)
         {
             float a = i * 2f * Mathf.PI / Segments;
             line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f));
         }
-        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        line.receiveShadows = false;
         return line;
     }
 
@@ -563,15 +653,7 @@ internal sealed class MaldjEmitter : MonoBehaviour
                 (target.GlobalPosition() - missile.GlobalPosition()).sqrMagnitude) &&
                 target.LineOfSight(missile.transform.position, 1000f);
         }
-        if (glows == null) return;
-        Color glow = glowBase * MaldjShadow.Glow(jamming, Time.time);
-        foreach (Renderer renderer in glows)
-        {
-            if (renderer == null) continue;
-            renderer.GetPropertyBlock(block);
-            block.SetColor(EmissionColor, glow);
-            renderer.SetPropertyBlock(block);
-        }
+        VfxBuild.SetPropertyColor(glows, block, EmissionColor, glowBase * MaldjShadow.Glow(jamming, Time.time));
     }
 
     private void OnDestroy() => Live.Remove(this);
@@ -588,14 +670,12 @@ internal sealed class OrcaVisuals : MonoBehaviour
 
     private Missile missile;
     private readonly List<Transform> kit = new List<Transform>();
-    private Transform rotor;
-    private Quaternion rotorRest;
-    private Vector3 rotorAxis;
+    private RigJoint rotor;
     private float rotorAngle;
     private GlobalPosition samplePos;
     private float sampleAt = -1f;
     private Vector3 velocity;
-    private bool splashed, spun, foamed;
+    private bool splashed, foamed;
     private ParticleSystem foam;
 
     public static void Attach(Missile missile)
@@ -605,14 +685,14 @@ internal sealed class OrcaVisuals : MonoBehaviour
         if (visual == null) return;
         var view = missile.gameObject.AddComponent<OrcaVisuals>();
         view.missile = missile;
-        Transform wingKit = null, left = null, right = null;
+        Transform wingKit = null, left = null, right = null, rotorPart = null;
         foreach (Transform joint in visual.GetComponentsInChildren<Transform>(true))
             switch (joint.name)
             {
                 case "WingKit": wingKit = joint; break;
                 case "WingL": left = joint; break;
                 case "WingR": right = joint; break;
-                case "Rotor": view.rotor = joint; break;
+                case "Rotor": rotorPart = joint; break;
             }
 
         if (wingKit != null) view.kit.Add(wingKit);
@@ -621,12 +701,7 @@ internal sealed class OrcaVisuals : MonoBehaviour
             if (left != null) view.kit.Add(left);
             if (right != null) view.kit.Add(right);
         }
-        if (view.rotor != null)
-        {
-            view.rotorRest = view.rotor.localRotation;
-
-            view.rotorAxis = view.rotor.parent.InverseTransformDirection(missile.transform.forward);
-        }
+        view.rotor = RigJoint.Of(rotorPart, missile.transform.forward);
     }
 
     private void LateUpdate()
@@ -647,7 +722,7 @@ internal sealed class OrcaVisuals : MonoBehaviour
         }
         float speed = velocity.magnitude;
         if (!splashed && here.y <= 0f && missile.timeSinceSpawn > 1f) Splash();
-        if (rotor != null && here.y < 0f) Spin(OrcaSleeper.RotorDegPerSec(speed));
+        if (rotor.Valid && here.y < 0f) Spin(OrcaSleeper.RotorDegPerSec(speed));
         Foam(OrcaSleeper.Bubbles(here.y, speed));
     }
 
@@ -656,7 +731,14 @@ internal sealed class OrcaVisuals : MonoBehaviour
     private void Splash()
     {
         splashed = true;
-        foreach (Transform part in kit) ThrowOff(part);
+        foreach (Transform part in kit)
+        {
+            if (part == null) continue;
+            Vector3 side = part.position - missile.transform.position;
+            VfxBuild.DetachDebris(part, 20f, 0.6f, 0.4f,
+                velocity * 0.3f + Vector3.up * 9f + Vector3.ProjectOnPlane(side, Vector3.up).normalized * 3f,
+                UnityEngine.Random.insideUnitSphere * 6f, KitLife, checkLodGroup: false);
+        }
         kit.Clear();
 
         foreach (TrailEmitter trail in missile.GetComponentsInChildren<TrailEmitter>(true)) trail.StopTrail();
@@ -665,31 +747,11 @@ internal sealed class OrcaVisuals : MonoBehaviour
         foreach (AudioSource source in missile.GetComponentsInChildren<AudioSource>(true)) source.Stop();
     }
 
-    private void ThrowOff(Transform part)
-    {
-        if (part == null) return;
-        part.SetParent(Datum.origin, true);
-        foreach (Renderer r in part.GetComponentsInChildren<Renderer>(true))
-            if (r.name.EndsWith("_LOD1") || r.name.EndsWith("_LOD2")) r.enabled = false;
-        var body = part.gameObject.AddComponent<Rigidbody>();
-        body.mass = 20f;
-        body.drag = 0.6f;
-        body.angularDrag = 0.4f;
-        Vector3 side = part.position - missile.transform.position;
-        body.velocity = velocity * 0.3f + Vector3.up * 9f + Vector3.ProjectOnPlane(side, Vector3.up).normalized * 3f;
-        body.angularVelocity = UnityEngine.Random.insideUnitSphere * 6f;
-        Destroy(part.gameObject, KitLife);
-    }
-
     private void Spin(float degPerSec)
     {
         if (degPerSec <= 0f) return;
-        if (!spun)
-        {
-            spun = true;
-        }
         rotorAngle = Mathf.Repeat(rotorAngle + degPerSec * Time.deltaTime, 360f);
-        rotor.localRotation = Quaternion.AngleAxis(rotorAngle, rotorAxis) * rotorRest;
+        rotor.Rotate(rotorAngle);
     }
 
     private void Foam(bool on)
@@ -726,20 +788,14 @@ internal sealed class OrcaVisuals : MonoBehaviour
             if (noFoamShader) return null;
             foamMaterial = new Material(shader) { name = "ORCA foam", mainTexture = SoftDot() };
         }
-        var go = new GameObject("ORCA bubble trail");
-        go.transform.SetParent(Datum.origin, false);
-        ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem ps = VfxBuild.CreateParticles("ORCA bubble trail", Datum.origin, foamMaterial, 300,
+            ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: 0f,
+            emissionEnabled: true, shapeEnabled: true, renderMode: ParticleSystemRenderMode.HorizontalBillboard);
         ParticleSystem.MainModule main = ps.main;
-        main.loop = true;
-        main.playOnAwake = false;
         main.startLifetime = FoamLife;
-        main.startSpeed = 0f;
         main.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.4f);
         main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.283185f);
         main.startColor = new Color(0.86f, 0.93f, 0.95f, 1f);
-        main.maxParticles = 300;
-        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
         main.customSimulationSpace = Datum.origin;
         ParticleSystem.EmissionModule emission = ps.emission;
         emission.rateOverTime = 0f;
@@ -756,9 +812,7 @@ internal sealed class OrcaVisuals : MonoBehaviour
         fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
             new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.55f, 0.08f), new GradientAlphaKey(0f, 1f) });
         colour.color = fade;
-        var renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
-        renderer.sharedMaterial = foamMaterial;
+        ps.gameObject.SetActive(true);
         return ps;
     }
 
@@ -783,9 +837,8 @@ internal sealed class OrcaVisuals : MonoBehaviour
 internal sealed class RemoraVisuals : MonoBehaviour
 {
     private Missile missile;
-    private Transform missileL, missileR, elevonL, elevonR;
-    private Quaternion restL, restR;
-    private Vector3 axisL, axisR;
+    private Transform missileL, missileR;
+    private RigJoint elevonL, elevonR;
     private float bank, rollRate;
     private ParticleSystem flares;
     private int seenFlares = -1;
@@ -803,25 +856,18 @@ internal sealed class RemoraVisuals : MonoBehaviour
         var v = missile.gameObject.AddComponent<RemoraVisuals>();
         v.missile = missile;
         v.manta = missile.definition.jsonKey == VanguardKeys.Manta;
+        Transform leftPart = null, rightPart = null;
         foreach (Transform joint in visual.GetComponentsInChildren<Transform>(true))
             switch (joint.name)
             {
                 case "MissileL": v.missileL = joint; break;
                 case "MissileR": v.missileR = joint; break;
-                case "ElevonL": v.elevonL = joint; break;
-                case "ElevonR": v.elevonR = joint; break;
+                case "ElevonL": leftPart = joint; break;
+                case "ElevonR": rightPart = joint; break;
             }
 
-        if (v.elevonL != null)
-        {
-            v.restL = v.elevonL.localRotation;
-            v.axisL = v.elevonL.parent.InverseTransformDirection(missile.transform.right);
-        }
-        if (v.elevonR != null)
-        {
-            v.restR = v.elevonR.localRotation;
-            v.axisR = v.elevonR.parent.InverseTransformDirection(missile.transform.right);
-        }
+        v.elevonL = RigJoint.Of(leftPart, missile.transform.right);
+        v.elevonR = RigJoint.Of(rightPart, missile.transform.right);
         v.bank = Bank(missile.transform);
         v.flares = FlareParticles(missile.transform);
         if (!v.manta && (v.gun = missile.GetComponentInChildren<Gun>(true)) != null)
@@ -842,34 +888,22 @@ internal sealed class RemoraVisuals : MonoBehaviour
     private static ParticleSystem FlareParticles(Transform parent)
     {
         if (GlowFx.Glow == null) return null;
-        var go = new GameObject("RemoraFlares");
-        go.transform.SetParent(parent, false);
-        ParticleSystem particles = go.AddComponent<ParticleSystem>();
-        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        var main = particles.main;
-        main.loop = false;
-        main.playOnAwake = false;
+        ParticleSystem particles = VfxBuild.CreateParticles("RemoraFlares", parent,
+            new Material(GlowFx.Glow) { name = "BoscaliSummer.RemoraFlare" }, 96,
+            ParticleSystemSimulationSpace.World, loop: false, playOnAwake: false, gravity: 0.35f,
+            emissionEnabled: false, shapeEnabled: false,
+            culling: ParticleSystemCullingMode.AlwaysSimulate, minParticleSize: 0f);
+        ParticleSystem.MainModule main = particles.main;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
-        main.startSpeed = 0f;
         main.startSize = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
         main.startColor = new ParticleSystem.MinMaxGradient(new Color(2.2f, 1.3f, 0.55f, 1f), new Color(2.4f, 1.8f, 1.1f, 1f));
-        main.gravityModifier = 0.35f;
-        main.maxParticles = 96;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
-        var emission = particles.emission;
-        emission.enabled = false;
-        var fade = particles.colorOverLifetime;
+        ParticleSystem.ColorOverLifetimeModule fade = particles.colorOverLifetime;
         fade.enabled = true;
         var gradient = new Gradient();
         gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.55f, 0.2f), 1f) },
             new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
         fade.color = gradient;
-        var renderer = particles.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = new Material(GlowFx.Glow) { name = "BoscaliSummer.RemoraFlare" };
-        renderer.minParticleSize = 0f;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
+        particles.gameObject.SetActive(true);
         return particles;
     }
 
@@ -915,13 +949,13 @@ internal sealed class RemoraVisuals : MonoBehaviour
             seenShots = view.Shots;
         }
         float dt = Time.deltaTime;
-        if (dt <= 0f || (elevonL == null && elevonR == null)) return;
+        if (dt <= 0f || (!elevonL.Valid && !elevonR.Valid)) return;
         float now = Bank(missile.transform);
         rollRate = Mathf.Lerp(rollRate, Mathf.DeltaAngle(bank, now) / dt, 1f - Mathf.Exp(-6f * dt));
         bank = now;
         RemoraArcher.Elevons(bank, rollRate, out float left, out float right);
-        if (elevonL != null) elevonL.localRotation = Quaternion.AngleAxis(left, axisL) * restL;
-        if (elevonR != null) elevonR.localRotation = Quaternion.AngleAxis(right, axisR) * restR;
+        elevonL.Turn(left);
+        elevonR.Turn(right);
     }
 
     private static void Hide(Transform rail, bool fired)
@@ -945,9 +979,8 @@ internal sealed class HawcxVisuals : MonoBehaviour
     private static readonly string RetaskReach = "WITHIN " + (GlideProfile.NudgeReach / 1000f).ToString("0") + " km";
 
     private Missile missile;
-    private Transform booster, flapL, flapR;
-    private Quaternion flapLRest, flapRRest;
-    private Vector3 flapLAxis, flapRAxis;
+    private Transform booster;
+    private RigJoint flapL, flapR;
     private Renderer[] sheath = System.Array.Empty<Renderer>();
     private MaterialPropertyBlock block;
     private bool separated, glow, terminal, sheathOn, hasAim;
@@ -977,26 +1010,20 @@ internal sealed class HawcxVisuals : MonoBehaviour
         if (visual == null) return;
         var view = missile.gameObject.AddComponent<HawcxVisuals>();
         view.missile = missile;
+        Transform leftPart = null, rightPart = null;
         foreach (Transform joint in visual.GetComponentsInChildren<Transform>(true))
             switch (joint.name)
             {
                 case "Booster": view.booster = joint; break;
                 case "Sheath": view.sheath = joint.GetComponentsInChildren<Renderer>(true); break;
-                case "BodyFlapL": view.flapL = joint; break;
-                case "BodyFlapR": view.flapR = joint; break;
+                case "BodyFlapL": leftPart = joint; break;
+                case "BodyFlapR": rightPart = joint; break;
             }
         foreach (Renderer r in view.sheath) r.enabled = false;
-        view.flapLAxis = view.Hinge(view.flapL, ref view.flapLRest);
-        view.flapRAxis = view.Hinge(view.flapR, ref view.flapRRest);
+        view.flapL = RigJoint.Of(leftPart, missile.transform.right);
+        view.flapR = RigJoint.Of(rightPart, missile.transform.right);
         if (view.booster == null || view.sheath.Length == 0)
             Debug.Log("[Vanguard] HAWC-X model has no Booster/Sheath rig - separation/glow visuals off");
-    }
-
-    private Vector3 Hinge(Transform flapJoint, ref Quaternion rest)
-    {
-        if (flapJoint == null) return Vector3.right;
-        rest = flapJoint.localRotation;
-        return flapJoint.parent.InverseTransformDirection(missile.transform.right);
     }
 
     private void LateUpdate()
@@ -1039,17 +1066,9 @@ internal sealed class HawcxVisuals : MonoBehaviour
         separated = true;
         if (booster == null) return;
         Vector3 velocity = missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
-        booster.SetParent(Datum.origin, true);
-        if (!booster.TryGetComponent<LODGroup>(out _))
-            foreach (Renderer r in booster.GetComponentsInChildren<Renderer>(true))
-                if (r.name.EndsWith("_LOD1") || r.name.EndsWith("_LOD2")) r.enabled = false;
-        var body = booster.gameObject.AddComponent<Rigidbody>();
-        body.mass = 400f;
-        body.drag = 0.3f;
-        body.angularDrag = 0.2f;
-        body.velocity = velocity * 0.97f - missile.transform.forward * 4f;
-        body.angularVelocity = missile.transform.right * 0.6f;
-        Destroy(booster.gameObject, BoosterLife);
+        VfxBuild.DetachDebris(booster, 400f, 0.3f, 0.2f,
+            velocity * 0.97f - missile.transform.forward * 4f,
+            missile.transform.right * 0.6f, BoosterLife, checkLodGroup: true);
         booster = null;
     }
 
@@ -1063,17 +1082,15 @@ internal sealed class HawcxVisuals : MonoBehaviour
         }
         if (!on) return;
         block ??= new MaterialPropertyBlock();
-        block.SetColor(EmissionColor, Hot * heat);
-        foreach (Renderer r in sheath) if (r != null) r.SetPropertyBlock(block);
+        VfxBuild.SetPropertyColor(sheath, block, EmissionColor, Hot * heat);
     }
 
     private void Flaps(float wanted)
     {
-        if (flapL == null && flapR == null) return;
+        if (!flapL.Valid && !flapR.Valid) return;
         flap = Mathf.MoveTowards(flap, wanted, FlapSlewDegPerSec * Time.deltaTime);
-
-        if (flapL != null) flapL.localRotation = Quaternion.AngleAxis(-flap, flapLAxis) * flapLRest;
-        if (flapR != null) flapR.localRotation = Quaternion.AngleAxis(-flap, flapRAxis) * flapRRest;
+        flapL.Turn(-flap);
+        flapR.Turn(-flap);
     }
 
     private void Hud(GlidePhase phase, float age, GlobalPosition aim, float heat)
@@ -1137,8 +1154,7 @@ internal sealed class KestrelVisuals : MonoBehaviour
         Transform root = mount.prefab.transform;
         Transform joint = StoreArt.Joint(root, "WingOuterR");
         if (joint == null || joint.parent == null || fittedSledWing == joint) return;
-        Vector3 axis = joint.parent.InverseTransformDirection(root.up);
-        joint.localRotation = Quaternion.AngleAxis(StowedStarboard, axis) * joint.localRotation;
+        RigJoint.Of(joint, root.up).Turn(StowedStarboard);
         fittedSledWing = joint;
     }
 
@@ -1247,33 +1263,13 @@ internal sealed class KestrelVisuals : MonoBehaviour
     {
         if (beamMaterial == null)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-            if (shader == null) return false;
-
-            beamMaterial = new Material(shader) { color = new Color(.6f, .04f, .03f) };
-            LanceFxPlayer.MakeAdditive(beamMaterial);
+            beamMaterial = VfxBuild.CreateAdditiveMaterial(new Color(.6f, .04f, .03f));
+            if (beamMaterial == null) return false;
         }
-        line = Strip("KestrelLaser", BeamWidth, 0);
+        line = VfxBuild.CreateLine("KestrelLaser", body, beamMaterial, 2, false, BeamWidth, 0, false);
         line.widthCurve = AnimationCurve.Linear(0f, .25f, 1f, 1f);
-        dot = Strip("KestrelDot", DotSize, 8);
+        dot = VfxBuild.CreateLine("KestrelDot", body, beamMaterial, 2, false, DotSize, 8, false);
         return true;
-    }
-
-    private LineRenderer Strip(string name, float width, int caps)
-    {
-        var go = new GameObject(name);
-        go.transform.SetParent(body, false);
-        LineRenderer strip = go.AddComponent<LineRenderer>();
-        strip.useWorldSpace = false;
-        strip.positionCount = 2;
-        strip.widthMultiplier = width;
-        strip.numCapVertices = caps;
-        strip.sharedMaterial = beamMaterial;
-        strip.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        strip.receiveShadows = false;
-        strip.enabled = false;
-        return strip;
     }
 }
 
@@ -1447,30 +1443,10 @@ internal sealed class HamilcarVisuals : MonoBehaviour
     private ParticleSystem CreateParticleLayer(string layerName, Material mat, int budget,
         ParticleSystemSimulationSpace space, ParticleSystemRenderMode renderMode, float gravity)
     {
-        var go = new GameObject(layerName);
-        go.SetActive(false);
-        go.transform.SetParent(body, false);
-        var ps = go.AddComponent<ParticleSystem>();
-        var main = ps.main;
-        main.playOnAwake = false;
-        main.loop = true;
-        main.startSpeed = 0f;
-        main.gravityModifier = gravity;
-        main.maxParticles = budget;
-        main.simulationSpace = space;
-        main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
-        var emission = ps.emission;
-        emission.enabled = false;
-        var shape = ps.shape;
-        shape.enabled = false;
-        var pr = ps.GetComponent<ParticleSystemRenderer>();
-        pr.sharedMaterial = mat;
-        pr.renderMode = renderMode;
-        pr.maxParticleSize = 0.6f;
-        pr.minParticleSize = 0f;
-        pr.shadowCastingMode = ShadowCastingMode.Off;
-        pr.receiveShadows = false;
-        go.SetActive(true);
+        ParticleSystem ps = VfxBuild.CreateParticles(layerName, body, mat, budget, space,
+            loop: true, playOnAwake: false, gravity: gravity, emissionEnabled: false, shapeEnabled: false,
+            culling: ParticleSystemCullingMode.PauseAndCatchup, renderMode: renderMode, maxParticleSize: 0.6f, minParticleSize: 0f);
+        ps.gameObject.SetActive(true);
         ps.Play(false);
         return ps;
     }
@@ -1752,26 +1728,13 @@ internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService
     {
         if (material == null)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-            if (shader == null) return;
-            material = new Material(shader);
-            MakeAdditive(material);
+            material = VfxBuild.CreateAdditiveMaterial();
+            if (material == null) return;
             block = new MaterialPropertyBlock();
         }
         BeamLine beam;
         if (beams.Count < Pool)
-        {
-            var go = new GameObject("LanceBeam");
-            go.transform.SetParent(transform, false);
-            LineRenderer line = go.AddComponent<LineRenderer>();
-            line.positionCount = 2;
-            line.useWorldSpace = true;
-            line.sharedMaterial = material;
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            beams.Add(beam = new BeamLine { Line = line });
-        }
+            beams.Add(beam = new BeamLine { Line = VfxBuild.CreateLine("LanceBeam", transform, material, 2, worldSpace: true) });
         else beam = beams[next++ % Pool];
         beam.A = a;
         beam.B = b;
@@ -1957,9 +1920,7 @@ internal sealed class LancePodView : MonoBehaviour
             float value = Mathf.Max(LancePose.StripIntensity(i, look.Charge, look.Charging, now, look.SinceShot, look.LastPower, look.Recharge01), 0.3f);
             if (Mathf.Abs(value - pushed[i]) < 0.02f && !blendMoved) continue;
             pushed[i] = value;
-            block.SetColor(EmissionColor, tint * value);
-            foreach (Renderer r in strips[i])
-                if (r != null) r.SetPropertyBlock(block);
+            VfxBuild.SetPropertyColor(strips[i], block, EmissionColor, tint * value);
         }
         if (blendMoved)
         {

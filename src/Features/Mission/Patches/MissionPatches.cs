@@ -130,7 +130,7 @@ internal static class MissileLuckPatch
 
     private static bool Prepare() => TargetMethod() != null;
 
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "Detonate", new[] { typeof(Vector3), typeof(bool), typeof(bool) });
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileDetonate;
 
     [HarmonyPrefix]
     private static bool Before(Missile __instance)

@@ -300,7 +300,7 @@ internal static class MapGround
     private static TreeRenderer Copy(TreeRenderer first)
     {
         TreeRenderer copy = first.gameObject.AddComponent<TreeRenderer>();
-        foreach (FieldInfo field in typeof(TreeRenderer).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        foreach (FieldInfo field in GameRefs.TheaterAndAiRefs.TreeRendererFields)
             field.SetValue(copy, field.GetValue(first));
         return copy;
     }

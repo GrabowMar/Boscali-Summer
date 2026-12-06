@@ -141,8 +141,9 @@ internal static class VanillaHudStyle
                     Alert = ToColor(HudInk.Warning(ToRgba(theme.Alert)))
                 };
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("VanillaHudStyle.ReadColours", ex);
         }
 
         return new Palette

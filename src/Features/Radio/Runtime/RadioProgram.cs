@@ -209,7 +209,11 @@ internal sealed class RadioProgram : IDisposable
         try
         {
             try { await operation; }
-            catch (UnityWebRequestException) { }
+            catch (UnityWebRequestException ex)
+            {
+                if (generation == loadGeneration && request == pendingRequest)
+                    LastError = ex.Message;
+            }
             if (generation != loadGeneration || request != pendingRequest)
             {
                 if (request.result == UnityWebRequest.Result.Success)

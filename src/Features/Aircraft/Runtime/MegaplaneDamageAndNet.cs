@@ -867,14 +867,23 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
-        if (Instance == this) Instance = null;
+        ResetForScene();
+        if (Instance == this)
+        {
+            Instance = null;
+            bays.Clear();
+            railguns.Clear();
+            reactors.Clear();
+            fireControls.Clear();
+        }
     }
 
     internal static bool Ask(Aircraft carrier, byte verb)
     {
+        if (carrier == null || !carrier.persistentID.IsValid) return false;
         NetworkClient client;
         try { NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull; client = manager != null ? manager.Client : null; }
-        catch { return false; }
+        catch (Exception ex) { ModLog.WarnOnce("MegaplaneNet.AskClient", ex); return false; }
         if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
         client.Send(new MegaplaneAskMessage { Protocol = MegaplaneWire.ProtocolVersion, Unit = carrier.persistentID.Id, Verb = verb });
         return true;

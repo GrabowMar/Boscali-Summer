@@ -1,10 +1,8 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -26,7 +24,9 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
     // DRONE asked for above this is armed first: the fans swing past vertical toward reverse at full power (fan brake), keep
     // carrying only the weight the wing no longer lifts, and the mode changes once the aircraft is down to this speed.
     // The brake stops at 170 deg: the game reads the thrust swivel as a signed angle, and exactly 180 can flip to forward thrust.
-    private const float DroneConvertSpeed = 50f, BrakeSwivelLimit = 170f, CruiseSwivelLimit = 90f;
+    private const float DroneConvertSpeed = 50f;
+    internal const float BrakeSwivelLimit = 170f, CruiseSwivelLimit = 90f;
+    private const float SwivelSyncInterval = .12f, SwivelSyncStep = 5f;
 
     private static readonly string[] Names = { "DRONE", "PLANE" };
     private static bool hinted;
@@ -43,12 +43,17 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
     private bool seeded, holdingPlanar, holdingAltitude;
     private Vector3 holdPoint;
     private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, holdAltitude, lastDroneStep, planeFloor, planeSince = -100f;
+    private float remoteSwivelLimit = CruiseSwivelLimit, sentSwivelLimit = CruiseSwivelLimit, nextSwivelSync;
 
     internal VectorMode Mode { get; private set; }
     internal float Angle => propulsion.angle;
     internal float CommandedAngle { get; private set; }
     internal bool DroneArmed { get; private set; }
     internal bool Holding => Mode == VectorMode.Drone && holdingPlanar && holdingAltitude && Time.fixedTime - lastDroneStep < .1f;
+    internal float MirroredSwivelLimit =>
+        propulsion != null && GameManager.IsLocalAircraft(aircraft) && !aircraft.disabled
+            ? Mathf.Clamp(propulsion.swivelLimit, CruiseSwivelLimit, BrakeSwivelLimit)
+            : remoteSwivelLimit;
     internal static string Name(VectorMode mode) => Names[(int)mode];
 
     private void Awake()
@@ -61,6 +66,33 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         availableThrust = propulsion.thrustAtAirspeed;
         inputs = aircraft.GetInputs();
         foreach (LandingGear gear in GetComponentsInChildren<LandingGear>(true)) gear.onGearBreak += Broke;
+    }
+
+    private void OnDisable()
+    {
+        remoteSwivelLimit = CruiseSwivelLimit;
+        sentSwivelLimit = CruiseSwivelLimit;
+        nextSwivelSync = 0f;
+    }
+
+    internal void SetRemoteSwivelLimit(float degrees)
+    {
+        remoteSwivelLimit = Mathf.Clamp(degrees, CruiseSwivelLimit, BrakeSwivelLimit);
+        if (propulsion != null && !GameManager.IsLocalAircraft(aircraft) && !aircraft.disabled)
+            propulsion.swivelLimit = remoteSwivelLimit;
+    }
+
+    private void SyncSwivelLimit(float limit)
+    {
+        float clamped = Mathf.Clamp(limit, CruiseSwivelLimit, BrakeSwivelLimit);
+        bool boundary = (clamped <= CruiseSwivelLimit + .5f && sentSwivelLimit > CruiseSwivelLimit + .5f) ||
+            (clamped >= BrakeSwivelLimit - .5f && sentSwivelLimit < BrakeSwivelLimit - .5f);
+        if (!boundary && Mathf.Abs(clamped - sentSwivelLimit) < SwivelSyncStep) return;
+        float now = Time.unscaledTime;
+        if (now < nextSwivelSync) return;
+        sentSwivelLimit = clamped;
+        nextSwivelSync = now + SwivelSyncInterval;
+        SkylarkNet.Request(aircraft, SkylarkNet.SwivelAction, (byte)Mathf.RoundToInt(clamped));
     }
 
     private void Broke(LandingGear gear)
@@ -124,10 +156,18 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
     private void FixedUpdate()
     {
         mixAuthority = planeFloor = 0f;
-        if (aircraft.disabled || !GameManager.IsLocalAircraft(aircraft))
+        if (aircraft.disabled)
         {
             DroneArmed = false;
+            remoteSwivelLimit = CruiseSwivelLimit;
             propulsion.swivelLimit = CruiseSwivelLimit;
+            if (GameManager.IsLocalAircraft(aircraft)) SyncSwivelLimit(CruiseSwivelLimit);
+            return;
+        }
+        if (!GameManager.IsLocalAircraft(aircraft))
+        {
+            DroneArmed = false;
+            propulsion.swivelLimit = remoteSwivelLimit;
             return;
         }
         if (!seeded) Seed();
@@ -136,6 +176,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
             if (propulsion.mode == DuctedThrustSystem.DuctedThrustMode.Manual) propulsion.mode = DuctedThrustSystem.DuctedThrustMode.Forward;
             DroneArmed = false;
             propulsion.swivelLimit = CruiseSwivelLimit;
+            SyncSwivelLimit(CruiseSwivelLimit);
             return;
         }
 
@@ -326,8 +367,8 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
     {
         bool braking = Mode == VectorMode.Plane && DroneArmed;
         // Past vertical only for the fan brake; afterwards the limit follows the fans back down so the game never snaps them to 90.
-        // shortcut: remote players read customAxis1 against their own 90 deg limit and see a braking fan at half angle, mirror swivel limit in SkylarkState when remote fan-brake visuals need accuracy.
         propulsion.swivelLimit = braking ? BrakeSwivelLimit : Mathf.Clamp(propulsion.angle, CruiseSwivelLimit, BrakeSwivelLimit);
+        SyncSwivelLimit(propulsion.swivelLimit);
         CommandedAngle = degrees;
         inputs.customAxis1 = 1f - degrees / propulsion.swivelLimit;
         // The game slews nozzles at 40 deg/s; step them ourselves first, keeping its 45 deg floor for slow, airborne flight.

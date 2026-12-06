@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Presentation;
@@ -271,7 +272,7 @@ internal sealed class OpsFrontWindow : MonoBehaviour
     private void Abort()
     {
         try { if (window != null && window.Visible) window.Hide(); }
-        catch (Exception) {  }
+        catch (Exception ex) { ModLog.WarnOnce("Support.OpsFrontWindow.AbortHide", ex); }
         input.Force();
     }
 
@@ -283,7 +284,11 @@ internal sealed class OpsFrontWindow : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (window != null && window.Visible) { try { window.Hide(); } catch (Exception) { } }
+        if (window != null && window.Visible)
+        {
+            try { window.Hide(); }
+            catch (Exception ex) { ModLog.WarnOnce("Support.OpsFrontWindow.DestroyHide", ex); }
+        }
         if (backdrop != null) Destroy(backdrop);
         input.Force();
     }

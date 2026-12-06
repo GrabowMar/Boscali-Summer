@@ -38,11 +38,14 @@ internal static class OpsText
 
 internal static class OpsParts
 {
-    public static TMP_Text Wrapped(RectTransform p, string name, float x, float y, float w, float h, float size, bool strong = false)
+    public static TMP_Text Wrapped(RectTransform p, string name, float x, float y, float w, float h, float size, bool strong = false) =>
+        FrontKit.Wrap(p, name, x, y, w, h, size, TextAlignmentOptions.TopLeft, strong: strong);
+
+    public static string[] BuildWords(string prefix, string suffix, int max)
     {
-        TMP_Text t = FrontKit.Mono(p, name, x, y, w, h, size, TextAlignmentOptions.TopLeft, strong);
-        t.enableWordWrapping = true;
-        return t;
+        var words = new string[max + 1];
+        for (int i = 0; i < words.Length; i++) words[i] = prefix + i + suffix;
+        return words;
     }
 
     public static Image[] Pips(RectTransform p, string name, int count)
@@ -109,15 +112,8 @@ internal sealed class FrontCardPart : AvPart
     private const float PadX = 12f;
     public const float Height = 98f;
     private static readonly string[] Rooms = { "ORBIT", "NETWORK", "SHADOW" };
-    private static readonly string[] GradeWords = BuildWords("G", "", CallSheet.MaxGrade);
-    private static readonly string[] QueueWords = BuildWords("", "/" + FrontRules.MaxQueue, FrontRules.MaxQueue);
-
-    private static string[] BuildWords(string prefix, string suffix, int max)
-    {
-        var words = new string[max + 1];
-        for (int i = 0; i < words.Length; i++) words[i] = prefix + i + suffix;
-        return words;
-    }
+    private static readonly string[] GradeWords = OpsParts.BuildWords("G", "", CallSheet.MaxGrade);
+    private static readonly string[] QueueWords = OpsParts.BuildWords("", "/" + FrontRules.MaxQueue, FrontRules.MaxQueue);
 
     private readonly FrontSkin skin = new FrontSkin();
     private readonly AvFrame back;
@@ -631,6 +627,9 @@ internal static class OpsPageViews
 {
     private const string Dot = " · ";
 
+    public static AvState SuperiorityTone(int superiority) =>
+        superiority >= 20 ? AvState.Ready : superiority > -20 ? AvState.Info : superiority > -60 ? AvState.Caution : AvState.Danger;
+
     public static void Cards(OpsPageView v, FrontStateData d, bool known, float now, bool online = true, int[] grades = null)
     {
         int ahead = 0, alerts = 0;
@@ -654,7 +653,7 @@ internal static class OpsPageViews
             c.Word = FrontSuperiority.Word(row.Superiority);
             c.Power = FrontSuperiority.PowerWord(row.Superiority);
             v.PowerLine[i] = FrontSuperiority.PowerLine(row.Superiority);
-            c.Tone = row.Superiority >= 20 ? AvState.Ready : row.Superiority > -20 ? AvState.Info : row.Superiority > -60 ? AvState.Caution : AvState.Danger;
+            c.Tone = SuperiorityTone(row.Superiority);
             c.Directive = FrontRules.Name(row.Directive);
             if (row.Superiority >= 20) ahead++;
 

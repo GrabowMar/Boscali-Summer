@@ -54,10 +54,8 @@ internal sealed class FrontInfoPanel
         float secW = cw - 2f * SecX, inW = cw - 2f * InX;
         perkH = ch - PerkY - 8f;
 
-        FrontVector slabs = FrontVector.Add(b, "Sections");
-        AvLay.Place(slabs.rectTransform, 0f, 0f, cw, ch);
-        cards = FrontVector.Add(b, "PerkCards");
-        AvLay.Place(cards.rectTransform, 0f, 0f, cw, ch);
+        FrontVector slabs = FrontKit.Vec(b, "Sections", cw, ch);
+        cards = FrontKit.Vec(b, "PerkCards", cw, ch);
         skin.Add(() =>
         {
             slabs.Clear();
@@ -135,10 +133,9 @@ internal sealed class FrontInfoPanel
     private void Slab(FrontVector g, float x, float y, float sw, float sh, Color rail) =>
         FrontKit.Slab(g, x, y, sw, sh, ink.Slab, ink.Edge, rail);
 
-    private TMP_Text Head(RectTransform p, float y, string text, Color k)
+    private static TMP_Text Head(RectTransform p, float y, string text, Color k)
     {
-        TMP_Text t = FrontKit.Mono(p, "Head", SecX + 10f, y + 5f, 260f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
-        t.text = text;
+        TMP_Text t = FrontKit.Head(p, "Head", SecX + 10f, y + 5f, 260f, text);
         t.color = k;
         return t;
     }
@@ -157,7 +154,7 @@ internal sealed class FrontInfoPanel
         bool wait = FrontViews.IsWaiting(r);
 
         int sup = wait ? 0 : r.Superiority;
-        AvState tone = sup >= 20 ? AvState.Ready : sup > -20 ? AvState.Info : sup > -60 ? AvState.Caution : AvState.Danger;
+        AvState tone = OpsPageViews.SuperiorityTone(sup);
         Color supInk = wait ? ink.Dim : tone == AvState.Info ? ink.Text : FrontKit.Tone(tone);
         FrontKit.Set(supValue, wait ? "WAITING FOR HOST" : FrontKit.Signed(sup) + " · " + FrontSuperiority.Word(sup), supInk);
         float pw = FrontSuperiority.Power(sup);

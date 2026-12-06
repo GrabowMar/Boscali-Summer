@@ -61,8 +61,8 @@ internal sealed partial class WingService
         State = m.Last,
         Capability = new MemberCapability
         {
-            MaxSpeed = m.Profile.Class == AirframeClass.Rotary ? m.Profile.CruiseSpeed
-                : m.Brain.AfterburnerAllowed && m.Profile.HasAfterburner ? m.Profile.MaxSpeed : m.Profile.MilSpeed,
+            MaxSpeed = WingDutyRules.EffectiveMaxSpeed(m.Profile.Class, m.Profile.CruiseSpeed,
+                m.Brain.AfterburnerAllowed, m.Profile.HasAfterburner, m.Profile.MaxSpeed, m.Profile.MilSpeed),
             MinSpeed = m.Profile.MinimumSpeed(1f),
         },
         Radius = m.Profile.MaxRadius, NearFloorY = m.NearFloorY, HasNearFloor = !float.IsNaN(m.NearFloorY),
@@ -72,7 +72,7 @@ internal sealed partial class WingService
         Rank = CollisionRank(m),
     };
 
-    private static int CollisionRank(WingMember m) => m.Engaged || Landing(m) ? -1 : m.Seat + 1;
+    private static int CollisionRank(WingMember m) => WingDutyRules.CollisionRank(m.Engaged, Landing(m), m.Seat);
     public WingFrame FrameOf(WingMember m) => WingOf(ElementOf(m))?.Frame ?? Wing?.Frame;
     public int ElementOf(WingMember m) => Roster.ElementOf(m.AircraftId.Id);
     public WingPlanner PlannerOf(int e) => e == 0 ? Planner : planners[e] ?? (planners[e] = new WingPlanner(e));
@@ -127,7 +127,7 @@ internal sealed partial class WingService
     private void PreparePhysicsStep(double time, float dt)
     {
         if (Wing == null || time == frameTime || dt <= 0f) return;
-        bool gap = !double.IsNaN(frameTime) && (time < frameTime || time - frameTime > Math.Max(dt * 1.5f, SensorGapSeconds));
+        bool gap = WingDutyRules.IsSimulationGap(frameTime, time, dt, SensorGapSeconds);
         frameTime = time; frameReady = false; missionTime += dt;
         long start = Stopwatch.GetTimestamp();
         try
@@ -257,8 +257,9 @@ internal sealed partial class WingService
         foreach (WingMember m in Members)
         {
             if (m.SampledAt != frameTime || missionTime < m.NextConditionSample) continue;
-            float phase = m.NextConditionSample == 0f ? (m.Id % FormationCatalog.MaxSlots) / (float)FormationCatalog.MaxSlots : 0f;
-            m.NextConditionSample = missionTime + SampleSeconds * (1f - phase);
+            m.NextConditionSample = missionTime + (m.NextConditionSample == 0f
+                ? WingDutyRules.FirstConditionSampleDelay(m.Id, FormationCatalog.MaxSlots, SampleSeconds)
+                : SampleSeconds);
             Aircraft a = m.Aircraft;
             float sum = 0f; int n = 0; bool off = false;
             var parts = a.partLookup;

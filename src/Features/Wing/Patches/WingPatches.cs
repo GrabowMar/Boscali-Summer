@@ -134,14 +134,20 @@ internal static class WingHudTintUpdateColorPatch
 [HarmonyPatch]
 internal static class WingMapIconColorPatch
 {
+    [HarmonyPrepare]
+    private static bool Prepare() =>
+        GameRefs.UiRefs.MapIconUpdateColor != null ||
+        GameRefs.UiRefs.UnitMapIconUpdateColor != null ||
+        GameRefs.UiRefs.UnitMapIconSetIcon != null ||
+        GameRefs.UiRefs.UnitMapIconUpdateIcon != null;
+
     [HarmonyTargetMethods]
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        yield return AccessTools.Method(typeof(MapIcon), nameof(MapIcon.UpdateColor));
-        MethodBase repaint = AccessTools.DeclaredMethod(typeof(UnitMapIcon), nameof(UnitMapIcon.UpdateColor), Type.EmptyTypes);
-        if (repaint != null) yield return repaint;
-        yield return AccessTools.Method(typeof(UnitMapIcon), nameof(UnitMapIcon.SetIcon));
-        yield return AccessTools.Method(typeof(UnitMapIcon), nameof(UnitMapIcon.UpdateIcon));
+        if (GameRefs.UiRefs.MapIconUpdateColor != null) yield return GameRefs.UiRefs.MapIconUpdateColor;
+        if (GameRefs.UiRefs.UnitMapIconUpdateColor != null) yield return GameRefs.UiRefs.UnitMapIconUpdateColor;
+        if (GameRefs.UiRefs.UnitMapIconSetIcon != null) yield return GameRefs.UiRefs.UnitMapIconSetIcon;
+        if (GameRefs.UiRefs.UnitMapIconUpdateIcon != null) yield return GameRefs.UiRefs.UnitMapIconUpdateIcon;
     }
 
     [HarmonyPostfix]
@@ -268,7 +274,7 @@ internal static class SwitchStateGuard
             return;
         }
         try { wing.TraceSwitch(__instance, asked, state); }
-        catch (Exception) { }
+        catch (Exception e) { ModLog.WarnOnce("Wing.TraceSwitch", e); }
     }
 }
 
@@ -394,6 +400,9 @@ internal static class WingTakeoverPatches
 {
     [ThreadStatic] private static int playerLossDepth;
 
+    internal static void EnterLossSuppression() => playerLossDepth++;
+    internal static void ExitLossSuppression() => playerLossDepth--;
+
     [HarmonyPrefix, HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
     private static void BeforePilotDamage(Pilot __instance, float pierceDamage, float blastDamage,
         float fireDamage, float impactDamage, float ___hitPoints, byte ___pilotNumber, out bool __state)
@@ -407,19 +416,33 @@ internal static class WingTakeoverPatches
     [HarmonyFinalizer, HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
     private static Exception AfterPilotDamage(Exception __exception, bool __state) { if (__state) playerLossDepth--; return __exception; }
 
-    [HarmonyPrefix, HarmonyPatch(typeof(Aircraft), "UserCode_RpcJettisonCanopy_1196305304")]
-    private static void BeforeCanopyJettison(Aircraft __instance, out bool __state)
-    {
-        __state = MissionProfile.AllowsModule("wing") && GameManager.IsLocalAircraft(__instance) && WingTakeover.CanSuppressPlayerLoss();
-        if (__state) playerLossDepth++;
-    }
-
-    [HarmonyFinalizer, HarmonyPatch(typeof(Aircraft), "UserCode_RpcJettisonCanopy_1196305304")]
-    private static Exception AfterCanopyJettison(Exception __exception, bool __state) { if (__state) playerLossDepth--; return __exception; }
-
     [HarmonyPrefix, HarmonyPatch(typeof(GameManager), nameof(GameManager.FinishGame))]
     private static bool BeforeFinishGame(GameResolution resolution)
     { if (!MissionProfile.AllowsModule("wing") || resolution != GameResolution.Defeat || playerLossDepth <= 0) return true; WingTakeover.MarkDefeatSuppressed(); return false; }
+}
+
+[HarmonyPatch]
+internal static class WingTakeoverCanopyPatch
+{
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyTargetMethod]
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftRpcJettisonCanopy;
+
+    [HarmonyPrefix]
+    private static void BeforeCanopyJettison(Aircraft __instance, out bool __state)
+    {
+        __state = MissionProfile.AllowsModule("wing") && GameManager.IsLocalAircraft(__instance) && WingTakeover.CanSuppressPlayerLoss();
+        if (__state) WingTakeoverPatches.EnterLossSuppression();
+    }
+
+    [HarmonyFinalizer]
+    private static Exception AfterCanopyJettison(Exception __exception, bool __state)
+    {
+        if (__state) WingTakeoverPatches.ExitLossSuppression();
+        return __exception;
+    }
 }
 
 [HarmonyPatch(typeof(CombatAI), nameof(CombatAI.ChooseHQTarget))]
@@ -427,6 +450,8 @@ internal static class WingTargetPatch
 {
     private static readonly List<WeaponStation> filtered = new List<WeaponStation>(16);
     private static bool confirmed;
+
+    internal static void Reset() => filtered.Clear();
 
     private static void Prefix(Unit searcher, ref List<WeaponStation> stationList)
     {
@@ -460,26 +485,41 @@ internal static class WingTargetPatch
     }
 }
 
-[HarmonyPatch(typeof(AIPilotCombatModes), "UseMissiles")]
+[HarmonyPatch]
 internal static class WingShotDisciplinePatch
 {
-    private static bool Prepare() => AccessTools.Method(typeof(AIPilotCombatModes), "UseMissiles") != null;
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyTargetMethod]
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotCombatUseMissiles;
+
     private static void Prefix(AIPilotCombatModes __instance, bool checkMode)
     { if (MissionProfile.AllowsModule("wing") && !checkMode) try { WingService.HoldLongShot(__instance); } catch (Exception e) { PatchGuard.Report("Wing.HoldLongShot", e); } }
 }
 
-[HarmonyPatch(typeof(AIPilotCombatModes), "FlyToTarget")]
+[HarmonyPatch]
 internal static class WingFlyOffNosePatch
 {
-    private static bool Prepare() => AccessTools.Method(typeof(AIPilotCombatModes), "FlyToTarget") != null;
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyTargetMethod]
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotCombatFlyToTarget;
+
     private static void Postfix(AIPilotCombatModes __instance, bool checkMode)
     { if (MissionProfile.AllowsModule("wing") && checkMode) try { WingService.FlyOffNose(__instance); } catch (Exception e) { PatchGuard.Report("Wing.FlyOffNose", e); } }
 }
 
-[HarmonyPatch(typeof(AIPilotCombatModes), "RunEvadeMode")]
+[HarmonyPatch]
 internal static class WingLastDitchPatch
 {
-    private static bool Prepare() => AccessTools.Method(typeof(AIPilotCombatModes), "RunEvadeMode") != null;
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyTargetMethod]
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotCombatRunEvadeMode;
+
     private static void Postfix(AIPilotCombatModes __instance, ref GlobalPosition evadeDestination)
     { if (MissionProfile.AllowsModule("wing")) try { WingService.LastDitch(__instance, ref evadeDestination); } catch (Exception e) { PatchGuard.Report("Wing.LastDitch", e); } }
 }

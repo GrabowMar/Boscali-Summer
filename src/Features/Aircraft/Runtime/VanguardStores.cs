@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
@@ -99,8 +98,18 @@ internal static class RuntimeStores
         definition.CacheMass();
         e.missiles.Add(definition);
         if (Encyclopedia.Lookup != null) Encyclopedia.Lookup[definition.jsonKey] = definition;
-        ((INetworkDefinition)definition).LookupIndex = e.IndexLookup.Count;
+        AppendIndexLookup(e, definition);
+    }
+
+    internal static void AppendIndexLookup(Encyclopedia e, INetworkDefinition definition)
+    {
+        definition.LookupIndex = e.IndexLookup.Count;
         e.IndexLookup.Add(definition);
+    }
+
+    internal static void DestroyComponents<T>(GameObject root) where T : Component
+    {
+        foreach (T c in root.GetComponentsInChildren<T>(true)) UnityEngine.Object.DestroyImmediate(c);
     }
 
     public static void Tick()
@@ -157,8 +166,7 @@ internal static class RuntimeStores
 
         e.weaponMounts.Add(mount);
         Encyclopedia.WeaponLookup[recipe.Key] = mount;
-        ((INetworkDefinition)mount).LookupIndex = e.IndexLookup.Count;
-        e.IndexLookup.Add(mount);
+        AppendIndexLookup(e, mount);
         Built[recipe.Key] = mount;
         if (!recipe.AiPicks) AiSkipped.Add(mount);
 
@@ -771,8 +779,8 @@ internal static class SunspearPod
         if (laser == null) throw new InvalidOperationException("laser_EW1 prefab has no Laser");
         var log = new StringBuilder("[Vanguard] SUNSPEAR template before: ").Append(Describe(root));
 
-        foreach (Countermeasure c in root.GetComponentsInChildren<Countermeasure>(true)) UnityEngine.Object.DestroyImmediate(c);
-        foreach (PowerSupply p in root.GetComponentsInChildren<PowerSupply>(true)) UnityEngine.Object.DestroyImmediate(p);
+        RuntimeStores.DestroyComponents<Countermeasure>(root);
+        RuntimeStores.DestroyComponents<PowerSupply>(root);
         mount.countermeasure = mount.radar = false;
 
         WeaponInfo info = UnityEngine.Object.Instantiate(mount.info);
@@ -799,15 +807,19 @@ internal static class SunspearPod
 
         if (laser.transform != root.transform) laser.transform.rotation = root.transform.rotation;
         Renderer beam = laser.beamRenderer;
+        void PlaceMuzzle(Vector3 at)
+        {
+            Transform dir = laser.directionTransform;
+            if (dir != null && dir != root.transform) dir.position = at;
+            if (beam != null && beam.transform != root.transform) beam.transform.position = at;
+            ParticleSystem[] flash = laser.muzzleParticles;
+            if (flash != null) foreach (ParticleSystem p in flash) if (p != null && p.transform != root.transform) p.transform.position = at;
+        }
         GameObject art = StoreArt.Replace(root.transform, StoreArt.Sunspear, f => beam != null && f.gameObject == beam.gameObject);
         Transform aperture = art != null ? StoreArt.Joint(art.transform, "Aperture") : null;
         if (aperture != null)
         {
-            Transform dir = laser.directionTransform;
-            if (dir != null && dir != root.transform) dir.position = aperture.position;
-            if (beam != null && beam.transform != root.transform) beam.transform.position = aperture.position;
-            ParticleSystem[] flash = laser.muzzleParticles;
-            if (flash != null) foreach (ParticleSystem p in flash) if (p != null && p.transform != root.transform) p.transform.position = aperture.position;
+            PlaceMuzzle(aperture.position);
             root.AddComponent<SunspearTurret>();
             log.Append("; baked pod, beam at the aperture");
         }
@@ -822,14 +834,7 @@ internal static class SunspearPod
             log.Append("; pod shell from ").Append(shell != null ? shell.jsonKey : "none");
         }
         if (art == null && hasBody)
-        {
-            Vector3 nose = root.transform.TransformPoint(new Vector3(body.center.x, body.center.y, body.max.z));
-            Transform dir = laser.directionTransform;
-            if (dir != null && dir != root.transform) dir.position = nose;
-            if (beam != null && beam.transform != root.transform) beam.transform.position = nose;
-            ParticleSystem[] muzzle = laser.muzzleParticles;
-            if (muzzle != null) foreach (ParticleSystem p in muzzle) if (p != null && p.transform != root.transform) p.transform.position = nose;
-        }
+            PlaceMuzzle(root.transform.TransformPoint(new Vector3(body.center.x, body.center.y, body.max.z)));
 
         WeaponMount pod = RuntimeStores.FindMount("ECMPod1");
         if (pod == null) pod = RuntimeStores.FindMount("JammingPod1");
@@ -926,8 +931,8 @@ internal static class StormcellPod
     internal static void HidePod<T>(WeaponMount mount, string name, float massKg, float cost, string art) where T : Weapon
     {
         Debug.Log("[Vanguard] " + name + " donor " + mount.jsonKey + ": emptyMass " + mount.emptyMass + ", emptyCost " + mount.emptyCost);
-        foreach (Weapon weapon in mount.prefab.GetComponentsInChildren<Weapon>(true)) UnityEngine.Object.DestroyImmediate(weapon);
-        foreach (Countermeasure cm in mount.prefab.GetComponentsInChildren<Countermeasure>(true)) UnityEngine.Object.DestroyImmediate(cm);
+        RuntimeStores.DestroyComponents<Weapon>(mount.prefab);
+        RuntimeStores.DestroyComponents<Countermeasure>(mount.prefab);
         StoreArt.Replace(mount.prefab.transform, art);
         mount.prefab.AddComponent<T>();
         mount.countermeasure = mount.radar = mount.turret = false;
@@ -983,26 +988,47 @@ internal static class StormcellPod
     }
 }
 
-internal sealed class StormcellUnit : Weapon
+internal abstract class DetachedPartPod : Weapon
+{
+    protected Aircraft carrier;
+    protected UnitPart mountedPart;
+
+    public override void AttachToHardpoint(Aircraft aircraft, Hardpoint hardpoint, WeaponMount weaponMount)
+    {
+        DetachListener();
+        base.AttachToHardpoint(aircraft, hardpoint, weaponMount);
+        carrier = aircraft;
+        mountedPart = hardpoint.part;
+        if (mountedPart != null) mountedPart.onPartDetached += HandleDetached;
+    }
+
+    public override float GetMass() => 0f;
+
+    protected void DetachListener()
+    {
+        if (mountedPart != null) mountedPart.onPartDetached -= HandleDetached;
+        mountedPart = null;
+    }
+
+    private void HandleDetached(UnitPart _) => OnPodDetached();
+
+    protected virtual void OnPodDetached() => DetachListener();
+
+    protected virtual void OnDestroy() => DetachListener();
+}
+
+internal sealed class StormcellUnit : DetachedPartPod
 {
     private PowerSupply supply;
     private float extra;
-    private Aircraft carrier;
-    private UnitPart mountedPart;
     private Transform rotor;
 
     public override void AttachToHardpoint(Aircraft aircraft, Hardpoint hardpoint, WeaponMount weaponMount)
     {
-        if (mountedPart != null) mountedPart.onPartDetached -= OnPartDetached;
         base.AttachToHardpoint(aircraft, hardpoint, weaponMount);
-        carrier = aircraft;
-        mountedPart = hardpoint.part;
-        if (mountedPart != null) mountedPart.onPartDetached += OnPartDetached;
         if (rotor == null) rotor = StoreArt.Joint(transform, "Rotor");
         if (isActiveAndEnabled) BindSupply();
     }
-
-    public override float GetMass() => 0f;
 
     private void Update()
     {
@@ -1024,11 +1050,11 @@ internal sealed class StormcellUnit : Weapon
 
     private void OnDisable() => ReleaseSupply();
 
-    private void OnPartDetached(UnitPart _) => ReleaseSupply();
+    protected override void OnPodDetached() => ReleaseSupply();
 
-    private void OnDestroy()
+    protected override void OnDestroy()
     {
-        if (mountedPart != null) mountedPart.onPartDetached -= OnPartDetached;
+        base.OnDestroy();
         ReleaseSupply();
     }
 
@@ -1196,31 +1222,22 @@ internal sealed class WatchtowerService : MonoBehaviour, ISceneService
     }
 }
 
-internal sealed class WatchtowerUnit : Weapon
+internal sealed class WatchtowerUnit : DetachedPartPod
 {
-    private Aircraft carrier;
-    private UnitPart mountedPart;
-
     public override void AttachToHardpoint(Aircraft aircraft, Hardpoint hardpoint, WeaponMount weaponMount)
     {
         Unfit();
         base.AttachToHardpoint(aircraft, hardpoint, weaponMount);
-        carrier = aircraft;
-        mountedPart = hardpoint.part;
-        if (mountedPart != null) mountedPart.onPartDetached += OnPartDetached;
         WatchtowerPod.Add(aircraft);
     }
 
-    public override float GetMass() => 0f;
+    protected override void OnPodDetached() => Unfit();
 
-    private void OnPartDetached(UnitPart _) => Unfit();
-
-    private void OnDestroy() => Unfit();
+    protected override void OnDestroy() => Unfit();
 
     private void Unfit()
     {
-        if (mountedPart != null) mountedPart.onPartDetached -= OnPartDetached;
-        mountedPart = null;
+        DetachListener();
         WatchtowerPod.Remove(carrier);
         carrier = null;
     }

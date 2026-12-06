@@ -9,7 +9,6 @@ using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 using NuclearOption.Effects;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -28,12 +27,14 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         internal float GroundClearance;
         internal uint Owner;
     }
-    internal static Sa74Fallout Instance;
+    internal static Sa74Fallout Instance { get; private set; }
     internal static readonly List<Site> Sites = new List<Site>();
     internal static uint Epoch = 1;
     internal static int Events;
     private static uint nextId;
     private static uint lastReceivedId;
+    private static readonly HashSet<string> MushroomCurveFields = new HashSet<string>
+        { "horizontalSizeOverTime", "riseRateOverTime", "sizeOverTime", "radiusOverTime", "startSizeOverTime" };
     private readonly Sa74FalloutTerrain terrain = new Sa74FalloutTerrain();
     private readonly List<GameObject> blasts = new List<GameObject>();
     private GameObject dressing, ashRoot;
@@ -192,7 +193,6 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
     private static void ScaleMushroom(MushroomCloud cloud, float scale)
     {
-        var lengths = new HashSet<string> { "horizontalSizeOverTime", "riseRateOverTime", "sizeOverTime", "radiusOverTime", "startSizeOverTime" };
         Visit(cloud);
         void Visit(object owner)
         {
@@ -203,7 +203,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
                 if (value == null) continue;
                 if (field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(Optional<>))
                     value = field.FieldType.GetProperty("Value")?.GetValue(value, null);
-                if (value is AnimationCurve curve && lengths.Contains(field.Name))
+                if (value is AnimationCurve curve && MushroomCurveFields.Contains(field.Name))
                 {
                     Keyframe[] keys = curve.keys;
                     for (int i = 0; i < keys.Length; i++)
@@ -618,6 +618,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         ash = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
         flashExposure = thermalPulse = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
         Sites.Clear(); Events = 0;
+        nextId = 0;
         lastReceivedId = 0;
     }
     private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
@@ -980,7 +981,7 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     // Index work is plain distance math; collapses spawn native ruin prefabs and sync state, so they get the tighter budget.
     internal const int DeathBudget = 16, IndexBudget = 4096;
     private const float ForestStep = 2000f;
-    internal static Sa74Destruction Instance;
+    internal static Sa74Destruction Instance { get; private set; }
 
     private sealed class Target
     {
@@ -1290,5 +1291,6 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
         ResetForScene();
         if (Instance == this) Instance = null;
         clearCommands?.Release();
+        clearCommands = null;
     }
 }

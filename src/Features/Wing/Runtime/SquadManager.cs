@@ -163,11 +163,13 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         if (network != null) network.ResetScene();
     }
 
-    private void OnDestroy()
+    internal void ReleaseInstance()
     {
         ResetForScene();
-        if (SquadRuntime.Active == this) SquadRuntime.Active = null;
+        if (ReferenceEquals(SquadRuntime.Active, this)) SquadRuntime.Active = null;
     }
+
+    private void OnDestroy() => ReleaseInstance();
 
     internal string DebugSpawnWing(int tier)
     {

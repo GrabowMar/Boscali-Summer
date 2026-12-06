@@ -2,8 +2,9 @@ using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Ground;
-using BoscaliSummer.Features.Cockpit.Hud.Domain;
-using BoscaliSummer.Features.Cockpit.Performance;
+using BoscaliSummer.Features.Cockpit.Domain;
+using BoscaliSummer.Features.Cockpit.Patches;
+using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 

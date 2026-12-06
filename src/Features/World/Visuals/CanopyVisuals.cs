@@ -117,7 +117,7 @@ internal static class CanopyGlassResolver
                 for (int i = children - 1; i >= 0; i--) pending.Push(node.GetChild(i));
             }
         }
-        catch (MissingReferenceException) { surfaces.Clear(); }
+        catch (MissingReferenceException ex) { ModLog.WarnOnce("CanopyGlassResolver.Resolve", ex); surfaces.Clear(); }
         finally { pending.Clear(); materials.Clear(); }
         return surfaces;
     }

@@ -84,8 +84,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         // Fire calls RailLaunch once, after checking fired and the hardpoint's
         // attached part. Repeated fire and detached stores never reserve a slot.
-        private static MethodBase TargetMethod() => AccessTools.DeclaredMethod(typeof(MountedCargo), "RailLaunch",
-            new[] { typeof(Unit), typeof(Unit) });
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedCargoRailLaunch;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(MountedCargo __instance, Unit owner, out float? __state)
@@ -179,7 +178,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
     internal static class MegaplaneBatteryFirePatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunFire;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(Gun __instance, Unit firingUnit, Unit target, WeaponStation weaponStation)
@@ -213,10 +212,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            MethodBase byPos = AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(Vector3) });
-            if (byPos != null) yield return byPos;
-            MethodBase byStation = AccessTools.Method(typeof(Turret), "AimTurret", new[] { typeof(WeaponStation) });
-            if (byStation != null) yield return byStation;
+            if (GameRefs.AircraftRefs.TurretAimTurretPos != null) yield return GameRefs.AircraftRefs.TurretAimTurretPos;
+            if (GameRefs.AircraftRefs.TurretAimTurretStation != null) yield return GameRefs.AircraftRefs.TurretAimTurretStation;
         }
         private static bool Prepare()
         {
@@ -249,7 +246,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneBatteryBulletPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), "SpawnBullet");
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunSpawnBullet;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(Gun __instance)
@@ -278,7 +275,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private sealed class Volley { public float Last = float.NegativeInfinity; }
         private static readonly ConditionalWeakTable<WeaponStation, Volley> Volleys = new ConditionalWeakTable<WeaponStation, Volley>();
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.RemoteFireSingle));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationRemoteFireSingle;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(WeaponStation __instance, Unit owner)
@@ -300,7 +297,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneBatteryAimPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), nameof(Turret.SetTarget));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretSetTarget;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(AimSolver ___aimSolver, out Unit __state)
@@ -338,7 +335,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyAfter("com.marci.boscalisummer.module.support")]
     internal static class MegaplaneSiloSelectPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.LaunchMount));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationLaunchMount;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(WeaponStation __instance, Unit owner, Unit target, GlobalPosition aimpoint, bool __runOriginal)
@@ -371,7 +368,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     internal static class MegaplaneSiloFirePatch
     {
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MissileLauncher), nameof(MissileLauncher.Fire));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MissileLauncherFire;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(MissileLauncher __instance, Unit owner, Unit target, WeaponStation weaponStation, GlobalPosition aimpoint,
@@ -431,7 +428,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         internal static void ClearDisplaced() => displaced = false;
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(AircraftSelectionMenu), "SpawnPreview");
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSelectionMenuSpawnPreview;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(AircraftSelectionMenu __instance, out (Transform Pad, GameObject Temp) __state)
@@ -445,7 +442,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 AircraftDefinition selected = index >= 0 && index < __instance.aircraftSelection.Count ? __instance.aircraftSelection[index] : null;
                 if (selected == null || selected.jsonKey != MegaplaneTemplate.Key)
                 {
-                    if (displaced) SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
+                    if (displaced && SceneSingleton<CameraStateManager>.i != null)
+                        SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
                     displaced = false;
                     return;
                 }
@@ -459,7 +457,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 __state = (airbase.aircraftSelectionTransform, temp);
                 airbase.aircraftSelectionTransform = temp.transform;
                 displaced = true;
-                SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
+                if (SceneSingleton<CameraStateManager>.i != null)
+                    SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.Preview", e); }
         }
@@ -557,7 +556,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplanePresetMenuPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(LoadoutSelector), nameof(LoadoutSelector.AssignAircraft));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.LoadoutSelectorAssignAircraft;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(LoadoutSelector __instance, Aircraft ___aircraft, Transform ___backgroundTransform,
@@ -575,7 +574,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplanePresetDropdownPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponSelector), nameof(WeaponSelector.DropdownChanged), new[] { typeof(int) });
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponSelectorDropdownChanged;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(WeaponSelector __instance, Aircraft ___aircraft)
@@ -592,7 +591,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneGunInterlockPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), "FixedUpdate");
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunFixedUpdate;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(Gun __instance, ref int ___ticksSinceTriggerPull, ref float ___queuedBullets)
@@ -616,7 +615,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneTurretSearchPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), "DatalinkTargetSearch");
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretDatalinkTargetSearch;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(Turret __instance)
@@ -638,7 +637,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneTurretPriorityPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), "AssessTargetPriority");
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretAssessTargetPriority;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(Turret __instance, Unit __0, ref float __1, Unit ___target, bool ___manual, out float __state)
@@ -669,7 +668,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneTurretScopePatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), "FixedUpdate");
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretFixedUpdate;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(Turret __instance, bool ___manual, out Turret __state)
@@ -697,7 +696,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static readonly ConditionalWeakTable<Aircraft, RpcState> States = new ConditionalWeakTable<Aircraft, RpcState>();
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Aircraft), nameof(Aircraft.SetTurretVector));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSetTurretVector;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(Aircraft __instance, byte weaponStationIndex)
@@ -716,7 +715,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneActiveStationPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponManager), nameof(WeaponManager.SetActiveStation));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSetActiveStation;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(WeaponManager __instance)
@@ -729,7 +728,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneAutoControlPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(CombatHUD), nameof(CombatHUD.ToggleAutoControl));
+        private static MethodBase TargetMethod() => GameRefs.UiRefs.CombatHudToggleAutoControl;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(CombatHUD __instance)
@@ -743,7 +742,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneTargetCycleLaunchPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.LaunchMount));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationLaunchMount;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(WeaponStation __instance, Unit owner, out (int Ammo, float LastFired)? __state)
@@ -771,7 +770,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneTargetCycleGunPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.UpdateLastFired));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationUpdateLastFired;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(WeaponStation __instance, int roundsFired)
@@ -791,8 +790,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneCargoDestroyPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Aircraft), "UnitDisabled", new[] { typeof(bool), typeof(bool) });
-        private static bool Prepare() => TargetMethod() != null;
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftUnitDisabled;
+        private static bool Prepare() => TargetMethod() is MethodInfo m && m.GetParameters().Length == 2;
 
         private static void Postfix(Aircraft __instance, bool __1)
         {
@@ -806,7 +805,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneCargoRearmPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MountedCargo), nameof(MountedCargo.Rearm));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.MountedCargoRearm;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(MountedCargo __instance)
@@ -824,8 +823,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneCargoSpawnCorridorPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Spawner), nameof(Spawner.SpawnUnit),
-            new[] { typeof(UnitDefinition), typeof(Vector3), typeof(Quaternion), typeof(Vector3), typeof(Unit), typeof(NuclearOption.Networking.Player) });
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.SpawnerSpawnUnit;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(Unit __result, Unit owner)

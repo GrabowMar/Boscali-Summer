@@ -43,7 +43,7 @@ internal static class Sa74ReleasedPatch
 [HarmonyPatch]
 internal static class Sa74DetonationReplayPatch
 {
-    private static MethodBase TargetMethod() => NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileRpcDetonate;
     private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(Missile __instance)

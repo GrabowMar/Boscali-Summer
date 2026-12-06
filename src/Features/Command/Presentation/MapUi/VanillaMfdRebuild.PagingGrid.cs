@@ -15,29 +15,34 @@ internal static partial class VanillaMfdRebuild
         return grid;
     }
 
+    private static MfdPagingGrid AddGrid(AvFlow flow, int columns, int rows, bool pager = true,
+        bool readOnly = false, float rowHeight = 0f, bool tile = false, bool words = true,
+        Func<int, AvIcon> glyphs = null, string emptyMessage = null, Action<int> onRightClick = null)
+    {
+        var grid = AddGrid(flow, new MfdPagingGrid(flow.Content, columns, rows, pager, readOnly, rowHeight, tile, words));
+        if (glyphs != null) grid.SetGlyphs(glyphs);
+        if (emptyMessage != null) grid.SetEmptyMessage(emptyMessage);
+        if (onRightClick != null) grid.SetRightClick(onRightClick);
+        return grid;
+    }
+
     private sealed class MfdPagingGrid : AvPart
     {
         private readonly MfdIconCell[] cells;
         private readonly float[] placedHeights;
         private readonly int columns, rows, perPage;
-        private readonly bool readOnly, pagerEnabled;
+        private readonly bool readOnly, pagerEnabled, tile;
         private readonly float rowHeight;
-        private readonly TMP_Text empty;
+        private readonly TMP_Text empty, pageLabel;
         private readonly AvControl prev, next;
-        private readonly TMP_Text pageLabel;
 
-        private int page, count;
-        private Func<int, string> label;
-        private Func<int, bool> selected;
-        private Func<int, bool> enabledFn;
+        private int page, count, lastCount = -1, lastPage = -1, lastSizeKey = -1;
+        private float placedColumn;
+        private Func<int, string> label, subFn, detailFn;
+        private Func<int, bool> selected, enabledFn;
         private Action<int> clicked;
         private Func<int, Sprite> iconFn;
-        private Func<int, string> subFn;
-        private Func<int, string> detailFn;
         private Func<int, AvIcon> glyphFn;
-        private readonly bool tile;
-        private int lastSizeKey = -1;
-        private float placedColumn;
 
         public Action SizeChanged;
 
@@ -59,8 +64,8 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < perPage; i++)
             {
                 int slot = i;
-                cells[i] = MfdIconCell.Toggle(Rect, () => IsSelected(slot), v => Click(slot), onWord, offWord, tile);
-                cells[i].Rect.gameObject.SetActive(false);
+                cells[i] = MfdIconCell.Toggle(Rect, () => IsSelected(slot), _ => Click(slot), onWord, offWord, tile);
+                AvLay.Show(cells[i].Rect, false);
             }
             empty = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "NO ENTRIES", TextAlignmentOptions.Center, true);
             if (pagerEnabled)
@@ -72,11 +77,8 @@ internal static partial class VanillaMfdRebuild
         }
 
         public MfdIconCell CellAt(int slot) => slot >= 0 && slot < cells.Length ? cells[slot] : null;
-
         public int CurrentIndex(int slot) => page * perPage + slot;
-
         private int PageCount => Mathf.Max(1, Mathf.CeilToInt(count / (float)perPage));
-
         private bool PagerShown => pagerEnabled && PageCount > 1;
 
         private int ShownRows()
@@ -103,7 +105,16 @@ internal static partial class VanillaMfdRebuild
             Refresh();
         }
 
-        public void SetGlyphs(Func<int, AvIcon> glyphs) { glyphFn = glyphs; }
+        public void SetGlyphs(Func<int, AvIcon> glyphs) => glyphFn = glyphs;
+
+        public void SetRightClick(Action<int> onOnly)
+        {
+            for (int i = 0; i < cells.Length; i++)
+            {
+                int slot = i;
+                cells[i].OnRightClick = () => onOnly(CurrentIndex(slot));
+            }
+        }
 
         public void ResetPage() { page = 0; Refresh(); }
 
@@ -137,7 +148,12 @@ internal static partial class VanillaMfdRebuild
             Refresh();
         }
 
-        private int lastCount = -1, lastPage = -1;
+        private static void SetActive(Component c, bool visible, ref bool changed)
+        {
+            if (c == null || c.gameObject.activeSelf == visible) return;
+            AvLay.Show(c, visible);
+            changed = true;
+        }
 
         private void Refresh()
         {
@@ -149,11 +165,7 @@ internal static partial class VanillaMfdRebuild
                 int index = CurrentIndex(i);
                 bool exists = index >= 0 && index < count;
                 MfdIconCell cell = cells[i];
-                if (cell.Rect.gameObject.activeSelf != exists)
-                {
-                    cell.Rect.gameObject.SetActive(exists);
-                    anyChanged = true;
-                }
+                SetActive(cell.Rect, exists, ref anyChanged);
                 if (!exists) continue;
 
                 bool canUse = enabledFn == null || enabledFn(index);
@@ -162,37 +174,20 @@ internal static partial class VanillaMfdRebuild
                 anyChanged |= cell.SetIcon(iconFn != null ? iconFn(index) : null);
                 if (tile) anyChanged |= cell.SetGlyph(glyphFn != null ? glyphFn(index) : AvIcon.None);
                 cell.Interactable = canUse && !readOnly;
-
                 cell.Help = detailFn != null ? detailFn(index) : text;
                 cell.Refresh();
             }
 
-            if (empty.gameObject.activeSelf != (count == 0))
-            {
-                empty.gameObject.SetActive(count == 0);
-                anyChanged = true;
-            }
+            SetActive(empty, count == 0, ref anyChanged);
             if (pageLabel != null)
-            {
-                string nextPage = count == 0 ? "—" : AvNum.Fixed(page + 1, 0) + " / " + AvNum.Fixed(PageCount, 0);
-                if (!string.Equals(pageLabel.text, nextPage, StringComparison.Ordinal)) pageLabel.text = nextPage;
-            }
+                AvText.Set(pageLabel, count == 0 ? "—" : AvNum.Fixed(page + 1, 0) + " / " + AvNum.Fixed(PageCount, 0));
+
             bool pager = PagerShown;
-            if (prev != null)
-            {
-                if (prev.gameObject.activeSelf != pager) { prev.gameObject.SetActive(pager); anyChanged = true; }
-                prev.Interactable = page > 0;
-            }
-            if (next != null)
-            {
-                if (next.gameObject.activeSelf != pager) { next.gameObject.SetActive(pager); anyChanged = true; }
-                next.Interactable = page < PageCount - 1;
-            }
-            if (pageLabel != null && pageLabel.gameObject.activeSelf != pager)
-            {
-                pageLabel.gameObject.SetActive(pager);
-                anyChanged = true;
-            }
+            SetActive(prev, pager, ref anyChanged);
+            SetActive(next, pager, ref anyChanged);
+            SetActive(pageLabel, pager, ref anyChanged);
+            if (prev != null) prev.Interactable = page > 0;
+            if (next != null) next.Interactable = page < PageCount - 1;
 
             if (anyChanged) Changed();
 
@@ -210,8 +205,7 @@ internal static partial class VanillaMfdRebuild
         public override float Measure(float width)
         {
             if (count == 0) return Mathf.Max(rowHeight, AvText.Height(empty, width) + 4f);
-            float h = 0f;
-            float column = AvFlowMath.ColumnWidth(width, columns, AvGridTokens.Gap);
+            float h = 0f, column = AvFlowMath.ColumnWidth(width, columns, AvGridTokens.Gap);
             for (int row = 0; row < ShownRows(); row++)
                 h += (row > 0 ? AvGridTokens.Gap : 0f) + MeasuredRowHeight(row, column);
             if (PagerShown) h += AvGridTokens.Gap + AvGridTokens.Row;
@@ -235,7 +229,7 @@ internal static partial class VanillaMfdRebuild
             placedColumn = AvFlowMath.ColumnWidth(s.W, columns, AvGridTokens.Gap);
             if (count == 0)
             {
-                AvLay.Place(empty.rectTransform, 0f, 0f, s.W, s.H);
+                AvLay.Place(empty, 0f, 0f, s.W, s.H);
                 return;
             }
             float gridH = 0f;
@@ -245,10 +239,7 @@ internal static partial class VanillaMfdRebuild
                 float height = MeasuredRowHeight(row, placedColumn);
                 placedHeights[row] = height;
                 for (int col = 0; col < columns; col++)
-                {
-                    var cell = cells[row * columns + col];
-                    cell.Place(new AvSlot(col * (placedColumn + AvGridTokens.Gap), gridH, placedColumn, height));
-                }
+                    cells[row * columns + col].Place(new AvSlot(col * (placedColumn + AvGridTokens.Gap), gridH, placedColumn, height));
                 gridH += height;
             }
             if (PagerShown)
@@ -256,7 +247,7 @@ internal static partial class VanillaMfdRebuild
                 float y = gridH + AvGridTokens.Gap;
                 AvLay.Place(prev.Rect, 0f, y, 96f, AvGridTokens.Row);
                 AvLay.Place(next.Rect, s.W - 96f, y, 96f, AvGridTokens.Row);
-                AvLay.Place(pageLabel.rectTransform, 100f, y, s.W - 200f, AvGridTokens.Row);
+                AvLay.Place(pageLabel, 100f, y, s.W - 200f, AvGridTokens.Row);
             }
         }
 

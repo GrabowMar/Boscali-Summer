@@ -51,7 +51,7 @@ internal static class ChatterKillPatch
 [HarmonyPatch]
 internal static class ChatterShipPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Ship), "UnitDisabled");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.ShipUnitDisabled;
     private static bool Prepare() => TargetMethod() != null;
 
     [HarmonyPrefix]
@@ -70,7 +70,7 @@ internal static class ChatterShipPatch
 [HarmonyPatch]
 internal static class ChatterNoticePatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(AircraftActionsReport), "ReportText");
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.AircraftActionsReportText;
     private static bool Prepare() => TargetMethod() != null;
 
     [HarmonyPrefix]

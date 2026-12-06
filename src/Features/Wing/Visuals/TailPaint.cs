@@ -328,7 +328,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
         {
             UnitPart part = parts[p];
             if (part == null) continue;
-            List<Renderer> renderers = part.damageMaterial?.renderers;
+            List<Renderer> renderers = part.damageMaterial != null ? part.damageMaterial.renderers : null;
             if (renderers == null) continue;
             for (int r = 0; r < renderers.Count; r++)
             {
@@ -360,7 +360,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
         for (int p = 0; p < parts.Count; p++)
         {
             if (parts[p] == null) continue;
-            List<Renderer> renderers = parts[p].damageMaterial?.renderers;
+            List<Renderer> renderers = parts[p].damageMaterial != null ? parts[p].damageMaterial.renderers : null;
             if (renderers == null) continue;
             for (int r = 0; r < renderers.Count; r++)
             {

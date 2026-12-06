@@ -152,7 +152,11 @@ internal sealed class WeatherVolumeDressing : IClientEffect
                 steerData = AtmosphericSteeringField.Generate(SteerSize, 211);
                 data = CloudNoise3D.Generate(NoiseSize, 47);
             }
-            catch { data = Array.Empty<byte>(); detailData = Array.Empty<byte>(); steerData = Array.Empty<byte>(); }
+            catch (Exception ex)
+            {
+                ModLog.WarnOnce("WeatherVolumeDressing.WarmNoise", ex);
+                data = Array.Empty<byte>(); detailData = Array.Empty<byte>(); steerData = Array.Empty<byte>();
+            }
             Volatile.Write(ref sharedDetailNoise, detailData);
             Volatile.Write(ref sharedSteerField, steerData);
             Volatile.Write(ref sharedNoise, data);
@@ -368,6 +372,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     {
         RainCurtainsEnabled = false;
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
+        LightFrame = -1;
+        Light = default;
         uploadedBlastRevision = int.MinValue;
         Shader.SetGlobalFloat(BlastCountId, 0f);
         Invalidate();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
@@ -127,9 +128,12 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
         MissionProfile.AllowsModule("theater-ops") && GameAccess.IsServer();
 }
 
-[HarmonyPatch(typeof(ShipAI), "ChooseTarget")]
+[HarmonyPatch]
 internal static class NavalFrontChooseTargetPatch
 {
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.ShipAiChooseTarget;
+    private static bool Prepare() => TargetMethod() != null;
+
     internal static bool Failed;
 
     internal static void Reset() => Failed = false;

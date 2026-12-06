@@ -131,16 +131,27 @@ internal sealed class AirframeProfile
         if (n.HoverCollective > 0f) p.HoverCollective = n.HoverCollective;
     }
 
+    private static Dictionary<string, FieldInfo> overrideFields;
+
+    private static Dictionary<string, FieldInfo> OverrideFields()
+    {
+        if (overrideFields != null) return overrideFields;
+        FieldInfo[] fields = typeof(AirframeProfile).GetFields(BindingFlags.Public | BindingFlags.Instance);
+        var map = new Dictionary<string, FieldInfo>(fields.Length, StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < fields.Length; i++)
+            map[fields[i].Name] = fields[i];
+        return overrideFields = map;
+    }
+
     public List<string> ApplyOverrides(JObject values)
     {
         var rejected = new List<string>();
         if (values == null) return rejected;
+        Dictionary<string, FieldInfo> fields = OverrideFields();
         foreach (JProperty kv in values.Properties())
         {
             if (kv.Name.Length == 0) continue;
-            FieldInfo field = typeof(AirframeProfile).GetField(kv.Name,
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-            if (field == null || !TryConvert(kv.Value, field.FieldType, out object value))
+            if (!fields.TryGetValue(kv.Name, out FieldInfo field) || !TryConvert(kv.Value, field.FieldType, out object value))
             {
                 rejected.Add(kv.Name);
                 continue;

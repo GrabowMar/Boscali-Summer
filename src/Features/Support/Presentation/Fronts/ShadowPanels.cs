@@ -36,8 +36,7 @@ internal sealed partial class ShadowRoom
         bases = new FrontBox(column, skin, "Bases", 0f, 0f, cw, ch, "TEAMS & BASES", AvIcon.UsersGroup, FrontLook.Folder).Tagged("FILE 07-A");
         RectTransform b = bases.Rect;
         float secW = cw - 2f * SecX, cardW = cw - 2f * CardX;
-        basesG = FrontVector.Add(b, "Sections");
-        AvLay.Place(basesG.rectTransform, 0f, 0f, cw, ch);
+        basesG = FrontKit.Vec(b, "Sections", cw, ch);
         skin.Add(() =>
         {
             basesG.Clear();
@@ -48,15 +47,14 @@ internal sealed partial class ShadowRoom
         });
         fundsBar = new FrontFundsBar(b, skin, SecX, secW, RoomInk.FieldInk, RoomInk.Khaki);
 
-        campHead = Head(b, "CampHead", CampY);
-        TMP_Text campNote = FrontKit.Mono(b, "CampNote", SecX + 150f, CampY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
-        campNote.text = "HOLD " + FrontRules.TeamsPerBase + " TEAMS EACH";
+        campHead = FrontKit.Head(b, "CampHead", SecX + 10f, CampY + 5f, 140f);
+        TMP_Text campNote = FrontKit.Mono(b, "CampNote", SecX + 150f, CampY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft, text: "HOLD " + FrontRules.TeamsPerBase + " TEAMS EACH");
         buildCamp = Button(b, "BUILD CAMP", SecX + secW - 8f - 150f, CampY + 4f, 150f, 24f, AvButtonStyle.Primary, () => Arm(PickMode.Camp),
             "Arms a pick on the map: click ground you hold (the nearest airbase is yours; the rings mark safe ground). Press again or Esc to cancel. Front funds pay, then it builds (2:00).");
         for (int i = 0; i < campCards.Length; i++) campCards[i] = new CampCard(this, b, CardX, CampY + 30f + i * CampStep, cardW, i);
         campHint = FrontKit.Mono(b, "CampHint", CardX + 2f, CampY + CampH - 22f, cardW - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
 
-        teamHead = Head(b, "TeamHead", TeamY);
+        teamHead = FrontKit.Head(b, "TeamHead", SecX + 10f, TeamY + 5f, 140f);
         teamNote = FrontKit.Mono(b, "TeamNote", SecX + 150f, TeamY + 5f, 230f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
         train = Button(b, "TRAIN TEAM", SecX + secW - 8f - 150f, TeamY + 4f, 150f, 24f, AvButtonStyle.Primary, () => Do(() => actions.Queue(Front.Sof, ProgrammeId.TrainTeam, 0)),
             "Queues a team: front funds pay, then it trains at a camp with room (or the FOB). Each standing camp holds " + FrontRules.TeamsPerBase + " teams, " + FrontRules.TeamCap + " at most.");
@@ -73,9 +71,6 @@ internal sealed partial class ShadowRoom
     private static void Slab(FrontVector g, float x, float y, float w, float h) =>
         FrontKit.Slab(g, x, y, w, h, RoomInk.OliveGlass.WithAlpha(0.88f), RoomInk.Gold.WithAlpha(0.3f), RoomInk.Gold);
 
-    private static TMP_Text Head(RectTransform p, string name, float y) =>
-        FrontKit.Mono(p, name, SecX + 10f, y + 5f, 140f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
-
     private void PaintBases(FrontRoomView v)
     {
         ShadowRoomView s = v.Shadow;
@@ -87,10 +82,10 @@ internal sealed partial class ShadowRoom
         buildCamp.Latched = pick == PickMode.Camp;
         Call(buildCamp, campWhy.Length == 0);
         for (int i = 0; i < campCards.Length; i++) campCards[i].Paint(v);
-        string hint = pick != PickMode.None ? PickWords(false)
-            : campWhy.Length > 0 ? "BUILD CAMP · " + campWhy
-            : "A CAMP: " + Mathf.RoundToInt(camp.Cost) + " FUNDS · BUILDS " + FrontKit.Clock(camp.BuildSeconds) + " · ON GROUND YOU HOLD · HOLDS " + FrontRules.TeamsPerBase + " TEAMS";
-        FrontKit.Set(campHint, FrontKit.Fit(campHint, hint, 10.5f), pick != PickMode.None && pickMiss.Length > 0 ? Paper.Grease : pick != PickMode.None || campWhy.Length > 0 ? RoomInk.Gold : RoomInk.Khaki);
+        string hint = FrontPanels.HintLine(pick != PickMode.None, pick != PickMode.None ? PickWords(false) : "", pickMiss, campWhy, "BUILD CAMP",
+            "A CAMP: " + Mathf.RoundToInt(camp.Cost) + " FUNDS · BUILDS " + FrontKit.Clock(camp.BuildSeconds) + " · ON GROUND YOU HOLD · HOLDS " + FrontRules.TeamsPerBase + " TEAMS",
+            Paper.Grease, RoomInk.Gold, RoomInk.Khaki, out Color campInk);
+        FrontKit.Set(campHint, FrontKit.Fit(campHint, hint, 10.5f), campInk);
 
         FrontOfferView tr = FrontPanels.OfferOf(v, ProgrammeId.TrainTeam);
         int room = Math.Max(0, FrontRules.TeamsPerBase * (s.CampsUp + (s.Fob.Up ? 1 : 0)));
@@ -214,13 +209,7 @@ internal sealed partial class ShadowRoom
             return;
         }
         float rf = Mathf.Max(12f, FrontRules.FobPickMetres / f.W * mv.Scale);
-        foreach (SofHeldView h in v.Shadow.Held)
-        {
-            Vector2 p = P(h.X, h.Y);
-            g.Disc(p, rf, k.WithAlpha(0.12f), 32);
-            g.Ring(p, rf, 1.8f, k.WithAlpha(0.95f), 36);
-            g.Ring(p, rf + 4f, 1f, k.WithAlpha(0.4f), 36, 1f, 1f);
-        }
+        foreach (SofHeldView h in v.Shadow.Held) FrontKit.PickRing(g, P(h.X, h.Y), rf, k);
     }
 
     private sealed class CampCard
@@ -242,8 +231,7 @@ internal sealed partial class ShadowRoom
             this.room = room; this.index = index; this.w = w;
             RectTransform root = AvLay.Child(p, index >= MaxCamps ? "FobCard" : "CampCard" + index);
             AvLay.Place(root, x, y, w, CampCardH);
-            gfx = FrontVector.Add(root, "Card");
-            AvLay.Place(gfx.rectTransform, 0f, 0f, w, CampCardH);
+            gfx = FrontKit.Vec(root, "Card", w, CampCardH);
             name = FrontKit.Mono(root, "Name", 30f, 3f, w - 30f - 216f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
             state = FrontKit.Mono(root, "State", w - 8f - 210f, 3f, 210f, 18f, 10.5f, TextAlignmentOptions.MidlineRight, true);
             line = FrontKit.Mono(root, "Line", 30f, 22f, w - 30f - 196f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
@@ -291,13 +279,13 @@ internal sealed partial class ShadowRoom
                     switch (c.State)
                     {
                         case InfraState.Building:
-                            bool building = FrontPanels.QueueRow(fv, c.Row, out FrontQueueView q) && q.Building;
-                            int total = Mathf.RoundToInt(q.Cost), funded = building ? total : Mathf.Min(total, Mathf.RoundToInt(q.Cost * q.Progress));
-                            st = building ? FrontPanels.Clocked("BUILDING ", c.BuildLeft) : "FUNDING " + Mathf.RoundToInt(Mathf.Clamp01(c.Progress) * 100f) + " %";
-                            a = building ? FrontPanels.Clocked("UP IN ", c.BuildLeft, FrontPanels.AnyMoment) + " · THEN IT HOLDS " + FrontRules.TeamsPerBase + " TEAMS" : funded + " / " + total + " FUNDS · CHIP IN SPEEDS IT UP";
+                            FrontPanels.BuildCardState(fv, c.Row, c.Progress, c.BuildLeft,
+                                "BUILDING ", "UP IN ", " · THEN IT HOLDS " + FrontRules.TeamsPerBase + " TEAMS",
+                                out int chipAp, out bool building, out st, out string lineA, out _);
+                            a = building ? lineA : lineA + " · CHIP IN SPEEDS IT UP";
                             tone = building ? AvState.Caution : AvState.Info;
                             fill = c.Progress; row = c.Row; dashed = true;
-                            verb = Chip(fv, c.Row) > 0 ? 1 : 0;
+                            verb = chipAp > 0 ? 1 : 0;
                             break;
                         case InfraState.Lost:
                             st = "LOST"; a = "REBUILD IT AT THE SAME SPOT · FULL PRICE"; tone = AvState.Danger; cross = true;
@@ -316,35 +304,18 @@ internal sealed partial class ShadowRoom
             FrontKit.Set(state, FrontKit.Fit(state, st, 10.5f), k);
             FrontKit.Set(line, FrontKit.Fit(line, a, 10.5f), tone == AvState.Danger ? Paper.Red : Paper.PenDim);
             bool show = verb != 0;
-            if (act.Rect.gameObject.activeSelf != show) act.Rect.gameObject.SetActive(show);
-            if (verb == 1)
-            {
-                int chip = Chip(fv, row);
-                OpsKit.Label(act, "CHIP IN · " + FrontPanels.Pays(chip));
-                OpsKit.Enable(act, fv.Allocation >= chip);
-                act.Latched = false;
-                act.Help = "Optional: speed it up with your allocation. Front funds pay for it anyway.";
-            }
-            else if (verb == 2)
-            {
-                OpsKit.Label(act, "REBUILD");
-                OpsKit.Enable(act, room.campWhy.Length == 0);
-                act.Latched = false;
-                act.Help = room.campWhy.Length == 0 ? "Queues a new CAMP at the same point, full price. The host checks the ground is still yours." : room.campWhy;
-            }
-            else if (verb == 3)
-            {
-                OpsKit.Label(act, "PLACE FOB");
-                OpsKit.Enable(act, room.fobWhy.Length == 0);
-                act.Latched = room.pick == PickMode.Fob;
-                act.Help = room.fobWhy.Length == 0 ? "Arms a pick on the map: click a building your teams hold (ringed, 1 km). Press again or Esc to cancel. Front funds pay, then it builds (3:00)." : room.fobWhy;
-            }
+            AvLay.Show(act.Rect, show);
+            if (verb == 1) FrontPanels.BindChipIn(act, Chip(fv, row), fv.Allocation);
+            else if (verb == 2) FrontPanels.BindButton(act, "REBUILD", room.campWhy.Length == 0, false,
+                room.campWhy.Length == 0 ? "Queues a new CAMP at the same point, full price. The host checks the ground is still yours." : room.campWhy);
+            else if (verb == 3) FrontPanels.BindButton(act, "PLACE FOB", room.fobWhy.Length == 0, room.pick == PickMode.Fob,
+                room.fobWhy.Length == 0 ? "Arms a pick on the map: click a building your teams hold (ringed, 1 km). Press again or Esc to cancel. Front funds pay, then it builds (3:00)." : room.fobWhy);
 
             FrontVector g = gfx;
             g.Clear();
             g.Rect(1.5f, 2f, w, CampCardH, Paper.Shadow);
             g.Rect(0f, 0f, w, CampCardH, dashed ? Paper.Card.WithAlpha(0.85f) : Paper.Card);
-            if (dashed) Hand.DashRect(g, 0.5f, 0.5f, w - 1f, CampCardH - 1f, 1f, Paper.CardEdge);
+            if (dashed) g.DashRect(0.5f, 0.5f, w - 1f, CampCardH - 1f, 1f, Paper.CardEdge);
             else g.Frame(0f, 0f, w, CampCardH, 1f, Paper.CardEdge);
             g.Rect(0f, 0f, 4f, CampCardH, Paper.TabFill(tone));
             Vector2 pin = new Vector2(17f, 12f);
@@ -387,10 +358,8 @@ internal sealed partial class ShadowRoom
     private Stamp fileStamp;
     private TMP_Text[] cardTexts;
     private readonly AvControl[] plates = new AvControl[Missions];
-    private readonly string[] plateHelp = new string[Missions];
     private readonly AvControl[] crew = new AvControl[MaxTeams];
     private readonly int[] crewSlot = new int[MaxTeams];
-    private readonly string[] crewHelp = new string[MaxTeams];
     private AvControl send, clear;
 
     private MissionKind sendKind;
@@ -403,13 +372,11 @@ internal sealed partial class ShadowRoom
         RectTransform b = targets.Rect;
         float secW = cw - 2f * SecX, cardW = cw - 2f * CardX;
 
-        listG = FrontVector.Add(b, "ListGfx");
-        AvLay.Place(listG.rectTransform, 0f, 0f, cw, ch);
+        listG = FrontKit.Vec(b, "ListGfx", cw, ch);
         for (int i = 0; i < MaxTargets; i++) rowThumb[i] = FrontArt.Fill(b, "ops_recon_ground", 0f, 0f, 1f, 1f, PrintTint);
         filePaper = FrontArt.Fill(b, "ops_bg_dossier", 0f, 0f, 1f, 1f, Color.white);
         filePhoto = FrontArt.Fill(b, "ops_recon_ground", 0f, 0f, 1f, 1f, PrintTint);
-        fileMarks = FrontVector.Add(b, "FileMarks");
-        AvLay.Place(fileMarks.rectTransform, 0f, 0f, cw, ch);
+        fileMarks = FrontKit.Vec(b, "FileMarks", cw, ch);
 
         fieldHead = FrontKit.Mono(b, "FieldHead", SecX + 10f, FieldTop + 5f, 200f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
         fieldRight = FrontKit.Mono(b, "FieldRight", SecX + secW - 10f - 260f, FieldTop + 5f, 260f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
@@ -452,11 +419,7 @@ internal sealed partial class ShadowRoom
         for (int i = 0; i < MaxTargets; i++)
         {
             int slot = i;
-            Image hit = FrontKit.Solid(b, "RowHit" + i, CardX, 0f, cardW, CardH, Color.clear);
-            hit.raycastTarget = true;
-            AvHit.On(hit).Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left && rowId[slot] != 0) Do(() => PickTarget(rowId[slot])); };
-            hit.gameObject.SetActive(false);
-            rowHit[i] = hit;
+            rowHit[i] = FrontKit.ClickHit(b, "RowHit" + i, CardX, 0f, cardW, CardH, () => { if (rowId[slot] != 0) Do(() => PickTarget(rowId[slot])); }, active: false);
             rowName[i] = FrontKit.Mono(b, "RowName" + i, 0f, 0f, 200f, 15f, 11f, TextAlignmentOptions.MidlineLeft, true);
             rowGrid[i] = FrontKit.Mono(b, "RowGrid" + i, 0f, 0f, 200f, 13f, 10f, TextAlignmentOptions.MidlineLeft);
             rowTag[i] = FrontKit.Mono(b, "RowTag" + i, 0f, 0f, 200f, CardH, 10.5f, TextAlignmentOptions.MidlineRight, true);
@@ -561,7 +524,7 @@ internal sealed partial class ShadowRoom
             AvControl c = filterChips[f];
             OpsKit.Label(c, FilterWord[f] + " " + filterCount[f]);
             c.Latched = targetFilter == f;
-            Put(c.Rect, SecX + f * (fw + 6f), y, fw, 24f);
+            FrontKit.Put(c.Rect, SecX + f * (fw + 6f), y, fw, 24f);
         }
         y += 30f;
 
@@ -589,10 +552,10 @@ internal sealed partial class ShadowRoom
             shown = Measure(s, open, listScroll, top, bottom - 24f, out listBelow);
         }
 
-        Show(listNote, notes);
+        AvLay.Show(listNote, notes);
         if (notes)
         {
-            Put(listNote.rectTransform, CardX + 2f, y + 6f, cardW - 4f, 18f);
+            FrontKit.Put(listNote.rectTransform, CardX + 2f, y + 6f, cardW - 4f, 18f);
             FrontKit.Set(listNote, C2Kit.FitTo(listNote, s.Reason + " · PICK ANOTHER", cardW - 4f), RoomInk.Gold);
         }
 
@@ -609,16 +572,16 @@ internal sealed partial class ShadowRoom
         }
         for (int i = r; i < MaxTargets; i++)
         {
-            Show(rowHit[i], false); Show(rowName[i], false); Show(rowGrid[i], false); Show(rowTag[i], false);
-            Show(rowThumb[i], false);
+            AvLay.Show(rowHit[i], false); AvLay.Show(rowName[i], false); AvLay.Show(rowGrid[i], false); AvLay.Show(rowTag[i], false);
+            AvLay.Show(rowThumb[i], false);
         }
         if (!cardShown) HideCard();
 
         bool more = listScroll > 0 || listBelow;
-        Show(listMore, more);
+        AvLay.Show(listMore, more);
         if (more)
         {
-            Put(listMore.rectTransform, CardX + 2f, ry, cardW - 4f, 14f);
+            FrontKit.Put(listMore.rectTransform, CardX + 2f, ry, cardW - 4f, 14f);
             FrontKit.Set(listMore, "CARDS " + (listScroll + 1) + "-" + (listScroll + shown) + " OF " + listCount + " · WHEEL SCROLLS", RoomInk.Khaki);
             ry += 16f;
         }
@@ -626,14 +589,14 @@ internal sealed partial class ShadowRoom
         string hint = !s.Active ? (s.Meta == FrontViews.NoCamp ? "BUILD A CAMP ON TEAMS & BASES, THEN TRAIN A TEAM" : "THE HOST HAS NOT SPOKEN YET")
             : s.Targets.Count == 0 ? (s.Teams.Count > 0 ? ReconHint : s.CampsUp > 0 ? "TRAIN A TEAM ON TEAMS & BASES, THEN RECON GROUND" : "BUILD A CAMP AND TRAIN A TEAM ON TEAMS & BASES, THEN RECON GROUND")
             : empty ? "ALL SHOWS EVERY ONE" : s.HasPoint ? "" : "OR " + ReconHint;
-        Show(emptyHead, empty);
+        AvLay.Show(emptyHead, empty);
         if (empty)
         {
             for (int i = 0; i < 3; i++)
             {
                 float sy = ry + i * (CardH + CardGap);
                 g.Rect(CardX, sy, cardW, CardH, Paper.Khaki.WithAlpha(0.08f));
-                Hand.DashRect(g, CardX + 0.5f, sy + 0.5f, cardW - 1f, CardH - 1f, 1f, Paper.Khaki.WithAlpha(0.5f));
+                g.DashRect(CardX + 0.5f, sy + 0.5f, cardW - 1f, CardH - 1f, 1f, Paper.Khaki.WithAlpha(0.5f));
             }
             const float sw = 300f;
             float sx = CardX + (cardW - sw) * 0.5f, slipY = ry + (3f * (CardH + CardGap) - 26f) * 0.5f;
@@ -641,15 +604,15 @@ internal sealed partial class ShadowRoom
             g.Rect(sx, slipY, sw, 26f, Paper.Card);
             g.Frame(sx, slipY, sw, 26f, 1f, Paper.CardEdge);
             Hand.Pin(g, new Vector2(sx + 11f, slipY + 13f), 3.6f, Paper.Grease);
-            Put(emptyHead.rectTransform, sx + 20f, slipY, sw - 24f, 26f);
+            FrontKit.Put(emptyHead.rectTransform, sx + 20f, slipY, sw - 24f, 26f);
             FrontKit.Set(emptyHead, !s.Active ? (s.Meta == FrontViews.NoCamp ? "NO CAMP YET" : "WAITING FOR THE HOST")
                 : s.Targets.Count == 0 ? "NO TARGETS REVEALED" : "NONE UNDER " + FilterWord[targetFilter], Paper.Pen);
             ry += 3f * (CardH + CardGap) + 2f;
         }
-        Show(listHint, hint.Length > 0 && ry + 18f <= bottom);
+        AvLay.Show(listHint, hint.Length > 0 && ry + 18f <= bottom);
         if (hint.Length > 0)
         {
-            Put(listHint.rectTransform, CardX + 2f, ry + 2f, cardW - 4f, 16f);
+            FrontKit.Put(listHint.rectTransform, CardX + 2f, ry + 2f, cardW - 4f, 16f);
             listHint.alignment = empty ? TextAlignmentOptions.Midline : TextAlignmentOptions.MidlineLeft;
             FrontKit.Set(listHint, C2Kit.FitTo(listHint, hint, cardW - 4f), empty ? RoomInk.Gold : RoomInk.Khaki);
             ry += 20f;
@@ -657,12 +620,12 @@ internal sealed partial class ShadowRoom
 
         float guideY = bottom - GuideH - 4f;
         bool guide = s.Active && !open && ry + 8f <= guideY;
-        Show(guideHead, guide); Show(guideText, guide);
+        AvLay.Show(guideHead, guide); AvLay.Show(guideText, guide);
         if (guide)
         {
             g.Rect(CardX, guideY, cardW, 1f, RoomInk.Gold.WithAlpha(0.35f));
-            Put(guideHead.rectTransform, CardX + 2f, guideY + 6f, cardW - 4f, 16f);
-            Put(guideText.rectTransform, CardX + 2f, guideY + 24f, cardW - 4f, GuideH - 26f);
+            FrontKit.Put(guideHead.rectTransform, CardX + 2f, guideY + 6f, cardW - 4f, 16f);
+            FrontKit.Put(guideText.rectTransform, CardX + 2f, guideY + 24f, cardW - 4f, GuideH - 26f);
         }
 
         PaintHostiles(s, g, hostY, secW);
@@ -692,25 +655,25 @@ internal sealed partial class ShadowRoom
         int n = Math.Min(s.Field.Count, MaxTeams), lines = Math.Max(1, n);
         float h = 26f + lines * FieldRowH + 6f;
         Slab(g, SecX, y, secW, h);
-        Put(fieldHead.rectTransform, SecX + 10f, y + 5f, 200f, 18f);
-        Put(fieldRight.rectTransform, SecX + secW - 10f - 260f, y + 5f, 260f, 18f);
+        FrontKit.Put(fieldHead.rectTransform, SecX + 10f, y + 5f, 200f, 18f);
+        FrontKit.Put(fieldRight.rectTransform, SecX + secW - 10f - 260f, y + 5f, 260f, 18f);
         FrontKit.Set(fieldHead, "IN THE FIELD " + s.Field.Count, RoomInk.Gold);
         for (int i = 0; i < MaxTeams; i++)
         {
             bool on = i < n;
-            Show(fieldL[i], on); Show(fieldR[i], on);
+            AvLay.Show(fieldL[i], on); AvLay.Show(fieldR[i], on);
             if (!on) continue;
             SofFieldView f = s.Field[i];
             float ry = y + 26f + i * FieldRowH;
-            Put(fieldL[i].rectTransform, SecX + 10f, ry, 290f, FieldRowH);
-            Put(fieldR[i].rectTransform, SecX + secW - 10f - 270f, ry, 270f, FieldRowH);
+            FrontKit.Put(fieldL[i].rectTransform, SecX + 10f, ry, 290f, FieldRowH);
+            FrontKit.Put(fieldR[i].rectTransform, SecX + secW - 10f - 270f, ry, 270f, FieldRowH);
             FrontKit.Set(fieldL[i], C2Kit.FitTo(fieldL[i], f.Left, 290f), Tone(f.Tone));
             FrontKit.Set(fieldR[i], C2Kit.FitTo(fieldR[i], f.Right, 270f), RoomInk.FieldInk);
         }
-        Show(fieldNote, n == 0);
+        AvLay.Show(fieldNote, n == 0);
         if (n == 0)
         {
-            Put(fieldNote.rectTransform, SecX + 10f, y + 26f, secW - 20f, FieldRowH);
+            FrontKit.Put(fieldNote.rectTransform, SecX + 10f, y + 26f, secW - 20f, FieldRowH);
             FrontKit.Set(fieldNote, C2Kit.FitTo(fieldNote, s.FieldNote, secW - 20f), RoomInk.Khaki);
         }
         return y + h;
@@ -722,8 +685,8 @@ internal sealed partial class ShadowRoom
         bool point = ti < 0;
         SofTargetView t = point ? default : s.Targets[ti];
         Image hit = rowHit[slot];
-        Show(hit, true);
-        Put(hit.rectTransform, x, y, w, CardH);
+        AvLay.Show(hit, true);
+        FrontKit.Put(hit.rectTransform, x, y, w, CardH);
         rowId[slot] = point ? 0 : t.Id;
         float h = CardH + (isOpen ? BodyH : 0f);
         g.Rect(x + 1.5f, y + 2f, w, h, Paper.Shadow);
@@ -735,7 +698,7 @@ internal sealed partial class ShadowRoom
 
         RawImage thumb = rowThumb[slot];
         Texture2D print = point || thumb == null ? null : FrontArt.Get(PrintOf(t));
-        Show(thumb, print != null);
+        AvLay.Show(thumb, print != null);
         Vector2 gp = new Vector2(x + 25f, y + CardH * 0.5f);
         if (print != null)
         {
@@ -761,10 +724,10 @@ internal sealed partial class ShadowRoom
 
         float tagW = 200f, nw = w - 56f - tagW - 14f;
         TMP_Text name = rowName[slot], grid = rowGrid[slot], tag = rowTag[slot];
-        Show(name, true); Show(grid, true); Show(tag, true);
-        Put(name.rectTransform, x + 54f, y + 1f, nw, 15f);
-        Put(grid.rectTransform, x + 54f, y + 15f, nw, 13f);
-        Put(tag.rectTransform, x + w - 18f - tagW, y, tagW, CardH);
+        AvLay.Show(name, true); AvLay.Show(grid, true); AvLay.Show(tag, true);
+        FrontKit.Put(name.rectTransform, x + 54f, y + 1f, nw, 15f);
+        FrontKit.Put(grid.rectTransform, x + 54f, y + 15f, nw, 13f);
+        FrontKit.Put(tag.rectTransform, x + w - 18f - tagW, y, tagW, CardH);
         FrontKit.Set(name, C2Kit.FitTo(name, point ? "RECON POINT" : t.Name, nw), Paper.Pen);
         FrontKit.Set(grid, point ? s.FileB : "GRID " + t.Grid, Paper.PenDim);
         Color tk = point ? Paper.Olive : t.TagTone == AvState.Ready ? Paper.Olive : t.TagTone == AvState.Caution ? Paper.Amber : t.TagTone == AvState.Inert ? Paper.PenDim : Paper.Blue;
@@ -777,23 +740,23 @@ internal sealed partial class ShadowRoom
         SofTargetView pick = default;
         bool have = false;
         foreach (SofTargetView t in s.Targets) if (t.Selected) { pick = t; have = true; }
-        Show(filePaper, true);
+        AvLay.Show(filePaper, true);
         if (filePaper != null) FrontArt.Place(filePaper, x + 1f, by, w - 2f, BodyH - 1f);
         m.Rect(x + 1f, by, w - 2f, 1f, Paper.FolderEdge);
 
         var photo = new Rect(x + 10f, by + 8f, 112f, 78f);
         Texture2D print = have ? FrontArt.Get(PrintOf(pick)) : null;
         bool printed = print != null && filePhoto != null;
-        Show(filePhoto, printed);
+        AvLay.Show(filePhoto, printed);
         if (printed) { filePhoto.texture = print; filePhoto.color = pick.Resisted ? PrintTint.WithAlpha(0.45f) : PrintTint; FrontArt.Place(filePhoto, photo.x, photo.y, photo.width, photo.height); }
         Hand.Recon(m, photo, have ? pick.Kind : TargetKind.Ground, have, printed);
         if (!have) m.Ring(photo.center, 18f, 1.8f, Paper.Grease, 24);
-        Show(fileTab, true);
-        Put(fileTab.rectTransform, photo.x, photo.yMax + 3f, photo.width, 13f);
+        AvLay.Show(fileTab, true);
+        FrontKit.Put(fileTab.rectTransform, photo.x, photo.yMax + 3f, photo.width, 13f);
         FrontKit.Set(fileTab, s.FileTab, Paper.PenDim);
         float tx = photo.xMax + 12f, tw = x + w - 10f - tx;
-        Show(clear.Rect, true);
-        Put(clear.Rect, x + w - 10f - 74f, by + 6f, 74f, 20f);
+        AvLay.Show(clear.Rect, true);
+        FrontKit.Put(clear.Rect, x + w - 10f - 74f, by + 6f, 74f, 20f);
         HolePlate(m, x + w - 10f - 74f, by + 6f, 74f, 20f, true);
         Line(fileA, tx, by + 6f, tw - 84f, 16f, s.FileA, Paper.Pen);
         Line(fileB, tx, by + 24f, tw - 84f, 15f, s.FileB, Paper.Blue);
@@ -815,55 +778,50 @@ internal sealed partial class ShadowRoom
         for (int i = 0; i < s.Missions.Count && chosen < 0; i++) if (s.Missions[i].Valid) chosen = i;
         if (chosen >= 0) sendKind = s.Missions[chosen].Kind;
         float y = by + 104f, px = x + 10f + KeyW, pw = (w - 20f - KeyW - 4f * 5f) / Missions;
-        Show(missionKey, true);
-        Put(missionKey.rectTransform, x + 10f, y, KeyW, PlateH);
+        AvLay.Show(missionKey, true);
+        FrontKit.Put(missionKey.rectTransform, x + 10f, y, KeyW, PlateH);
         missionKey.color = Paper.PenDim;
         for (int i = 0; i < Missions; i++)
         {
             bool on = i < s.Missions.Count;
             AvControl c = plates[i];
-            Show(c.Rect, on);
+            AvLay.Show(c.Rect, on);
             if (!on) continue;
             SofMissionView mv = s.Missions[i];
             float bx = px + i * (pw + 5f);
-            Put(c.Rect, bx, y, pw, PlateH);
-            OpsKit.Label(c, mv.Name);
-            OpsKit.Enable(c, mv.Valid);
-            c.Latched = i == chosen;
-            HolePlate(m, bx, y, pw, PlateH, mv.Valid);
+            FrontKit.Put(c.Rect, bx, y, pw, PlateH);
             string help = mv.Valid ? mv.Name + ": " + mv.Note + ". " + mv.Odds + ", " + mv.Ap + " AP. Picks it; SEND sends it." : mv.Name + ": " + mv.Note + ".";
-            if (plateHelp[i] != help) { plateHelp[i] = help; c.Help = help; }
+            FrontPanels.BindButton(c, mv.Name, mv.Valid, i == chosen, help);
+            HolePlate(m, bx, y, pw, PlateH, mv.Valid);
         }
         SofMissionView pickM = chosen >= 0 ? s.Missions[chosen] : default;
         Line(missionNote, px, y + PlateH + 4f, w - 20f - KeyW, 15f,
             chosen >= 0 ? pickM.Name + " · " + pickM.Note + " · " + pickM.Odds + " · " + pickM.Ap + " AP" + (pickM.Exploit ? " (EXPLOIT)" : "") : "NO MISSION TAKES THIS AIM", Paper.Pen);
 
         y += PlateH + 24f;
-        Show(teamKey, true);
-        Put(teamKey.rectTransform, x + 10f, y, KeyW, PlateH);
+        AvLay.Show(teamKey, true);
+        FrontKit.Put(teamKey.rectTransform, x + 10f, y, KeyW, PlateH);
         teamKey.color = Paper.PenDim;
         float tcw = (w - 20f - KeyW - 3f * 6f) / MaxTeams;
         for (int i = 0; i < MaxTeams; i++)
         {
             bool on = i < s.Crew.Count;
             AvControl c = crew[i];
-            Show(c.Rect, on);
+            AvLay.Show(c.Rect, on);
             if (!on) continue;
             SofCrewView cv = s.Crew[i];
             crewSlot[i] = cv.Slot;
             float bx = px + i * (tcw + 6f);
-            Put(c.Rect, bx, y, tcw, PlateH);
-            OpsKit.Label(c, cv.Word);
-            c.Latched = cv.Slot == s.SelectedSlot;
+            FrontKit.Put(c.Rect, bx, y, tcw, PlateH);
+            FrontPanels.BindButton(c, cv.Word, true, cv.Slot == s.SelectedSlot, cv.Help);
             HolePlate(m, bx, y, tcw, PlateH, true);
-            if (crewHelp[i] != cv.Help) { crewHelp[i] = cv.Help; c.Help = cv.Help; }
         }
-        Show(crewNote, s.Crew.Count == 0);
+        AvLay.Show(crewNote, s.Crew.Count == 0);
         if (s.Crew.Count == 0) Line(crewNote, px, y, w - 20f - KeyW, PlateH, "NO TEAM ON THE ROSTER", Paper.PenDim);
 
         y += PlateH + 8f;
-        Show(goKey, true);
-        Put(goKey.rectTransform, x + 10f, y - 3f, KeyW, PlateH);
+        AvLay.Show(goKey, true);
+        FrontKit.Put(goKey.rectTransform, x + 10f, y - 3f, KeyW, PlateH);
         goKey.color = Paper.PenDim;
         Line(goIn, px, y, w - 20f - KeyW, 15f, s.GoIn.Length > 0 ? s.GoIn : "NO TEAM PICKED", Paper.Pen);
         Line(helo, px, y + 16f, w - 20f - KeyW, 15f, s.Helo, Paper.PenDim);
@@ -872,46 +830,42 @@ internal sealed partial class ShadowRoom
         string call = s.SelectedSlot >= 0 ? SofRules.Callsign(s.SelectedSlot) : "";
         int ap = chosen >= 0 ? pickM.Ap : 0;
         canSend = chosen >= 0 && s.SelectedSlot >= 0 && s.SendWhy.Length == 0 && v.Allocation >= ap;
-        Show(send.Rect, true);
-        Put(send.Rect, x + 10f, y, 190f, 26f);
+        AvLay.Show(send.Rect, true);
+        FrontKit.Put(send.Rect, x + 10f, y, 190f, 26f);
         OpsKit.Label(send, call.Length > 0 && chosen >= 0 ? "SEND " + call + " · " + pickM.Name : "SEND");
         send.SetStyle(canSend ? AvButtonStyle.Primary : AvButtonStyle.Default);
         OpsKit.Enable(send, canSend);
         HolePlate(m, x + 10f, y, 190f, 26f, canSend);
         string why = canSend ? "ONE PRESS SENDS " + call + " NOW · " + ap + " AP OF YOUR " + v.Allocation
             : s.SendWhy.Length > 0 ? s.SendWhy : chosen < 0 ? "NO MISSION TAKES THIS AIM" : "NEEDS " + ap + " AP · YOU HAVE " + v.Allocation;
-        Show(sendNote, true);
-        Put(sendNote.rectTransform, x + 210f, y - 2f, w - 220f, 30f);
+        AvLay.Show(sendNote, true);
+        FrontKit.Put(sendNote.rectTransform, x + 210f, y - 2f, w - 220f, 30f);
         FrontKit.Set(sendNote, why, canSend ? Paper.Olive : Paper.Red);
     }
 
-    private static void Show(Component c, bool on) => FrontKit.Show(c, on);
-
-    private static void Put(RectTransform t, float x, float y, float w, float h) => FrontKit.Put(t, x, y, w, h);
-
     private static void Line(TMP_Text t, float x, float y, float w, float h, string s, Color ink)
     {
-        Show(t, true);
-        Put(t.rectTransform, x, y, w, h);
+        AvLay.Show(t, true);
+        FrontKit.Put(t.rectTransform, x, y, w, h);
         FrontKit.Set(t, C2Kit.FitTo(t, s ?? "", w), ink);
     }
 
     private void HideCard()
     {
-        Show(filePaper, false); Show(filePhoto, false); fileStamp.Set("", Paper.Pen);
-        foreach (TMP_Text t in cardTexts) Show(t, false);
-        foreach (AvControl c in plates) Show(c.Rect, false);
-        foreach (AvControl c in crew) Show(c.Rect, false);
-        Show(send.Rect, false); Show(clear.Rect, false);
+        AvLay.Show(filePaper, false); AvLay.Show(filePhoto, false); fileStamp.Set("", Paper.Pen);
+        foreach (TMP_Text t in cardTexts) AvLay.Show(t, false);
+        foreach (AvControl c in plates) AvLay.Show(c.Rect, false);
+        foreach (AvControl c in crew) AvLay.Show(c.Rect, false);
+        AvLay.Show(send.Rect, false); AvLay.Show(clear.Rect, false);
         canSend = false;
     }
 
     private void PaintHostiles(ShadowRoomView s, FrontVector g, float y, float secW)
     {
         Slab(g, SecX, y, secW, HostH);
-        Put(hostHead.rectTransform, SecX + 10f, y + 5f, 260f, 18f);
-        Put(sweep.Rect, SecX + secW - 8f - 160f, y + 4f, 160f, 24f);
-        Put(hostLine.rectTransform, SecX + 10f, y + 32f, secW - 20f, 30f);
+        FrontKit.Put(hostHead.rectTransform, SecX + 10f, y + 5f, 260f, 18f);
+        FrontKit.Put(sweep.Rect, SecX + secW - 8f - 160f, y + 4f, 160f, 24f);
+        FrontKit.Put(hostLine.rectTransform, SecX + 10f, y + 32f, secW - 20f, 30f);
         bool hot = s.QrfTone == AvState.Danger;
         FrontKit.Set(hostHead, "HOSTILES NEAR US " + s.Near, hot ? AvInk.State(AvState.Danger) : RoomInk.Gold);
         FrontKit.Set(hostLine, s.Active ? s.QrfLine : "NO QRF · " + (s.Meta == FrontViews.NoCamp ? "BUILD A CAMP FIRST" : "WAITING FOR THE HOST"), hot ? AvInk.State(AvState.Danger) : RoomInk.Khaki);

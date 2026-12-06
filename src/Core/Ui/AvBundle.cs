@@ -62,8 +62,9 @@ public static class AvBundle
                 t.Apply(false, true);
                 ground = t;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("AvBundle.Ground", ex);
                 ground = null;
             }
             return ground;
@@ -107,8 +108,9 @@ public static class AvBundle
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("AvBundle.ConsoleArt:" + id, ex);
             t = null;
         }
         ConsoleArtCache[id] = t;

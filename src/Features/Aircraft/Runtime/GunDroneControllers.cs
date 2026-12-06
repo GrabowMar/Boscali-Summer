@@ -789,9 +789,9 @@ internal sealed partial class SentinelDrone : MonoBehaviour
 
     private void Fire(bool sound)
     {
-        if (sound && !soundBroken)
+        if (sound && !soundBroken && gun != null)
             try { gun.ShotSound(); }
-            catch (System.Exception) { soundBroken = true; }
+            catch (System.Exception ex) { soundBroken = true; ModLog.WarnOnce("SentinelFlight.ShotSound", ex); }
         if (flashes != null) foreach (var flash in flashes) if (flash != null)
         {
             flash.transform.SetPositionAndRotation(muzzle.position, muzzle.rotation);

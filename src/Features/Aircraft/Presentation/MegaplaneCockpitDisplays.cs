@@ -10,7 +10,6 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
-using HarmonyLib;
 using TMPro;
 using Object = UnityEngine.Object;
 

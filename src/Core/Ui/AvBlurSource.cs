@@ -102,8 +102,9 @@ public static class AvBlurSource
             grabOk = true;
             frames++;
         }
-        catch (System.Exception)
+        catch (System.Exception ex)
         {
+            ModLog.WarnOnce("AvBlurSource.Grab", ex);
             failed = true;
             Unhook();
         }

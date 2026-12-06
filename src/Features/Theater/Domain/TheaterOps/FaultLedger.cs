@@ -45,7 +45,7 @@ internal static class Guard
             if (logIt && log != null)
             {
                 try { log("[TheaterOps] " + where + " staff fault: " + error.Message + " (" + (ledger != null ? ledger.Faults : 1) + ")"); }
-                catch (Exception) {  }
+                catch (Exception logError) { System.Diagnostics.Debug.WriteLine("[TheaterOps] fault logger failed: " + logError.Message); }
             }
             return false;
         }

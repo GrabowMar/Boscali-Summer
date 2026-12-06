@@ -12,19 +12,6 @@ internal static partial class VanillaMfdRebuild
     private static Color StateFill(AvState state) =>
         AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
 
-    private static Color StateRail(AvState state) =>
-        AvStyleHost.Resolve(AvStyleHost.FuiStyle("row " + AvStates.Class(state)).Rail, AvTheme.RailInfo);
-
-    private static AvGaugeGraphic MakeBar(RectTransform parent, string name, AvGaugeShape shape)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(parent, false);
-        AvGaugeGraphic bar = go.AddComponent<AvGaugeGraphic>();
-        bar.Shape = shape;
-        bar.raycastTarget = false;
-        return bar;
-    }
-
     private sealed class EscalationLadderPart : AvPart
     {
         private const float Pad = 12f, Node = 12f;
@@ -38,7 +25,8 @@ internal static partial class VanillaMfdRebuild
         public EscalationLadderPart(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "EscalationLadder");
-            frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(4f)); AvLay.Fill(frame.rectTransform);
+            frame = AvLay.Framed(Rect, "Frame", AvChamfer.Diagonal(4f), AvTheme.SurfaceInert, AvTheme.Hairline);
+            AvLay.Fill(frame.rectTransform);
             track = AvLay.Solid(Rect, "Track", Color.clear);
             lit = AvLay.Solid(Rect, "Lit", Color.clear);
             for (int i = 0; i < 3; i++)
@@ -119,16 +107,15 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < 3; i++)
                 if (states[i] == AvState.Caution || states[i] == AvState.Danger) leading = states[i];
             lit.color = StateFill(leading);
+            Color dim = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
             for (int i = 0; i < 3; i++)
             {
                 bool reached = states[i] != AvState.Inert;
                 nodes[i].Paint(reached ? StateFill(states[i]) : hairline,
                     reached ? StateFill(states[i]) : AvStyleHost.FuiBorder("frame", AvTheme.Frame));
-                names[i].color = reached ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary) : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-                thresholds[i].color = reached ? AvStyleHost.FuiInk("readout", AvTheme.TextPrimary) : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-                words[i].color = states[i] == AvState.Inert
-                    ? AvStyleHost.FuiInk("row-sub", AvTheme.Dim)
-                    : AvStyleHost.FuiInk("row-value " + AvStates.Class(states[i]), AvTheme.TextPrimary);
+                names[i].color = reached ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary) : dim;
+                thresholds[i].color = reached ? AvStyleHost.FuiInk("readout", AvTheme.TextPrimary) : dim;
+                words[i].color = reached ? AvStyleHost.FuiInk("row-value " + AvStates.Class(states[i]), AvTheme.TextPrimary) : dim;
             }
         }
     }
@@ -136,8 +123,7 @@ internal static partial class VanillaMfdRebuild
     private sealed class ChecklistRow : AvPart
     {
         private const float PadX = 12f, PadY = 8f, IconW = 26f, BarH = 3f;
-        private readonly AvFrame frame;
-        private readonly Image rail;
+        private readonly AvRowChrome chrome;
         private readonly TMP_Text icon, title, sub, value;
         private readonly AvGaugeGraphic bar;
         private AvState state = AvState.Inert;
@@ -147,28 +133,28 @@ internal static partial class VanillaMfdRebuild
         public ChecklistRow(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "ChecklistRow");
-            frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); AvLay.Fill(frame.rectTransform);
-            rail = AvLay.Solid(Rect, "Rail", Color.clear);
+            chrome = new AvRowChrome(Rect, default, withRail: true);
             icon = AvIcons.Make(Rect, AvIcon.Circle, AvGridTokens.IconTool, Color.white);
             title = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.TopLeft, true);
             sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
             value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.TopRight);
             AvText.Fit(value, false);
-            bar = MakeBar(Rect, "Bar", AvGaugeShape.Bar);
+            var barGo = new GameObject("Bar", typeof(RectTransform), typeof(CanvasRenderer));
+            barGo.transform.SetParent(Rect, false);
+            bar = barGo.AddComponent<AvGaugeGraphic>();
+            bar.Shape = AvGaugeShape.Bar;
+            bar.raycastTarget = false;
             Restyle();
         }
 
-        public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value); } }
+        public string Help { set { chrome.Frame.raycastTarget = true; AvHelpTip.Attach(chrome.Frame.gameObject, value); } }
 
         public void Set(string titleText, string subText, string valueText, float fraction, bool showBar, AvIcon glyph, AvState st)
         {
-            bool layoutChanged = AvText.Set(title, titleText);
-            layoutChanged |= AvText.Set(sub, subText);
-            layoutChanged |= AvText.Set(value, valueText);
-            layoutChanged |= hasBar != showBar;
+            bool layoutChanged = AvText.Set(title, titleText) | AvText.Set(sub, subText) | AvText.Set(value, valueText) | (hasBar != showBar);
             bar.Value = fraction;
             hasBar = showBar;
-            bar.gameObject.SetActive(showBar);
+            AvLay.Show(bar, showBar);
             AvIcons.Set(icon, glyph, AvGridTokens.IconTool);
             if (state != st) { state = st; Restyle(); }
             if (layoutChanged)
@@ -184,7 +170,7 @@ internal static partial class VanillaMfdRebuild
         {
             base.Place(s);
             placedWidth = s.W;
-            AvLay.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
+            chrome.Place(s.H);
             Arrange(s.W, true);
         }
 
@@ -209,9 +195,7 @@ internal static partial class VanillaMfdRebuild
 
         public override void Restyle()
         {
-            AvStyle row = AvStyleHost.FuiStyle("row " + AvStates.Class(state));
-            frame.Paint(AvStyleHost.Resolve(row.Background, AvTheme.SurfaceInert), Color.clear);
-            rail.color = StateRail(state);
+            chrome.Paint(state);
             icon.color = state == AvState.Inert ? AvStyleHost.FuiInk("row-sub", AvTheme.Dim) : StateFill(state);
             title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
             sub.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);

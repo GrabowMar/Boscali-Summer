@@ -1,12 +1,9 @@
 using System;
-using BoscaliSummer.Features.Cockpit.Autopilot;
-using BoscaliSummer.Features.Cockpit.CockpitControls.Patches;
-using BoscaliSummer.Features.Cockpit.CockpitControls.Presentation;
-using BoscaliSummer.Features.Cockpit.CockpitControls.Runtime;
-using BoscaliSummer.Features.Cockpit.Hud.Patches;
-using BoscaliSummer.Features.Cockpit.Hud.Presentation;
-using BoscaliSummer.Features.Cockpit.Performance;
-using BoscaliSummer.Features.Cockpit.QoL;
+using BoscaliSummer.Features.Cockpit.Domain;
+using BoscaliSummer.Features.Cockpit.Patches;
+using BoscaliSummer.Features.Cockpit.Presentation;
+using BoscaliSummer.Features.Cockpit.Presentation.Scope;
+using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 
@@ -75,7 +72,10 @@ internal sealed class CockpitModule : FeatureModule
         landing.Configure(settings);
         approach.Configure(settings, landing);
 
-        PlayerAutopilot.RegisterGauges();
+        ctx.AddService(holds);
+        ctx.AddService(landing);
+
+        holds.RegisterGauges();
         CockpitState.Autopilot.Bind(
             () => holds.Engaged,
             () => holds.NavActive,
@@ -88,7 +88,7 @@ internal sealed class CockpitModule : FeatureModule
 
         ctx.OnTeardown(() =>
         {
-            PlayerAutopilot.UnregisterGauges();
+            holds.UnregisterGauges();
             CockpitState.Autopilot.Unbind();
         });
     }
@@ -96,16 +96,29 @@ internal sealed class CockpitModule : FeatureModule
     private static void InstallControls(ModuleContext ctx, CockpitControlsSettings settings)
     {
         ctx.AddSceneService<AceRadialMenuUi>(50).Configure(settings);
-        ctx.AddSceneService<LandingLight>(51);
-        ctx.AddSceneService<ChaffDispenser>(51).Configure(settings);
+        LandingLight light = ctx.AddSceneService<LandingLight>(51);
+        ChaffDispenser chaff = ctx.AddSceneService<ChaffDispenser>(51);
+        chaff.Configure(settings);
+        ctx.AddService(light);
+        ctx.AddService(chaff);
+
         CinematicViewPatch.Setting = settings.CinematicCamera;
-        ctx.OnTeardown(() => CinematicViewPatch.Setting = null);
+        ctx.OnTeardown(() =>
+        {
+            CinematicViewPatch.Setting = null;
+            MenuCancelSwallowPatch.Reset();
+            AceRadialInputGuard.Release();
+            AceRadialPauseGate.ForceRelease();
+            CockpitStateProbe.Reset();
+            MenuGame.Reset();
+        });
     }
 
     private static void InstallHud(ModuleContext ctx, HudSettings settings)
     {
         HudBoard board = ctx.AddSceneService<HudBoard>(80);
         board.Configure(settings);
+        ctx.AddService(board);
 
         TacBoardState.Bind(settings.CreateProfile());
         HudBus.Bind(board.Acquire, board.Notice, board.TryGetScreenBox, () => board.ShowsWing);
@@ -114,6 +127,14 @@ internal sealed class CockpitModule : FeatureModule
         {
             HudBus.Unbind();
             TacBoardState.Unbind();
+            CueFeed.Log.Clear();
+            CueFeed.Callouts.Clear();
+            CueFeed.Charge = 0;
+            EventFeed.Log.Clear();
+            ShotFeed.Ledger.Clear();
+            MarkerInk.Watch(null);
+            VisorGlitch.Reset();
+            StoreIcons.Clear();
         });
 
         ctx.Logger.LogInfo("Hud: TargetCamera=" + NativeCamera.Available);
@@ -123,14 +144,19 @@ internal sealed class CockpitModule : FeatureModule
     {
         ctx.AddSceneService<PerformanceMonitor>(90).Configure(settings);
         ctx.AddSceneService<BaseGameTuning>(91).Configure(settings);
-        ctx.AddSceneService<ClientSavings>(92).Configure(settings);
-        ctx.AddSceneService<RenderTuning>(93).Configure(settings);
+        ClientSavings savings = ctx.AddSceneService<ClientSavings>(92);
+        savings.Configure(settings);
+        ctx.AddService(savings);
+
+        RenderTuning renderTuning = ctx.AddSceneService<RenderTuning>(93);
+        renderTuning.Configure(settings);
+        ctx.AddService(renderTuning);
 
         CockpitState.RenderTuning.Bind(
-            () => RenderTuning.IndependentSharpening,
-            () => RenderTuning.SharpenStrength,
-            RenderTuning.RegisterReliefCamera,
-            RenderTuning.UnregisterReliefCamera);
+            () => renderTuning.IndependentSharpening,
+            () => renderTuning.SharpenStrength,
+            renderTuning.RegisterReliefCamera,
+            renderTuning.UnregisterReliefCamera);
 
         ctx.OnTeardown(CockpitState.RenderTuning.Unbind);
     }

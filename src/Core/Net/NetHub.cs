@@ -39,7 +39,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             if (BoundServer != null && OnServer != null)
             {
                 try { BoundServer.UnregisterHandler<T>(); }
-                catch { }
+                catch (Exception ex) { ModLog.WarnOnce("NetHub.DetachServer", ex); }
             }
             BoundServer = null;
         }
@@ -58,7 +58,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             if (BoundClient != null && OnClient != null)
             {
                 try { BoundClient.UnregisterHandler<T>(); }
-                catch { }
+                catch (Exception ex) { ModLog.WarnOnce("NetHub.DetachClient", ex); }
             }
             BoundClient = null;
         }
@@ -179,7 +179,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
         NetworkManagerNuclearOption network;
         try { network = GameAccess.NetworkManagerOrNull; }
-        catch { network = null; }
+        catch (Exception ex) { network = null; ModLog.WarnOnce("NetHub.NetworkManager", ex); }
 
         NetworkServer server = network != null ? network.Server : null;
         NetworkClient client = network != null ? network.Client : null;
@@ -192,7 +192,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
                 if (subscribedServer != null)
                 {
                     try { subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated); }
-                    catch { }
+                    catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerPoll", ex); }
                 }
                 subscribedServer = server;
                 subscribedServer.Authenticated.AddListener(OnServerAuthenticated);
@@ -201,7 +201,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         else if (subscribedServer != null)
         {
             try { subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated); }
-            catch { }
+            catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerStop", ex); }
             subscribedServer = null;
         }
 
@@ -258,7 +258,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         if (subscribedServer != null)
         {
             try { subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated); }
-            catch { }
+            catch (Exception ex) { ModLog.WarnOnce("NetHub.RemoveAuthListenerDetach", ex); }
             subscribedServer = null;
         }
         bool hadServer = currentServerHandler != null;

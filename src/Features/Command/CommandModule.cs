@@ -35,6 +35,8 @@ internal sealed class CommandModule : FeatureModule
         typeof(MapBoxIconClickGuardPatch),
         typeof(MapCursorPanelGuardPatch),
         typeof(GridLabelsPatch),
+        typeof(GridLabelsOnMapChangedPatch),
+        typeof(GridLabelsMinorPatch),
         typeof(TacticalLogFeedPatch),
         typeof(TacticalLogKillPatch),
     };

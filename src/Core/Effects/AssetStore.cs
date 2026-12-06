@@ -396,7 +396,7 @@ internal static class AssetStore
             pruned = true;
             foreach (string other in Directory.GetDirectories(home))
                 if (!string.Equals(other, folder, StringComparison.OrdinalIgnoreCase))
-                    try { Directory.Delete(other, true); } catch (Exception) { }
+                    try { Directory.Delete(other, true); } catch (Exception ex) { ModLog.WarnOnce("AssetStore.PruneBundleCache", ex); }
         }
         string partial = file + ".tmp";
         using (FileStream output = File.Create(partial)) resource.CopyTo(output);

@@ -1,0 +1,1040 @@
+using System.Collections.Generic;
+using System;
+using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Cockpit.Domain.Scope;
+using BoscaliSummer.Features.Cockpit.Domain;
+using BoscaliSummer.Features.Cockpit.Patches;
+using BoscaliSummer.Features.Cockpit.Presentation.Scope;
+using BoscaliSummer.Features.Cockpit.Presentation;
+using TMPro;
+using UnityEngine.UI;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Cockpit.Runtime;
+
+internal sealed class ExternalHudEnabler
+{
+
+    private GameObject forcedHud, forcedMap;
+    private CameraStateManager cameraOwner;
+    private CameraBaseState cameraState;
+    private Unit followingUnit;
+
+    public static bool IsOwnAircraftExternalView(out Aircraft aircraft)
+    {
+        aircraft = null;
+        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        Aircraft candidate = hud != null ? hud.aircraft : null;
+        if (cam == null || candidate == null || candidate.disabled || candidate.HasEjected() ||
+            candidate.Player == null || !candidate.Player.IsLocalPlayer ||
+            cam.followingUnit != candidate || candidate.cockpit == null || candidate.cockpit.IsDetached() ||
+            (cam.currentState != cam.orbitState && cam.currentState != cam.chaseState))
+            return false;
+        aircraft = candidate;
+        return true;
+    }
+
+    public static bool CanShowExternalHud(bool viewingOwnExternally) =>
+        viewingOwnExternally && CockpitOverlayGate.NotSuppressed();
+
+    public void Tick(bool viewingOwnExternally)
+    {
+        if (!CanShowExternalHud(viewingOwnExternally))
+        {
+            Release();
+            return;
+        }
+
+        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+        if (cameraOwner != cam || cameraState != cam.currentState || followingUnit != cam.followingUnit)
+        {
+            Release();
+            cameraOwner = cam;
+            cameraState = cam.currentState;
+            followingUnit = cam.followingUnit;
+        }
+
+        FlightHud flightHud = SceneSingleton<FlightHud>.i;
+        Canvas canvas = flightHud != null ? flightHud.canvas : null;
+        if (canvas != null)
+        {
+            GameObject hudObject = canvas.gameObject;
+            if (!hudObject.activeSelf)
+            {
+                forcedHud = hudObject;
+                FlightHud.EnableCanvas(true);
+            }
+        }
+
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null)
+        {
+            GameObject mapObject = map.gameObject;
+            if (!mapObject.activeSelf)
+            {
+                forcedMap = mapObject;
+                DynamicMap.EnableCanvas(true);
+            }
+        }
+    }
+
+    public void Release()
+    {
+        bool sameNativeView = cameraOwner == null ||
+            (cameraOwner == SceneSingleton<CameraStateManager>.i &&
+             cameraOwner.currentState == cameraState && cameraOwner.followingUnit == followingUnit);
+        if (sameNativeView)
+        {
+            if (forcedHud != null) forcedHud.SetActive(false);
+            if (forcedMap != null && !DynamicMap.mapMaximized) forcedMap.SetActive(false);
+        }
+        forcedHud = forcedMap = null;
+        cameraOwner = null;
+        cameraState = null;
+        followingUnit = null;
+    }
+}
+
+internal sealed class NativeCorner
+{
+
+    private CanvasGroup plate, weapon, countermeasures, capacitor;
+    private Transform panel;
+    private int boxes;
+
+    public void Find(CombatHUD hud, Transform topRightPanel, Transform board)
+    {
+        Dispose();
+        panel = topRightPanel;
+        WeaponStatus status = hud != null ? hud.weaponStatus : null;
+        weapon = Own(status != null ? status.weaponPanel : null, true);
+        countermeasures = Own(hud != null ? hud.countermeasureBackground : null, true);
+        ChargeIndicator charge = topRightPanel != null ? topRightPanel.GetComponentInChildren<ChargeIndicator>(true) : null;
+        capacitor = Own(charge != null ? charge.gameObject : null, true);
+        boxes = (weapon != null ? 1 : 0) + (countermeasures != null ? 1 : 0) + (capacitor != null ? 1 : 0);
+        plate = Own(topRightPanel != null ? topRightPanel.gameObject : null, false);
+        this.board = board;
+    }
+
+    private Transform board;
+
+    private static CanvasGroup Own(GameObject target, bool ignoreParent)
+    {
+        if (target == null) return null;
+        CanvasGroup group = target.AddComponent<CanvasGroup>();
+        if (group == null) return null;
+        group.alpha = 1f;
+        group.ignoreParentGroups = ignoreParent;
+        return group;
+    }
+
+    public void Apply(bool hideWeapon, bool hideCountermeasures, bool hideCapacitor)
+    {
+        Set(weapon, hideWeapon);
+        Set(countermeasures, hideCountermeasures);
+        Set(capacitor, hideCapacitor);
+
+        bool alone = panel != null && board != null && panel.childCount == boxes + 1;
+        Set(plate, alone && (hideWeapon || hideCountermeasures || hideCapacitor));
+    }
+
+    private static void Set(CanvasGroup group, bool hide)
+    {
+        if (group == null) return;
+        float alpha = hide ? 0f : 1f;
+        if (group.alpha != alpha) group.alpha = alpha;
+    }
+
+    public bool Uncovered(bool weaponDrawn, bool capacitorDrawn) => (!weaponDrawn && Up(weapon)) || (!capacitorDrawn && Up(capacitor));
+
+    private static bool Up(CanvasGroup group) => group != null && group.gameObject.activeInHierarchy;
+
+    public void Release() => Apply(false, false, false);
+
+    public void Dispose()
+    {
+        Release();
+        Drop(ref weapon);
+        Drop(ref countermeasures);
+        Drop(ref capacitor);
+        Drop(ref plate);
+        panel = null;
+        board = null;
+        boxes = 0;
+    }
+
+    private static void Drop(ref CanvasGroup group)
+    {
+        if (group != null) UnityEngine.Object.Destroy(group);
+        group = null;
+    }
+}
+
+internal sealed class NativeCues
+{
+
+    private sealed class Box
+    {
+        public TMP_Text Text;
+        public GameObject Root;
+        public CanvasGroup[] Groups = System.Array.Empty<CanvasGroup>();
+        public bool[] Owned = System.Array.Empty<bool>();
+        public float[] Alpha = System.Array.Empty<float>();
+    }
+
+    private readonly Box[] boxes = new Box[4];
+
+    public bool Complete
+    {
+        get
+        {
+            for (int i = 0; i < boxes.Length; i++) if (!Held((CueSource)i)) return false;
+            return true;
+        }
+    }
+
+    public bool Held(CueSource source)
+    {
+        Box box = boxes[(int)source];
+        if (box == null || box.Groups.Length == 0 || (box.Text == null && box.Root == null)) return false;
+        for (int i = 0; i < box.Groups.Length; i++) if (box.Groups[i] == null) return false;
+        return true;
+    }
+
+    public bool Showing(CueSource source)
+    {
+        Box box = boxes[(int)source];
+        if (box == null) return false;
+        if (box.Text != null) return box.Text.isActiveAndEnabled && box.Text.text.Length > 0;
+        return box.Root != null && box.Root.activeInHierarchy;
+    }
+
+    public void Find()
+    {
+        if (!Held(CueSource.Action))
+        {
+            AircraftActionsReport report = SceneSingleton<AircraftActionsReport>.i;
+            TextMeshProUGUI text = report != null ? report.actionsText : null;
+            Image background = report != null ? report.background : null;
+            if (text != null) Adopt(CueSource.Action, text, null, background != null ? background.gameObject : null, text.gameObject);
+        }
+        if (!Held(CueSource.Reserve))
+        {
+            ReserveReport reserve = SceneSingleton<ReserveReport>.i;
+            if (reserve != null) Adopt(CueSource.Reserve, null, reserve.gameObject, reserve.gameObject);
+        }
+        if (!Held(CueSource.Allocation))
+        {
+            AllocationDisplay allocation = SceneSingleton<AllocationDisplay>.i;
+            if (allocation != null) Adopt(CueSource.Allocation, null, allocation.gameObject, allocation.gameObject);
+        }
+        if (!Held(CueSource.Score))
+        {
+            KillDisplay kills = SceneSingleton<KillDisplay>.i;
+            TextMeshProUGUI score = kills != null ? kills.killText : null;
+            if (score != null) Adopt(CueSource.Score, score, null, score.gameObject);
+        }
+    }
+
+    public void Adopt(CueSource source, TMP_Text text, GameObject root, params GameObject[] hide)
+    {
+        Release(source);
+        var box = new Box { Text = text, Root = root };
+        int n = 0;
+        for (int i = 0; i < hide.Length; i++) if (hide[i] != null && System.Array.IndexOf(hide, hide[i]) == i) n++;
+        box.Groups = new CanvasGroup[n];
+        box.Owned = new bool[n];
+        box.Alpha = new float[n];
+        int at = 0;
+        for (int i = 0; i < hide.Length; i++)
+        {
+            if (hide[i] == null || System.Array.IndexOf(hide, hide[i]) != i) continue;
+            CanvasGroup group = hide[i].GetComponent<CanvasGroup>();
+            bool owned = group == null;
+            if (owned) group = hide[i].AddComponent<CanvasGroup>();
+            box.Groups[at] = group;
+            box.Owned[at] = owned;
+            box.Alpha[at] = owned || group == null ? 1f : group.alpha;
+            at++;
+        }
+        boxes[(int)source] = box;
+    }
+
+    public void Hide(CueSource source, bool hide)
+    {
+        Box box = boxes[(int)source];
+        if (box == null) return;
+        for (int i = 0; i < box.Groups.Length; i++)
+        {
+            CanvasGroup group = box.Groups[i];
+            if (group == null) continue;
+            float alpha = hide ? 0f : box.Alpha[i];
+            if (group.alpha != alpha) group.alpha = alpha;
+        }
+    }
+
+    private void Release(CueSource source)
+    {
+        Box box = boxes[(int)source];
+        boxes[(int)source] = null;
+        if (box == null) return;
+        for (int i = 0; i < box.Groups.Length; i++)
+        {
+            if (box.Groups[i] == null) continue;
+            box.Groups[i].alpha = box.Alpha[i];
+            if (box.Owned[i]) UnityEngine.Object.Destroy(box.Groups[i]);
+        }
+    }
+
+    public void Dispose()
+    {
+        for (int i = 0; i < boxes.Length; i++) Release((CueSource)i);
+    }
+}
+
+internal sealed class NativeFlightArcs
+{
+
+    internal struct Arc
+    {
+        public float X, Y, Radius, AxisDeg;
+    }
+
+    private FuelGauge fuel;
+    private ThrottleGauge throttle;
+    private readonly List<CanvasRenderer> fuelRenderers = new List<CanvasRenderer>(8), throttleRenderers = new List<CanvasRenderer>(12);
+    private float nextFind;
+    private bool hidden;
+
+    public bool Measure(RectTransform canvasRoot, out Arc fuelArc, out Arc throttleArc, out float detent, out string throttleText)
+    {
+        fuelArc = throttleArc = default;
+        detent = float.NaN;
+        throttleText = null;
+        if (canvasRoot == null || !Find()) return false;
+        Transform fuelPivot = fuel.fuelReadingPivot, throttlePivot = throttle.throttleReadingPivot;
+        Image fuelImage = fuel.fuelArc, throttleImage = throttle.throttleArc;
+        if (fuelPivot == null || throttlePivot == null || !Up(fuelImage) || !Up(throttleImage)) return false;
+        if (!Circle(canvasRoot, fuelPivot, fuelImage, FlightArcs.FuelNativeHalfDeg, out fuelArc)) return false;
+        if (!Circle(canvasRoot, throttlePivot, throttleImage, FlightArcs.ThrottleNativeHalfDeg, out throttleArc)) return false;
+        Transform boundary = throttle.throttleBoundaryPivot;
+        if (boundary != null && throttle.afterburner) detent = FlightArcs.DetentFraction(boundary.localEulerAngles.z);
+        TextMeshProUGUI reading = throttle.throttleReading;
+        throttleText = reading != null ? reading.text : null;
+        return true;
+    }
+
+    private static bool Up(Image image) =>
+        image != null && image.isActiveAndEnabled && image.canvas != null && image.canvas.isActiveAndEnabled;
+
+    private static bool Circle(RectTransform canvasRoot, Transform pivot, Image arc, float nativeHalfDeg, out Arc circle)
+    {
+        circle = default;
+        RectTransform rect = arc.rectTransform;
+        Vector3 centre = canvasRoot.InverseTransformPoint(pivot.position);
+        Vector3 middle = canvasRoot.InverseTransformPoint(rect.TransformPoint(rect.rect.center));
+        float dx = middle.x - centre.x, dy = middle.y - centre.y, distance = Mathf.Sqrt(dx * dx + dy * dy);
+        if (!(distance > 60f && distance < 1500f)) return false;
+        circle = new Arc { X = centre.x, Y = centre.y, Radius = FlightArcs.RadiusFromRect(distance, nativeHalfDeg), AxisDeg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg };
+        return true;
+    }
+
+    private bool Find()
+    {
+        if (fuel != null && throttle != null && fuel.gameObject.activeInHierarchy && throttle.gameObject.activeInHierarchy) return true;
+        float now = Time.unscaledTime;
+        if (now < nextFind) return false;
+        nextFind = now + 2f;
+        Show();
+        fuel = null;
+        throttle = null;
+        fuelRenderers.Clear();
+        throttleRenderers.Clear();
+        FlightHud hud = SceneSingleton<FlightHud>.i;
+        if (hud == null) return false;
+        fuel = First<FuelGauge>(hud);
+        throttle = First<ThrottleGauge>(hud);
+        if (fuel == null || throttle == null) return false;
+        fuel.GetComponentsInChildren(true, fuelRenderers);
+        throttle.GetComponentsInChildren(true, throttleRenderers);
+        return true;
+    }
+
+    private static T First<T>(Component hud) where T : Component
+    {
+        foreach (T candidate in hud.GetComponentsInChildren<T>(true))
+            if (candidate.gameObject.activeInHierarchy) return candidate;
+        return null;
+    }
+
+    public void Hide()
+    {
+        Set(fuelRenderers, 0f);
+        Set(throttleRenderers, 0f);
+        hidden = true;
+    }
+
+    public void Show()
+    {
+        if (!hidden) return;
+        Set(fuelRenderers, 1f);
+        Set(throttleRenderers, 1f);
+        hidden = false;
+    }
+
+    private static void Set(List<CanvasRenderer> renderers, float alpha)
+    {
+        for (int i = 0; i < renderers.Count; i++)
+        {
+            CanvasRenderer r = renderers[i];
+            if (r != null && r.GetAlpha() != alpha) r.SetAlpha(alpha);
+        }
+    }
+
+    public void Dispose()
+    {
+        Show();
+        fuel = null;
+        throttle = null;
+        fuelRenderers.Clear();
+        throttleRenderers.Clear();
+        nextFind = 0f;
+    }
+}
+
+internal sealed class NativeFlightNumberHider
+{
+    private const int Capacity = 96;
+
+    private struct Hidden
+    {
+        public CanvasGroup Group;
+        public float OriginalAlpha;
+        public bool Added;
+    }
+
+    private readonly List<Hidden> hidden = new List<Hidden>(Capacity);
+
+    private bool active;
+    private bool capacityWarned;
+    private DiscoveryGate gate;
+
+    public void Tick(bool wantActive, Aircraft aircraft)
+    {
+        if (!wantActive || aircraft == null)
+        {
+            if (active) Restore();
+            active = false;
+            return;
+        }
+
+        HUDAppManager appManager = SceneSingleton<HUDAppManager>.i;
+        if (gate.Needs(aircraft.GetInstanceID(), appManager != null ? appManager.GetInstanceID() : 0)) Discover();
+
+        active = true;
+        for (int i = 0; i < hidden.Count; i++)
+        {
+            CanvasGroup group = hidden[i].Group;
+            if (group != null && group.alpha != 0f) group.alpha = 0f;
+        }
+    }
+
+    private void Discover()
+    {
+        hidden.RemoveAll(h => h.Group == null);
+        FlightHud hud = SceneSingleton<FlightHud>.i;
+        if (hud != null)
+        {
+            Hide(hud.compass);
+            Hide(hud.pitchCompassCenter);
+
+            foreach (HUDApp app in hud.GetComponentsInChildren<HUDApp>(true))
+            {
+                if (app is SpeedGauge speed)
+                {
+                    Hide(speed.airspeedDisplay);
+                    Hide(speed.border);
+                }
+                else if (app is AoADisplay aoa)
+                {
+                    Hide(aoa.AoAText);
+                }
+                else if (app is Altitude || app is Climbrate || app is Bearing ||
+                    app is MachIndicator || app is GIndicators || app is FuelGauge || app is ThrottleGauge)
+                {
+                    Hide(app.gameObject);
+                }
+            }
+        }
+
+        HeadMountedDisplay hmd = SceneSingleton<HeadMountedDisplay>.i;
+        if (hmd != null)
+        {
+            Hide(hmd.speed);
+            Hide(hmd.altitude);
+            Hide(hmd.bearing);
+            Hide(hmd.horizon);
+        }
+    }
+
+    private void Hide(Component part)
+    {
+        if (part != null) Hide(part.gameObject);
+    }
+
+    private void Hide(GameObject target)
+    {
+        if (target == null) return;
+        if (hidden.Count >= Capacity)
+        {
+            if (!capacityWarned) Plugin.Logger?.LogWarning("[Hud] NativeFlightNumberHider is full (" + Capacity + "); some native numbers will stay visible in third person.");
+            capacityWarned = true;
+            return;
+        }
+        for (int i = 0; i < hidden.Count; i++)
+            if (hidden[i].Group != null && hidden[i].Group.gameObject == target) return;
+
+        CanvasGroup group = target.GetComponent<CanvasGroup>();
+        bool added = group == null;
+        if (added) group = target.AddComponent<CanvasGroup>();
+        hidden.Add(new Hidden { Group = group, OriginalAlpha = group.alpha, Added = added });
+        group.alpha = 0f;
+    }
+
+    public void Restore()
+    {
+        for (int i = 0; i < hidden.Count; i++)
+            if (hidden[i].Group != null) hidden[i].Group.alpha = hidden[i].OriginalAlpha;
+    }
+
+    public void Dispose()
+    {
+        Restore();
+        for (int i = 0; i < hidden.Count; i++)
+            if (hidden[i].Added && hidden[i].Group != null) UnityEngine.Object.Destroy(hidden[i].Group);
+        hidden.Clear();
+        gate.Reset();
+        capacityWarned = false;
+        active = false;
+    }
+}
+
+internal static class NativeRefs
+{
+    public static bool HudCanvas(out CombatHUD hud, out Canvas canvas)
+    {
+        canvas = null;
+        hud = SceneSingleton<CombatHUD>.i;
+        if (hud == null || hud.iconLayer == null || !hud.iconLayer.gameObject.activeInHierarchy) return false;
+        canvas = hud.iconLayer.GetComponentInParent<Canvas>();
+        return canvas != null;
+    }
+}
+
+internal sealed class NativeScreenCorners
+{
+
+    private Image darkener, boxPlate;
+    private RectTransform feedBox, mapPlate;
+    private Transform mapImage;
+    private CanvasGroup plate;
+    private GameObject chat;
+    private TMP_Text[] texts = System.Array.Empty<TMP_Text>();
+    private CanvasGroup[] textGroups = System.Array.Empty<CanvasGroup>();
+    private bool[] groupOwned = System.Array.Empty<bool>();
+    private float[] groupAlpha = System.Array.Empty<float>();
+
+    public bool Complete => feedBox != null && mapPlate != null;
+
+    public bool HasFeed => feedBox != null && (plate != null || boxPlate != null);
+
+    public bool FeedUp => HasFeed && darkener.gameObject.activeInHierarchy;
+
+    public bool Typing => chat != null && chat.activeSelf;
+
+    public bool FeedHasText
+    {
+        get
+        {
+            for (int i = 0; i < texts.Length; i++)
+                if (texts[i] != null && texts[i].textInfo != null && texts[i].textInfo.characterCount > 0) return true;
+            return false;
+        }
+    }
+
+    public bool MapUp => mapPlate != null && mapPlate.gameObject.activeInHierarchy;
+
+    public RectTransform FeedBox => feedBox;
+
+    public float FeedBottomPx()
+    {
+        if (!FeedUp) return 0f;
+        Canvas canvas = feedBox.GetComponentInParent<Canvas>();
+        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+        feedBox.GetWorldCorners(worldCorners);
+        float low = float.PositiveInfinity;
+        for (int i = 0; i < 4; i++) low = Mathf.Min(low, RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]).y);
+        return Mathf.Max(0f, Screen.height - low);
+    }
+
+    private readonly Vector3[] worldCorners = new Vector3[4];
+    public RectTransform MapPlate => mapPlate;
+
+    public float MapTurnDeg => mapImage != null ? mapImage.eulerAngles.z : float.NaN;
+
+    public void Find()
+    {
+        MessageUI ui = SceneSingleton<MessageUI>.i;
+        GameObject background = ui != null ? ui.messageBackground : null;
+        Image dark = null;
+        if (background != null)
+            foreach (Image image in background.GetComponentsInChildren<Image>(true))
+                if (image.name == "Darkener") { dark = image; break; }
+        if (dark == null && background != null) dark = background.GetComponent<Image>();
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        ChatBox input = ui != null ? ui.chat : null;
+        Adopt(dark, map != null && map.mapBackground != null ? map.mapBackground.rectTransform : null, map != null && map.mapImage != null ? map.mapImage.transform : null,
+            new TMP_Text[] { ui != null ? ui.messageText : null, ui != null ? ui.killFeedText : null }, input != null ? input.gameObject : null);
+    }
+
+    public void Adopt(Image darkener, RectTransform mapPlate, Transform mapImage = null, TMP_Text[] feedTexts = null, GameObject chat = null)
+    {
+        if (!(darkener != null && darkener == this.darkener && (plate != null || boxPlate == darkener)))
+        {
+            Dispose();
+            this.darkener = darkener;
+            if (darkener != null && darkener.name != "Darkener")
+            {
+                feedBox = darkener.rectTransform;
+                boxPlate = darkener;
+            }
+            else
+                feedBox = darkener != null ? darkener.rectTransform.parent as RectTransform : null;
+            if (feedBox != null && boxPlate == null)
+            {
+                plate = darkener.gameObject.AddComponent<CanvasGroup>();
+                if (plate == null) feedBox = null;
+                else
+                {
+                    plate.alpha = 1f;
+                    boxPlate = feedBox.GetComponent<Image>();
+                }
+            }
+        }
+        this.mapPlate = mapPlate;
+        this.mapImage = mapImage;
+        this.chat = chat;
+        if (feedBox != null && !SameTexts(feedTexts)) HoldTexts(feedTexts);
+    }
+
+    private bool SameTexts(TMP_Text[] list)
+    {
+        int n = 0;
+        if (list != null) foreach (TMP_Text t in list) if (t != null) n++;
+        if (n != texts.Length) return false;
+        int at = 0;
+        if (list != null)
+            foreach (TMP_Text t in list)
+                if (t != null && texts[at++] != t) return false;
+        return true;
+    }
+
+    private void HoldTexts(TMP_Text[] list)
+    {
+        ReleaseTexts();
+        if (list == null) return;
+        int n = 0;
+        foreach (TMP_Text t in list) if (t != null) n++;
+        texts = new TMP_Text[n];
+        textGroups = new CanvasGroup[n];
+        groupOwned = new bool[n];
+        groupAlpha = new float[n];
+        int at = 0;
+        foreach (TMP_Text t in list)
+        {
+            if (t == null) continue;
+            CanvasGroup group = t.GetComponent<CanvasGroup>();
+            bool owned = group == null;
+            if (owned) group = t.gameObject.AddComponent<CanvasGroup>();
+            texts[at] = t;
+            textGroups[at] = group;
+            groupOwned[at] = owned;
+            groupAlpha[at] = owned || group == null ? 1f : group.alpha;
+            at++;
+        }
+    }
+
+    private void ReleaseTexts()
+    {
+        for (int i = 0; i < textGroups.Length; i++)
+        {
+            if (textGroups[i] == null) continue;
+            textGroups[i].alpha = groupAlpha[i];
+            if (groupOwned[i]) UnityEngine.Object.Destroy(textGroups[i]);
+        }
+        texts = System.Array.Empty<TMP_Text>();
+        textGroups = System.Array.Empty<CanvasGroup>();
+        groupOwned = System.Array.Empty<bool>();
+        groupAlpha = System.Array.Empty<float>();
+    }
+
+    public void HidePlate(bool hide)
+    {
+        if (plate == null && boxPlate == null) return;
+        float alpha = hide ? 0f : 1f;
+        if (plate != null && plate.alpha != alpha) plate.alpha = alpha;
+        if (boxPlate != null && boxPlate.canvasRenderer.GetAlpha() != alpha) boxPlate.canvasRenderer.SetAlpha(alpha);
+    }
+
+    public void HideText(bool hide)
+    {
+        for (int i = 0; i < textGroups.Length; i++)
+        {
+            CanvasGroup group = textGroups[i];
+            if (group == null) continue;
+            float alpha = hide ? 0f : groupAlpha[i];
+            if (group.alpha != alpha) group.alpha = alpha;
+        }
+    }
+
+    private Image mapPanel;
+    private float mapPanelAlpha = 1f;
+    private bool mapHidden;
+
+    public void HideMapPlate(bool hide)
+    {
+        if (!hide)
+        {
+            if (!mapHidden || mapPanel == null) return;
+            mapHidden = false;
+            mapPanel.canvasRenderer.SetAlpha(mapPanelAlpha);
+            return;
+        }
+        if (mapPanel == null)
+        {
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            Transform panel = map != null && map.hudMapAnchor != null ? map.hudMapAnchor.parent : null;
+            mapPanel = panel != null ? panel.GetComponent<Image>() : null;
+            if (mapPanel == null) return;
+            float found = mapPanel.canvasRenderer.GetAlpha();
+            mapPanelAlpha = found > 0.01f ? found : 1f;
+        }
+        if (mapPanel.canvasRenderer.GetAlpha() != 0f) mapPanel.canvasRenderer.SetAlpha(0f);
+        mapHidden = true;
+    }
+
+    public void Dispose()
+    {
+        ReleaseTexts();
+        HideMapPlate(false);
+        mapPanel = null;
+        if (plate != null) { plate.alpha = 1f; UnityEngine.Object.Destroy(plate); }
+        if (boxPlate != null) boxPlate.canvasRenderer.SetAlpha(1f);
+        plate = null;
+        darkener = boxPlate = null;
+        feedBox = mapPlate = null;
+        mapImage = null;
+        chat = null;
+    }
+}
+
+internal sealed class NativeStatusDisplay : IDisposable
+{
+    private struct FailureEntry
+    {
+        public GameObject Go;
+        public CanvasGroup Group;
+        public bool Owned;
+        public float PrevAlpha;
+        public bool PrevBlocksRaycasts;
+    }
+
+    private readonly List<FailureEntry> failures = new List<FailureEntry>(8);
+    private readonly HashSet<PartStatusDisplay> detachedParts = new HashSet<PartStatusDisplay>();
+
+    private StatusDisplay display;
+    private RectTransform rect;
+    private Transform origParent;
+    private int origSibling;
+    private Vector2 origAnchorMin, origAnchorMax, origPivot, origSizeDelta, origAnchoredPosition;
+    private Vector3 origLocalScale, origLocalPosition;
+    private Quaternion origLocalRotation;
+    private Color origBgColor;
+    private bool hasOrigBgColor;
+    private bool savedTransform;
+
+    public bool Sync(RectTransform slot, in ScopePalette pal, bool damaged)
+    {
+        if (slot == null)
+        {
+            Release();
+            return false;
+        }
+        if (!Acquire()) return false;
+        if (rect == null) return false;
+
+        Image bg = display.aircraftBackground;
+        bool anyPart = HasAnyPartImage(display);
+        if (bg == null && !anyPart) return false;
+
+        if (rect.parent != slot)
+        {
+            rect.SetParent(slot, false);
+            VisorGlitch.Rescan();
+        }
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.localRotation = Quaternion.identity;
+
+        Bounds bounds = ComputeSchematicBounds(rect, bg);
+        float fitW = Mathf.Max(16f, slot.rect.width - 2f);
+        float fitH = Mathf.Max(16f, slot.rect.height - 2f);
+        float bw = Mathf.Max(1f, bounds.size.x);
+        float bh = Mathf.Max(1f, bounds.size.y);
+        float scale = Mathf.Clamp(Mathf.Min(fitW / bw, fitH / bh), 0.1f, 2f);
+        rect.localScale = new Vector3(scale, scale, 1f);
+        rect.anchoredPosition = new Vector2(-bounds.center.x * scale, -bounds.center.y * scale);
+
+        SyncFailures();
+        TintSchematic(bg, pal, damaged);
+        return true;
+    }
+
+    public void Release()
+    {
+        RestoreFailures();
+        if (display != null && rect != null)
+        {
+            ResetGlitchMaterials(rect);
+            if (hasOrigBgColor && display.aircraftBackground != null)
+            {
+                display.aircraftBackground.color = origBgColor;
+            }
+            if (savedTransform && origParent != null && rect.parent != origParent)
+            {
+                rect.SetParent(origParent, false);
+                rect.SetSiblingIndex(origSibling);
+                rect.anchorMin = origAnchorMin;
+                rect.anchorMax = origAnchorMax;
+                rect.pivot = origPivot;
+                rect.sizeDelta = origSizeDelta;
+                rect.anchoredPosition = origAnchoredPosition;
+                rect.localScale = origLocalScale;
+                rect.localRotation = origLocalRotation;
+                rect.localPosition = origLocalPosition;
+            }
+        }
+        detachedParts.Clear();
+        display = null;
+        rect = null;
+        origParent = null;
+        hasOrigBgColor = false;
+        savedTransform = false;
+    }
+
+    public void Dispose() => Release();
+
+    private bool Acquire()
+    {
+        FlightHud fh = SceneSingleton<FlightHud>.i;
+        Transform anchor = fh != null ? fh.statusAnchor : null;
+        StatusDisplay found = null;
+        if (anchor != null) found = anchor.GetComponentInChildren<StatusDisplay>(true);
+        if (found == null && display != null) found = display;
+        if (found == null)
+        {
+            if (display != null) Release();
+            return false;
+        }
+        if (found == display && rect != null) return true;
+
+        Release();
+        display = found;
+        rect = found.transform as RectTransform;
+        if (rect == null)
+        {
+            detachedParts.Clear();
+        display = null;
+            return false;
+        }
+
+        origParent = rect.parent;
+        origSibling = rect.GetSiblingIndex();
+        origAnchorMin = rect.anchorMin;
+        origAnchorMax = rect.anchorMax;
+        origPivot = rect.pivot;
+        origSizeDelta = rect.sizeDelta;
+        origAnchoredPosition = rect.anchoredPosition;
+        origLocalScale = rect.localScale;
+        origLocalRotation = rect.localRotation;
+        origLocalPosition = rect.localPosition;
+        savedTransform = true;
+
+        Image foundBg = found.aircraftBackground;
+        if (foundBg != null)
+        {
+            origBgColor = foundBg.color;
+            hasOrigBgColor = true;
+        }
+        return true;
+    }
+
+    private static bool HasAnyPartImage(StatusDisplay sd)
+    {
+        List<PartStatusDisplay> list = sd.statusDisplays;
+        if (list == null) return false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            PartStatusDisplay p = list[i];
+            if (p != null && p.partImage != null) return true;
+        }
+        return false;
+    }
+
+    private static Bounds ComputeSchematicBounds(RectTransform root, Image bg)
+    {
+        if (bg != null && bg.rectTransform != null)
+        {
+            Bounds b = RectTransformUtility.CalculateRelativeRectTransformBounds(root, bg.rectTransform);
+            if (b.size.x >= 1f && b.size.y >= 1f) return b;
+        }
+        Rect r = root.rect;
+        return new Bounds(r.center, new Vector3(r.width, r.height, 0f));
+    }
+
+    private void SyncFailures()
+    {
+        List<GameObject> indicators = display.failureIndicators;
+        if (indicators == null) return;
+        for (int i = 0; i < indicators.Count; i++)
+        {
+            GameObject go = indicators[i];
+            if (go == null) continue;
+            int idx = FindFailureIndex(go);
+            if (idx < 0)
+            {
+                CanvasGroup cg = go.GetComponent<CanvasGroup>();
+                bool owned = cg == null;
+                if (owned) cg = go.AddComponent<CanvasGroup>();
+                failures.Add(new FailureEntry
+                {
+                    Go = go,
+                    Group = cg,
+                    Owned = owned,
+                    PrevAlpha = cg.alpha,
+                    PrevBlocksRaycasts = cg.blocksRaycasts
+                });
+                idx = failures.Count - 1;
+            }
+            CanvasGroup group = failures[idx].Group;
+            if (group != null)
+            {
+                if (group.alpha != 0f) group.alpha = 0f;
+                if (group.blocksRaycasts) group.blocksRaycasts = false;
+            }
+        }
+    }
+
+    private int FindFailureIndex(GameObject go)
+    {
+        for (int i = 0; i < failures.Count; i++)
+        {
+            if (failures[i].Go == go) return i;
+        }
+        return -1;
+    }
+
+    private void RestoreFailures()
+    {
+        for (int i = 0; i < failures.Count; i++)
+        {
+            FailureEntry e = failures[i];
+            if (e.Group == null) continue;
+            if (e.Owned)
+            {
+                UnityEngine.Object.Destroy(e.Group);
+            }
+            else
+            {
+                e.Group.alpha = e.PrevAlpha;
+                e.Group.blocksRaycasts = e.PrevBlocksRaycasts;
+            }
+        }
+        failures.Clear();
+    }
+
+    private void TintSchematic(Image bg, in ScopePalette pal, bool damaged)
+    {
+        if (bg != null)
+        {
+            Rgba bgInk = pal.Of(ScopeTone.Ink, damaged ? 1f : 0.85f);
+            bg.color = new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A);
+        }
+
+        List<PartStatusDisplay> parts = display.statusDisplays;
+        if (parts == null) return;
+        Rgba red = pal.Of(ScopeTone.Red, 1f);
+        Rgba amber = pal.Of(ScopeTone.Amber, 1f);
+        for (int i = 0; i < parts.Count; i++)
+        {
+            PartStatusDisplay p = parts[i];
+            if (p == null || p.partImage == null) continue;
+            float cond = Mathf.Clamp01(p.displayCondition);
+            if (cond >= 0.999f)
+            {
+                Color c = p.partImage.color;
+                if (detachedParts.Contains(p) || (c.a > 0.5f && c.g < 0.05f))
+                {
+                    detachedParts.Add(p);
+                    p.partImage.color = new Color(red.R * 0.8f, red.G * 0.8f, red.B * 0.8f, 0.9f);
+                    continue;
+                }
+                if (c.a != 0f) p.partImage.color = new Color(c.r, c.g, c.b, 0f);
+                continue;
+            }
+            float a = Mathf.Clamp01(1f - cond);
+            if (cond <= 0.001f)
+            {
+                p.partImage.color = new Color(red.R, red.G, red.B, a);
+            }
+            else
+            {
+                p.partImage.color = new Color(
+                    Mathf.Lerp(red.R, amber.R, cond),
+                    Mathf.Lerp(red.G, amber.G, cond),
+                    Mathf.Lerp(red.B, amber.B, cond),
+                    a);
+            }
+        }
+    }
+
+    private static readonly List<Graphic> glitchGraphics = new List<Graphic>(16);
+
+    private static void ResetGlitchMaterials(Transform root)
+    {
+        Material glitch = VisorGlitch.LineArt;
+        if (glitch == null) return;
+        glitchGraphics.Clear();
+        root.GetComponentsInChildren(true, glitchGraphics);
+        for (int i = 0; i < glitchGraphics.Count; i++)
+        {
+            Graphic g = glitchGraphics[i];
+            if (g != null && g.material == glitch) g.material = null;
+        }
+        glitchGraphics.Clear();
+    }
+}
+
+internal static class TargetCamLook
+{
+    public static void SetOverlay(TargetCam cam, bool shown)
+    {
+        if (cam == null) return;
+        TargetScreenUI ui = cam.targetScreenUI;
+        Canvas canvas = ui != null ? ui.displayCanvas : null;
+        if (canvas != null && canvas.enabled != shown) canvas.enabled = shown;
+    }
+}

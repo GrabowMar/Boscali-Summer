@@ -19,7 +19,9 @@ TestResults/
 /output/
 /trajectory-*.json
 # nomodkit owns development tools and tests (mods/boscalisummer/); it links its tests into the mod checkout.
-/tests/
+/tests/*
+!/tests/BoscaliSummer.Tests/
+!/tests/BoscaliSummer.Tests/**
 /tools/
 
 # ---------------------------------------------------------------------------------------------
@@ -30,6 +32,7 @@ TestResults/
 !/README.md
 !/CHANGELOG.md
 !/CONTRIBUTING.md
+!/AGENTS.md
 
 # ---------------------------------------------------------------------------------------------
 # Source art lives in nomodkit (mods/boscalisummer/art); Blender files, textures and previews never come back here.
@@ -39,8 +42,6 @@ TestResults/
 !/assets/BoscaliSummer.nobp
 *.blend
 *.blend1
-modules/Vanguard/Assets/Models/
-modules/Events/Assets/Source/
 
 # ---------------------------------------------------------------------------------------------
 # Local material kept on disk, out of the repo
@@ -80,7 +81,6 @@ opencode.jsonc
 .github/instructions/
 .github/prompts/
 .github/skills/
-AGENTS.md
 AGENTS.override.md
 CLAUDE.md
 GEMINI.md
@@ -119,8 +119,8 @@ __pycache__/
 # Map bundles are loose files, rebuilt by `nomod map make <id>` and shipped in the release package: too large for the
 # repo. The tracked sidecar <id>.map.json (bundleHash, bundleBytes) is the map's identity. Fixture and spike maps
 # (fx_*, spike*) are never committed.
-src/Features/World/Maps/Assets/*.bsmap
-src/Features/World/Maps/Assets/fx_*
-src/Features/World/Maps/Assets/spike*
-src/Features/Interface/Command/Assets/bs_fx_*
-src/Features/Interface/Command/Assets/bs_spike*
+src/Features/World/Assets/Maps/*.bsmap
+src/Features/World/Assets/Maps/fx_*
+src/Features/World/Assets/Maps/spike*
+src/Features/Command/Assets/bs_fx_*
+src/Features/Command/Assets/bs_spike*

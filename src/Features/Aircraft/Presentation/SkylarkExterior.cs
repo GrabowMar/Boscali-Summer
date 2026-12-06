@@ -75,77 +75,75 @@ internal static class SkylarkExterior
         Transform fairing = shell.AttachInAircraftFrame("ChinFairing", aircraft, nodes["Fuselage_Nose"], originalMount, size, SkylarkMeshKit.Graphite, nodes);
 
         int gunLayer = fairing.gameObject.layer;
-        var bayRoof = new SkylarkMeshKit.Builder();
-        bayRoof.Box(new Vector3(0f, .145f, .14f), new Vector3(.21f, .022f, .80f));
-        bayRoof.Attach("Fittings_HalberdBay", fairing, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.PrimerInterior, gunLayer, castShadows: false);
-
-        var bayRails = new SkylarkMeshKit.Builder();
-        bayRails.Box(new Vector3(-.102f, .075f, .14f), new Vector3(.018f, .12f, .76f));
-        bayRails.Box(new Vector3(.102f, .075f, .14f), new Vector3(.018f, .12f, .76f));
-        bayRails.Attach("Fittings_HalberdBayRails", fairing, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, gunLayer, castShadows: false);
+        SkylarkMeshKit.Part("Fittings_HalberdBay", fairing, SkylarkMeshKit.PrimerInterior, gunLayer,
+            b => b.Box(new Vector3(0f, .145f, .14f), new Vector3(.21f, .022f, .80f)), castShadows: false);
+        SkylarkMeshKit.Part("Fittings_HalberdBayRails", fairing, SkylarkMeshKit.DarkAlloy, gunLayer, b =>
+        {
+            b.Box(new Vector3(-.102f, .075f, .14f), new Vector3(.018f, .12f, .76f));
+            b.Box(new Vector3(.102f, .075f, .14f), new Vector3(.018f, .12f, .76f));
+        }, castShadows: false);
         foreach (int side in new[] { -1, 1 })
         {
             string doorName = side < 0 ? "GunBayDoor_L" : "GunBayDoor_R";
             if (nodes.ContainsKey(doorName)) continue;
-            var door = new SkylarkMeshKit.Builder();
-            Vector3 hingeA = new Vector3(0f, 0f, -.25f);
-            Vector3 hingeB = new Vector3(0f, 0f, .54f);
-            Vector3 edgeA = new Vector3(-side * .126f, -.018f, -.25f);
-            Vector3 edgeB = new Vector3(-side * .082f, .036f, .54f);
+            Vector3 hingeA = new Vector3(0f, 0f, -.25f), hingeB = new Vector3(0f, 0f, .54f);
+            Vector3 edgeA = new Vector3(-side * .126f, -.018f, -.25f), edgeB = new Vector3(-side * .082f, .036f, .54f);
             Vector3 thick = new Vector3(0f, .012f, 0f);
-            door.Quad(hingeA, hingeB, edgeB, edgeA, Vector3.down);
-            door.Quad(edgeA + thick, edgeB + thick, hingeB + thick, hingeA + thick, Vector3.up);
-            door.Quad(edgeA, edgeB, edgeB + thick, edgeA + thick, -side * Vector3.right);
-            door.Quad(hingeA + thick, hingeB + thick, hingeB, hingeA, side * Vector3.right);
-            door.Quad(hingeA, edgeA, edgeA + thick, hingeA + thick, Vector3.back);
-            door.Quad(edgeB, hingeB, hingeB + thick, edgeB + thick, Vector3.forward);
-            nodes[doorName] = door.Attach(doorName, fairing, new Vector3(side * .124f, -.066f, .10f), Quaternion.identity, Vector3.one, SkylarkMeshKit.Ceramic, gunLayer);
+            nodes[doorName] = SkylarkMeshKit.Part(doorName, fairing, new Vector3(side * .124f, -.066f, .10f), Quaternion.identity, Vector3.one, SkylarkMeshKit.Ceramic, gunLayer, door =>
+            {
+                door.Quad(hingeA, hingeB, edgeB, edgeA, Vector3.down)
+                    .Quad(edgeA + thick, edgeB + thick, hingeB + thick, hingeA + thick, Vector3.up)
+                    .Quad(edgeA, edgeB, edgeB + thick, edgeA + thick, -side * Vector3.right)
+                    .Quad(hingeA + thick, hingeB + thick, hingeB, hingeA, side * Vector3.right)
+                    .Quad(hingeA, edgeA, edgeA + thick, hingeA + thick, Vector3.back)
+                    .Quad(edgeB, hingeB, hingeB + thick, edgeB + thick, Vector3.forward);
+            });
         }
 
         for (int i = 0; i < 6; i++)
         {
             string coilName = "GunCoil" + i;
             if (nodes.ContainsKey(coilName)) continue;
-            float y = .22f + i * .13f;
-            var coil = new SkylarkMeshKit.Builder();
             // Slim enough that the side rails (inner faces at .102) run outside the stack.
-            coil.HollowRing(Vector3.zero, Vector3.up, .056f, .084f, .042f, 14);
-            nodes[coilName] = coil.Attach(coilName, barrel, new Vector3(0f, y, 0f), Quaternion.identity, Vector3.one, SkylarkMeshKit.CopperCoil, gunLayer);
+            nodes[coilName] = SkylarkMeshKit.Part(coilName, barrel, new Vector3(0f, .22f + i * .13f, 0f), Quaternion.identity, Vector3.one,
+                SkylarkMeshKit.CopperCoil, gunLayer, c => c.HollowRing(Vector3.zero, Vector3.up, .056f, .084f, .042f, 14));
         }
 
-        var barrelKit = new SkylarkMeshKit.Builder();
-        barrelKit.Box(new Vector3(0f, .08f, .01f), new Vector3(.175f, .16f, .135f));
-        barrelKit.Box(new Vector3(-.112f, .54f, 0f), new Vector3(.020f, .78f, .036f));
-        barrelKit.Box(new Vector3(.112f, .54f, 0f), new Vector3(.020f, .78f, .036f));
-        barrelKit.HollowRing(new Vector3(0f, .96f, 0f), Vector3.up, .054f, .086f, .055f, 12);
-        barrelKit.Attach("Fittings_HalberdBarrel", barrel, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, gunLayer);
+        SkylarkMeshKit.Part("Fittings_HalberdBarrel", barrel, SkylarkMeshKit.DarkAlloy, gunLayer, b =>
+        {
+            b.Box(new Vector3(0f, .08f, .01f), new Vector3(.175f, .16f, .135f));
+            b.Box(new Vector3(-.112f, .54f, 0f), new Vector3(.020f, .78f, .036f));
+            b.Box(new Vector3(.112f, .54f, 0f), new Vector3(.020f, .78f, .036f));
+            b.HollowRing(new Vector3(0f, .96f, 0f), Vector3.up, .054f, .086f, .055f, 12);
+        });
 
-        var gimbalKit = new SkylarkMeshKit.Builder();
-        gimbalKit.Cylinder(new Vector3(-.155f, 0f, 0f), new Vector3(-.11f, 0f, 0f), .078f, .078f, 12);
-        gimbalKit.Cylinder(new Vector3(.11f, 0f, 0f), new Vector3(.155f, 0f, 0f), .078f, .078f, 12);
-        gimbalKit.Box(new Vector3(0f, -.13f, .01f), new Vector3(.14f, .12f, .11f));
-        gimbalKit.Attach("Fittings_HalberdGimbal", pitch, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, gunLayer);
+        SkylarkMeshKit.Part("Fittings_HalberdGimbal", pitch, SkylarkMeshKit.DarkAlloy, gunLayer, b =>
+        {
+            b.Cylinder(new Vector3(-.155f, 0f, 0f), new Vector3(-.11f, 0f, 0f), .078f, .078f, 12);
+            b.Cylinder(new Vector3(.11f, 0f, 0f), new Vector3(.155f, 0f, 0f), .078f, .078f, 12);
+            b.Box(new Vector3(0f, -.13f, .01f), new Vector3(.14f, .12f, .11f));
+        });
 
-        var opticsKit = new SkylarkMeshKit.Builder();
-        opticsKit.Box(new Vector3(-.105f, .11f, -.035f), new Vector3(.048f, .062f, .048f));
-        opticsKit.Attach("Fittings_HalberdOptic", pitch, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Optical, gunLayer, castShadows: false);
+        SkylarkMeshKit.Part("Fittings_HalberdOptic", pitch, SkylarkMeshKit.Optical, gunLayer,
+            b => b.Box(new Vector3(-.105f, .11f, -.035f), new Vector3(.048f, .062f, .048f)), castShadows: false);
     }
 
     private static void FitOptics(Transform aircraft, Dictionary<string, Transform> nodes, float size)
     {
         if (!nodes.TryGetValue("Sensor_IRST", out Transform sensor)) return;
-        var seat = new SkylarkMeshKit.Builder();
-        for (int side = -1; side <= 1; side += 2)
+        SkylarkMeshKit.AircraftPart("Fittings_OpticalSeat", aircraft, nodes["Fuselage_Nose"], sensor.position, size, SkylarkMeshKit.Ceramic, seat =>
         {
-            Vector3 trailing = new Vector3(side * .015f, .037f, -.208f);
-            Vector3 shoulder = new Vector3(side * .149f, .014f, -.073f);
-            Vector3 lower = new Vector3(side * .112f, -.023f, .156f);
-            Vector3 leading = new Vector3(0f, -.031f, .185f);
-            Vector3 aperture = new Vector3(side * .061f, .054f, -.018f);
-            seat.Triangle(trailing, shoulder, aperture, Vector3.up);
-            seat.Quad(shoulder, lower, leading, aperture, Vector3.up);
-        }
-        seat.AttachInAircraftFrame("Fittings_OpticalSeat", aircraft, nodes["Fuselage_Nose"], sensor.position, size, SkylarkMeshKit.Ceramic, nodes);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 trailing = new Vector3(side * .015f, .037f, -.208f);
+                Vector3 shoulder = new Vector3(side * .149f, .014f, -.073f);
+                Vector3 lower = new Vector3(side * .112f, -.023f, .156f);
+                Vector3 leading = new Vector3(0f, -.031f, .185f);
+                Vector3 aperture = new Vector3(side * .061f, .054f, -.018f);
+                seat.Triangle(trailing, shoulder, aperture, Vector3.up)
+                    .Quad(shoulder, lower, leading, aperture, Vector3.up);
+            }
+        }, nodes);
         sensor.position -= aircraft.up * (.023f * size);
 
         sensor.localScale = Vector3.Scale(sensor.localScale, new Vector3(.92f, 1f, .78f));
@@ -153,14 +151,13 @@ internal static class SkylarkExterior
 
         if (nodes.TryGetValue("Fuselage_Nose", out Transform nose))
         {
-            var probes = new SkylarkMeshKit.Builder();
-            foreach (float side in new[] { -1f, 1f })
+            SkylarkMeshKit.AircraftPart("Fittings_NoseProbes", aircraft, nose,
+                nose.position + aircraft.TransformVector(new Vector3(0f, -.04f, 1.08f) * size), size, SkylarkMeshKit.DarkAlloy, probes =>
             {
-                probes.Box(new Vector3(side * .44f, 0f, 0f), new Vector3(.048f, .014f, .11f), Quaternion.Euler(0f, side * 14f, 0f));
-                probes.Cylinder(new Vector3(side * .46f, 0f, .04f), new Vector3(side * .49f, 0f, .13f), .006f, .0025f, 6);
-            }
-            probes.AttachInAircraftFrame("Fittings_NoseProbes", aircraft, nose,
-                nose.position + aircraft.TransformVector(new Vector3(0f, -.04f, 1.08f) * size), size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
+                foreach (float side in new[] { -1f, 1f })
+                    probes.Box(new Vector3(side * .44f, 0f, 0f), new Vector3(.048f, .014f, .11f), Quaternion.Euler(0f, side * 14f, 0f))
+                        .Cylinder(new Vector3(side * .46f, 0f, .04f), new Vector3(side * .49f, 0f, .13f), .006f, .0025f, 6);
+            }, nodes, castShadows: false);
         }
     }
 
@@ -197,6 +194,7 @@ internal static class SkylarkExterior
         if (!nodes.TryGetValue("Fuselage_Engine", out Transform engine)) return;
 
         Quaternion slope = Quaternion.Euler(-13f, 0f, 0f);
+        int layer = engine.gameObject.layer;
         foreach (string side in new[] { "L", "R" })
         {
             float sign = side == "L" ? -1f : 1f;
@@ -204,25 +202,21 @@ internal static class SkylarkExterior
             Transform hinge = SkylarkTemplate.Empty("Airbrake_" + side, engine, hingeWorld);
             hinge.rotation = aircraft.rotation * slope;
             hinge.localScale = Vector3.one * size;
-            hinge.gameObject.layer = engine.gameObject.layer;
+            hinge.gameObject.layer = layer;
 
-            var petal = new SkylarkMeshKit.Builder();
-            petal.BevelBox(new Vector3(0f, -.008f, -.22f), new Vector3(.155f, .016f, .42f), .004f);
-            petal.Attach("AirbrakePetal_" + side, hinge, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Graphite, engine.gameObject.layer);
+            SkylarkMeshKit.Part("AirbrakePetal_" + side, hinge, SkylarkMeshKit.Graphite, layer,
+                b => b.BevelBox(new Vector3(0f, -.008f, -.22f), new Vector3(.155f, .016f, .42f), .004f));
             nodes["Airbrake_" + side] = hinge;
 
-            var well = new SkylarkMeshKit.Builder();
-            well.Box(new Vector3(0f, -.024f, -.22f), new Vector3(.145f, .014f, .39f));
-            well.Attach("Fittings_AirbrakeWell_" + side, engine, hinge.localPosition, hinge.localRotation, Vector3.one * size, SkylarkMeshKit.PrimerInterior, engine.gameObject.layer, castShadows: false);
+            SkylarkMeshKit.Part("Fittings_AirbrakeWell_" + side, engine, hinge.localPosition, hinge.localRotation, Vector3.one * size,
+                SkylarkMeshKit.PrimerInterior, layer, b => b.Box(new Vector3(0f, -.024f, -.22f), new Vector3(.145f, .014f, .39f)), castShadows: false);
 
             Transform basePin = SkylarkTemplate.Empty("AirbrakeBasePin_" + side, engine,
                 hingeWorld + aircraft.TransformVector(new Vector3(0f, -.035f, -.24f) * size));
             Transform lugPin = SkylarkTemplate.Empty("AirbrakeLugPin_" + side, hinge,
                 hingeWorld + aircraft.TransformVector(new Vector3(0f, -.018f, -.28f) * size));
-            var ram = new SkylarkMeshKit.Builder();
-            ram.Cylinder(Vector3.zero, Vector3.forward * .22f, .012f, .012f, 8);
-            Transform piston = ram.Attach("AirbrakePiston_" + side, basePin, Vector3.zero, Quaternion.identity, Vector3.one * size, SkylarkMeshKit.Chrome, engine.gameObject.layer, castShadows: false);
-            nodes["AirbrakePiston_" + side] = piston;
+            nodes["AirbrakePiston_" + side] = SkylarkMeshKit.Part("AirbrakePiston_" + side, basePin, Vector3.zero, Quaternion.identity,
+                Vector3.one * size, SkylarkMeshKit.Chrome, layer, b => b.Cylinder(Vector3.zero, Vector3.forward * .22f, .012f, .012f, 8), castShadows: false);
             nodes["AirbrakeLug_" + side] = lugPin;
         }
     }
@@ -233,10 +227,9 @@ internal static class SkylarkExterior
         {
             if (!nodes.TryGetValue("Wing_" + side, out Transform wing) || !nodes.TryGetValue("Flap_" + side, out Transform flap)) continue;
             float sign = side == "L" ? -1f : 1f;
-            var fairing = new SkylarkMeshKit.Builder();
-            fairing.Box(new Vector3(sign * .16f, -.032f, -.04f), new Vector3(.052f, .048f, .38f));
-            fairing.Box(new Vector3(-sign * .16f, -.032f, -.04f), new Vector3(.052f, .048f, .38f));
-            fairing.AttachInAircraftFrame("Fittings_FlapTrack_" + side, aircraft, wing, flap.position, size, SkylarkMeshKit.Ceramic);
+            SkylarkMeshKit.AircraftPart("Fittings_FlapTrack_" + side, aircraft, wing, flap.position, size, SkylarkMeshKit.Ceramic, fairing =>
+                fairing.Box(new Vector3(sign * .16f, -.032f, -.04f), new Vector3(.052f, .048f, .38f))
+                    .Box(new Vector3(-sign * .16f, -.032f, -.04f), new Vector3(.052f, .048f, .38f)));
         }
     }
 
@@ -251,17 +244,14 @@ internal static class SkylarkExterior
             Vector3 bowPos = cockpit.position + aircraft.TransformVector(new Vector3(sign * .45f, .44f, .62f) * size);
             Transform sillPin = SkylarkTemplate.Empty("CanopyStrutBase_" + side, cockpit, sillPos);
             Transform bowPin = SkylarkTemplate.Empty("CanopyStrutLug_" + side, canopyFrame, bowPos);
-            sillPin.gameObject.layer = extLayer;
-            bowPin.gameObject.layer = extLayer;
+            sillPin.gameObject.layer = bowPin.gameObject.layer = extLayer;
 
-            var cyl = new SkylarkMeshKit.Builder();
-            cyl.Cylinder(Vector3.zero, Vector3.forward * .32f, .013f, .013f, 8);
-            Transform barrel = cyl.Attach("CanopyStrutBarrel_" + side, sillPin, Vector3.zero, Quaternion.identity, Vector3.one * size, SkylarkMeshKit.DarkAlloy, extLayer, castShadows: false);
+            Transform barrel = SkylarkMeshKit.Part("CanopyStrutBarrel_" + side, sillPin, Vector3.zero, Quaternion.identity, Vector3.one * size,
+                SkylarkMeshKit.DarkAlloy, extLayer, b => b.Cylinder(Vector3.zero, Vector3.forward * .32f, .013f, .013f, 8), castShadows: false);
             barrel.gameObject.SetActive(false);
 
-            var rod = new SkylarkMeshKit.Builder();
-            rod.Cylinder(Vector3.zero, Vector3.forward * .30f, .008f, .008f, 8);
-            Transform piston = rod.Attach("CanopyStrutRod_" + side, bowPin, Vector3.zero, Quaternion.identity, Vector3.one * size, SkylarkMeshKit.Chrome, extLayer, castShadows: false);
+            Transform piston = SkylarkMeshKit.Part("CanopyStrutRod_" + side, bowPin, Vector3.zero, Quaternion.identity, Vector3.one * size,
+                SkylarkMeshKit.Chrome, extLayer, b => b.Cylinder(Vector3.zero, Vector3.forward * .30f, .008f, .008f, 8), castShadows: false);
             piston.gameObject.SetActive(false);
 
             nodes["CanopyStrutBarrel_" + side] = barrel;
@@ -308,14 +298,13 @@ internal static class SkylarkExterior
             if (nodes.TryGetValue("Sidepod_" + side, out Transform sidepod) && !nodes.ContainsKey("Hardpoint_" + side + "4"))
             {
                 Vector3 anchorWorld = aircraft.TransformPoint(new Vector3(sign * 2.250f, -.560f, -1.480f) * size);
-                var dropPylon = new SkylarkMeshKit.Builder();
-                // Flush root mounting shoe anchored into Sidepod lower skin (Y -0.40 m), aerodynamic pylon body, BRU ejector beam & sway braces
-                dropPylon.BevelBox(new Vector3(0f, .168f, 0f), new Vector3(.135f, .042f, .82f), .006f);
-                dropPylon.BevelBox(new Vector3(0f, .092f, 0f), new Vector3(.082f, .148f, .68f), .008f);
-                dropPylon.BevelBox(new Vector3(0f, .026f, 0f), new Vector3(.092f, .042f, .52f), .005f);
-                dropPylon.BevelBox(new Vector3(0f, .010f, -.14f), new Vector3(.170f, .024f, .036f), .004f);
-                dropPylon.BevelBox(new Vector3(0f, .010f, .14f), new Vector3(.170f, .024f, .036f), .004f);
-                Transform pylonNode = dropPylon.AttachInAircraftFrame("Pylon_Drop_" + side, aircraft, sidepod, anchorWorld, size, SkylarkMeshKit.DarkAlloy, nodes);
+                Transform pylonNode = SkylarkMeshKit.AircraftPart("Pylon_Drop_" + side, aircraft, sidepod, anchorWorld, size, SkylarkMeshKit.DarkAlloy, dropPylon =>
+                    // Flush root mounting shoe anchored into Sidepod lower skin (Y -0.40 m), aerodynamic pylon body, BRU ejector beam & sway braces
+                    dropPylon.BevelBox(new Vector3(0f, .168f, 0f), new Vector3(.135f, .042f, .82f), .006f)
+                        .BevelBox(new Vector3(0f, .092f, 0f), new Vector3(.082f, .148f, .68f), .008f)
+                        .BevelBox(new Vector3(0f, .026f, 0f), new Vector3(.092f, .042f, .52f), .005f)
+                        .BevelBox(new Vector3(0f, .010f, -.14f), new Vector3(.170f, .024f, .036f), .004f)
+                        .BevelBox(new Vector3(0f, .010f, .14f), new Vector3(.170f, .024f, .036f), .004f), nodes);
                 Transform hpNode = SkylarkTemplate.Empty("Hardpoint_" + side + "4", pylonNode, anchorWorld);
                 hpNode.gameObject.layer = sidepod.gameObject.layer;
                 nodes["Hardpoint_" + side + "4"] = hpNode;
@@ -325,14 +314,13 @@ internal static class SkylarkExterior
         void DressPylon(string pylonName, string anchorName, float halfSpan, float rootLift)
         {
             if (!nodes.TryGetValue(pylonName, out Transform pylon) || !nodes.TryGetValue(anchorName, out Transform anchor)) return;
-            var rack = new SkylarkMeshKit.Builder();
-            rack.BevelBox(new Vector3(0f, .034f, 0f), new Vector3(.088f, .048f, halfSpan * 1.62f), .006f);
-            rack.BevelBox(new Vector3(0f, .012f, -halfSpan * .52f), new Vector3(.175f, .026f, .038f), .004f);
-            rack.BevelBox(new Vector3(0f, .012f, halfSpan * .52f), new Vector3(.175f, .026f, .038f), .004f);
-            // Structural root mounting shoe + sway-brace lugs tying pylon rack into fuselage keel / lower-wing spar
-            rack.BevelBox(new Vector3(0f, rootLift, 0f), new Vector3(.145f, .040f, halfSpan * 1.95f), .006f);
-            rack.Cylinder(new Vector3(.036f, .015f, .06f), new Vector3(.036f, .055f, .16f), .010f, .010f, 8);
-            rack.AttachInAircraftFrame("Fittings_" + pylonName + "_Rack", aircraft, pylon, anchor.position, size, SkylarkMeshKit.DarkAlloy);
+            SkylarkMeshKit.AircraftPart("Fittings_" + pylonName + "_Rack", aircraft, pylon, anchor.position, size, SkylarkMeshKit.DarkAlloy, rack =>
+                rack.BevelBox(new Vector3(0f, .034f, 0f), new Vector3(.088f, .048f, halfSpan * 1.62f), .006f)
+                    .BevelBox(new Vector3(0f, .012f, -halfSpan * .52f), new Vector3(.175f, .026f, .038f), .004f)
+                    .BevelBox(new Vector3(0f, .012f, halfSpan * .52f), new Vector3(.175f, .026f, .038f), .004f)
+                    // Structural root mounting shoe + sway-brace lugs tying pylon rack into fuselage keel / lower-wing spar
+                    .BevelBox(new Vector3(0f, rootLift, 0f), new Vector3(.145f, .040f, halfSpan * 1.95f), .006f)
+                    .Cylinder(new Vector3(.036f, .015f, .06f), new Vector3(.036f, .055f, .16f), .010f, .010f, 8));
         }
         DressPylon("Pylon_L", "Hardpoint_L1", .26f, .175f);
         DressPylon("Pylon_R", "Hardpoint_R1", .26f, .175f);
@@ -344,10 +332,9 @@ internal static class SkylarkExterior
         {
             if (!nodes.TryGetValue("Rail_" + side, out Transform rail) || !nodes.TryGetValue("Hardpoint_" + side + "2", out Transform hp)) continue;
             float sign = side == "L" ? 1f : -1f;
-            var shoe = new SkylarkMeshKit.Builder();
-            shoe.BevelBox(new Vector3(sign * .018f, 0f, 0f), new Vector3(.038f, .056f, .64f), .004f);
-            shoe.BevelBox(new Vector3(sign * .022f, 0f, .33f), new Vector3(.030f, .042f, .065f), .004f);
-            shoe.AttachInAircraftFrame("Fittings_Rail_" + side + "_Shoe", aircraft, rail, hp.position, size, SkylarkMeshKit.DarkAlloy);
+            SkylarkMeshKit.AircraftPart("Fittings_Rail_" + side + "_Shoe", aircraft, rail, hp.position, size, SkylarkMeshKit.DarkAlloy, shoe =>
+                shoe.BevelBox(new Vector3(sign * .018f, 0f, 0f), new Vector3(.038f, .056f, .64f), .004f)
+                    .BevelBox(new Vector3(sign * .022f, 0f, .33f), new Vector3(.030f, .042f, .065f), .004f));
         }
     }
 
@@ -362,71 +349,57 @@ internal static class SkylarkExterior
 
             if (nodes.TryGetValue("Endplate_" + side, out Transform endplate))
             {
-                var gussets = new SkylarkMeshKit.Builder();
-                // Upper Wing<->Endplate structural corner load-transfer bracket & ribs
-                gussets.BevelBox(new Vector3(sign * 3.855f, .255f, -1.58f), new Vector3(.145f, .105f, .68f), .008f);
-                gussets.BevelBox(new Vector3(sign * 3.885f, .175f, -1.36f), new Vector3(.080f, .145f, .045f), .004f);
-                gussets.BevelBox(new Vector3(sign * 3.885f, .175f, -1.80f), new Vector3(.080f, .145f, .045f), .004f);
-                // Lower Sidepod<->Endplate structural corner gusset tying the outboard pylon spar into the closed box-wing
-                gussets.BevelBox(new Vector3(sign * 3.845f, -.385f, -1.94f), new Vector3(.175f, .095f, .54f), .008f);
-                gussets.BevelBox(new Vector3(sign * 3.885f, -.295f, -1.78f), new Vector3(.080f, .135f, .045f), .004f);
-                gussets.BevelBox(new Vector3(sign * 3.885f, -.295f, -2.10f), new Vector3(.080f, .135f, .045f), .004f);
-                gussets.AttachInAircraftFrame("Fittings_BoxWingGusset_" + side, aircraft, endplate, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+                SkylarkMeshKit.AircraftPart("Fittings_BoxWingGusset_" + side, aircraft, endplate, aircraft.position, size, SkylarkMeshKit.DarkAlloy, gussets =>
+                    // Upper Wing<->Endplate & Lower Sidepod<->Endplate corner load-transfer brackets & ribs
+                    gussets.BevelBox(new Vector3(sign * 3.855f, .255f, -1.58f), new Vector3(.145f, .105f, .68f), .008f)
+                        .BevelBox(new Vector3(sign * 3.885f, .175f, -1.36f), new Vector3(.080f, .145f, .045f), .004f)
+                        .BevelBox(new Vector3(sign * 3.885f, .175f, -1.80f), new Vector3(.080f, .145f, .045f), .004f)
+                        .BevelBox(new Vector3(sign * 3.845f, -.385f, -1.94f), new Vector3(.175f, .095f, .54f), .008f)
+                        .BevelBox(new Vector3(sign * 3.885f, -.295f, -1.78f), new Vector3(.080f, .135f, .045f), .004f)
+                        .BevelBox(new Vector3(sign * 3.885f, -.295f, -2.10f), new Vector3(.080f, .135f, .045f), .004f), nodes);
             }
 
             if (nodes.TryGetValue("Canard_" + side, out Transform canard))
             {
-                var cuff = new SkylarkMeshKit.Builder();
-                // Deep root bending-moment spar collar + armored HV busbar/hydraulic conduit into the front rotary trunnion
-                cuff.BevelBox(new Vector3(sign * .455f, .105f, 3.24f), new Vector3(.17f, .21f, .52f), .010f);
-                cuff.Cylinder(new Vector3(sign * .44f, .085f, 3.16f), new Vector3(sign * .98f, .165f, 2.99f), .044f, .036f, 10);
-                cuff.Cylinder(new Vector3(sign * .46f, .030f, 3.20f), new Vector3(sign * .96f, .105f, 3.04f), .024f, .020f, 8);
-                cuff.AttachInAircraftFrame("Fittings_CanardSpar_" + side, aircraft, canard, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+                SkylarkMeshKit.AircraftPart("Fittings_CanardSpar_" + side, aircraft, canard, aircraft.position, size, SkylarkMeshKit.DarkAlloy, cuff =>
+                    cuff.BevelBox(new Vector3(sign * .455f, .105f, 3.24f), new Vector3(.17f, .21f, .52f), .010f)
+                        .Cylinder(new Vector3(sign * .44f, .085f, 3.16f), new Vector3(sign * .98f, .165f, 2.99f), .044f, .036f, 10)
+                        .Cylinder(new Vector3(sign * .46f, .030f, 3.20f), new Vector3(sign * .96f, .105f, 3.04f), .024f, .020f, 8), nodes);
             }
 
             if (nodes.TryGetValue("Arm_R" + side, out Transform arm))
             {
-                var cuff = new SkylarkMeshKit.Builder();
-                // Rear-arm root spar fairing + armored HV/hydraulic feed tube up to the high-mounted rear duct trunnion
-                cuff.BevelBox(new Vector3(sign * .44f, .46f, -3.26f), new Vector3(.20f, .24f, .54f), .012f);
-                cuff.Cylinder(new Vector3(sign * .44f, .46f, -3.28f), new Vector3(sign * 1.40f, 1.11f, -3.54f), .048f, .038f, 10);
-                cuff.Cylinder(new Vector3(sign * .48f, .39f, -3.22f), new Vector3(sign * 1.38f, 1.03f, -3.48f), .026f, .022f, 8);
-                cuff.AttachInAircraftFrame("Fittings_RearArmSpar_" + side, aircraft, arm, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+                SkylarkMeshKit.AircraftPart("Fittings_RearArmSpar_" + side, aircraft, arm, aircraft.position, size, SkylarkMeshKit.DarkAlloy, cuff =>
+                    cuff.BevelBox(new Vector3(sign * .44f, .46f, -3.26f), new Vector3(.20f, .24f, .54f), .012f)
+                        .Cylinder(new Vector3(sign * .44f, .46f, -3.28f), new Vector3(sign * 1.40f, 1.11f, -3.54f), .048f, .038f, 10)
+                        .Cylinder(new Vector3(sign * .48f, .39f, -3.22f), new Vector3(sign * 1.38f, 1.03f, -3.48f), .026f, .022f, 8), nodes);
             }
 
             if (nodes.TryGetValue("Intake_" + side, out Transform intake))
             {
-                var splitter = new SkylarkMeshKit.Builder();
-                // Boundary-layer diverter plate & stand-off ramp separating fuselage boundary layer from turbine inlet
-                splitter.BevelBox(new Vector3(sign * .355f, .725f, -.335f), new Vector3(.024f, .255f, .22f), .004f);
-                splitter.BevelBox(new Vector3(sign * .325f, .725f, -.375f), new Vector3(.048f, .195f, .12f), .004f);
-                splitter.AttachInAircraftFrame("Fittings_IntakeSplitter_" + side, aircraft, intake, aircraft.position, size, SkylarkMeshKit.Graphite, nodes, castShadows: false);
+                SkylarkMeshKit.AircraftPart("Fittings_IntakeSplitter_" + side, aircraft, intake, aircraft.position, size, SkylarkMeshKit.Graphite, splitter =>
+                    splitter.BevelBox(new Vector3(sign * .355f, .725f, -.335f), new Vector3(.024f, .255f, .22f), .004f)
+                        .BevelBox(new Vector3(sign * .325f, .725f, -.375f), new Vector3(.048f, .195f, .12f), .004f), nodes, castShadows: false);
             }
         }
 
         if (nodes.TryGetValue("Fuselage_Tail", out Transform tail))
         {
-            var shield = new SkylarkMeshKit.Builder();
-            // Dorsal & ventral exhaust thermal diffuser lips shielding tail structure and V-fin roots from turbine plume
-            shield.BevelBox(new Vector3(0f, .265f, -4.96f), new Vector3(.76f, .036f, .34f), .006f);
-            shield.BevelBox(new Vector3(0f, -.088f, -4.96f), new Vector3(.72f, .030f, .32f), .006f);
-            shield.AttachInAircraftFrame("Fittings_ExhaustShield", aircraft, tail, aircraft.position, size, SkylarkMeshKit.DarkAlloy, nodes);
+            SkylarkMeshKit.AircraftPart("Fittings_ExhaustShield", aircraft, tail, aircraft.position, size, SkylarkMeshKit.DarkAlloy, shield =>
+                shield.BevelBox(new Vector3(0f, .265f, -4.96f), new Vector3(.76f, .036f, .34f), .006f)
+                    .BevelBox(new Vector3(0f, -.088f, -4.96f), new Vector3(.72f, .030f, .32f), .006f), nodes);
         }
     }
 
     private static void FitSeatHeadbox(Transform aircraft, Dictionary<string, Transform> nodes, float size)
     {
         if (!nodes.TryGetValue("pilot", out Transform pilot) || !nodes.TryGetValue("Fuselage_Cockpit", out Transform cockpit)) return;
-        int extLayer = cockpit.gameObject.layer;
-        var seat = new SkylarkMeshKit.Builder();
-        Vector3 headbox = new Vector3(0f, .47f, -.16f);
-        seat.BevelBox(headbox, new Vector3(.23f, .24f, .14f), .012f);
-        seat.BevelBox(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f);
-        seat.BevelBox(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f);
-        seat.BevelBox(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f), .010f);
-        seat.AttachInAircraftFrame("Cockpit_Ext_Headbox", aircraft, cockpit, pilot.position, size, SkylarkMeshKit.Ceramic);
-        Transform node = cockpit.Find("Cockpit_Ext_Headbox");
-        if (node != null) node.gameObject.layer = extLayer;
+        Transform node = SkylarkMeshKit.AircraftPart("Cockpit_Ext_Headbox", aircraft, cockpit, pilot.position, size, SkylarkMeshKit.Ceramic, seat =>
+            seat.BevelBox(new Vector3(0f, .47f, -.16f), new Vector3(.23f, .24f, .14f), .012f)
+                .BevelBox(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f)
+                .BevelBox(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f)
+                .BevelBox(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f), .010f));
+        node.gameObject.layer = cockpit.gameObject.layer;
     }
 }
 
@@ -493,12 +466,8 @@ internal static class SkylarkDucts
                 cowl.RecalculateTangents();
                 nodes[name] = Attach(name, duct, cowl, new[] { ring.sharedMaterial }, layer, shadows);
             }
-            nodes["DuctLiner_" + suffix] = Attach("DuctLiner_" + suffix, duct, liner, linerMaterials, layer, true);
-            nodes["LodMid_DuctLiner_" + suffix] = Attach("LodMid_DuctLiner_" + suffix, duct, linerMid, linerMaterials, layer, false);
-            nodes["DuctLiner_" + suffix + "_LOD"] = Attach("DuctLiner_" + suffix + "_LOD", duct, linerLod, linerMaterials, layer, false);
-            nodes["DuctHub_" + suffix] = Attach("DuctHub_" + suffix, duct, body, bodyMaterials, layer, true);
-            nodes["LodMid_DuctHub_" + suffix] = Attach("LodMid_DuctHub_" + suffix, duct, bodyMid, bodyMaterials, layer, false);
-            nodes["DuctHub_" + suffix + "_LOD"] = Attach("DuctHub_" + suffix + "_LOD", duct, bodyLod, bodyMaterials, layer, false);
+            AttachLods(nodes, "DuctLiner", suffix, duct, liner, linerMid, linerLod, linerMaterials, layer);
+            AttachLods(nodes, "DuctHub", suffix, duct, body, bodyMid, bodyLod, bodyMaterials, layer);
 
             foreach (string side in new[] { "_A", "_B" })
                 if (nodes.TryGetValue("ExitVane_" + suffix + side, out Transform vane) && vane != null) BuildExitVane(duct, vane);
@@ -507,10 +476,10 @@ internal static class SkylarkDucts
             // Blade handedness follows the spin SkylarkAnimation gives this rotor (FL and RR turn +phase about the rotor's forward).
             float spin = (d == 0 || d == 3 ? 1f : -1f) * Mathf.Sign(duct.InverseTransformDirection(rotor.forward).z);
             nodes["Fittings_DuctStators_" + suffix] = Attach("Fittings_DuctStators_" + suffix, duct, StatorRing(spin), new[] { SkylarkMeshKit.DuctExit }, layer, true);
-            nodes["Fittings_DuctStatorCollars_" + suffix] = StatorCollars(spin).Attach("Fittings_DuctStatorCollars_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
+            nodes["Fittings_DuctStatorCollars_" + suffix] = StatorCollars(spin).Attach("Fittings_DuctStatorCollars_" + suffix, duct, SkylarkMeshKit.DarkAlloy, layer, false);
             float outboard = duct.InverseTransformPoint(aircraft.transform.position).x > 0f ? -1f : 1f;
-            nodes["Fittings_DuctSeams_" + suffix] = Seams(outboard).Attach("Fittings_DuctSeams_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DuctExit, layer, false);
-            nodes["Fittings_DuctActuator_" + suffix] = Actuator(outboard).Attach("Fittings_DuctActuator_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Graphite, layer, false);
+            nodes["Fittings_DuctSeams_" + suffix] = Seams(outboard).Attach("Fittings_DuctSeams_" + suffix, duct, SkylarkMeshKit.DuctExit, layer, false);
+            nodes["Fittings_DuctActuator_" + suffix] = Actuator(outboard).Attach("Fittings_DuctActuator_" + suffix, duct, SkylarkMeshKit.Graphite, layer, false);
 
             // The blur disc was sized for the prefab blades; grow it to the new tip radius, then swap the blade mesh. The prefab hub
             // pod (shown with the blur) is emptied: the slim spinner stays visible at every speed.
@@ -644,18 +613,11 @@ internal static class SkylarkDucts
             for (int i = 0; i < ring; i++)
             {
                 float fx = FoilX[i];
-                float half = 5f * tc * (.2969f * Mathf.Sqrt(fx) - .126f * fx - .3516f * fx * fx + .2843f * fx * fx * fx - .1036f * fx * fx * fx * fx);
+                float half = NacaHalfThickness(fx, tc);
                 float y = y0 + chord * (i <= 7 ? half : -half);
                 float z = zLe - chord * fx;
                 vertices.Add(new Vector3(xPos, y, z));
             }
-        }
-        void Face(int a, int b, int c, Vector3 outward)
-        {
-            bool forward = Vector3.Dot(Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]), outward) > 0f;
-            triangles.Add(a);
-            triangles.Add(forward ? b : c);
-            triangles.Add(forward ? c : b);
         }
         for (int s = 0; s + 1 < stations.Length; s++)
         {
@@ -666,8 +628,8 @@ internal static class SkylarkDucts
                 int a = row + i, b = row + j, c = row + ring + j, d = row + ring + i;
                 Vector3 center = new Vector3((stations[s] + stations[s + 1]) * .5f, y0, (vertices[a].z + vertices[b].z) * .5f);
                 Vector3 outward = (vertices[a] + vertices[b] + vertices[c] + vertices[d]) * .25f - center;
-                Face(a, b, c, outward);
-                Face(a, c, d, outward);
+                AddOrientedTriangle(vertices, triangles, a, b, c, outward);
+                AddOrientedTriangle(vertices, triangles, a, c, d, outward);
             }
         }
         // End caps + machined trunnion pins anchored into the diffuser liner
@@ -678,7 +640,7 @@ internal static class SkylarkDucts
             int capCenter = vertices.Count;
             vertices.Add(new Vector3(stations[end], y0, zPivot));
             for (int i = 0; i < ring; i++)
-                Face(capCenter, row + i, row + (i + 1) % ring, Vector3.right * dir);
+                AddOrientedTriangle(vertices, triangles, capCenter, row + i, row + (i + 1) % ring, Vector3.right * dir);
 
             const int pinSides = 8;
             const float pinR = .013f;
@@ -696,14 +658,36 @@ internal static class SkylarkDucts
                 int next = (i + 1) % pinSides;
                 int a0 = pBase + i * 2, b0 = a0 + 1, a1 = pBase + next * 2, b1 = a1 + 1;
                 Vector3 outDir = ((vertices[a0] + vertices[a1]) * .5f) - new Vector3(x0, y0, zPivot);
-                Face(a0, a1, b1, outDir);
-                Face(a0, b1, b0, outDir);
+                AddOrientedTriangle(vertices, triangles, a0, a1, b1, outDir);
+                AddOrientedTriangle(vertices, triangles, a0, b1, b0, outDir);
             }
         }
 
         filter.sharedMesh = Into(FoilMesh("BS_Skylark_ExitVane", vertices, triangles), duct, vane);
         if (vane.TryGetComponent(out Renderer renderer))
             renderer.sharedMaterials = new[] { SkylarkMeshKit.Graphite };
+    }
+
+    private static float NacaHalfThickness(float x, float tc) =>
+        5f * tc * (.2969f * Mathf.Sqrt(x) - .126f * x - .3516f * x * x + .2843f * x * x * x - .1036f * x * x * x * x);
+
+    private static void AddOrientedTriangle(List<Vector3> vertices, List<int> triangles, int a, int b, int c, Vector3 outward)
+    {
+        bool forward = Vector3.Dot(Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]), outward) > 0f;
+        triangles.Add(a);
+        triangles.Add(forward ? b : c);
+        triangles.Add(forward ? c : b);
+    }
+
+    private static void AttachLods(Dictionary<string, Transform> nodes, string prefix, string suffix, Transform parent,
+        Mesh hi, Mesh mid, Mesh far, Material[] materials, int layer)
+    {
+        string hiName = prefix + "_" + suffix;
+        string midName = "LodMid_" + hiName;
+        string farName = hiName + "_LOD";
+        nodes[hiName] = Attach(hiName, parent, hi, materials, layer, true);
+        nodes[midName] = Attach(midName, parent, mid, materials, layer, false);
+        nodes[farName] = Attach(farName, parent, far, materials, layer, false);
     }
 
     // Radial scale that brings the prefab blade tips to TipRadius in duct space; never shrinks. Mesh bounds work on unreadable
@@ -781,18 +765,11 @@ internal static class SkylarkDucts
             Vector2 le = new Vector2(u, z) + along * (chord * .5f);
             for (int i = 0; i < ring; i++)
             {
-                float x = FoilX[i], half = 5f * tc * (.2969f * Mathf.Sqrt(x) - .126f * x - .3516f * x * x + .2843f * x * x * x - .1036f * x * x * x * x);
+                float x = FoilX[i], half = NacaHalfThickness(x, tc);
                 Vector2 p = le - along * (chord * x) + up * (chord * (4f * m * x * (1f - x) + (i <= 7 ? half : -half)));
                 vertices.Add(Wrap(r, azimuth, p));
             }
             centres[s] = Wrap(r, azimuth, new Vector2(u, z));
-        }
-        void Face(int a, int b, int c, Vector3 outward)
-        {
-            bool forward = Vector3.Dot(Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]), outward) > 0f;
-            triangles.Add(a);
-            triangles.Add(forward ? b : c);
-            triangles.Add(forward ? c : b);
         }
         for (int s = 0; s + 1 < stations; s++)
             for (int i = 0; i < ring; i++)
@@ -803,14 +780,14 @@ internal static class SkylarkDucts
                 Vector3 camber = (vertices[row + i] + vertices[row + (ring - i) % ring] + vertices[row + j] + vertices[row + (ring - j) % ring]
                     + vertices[row + ring + i] + vertices[row + ring + (ring - i) % ring] + vertices[row + ring + j] + vertices[row + ring + (ring - j) % ring]) * .125f;
                 Vector3 outward = (vertices[a] + vertices[b] + vertices[c] + vertices[d]) * .25f - camber;
-                Face(a, b, c, outward);
-                Face(a, c, d, outward);
+                AddOrientedTriangle(vertices, triangles, a, b, c, outward);
+                AddOrientedTriangle(vertices, triangles, a, c, d, outward);
             }
         if (!capTip) return;
         int tip = vertices.Count, last = first + (stations - 1) * ring;
         vertices.Add(centres[stations - 1]);
         Vector3 radial = centres[stations - 1] - centres[stations - 2];
-        for (int i = 0; i < ring; i++) Face(tip, last + i, last + (i + 1) % ring, radial);
+        for (int i = 0; i < ring; i++) AddOrientedTriangle(vertices, triangles, tip, last + i, last + (i + 1) % ring, radial);
     }
 
     private static Vector3 Wrap(float r, float azimuth, Vector2 p)
@@ -1162,57 +1139,48 @@ internal static class SkylarkInternals
     private static void BuildRadarArray(Transform aircraft, Dictionary<string, Transform> nodes, float size)
     {
         if (!nodes.TryGetValue("Internal_Radar", out Transform radar)) return;
-        var dish = new SkylarkMeshKit.Builder();
         Quaternion cant = Quaternion.Euler(-16f, 0f, 0f);
-        dish.Cylinder(cant * new Vector3(0f, 0f, -.03f), cant * new Vector3(0f, 0f, .025f), .145f, .140f, 8);
-        dish.AttachInAircraftFrame("Internal_AesaArray", aircraft, radar, radar.position + aircraft.forward * (.06f * size), size, SkylarkMeshKit.CopperCoil, nodes, castShadows: false);
-
-        var frame = new SkylarkMeshKit.Builder();
-        frame.HollowRing(cant * new Vector3(0f, 0f, -.01f), cant * Vector3.forward, .135f, .165f, .04f, 8);
-        frame.Box(new Vector3(0f, -.02f, -.09f), new Vector3(.20f, .14f, .08f));
-        frame.AttachInAircraftFrame("Internal_AesaChassis", aircraft, radar, radar.position + aircraft.forward * (.06f * size), size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
-
-        var bulkhead = new SkylarkMeshKit.Builder();
-        bulkhead.Cylinder(new Vector3(0f, -.01f, -.16f), new Vector3(0f, -.01f, -.13f), .24f, .24f, 12);
-        bulkhead.AttachInAircraftFrame("Internal_RadarBulkhead", aircraft, radar, radar.position, size, SkylarkMeshKit.PrimerInterior, nodes, castShadows: false);
-
-        var feed = new SkylarkMeshKit.Builder();
-        feed.Cylinder(new Vector3(-.08f, -.03f, -.13f), new Vector3(-.08f, -.02f, .01f), .014f, .014f, 6);
-        feed.Cylinder(new Vector3(.08f, -.03f, -.13f), new Vector3(.08f, -.02f, .01f), .014f, .014f, 6);
-        feed.AttachInAircraftFrame("Internal_RadarFeed", aircraft, radar, radar.position, size, SkylarkMeshKit.HvOrange, nodes, castShadows: false);
+        Vector3 forwardPos = radar.position + aircraft.forward * (.06f * size);
+        SkylarkMeshKit.AircraftPart("Internal_AesaArray", aircraft, radar, forwardPos, size, SkylarkMeshKit.CopperCoil,
+            b => b.Cylinder(cant * new Vector3(0f, 0f, -.03f), cant * new Vector3(0f, 0f, .025f), .145f, .140f, 8), nodes, castShadows: false);
+        SkylarkMeshKit.AircraftPart("Internal_AesaChassis", aircraft, radar, forwardPos, size, SkylarkMeshKit.DarkAlloy, b => b
+            .HollowRing(cant * new Vector3(0f, 0f, -.01f), cant * Vector3.forward, .135f, .165f, .04f, 8)
+            .Box(new Vector3(0f, -.02f, -.09f), new Vector3(.20f, .14f, .08f)), nodes, castShadows: false);
+        SkylarkMeshKit.AircraftPart("Internal_RadarBulkhead", aircraft, radar, radar.position, size, SkylarkMeshKit.PrimerInterior,
+            b => b.Cylinder(new Vector3(0f, -.01f, -.16f), new Vector3(0f, -.01f, -.13f), .24f, .24f, 12), nodes, castShadows: false);
+        SkylarkMeshKit.AircraftPart("Internal_RadarFeed", aircraft, radar, radar.position, size, SkylarkMeshKit.HvOrange, b => b
+            .Cylinder(new Vector3(-.08f, -.03f, -.13f), new Vector3(-.08f, -.02f, .01f), .014f, .014f, 6)
+            .Cylinder(new Vector3(.08f, -.03f, -.13f), new Vector3(.08f, -.02f, .01f), .014f, .014f, 6), nodes, castShadows: false);
     }
 
     private static void BuildBatteryAndAvionics(Transform aircraft, Dictionary<string, Transform> nodes, float size)
     {
         if (nodes.TryGetValue("Internal_Battery", out Transform battery))
         {
-            var bus = new SkylarkMeshKit.Builder();
-            bus.Box(new Vector3(-.18f, .18f, .05f), new Vector3(.032f, .026f, .62f));
-            bus.Box(new Vector3(.18f, .18f, .05f), new Vector3(.032f, .026f, .62f));
-            bus.Box(new Vector3(0f, .19f, .28f), new Vector3(.38f, .028f, .036f));
-            bus.AttachInAircraftFrame("Internal_HvBusbars", aircraft, battery, battery.position, size, SkylarkMeshKit.HvOrange, nodes, castShadows: false);
-
-            var cells = new SkylarkMeshKit.Builder();
-            for (int i = -1; i <= 1; i++)
-                cells.Box(new Vector3(i * .16f, .04f, 0f), new Vector3(.12f, .22f, .44f));
-            cells.AttachInAircraftFrame("Internal_BatteryCells", aircraft, battery, battery.position, size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
+            SkylarkMeshKit.AircraftPart("Internal_HvBusbars", aircraft, battery, battery.position, size, SkylarkMeshKit.HvOrange, b => b
+                .Box(new Vector3(-.18f, .18f, .05f), new Vector3(.032f, .026f, .62f))
+                .Box(new Vector3(.18f, .18f, .05f), new Vector3(.032f, .026f, .62f))
+                .Box(new Vector3(0f, .19f, .28f), new Vector3(.38f, .028f, .036f)), nodes, castShadows: false);
+            SkylarkMeshKit.AircraftPart("Internal_BatteryCells", aircraft, battery, battery.position, size, SkylarkMeshKit.DarkAlloy, b =>
+            {
+                for (int i = -1; i <= 1; i++) b.Box(new Vector3(i * .16f, .04f, 0f), new Vector3(.12f, .22f, .44f));
+            }, nodes, castShadows: false);
         }
 
         if (nodes.TryGetValue("Internal_Avionics", out Transform avionics))
         {
-            var lrus = new SkylarkMeshKit.Builder();
-            for (int i = 0; i < 4; i++)
+            SkylarkMeshKit.AircraftPart("Internal_AvionicsLrus", aircraft, avionics, avionics.position, size, SkylarkMeshKit.DarkAlloy, b =>
             {
-                float z = -.35f + i * .22f;
-                lrus.Box(new Vector3(-.22f, .02f, z), new Vector3(.18f, .09f, .17f));
-                lrus.Box(new Vector3(.22f, .02f, z), new Vector3(.18f, .09f, .17f));
-            }
-            lrus.AttachInAircraftFrame("Internal_AvionicsLrus", aircraft, avionics, avionics.position, size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
-
-            var conduit = new SkylarkMeshKit.Builder();
-            conduit.Cylinder(new Vector3(-.12f, .04f, -.45f), new Vector3(-.12f, .04f, .52f), .016f, .016f, 6);
-            conduit.Cylinder(new Vector3(.12f, .04f, -.45f), new Vector3(.12f, .04f, .52f), .016f, .016f, 6);
-            conduit.AttachInAircraftFrame("Internal_AvionicsHvFeed", aircraft, avionics, avionics.position, size, SkylarkMeshKit.HvOrange, nodes, castShadows: false);
+                for (int i = 0; i < 4; i++)
+                {
+                    float z = -.35f + i * .22f;
+                    b.Box(new Vector3(-.22f, .02f, z), new Vector3(.18f, .09f, .17f))
+                        .Box(new Vector3(.22f, .02f, z), new Vector3(.18f, .09f, .17f));
+                }
+            }, nodes, castShadows: false);
+            SkylarkMeshKit.AircraftPart("Internal_AvionicsHvFeed", aircraft, avionics, avionics.position, size, SkylarkMeshKit.HvOrange, b => b
+                .Cylinder(new Vector3(-.12f, .04f, -.45f), new Vector3(-.12f, .04f, .52f), .016f, .016f, 6)
+                .Cylinder(new Vector3(.12f, .04f, -.45f), new Vector3(.12f, .04f, .52f), .016f, .016f, 6), nodes, castShadows: false);
         }
     }
 
@@ -1220,15 +1188,14 @@ internal static class SkylarkInternals
     {
         if (nodes.TryGetValue("Internal_Turbogenerator", out Transform gen))
         {
-            var stator = new SkylarkMeshKit.Builder();
-            stator.Cylinder(new Vector3(0f, .02f, -.32f), new Vector3(0f, .02f, .38f), .24f, .22f, 12);
-            for (int i = 0; i < 4; i++)
-                stator.HollowRing(new Vector3(0f, .02f, -.22f + i * .18f), Vector3.forward, .23f, .27f, .04f, 12);
-            stator.AttachInAircraftFrame("Internal_GeneratorStator", aircraft, gen, gen.position, size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
-
-            var coils = new SkylarkMeshKit.Builder();
-            coils.HollowRing(new Vector3(0f, .02f, .26f), Vector3.forward, .20f, .265f, .14f, 12);
-            coils.AttachInAircraftFrame("Internal_GeneratorWindings", aircraft, gen, gen.position, size, SkylarkMeshKit.CopperCoil, nodes, castShadows: false);
+            SkylarkMeshKit.AircraftPart("Internal_GeneratorStator", aircraft, gen, gen.position, size, SkylarkMeshKit.DarkAlloy, b =>
+            {
+                b.Cylinder(new Vector3(0f, .02f, -.32f), new Vector3(0f, .02f, .38f), .24f, .22f, 12);
+                for (int i = 0; i < 4; i++)
+                    b.HollowRing(new Vector3(0f, .02f, -.22f + i * .18f), Vector3.forward, .23f, .27f, .04f, 12);
+            }, nodes, castShadows: false);
+            SkylarkMeshKit.AircraftPart("Internal_GeneratorWindings", aircraft, gen, gen.position, size, SkylarkMeshKit.CopperCoil,
+                b => b.HollowRing(new Vector3(0f, .02f, .26f), Vector3.forward, .20f, .265f, .14f, 12), nodes, castShadows: false);
         }
 
         if (nodes.TryGetValue("Fuselage_Tail", out Transform tail))
@@ -1238,13 +1205,10 @@ internal static class SkylarkInternals
                 if (!nodes.TryGetValue("Exhaust_Shutter_" + side, out Transform shutter)) continue;
                 float sign = side == "L" ? -1f : 1f;
                 Vector3 corePos = shutter.position + aircraft.TransformVector(new Vector3(-sign * .06f, 0f, .24f) * size);
-                var duct = new SkylarkMeshKit.Builder();
-                duct.HollowRing(Vector3.zero, Vector3.forward, .085f, .125f, .34f, 10);
-                duct.AttachInAircraftFrame("Internal_ExhaustDuct_" + side, aircraft, tail, corePos, size, SkylarkMeshKit.Ceramic, nodes, castShadows: false);
-
-                var glow = new SkylarkMeshKit.Builder();
-                glow.Cylinder(new Vector3(0f, 0f, .06f), new Vector3(0f, 0f, .16f), .078f, .070f, 10);
-                glow.AttachInAircraftFrame("ExhaustGlow_" + side, aircraft, tail, corePos, size, SkylarkMeshKit.LampBase, nodes, castShadows: false);
+                SkylarkMeshKit.AircraftPart("Internal_ExhaustDuct_" + side, aircraft, tail, corePos, size, SkylarkMeshKit.Ceramic,
+                    b => b.HollowRing(Vector3.zero, Vector3.forward, .085f, .125f, .34f, 10), nodes, castShadows: false);
+                SkylarkMeshKit.AircraftPart("ExhaustGlow_" + side, aircraft, tail, corePos, size, SkylarkMeshKit.LampBase,
+                    b => b.Cylinder(new Vector3(0f, 0f, .06f), new Vector3(0f, 0f, .16f), .078f, .070f, 10), nodes, castShadows: false);
             }
         }
     }
@@ -1256,10 +1220,11 @@ internal static class SkylarkInternals
             if (!nodes.TryGetValue("Intake_" + side, out Transform intake) || !nodes.TryGetValue("Intake_Door_" + side, out Transform door)) continue;
             float sign = side == "L" ? -1f : 1f;
             Vector3 throat = door.position + aircraft.TransformVector(new Vector3(sign * .02f, -.16f, -.28f) * size);
-            var vanes = new SkylarkMeshKit.Builder();
-            for (int i = -1; i <= 1; i++)
-                vanes.Box(new Vector3(i * .048f, 0f, 0f), new Vector3(.012f, .24f, .32f), Quaternion.Euler(0f, sign * 18f, 0f));
-            vanes.AttachInAircraftFrame("Internal_IntakeVanes_" + side, aircraft, intake, throat, size, SkylarkMeshKit.Ceramic, nodes, castShadows: false);
+            SkylarkMeshKit.AircraftPart("Internal_IntakeVanes_" + side, aircraft, intake, throat, size, SkylarkMeshKit.Ceramic, b =>
+            {
+                for (int i = -1; i <= 1; i++)
+                    b.Box(new Vector3(i * .048f, 0f, 0f), new Vector3(.012f, .24f, .32f), Quaternion.Euler(0f, sign * 18f, 0f));
+            }, nodes, castShadows: false);
         }
     }
 
@@ -1289,10 +1254,10 @@ internal static class SkylarkInternals
             if (tip == float.MaxValue || Mathf.Abs(tip) < CowlRadius) continue;
 
             float side = Mathf.Sign(tip);
-            var trunnion = new SkylarkMeshKit.Builder();
-            trunnion.Cylinder(new Vector3(side * (CowlRadius - .03f), 0f, 0f), new Vector3(tip + side * .04f, 0f, 0f), .07f, .07f, 14);
-            trunnion.Cylinder(new Vector3(side * (CowlRadius - .02f), 0f, 0f), new Vector3(side * (CowlRadius + .035f), 0f, 0f), .115f, .115f, 16);
-            trunnion.Attach("Fittings_DuctTrunnion_" + suffix, duct, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, duct.gameObject.layer, castShadows: false);
+            SkylarkMeshKit.Part("Fittings_DuctTrunnion_" + suffix, duct, SkylarkMeshKit.DarkAlloy, duct.gameObject.layer, b => b
+                .Cylinder(new Vector3(side * (CowlRadius - .03f), 0f, 0f), new Vector3(tip + side * .04f, 0f, 0f), .07f, .07f, 14)
+                .Cylinder(new Vector3(side * (CowlRadius - .02f), 0f, 0f), new Vector3(side * (CowlRadius + .035f), 0f, 0f), .115f, .115f, 16),
+                castShadows: false);
         }
     }
 
@@ -1300,18 +1265,13 @@ internal static class SkylarkInternals
     {
         if (!nodes.TryGetValue("C2_Mast", out Transform mast)) return;
 
-        var collar = new SkylarkMeshKit.Builder();
-        collar.HollowRing(Vector3.zero, Vector3.up, .078f, .115f, .045f, 10);
-        collar.AttachInAircraftFrame("Fittings_MastCollar", aircraft, mast.parent, mast.position + aircraft.up * (.01f * size), size, SkylarkMeshKit.Ceramic, castShadows: false);
-
-        var head = new SkylarkMeshKit.Builder();
-        head.Box(new Vector3(0f, .18f, 0f), new Vector3(.024f, .10f, .14f));
-        head.Box(new Vector3(0f, .10f, -.03f), new Vector3(.13f, .035f, .07f));
-        head.AttachInAircraftFrame("Fittings_MastHead", aircraft, mast, mast.position, size, SkylarkMeshKit.DarkAlloy, castShadows: false);
-
-        var beacon = new SkylarkMeshKit.Builder();
-        beacon.Cylinder(new Vector3(0f, .235f, 0f), new Vector3(0f, .255f, 0f), .024f, .018f, 8);
-        beacon.AttachInAircraftFrame("C2_Mast_Beacon", aircraft, mast, mast.position, size, SkylarkMeshKit.LampBase, nodes, castShadows: false);
+        SkylarkMeshKit.AircraftPart("Fittings_MastCollar", aircraft, mast.parent, mast.position + aircraft.up * (.01f * size), size, SkylarkMeshKit.Ceramic,
+            b => b.HollowRing(Vector3.zero, Vector3.up, .078f, .115f, .045f, 10), castShadows: false);
+        SkylarkMeshKit.AircraftPart("Fittings_MastHead", aircraft, mast, mast.position, size, SkylarkMeshKit.DarkAlloy, b => b
+            .Box(new Vector3(0f, .18f, 0f), new Vector3(.024f, .10f, .14f))
+            .Box(new Vector3(0f, .10f, -.03f), new Vector3(.13f, .035f, .07f)), castShadows: false);
+        SkylarkMeshKit.AircraftPart("C2_Mast_Beacon", aircraft, mast, mast.position, size, SkylarkMeshKit.LampBase,
+            b => b.Cylinder(new Vector3(0f, .235f, 0f), new Vector3(0f, .255f, 0f), .024f, .018f, 8), nodes, castShadows: false);
     }
 }
 
@@ -1329,6 +1289,20 @@ internal static class SkylarkAirframeMeshes
     private static bool loggedMissing;
 
     internal static void ClearOriginalMeshes() => OriginalMeshes.Clear();
+
+    private static Vector3[] ReadVector3Array(BinaryReader reader, int count)
+    {
+        var values = new Vector3[count];
+        for (int i = 0; i < count; i++) values[i] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+        return values;
+    }
+
+    private static Vector2[] ReadVector2Array(BinaryReader reader, int count)
+    {
+        var values = new Vector2[count];
+        for (int i = 0; i < count; i++) values[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+        return values;
+    }
 
     internal static void Apply(Transform model, Dictionary<string, Transform> nodes)
     {
@@ -1374,21 +1348,11 @@ internal static class SkylarkAirframeMeshes
                 string meshName = reader.ReadString();
                 byte tier = reader.ReadByte();
                 int vertexCount = reader.ReadInt32();
-                var positions = new Vector3[vertexCount];
-                for (int v = 0; v < vertexCount; v++)
-                    positions[v] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                var normals = new Vector3[vertexCount];
-                for (int v = 0; v < vertexCount; v++)
-                    normals[v] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+                Vector3[] positions = ReadVector3Array(reader, vertexCount);
+                Vector3[] normals = ReadVector3Array(reader, vertexCount);
                 int uvChannels = reader.ReadInt32();
                 var uvs = new Vector2[uvChannels][];
-                for (int ch = 0; ch < uvChannels; ch++)
-                {
-                    var channel = new Vector2[vertexCount];
-                    for (int v = 0; v < vertexCount; v++)
-                        channel[v] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-                    uvs[ch] = channel;
-                }
+                for (int ch = 0; ch < uvChannels; ch++) uvs[ch] = ReadVector2Array(reader, vertexCount);
                 int indexCount = reader.ReadInt32();
                 var indices = new int[indexCount];
                 for (int k = 0; k < indexCount; k++)
@@ -1490,6 +1454,15 @@ internal static class SkylarkWreckArt
         internal readonly GameObject[] DuctScorch = new GameObject[4];
     }
 
+    private static void PairX(SkylarkMeshKit.Builder b, float x, float y, float z, Vector3 size) =>
+        b.Box(new Vector3(-x, y, z), size).Box(new Vector3(x, y, z), size);
+
+    private static void BeamAndCable(SkylarkMeshKit.Builder b, Vector3 forePos, Vector3 foreSize,
+        Vector3 aftPos, Vector3 aftSize, float cableHalfX, float cableY, float cableZ, float cableRadius, int cableSides) => b
+        .Box(forePos, foreSize)
+        .Box(aftPos, aftSize)
+        .Cylinder(new Vector3(-cableHalfX, cableY, cableZ), new Vector3(cableHalfX, cableY, cableZ), cableRadius, cableRadius, cableSides);
+
     internal static Result Build(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var result = new Result();
@@ -1539,30 +1512,15 @@ internal static class SkylarkWreckArt
 
         // 1. Center <-> Cockpit pressure bulkhead and spine harness
         AddSeam("CockpitCenter", rootPart, cockpit, new Vector3(0f, -.14f, -.29f),
-            cap =>
-            {
-                cap.Box(new Vector3(0f, .02f, 0f), new Vector3(1.24f, .64f, .05f));
-                cap.Box(new Vector3(0f, -.22f, 0f), new Vector3(.76f, .24f, .06f));
-            },
-            spar =>
-            {
-                spar.Box(new Vector3(-.36f, .08f, 0f), new Vector3(.06f, .22f, .22f));
-                spar.Box(new Vector3(.36f, .08f, 0f), new Vector3(.06f, .22f, .22f));
-                spar.Box(new Vector3(0f, -.24f, 0f), new Vector3(.42f, .05f, .20f));
-            });
+            cap => cap.Box(new Vector3(0f, .02f, 0f), new Vector3(1.24f, .64f, .05f))
+                .Box(new Vector3(0f, -.22f, 0f), new Vector3(.76f, .24f, .06f)),
+            spar => { PairX(spar, .36f, .08f, 0f, new Vector3(.06f, .22f, .22f)); spar.Box(new Vector3(0f, -.24f, 0f), new Vector3(.42f, .05f, .20f)); });
 
         // 2. Cockpit <-> Nose forward pressure bulkhead
         AddSeam("NoseCockpit", cockpit, nose, new Vector3(0f, -.10f, 2.82f),
-            cap =>
-            {
-                cap.Box(new Vector3(0f, .02f, 0f), new Vector3(1.06f, .54f, .05f));
-                cap.Box(new Vector3(0f, -.18f, 0f), new Vector3(.64f, .20f, .06f));
-            },
-            spar =>
-            {
-                spar.Box(new Vector3(-.30f, .05f, 0f), new Vector3(.05f, .18f, .18f));
-                spar.Box(new Vector3(.30f, .05f, 0f), new Vector3(.05f, .18f, .18f));
-            });
+            cap => cap.Box(new Vector3(0f, .02f, 0f), new Vector3(1.06f, .54f, .05f))
+                .Box(new Vector3(0f, -.18f, 0f), new Vector3(.64f, .20f, .06f)),
+            spar => PairX(spar, .30f, .05f, 0f, new Vector3(.05f, .18f, .18f)));
 
         // 3. Nose <-> Radome (Internal_Radar + bulkhead reveal on Nose; charred mounting collar on Radome aft face)
         if (nose != null && radome != null && nose != radome)
@@ -1570,11 +1528,7 @@ internal static class SkylarkWreckArt
             Vector3 radomeWorld = root.TransformPoint(new Vector3(0f, -.13f, 4.31f) * size);
             Transform collar = AttachGroup("Wreck_Radome_Child", root, radome.transform, radomeWorld, size,
                 cap => cap.HollowRing(Vector3.zero, Vector3.forward, .18f, .27f, .05f, 10),
-                spar =>
-                {
-                    spar.Box(new Vector3(-.18f, 0f, -.03f), new Vector3(.04f, .08f, .10f));
-                    spar.Box(new Vector3(.18f, 0f, -.03f), new Vector3(.04f, .08f, .10f));
-                });
+                spar => PairX(spar, .18f, 0f, -.03f, new Vector3(.04f, .08f, .10f)));
             collar.gameObject.SetActive(false);
             result.Seams.Add(new SkylarkDamage.SeamCap
             {
@@ -1588,30 +1542,16 @@ internal static class SkylarkWreckArt
 
         // 4. Center <-> Engine firewall
         AddSeam("CenterEngine", rootPart, engine, new Vector3(0f, .06f, -1.90f),
-            cap =>
-            {
-                cap.Box(new Vector3(0f, .04f, 0f), new Vector3(1.20f, .76f, .05f));
-                cap.HollowRing(new Vector3(0f, .03f, 0f), Vector3.forward, .24f, .36f, .06f, 12);
-            },
-            spar =>
-            {
-                spar.Box(new Vector3(-.44f, .10f, 0f), new Vector3(.06f, .26f, .22f));
-                spar.Box(new Vector3(.44f, .10f, 0f), new Vector3(.06f, .26f, .22f));
-            });
+            cap => cap.Box(new Vector3(0f, .04f, 0f), new Vector3(1.20f, .76f, .05f))
+                .HollowRing(new Vector3(0f, .03f, 0f), Vector3.forward, .24f, .36f, .06f, 12),
+            spar => PairX(spar, .44f, .10f, 0f, new Vector3(.06f, .26f, .22f)));
 
         // 5. Engine <-> Tail exhaust bulkhead
         AddSeam("EngineTail", engine, tail, new Vector3(0f, .10f, -3.62f),
-            cap =>
-            {
-                cap.Box(new Vector3(0f, .02f, 0f), new Vector3(.84f, .50f, .05f));
-                cap.HollowRing(new Vector3(-.22f, -.02f, 0f), Vector3.forward, .07f, .12f, .06f, 10);
-                cap.HollowRing(new Vector3(.22f, -.02f, 0f), Vector3.forward, .07f, .12f, .06f, 10);
-            },
-            spar =>
-            {
-                spar.Box(new Vector3(-.30f, .06f, 0f), new Vector3(.045f, .16f, .18f));
-                spar.Box(new Vector3(.30f, .06f, 0f), new Vector3(.045f, .16f, .18f));
-            });
+            cap => cap.Box(new Vector3(0f, .02f, 0f), new Vector3(.84f, .50f, .05f))
+                .HollowRing(new Vector3(-.22f, -.02f, 0f), Vector3.forward, .07f, .12f, .06f, 10)
+                .HollowRing(new Vector3(.22f, -.02f, 0f), Vector3.forward, .07f, .12f, .06f, 10),
+            spar => PairX(spar, .30f, .06f, 0f, new Vector3(.045f, .16f, .18f)));
 
         foreach (string side in new[] { "L", "R" })
         {
@@ -1624,72 +1564,42 @@ internal static class SkylarkWreckArt
             AeroPart endplate = PartOf("Endplate_" + side);
             AeroPart intake = PartOf("Intake_" + side);
 
-            // 6. Upper wing roots
+            // 6-9. Wing, sidepod, canard, and rear arm roots
             AddSeam("Wing_" + side, rootPart, wing, new Vector3(sign * .88f, .31f, -.69f),
                 cap => cap.Box(Vector3.zero, new Vector3(.05f, .13f, 1.85f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, .01f, .42f), new Vector3(.26f, .065f, .07f));
-                    spar.Box(new Vector3(0f, -.01f, -.38f), new Vector3(.26f, .055f, .07f));
-                    spar.Cylinder(new Vector3(-.11f, .01f, .04f), new Vector3(.11f, .01f, .04f), .018f, .018f, 6);
-                });
-
-            // 7. Sidepod roots
+                spar => BeamAndCable(spar, new Vector3(0f, .01f, .42f), new Vector3(.26f, .065f, .07f),
+                    new Vector3(0f, -.01f, -.38f), new Vector3(.26f, .055f, .07f), .11f, .01f, .04f, .018f, 6));
             AddSeam("Sidepod_" + side, rootPart, sidepod, new Vector3(sign * .78f, -.20f, -.68f),
                 cap => cap.Box(Vector3.zero, new Vector3(.05f, .34f, 2.20f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, .06f, .45f), new Vector3(.22f, .08f, .08f));
-                    spar.Box(new Vector3(0f, -.06f, -.45f), new Vector3(.22f, .08f, .08f));
-                    spar.Cylinder(new Vector3(-.10f, 0f, -.05f), new Vector3(.10f, 0f, -.05f), .022f, .022f, 6);
-                });
-
-            // 8. Front canard / fan boom roots with HV drive cable stubs
+                spar => BeamAndCable(spar, new Vector3(0f, .06f, .45f), new Vector3(.22f, .08f, .08f),
+                    new Vector3(0f, -.06f, -.45f), new Vector3(.22f, .08f, .08f), .10f, 0f, -.05f, .022f, 6));
             AddSeam("Canard_" + side, nose, canard, new Vector3(sign * .48f, .14f, 3.04f),
                 cap => cap.Box(Vector3.zero, new Vector3(.05f, .18f, .76f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, 0f, .14f), new Vector3(.24f, .09f, .10f));
-                    spar.Box(new Vector3(0f, 0f, -.16f), new Vector3(.22f, .07f, .08f));
-                    spar.Cylinder(new Vector3(-.12f, .02f, 0f), new Vector3(.12f, .02f, 0f), .024f, .024f, 8);
-                });
-
-            // 9. Rear fan arm roots with HV drive cable stubs
+                spar => BeamAndCable(spar, new Vector3(0f, 0f, .14f), new Vector3(.24f, .09f, .10f),
+                    new Vector3(0f, 0f, -.16f), new Vector3(.22f, .07f, .08f), .12f, .02f, 0f, .024f, 8));
             AddSeam("Arm_" + side, engine, arm, new Vector3(sign * .48f, .44f, -3.02f),
                 cap => cap.Box(Vector3.zero, new Vector3(.05f, .20f, .74f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, 0f, .16f), new Vector3(.24f, .09f, .10f));
-                    spar.Box(new Vector3(0f, 0f, -.14f), new Vector3(.22f, .07f, .08f));
-                    spar.Cylinder(new Vector3(-.12f, .02f, 0f), new Vector3(.12f, .02f, 0f), .024f, .024f, 8);
-                });
+                spar => BeamAndCable(spar, new Vector3(0f, 0f, .16f), new Vector3(.24f, .09f, .10f),
+                    new Vector3(0f, 0f, -.14f), new Vector3(.22f, .07f, .08f), .12f, .02f, 0f, .024f, 8));
 
             // 10. V-Tail fin roots
+            Quaternion finRot = Quaternion.Euler(0f, 0f, -sign * 42f);
             AddSeam("Fin_" + side, tail, fin, new Vector3(sign * .25f, .34f, -4.18f),
-                cap => cap.Box(Vector3.zero, new Vector3(.07f, .05f, .92f), Quaternion.Euler(0f, 0f, -sign * 42f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, .02f, .18f), new Vector3(.03f, .22f, .06f), Quaternion.Euler(0f, 0f, -sign * 42f));
-                    spar.Box(new Vector3(0f, .02f, -.22f), new Vector3(.03f, .20f, .05f), Quaternion.Euler(0f, 0f, -sign * 42f));
-                });
+                cap => cap.Box(Vector3.zero, new Vector3(.07f, .05f, .92f), finRot),
+                spar => spar.Box(new Vector3(0f, .02f, .18f), new Vector3(.03f, .22f, .06f), finRot)
+                    .Box(new Vector3(0f, .02f, -.22f), new Vector3(.03f, .20f, .05f), finRot));
 
             // 11. Wingtip endplate seams
             AddSeam("Wingtip_" + side, wing, endplate, new Vector3(sign * 3.88f, .31f, -1.68f),
                 cap => cap.Box(Vector3.zero, new Vector3(.03f, .07f, .76f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, 0f, .16f), new Vector3(.16f, .028f, .04f));
-                    spar.Box(new Vector3(0f, 0f, -.16f), new Vector3(.16f, .028f, .04f));
-                });
+                spar => spar.Box(new Vector3(0f, 0f, .16f), new Vector3(.16f, .028f, .04f))
+                    .Box(new Vector3(0f, 0f, -.16f), new Vector3(.16f, .028f, .04f)));
 
             // 12. Dorsal intake scoops
             AddSeam("Intake_" + side, rootPart, intake, new Vector3(sign * .65f, .44f, -1.10f),
                 cap => cap.Box(Vector3.zero, new Vector3(.28f, .24f, .05f)),
-                spar =>
-                {
-                    spar.Box(new Vector3(0f, .10f, 0f), new Vector3(.24f, .035f, .18f));
-                    spar.Box(new Vector3(0f, -.10f, 0f), new Vector3(.24f, .035f, .18f));
-                });
+                spar => spar.Box(new Vector3(0f, .10f, 0f), new Vector3(.24f, .035f, .18f))
+                    .Box(new Vector3(0f, -.10f, 0f), new Vector3(.24f, .035f, .18f)));
         }
 
         // Per-duct battle-damage scorch plates attached to each Duct_<FL|FR|RL|RR> so damaged ducts visibly scar.
@@ -1697,23 +1607,23 @@ internal static class SkylarkWreckArt
         for (int d = 0; d < suffixes.Length; d++)
         {
             if (!nodes.TryGetValue("Duct_" + suffixes[d], out Transform duct) || duct == null) continue;
-            var scorch = new SkylarkMeshKit.Builder();
-            for (int k = 0; k < 4; k++)
+            Transform plate = SkylarkMeshKit.Part("Wreck_DuctDmg_" + suffixes[d], duct, SkylarkMeshKit.CharredComposite, duct.gameObject.layer, scorch =>
             {
-                float ang = (k * 1.45f + d * .7f);
-                float r = 1.148f;
-                var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
-                var tangent = new Vector3(-radial.y, radial.x, 0f);
-                Vector3 center = radial * r + Vector3.forward * (k % 2 == 0 ? -.02f : -.11f);
-                scorch.Quad(
-                    center - tangent * .18f + Vector3.forward * .07f,
-                    center + tangent * .18f + Vector3.forward * .06f,
-                    center + tangent * .15f - Vector3.forward * .08f,
-                    center - tangent * .16f - Vector3.forward * .07f,
-                    radial);
-            }
-            Transform plate = scorch.Attach("Wreck_DuctDmg_" + suffixes[d], duct, Vector3.zero, Quaternion.identity, Vector3.one,
-                SkylarkMeshKit.CharredComposite, duct.gameObject.layer, castShadows: false);
+                for (int k = 0; k < 4; k++)
+                {
+                    float ang = (k * 1.45f + d * .7f);
+                    float r = 1.148f;
+                    var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
+                    var tangent = new Vector3(-radial.y, radial.x, 0f);
+                    Vector3 center = radial * r + Vector3.forward * (k % 2 == 0 ? -.02f : -.11f);
+                    scorch.Quad(
+                        center - tangent * .18f + Vector3.forward * .07f,
+                        center + tangent * .18f + Vector3.forward * .06f,
+                        center + tangent * .15f - Vector3.forward * .08f,
+                        center - tangent * .16f - Vector3.forward * .07f,
+                        radial);
+                }
+            }, castShadows: false);
             plate.gameObject.SetActive(false);
             result.DuctScorch[d] = plate.gameObject;
         }
@@ -1727,19 +1637,19 @@ internal static class SkylarkWreckArt
         Transform group = SkylarkTemplate.Empty(name, parent, worldOrigin);
         group.rotation = aircraft.rotation;
         group.localScale = Vector3.one * size;
-        group.gameObject.layer = parent.gameObject.layer;
+        int layer = group.gameObject.layer = parent.gameObject.layer;
 
         if (buildCap != null)
         {
             var cap = new SkylarkMeshKit.Builder();
             buildCap(cap);
-            if (!cap.IsEmpty) cap.Attach(name + "_Cap", group, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.CharredComposite, group.gameObject.layer, castShadows: false);
+            if (!cap.IsEmpty) cap.Attach(name + "_Cap", group, SkylarkMeshKit.CharredComposite, layer, castShadows: false);
         }
         if (buildSpar != null)
         {
             var spar = new SkylarkMeshKit.Builder();
             buildSpar(spar);
-            if (!spar.IsEmpty) spar.Attach(name + "_Spar", group, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.TornSpar, group.gameObject.layer, castShadows: false);
+            if (!spar.IsEmpty) spar.Attach(name + "_Spar", group, SkylarkMeshKit.TornSpar, layer, castShadows: false);
         }
         return group;
     }

@@ -93,4 +93,31 @@ public static class AvLay
         img.raycastTarget = false;
         return img;
     }
+
+    public static Image Rule(RectTransform parent, string name, float x, float y, float w, float h, Color color)
+    {
+        Image img = Solid(parent, name, color);
+        Place(img.rectTransform, x, y, w, h);
+        return img;
+    }
+
+    public static AvFrame Framed(RectTransform parent, string name, AvChamfer chamfer, Color fill, Color stroke, float strokeWidth = 1f)
+    {
+        AvFrame frame = AvFrame.Add(parent, name, chamfer);
+        frame.Paint(fill, stroke);
+        frame.Stroke = strokeWidth;
+        return frame;
+    }
+
+    public static void Show(Component component, bool visible)
+    {
+        if (component != null && component.gameObject.activeSelf != visible)
+            component.gameObject.SetActive(visible);
+    }
+
+    public static void Show(GameObject gameObject, bool visible)
+    {
+        if (gameObject != null && gameObject.activeSelf != visible)
+            gameObject.SetActive(visible);
+    }
 }

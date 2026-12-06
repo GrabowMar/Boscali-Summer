@@ -350,7 +350,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
                 await UniTask.NextFrame(token);
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
     }
 
     private async UniTask LoadVoice(string file, int round, CancellationToken token)
@@ -366,7 +369,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             voiceClips[file] = clip;
             clip = null;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception error) { log?.LogWarning("[Scenario] voice '" + file + "' could not be loaded: " + error.Message); }
         finally { if (clip != null) Destroy(clip); }
     }
@@ -376,8 +382,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         token.ThrowIfCancellationRequested();
         string path = null;
         try { path = MusicFile(file); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+        {
+            ModLog.WarnOnce("ScenarioHost.AudioRead:" + file, error);
+        }
         if (path == null) { log?.LogWarning("[Scenario] " + kind + " '" + file + "' could not be read."); return null; }
         AudioType type = file.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ? AudioType.OGGVORBIS : AudioType.MPEG;
         using (UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, type))
@@ -462,7 +470,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             log?.LogInfo("[Scenario] music '" + file + "' playing, " + clip.length.ToString("0") + " s.");
             clip = null;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception error) { log?.LogWarning("[Scenario] music '" + file + "' could not be loaded: " + error.Message); }
         finally { if (clip != null) Destroy(clip); }
     }
@@ -602,8 +613,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     {
         string path = null;
         try { path = MusicFile(file, MaxVideoBytes); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+        {
+            ModLog.WarnOnce("ScenarioHost.VideoRead:" + file, error);
+        }
         if (path == null) { log?.LogWarning("[Scenario] video '" + file + "' could not be read."); return; }
         view.PlayVideo(path, why => log?.LogWarning("[Scenario] video '" + file + "': " + why));
     }
@@ -848,10 +861,14 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
 
     private void OnDestroy()
     {
-        if (Active == this) Active = null;
+        if (ReferenceEquals(Active, this)) Active = null;
         MissionProfile.Preparing -= Listen;
         MissionManager.onObjectiveStarted -= ObjectiveStarted;
         MissionManager.onObjectiveComplete -= ObjectiveDone;
         Unbind();
+        scriptOf = null;
+        library = null;
+        textSpeed = null;
+        log = null;
     }
 }

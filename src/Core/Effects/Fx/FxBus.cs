@@ -189,8 +189,9 @@ internal static class FxBus
                 }
                 return FxQualityMapper.Map(QualitySettings.GetQualityLevel(), count);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("FxBus.Quality", ex);
                 return FxQuality.High;
             }
         }

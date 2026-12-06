@@ -334,23 +334,8 @@ internal sealed partial class WingService
             : $"#{m.Number} {why}; no field to return to");
     }
 
-    private static TransitionReason MapFromExit(TacticalExitReason r) => r switch
-    {
-        TacticalExitReason.Fuel => TransitionReason.Fuel,
-        TacticalExitReason.NoTarget => TransitionReason.NoTarget,
-        TacticalExitReason.Winchester => TransitionReason.Winchester,
-        TacticalExitReason.Leash => TransitionReason.Leash,
-        _ => TransitionReason.None,
-    };
-
-    private static TacticalExitReason MapToExit(TransitionReason r) => r switch
-    {
-        TransitionReason.Fuel => TacticalExitReason.Fuel,
-        TransitionReason.NoTarget => TacticalExitReason.NoTarget,
-        TransitionReason.Winchester => TacticalExitReason.Winchester,
-        TransitionReason.Leash => TacticalExitReason.Leash,
-        _ => TacticalExitReason.None,
-    };
+    private static TransitionReason MapFromExit(TacticalExitReason r) => WingTacticsMath.MapFromExit(r);
+    private static TacticalExitReason MapToExit(TransitionReason r) => WingTacticsMath.MapToExit(r);
 
     public void Spread(Aircraft a, List<WeaponStation> stations, ref CombatAI.TargetSearchResults result)
     {
@@ -385,9 +370,10 @@ internal sealed partial class WingService
             int committed = 0;
             for (int i = 0; i < others; i++) if (ReferenceEquals(othersTargets[i], u)) committed++;
             bool players = playerTargets != null && playerTargets.Contains(u);
-            float bonus = ReferenceEquals(u, mine) ? AirTactics.KeepBonus : 1f;
-            if (ReferenceEquals(u, mateTarget)) bonus *= AirTactics.PairBonus;
-            if (u is Aircraft bandit && MenacesFriend(bandit, tracking.GetPosition().ToVec3(), friends)) bonus *= AirTactics.CoverBonus;
+            float bonus = WingTacticsMath.SpreadBonus(
+                ReferenceEquals(u, mine),
+                ReferenceEquals(u, mateTarget),
+                u is Aircraft bandit && MenacesFriend(bandit, tracking.GetPosition().ToVec3(), friends));
             for (int s = 0; s < stations.Count; s++)
             {
                 WeaponStation w = stations[s];
@@ -517,16 +503,14 @@ internal sealed partial class WingService
         foreach (WingMember m in Members)
         {
             if (m.Released || !m.Alive || (who != null && !who(m))) continue;
-            string s = m.OnGround ? "on the ground" : m.Recovery != null ? "going home" : m.Settle != null ? "landing at its point"
-                : Unready(m) ?? "cannot enter combat";
+            string s = WingDutyRules.MemberCannotFightReason(m.OnGround, m.Recovery != null, m.Settle != null, Unready(m));
             why = (why == null ? "" : why + ", ") + "#" + m.Number + " " + s;
         }
         return why ?? "no wingman in the scope";
     }
 
     private string Unready(WingMember m) =>
-        m.Bingo.Bingo || m.Aircraft.GetFuelLevel() <= NativeCombatFuel ? "low on fuel"
-        : AmmoFraction(m) <= 0f ? "out of munitions" : null;
+        WingDutyRules.CombatUnreadyReason(m.Bingo.Bingo, m.Aircraft.GetFuelLevel(), NativeCombatFuel, AmmoFraction(m));
 
     private bool Attacking
     {

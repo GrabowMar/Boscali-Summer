@@ -320,6 +320,7 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
         serverStrikes.Clear();
         lateJoinStrikes.Clear();
         mapGesture.Reset();
+        SpaceCockpitThreatProbe.ResetForScene();
         SupportMapMode.GestureArmed = false;
         Status = "Select support option, then right-click on map.";
     }
@@ -328,6 +329,8 @@ internal sealed partial class SupportManager : MonoBehaviour, ISceneService
     {
         if (Active == this) Active = null;
         ResetForScene();
+        SpaceReplied = null;
+        CruiseReplied = null;
         SupportMapMode.GestureArmed = false;
     }
 

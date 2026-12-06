@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -11,19 +9,14 @@ internal static partial class VanillaMfdRebuild
 {
     private sealed class HudPriority
     {
-        private static readonly string[] ModeNotes =
+        private static readonly (AvIcon Glyph, string Note)[] ModeSpecs =
         {
-            "NAV: the priority set used with weapon safety on. Tap to switch the HUD to it.",
-            "GUN: the priority set used when the active store is a gun. Tap to switch the HUD to it.",
-            "A2A: the priority set used for stores rated best against air. Tap to switch the HUD to it.",
-            "A2G: the priority set used for stores rated best against surface. Tap to switch the HUD to it.",
-            "EW: the priority set used for anti-radar stores. Tap to switch the HUD to it.",
-            "LOG: the priority set used for stores with no combat rating. Tap to switch the HUD to it.",
-        };
-
-        private static readonly AvIcon[] ModeGlyphs =
-        {
-            AvIcon.MapPin, AvIcon.Target, AvIcon.Plane, AvIcon.Flame, AvIcon.Antenna, AvIcon.Stack2
+            (AvIcon.MapPin, "NAV: the priority set used with weapon safety on. Tap to switch the HUD to it."),
+            (AvIcon.Target, "GUN: the priority set used when the active store is a gun. Tap to switch the HUD to it."),
+            (AvIcon.Plane, "A2A: the priority set used for stores rated best against air. Tap to switch the HUD to it."),
+            (AvIcon.Flame, "A2G: the priority set used for stores rated best against surface. Tap to switch the HUD to it."),
+            (AvIcon.Antenna, "EW: the priority set used for anti-radar stores. Tap to switch the HUD to it."),
+            (AvIcon.Stack2, "LOG: the priority set used for stores with no combat rating. Tap to switch the HUD to it."),
         };
 
         private static readonly string[] CategoryNotes =
@@ -36,31 +29,6 @@ internal static partial class VanillaMfdRebuild
             "Gate: bases and structures. Open gives full-size HUD markers, closed shrinks them to a mark."
         };
 
-        private static readonly string[] VehicleNotes =
-        {
-            "Supply trucks. Tap to toggle them in the HUD priority list.",
-            "Unmanned vehicles. Tap to toggle them in the HUD priority list.",
-            "Light combat armor. Tap to toggle it in the HUD priority list.",
-            "Armored vehicles. Tap to toggle them in the HUD priority list.",
-            "Heavy tanks. Tap to toggle them in the HUD priority list.",
-            "Field artillery. Tap to toggle it in the HUD priority list.",
-            "Anti-air guns. Tap to toggle them in the HUD priority list.",
-            "Heat-seeking SAMs. Tap to toggle them in the HUD priority list.",
-            "Radar-guided SAMs. Tap to toggle them in the HUD priority list.",
-            "Search radars. Tap to toggle them in the HUD priority list."
-        };
-
-        private static readonly string[] BuildingNotes =
-        {
-            "Civilian sites. Listed gives them full-size HUD markers; unlisted keeps them minimised.",
-            "Industrial plants. Tap to toggle them in the HUD priority list.",
-            "Early warning radar. Tap to toggle it in the HUD priority list.",
-            "Fuel and supply depots. Tap to toggle them in the HUD priority list.",
-            "Hangars and shelters. Tap to toggle them in the HUD priority list.",
-            "Fortifications. Tap to toggle them in the HUD priority list.",
-            "Munitions stores. Tap to toggle them in the HUD priority list."
-        };
-
         private readonly Action changed;
         private readonly Dictionary<HUDOptions_ToggleButton, string> labels = new Dictionary<HUDOptions_ToggleButton, string>();
         private readonly AvSection modeSection, vehicleSection, buildingSection;
@@ -71,48 +39,47 @@ internal static partial class VanillaMfdRebuild
         {
             this.changed = changed;
             modeSection = page.Section(AvIcon.Focus2, "HUD MODE", "THE SET YOU EDIT");
-
-            modes = AddGrid(page, new MfdPagingGrid(page.Content, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false));
-            modes.SetGlyphs(i => i >= 0 && i < ModeGlyphs.Length ? ModeGlyphs[i] : AvIcon.Focus2);
+            modes = AddGrid(page, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false,
+                glyphs: i => i >= 0 && i < ModeSpecs.Length ? ModeSpecs[i].Glyph : AvIcon.Focus2);
 
             page.Section(AvIcon.Filter, "HUD GATES", "LIT = FULL MARKER");
-            gates = AddGrid(page, new MfdPagingGrid(page.Content, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false));
-            gates.SetGlyphs(i =>
-            {
-                HUDOptions o = Options;
-                return CategoryGlyph(o != null && o.listCategories != null && i < o.listCategories.Count
-                    ? NativeCategoryLabel(o.listCategories[i], i) : "", AvIcon.Filter);
-            });
+            gates = AddGrid(page, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false,
+                glyphs: i =>
+                {
+                    HUDOptions o = Options;
+                    return CategoryGlyph(o != null && o.listCategories != null && i < o.listCategories.Count
+                        ? NativeCategoryLabel(o.listCategories[i], i) : "", AvIcon.Filter);
+                });
 
             vehicleSection = page.Section(AvIcon.ChartArrows, "HUD GROUND TYPES", "LISTED = FULL MARKER");
-            vehicles = AddGrid(page, new MfdPagingGrid(page.Content, 5, 2, pager: true, rowHeight: 56f, tile: true));
-            vehicles.SetGlyphs(i => VehicleGlyph(TypeLabel(false, i), i));
-            AvControl[] vrow = page.Buttons(
-                new AvControl.Spec("ALL", () => SetTypes(false, i => true), AvButtonStyle.Default, AvIcon.CircleCheck),
-                new AvControl.Spec("AIR DEF", () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2),
-                new AvControl.Spec("ARMOR", () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield),
-                new AvControl.Spec("CLEAR", () => SetTypes(false, i => false), AvButtonStyle.Default, AvIcon.Eraser)).Controls;
+            vehicles = AddGrid(page, 5, 2, pager: true, rowHeight: 56f, tile: true,
+                glyphs: i => VehicleGlyph(TypeLabel(false, i), i));
+            AvControl[] vrow = MakeButtons(page,
+                new ButtonSpec("ALL", () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
+                    "All: draw every vehicle type on the HUD priority list."),
+                new ButtonSpec("AIR DEF", () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2,
+                    "Air defence: keep only AAA, IR SAM, R SAM and RADAR, and switch every other vehicle type off."),
+                new ButtonSpec("ARMOR", () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield,
+                    "Armor: keep only LCV, AFV and MBT, and switch every other vehicle type off."),
+                new ButtonSpec("CLEAR", () => SetTypes(false, _ => false), AvButtonStyle.Default, AvIcon.Eraser,
+                    "Clear: switch off every vehicle type. The HUD draws no vehicle priority marks."));
             vehAll = vrow[0];
             vehClear = vrow[3];
-            vehAll.Help = "All: draw every vehicle type on the HUD priority list.";
-            vrow[1].Help = "Air defence: keep only AAA, IR SAM, R SAM and RADAR, and switch every other vehicle type off.";
-            vrow[2].Help = "Armor: keep only LCV, AFV and MBT, and switch every other vehicle type off.";
-            vehClear.Help = "Clear: switch off every vehicle type. The HUD draws no vehicle priority marks.";
 
             buildingSection = page.Section(AvIcon.BuildingBank, "HUD STRUCTURE TYPES", "LISTED = FULL MARKER");
-            buildings = AddGrid(page, new MfdPagingGrid(page.Content, 4, 2, pager: true, rowHeight: 56f, tile: true));
-            buildings.SetGlyphs(i => BuildingGlyph(TypeLabel(true, i), i));
-            AvControl[] brow = page.Buttons(
-                new AvControl.Spec("ALL", () => SetTypes(true, i => true), AvButtonStyle.Default, AvIcon.CircleCheck),
-                new AvControl.Spec("STRIKE", () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target),
-                new AvControl.Spec("MILITARY", () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield),
-                new AvControl.Spec("CLEAR", () => SetTypes(true, i => false), AvButtonStyle.Default, AvIcon.Eraser)).Controls;
+            buildings = AddGrid(page, 4, 2, pager: true, rowHeight: 56f, tile: true,
+                glyphs: i => BuildingGlyph(TypeLabel(true, i), i));
+            AvControl[] brow = MakeButtons(page,
+                new ButtonSpec("ALL", () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck,
+                    "All: draw every building type on the HUD priority list, civilians included."),
+                new ButtonSpec("STRIKE", () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target,
+                    "Strike: keep only RDR, DEP, HGR and AMMO, the strategic strike targets, and switch the rest off."),
+                new ButtonSpec("MILITARY", () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield,
+                    "Military: keep every military installation and switch civilian sites off."),
+                new ButtonSpec("CLEAR", () => SetTypes(true, _ => false), AvButtonStyle.Default, AvIcon.Eraser,
+                    "Clear: switch off every building type. The HUD draws no building priority marks."));
             bldAll = brow[0];
             bldClear = brow[3];
-            bldAll.Help = "All: draw every building type on the HUD priority list, civilians included.";
-            brow[1].Help = "Strike: keep only RDR, DEP, HGR and AMMO, the strategic strike targets, and switch the rest off.";
-            brow[2].Help = "Military: keep every military installation and switch civilian sites off.";
-            bldClear.Help = "Clear: switch off every building type. The HUD draws no building priority marks.";
         }
 
         private static HUDOptions Options => SceneSingleton<HUDOptions>.i;
@@ -140,7 +107,7 @@ internal static partial class VanillaMfdRebuild
             modes.SetData(o.listModes.Count,
                 i => i < 6 ? ((HUDOptions.HUDMode)i).ToString() : LabelFor(o.listModes[i], "MODE"),
                 i => o.listModes[i] != null && o.listModes[i].status, SelectMode,
-                details: i => i < ModeNotes.Length ? ModeNotes[i] : null);
+                details: i => i < ModeSpecs.Length ? ModeSpecs[i].Note : null);
             gates.SetData(o.listCategories.Count,
                 i => NativeCategoryLabel(o.listCategories[i], i),
                 i => o.listCategories[i] != null && o.listCategories[i].maximized, ToggleGate,
@@ -149,26 +116,31 @@ internal static partial class VanillaMfdRebuild
                 i => LabelFor(o.listVehicleTypes[i], "VEHICLE"),
                 i => o.listVehicleTypes[i] != null && o.listVehicleTypes[i].status, i => ToggleType(false, i),
                 icons: i => DefinitionIcon(o.listVehicleTypes[i]),
-                details: i => i < VehicleNotes.Length ? VehicleNotes[i] : null);
+                details: i => i < VehicleSpecs.Length ? VehicleSpecs[i].HudNote : null);
             buildings.SetData(o.listBuildingTypes.Count,
                 i => LabelFor(o.listBuildingTypes[i], "BUILDING"),
                 i => o.listBuildingTypes[i] != null && o.listBuildingTypes[i].status, i => ToggleType(true, i),
                 icons: i => DefinitionIcon(o.listBuildingTypes[i]),
-                details: i => i < BuildingNotes.Length ? BuildingNotes[i] : null);
+                details: i => i < BuildingSpecs.Length ? BuildingSpecs[i].HudNote : null);
 
-            int veh = CountEnabled(o.listVehicleTypes, static b => b.status), bld = CountEnabled(o.listBuildingTypes, static b => b.status);
-            vehicleSection.SetCaption(veh + "/" + o.listVehicleTypes.Count + " LISTED IN " + o.currentMode);
-            buildingSection.SetCaption(bld + "/" + o.listBuildingTypes.Count + " LISTED IN " + o.currentMode);
-            vehAll.Interactable = veh < o.listVehicleTypes.Count;
-            vehClear.Interactable = veh > 0;
-            bldAll.Interactable = bld < o.listBuildingTypes.Count;
-            bldClear.Interactable = bld > 0;
+            BindTypeSummary(o.listVehicleTypes, vehicleSection, o.currentMode, vehAll, vehClear);
+            BindTypeSummary(o.listBuildingTypes, buildingSection, o.currentMode, bldAll, bldClear);
         }
 
-        private string TypeLabel(bool buildings, int i)
+        private static void BindTypeSummary(
+            List<HUDOptions_ToggleButton> list, AvSection section, HUDOptions.HUDMode mode,
+            AvControl allBtn, AvControl clearBtn)
+        {
+            int count = CountEnabled(list, static b => b.status);
+            section.SetCaption(count + "/" + list.Count + " LISTED IN " + mode);
+            allBtn.Interactable = count < list.Count;
+            clearBtn.Interactable = count > 0;
+        }
+
+        private string TypeLabel(bool build, int i)
         {
             HUDOptions o = Options;
-            List<HUDOptions_ToggleButton> list = o == null ? null : buildings ? o.listBuildingTypes : o.listVehicleTypes;
+            List<HUDOptions_ToggleButton> list = o == null ? null : build ? o.listBuildingTypes : o.listVehicleTypes;
             return list != null && i >= 0 && i < list.Count ? LabelFor(list[i], "") : "";
         }
 
@@ -189,21 +161,21 @@ internal static partial class VanillaMfdRebuild
             Persist(o);
         }
 
-        private void ToggleType(bool buildings, int index)
+        private void ToggleType(bool build, int index)
         {
             HUDOptions o = Options;
             if (!Ready(o)) return;
-            List<HUDOptions_ToggleButton> list = buildings ? o.listBuildingTypes : o.listVehicleTypes;
+            List<HUDOptions_ToggleButton> list = build ? o.listBuildingTypes : o.listVehicleTypes;
             if (index < 0 || index >= list.Count || list[index] == null) return;
             list[index].Set(!list[index].status);
             Persist(o);
         }
 
-        private void SetTypes(bool buildings, Func<int, bool> on)
+        private void SetTypes(bool build, Func<int, bool> on)
         {
             HUDOptions o = Options;
             if (!Ready(o)) return;
-            List<HUDOptions_ToggleButton> list = buildings ? o.listBuildingTypes : o.listVehicleTypes;
+            List<HUDOptions_ToggleButton> list = build ? o.listBuildingTypes : o.listVehicleTypes;
             for (int i = 0; i < list.Count; i++) if (list[i] != null) list[i].Set(on(i));
             Persist(o);
         }

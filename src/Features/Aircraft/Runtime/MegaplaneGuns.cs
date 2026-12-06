@@ -1,12 +1,10 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -288,7 +286,6 @@ internal static class MegaplaneGuns
 
     // A cloned ship silo keeps the ship's whole magazine (NL-98 160, R9 128 per battery); an aircraft carries a few.
     private const int SiloRounds = 12;
-    private static readonly System.Reflection.FieldInfo LauncherMaxAmmo = AccessTools.Field(typeof(MissileLauncher), "maxAmmo");
 
     private static void CapSilo(GameObject clone)
     {
@@ -298,7 +295,7 @@ internal static class MegaplaneGuns
             l.ammo = Mathf.Min(l.ammo, left);
             left -= l.ammo;
             // OnEnable copies ammo into maxAmmo; set it too in case the clone was already enabled.
-            LauncherMaxAmmo?.SetValue(l, l.ammo);
+            GameRefs.AircraftRefs.MissileLauncherMaxAmmo?.SetValue(l, l.ammo);
         }
     }
 

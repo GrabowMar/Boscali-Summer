@@ -65,8 +65,10 @@ internal sealed class ScenarioLibrary
     public void SaveProgress()
     {
         try { Directory.CreateDirectory(Folder); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            ModLog.WarnOnce("ScenarioLibrary.SaveProgressDir", ex);
+        }
         if (!AtomicFile.WriteAllText(Path.Combine(Folder, ProgressFile), Progress.Format(), out string error))
             log?.LogWarning("[Scenario] campaign progress could not be saved: " + error);
     }
@@ -120,8 +122,11 @@ internal sealed class ScenarioLibrary
             if (files.Length > MaxUserScripts) Array.Resize(ref files, MaxUserScripts);
             return files;
         }
-        catch (IOException) { return Array.Empty<string>(); }
-        catch (UnauthorizedAccessException) { return Array.Empty<string>(); }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            ModLog.WarnOnce("ScenarioLibrary.UserFiles", ex);
+            return Array.Empty<string>();
+        }
     }
 
     private string Stamp()
@@ -134,8 +139,10 @@ internal sealed class ScenarioLibrary
                 var info = new FileInfo(file);
                 text.Append(info.Name).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks).Append(';');
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                ModLog.WarnOnce("ScenarioLibrary.Stamp:" + Path.GetFileName(file), ex);
+            }
         }
         return text.ToString();
     }

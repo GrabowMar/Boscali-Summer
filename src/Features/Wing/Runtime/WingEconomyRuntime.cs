@@ -7,6 +7,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Control;
 using BoscaliSummer.Core.Ai.Flight.Game;
 using BoscaliSummer.Core.Ai.Flight.Ground;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
@@ -459,10 +460,10 @@ internal static class WingLoadoutCatalog
         for (int i = 0; i < n; i++)
         {
             HardpointSet set = sets[i];
-            names[i] = set?.name;
+            names[i] = set != null ? set.name : null;
             withPrev[i] = set != null && set.SymmetryWithPrev;
-            pylons[i] = set?.hardpoints != null ? set.hardpoints.Count : 0;
-            List<byte> p = set?.precludingHardpointSets;
+            pylons[i] = set != null && set.hardpoints != null ? set.hardpoints.Count : 0;
+            List<byte> p = set != null ? set.precludingHardpointSets : null;
             precludes[i] = new int[p != null ? p.Count : 0];
             for (int j = 0; j < precludes[i].Length; j++) precludes[i][j] = p[j];
         }
@@ -558,7 +559,7 @@ internal static class WingLoadoutCatalog
             {
                 value = members[i] is FieldInfo field ? field.GetValue(mount) : ((PropertyInfo)members[i]).GetValue(mount, null);
             }
-            catch { }
+            catch (Exception e) { ModLog.WarnOnce("WingLoadoutCatalog.ReflectStation", e); }
             if (value is WeaponStation station) into.Add(station);
             else if (value is IEnumerable<WeaponStation> many)
                 foreach (WeaponStation each in many) if (each != null) into.Add(each);
@@ -614,6 +615,16 @@ internal static class WingLoadoutTemplates
     private const int SavedLiveryCeiling = 64;
 
     public static int Revision { get; private set; }
+
+    public static void Reset()
+    {
+        records.Clear();
+        liveries.Clear();
+        savedLiveries.Clear();
+        loaded = false;
+        savedLiveriesRevision = -1;
+        Revision++;
+    }
 
     public struct LiveryOption
     {

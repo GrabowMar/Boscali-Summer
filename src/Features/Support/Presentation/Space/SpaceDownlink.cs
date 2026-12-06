@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Domain.Space;
@@ -196,7 +197,11 @@ internal sealed class SpaceDownlink : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
-        if (window != null && window.Visible) { try { window.Hide(); } catch (Exception) { } }
+        if (window != null && window.Visible)
+        {
+            try { window.Hide(); }
+            catch (Exception ex) { ModLog.WarnOnce("Support.SpaceDownlink.DestroyHide", ex); }
+        }
         ReleaseCursor();
         if (pane != null) pane.Release();
     }

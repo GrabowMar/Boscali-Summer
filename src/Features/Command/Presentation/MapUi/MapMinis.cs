@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -269,7 +271,7 @@ internal static class MapMinis
             Color32[] pixels = read.GetPixels32();
             RenderTexture.active = active;
             RenderTexture.ReleaseTemporary(target);
-            Object.Destroy(read);
+            UnityEngine.Object.Destroy(read);
 
             solid = new bool[w * h];
             Color32 corner = pixels[0];
@@ -296,8 +298,9 @@ internal static class MapMinis
             // key on the background colour instead, and failing that use the generic aircraft model.
             if (Fill(true) * 10 >= w * h * 9 && Fill(false) * 10 >= w * h * 9) return null;
         }
-        catch (System.Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("Command.MapMinis", ex);
             return null;
         }
 

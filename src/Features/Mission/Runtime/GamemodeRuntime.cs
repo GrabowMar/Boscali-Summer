@@ -102,7 +102,13 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         FuzzballFlight.Reset();
     }
 
-    private void OnDestroy() { ResetForScene(); if (Active == this) Active = null; }
+    private void OnDestroy()
+    {
+        ResetForScene();
+        network = null;
+        resume = null;
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
 
     private void Update()
     {

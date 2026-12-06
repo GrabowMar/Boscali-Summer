@@ -84,6 +84,8 @@ internal static class CombatAccuracyScopePatch
 [HarmonyPatch(typeof(Missile), "StartMissile")]
 internal static class CombatMissileStartPatch
 {
+    private static bool Prepare() => GameRefs.NativeCore.MissileStartMissile != null;
+
     private static void Postfix(Missile __instance)
     {
         try { if (CombatAdjustService.Active != null) CombatAdjustService.Active.OnMissileStart(__instance); }
@@ -91,9 +93,12 @@ internal static class CombatMissileStartPatch
     }
 }
 
-[HarmonyPatch(typeof(Missile), "LocalStart")]
+[HarmonyPatch]
 internal static class CombatMissileLocalStartPatch
 {
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileLocalStart;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static void Prefix(Missile __instance)
     {
         try { if (CombatAdjustService.Active != null) CombatAdjustService.Active.OnLocalStart(__instance); }
@@ -140,12 +145,11 @@ internal static class MissileWaterImpactPatch
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
     {
         var codes = new List<CodeInstruction>(instructions);
-        MethodInfo detonate = AccessTools.Method(typeof(Missile), nameof(Missile.Detonate),
-            new[] { typeof(Vector3), typeof(bool), typeof(bool) });
-        MethodInfo up = AccessTools.PropertyGetter(typeof(Vector3), nameof(Vector3.up));
-        MethodInfo body = AccessTools.PropertyGetter(typeof(Unit), nameof(Unit.rb));
-        MethodInfo zero = AccessTools.PropertyGetter(typeof(Vector3), nameof(Vector3.zero));
-        MethodInfo velocity = AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.velocity));
+        MethodInfo detonate = GameRefs.NativeCore.MissileDetonate;
+        MethodInfo up = GameRefs.TheaterAndAiRefs.Vector3UpGetter;
+        MethodInfo body = GameRefs.TheaterAndAiRefs.UnitRbGetter;
+        MethodInfo zero = GameRefs.TheaterAndAiRefs.Vector3ZeroGetter;
+        MethodInfo velocity = GameRefs.TheaterAndAiRefs.RigidbodyVelocitySetter;
         int matches = 0, at = -1;
         if (detonate != null && up != null && body != null && zero != null && velocity != null)
             for (int i = 8; i < codes.Count; i++)
@@ -161,7 +165,7 @@ internal static class MissileWaterImpactPatch
         }
 
         codes[at].opcode = OpCodes.Call;
-        codes[at].operand = AccessTools.Method(typeof(MissileWaterImpactPatch), nameof(SetWaterVelocity));
+        codes[at].operand = ((Action<Rigidbody, Vector3>)SetWaterVelocity).Method;
         return codes;
     }
 

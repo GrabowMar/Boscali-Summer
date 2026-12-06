@@ -30,8 +30,7 @@ internal sealed partial class NetworkRoom
         infra = new FrontBox(column, skin, "Infrastructure", 0f, 0f, cw, ch, "INFRASTRUCTURE · NETWORK", AvIcon.Database, FrontLook.Terminal).Tagged("tty4");
         RectTransform b = infra.Rect;
         float secW = cw - 2f * SecX, cardW = cw - 2f * CardX;
-        infraG = FrontVector.Add(b, "Sections");
-        AvLay.Place(infraG.rectTransform, 0f, 0f, cw, ch);
+        infraG = FrontKit.Vec(b, "Sections", cw, ch);
         skin.Add(() =>
         {
             infraG.Clear();
@@ -44,18 +43,16 @@ internal sealed partial class NetworkRoom
         });
         fundsBar = new FrontFundsBar(b, skin, SecX, secW, Bright, PhosDim);
 
-        dcHead = SecHead(b, "DcHead", DcY);
-        dcNote = FrontKit.Mono(b, "DcNote", SecX + 190f, DcY + 5f, 170f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
-        dcNote.text = "EACH RUNS ONE TRUCK";
+        dcHead = FrontKit.Head(b, "DcHead", SecX + 10f, DcY + 5f, 178f);
+        dcNote = FrontKit.Mono(b, "DcNote", SecX + 190f, DcY + 5f, 170f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft, text: "EACH RUNS ONE TRUCK");
         buildDc = Small(b, "BUILD DATA CENTER", SecX + secW - 8f - 190f, DcY + 4f, 190f, () => Arm(PickMode.Center),
             "Arms a pick on the map: click within 8 km of an airbase you hold (they are ringed). Press again or Esc to cancel. Front funds pay, then it builds (2:00).");
         buildDc.SetStyle(AvButtonStyle.Primary);
         for (int i = 0; i < centerCards.Length; i++) centerCards[i] = new InfraCard(this, b, CardX, DcY + 32f + i * CardStep, cardW, false, i);
         dcHint = Wrapped(b, "DcHint", CardX + 2f, DcY + SecH - 32f, cardW - 4f, 30f, 10.5f);
 
-        trHead = SecHead(b, "TrHead", TrY);
-        trNote = FrontKit.Mono(b, "TrNote", SecX + 190f, TrY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
-        trNote.text = "REACH = WHERE HACKS START";
+        trHead = FrontKit.Head(b, "TrHead", SecX + 10f, TrY + 5f, 178f);
+        trNote = FrontKit.Mono(b, "TrNote", SecX + 190f, TrY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft, text: "REACH = WHERE HACKS START");
         deploy = Small(b, "DEPLOY TRUCK", SecX + secW - 8f - 190f, TrY + 4f, 190f, () => Arm(PickMode.Truck),
             "Arms a pick on the map: click within 20 km of a data center (standing or queued; they are ringed). Press again or Esc to cancel. Front funds pay, then it builds (1:30).");
         deploy.SetStyle(AvButtonStyle.Primary);
@@ -64,8 +61,7 @@ internal sealed partial class NetworkRoom
 
         standingOrders = new FrontStandingOrders(b, skin, actions, Front.Cyber, Orders, SecX, secW, CardX, cardW, OrderY, Bright, PhosDim, Amber);
 
-        TMP_Text keyHead = SecHead(b, "KeyHead", KeyY);
-        keyHead.text = "ON THE MAP";
+        TMP_Text keyHead = FrontKit.Head(b, "KeyHead", SecX + 10f, KeyY + 5f, 178f, "ON THE MAP");
         string[] words = { "YOURS (DATA CENTER, TRUCK)", "QUEUED BUILD", "TRUCK REACH", "BREACHED · AN ENEMY INSIDE", "IN REACH · HOP IT", "HELD", "HOPPING", "OUT OF REACH" };
         var keyText = new TMP_Text[words.Length];
         for (int i = 0; i < words.Length; i++)
@@ -90,20 +86,17 @@ internal sealed partial class NetworkRoom
             Vector2 p = new Vector2(x + 8f + (i / 4) * colW, y + (i % 4) * 18f);
             switch (i)
             {
-                case 0: g.Disc(p, 7f, Glass, 6); Hex(g, p, 7f, Phos, 1.4f); g.Disc(p, 2f, Phos, 8); break;
-                case 1: DashedHex(g, p, 7f, Phos.WithAlpha(0.85f)); break;
+                case 0: g.Disc(p, 7f, Glass, 6); g.Hex(p, 7f, Phos, 1.4f); g.Disc(p, 2f, Phos, 8); break;
+                case 1: g.Hex(p, 7f, Phos.WithAlpha(0.85f), 1.6f, dashed: true); break;
                 case 2: g.Ring(p, 7f, 1.2f, Phos.WithAlpha(0.7f), 20, 1f, 1f); break;
-                case 3: Hex(g, p, 6f, Phos, 1.2f); Flag(g, p + new Vector2(3f, 7f), 12f, TraceRed); break;
+                case 3: g.Hex(p, 6f, Phos, 1.2f); Flag(g, p + new Vector2(3f, 7f), 12f, TraceRed); break;
                 default:
                     Color k = i == 4 ? Amber : i == 5 ? Phos : i == 6 ? HopInk : OutInk;
-                    g.Disc(p, 7f, Glass, 6); Hex(g, p, 7f, k.WithAlpha(0.6f), 1f); g.Disc(p, 2.4f, k, 8);
+                    g.Disc(p, 7f, Glass, 6); g.Hex(p, 7f, k.WithAlpha(0.6f), 1f); g.Disc(p, 2.4f, k, 8);
                     break;
             }
         }
     }
-
-    private static TMP_Text SecHead(RectTransform p, string name, float y) =>
-        FrontKit.Mono(p, name, SecX + 10f, y + 5f, 178f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
 
     private AvControl Small(RectTransform p, string label, float x, float y, float w, Action click, string help) =>
         FrontKit.Button(p, label, x, y, w, 24f, Phos, click, help);
@@ -155,8 +148,8 @@ internal sealed partial class NetworkRoom
     private void Hint(TMP_Text t, PickMode mode, string why, string verb, string offer)
     {
         bool armed = pick == mode;
-        string s = armed ? PickWords(false) : why.Length > 0 ? verb + " · " + why : offer;
-        FrontKit.Set(t, s, armed && pickMiss.Length > 0 ? TraceRed : armed || why.Length > 0 ? Amber : PhosDim);
+        string s = FrontPanels.HintLine(armed, armed ? PickWords(false) : "", pickMiss, why, verb, offer, TraceRed, Amber, PhosDim, out Color ink);
+        FrontKit.Set(t, s, ink);
     }
 
     private sealed class InfraCard
@@ -181,16 +174,14 @@ internal sealed partial class NetworkRoom
             AvLay.Place(root, x, y, w, CardH);
             frame = FrontKit.Panel(root, "Frame", 0f, 0f, w, CardH, 0f, 0f);
             rail = FrontKit.Solid(root, "Rail", 0f, 0f, 3f, CardH, Color.clear);
-            glyph = FrontVector.Add(root, "Glyph");
-            AvLay.Place(glyph.rectTransform, 0f, 0f, w, CardH);
+            glyph = FrontKit.Vec(root, "Glyph", w, CardH);
             name = FrontKit.Mono(root, "Name", 32f, 2f, w - 32f - 262f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
             state = FrontKit.Mono(root, "State", w - 8f - 254f, 2f, 254f, 18f, 10.5f, TextAlignmentOptions.MidlineRight, true);
             lineA = FrontKit.Mono(root, "LineA", 10f, 23f, w - 20f - 196f, 15f, 10.5f, TextAlignmentOptions.MidlineLeft);
             lineB = FrontKit.Mono(root, "LineB", 10f, 40f, w - 20f - 196f, 15f, 10.5f, TextAlignmentOptions.MidlineLeft);
             bar = new FrontBar(root, room.skin, 10f, 61f, w - 20f - 196f, 6f);
             act = room.Small(root, truck ? "RELOCATE" : "REBUILD", w - 8f - 186f, 28f, 186f, Press, "");
-            AvHit hit = AvHit.On(frame);
-            hit.Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Click(); };
+            AvHit.On(frame).Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Click(); };
             room.skin.Add(Restyle);
         }
 
@@ -241,24 +232,15 @@ internal sealed partial class NetworkRoom
             else if (s == InfraState.Building)
             {
                 ushort row = truck ? unit.Row : center.Row;
-                bool building = FrontPanels.QueueRow(v, row, out FrontQueueView q) && q.Building;
-                int total = Mathf.RoundToInt(q.Cost), funded = building ? total : Mathf.Min(total, Mathf.RoundToInt(q.Cost * q.Progress)), chip = FrontPanels.ChipAp(q);
-                int left = truck ? unit.BuildLeft : center.BuildLeft;
+                fill = truck ? unit.Progress : center.Progress;
+                FrontPanels.BuildCardState(v, row, fill, truck ? unit.BuildLeft : center.BuildLeft,
+                    "BUILDING ", truck ? "ROLLS OUT IN " : "UP IN ", truck ? "" : " · THEN IT RUNS A TRUCK",
+                    out int chip, out bool building, out st, out a, out b);
                 nm += " · " + (truck ? unit.Grid : center.Place);
-                k = Amber; sk = building ? Amber : HopInk;
-                st = building ? FrontPanels.Clocked("BUILDING ", left) : "FUNDING " + Mathf.RoundToInt(Mathf.Clamp01(truck ? unit.Progress : center.Progress) * 100f) + " %";
-                a = building ? FrontPanels.Clocked(truck ? "ROLLS OUT IN " : "UP IN ", left, FrontPanels.AnyMoment) + (truck ? "" : " · THEN IT RUNS A TRUCK") : funded + " / " + total + " FUNDS";
-                b = building ? "" : "FRONT FUNDS PAY IT · CHIP IN SPEEDS IT UP";
-                showBar = true; fill = truck ? unit.Progress : center.Progress; bk = building ? Amber : HopInk;
-                dashed = true;
+                k = Amber; sk = bk = building ? Amber : HopInk;
+                showBar = true; dashed = true;
                 showAct = chip > 0;
-                if (showAct)
-                {
-                    OpsKit.Label(act, "CHIP IN · " + FrontPanels.Pays(chip));
-                    OpsKit.Enable(act, v.Allocation >= chip);
-                    act.Latched = false;
-                    act.Help = "Optional: speed it up with your allocation. Front funds pay for it anyway.";
-                }
+                if (showAct) FrontPanels.BindChipIn(act, chip, v.Allocation);
             }
             else if (s == InfraState.Lost)
             {
@@ -269,10 +251,8 @@ internal sealed partial class NetworkRoom
                 if (!truck)
                 {
                     showAct = true;
-                    OpsKit.Label(act, "REBUILD");
-                    OpsKit.Enable(act, room.dcWhy.Length == 0);
-                    act.Latched = false;
-                    act.Help = room.dcWhy.Length == 0 ? "Queues a new DATA CENTER at the same point, full price. The host checks the airbase is still yours." : room.dcWhy;
+                    FrontPanels.BindButton(act, "REBUILD", room.dcWhy.Length == 0, false,
+                        room.dcWhy.Length == 0 ? "Queues a new DATA CENTER at the same point, full price. The host checks the airbase is still yours." : room.dcWhy);
                 }
             }
             else if (truck && s == InfraState.Packing)
@@ -280,7 +260,7 @@ internal sealed partial class NetworkRoom
                 nm += " · " + unit.Grid;
                 int left = room.PackLeft(slot, v.Now);
                 k = Amber; sk = Amber; dashed = true;
-                st = "PACKING · REDEPLOYS IN ~" + FrontKit.Clock(Mathf.Max(0, left));
+                st = "PACKING · REDEPLOYS IN ~" + FrontKit.Clock(Math.Max(0, left));
                 a = "OFFLINE · NO REACH UNTIL IT REDEPLOYS";
                 b = "REDEPLOYS AT THE PICKED SPOT";
             }
@@ -295,11 +275,9 @@ internal sealed partial class NetworkRoom
                 showBar = true; fill = unit.Trace; bk = unit.Trace >= 0.6f ? TraceRed : unit.Trace >= 0.25f ? Amber : Phos;
                 showAct = true;
                 bool armed = room.pick == PickMode.Relocate && room.moveTruck == slot, ring = room.Rings(v, PickMode.Relocate).Count > 0;
-                OpsKit.Label(act, "RELOCATE");
-                act.Latched = armed;
-                OpsKit.Enable(act, armed || ring);
-                act.Help = ring ? "Pack it up and pick a new spot on the map within 20 km of a live data center: offline for 45 s, then it redeploys there. No money. Press again or Esc to cancel."
-                    : "Needs a live data center: a truck redeploys within 20 km of one.";
+                FrontPanels.BindButton(act, "RELOCATE", armed || ring, armed,
+                    ring ? "Pack it up and pick a new spot on the map within 20 km of a live data center: offline for 45 s, then it redeploys there. No money. Press again or Esc to cancel."
+                        : "Needs a live data center: a truck redeploys within 20 km of one.");
             }
             else
             {
@@ -318,12 +296,12 @@ internal sealed partial class NetworkRoom
             FrontKit.Set(lineB, FrontKit.Fit(lineB, b, 10.5f), flag ? TraceRed : PhosDim);
             bar.Show(showBar);
             if (showBar) bar.Set(fill, bk);
-            if (act.Rect.gameObject.activeSelf != showAct) act.Rect.gameObject.SetActive(showAct);
+            AvLay.Show(act.Rect, showAct);
 
             glyph.Clear();
             Vector2 c0 = new Vector2(17f, 11f);
             glyph.Disc(c0, 9f, Glass, 6);
-            if (dashed) DashedHex(glyph, c0, 9f, k); else Hex(glyph, c0, 9f, k, 1.4f);
+            glyph.Hex(c0, 9f, k, dashed ? 1.6f : 1.4f, dashed: dashed);
             if (truck) glyph.Disc(c0, 2.6f, k, 8); else Glyph(glyph, NodeKind.DataCenter, c0, 5f, k, 1.1f);
             if (cross) FrontKit.Cross(glyph, c0, 6f, TraceRed);
             glyph.Flush();
@@ -389,8 +367,7 @@ internal sealed partial class NetworkRoom
         RectTransform b = nodesBox.Rect;
         nodesW = cw; nodesH = ch;
         float secW = cw - 2f * SecX, opsY = ch - 8f - OpsH, guideY = opsY - 8f - GuideH;
-        nodesG = FrontVector.Add(b, "Glyphs");
-        AvLay.Place(nodesG.rectTransform, 0f, 0f, cw, ch);
+        nodesG = FrontKit.Vec(b, "Glyphs", cw, ch);
 
         float fw = (secW - 18f) / 4f;
         string[] filterHelp =
@@ -423,7 +400,7 @@ internal sealed partial class NetworkRoom
         purge = Small(b, "PURGE", SecX + 14f, 0f, bw, () => Do(() => actions.Purge()), purgeHelp);
         purge.SetStyle(AvButtonStyle.Danger);
         int zdSeconds = (int)OpsRules.ZeroDaySeconds, zdHalved = (int)OpsRules.ZeroDayHalvedSeconds;
-        zdQueue = Small(b, "QUEUE", SecX + secW - 8f - 160f, opsY + 4f, 160f,() => { actions.Touch(); actions.Queue(Front.Cyber, ProgrammeId.ZeroDay, 0); },
+        zdQueue = Small(b, "QUEUE", SecX + secW - 8f - 160f, opsY + 4f, 160f, () => { actions.Touch(); actions.Queue(Front.Cyber, ProgrammeId.ZeroDay, 0); },
             "Queues a ZERO-DAY like a build: front funds pay for it, then it runs. Their SAM C2 node nearest the front goes dark: no SAM within 3 km of it launches for " +
             FrontKit.Clock(zdSeconds) + " (" + FrontKit.Clock(zdHalved) + " when one of their EW trucks stands within " + (int)(OpsRules.EwHalveMetres / 1000f) +
             " km). Needs a SAM C2 node of theirs on the map.");
@@ -432,11 +409,11 @@ internal sealed partial class NetworkRoom
         for (int i = 0; i < MaxNodes; i++)
         {
             int slot = i;
-            Image hit = FrontKit.Solid(b, "RowHit" + i, SecX, 0f, secW, NodeRowH, Color.clear);
-            AvHit av = AvHit.On(hit);
-            av.Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Do(() => Pick(rowIds[slot], true)); };
-            av.Hover = on => hit.color = on ? Phos.WithAlpha(0.1f) : Color.clear;
-            hit.gameObject.SetActive(false);
+            Image hit = null;
+            hit = FrontKit.ClickHit(b, "RowHit" + i, SecX, 0f, secW, NodeRowH,
+                () => Do(() => Pick(rowIds[slot], true)),
+                on => hit.color = on ? Phos.WithAlpha(0.1f) : Color.clear,
+                active: false);
             rowHits[i] = hit;
         }
 
@@ -468,16 +445,14 @@ internal sealed partial class NetworkRoom
         listMore = FrontKit.Mono(b, "ListMore", SecX + 10f, 0f, secW - 20f, 14f, 10f, TextAlignmentOptions.MidlineLeft);
         listEmpty = Wrapped(b, "ListEmpty", SecX + 10f, 0f, secW - 20f, 30f, 10.5f);
 
-        guideHead = SecHead(b, "GuideHead", guideY);
-        guideHead.text = "HOW A SESSION RUNS";
+        guideHead = FrontKit.Head(b, "GuideHead", SecX + 10f, guideY + 5f, 178f, "HOW A SESSION RUNS");
         guideText = Wrapped(b, "Guide", SecX + 10f, guideY + 24f, secW - 20f, GuideH - 28f, 10.5f);
         guideText.text = "1 · HOP A NODE IN REACH OF AN EW TRUCK: " + CyberRules.StartCost + " AP OPENS YOUR SESSION\n"
             + "2 · WHILE YOU HOLD IT, ITS EFFECT RUNS AND YOUR TRACE CLIMBS\n"
             + "3 · HOP ON FROM IT (" + (int)(CyberGraph.ChainReach / 1000f) + " KM) FOR FREE, UP TO " + CyberRules.MaxHeldPerIntrusion + " HELD\n"
             + "4 · BURN A NODE FOR ITS STRIKE PACKAGE · DROP ALL BEFORE THE TRACE FILLS";
 
-        opsHead = SecHead(b, "OpsHead", opsY);
-        opsHead.text = "OPERATIONS";
+        opsHead = FrontKit.Head(b, "OpsHead", SecX + 10f, opsY + 5f, 178f, "OPERATIONS");
         opsFunds = FrontKit.Mono(b, "OpsFunds", SecX + 190f, opsY + 5f, secW - 190f - 176f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
         zdLine = Wrapped(b, "ZeroDay", SecX + 10f, opsY + 31f, secW - 20f, 32f, 10.5f);
         zdLine.text = "<b>ZERO-DAY</b> · THEIR SAM C2 NEAREST THE FRONT GOES DARK: NO SAM WITHIN 3 KM LAUNCHES FOR " + FrontKit.Clock(zdSeconds)
@@ -579,10 +554,6 @@ internal sealed partial class NetworkRoom
         return count;
     }
 
-    private static void Put(RectTransform t, float x, float y, float w, float h) => FrontKit.Put(t, x, y, w, h);
-
-    private static void Show(GameObject go, bool on) => FrontKit.Show(go, on);
-
     private static int Lines(string s, float w) => string.IsNullOrEmpty(s) ? 1 : Math.Max(1, Mathf.CeilToInt(s.Length * Adv / (w - 24f)));
 
     private void PaintNodes(FrontRoomView v)
@@ -605,7 +576,7 @@ internal sealed partial class NetworkRoom
             AvControl c = filterChips[f];
             OpsKit.Label(c, FilterWord[f] + " " + filterCount[f]);
             c.Latched = (int)filter == f;
-            Put(c.Rect, SecX + f * (fw + 6f), y, fw, 24f);
+            FrontKit.Put(c.Rect, SecX + f * (fw + 6f), y, fw, 24f);
         }
         y += 32f;
 
@@ -652,30 +623,30 @@ internal sealed partial class NetworkRoom
             if (isOpen) { PlaceBody(ry + NodeRowH, secW, g); bodyShown = true; }
             ry += h + 2f;
         }
-        for (int i = shown; i < MaxNodes; i++) { Show(rowHits[i].gameObject, false); Show(rowName[i].gameObject, false); Show(rowReach[i].gameObject, false); }
+        for (int i = shown; i < MaxNodes; i++) { AvLay.Show(rowHits[i], false); AvLay.Show(rowName[i], false); AvLay.Show(rowReach[i], false); }
         if (!bodyShown) HideBody();
 
-        Show(listMore.gameObject, more);
+        AvLay.Show(listMore, more);
         if (more)
         {
-            Put(listMore.rectTransform, SecX + 10f, ry, secW - 20f, 14f);
+            FrontKit.Put(listMore.rectTransform, SecX + 10f, ry, secW - 20f, 14f);
             FrontKit.Set(listMore, "ROWS " + (scroll + 1) + "-" + (scroll + shown) + " OF " + listCount + " · WHEEL SCROLLS", PhosDim);
             ry += 18f;
         }
-        Show(listEmpty.gameObject, noteLines > 0);
+        AvLay.Show(listEmpty, noteLines > 0);
         if (noteLines > 0)
         {
-            Put(listEmpty.rectTransform, SecX + 10f, ry + 6f, secW - 20f, noteLines * LineH + 2f);
+            FrontKit.Put(listEmpty.rectTransform, SecX + 10f, ry + 6f, secW - 20f, noteLines * LineH + 2f);
             FrontKit.Set(listEmpty, note, PhosDim);
         }
 
-        Show(guideText.gameObject, guide);
-        Show(guideHead.gameObject, guide);
+        AvLay.Show(guideText, guide);
+        AvLay.Show(guideHead, guide);
         if (guide)
         {
             Slab(g, SecX, guideY, secW, GuideH, PhosDim);
-            Put(guideHead.rectTransform, SecX + 10f, guideY + 5f, 178f, 18f);
-            Put(guideText.rectTransform, SecX + 10f, guideY + 24f, secW - 20f, GuideH - 28f);
+            FrontKit.Put(guideHead.rectTransform, SecX + 10f, guideY + 5f, 178f, 18f);
+            FrontKit.Put(guideText.rectTransform, SecX + 10f, guideY + 24f, secW - 20f, GuideH - 28f);
         }
         PaintOps(v, n, g, opsY, secW);
         g.Flush();
@@ -700,8 +671,8 @@ internal sealed partial class NetworkRoom
     private void Row(NetworkRoomView n, in NetNodeView nd, int slot, float y, float h, bool isOpen, float secW, FrontVector g)
     {
         Image hit = rowHits[slot];
-        Show(hit.gameObject, true);
-        Put(hit.rectTransform, SecX, y, secW, NodeRowH);
+        AvLay.Show(hit, true);
+        FrontKit.Put(hit.rectTransform, SecX, y, secW, NodeRowH);
         rowIds[slot] = nd.Id;
         if (isOpen)
         {
@@ -722,7 +693,7 @@ internal sealed partial class NetworkRoom
         {
             NetAnchorView a = n.Anchors[nd.AnchorAt];
             k = OwnInk(a);
-            if (a.Packing) DashedHex(g, c0, 9f, k); else Hex(g, c0, 9f, k, 1.6f);
+            g.Hex(c0, 9f, k, 1.6f, dashed: a.Packing);
             if (a.Kind == AnchorKind.EwTruck) g.Disc(c0, 2.6f, k, 8); else Glyph(g, NodeKind.DataCenter, c0, 5f, k, 1.1f);
             if (a.Health == AnchorHealth.Down) FrontKit.Cross(g, c0, 6f, TraceRed);
             if (nd.Breached) Flag(g, c0 + new Vector2(7f, -3f), 10f, TraceRed);
@@ -730,15 +701,15 @@ internal sealed partial class NetworkRoom
         else
         {
             k = NodeInk(nd);
-            Hex(g, c0, 9f, k.WithAlpha(0.5f), 1f);
+            g.Hex(c0, 9f, k.WithAlpha(0.5f), 1f);
             Glyph(g, nd.Kind, c0, 5.5f, k, 1.3f);
             if (AllyHeld(nd)) g.Ring(c0, 12f, 1f, k, 20, 1f, 1f);
         }
         TMP_Text name = rowName[slot], reach = rowReach[slot];
-        Show(name.gameObject, true);
-        Show(reach.gameObject, true);
-        Put(name.rectTransform, SecX + 32f, y, 290f, NodeRowH);
-        Put(reach.rectTransform, SecX + secW - 8f - 262f, y, 262f, NodeRowH);
+        AvLay.Show(name, true);
+        AvLay.Show(reach, true);
+        FrontKit.Put(name.rectTransform, SecX + 32f, y, 290f, NodeRowH);
+        FrontKit.Put(reach.rectTransform, SecX + secW - 8f - 262f, y, 262f, NodeRowH);
         string nm = nd.Label + (nd.Own ? " · MINE" : "") + (string.IsNullOrEmpty(nd.Place) ? "" : " · " + nd.Place);
         bool dim = !nd.Own && nd.State == NetNodeState.OutOfReach && nd.Hops == 0 && !isOpen;
         FrontKit.Set(name, Fit(name, nm, 290f), dim ? OutInk : Bright);
@@ -875,36 +846,36 @@ internal sealed partial class NetworkRoom
         for (int i = 0; i < BodyLines; i++)
         {
             bool on = i < bodyN;
-            Show(bodyKey[i].gameObject, on);
-            Show(bodyVal[i].gameObject, on);
+            AvLay.Show(bodyKey[i], on);
+            AvLay.Show(bodyVal[i], on);
             if (!on) continue;
             int ln = Lines(bodyV[i], valW);
-            Put(bodyKey[i].rectTransform, SecX + 14f, by + 1f, KeyW, 14f);
-            Put(bodyVal[i].rectTransform, SecX + 14f + KeyW, by, valW, ln * LineH + 2f);
+            FrontKit.Put(bodyKey[i].rectTransform, SecX + 14f, by + 1f, KeyW, 14f);
+            FrontKit.Put(bodyVal[i].rectTransform, SecX + 14f + KeyW, by, valW, ln * LineH + 2f);
             FrontKit.Set(bodyKey[i], bodyK[i], PhosDim);
             FrontKit.Set(bodyVal[i], bodyV[i], Bright);
             by += ln * LineH + 3f;
         }
         int nl = Lines(bodyNext, secW - 36f);
-        Show(bodyNextText.gameObject, true);
-        Put(bodyNextText.rectTransform, SecX + 22f, by + 1f, secW - 36f, nl * LineH + 2f);
+        AvLay.Show(bodyNextText, true);
+        FrontKit.Put(bodyNextText.rectTransform, SecX + 22f, by + 1f, secW - 36f, nl * LineH + 2f);
         FrontKit.Set(bodyNextText, bodyNext, bodyInk);
         g.Rect(SecX + 14f, by + 2f, 3f, nl * LineH - 1f, bodyInk);
         by += nl * LineH + 6f;
         float bw = (secW - 28f - 12f) / 3f;
-        Show(hop.Rect.gameObject, bodyButtons == 1);
-        Show(burn.Rect.gameObject, bodyButtons == 1);
-        Show(drop.Rect.gameObject, bodyButtons == 1);
-        Show(purge.Rect.gameObject, bodyButtons == 2);
+        AvLay.Show(hop.Rect, bodyButtons == 1);
+        AvLay.Show(burn.Rect, bodyButtons == 1);
+        AvLay.Show(drop.Rect, bodyButtons == 1);
+        AvLay.Show(purge.Rect, bodyButtons == 2);
         if (bodyButtons == 1)
         {
-            Put(hop.Rect, SecX + 14f, by, bw, 24f);
-            Put(burn.Rect, SecX + 20f + bw, by, bw, 24f);
-            Put(drop.Rect, SecX + 26f + 2f * bw, by, bw, 24f);
+            FrontKit.Put(hop.Rect, SecX + 14f, by, bw, 24f);
+            FrontKit.Put(burn.Rect, SecX + 20f + bw, by, bw, 24f);
+            FrontKit.Put(drop.Rect, SecX + 26f + 2f * bw, by, bw, 24f);
         }
         else if (bodyButtons == 2)
         {
-            Put(purge.Rect, SecX + 14f, by, bw, 24f);
+            FrontKit.Put(purge.Rect, SecX + 14f, by, bw, 24f);
             OpsKit.Label(purge, last.Network.PurgeLabel);
             OpsKit.Enable(purge, last.Network.CanPurge);
         }
@@ -912,9 +883,9 @@ internal sealed partial class NetworkRoom
 
     private void HideBody()
     {
-        for (int i = 0; i < BodyLines; i++) { Show(bodyKey[i].gameObject, false); Show(bodyVal[i].gameObject, false); }
-        Show(bodyNextText.gameObject, false);
-        Show(hop.Rect.gameObject, false); Show(burn.Rect.gameObject, false); Show(drop.Rect.gameObject, false); Show(purge.Rect.gameObject, false);
+        for (int i = 0; i < BodyLines; i++) { AvLay.Show(bodyKey[i], false); AvLay.Show(bodyVal[i], false); }
+        AvLay.Show(bodyNextText, false);
+        AvLay.Show(hop.Rect, false); AvLay.Show(burn.Rect, false); AvLay.Show(drop.Rect, false); AvLay.Show(purge.Rect, false);
     }
 
     private static int Depth(NetworkRoomView n, int i)
@@ -983,19 +954,19 @@ internal sealed partial class NetworkRoom
     {
         float x = SecX, x0 = x + 10f, x1 = x + secW - 10f;
         bool live = n.HasIntrusion;
-        Put(sessHead.rectTransform, x0, y + 4f, secW * 0.5f, 18f);
-        Put(sessRight.rectTransform, x + secW * 0.4f, y + 4f, secW * 0.6f - 10f, 18f);
-        Show(traceWord.gameObject, live); Show(traceEta.gameObject, live); Show(dropAll.Rect.gameObject, live);
+        FrontKit.Put(sessHead.rectTransform, x0, y + 4f, secW * 0.5f, 18f);
+        FrontKit.Put(sessRight.rectTransform, x + secW * 0.4f, y + 4f, secW * 0.6f - 10f, 18f);
+        AvLay.Show(traceWord, live); AvLay.Show(traceEta, live); AvLay.Show(dropAll.Rect, live);
         if (!live)
         {
-            for (int i = 0; i < MaxChips; i++) Show(chipText[i].gameObject, false);
+            for (int i = 0; i < MaxChips; i++) AvLay.Show(chipText[i], false);
             string line = n.Next ?? "";
             int ln = Math.Min(2, Lines(line, secW - 20f));
             float h = 30f + ln * LineH;
             Slab(g, x, y, secW, h, PhosDim);
             FrontKit.Set(sessHead, "SESSION · IDLE", PhosDim);
             FrontKit.Set(sessRight, n.Sessions > 0 ? n.Sessions + " ALLY SESSION" + (n.Sessions == 1 ? "" : "S") + " RUNNING" : n.Active ? "NO SESSION RUNNING" : "OFFLINE", PhosDim);
-            Put(sessLine.rectTransform, x0, y + 24f, secW - 20f, ln * LineH + 2f);
+            FrontKit.Put(sessLine.rectTransform, x0, y + 24f, secW - 20f, ln * LineH + 2f);
             FrontKit.Set(sessLine, line, Tone(n.NextTone));
             return y + h;
         }
@@ -1023,7 +994,7 @@ internal sealed partial class NetworkRoom
         for (int i = 0; i < MaxChips; i++)
         {
             TMP_Text t = chipText[i];
-            if (i >= chipCount) { Show(t.gameObject, false); continue; }
+            if (i >= chipCount) { AvLay.Show(t, false); continue; }
             byte kind = chipKind[i];
             Color k = kind == 3 ? HopInk : kind == 1 ? (anc.LockLeft > 0 || anc.Health == AnchorHealth.Down ? TraceRed : anc.Health == AnchorHealth.Damaged ? Amber : Phos) : Phos;
             float fill = kind == 3 ? Mathf.Clamp01(n.Nodes[chipAt[i]].HopPct / 100f) : -1f;
@@ -1036,15 +1007,15 @@ internal sealed partial class NetworkRoom
                 if (kind == 3) g.Dashed(a, b - new Vector2(5f, 0f), 1.6f, k, 4f, 3f); else g.Line(a, b - new Vector2(4f, 0f), 1.6f, k);
                 g.Tri(b, b + new Vector2(-6f, -4f), b + new Vector2(-6f, 4f), k);
             }
-            Show(t.gameObject, true);
-            Put(t.rectTransform, chipX[i], chipY[i], chipW[i], ChipH);
+            AvLay.Show(t, true);
+            FrontKit.Put(t.rectTransform, chipX[i], chipY[i], chipW[i], ChipH);
             FrontKit.Set(t, chipWord[i], k);
         }
 
         float trace = n.Trace, bw = x1 - x0;
         Color tk = TraceInk(trace);
-        Put(traceWord.rectTransform, x0, traceY, 220f, 16f);
-        Put(traceEta.rectTransform, x1 - 300f, traceY, 300f, 16f);
+        FrontKit.Put(traceWord.rectTransform, x0, traceY, 220f, 16f);
+        FrontKit.Put(traceEta.rectTransform, x1 - 300f, traceY, 300f, 16f);
         FrontKit.Set(traceWord, "TRACE " + n.Trace + " %", tk);
         FrontKit.Set(traceEta, n.Stale ? "STALE · HOST DATA " + n.AgeSeconds + " S" : n.EstTraceSeconds >= 0 ? "TRACED IN ~" + FrontKit.Clock(n.EstTraceSeconds) : "TRACE HOLDING",
             n.Stale ? TraceRed : n.EstTraceSeconds >= 0 ? tk : PhosDim);
@@ -1054,9 +1025,9 @@ internal sealed partial class NetworkRoom
         g.Rect(x0 + bw * 0.25f, barY - 3f, 1f, 14f, PhosDim.WithAlpha(0.8f));
         g.Rect(x0 + bw * 0.6f, barY - 3f, 1f, 14f, PhosDim.WithAlpha(0.8f));
 
-        Put(dropAll.Rect, x0, actY, 130f, 24f);
+        FrontKit.Put(dropAll.Rect, x0, actY, 130f, 24f);
         OpsKit.Enable(dropAll, true);
-        Put(sessLine.rectTransform, x0 + 140f, actY + (nl == 1 ? 4f : 0f), secW - 160f, nl * LineH + 2f);
+        FrontKit.Put(sessLine.rectTransform, x0 + 140f, actY + (nl == 1 ? 4f : 0f), secW - 160f, nl * LineH + 2f);
         FrontKit.Set(sessLine, next, Tone(n.NextTone));
         return y + h2;
     }
@@ -1064,8 +1035,8 @@ internal sealed partial class NetworkRoom
     private float PaintBreach(NetworkRoomView n, FrontVector g, float y, float secW)
     {
         bool on = n.Breaches > 0 || n.ThreatWord == "PURGING";
-        Show(breachLine.gameObject, on);
-        Show(purgeAll.Rect.gameObject, on);
+        AvLay.Show(breachLine, on);
+        AvLay.Show(purgeAll.Rect, on);
         breachRow = 0;
         if (!on) return y;
         string where = "";
@@ -1079,9 +1050,9 @@ internal sealed partial class NetworkRoom
         float h = Math.Max(24f, ln * LineH + 2f) + 12f;
         Slab(g, SecX, y, secW, h, TraceRed);
         Flag(g, new Vector2(SecX + 14f, y + h - 8f), 14f, TraceRed);
-        Put(breachLine.rectTransform, SecX + 30f, y + (ln == 1 ? 10f : 6f), tw, ln * LineH + 2f);
+        FrontKit.Put(breachLine.rectTransform, SecX + 30f, y + (ln == 1 ? 10f : 6f), tw, ln * LineH + 2f);
         FrontKit.Set(breachLine, s, TraceRed);
-        Put(purgeAll.Rect, SecX + secW - 10f - 140f, y + (h - 24f) * 0.5f, 140f, 24f);
+        FrontKit.Put(purgeAll.Rect, SecX + secW - 10f - 140f, y + (h - 24f) * 0.5f, 140f, 24f);
         OpsKit.Label(purgeAll, breachRow != 0 ? "OPEN " + where : n.PurgeLabel);
         OpsKit.Enable(purgeAll, breachRow != 0 || n.CanPurge);
         if (breachHelpFor != breachRow)
@@ -1095,11 +1066,11 @@ internal sealed partial class NetworkRoom
     private void PaintOps(FrontRoomView v, NetworkRoomView n, FrontVector g, float opsY, float secW)
     {
         Slab(g, SecX, opsY, secW, OpsH, Amber);
-        Put(opsHead.rectTransform, SecX + 10f, opsY + 5f, 178f, 18f);
-        Put(opsFunds.rectTransform, SecX + 190f, opsY + 5f, secW - 190f - 176f, 18f);
-        Put(zdQueue.Rect, SecX + secW - 8f - 160f, opsY + 4f, 160f, 24f);
-        Put(zdLine.rectTransform, SecX + 10f, opsY + 31f, secW - 20f, 32f);
-        Put(zdFoot.rectTransform, SecX + 10f, opsY + 66f, secW - 20f, 16f);
+        FrontKit.Put(opsHead.rectTransform, SecX + 10f, opsY + 5f, 178f, 18f);
+        FrontKit.Put(opsFunds.rectTransform, SecX + 190f, opsY + 5f, secW - 190f - 176f, 18f);
+        FrontKit.Put(zdQueue.Rect, SecX + secW - 8f - 160f, opsY + 4f, 160f, 24f);
+        FrontKit.Put(zdLine.rectTransform, SecX + 10f, opsY + 31f, secW - 20f, 32f);
+        FrontKit.Put(zdFoot.rectTransform, SecX + 10f, opsY + 66f, secW - 20f, 16f);
         bool wait = FrontViews.IsWaiting(v.Row);
         FrontKit.Set(opsFunds, wait ? "FRONT FUNDS —" : "FRONT FUNDS " + v.Row.Budget, PhosDim);
         FrontOfferView zd = n.ZeroDay;

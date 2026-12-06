@@ -143,7 +143,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
     internal bool FillState(Player viewer, OpsStateData into)
     {
-        into.Active = false; into.CyberOps = false; into.SofOps = false; into.BirdsLaunched = 0; into.SatCap = 0;
+        into.Active = false; into.CyberOps = false; into.SofOps = false; into.BirdsLaunched = 0;
+        into.PadCap = SpaceProgression.MaxPads; into.SatsPerPad = SpaceProgression.MaxSatsPerPad; into.KineticCap = SpaceProgression.MaxKinetic; into.SatCap = 0;
         into.AliveMask = into.DarkMask = into.LaunchingMask = into.EnemyLive = 0;
         into.IncomingBird = -1; into.IncomingLaunched = into.IncomingClear = false; into.IncomingDeadline = into.IncomingConjunctionAt = 0f;
         into.OutgoingTrackId = 0; into.OutgoingLaunched = false; into.OutgoingDeadline = 0f;

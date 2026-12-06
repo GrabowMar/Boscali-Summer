@@ -274,7 +274,7 @@ internal sealed class CinematicPost
             float ev = native != null ? native.postExposure.value : 0f;
             return float.IsNaN(ev) || float.IsInfinity(ev) ? 0f : Mathf.Clamp(ev, -12f, 12f);
         }
-        catch (Exception) { return 0f; }
+        catch (Exception ex) { ModLog.WarnOnce("CinematicPost.Exposure", ex); return 0f; }
     }
 
     internal void Describe(IDictionary<string, object> state)

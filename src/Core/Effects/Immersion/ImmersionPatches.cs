@@ -43,15 +43,16 @@ internal static class GunShotShakePatch
 [HarmonyPatch]
 internal static class PlayerHitPatch
 {
-    private static MethodBase target;
-    private static bool resolved;
+    private static bool warned;
 
     private static MethodBase TargetMethod()
     {
-        if (resolved) return target;
-        resolved = true;
-        target = NativeRpc.Find(typeof(Aircraft), "UserCode_RpcDamage_");
-        if (target == null) Plugin.Logger?.LogWarning("[Immersion] Aircraft.UserCode_RpcDamage_* not found; pilot stress ignores hits.");
+        MethodBase target = GameRefs.AircraftRefs.AircraftRpcDamage;
+        if (target == null && !warned)
+        {
+            warned = true;
+            Plugin.Logger?.LogWarning("[Immersion] Aircraft.UserCode_RpcDamage_* not found; pilot stress ignores hits.");
+        }
         return target;
     }
 
@@ -168,7 +169,9 @@ internal static class MissileAlarmSoftPatch
 
     private static readonly ConditionalWeakTable<object, Vanilla> vanilla = new ConditionalWeakTable<object, Vanilla>();
 
-    private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.Inner(typeof(ThreatList), "MissileAlarm"), "Setup");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.ThreatListMissileAlarmSetup;
+
+    private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(object __instance, ref AudioClip[] ___alarmClips, ref AudioClip ___alertClip)
     {
@@ -201,10 +204,14 @@ internal static class InterfaceSoftPatch
 {
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        yield return AccessTools.Method(typeof(SoundManager), nameof(SoundManager.PlayInterfaceOneShot));
-        yield return AccessTools.Method(typeof(SoundManager), nameof(SoundManager.PlayInterface));
-        yield return AccessTools.Method(typeof(SoundManager), nameof(SoundManager.PlayMenuOneShot));
-        yield return AccessTools.Method(typeof(SoundManager), nameof(SoundManager.PlayMenu));
+        if (GameRefs.NativeCore.SoundManagerPlayInterfaceOneShot != null)
+            yield return GameRefs.NativeCore.SoundManagerPlayInterfaceOneShot;
+        if (GameRefs.NativeCore.SoundManagerPlayInterface != null)
+            yield return GameRefs.NativeCore.SoundManagerPlayInterface;
+        if (GameRefs.NativeCore.SoundManagerPlayMenuOneShot != null)
+            yield return GameRefs.NativeCore.SoundManagerPlayMenuOneShot;
+        if (GameRefs.NativeCore.SoundManagerPlayMenu != null)
+            yield return GameRefs.NativeCore.SoundManagerPlayMenu;
     }
 
     private static void Prefix(ref AudioClip audioClip)
@@ -279,7 +286,7 @@ internal static class ParkedAircraft
 {
     private static readonly ConditionalWeakTable<PilotParkedState, Aircraft> Owners = new ConditionalWeakTable<PilotParkedState, Aircraft>();
     private static readonly ConditionalWeakTable<Aircraft, object> Quiet = new ConditionalWeakTable<Aircraft, object>();
-    internal static readonly Type NavLightType = AccessTools.Inner(typeof(NavLights), "NavLight");
+    internal static Type NavLightType => GameRefs.NativeCore.NavLightType;
 
     internal static bool IsQuiet(Aircraft aircraft) => aircraft != null && Quiet.TryGetValue(aircraft, out _);
 
@@ -312,7 +319,7 @@ internal static class ParkedAircraft
                 {
                     if (light == null) continue;
                     try { light.Toggle(on); }
-                    catch (Exception) { }
+                    catch (Exception ex) { ModLog.WarnOnce("Immersion.ParkedNavLightToggle", ex); }
                 }
     }
 
@@ -341,8 +348,8 @@ internal static class ParkedLeavePatch
 [HarmonyPatch]
 internal static class ParkedNavLightPatch
 {
-    private static bool Prepare() => ParkedAircraft.NavLightType != null;
-    private static MethodBase TargetMethod() => AccessTools.Method(ParkedAircraft.NavLightType, "Toggle");
+    private static bool Prepare() => ParkedAircraft.NavLightType != null && TargetMethod() != null;
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.NavLightToggle;
 
     private static void Prefix(ref bool enabled, Aircraft ___aircraft)
     {

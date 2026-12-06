@@ -28,8 +28,9 @@ internal static class AtomicFile
             {
                 if (File.Exists(tmp)) File.Delete(tmp);
             }
-            catch (Exception)
+            catch (Exception cleanupError)
             {
+                ModLog.WarnOnce("AtomicFile.CleanupTemp", cleanupError);
             }
             return false;
         }

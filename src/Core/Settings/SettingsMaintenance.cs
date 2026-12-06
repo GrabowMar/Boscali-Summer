@@ -32,9 +32,6 @@ internal readonly struct MaintenanceResult
 
 internal static class SettingsMaintenance
 {
-    private static readonly PropertyInfo OrphanedEntries = typeof(ConfigFile).GetProperty("OrphanedEntries",
-        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
     private static readonly HashSet<ConfigDefinition> SavedContent = new HashSet<ConfigDefinition>
     {
         new ConfigDefinition("Spooktober", "Progress"),
@@ -72,7 +69,7 @@ internal static class SettingsMaintenance
     public static MaintenanceResult FactoryReset(ConfigFile config)
     {
         if (config == null) return new MaintenanceResult("Settings are unavailable.", 1);
-        var orphans = OrphanedEntries?.GetValue(config) as IDictionary<ConfigDefinition, string>;
+        var orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntries?.GetValue(config) as IDictionary<ConfigDefinition, string>;
         if (orphans == null) return new MaintenanceResult("Factory reset unavailable: config storage could not be read.", 1);
         var entries = new List<KeyValuePair<ConfigEntryBase, object>>();
         foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> pair in config)

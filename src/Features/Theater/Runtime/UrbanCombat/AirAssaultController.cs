@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
@@ -47,9 +48,22 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     internal void Configure(UrbanCombatSettings settings) => urban = settings;
 
-    private void Awake() => Instance = this;
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+            ModLog.WarnOnce("AirAssault.Duplicate", "Duplicate AirAssaultController Awake; replacing Instance.");
+        Instance = this;
+    }
 
-    private void OnDestroy() { if (Instance == this) Instance = null; }
+    private void OnDestroy() => TeardownReset();
+
+    internal void TeardownReset()
+    {
+        ResetForScene();
+        Landed = null;
+        urban = null;
+        if (ReferenceEquals(Instance, this)) Instance = null;
+    }
 
     public void ResetForScene()
     {
@@ -693,13 +707,15 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private static bool InvokeDoorOpen(BayDoor door)
     {
+        if (door == null) return false;
         try
         {
             door.OpenDoor(CargoDoorHoldSeconds);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("UrbanCombat.DoorOpen", ex);
             return false;
         }
     }

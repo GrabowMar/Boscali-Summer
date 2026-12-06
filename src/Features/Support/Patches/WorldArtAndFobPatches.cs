@@ -3,6 +3,7 @@ using System.Reflection;
 using System;
 using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Visuals;
 using BoscaliSummer.Features.Support.Runtime;
 using NuclearOption.SavedMission;
@@ -12,7 +13,7 @@ namespace BoscaliSummer.Features.Support.Patches;
 [HarmonyPatch]
 internal static class LaunchPadArtPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Building), "OnStartClient");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BuildingOnStartClient;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Building __instance)
@@ -25,7 +26,7 @@ internal static class LaunchPadArtPatch
 [HarmonyPatch]
 internal static class SpaceHeliFobClientPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Airbase), "OnStartClientOnly");
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AirbaseOnStartClientOnly;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(Airbase __instance, out (List<SavedAirbase> List, SavedAirbase Data) __state)

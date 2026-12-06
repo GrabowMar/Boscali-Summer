@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.Strategic;
-using BoscaliSummer.Features.Theater.Networking.Strategic;
 
 namespace BoscaliSummer.Features.Theater.Runtime.Strategic;
 

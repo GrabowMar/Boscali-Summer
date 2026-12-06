@@ -9,12 +9,13 @@ internal enum SatPhase : byte { None, Queued, Launching, Orbit }
 
 internal struct FleetPad
 {
-    public bool Placed, Building, Upgrading, AutoRebuild;
+    public bool Placed, Building, Upgrading, AutoRebuild, UnderAttack;
     public byte Tier;
-    public float Health, PhaseEnd, LostAt;
+    public float Health, PhaseEnd, LostAt, HitUntil;
     public PadPhase Phase;
 
     public float CoolingEnd => LostAt + SpaceProgression.RebuildCooling;
+    public bool IsUnderAttack(float now) => UnderAttack || (HitUntil > 0f && now < HitUntil);
 }
 
 internal struct FleetSat
@@ -142,6 +143,8 @@ internal sealed class SpaceFleet
         int next = Math.Min(SpaceProgression.MaxPadTier, Math.Max(1, PadTier(pad)) + 1);
         p.Tier = (byte)next;
         p.Health = 1f;
+        p.HitUntil = 0f;
+        p.UnderAttack = false;
         usableBays[pad] = (1 << SpaceProgression.LaunchBaysForTier(next)) - 1;
         UpdatePadPhase(pad);
         for (int i = 0; i < PerPad; i++) Relink(pad * PerPad + i, now);
@@ -174,7 +177,7 @@ internal sealed class SpaceFleet
     public void PadBuilt(int pad, float now)
     {
         ref FleetPad p = ref pads[pad];
-        p.Building = false; p.Upgrading = false; p.Placed = true; p.Health = 1f;
+        p.Building = false; p.Upgrading = false; p.Placed = true; p.Health = 1f; p.HitUntil = 0f; p.UnderAttack = false;
         p.Tier = Math.Max((byte)1, p.Tier);
         int bayCount = SpaceProgression.LaunchBaysForTier(p.Tier);
         usableBays[pad] = (1 << bayCount) - 1;
@@ -192,7 +195,9 @@ internal sealed class SpaceFleet
         if (!Live(pad)) return 0f;
         float h = Math.Clamp(float.IsFinite(health) ? health : 0f, 0f, 1f);
         if (h <= 0f) return PadLost(pad, now, costScale);
-        pads[pad].Health = captured[pad] ? Math.Min(h, SpaceRules.DamagedHealth) : h;
+        float next = captured[pad] ? Math.Min(h, SpaceRules.DamagedHealth) : h;
+        if (next < pads[pad].Health - 0.005f) pads[pad].HitUntil = now + SpaceRules.PadAttackHoldSeconds;
+        pads[pad].Health = next;
         return 0f;
     }
 
@@ -224,7 +229,7 @@ internal sealed class SpaceFleet
                 s = default;
             }
         }
-        p.Health = 0f; p.LostAt = now; p.Upgrading = false;
+        p.Health = 0f; p.LostAt = now; p.Upgrading = false; p.HitUntil = 0f; p.UnderAttack = false;
         int bayCount = LaunchBays(pad);
         p.Tier = 0;
         usableBays[pad] = 0;

@@ -63,22 +63,32 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (settings != null)
         {
             settings.Defeated -= OnDefeated;
             settings.Summon = settings.Dismiss = null;
+            settings = null;
         }
+        Defeated = null;
         KaijuBody.SpotScaleSetting = null;
         KaijuAssets.Release();
-        if (Instance == this) Instance = null;
+        if (ReferenceEquals(Instance, this)) Instance = null;
     }
 
     public void ResetForScene()
     {
-        brain = null;
+        if (brain != null)
+        {
+            brain.Despawn();
+            if (brain.Body != null) Destroy(brain.Body.gameObject);
+            brain = null;
+        }
         if (remote != null) Destroy(remote.gameObject);
         remote = null;
         lastAction = KaijuNet.Gone;
+        nextSend = 0f;
+        lastElapsed = 0f;
     }
 
     private void Update()

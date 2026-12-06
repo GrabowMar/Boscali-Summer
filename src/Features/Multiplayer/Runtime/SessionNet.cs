@@ -272,7 +272,7 @@ internal sealed class SessionNet : MonoBehaviour
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
             return network != null ? network.Client : null;
         }
-        catch { return null; }
+        catch (Exception ex) { ModLog.WarnOnce("SessionNet.ClientOrNull", ex); return null; }
     }
 
     private static ulong PeerKey(INetworkPlayer sender) =>
@@ -407,8 +407,9 @@ internal sealed class SessionNet : MonoBehaviour
             net.SendTo(peer, message);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("SessionNet.TrySend", ex);
             return false;
         }
     }

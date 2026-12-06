@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections;
 using System;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
@@ -216,8 +217,9 @@ internal sealed class CruiseTasking
                 strike.TerminalRange = terminal;
             strike.Dive = seeker.topAttack is TopAttack attack && attack.Amount > 0f;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("Support.CruiseTasking.ReadSeeker", ex);
             strike.TerminalRange = 0f;
         }
     }

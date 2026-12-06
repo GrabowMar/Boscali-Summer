@@ -1,7 +1,6 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
-using NuclearOption.Effects;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
@@ -13,8 +12,7 @@ namespace BoscaliSummer.Features.Theater.Patches.UrbanCombat;
 [HarmonyPatch]
 internal static class StrikeSuppressionBlastPatch
 {
-    private static MethodBase TargetMethod() =>
-        AccessTools.Method(typeof(DamageEffects), nameof(DamageEffects.BlastFrag));
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.DamageEffectsBlastFrag;
 
     private static bool Prepare() => TargetMethod() != null;
 
@@ -36,8 +34,7 @@ internal static class StrikeSuppressionBlastPatch
 [HarmonyPatch]
 internal static class PinnedNestGunPatch
 {
-    private static MethodBase TargetMethod() =>
-        AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunFire;
 
     private static bool Prepare() => TargetMethod() != null;
 
@@ -61,8 +58,7 @@ internal static class PinnedNestGunPatch
 [HarmonyPatch]
 internal static class WarzoneBlastPatch
 {
-    private static MethodBase TargetMethod() =>
-        AccessTools.Method(typeof(BlastManager), nameof(BlastManager.AddBlast));
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BlastManagerAddBlast;
 
     private static bool Prepare() => TargetMethod() != null;
 

@@ -61,6 +61,39 @@ public sealed class AvCell : AvPart
         set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); }
     }
 
+    public bool SetTitle(string titleText, string subText)
+    {
+        bool changed = AvText.Set(title, titleText);
+        changed |= AvText.Set(sub, subText);
+        if (!changed) return false;
+        if (placed) Place(lastSlot);
+        Changed();
+        return true;
+    }
+
+    public bool SetGlyph(AvIcon icon)
+    {
+        if (icon == AvIcon.None)
+        {
+            if (glyph == null || !glyph.gameObject.activeSelf) return false;
+            AvLay.Show(glyph, false);
+            led.enabled = true;
+            if (placed) Place(lastSlot);
+            Changed();
+            return true;
+        }
+        bool created = glyph == null;
+        if (created) glyph = AvIcons.Make(Rect, icon, AvGridTokens.IconTool, Color.clear);
+        else AvIcons.Set(glyph, icon, AvGridTokens.IconTool);
+        AvLay.Show(glyph, true);
+        led.enabled = false;
+        styledLook = -1;
+        Restyle();
+        if (placed && created) Place(lastSlot);
+        if (created) Changed();
+        return created;
+    }
+
     public void Refresh()
     {
         bool now = get != null && get();
@@ -89,7 +122,7 @@ public sealed class AvCell : AvPart
         float x = PadX + Lead + 6f, textW = TextWidth(s.W);
         float th = AvText.Height(title, textW);
         AvLay.Place(led.rectTransform, PadX, PadY + 4f, Led, Led);
-        if (glyph != null) AvLay.Place(glyph.rectTransform, PadX, PadY, Lead, Lead);
+        if (HasGlyph) AvLay.Place(glyph.rectTransform, PadX, PadY, Lead, Lead);
         AvLay.Place(title.rectTransform, x, PadY, textW, th);
         AvLay.Place(sub.rectTransform, x, PadY + th + 2f, textW, AvText.Height(sub, textW));
         AvLay.Place(stateWord.rectTransform, s.W - PadX - StateW, PadY, StateW, 16f);
@@ -117,10 +150,11 @@ public sealed class AvCell : AvPart
         if (!interactable) stateWord.color = Color.Lerp(sub.color, stateWord.color, .5f);
         led.color = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
         if (!interactable) led.color = led.color.WithAlpha(.75f);
-        if (glyph != null) glyph.color = on ? led.color : sub.color;
+        if (HasGlyph) glyph.color = on ? led.color : sub.color;
     }
 
-    private float Lead => glyph != null ? AvGridTokens.IconTool : Led;
+    private bool HasGlyph => glyph != null && glyph.gameObject.activeSelf;
+    private float Lead => HasGlyph ? AvGridTokens.IconTool : Led;
     private float TextWidth(float width) => Mathf.Max(1f, width - 2f * PadX - Lead - 6f -
         (stateWord.text.Length > 0 ? StateW + StateGap : 0f));
 }

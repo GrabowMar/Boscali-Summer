@@ -709,7 +709,7 @@ internal static class PoliticsWire
     {
         if (string.IsNullOrEmpty(headline)) return;
         try { Posted?.Invoke(headline); }
-        catch (Exception) { }
+        catch (Exception ex) { ModLog.WarnOnce("PoliticsWire.Post", ex); }
     }
 
     internal static void Clear() => Posted = null;

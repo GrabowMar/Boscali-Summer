@@ -18,6 +18,7 @@ internal static class WingLog
     internal static ManualLogSource Logger { get; private set; }
 
     internal static void Init(ManualLogSource logger) => Logger = logger;
+    internal static void Release() => Logger = null;
 
     internal static void Verbose(string message)
     {
@@ -32,6 +33,8 @@ internal static class WingLog
 internal static class WingData
 {
     public static List<FormationDefinition> Formations { get; private set; } = new List<FormationDefinition>();
+
+    public static void Reset() => Formations = new List<FormationDefinition>();
 
     public static void Load()
     {

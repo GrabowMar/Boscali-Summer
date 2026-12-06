@@ -229,6 +229,9 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
 
     private void OnDestroy()
     {
+        Active = false;
+        hasWaiting = false;
+        waiting = default;
         MissionProfile.Changed -= OnProfileChanged;
         ChatterBus.Unbind();
         VisorSound.RemoveVoiceProbe(VoiceSounding);
@@ -237,6 +240,13 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         flight?.Reset();
         voices?.Deactivate();
         ChatterAudio.Teardown();
+        stations.Clear();
+        warned.Clear();
+        clips.Clear();
+        packWords.Clear();
+        packConditions = null;
+        settings = null;
+        log = null;
         if (ReferenceEquals(Instance, this)) Instance = null;
         strip?.Destroy();
         strip = null;

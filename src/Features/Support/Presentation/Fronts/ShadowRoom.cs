@@ -51,9 +51,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
     private ShadowRoomView lastView;
     private FrontRoomView last;
 
-    private bool pressed;
-    private Vector2 pressAt, pressCenter;
-    private float pressZoom;
     private const float MarkerClear = 22f;
 
     public ShadowRoom(FrontController actions, FrontSkin skin)
@@ -132,14 +129,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
 
     private static class Hand
     {
-        public static void DashRect(FrontVector g, float x, float y, float w, float h, float t, Color k, float dash = 4f, float gap = 3f)
-        {
-            g.Dashed(new Vector2(x, y), new Vector2(x + w, y), t, k, dash, gap);
-            g.Dashed(new Vector2(x + w, y), new Vector2(x + w, y + h), t, k, dash, gap);
-            g.Dashed(new Vector2(x + w, y + h), new Vector2(x, y + h), t, k, dash, gap);
-            g.Dashed(new Vector2(x, y + h), new Vector2(x, y), t, k, dash, gap);
-        }
-
         public static void Pin(FrontVector g, Vector2 p, float r, Color head)
         {
             g.Disc(p, r + 1f, RoomInk.Rgba(0f, 0f, 0f, 0.5f), 14);
@@ -206,7 +195,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
 
         public static void BustGhost(FrontVector g, Rect r, Color k)
         {
-            DashRect(g, r.x, r.y, r.width, r.height, 1f, k);
+            g.DashRect(r.x, r.y, r.width, r.height, 1f, k);
             float cx = r.center.x, bottom = r.yMax - 1f, rx = r.width * 0.42f, ry = r.height * 0.3f;
             Vector2 prev = new Vector2(cx - rx, bottom);
             for (int i = 1; i <= 10; i++)
@@ -274,20 +263,12 @@ internal sealed partial class ShadowRoom : IFrontRoom
         for (int i = 0; i < MaxTeams; i++)
         {
             int slot = i;
-            Image hit = FrontKit.Solid(b, "TeamHit" + i, 0f, 0f, 34f, 26f, Color.clear);
-            hit.raycastTarget = true;
-            AvHit.On(hit).Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Do(() => PickTeam(hitSlots[slot])); };
-            hit.gameObject.SetActive(false);
-            teamHits[i] = hit;
+            teamHits[i] = FrontKit.ClickHit(b, "TeamHit" + i, 0f, 0f, 34f, 26f, () => Do(() => PickTeam(hitSlots[slot])), active: false);
         }
         for (int i = 0; i < MaxTargets; i++)
         {
             int slot = i;
-            Image hit = FrontKit.Solid(b, "TargetHit" + i, 0f, 0f, 30f, 30f, Color.clear);
-            hit.raycastTarget = true;
-            AvHit.On(hit).Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Do(() => PickTarget(hitTargets[slot])); };
-            hit.gameObject.SetActive(false);
-            targetHits[i] = hit;
+            targetHits[i] = FrontKit.ClickHit(b, "TargetHit" + i, 0f, 0f, 30f, 30f, () => Do(() => PickTarget(hitTargets[slot])), active: false);
         }
 
         footLabel = FrontKit.Mono(b, "FootLabel", plate.X + FootX, plate.Y + plate.H - 20f, plate.W - FootX - FootRight, 16f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
@@ -315,7 +296,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
     {
         if (live) { g.Rect(x - 1f, y - 1f, w + 2f, h + 2f, Paper.Hole); return; }
         g.Rect(x - 1f, y - 1f, w + 2f, h + 2f, Paper.Hole.WithAlpha(0.3f));
-        Hand.DashRect(g, x - 0.5f, y - 0.5f, w + 1f, h + 1f, 1f, Paper.PenDim);
+        g.DashRect(x - 0.5f, y - 0.5f, w + 1f, h + 1f, 1f, Paper.PenDim);
     }
 
     private AvControl Button(RectTransform p, string label, float x, float y, float w, float h, AvButtonStyle style, Action click, string help) =>
@@ -336,33 +317,26 @@ internal sealed partial class ShadowRoom : IFrontRoom
 
     public bool Tick(Vector2 mouse)
     {
-        if (last == null) { pressed = false; return false; }
+        if (last == null) { plate.ResetLeftClick(); return false; }
         FrontMapView mv = plate.View;
         Vector2 center = mv.Center;
         float zoomStep = mv.Zoom;
         bool changed = plate.Tick(mouse, pick != PickMode.None);
         if (plate.RightClick(mouse, out Vector2 ruv) && pick != PickMode.None) { PickAt(ruv); return true; }
-        float wheel = FrontPointer.Wheel;
-        if (Mathf.Abs(wheel) > 0.01f && targets.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(targets.Rect, mouse, null))
+        if (FrontKit.WheelScroll(targets.Rect, mouse, ref listScroll, listCount, listBelow)) PaintTargets(last);
+        if (plate.TickLeftClick(mouse, true, requireOnPlate: false, center, zoomStep, out Vector2 p))
         {
-            int to = Mathf.Clamp(listScroll + (wheel > 0f ? -1 : 1), 0, Math.Max(0, listCount - 1));
-            if (to != listScroll && (wheel > 0f || listBelow)) { listScroll = to; PaintTargets(last); }
-        }
-        if (FrontPointer.Down(0)) { pressed = ToBox(mouse, out pressAt); pressCenter = center; pressZoom = zoomStep; }
-        if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;
-        if (!pressed || !FrontPointer.Up(0)) return MapOnly(changed);
-        pressed = false;
-        if (!ToBox(mouse, out Vector2 p) || (p - pressAt).sqrMagnitude > FrontMapPlate.ClickSlop * FrontMapPlate.ClickSlop || Mathf.Abs(mv.Zoom - pressZoom) > 1e-4f || (mv.Center - pressCenter).sqrMagnitude > 1e-8f)
-            return MapOnly(changed);
-        if (pick != PickMode.None)
-        {
-            if (!mv.Visible(p, 0f)) return MapOnly(changed);
-            PickAt(mv.UV(p));
+            if (pick != PickMode.None)
+            {
+                if (!mv.Visible(p, 0f)) return MapOnly(changed);
+                PickAt(mv.UV(p));
+                return true;
+            }
+            if (!OnGround(p)) return MapOnly(changed);
+            SetPoint(p);
             return true;
         }
-        if (!OnGround(p)) return MapOnly(changed);
-        SetPoint(p);
-        return true;
+        return MapOnly(changed);
     }
 
     private bool MapOnly(bool changed)
@@ -372,8 +346,6 @@ internal sealed partial class ShadowRoom : IFrontRoom
     }
 
     public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse) => plate.Cursor(mouse, pick != PickMode.None);
-
-    private bool ToBox(Vector2 screen, out Vector2 p) => FrontKit.Local(situation.Rect, screen, out p);
 
     private bool Near(Vector2 p, float u, float v) => (P(u, v) - p).sqrMagnitude < MarkerClear * MarkerClear;
 
@@ -448,12 +420,12 @@ internal sealed partial class ShadowRoom : IFrontRoom
         for (int pass = 0; pass < 2; pass++)
             for (int i = 0; i < MaxTargets; i++)
             {
-                if (i >= s.Targets.Count) { if (pass == 0) Show(targetHits[i], false); continue; }
+                if (i >= s.Targets.Count) { if (pass == 0) AvLay.Show(targetHits[i], false); continue; }
                 if (s.Targets[i].Selected != (pass == 0)) continue;
                 Vector2 p = P(s.Targets[i].X, s.Targets[i].Y);
                 bool on = hits && plate.Shown(p, 10f);
                 for (int j = 0; j < placed && on; j++) on = Mathf.Abs(hitAt[j].x - p.x) >= 30f || Mathf.Abs(hitAt[j].y - p.y) >= 30f;
-                Show(targetHits[i], on);
+                AvLay.Show(targetHits[i], on);
                 if (!on) continue;
                 hitTargets[i] = s.Targets[i].Id;
                 hitAt[placed++] = p;
@@ -728,8 +700,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
             hitFrame.Paint(Color.clear, Color.clear);
             hit = AvHit.On(hitFrame);
             hit.Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left && mode == 1) room.Do(() => room.PickTeam(slot)); };
-            gfx = FrontVector.Add(root, "Jacket");
-            AvLay.Place(gfx.rectTransform, 0f, 0f, w, FullH);
+            gfx = FrontKit.Vec(root, "Jacket", w, FullH);
             tabText = FrontKit.Mono(root, "TabText", 10f, 0f, TabW, TabH, 10f, TextAlignmentOptions.Midline, true, 0.5f);
             remark = FrontKit.Mono(root, "Remark", 10f + 3 * TabStep + TabW + 8f, 0f, w - (10f + 3 * TabStep + TabW + 8f) - 8f, TabH, 10f, TextAlignmentOptions.MidlineRight);
             call = FrontKit.Cond(root, "Call", InfoX, TabH + 1f, 34f, 21f, 16f, TextAlignmentOptions.MidlineLeft);
@@ -811,7 +782,7 @@ internal sealed partial class ShadowRoom : IFrontRoom
                 row = t.Row;
                 Color ghost = Paper.Khaki.WithAlpha(0.55f);
                 g.Rect(0f, TabH, w - 2f, BodyH, Paper.Khaki.WithAlpha(0.09f));
-                Hand.DashRect(g, 0.5f, TabH + 0.5f, w - 2f, BodyH - 1f, 1f, ghost);
+                g.DashRect(0.5f, TabH + 0.5f, w - 2f, BodyH - 1f, 1f, ghost);
                 g.Line(new Vector2(tabX, TabH), new Vector2(tabX + 5f, 0.5f), 1f, ghost);
                 g.Dashed(new Vector2(tabX + 5f, 0.5f), new Vector2(tabX + TabW - 5f, 0.5f), 1f, ghost, 4f, 3f);
                 g.Line(new Vector2(tabX + TabW - 5f, 0.5f), new Vector2(tabX + TabW, TabH), 1f, ghost);
@@ -819,12 +790,11 @@ internal sealed partial class ShadowRoom : IFrontRoom
                 Hand.Gauge(g, 118f, TabH + 39f, 84f, 7f, t.Progress, t.Building ? Paper.GaugeWarn : Paper.GaugeAmmo);
                 int ap = FrontPanels.QueueRow(fv, t.Row, out FrontQueueView q) ? FrontPanels.ChipAp(q) : 0;
                 bool offer = ap > 0;
-                if (chip.Rect.gameObject.activeSelf != offer) chip.Rect.gameObject.SetActive(offer);
+                AvLay.Show(chip.Rect, offer);
                 if (offer)
                 {
                     HolePlate(g, VerbX, VerbY, ChipW, 22f, fv.Allocation >= ap);
-                    OpsKit.Label(chip, "CHIP IN · " + FrontPanels.Pays(ap));
-                    OpsKit.Enable(chip, fv.Allocation >= ap);
+                    FrontPanels.BindChipIn(chip, ap, fv.Allocation, null);
                 }
                 g.Flush();
                 tabText.color = Paper.BoardInk; call.color = Paper.BoardInk; code.color = Paper.BoardInk;

@@ -178,6 +178,7 @@ internal sealed class NuclearCloudBlasts
     }
 
     private readonly List<Entry> blasts = new List<Entry>(CloudClearance.MaxSpheres);
+    private readonly List<CloudClearanceSphere> activeScratch = new List<CloudClearanceSphere>(CloudClearance.MaxSpheres);
     private int nextId = 1, lastCount, lastStamp = int.MinValue;
     private float nextPublish;
 
@@ -200,7 +201,7 @@ internal sealed class NuclearCloudBlasts
         if (now < nextPublish) return;
         nextPublish = now + 0.1f;
 
-        var active = new List<CloudClearanceSphere>(blasts.Count);
+        activeScratch.Clear();
         int gpuStamp = 29, cacheStamp = 29;
         for (int i = blasts.Count - 1; i >= 0; i--)
         {
@@ -211,7 +212,7 @@ internal sealed class NuclearCloudBlasts
                 blasts.RemoveAt(i);
                 continue;
             }
-            active.Add(new CloudClearanceSphere(e.Global.x, e.Global.y, e.Global.z, radius, strength, edge));
+            activeScratch.Add(new CloudClearanceSphere(e.Global.x, e.Global.y, e.Global.z, radius, strength, edge));
             unchecked
             {
                 gpuStamp = gpuStamp * 31 + e.Id;
@@ -222,10 +223,10 @@ internal sealed class NuclearCloudBlasts
                 cacheStamp = cacheStamp * 31 + (int)(strength * 16f);
             }
         }
-        int count = active.Count;
+        int count = activeScratch.Count;
         if (count == 0) gpuStamp = cacheStamp = 0;
         if (count == lastCount && gpuStamp == lastStamp) return;
-        CloudClearance.PublishChannel(CloudClearance.VanillaChannel, count == 0 ? Array.Empty<CloudClearanceSphere>() : active.ToArray(), cacheStamp, gpuStamp);
+        CloudClearance.PublishChannel(CloudClearance.VanillaChannel, count == 0 ? Array.Empty<CloudClearanceSphere>() : activeScratch.ToArray(), cacheStamp, gpuStamp);
         lastCount = count;
         lastStamp = gpuStamp;
     }

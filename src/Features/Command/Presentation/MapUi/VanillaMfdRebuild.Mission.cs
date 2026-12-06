@@ -141,9 +141,9 @@ internal static partial class VanillaMfdRebuild
                 (parent, slot) => BuildJob(parent), (index, card) => BindJob(hudShown + index, card)));
             openEmpty = page.Add(new AvRow(page.Content));
 
-            taskPlot = new MissionTaskPlot(page.Content); taskPlot.Rect.gameObject.SetActive(false);
+            taskPlot = new MissionTaskPlot(page.Content); AvLay.Show(taskPlot.Rect, false);
             taskActions = new MissionTaskActions(page.Content, RequestRefresh); Console.Ticker.Register(taskActions);
-            taskActions.Rect.gameObject.SetActive(false);
+            AvLay.Show(taskActions.Rect, false);
         }
 
         private JobCard BuildJob(RectTransform parent)

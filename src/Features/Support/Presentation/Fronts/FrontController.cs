@@ -3,6 +3,7 @@ using System;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Support.Domain.Fronts;
@@ -326,7 +327,7 @@ internal sealed class FrontController : MonoBehaviour, ISceneService
                 FactionHQ hq = a.CurrentHQ;
                 airbaseFixes.Add(new AirbaseFix { X = p.x, Z = p.z, Name = name, Side = hq == null ? AirbaseSide.Neutral : hq == mine ? AirbaseSide.Own : AirbaseSide.Enemy });
             }
-            catch (Exception) {  }
+            catch (Exception ex) { ModLog.WarnOnce("Support.FrontController.ReadAirbases", ex); }
         }
         return airbaseFixes;
     }
@@ -334,7 +335,7 @@ internal sealed class FrontController : MonoBehaviour, ISceneService
     private static string Callsign(Player player)
     {
         try { return (player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard) ?? "").ToUpperInvariant(); }
-        catch (Exception) { return ""; }
+        catch (Exception ex) { ModLog.WarnOnce("Support.FrontController.Callsign", ex); return ""; }
     }
 
     private void Footer()

@@ -327,7 +327,7 @@ internal sealed class OrbitScope : AvPart
             if (f.Sat(i).Phase == SatPhase.Orbit) { up++; if (f.Dark(i, now)) dark++; }
             if (ops.EnemyTrackIds[i] > 0) tracks++;
         }
-        AvText.Set(status, "LINK " + f.LivePads + "/" + SpaceProgression.MaxPads + " · " + up + " UP" + (dark > 0 ? " · " + dark + " DARK" : "") +
+        AvText.Set(status, "LINK " + f.LivePads + "/" + f.PadCap + " · " + up + " UP" + (dark > 0 ? " · " + dark + " DARK" : "") +
             (tracks > 0 ? " · " + tracks + " TRK" : ""));
     }
 

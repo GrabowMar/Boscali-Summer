@@ -108,7 +108,7 @@ internal static class VisorSound
         for (int i = 0; i < voiceProbes.Count; i++)
         {
             try { if (voiceProbes[i]()) return true; }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("VisorSound.VoiceProbe", ex); }
         }
         return false;
     }
@@ -125,7 +125,7 @@ internal static class VisorSound
         lastVariant[(int)clip] = v + 1;
         float gain = Mathf.Clamp01(Level) * Mathf.Clamp01(AvUiSound.Volume / 0.7f) * duck;
         try { Emit(clip, v, gain, VisorSoundRules.Pitch(serial >> 3)); }
-        catch (Exception) { }
+        catch (Exception ex) { ModLog.WarnOnce("VisorSound.Emit", ex); }
     }
 
     public static void PlayMenu(AvUiCue cue)

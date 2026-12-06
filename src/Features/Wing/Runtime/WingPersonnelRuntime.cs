@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Random = UnityEngine.Random;
 using BoscaliSummer.Core.Ai.Chatter;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
@@ -74,14 +75,9 @@ internal static class WingPilotRoster
     {
         get
         {
-            if (IsFree(selectedPilot)) return selectedPilot;
-            WingPilot best = null;
-            for (int i = 0; i < roster.Count; i++)
-            {
-                WingPilot p = roster[i];
-                if (IsFree(p) && (best == null || p.Xp > best.Xp)) best = p;
-            }
-            return best;
+            int selectedIndex = selectedPilot != null ? roster.IndexOf(selectedPilot) : -1;
+            int idx = PilotCareerRules.PickUpcomingIndex(selectedIndex, roster.Count, i => IsFree(roster[i]), i => roster[i].Xp);
+            return idx >= 0 ? roster[idx] : null;
         }
     }
 
@@ -217,12 +213,9 @@ internal static class WingPilotRoster
         pilot.Lost = true;
         losses[id] = pilot;
         if (selectedPilot == pilot) AdvanceSelected(pilot);
-        WingToast.Show(pilot.Callsign + " (" + pilot.Name + ") was lost - " + RankName(pilot.Rank) + ", " + pilot.Kills + " kill(s)");
-        WingLog.Logger?.LogWarning(
-            "[Pilot] " + pilot.Callsign + " lost after " + pilot.Sorties + " sortie(s), " +
-            pilot.Xp + " XP; aircraft=" + pilot.LastAircraft +
-            "; cause=" + (pilot.LossCause ?? "unknown") +
-            "; killer=" + (pilot.KilledBy ?? "unknown"));
+        WingToast.Show(PilotCareerRules.LossToast(pilot.Callsign, pilot.Name, pilot.Rank, pilot.Kills));
+        WingLog.Logger?.LogWarning(PilotCareerRules.LossLog(
+            pilot.Callsign, pilot.Sorties, pilot.Xp, pilot.LastAircraft, pilot.LossCause, pilot.KilledBy));
     }
 
     internal static void RecordKiller(PersistentID killedID, PersistentID killerID)
@@ -318,19 +311,15 @@ internal static class WingPilotRoster
         if (xp <= 0 || !WingSettings.Instance.PilotProgression.Value) return;
         WingPilot pilot = Of(aircraft);
         if (pilot == null) return;
-        WingRank before = pilot.Rank;
-        xp = PilotPerks.Experience(xp, WingSurvivalPerks.Has(aircraft, PilotPerk.FastLearner));
-        pilot.Xp = PilotPerks.AddXp(pilot.Xp, xp);
+        AwardOutcome outcome = PilotCareerRules.ApplyAward(
+            pilot.Xp, pilot.Perks, xp, WingSurvivalPerks.Has(aircraft, PilotPerk.FastLearner),
+            n => Random.Range(0, n), out int nextXp);
+        pilot.Xp = nextXp;
         Version++;
         if (WingSettings.Instance.VerboseLogging.Value)
-            WingLog.Verbose("[Pilot] " + pilot.Callsign + " +" + xp + " XP (" + reason + ")");
-        if (pilot.Rank == before) return;
-        int previousPerks = pilot.Perks.Count;
-        GrantPerks(pilot);
-        string gained = "";
-        for (int i = previousPerks; i < pilot.Perks.Count; i++)
-            gained += (i == previousPerks ? " — " : ", ") + PilotPerks.Name(pilot.Perks[i]);
-        WingToast.Show(pilot.Callsign + " promoted to " + RankName(pilot.Rank) + gained);
+            WingLog.Verbose("[Pilot] " + pilot.Callsign + " +" + outcome.AppliedXp + " XP (" + reason + ")");
+        if (!outcome.Promoted) return;
+        WingToast.Show(pilot.Callsign + " promoted to " + RankName(outcome.NewRank) + outcome.GainedSummary);
     }
 
     private static void GrantPerks(WingPilot pilot) =>
@@ -389,11 +378,8 @@ internal static class WingPilotRoster
         return list;
     }
 
-    private static int CompareByXp(WingPilot a, WingPilot b)
-    {
-        int byXp = b.Xp.CompareTo(a.Xp);
-        return byXp != 0 ? byXp : roster.IndexOf(a).CompareTo(roster.IndexOf(b));
-    }
+    private static int CompareByXp(WingPilot a, WingPilot b) =>
+        PilotCareerRules.CompareByXp(a.Xp, roster.IndexOf(a), b.Xp, roster.IndexOf(b));
 
     private static WingPilot DefaultProvider()
     {
@@ -563,6 +549,16 @@ internal static class WingSavedPilots
         }
     }
 
+    public static void Reset()
+    {
+        store = null;
+        Problem = null;
+        tallied = false;
+        locked = false;
+        Me = null;
+        WingPilotRoster.SavedTaken = null;
+    }
+
     public static bool IsMe(string callsign) =>
         Me != null && !string.IsNullOrEmpty(callsign) && string.Equals(Me.Value, callsign, StringComparison.OrdinalIgnoreCase);
 
@@ -573,7 +569,7 @@ internal static class WingSavedPilots
     public static bool HasPortraitFile(string callsign)
     {
         try { return !string.IsNullOrEmpty(callsign) && File.Exists(PortraitPath(callsign)); }
-        catch (Exception) { return false; }
+        catch (Exception e) { ModLog.WarnOnce("WingSavedPilots.HasPortraitFile", e); return false; }
     }
 
     public static bool LoadPortrait(string callsign, string source, out string why)
@@ -764,10 +760,7 @@ internal static class WingSearchAndRescue
             bool local = survivors.TryGetValue(native.parentUnit, out survivor) && survivor.LocalRecoveryCompleting;
             if (!escaped && !local && survivors.TryGetValue(native.parentUnit, out Survivor s))
                 AwardRescueBounty(s);
-            Settle(native.parentUnit, PilotRecoveryStatus.None, false,
-                escaped ? "independent escape — returned to pilot pool" :
-                local ? "local recovery complete — returned to pilot pool" :
-                "rescued — returned to pilot pool");
+            Settle(native.parentUnit, PilotRecoveryStatus.None, false, SarDecisionRules.RescueOutcomeMessage(escaped, local));
         }
     }
 
@@ -831,8 +824,8 @@ internal static class WingSearchAndRescue
             if (!survivor.EscapeRolled)
             {
                 survivor.EscapeRolled = true;
-                float chance = PilotPerks.EscapeChance(WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando));
-                if (chance > 0f && Random.value < chance) survivor.EscapeAt = Time.timeSinceLevelLoad + PilotPerks.EscapeDelay;
+                SarDecisionRules.TryRollEscape(WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando),
+                    Random.value, Time.timeSinceLevelLoad, out survivor.EscapeAt);
             }
             if (Time.timeSinceLevelLoad < survivor.EscapeAt || !WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando)) continue;
             survivor.EscapeCompleting = true;
@@ -851,11 +844,7 @@ internal static class WingSearchAndRescue
         return -1f;
     }
 
-    private static string FormatTime(float seconds)
-    {
-        int total = Mathf.CeilToInt(seconds);
-        return (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
-    }
+    private static string FormatTime(float seconds) => SarDecisionRules.FormatCountdown(seconds);
 
     internal static PilotDismounted SurvivorOf(WingPilot pilot) => RecordOf(pilot)?.Native;
 
@@ -877,23 +866,19 @@ internal static class WingSearchAndRescue
     {
         Survivor survivor = RecordOf(pilot);
         PilotDismounted native = survivor?.Native;
-        why = null;
-        if (pilot == null || pilot.Lost || survivor == null ||
-            (pilot.RecoveryStatus != PilotRecoveryStatus.Downed && pilot.RecoveryStatus != PilotRecoveryStatus.Missing))
-            why = SquadronWords.LocalWhy(PilotStatus.Free, false);
-        else if (!float.IsPositiveInfinity(survivor.LocalRecoveryAt)) why = SquadronWords.LocalWhy(PilotStatus.LocalSar, false);
-        else if (survivor.PendingAircraft != null) why = SquadronWords.LocalPending;
-        else if ((native != null && (native.disabled || !native.IsServer || native.animationState == PilotDismounted.PilotState.dead))
-                 || (native == null && pilot.RecoveryStatus != PilotRecoveryStatus.Missing)) why = SquadronWords.LocalGone;
-        else
-        {
-            float cost = SarRules.LocalCost(survivor.Value, WingSettings.Instance.SandboxFreeCalls.Value);
-            if (cost > 0f)
-            {
-                if (!GameManager.GetLocalPlayer(out Player player) || player == null) why = SquadronWords.NoFunds;
-                else if (player.Allocation < cost) why = SquadronWords.LocalNeeds(Credits.Text(cost), Credits.Text(player.Allocation));
-            }
-        }
+        float cost = survivor != null ? SarRules.LocalCost(survivor.Value, WingSettings.Instance.SandboxFreeCalls.Value) : 0f;
+        bool hasPlayer = GameManager.GetLocalPlayer(out Player player) && player != null;
+        why = SarDecisionRules.LocalRecoveryRefusal(
+            pilot == null || pilot.Lost,
+            pilot != null ? pilot.RecoveryStatus : PilotRecoveryStatus.None,
+            survivor != null,
+            survivor != null && !float.IsPositiveInfinity(survivor.LocalRecoveryAt),
+            survivor != null && survivor.PendingAircraft != null,
+            native != null && (native.disabled || !native.IsServer || native.animationState == PilotDismounted.PilotState.dead),
+            native != null,
+            cost,
+            hasPlayer,
+            hasPlayer ? player.Allocation : 0f);
         return why == null;
     }
 
@@ -1060,8 +1045,7 @@ internal static class PilotPortrait
         selection = PilotPortraitGenerator.Normalize(selection);
         if (portraits.TryGetValue(selection, out Sprite portrait)) return portrait;
         if (portraits.Count >= MaxCachedPortraits || !LoadLayers()) return null;
-        string key = $"{(int)selection.Body}_{selection.Face}_{selection.Hair}_{selection.Uniform}_{selection.Accessory}_{selection.Backdrop}";
-        portrait = Create(key, PilotPortraitGenerator.Compose(selection, layers));
+        portrait = Create(PortraitFramingMath.SelectionKey(selection), PilotPortraitGenerator.Compose(selection, layers));
         portraits.Add(selection, portrait);
         return portrait;
     }
@@ -1169,7 +1153,7 @@ internal static class PilotPortrait
         string path = WingSavedPilots.PortraitPath(callsign);
         DateTime stamp;
         try { stamp = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default; }
-        catch (Exception) { stamp = default; }
+        catch (Exception e) { ModLog.WarnOnce("PilotPortrait.FileStamp", e); stamp = default; }
         if (stamp == f.Stamp) return f.Sprite;
         f.Stamp = stamp;
         if (f.Sprite != null) { DestroyObject(f.Sprite.texture); DestroyObject(f.Sprite); f.Sprite = null; }
@@ -1207,12 +1191,11 @@ internal static class PilotPortrait
         {
             if (image == null || !ImageConversion.LoadImage(source, image, markNonReadable: false)) return null;
             int w = PilotPortraitGenerator.Width, h = PilotPortraitGenerator.Height;
-            float aspect = (float)w / h, have = (float)source.width / source.height;
-            Vector2 scale = have > aspect ? new Vector2(aspect / have, 1f) : new Vector2(1f, have / aspect);
-            Vector2 offset = new Vector2((1f - scale.x) * 0.5f, (1f - scale.y) * 0.5f);
+            PortraitFramingMath.CropScaleOffset(source.width, source.height, w, h,
+                out float scaleX, out float scaleY, out float offsetX, out float offsetY);
             rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             source.filterMode = FilterMode.Bilinear;
-            Graphics.Blit(source, rt, scale, offset);
+            Graphics.Blit(source, rt, new Vector2(scaleX, scaleY), new Vector2(offsetX, offsetY));
             RenderTexture was = RenderTexture.active;
             RenderTexture.active = rt;
             target = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false);
@@ -1358,7 +1341,7 @@ internal static class WingTakeover
         if (!CanOffer(registry)) return false;
         wing = registry; lostLeader = previousLeader; lossPosition = lostAt; active = true;
         try { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null && !DynamicMap.mapMaximized) map.Maximize(); }
-        catch { }
+        catch (Exception e) { ModLog.WarnOnce("WingTakeover.MaximizeMap", e); }
         Build();
         WingLog.Verbose($"[Takeover] leader lost; offering {CandidateCount()} aircraft");
         return true;
@@ -1502,8 +1485,8 @@ internal static class WingTakeover
     {
         if (canvasRoot == null) return;
         CurrentCandidates();
-        int rows = Mathf.Max(1, Mathf.CeilToInt(candidates.Count / 2f));
-        float height = CardsTop + rows * CardStride + 46f;
+        int rows = TakeoverRules.CardRows(candidates.Count);
+        float height = TakeoverRules.PanelHeight(rows, CardsTop, CardStride);
         panel.sizeDelta = new Vector2(PanelWidth, height);
         if (candidates.Count != lastCardCount)
         {
@@ -1512,7 +1495,7 @@ internal static class WingTakeover
             if (footerHint != null) footerHint.anchoredPosition = new Vector2(Pad, footerY - 5f);
             if (declineButton != null) ((RectTransform)declineButton.transform).anchoredPosition = new Vector2(PanelWidth - Pad - 210f, footerY);
         }
-        if (declineButton != null) declineButton.Label = MissionHelper.CanRespawn ? "[R]  NORMAL RESPAWN" : "[R]  ACCEPT DEFEAT";
+        if (declineButton != null) declineButton.Label = TakeoverRules.DeclineLabel(MissionHelper.CanRespawn);
         for (int i = 0; i < cards.Count; i++)
         {
             Card card = cards[i];
@@ -1527,7 +1510,7 @@ internal static class WingTakeover
             float fuelLevel = aircraft != null ? aircraft.GetFuelLevel() : 0f;
             int stores = aircraft != null ? Mathf.RoundToInt(WingService.AmmoFraction(aircraft) * 100f) : 0;
             float range = aircraft != null ? Mathf.Sqrt(FastMath.SquareDistance(aircraft.GlobalPosition(), lossPosition)) : 0f;
-            card.Meta.text = "FUEL " + Mathf.RoundToInt(fuelLevel * 100f) + "%     STORES " + stores + "%     RANGE " + UnitConverter.DistanceReading(range);
+            card.Meta.text = TakeoverRules.Meta(fuelLevel, stores, UnitConverter.DistanceReading(range));
             bool low = fuelLevel <= LowFuel;
             RectTransform fill = card.FuelFill.rectTransform;
             float trackWidth = card.FuelTrack.rectTransform.sizeDelta.x;
@@ -1609,8 +1592,9 @@ internal static class WingTakeover
         source == null ? null : new Loadout { weapons = source.weapons != null ? new List<WeaponMount>(source.weapons) : new List<WeaponMount>() };
 
     private static bool IsCandidate(WingMember member) =>
-        member != null && member.Alive && !member.Released && !member.OnGround && member.Recovery == null &&
-        member.Aircraft.LocalSim && member.Aircraft.Player == null;
+        member != null && TakeoverRules.IsCandidate(
+            member.Alive, member.Released, member.OnGround, member.Recovery != null,
+            member.Aircraft.LocalSim, member.Aircraft.Player != null);
 
     private static int CandidateCount()
     {
@@ -1637,6 +1621,5 @@ internal static class WingTakeover
 
     public static void Reset() => Close();
 
-    private static string Callsign(WingMember member) =>
-        member.Number == 2 ? "TWO" : member.Number == 3 ? "THREE" : member.Number == 4 ? "FOUR" : "#" + member.Number;
+    private static string Callsign(WingMember member) => TakeoverRules.Callsign(member.Number);
 }

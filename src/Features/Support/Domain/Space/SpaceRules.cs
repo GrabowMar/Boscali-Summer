@@ -13,7 +13,7 @@ internal enum SpaceBirdRequirement : byte { None, Optical, Radar, Kinetic, Optic
 internal static class SpaceRules
 {
     public const int BirdCount = 3, TaskCount = 4;
-    public const float DamagedHealth = 0.5f, DamagedCooldownFactor = 1.25f, DarkGraceSeconds = 120f;
+    public const float DamagedHealth = 0.5f, DamagedCooldownFactor = 1.25f, DarkGraceSeconds = 120f, PadAttackHoldSeconds = 20f;
 
     public static float Cooldown(BirdTask task) => task switch
     {
@@ -308,6 +308,12 @@ internal static class SpaceTabText
     /// <summary>Rebuilds <paramref name="f"/> from the mirrored OPS state so SpaceProgression and the checks read it like the host's.</summary>
     public static void Mirror(SpaceFleet f, OpsStateData ops, float now)
     {
+        if (ops != null && ops.Active && ops.PadCap > 0 && ops.SatsPerPad > 0)
+        {
+            f.PadCap = ops.PadCap;
+            f.SatsPerPad = ops.SatsPerPad;
+            f.KineticCap = ops.KineticCap;
+        }
         bool firstPadUsed = false;
         for (int p = 0; p < SpaceProgression.MaxPads; p++) f.Restore(p, new FleetPad { AutoRebuild = true });
         for (int i = 0; ops != null && i < ops.Sites.Count; i++)
@@ -317,7 +323,7 @@ internal static class SpaceTabText
             float h = s.Health / 100f, lostAt = s.CoolingEnd - SpaceProgression.RebuildCooling;
             var pad = new FleetPad
             {
-                AutoRebuild = s.AutoRebuild, Upgrading = s.Upgrading,
+                AutoRebuild = s.AutoRebuild, Upgrading = s.Upgrading, UnderAttack = s.UnderAttack,
                 Tier = s.Tier > 0 ? s.Tier : (byte)(s.State == SiteState.Building ? 0 : 1),
                 Phase = s.Phase, PhaseEnd = s.PhaseEnd, Placed = s.State != SiteState.Building
             };

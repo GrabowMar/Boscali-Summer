@@ -664,7 +664,7 @@ internal static class MegaplaneBayTemplate
                 fighter.SetGear(LandingGear.GearState.LockedRetracted);
                 if (!fighter.Ignition) fighter.CmdToggleIgnition();
             }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("MegaplaneBay.FighterLaunchSetup", ex); }
             Released[i] = fighter;
             SetSlot(i, 2);
             fighter.gameObject.AddComponent<MegaplaneCapture>().Begin(this, i, true);
@@ -763,14 +763,14 @@ internal static class MegaplaneBayTemplate
 
         private static LiveryKey SelectFighterLivery(AircraftDefinition def, FactionHQ hq)
         {
-            if (def == null || hq == null || hq.faction == null) return default;
+            if (def == null || def.aircraftParameters == null || hq == null || hq.faction == null) return default;
             try
             {
                 var list = new List<(LiveryKey key, string name)>();
                 LoadoutSelector.GetLiveryOptions(list, def, hq.faction.factionName, true);
                 if (list.Count > 0) return list[0].key;
             }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("MegaplaneBay.SelectFighterLivery", ex); }
             return default;
         }
     }

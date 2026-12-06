@@ -94,6 +94,7 @@ internal sealed class Contrails
         trail.Last = global;
         Vector3 wind = LevelInfo.i != null ? LevelInfo.i.GetWind(global) : Vector3.zero;
         Transform datum = Datum.origin;
+        if (datum == null) return;
         trail.System.Emit(new ParticleSystem.EmitParams
         {
             position = datum.InverseTransformPoint(at),
@@ -218,12 +219,12 @@ internal sealed class DustWake
                 if (wake > .02f) Emit(plane, at, agl, radius, wake, light, dt);
             }
         }
-        if (root != null && root.activeSelf && system.particleCount == 0 && !enabled) root.SetActive(false);
+        if (root != null && root.activeSelf && system != null && system.particleCount == 0 && !enabled) root.SetActive(false);
     }
 
     private void Emit(Aircraft plane, Vector3 at, float agl, float radius, float wake, float light, float dt)
     {
-        if (!Ensure()) return;
+        if (Datum.origin == null || !Ensure()) return;
         if (!root.activeSelf) root.SetActive(true);
         int id = plane.GetInstanceID();
         carry.TryGetValue(id, out float owed);
@@ -412,7 +413,7 @@ internal sealed class RunwaySurfaceFx
             foreach (KeyValuePair<int, TrackState> kv in tracked) if (kv.Value.Seen != frame) prune.Add(kv.Key);
             for (int i = 0; i < prune.Count; i++) tracked.Remove(prune[i]);
         }
-        if (root != null && root.activeSelf && system.particleCount == 0 && !enabled) root.SetActive(false);
+        if (root != null && root.activeSelf && system != null && system.particleCount == 0 && !enabled) root.SetActive(false);
     }
 
     internal void Touchdown(Aircraft plane, float sinkMps, float light)

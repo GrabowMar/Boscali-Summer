@@ -23,12 +23,13 @@ internal static class FrontKit
     public const float HeaderH = 22f;
 
     public static TMP_Text Mono(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions a,
-        bool strong = false, float tracking = 0f)
+        bool strong = false, float tracking = 0f, string text = null)
     {
         TMP_Text t = C2Kit.Mono(p, name, size, a, strong, tracking);
         AvLay.Place(t.rectTransform, x, y, w, h);
         t.color = AvInk.Ink;
         t.raycastTarget = false;
+        if (!string.IsNullOrEmpty(text)) t.text = text;
         return t;
     }
 
@@ -97,14 +98,62 @@ internal static class FrontKit
         if (t != null) AvLay.Place(t, x, y, w, h);
     }
 
-    public static void Show(Component c, bool on)
+    public static void Show(Component c, bool on) => AvLay.Show(c, on);
+
+    public static void Show(GameObject g, bool on) => AvLay.Show(g, on);
+
+    public static TMP_Text Head(RectTransform p, string name, float x, float y, float w, string text = "", float size = 11.5f)
     {
-        if (c != null && c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
+        TMP_Text t = Mono(p, name, x, y, w, 18f, size, TextAlignmentOptions.MidlineLeft, true, 1f);
+        if (!string.IsNullOrEmpty(text)) t.text = text;
+        return t;
     }
 
-    public static void Show(GameObject g, bool on)
+    public static RawImage Raw(RectTransform p, string name, bool enabled = false)
     {
-        if (g != null && g.activeSelf != on) g.SetActive(on);
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
+        go.transform.SetParent(p, false);
+        RawImage r = go.AddComponent<RawImage>();
+        r.raycastTarget = false;
+        r.enabled = enabled;
+        return r;
+    }
+
+    public static FrontVector Vec(RectTransform p, string name, float w, float h)
+    {
+        FrontVector v = FrontVector.Add(p, name);
+        AvLay.Place(v.rectTransform, 0f, 0f, w, h);
+        return v;
+    }
+
+    public static Image ClickHit(RectTransform p, string name, float x, float y, float w, float h, Action click,
+        Action<bool> hover = null, bool active = true)
+    {
+        Image hit = Solid(p, name, x, y, w, h, Color.clear);
+        hit.raycastTarget = true;
+        AvHit av = AvHit.On(hit);
+        if (click != null) av.Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) click(); };
+        if (hover != null) av.Hover = hover;
+        if (!active) hit.gameObject.SetActive(false);
+        return hit;
+    }
+
+    public static void PickRing(FrontVector g, Vector2 p, float r, Color k, bool disc = true)
+    {
+        if (disc) g.Disc(p, r, k.WithAlpha(0.11f), 48);
+        g.Ring(p, r, 1.8f, k.WithAlpha(0.95f), 64);
+        g.Ring(p, r + 4f, 1f, k.WithAlpha(0.4f), 64, 1f, 1f);
+    }
+
+    public static bool WheelScroll(RectTransform box, Vector2 mouse, ref int scroll, int count, bool moreBelow)
+    {
+        float wheel = FrontPointer.Wheel;
+        if (Mathf.Abs(wheel) <= 0.01f || box == null || !box.gameObject.activeInHierarchy ||
+            !RectTransformUtility.RectangleContainsScreenPoint(box, mouse, null)) return false;
+        int to = Mathf.Clamp(scroll + (wheel > 0f ? -1 : 1), 0, Math.Max(0, count - 1));
+        if (to == scroll || (wheel <= 0f && !moreBelow)) return false;
+        scroll = to;
+        return true;
     }
 
     public static void Slab(FrontVector g, float x, float y, float w, float h, Color fill, Color edge, Color rail)
@@ -126,9 +175,9 @@ internal static class FrontKit
     }
 
     public static TMP_Text Wrap(RectTransform p, string name, float x, float y, float w, float h, float size,
-        TextAlignmentOptions align = TextAlignmentOptions.TopLeft, bool autoSize = false)
+        TextAlignmentOptions align = TextAlignmentOptions.TopLeft, bool autoSize = false, bool strong = false)
     {
-        TMP_Text t = Mono(p, name, x, y, w, h, size, align);
+        TMP_Text t = Mono(p, name, x, y, w, h, size, align, strong);
         t.enableWordWrapping = true;
         if (autoSize) { t.enableAutoSizing = true; t.fontSizeMin = AvTokens.FontMicro; t.fontSizeMax = size; }
         return t;
@@ -181,11 +230,7 @@ internal sealed class FrontBox
         AvLay.Place(Rect, x, y, w, h);
         bool paper = look == FrontLook.Folder;
         frame = FrontKit.Panel(Rect, "Frame", 0f, 0f, w, h, 6f, 7f);
-        if (paper)
-        {
-            dress = FrontVector.Add(Rect, "Dress");
-            AvLay.Place(dress.rectTransform, 0f, 0f, w, h);
-        }
+        if (paper) dress = FrontKit.Vec(Rect, "Dress", w, h);
         band = FrontKit.Solid(Rect, "Band", 1f, 1f, w - 2f, FrontKit.HeaderH - 1f, Color.clear);
         rail = FrontKit.Solid(Rect, "Rail", 1f, 1f, 3f, FrontKit.HeaderH - 1f, Color.clear);
         rule = FrontKit.Solid(Rect, "Rule", 1f, FrontKit.HeaderH, w - 2f, paper ? 2f : 1f, Color.clear);

@@ -1,10 +1,8 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using System;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 using NuclearOption.SavedMission;
 using Object = UnityEngine.Object;
 
@@ -450,7 +448,6 @@ internal static class MegaplaneStores
 internal sealed class MegaplaneRamp : MonoBehaviour
 {
     internal const float RampOpen = -23.6f, PetalOpen = 95f, BayDoorOpen = 60f;
-    private static readonly MethodInfo NativePartDetached = AccessTools.Method(typeof(MountedCargo), "MountedCargo_OnPartDetached");
     private Aircraft aircraft;
     private BayDoor door;
     private WeaponManager manager;
@@ -589,7 +586,8 @@ internal sealed class MegaplaneRamp : MonoBehaviour
     // so native MountedCargo keeps vehicles trapped in the wreck unless released explicitly when disabled.
     internal static void ReleaseCargoOnDestruction(Aircraft carrier)
     {
-        if (carrier == null || carrier.unitState == Unit.UnitState.Returned || NativePartDetached == null) return;
+        if (carrier == null || carrier.unitState == Unit.UnitState.Returned ||
+            GameRefs.AircraftRefs.MountedCargoOnPartDetached == null) return;
         var seen = new HashSet<MountedCargo>();
         foreach (MountedCargo item in carrier.GetComponentsInChildren<MountedCargo>(true))
             if (item != null) seen.Add(item);
@@ -608,7 +606,7 @@ internal sealed class MegaplaneRamp : MonoBehaviour
             if (item == null || !item.gameObject.activeSelf || item.fired || item.detached) continue;
             UnitPart host = item.attachedPart;
             if (host == null || host.rb == null) continue;
-            NativePartDetached.Invoke(item, new object[] { host });
+            GameRefs.AircraftRefs.MountedCargoOnPartDetached.Invoke(item, new object[] { host });
         }
     }
 

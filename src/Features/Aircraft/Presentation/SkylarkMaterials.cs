@@ -1,12 +1,10 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
-using HarmonyLib;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -395,6 +393,29 @@ internal static class SkylarkMeshKit
         return material;
     }
 
+    internal static Transform Part(string name, Transform parent, Material material, int layer, Action<Builder> build, bool castShadows = true)
+    {
+        var builder = new Builder();
+        build(builder);
+        return builder.Attach(name, parent, Vector3.zero, Quaternion.identity, Vector3.one, material, layer, castShadows);
+    }
+
+    internal static Transform Part(string name, Transform parent, Vector3 localPosition, Quaternion localRotation, Vector3 localScale,
+        Material material, int layer, Action<Builder> build, bool castShadows = true)
+    {
+        var builder = new Builder();
+        build(builder);
+        return builder.Attach(name, parent, localPosition, localRotation, localScale, material, layer, castShadows);
+    }
+
+    internal static Transform AircraftPart(string name, Transform aircraft, Transform parent, Vector3 worldOrigin,
+        float size, Material material, Action<Builder> build, Dictionary<string, Transform> nodes = null, bool castShadows = true)
+    {
+        var builder = new Builder();
+        build(builder);
+        return builder.AttachInAircraftFrame(name, aircraft, parent, worldOrigin, size, material, nodes, castShadows);
+    }
+
     internal sealed class Builder
     {
         private readonly List<Vector3> vertices = new List<Vector3>();
@@ -404,7 +425,7 @@ internal static class SkylarkMeshKit
 
         internal bool IsEmpty => vertices.Count == 0;
 
-        internal void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+        internal Builder Triangle(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
         {
             int first = vertices.Count;
             Vector3 face = Vector3.Cross(b - a, c - a);
@@ -422,6 +443,7 @@ internal static class SkylarkMeshKit
             indices.Add(first);
             indices.Add(first + (forward ? 1 : 2));
             indices.Add(first + (forward ? 2 : 1));
+            return this;
         }
 
         // Curved walls get per-vertex normals so they shade round; caps and boxes keep flat normals and hard edges.
@@ -450,10 +472,11 @@ internal static class SkylarkMeshKit
             indices.Add(first + (forward ? 3 : 2));
         }
 
-        internal void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
+        internal Builder Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
         {
             Triangle(a, b, c, outward);
             Triangle(a, c, d, outward);
+            return this;
         }
 
         // Planar projection on the two axes the normal is least aligned with; 1 UV = .25 m.
@@ -473,9 +496,9 @@ internal static class SkylarkMeshKit
             uvs[last - 3] = new Vector2(0f, 0f); uvs[last - 2] = new Vector2(1f, 1f); uvs[last - 1] = new Vector2(0f, 1f);
         }
 
-        internal void Box(Vector3 center, Vector3 size) => Box(center, size, Quaternion.identity);
+        internal Builder Box(Vector3 center, Vector3 size) => Box(center, size, Quaternion.identity);
 
-        internal void Box(Vector3 center, Vector3 size, Quaternion rotation)
+        internal Builder Box(Vector3 center, Vector3 size, Quaternion rotation)
         {
             Vector3 h = size * .5f;
             Vector3 P(float sx, float sy, float sz) => center + rotation * new Vector3(sx * h.x, sy * h.y, sz * h.z);
@@ -487,10 +510,11 @@ internal static class SkylarkMeshKit
             FaceQuad(lbb, rbb, rbf, lbf, rotation * Vector3.down);
             FaceQuad(lbb, lbf, ltf, ltb, rotation * Vector3.left);
             FaceQuad(rbf, rbb, rtb, rtf, rotation * Vector3.right);
+            return this;
         }
 
         // Solid swept from face quad a-b-c-d by `depth`; every side faces away from the centre, so a-b-c-d may be any convex quad.
-        internal void Slab(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 depth)
+        internal Builder Slab(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 depth)
         {
             Vector3 centre = (a + b + c + d) * .25f + depth * .5f;
             Vector3 a2 = a + depth, b2 = b + depth, c2 = c + depth, d2 = d + depth;
@@ -501,30 +525,33 @@ internal static class SkylarkMeshKit
             Side(b, c, c2, b2);
             Side(c, d, d2, c2);
             Side(d, a, a2, d2);
+            return this;
         }
 
         // Maps every quad 0..1 like Box faces, so a Trimmed material draws a panel border round each Slab facet.
         // Only for builders made of Box/Slab/Quad: those add vertices in groups of six (a b c, a c d).
-        internal void FaceUvs()
+        internal Builder FaceUvs()
         {
             for (int i = 0; i + 5 < uvs.Count; i += 6)
             {
                 uvs[i] = new Vector2(0f, 0f); uvs[i + 1] = new Vector2(1f, 0f); uvs[i + 2] = new Vector2(1f, 1f);
                 uvs[i + 3] = new Vector2(0f, 0f); uvs[i + 4] = new Vector2(1f, 1f); uvs[i + 5] = new Vector2(0f, 1f);
             }
+            return this;
         }
 
         // Every UV from `from` on points at the trim's flat interior, so a Trimmed material draws plain colour with no border.
-        internal void SolidUvs(int from = 0)
+        internal Builder SolidUvs(int from = 0)
         {
             for (int i = from; i < uvs.Count; i++) uvs[i] = new Vector2(.5f, .5f);
+            return this;
         }
 
-        internal void BevelBox(Vector3 center, Vector3 size, float bevel) => BevelBox(center, size, Quaternion.identity, bevel);
+        internal Builder BevelBox(Vector3 center, Vector3 size, float bevel) => BevelBox(center, size, Quaternion.identity, bevel);
 
         // Box with every edge cut at 45 deg by `bevel`: 6 faces mapped 0..1 like Box, 12 edge strips and 8 corner triangles,
         // all flat-shaded. The cuts get the trim's plain interior so they catch light instead of the dark border.
-        internal void BevelBox(Vector3 center, Vector3 size, Quaternion rotation, float bevel)
+        internal Builder BevelBox(Vector3 center, Vector3 size, Quaternion rotation, float bevel)
         {
             Vector3 h = size * .5f;
             float b = Mathf.Min(bevel, Mathf.Min(h.x, Mathf.Min(h.y, h.z)) * .9f);
@@ -567,11 +594,12 @@ internal static class SkylarkMeshKit
                 Triangle(P(0, s), P(1, s), P(2, s), rotation * s);
                 SolidUvs(first);
             }
+            return this;
         }
 
         // Rectangular frame in the local XY plane, front toward -z: rounded outer corners (`arc` segments each, 1 = a straight cut),
         // a 45 deg chamfer round the front edge, a flat lip down to the opening and an inner wall; open at the back. Flat normals per facet.
-        internal void Bezel(Vector3 center, Vector2 outer, Vector2 inner, float depth, float radius, float chamfer, int arc = 4)
+        internal Builder Bezel(Vector3 center, Vector2 outer, Vector2 inner, float depth, float radius, float chamfer, int arc = 4)
         {
             arc = Mathf.Max(1, arc);
             float zBack = center.z + depth * .5f, zFront = center.z - depth * .5f;
@@ -606,24 +634,25 @@ internal static class SkylarkMeshKit
                 Quad(lip[p], lip[q], hole[q], hole[p], Vector3.back);
                 Quad(hole[p], hole[q], holeBack[q], holeBack[p], -radial);
             }
+            return this;
         }
 
-        internal void Prism(Vector3 a, Vector3 b, float width, float height)
+        internal Builder Prism(Vector3 a, Vector3 b, float width, float height)
         {
             Vector3 span = b - a;
             float len = span.magnitude;
-            if (len < .0001f) return;
+            if (len < .0001f) return this;
             Vector3 fwd = span / len;
             Vector3 upHint = Mathf.Abs(Vector3.Dot(fwd, Vector3.up)) > .92f ? Vector3.forward : Vector3.up;
             Quaternion rot = Quaternion.LookRotation(fwd, upHint);
-            Box((a + b) * .5f, new Vector3(width, height, len), rot);
+            return Box((a + b) * .5f, new Vector3(width, height, len), rot);
         }
 
-        internal void Cylinder(Vector3 a, Vector3 b, float radiusA, float radiusB, int sides = 10, bool capEnds = true)
+        internal Builder Cylinder(Vector3 a, Vector3 b, float radiusA, float radiusB, int sides = 10, bool capEnds = true)
         {
             Vector3 span = b - a;
             float len = span.magnitude;
-            if (len < .0001f || sides < 3) return;
+            if (len < .0001f || sides < 3) return this;
             Vector3 fwd = span / len;
             Vector3 upHint = Mathf.Abs(Vector3.Dot(fwd, Vector3.up)) > .92f ? Vector3.forward : Vector3.up;
             Vector3 right = Vector3.Cross(upHint, fwd).normalized;
@@ -651,9 +680,10 @@ internal static class SkylarkMeshKit
                     Triangle(b, ringB[i], ringB[next], fwd);
                 }
             }
+            return this;
         }
 
-        internal void HollowRing(Vector3 center, Vector3 axis, float innerRadius, float outerRadius, float length, int sides = 14)
+        internal Builder HollowRing(Vector3 center, Vector3 axis, float innerRadius, float outerRadius, float length, int sides = 14)
         {
             Vector3 fwd = axis.normalized;
             Vector3 upHint = Mathf.Abs(Vector3.Dot(fwd, Vector3.up)) > .92f ? Vector3.forward : Vector3.up;
@@ -685,6 +715,7 @@ internal static class SkylarkMeshKit
                 Quad(inA[i], inA[next], outA[next], outA[i], -fwd);
                 Quad(outB[i], outB[next], inB[next], inB[i], fwd);
             }
+            return this;
         }
 
         internal Mesh BuildMesh(string name)
@@ -699,6 +730,9 @@ internal static class SkylarkMeshKit
             return mesh;
         }
 
+        internal Transform Attach(string name, Transform parent, Material material, int layer, bool castShadows = true) =>
+            Attach(name, parent, Vector3.zero, Quaternion.identity, Vector3.one, material, layer, castShadows);
+
         internal Transform Attach(string name, Transform parent, Vector3 localPosition, Quaternion localRotation, Vector3 localScale,
             Material material, int layer, bool castShadows = true)
         {
@@ -707,11 +741,7 @@ internal static class SkylarkMeshKit
             t.SetParent(parent, false);
             t.SetLocalPositionAndRotation(localPosition, localRotation);
             t.localScale = localScale;
-            go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(name);
-            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            renderer.receiveShadows = true;
+            BindMesh(go, name, material, castShadows);
             return t;
         }
 
@@ -722,13 +752,18 @@ internal static class SkylarkMeshKit
             t.rotation = aircraft.rotation;
             t.localScale = Vector3.one * size;
             t.gameObject.layer = parent.gameObject.layer;
-            t.gameObject.AddComponent<MeshFilter>().sharedMesh = BuildMesh(name);
-            MeshRenderer renderer = t.gameObject.AddComponent<MeshRenderer>();
+            BindMesh(t.gameObject, name, material, castShadows);
+            if (nodes != null) nodes[name] = t;
+            return t;
+        }
+
+        private void BindMesh(GameObject go, string name, Material material, bool castShadows)
+        {
+            go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(name);
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             renderer.receiveShadows = true;
-            if (nodes != null) nodes[name] = t;
-            return t;
         }
     }
 }

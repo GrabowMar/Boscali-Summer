@@ -51,6 +51,7 @@ internal sealed class WingModule : FeatureModule
         typeof(SurvivorSpawnPatch),
         typeof(SurvivorStatePatch),
         typeof(WingTakeoverPatches),
+        typeof(WingTakeoverCanopyPatch),
         typeof(WingTargetPatch),
         typeof(WingShotDisciplinePatch),
         typeof(WingFlyOffNosePatch),
@@ -71,11 +72,35 @@ internal sealed class WingModule : FeatureModule
         WingSavedPilots.Me = settings.PilotProfile;
         WingNet.Init(ctx);
         WingData.Load();
+        ctx.OnTeardown(() =>
+        {
+            WingSavedPilots.Reset();
+            WingPilotRoster.Reset();
+            PilotPortrait.Reset();
+            WmcStanceFiles.Reset();
+            WingLoadoutTemplates.Reset();
+            WingLoadoutCatalog.Reset();
+            WingLedger.Reset();
+            WingAdoption.Reset();
+            WingRequisition.Reset();
+            WingAcks.Feed.Clear();
+            WingToast.Clear();
+            EmblemRenderer.Clear();
+            IconFactory.Clear();
+            WingMarkerBadge.ReleaseMaterial();
+            WingUi.Clear();
+            WmcMapInput.ClearActive();
+            WingData.Reset();
+            WingNet.Release();
+            WingLog.Release();
+            settings.Release();
+        });
 
         // Squad runtime & hooks
         SquadManager squad = ctx.AddSceneService<SquadManager>(44);
         SquadNet squadNet = ctx.AddComponent<SquadNet>();
         squad.Configure(settings, squadNet);
+        ctx.OnTeardown(squad.ReleaseInstance);
         squadNet.Configure(squad, ctx);
         UnitReportKilledPatch.AfterReport += SquadKillPatch.RecordKill;
         ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= SquadKillPatch.RecordKill);
@@ -88,6 +113,7 @@ internal sealed class WingModule : FeatureModule
         ProgressionNet progNet = ctx.AddComponent<ProgressionNet>();
         progNet.Configure(progression, ctx);
         progression.Configure(settings, ctx.Logger, progNet, squad);
+        ctx.OnTeardown(progression.ReleaseInstance);
         progression.ConfigureBypass(ctx.Registry.Diagnostics.BypassRequirements);
         ctx.OnTeardown(BattleSaves.Register("progression",
             () => progression.IsActive ? JObject.FromObject(progression.SavePicks()) : null,
@@ -96,19 +122,24 @@ internal sealed class WingModule : FeatureModule
         // Wing mission coordinator & services
         WingManager runtime = ctx.AddSceneService<WingManager>(60);
         runtime.Configure(settings);
+        ctx.OnTeardown(runtime.ReleaseInstance);
 
         var wing = new WingService();
+        ctx.OnTeardown(wing.ReleaseInstance);
         runtime.Mission.Register(wing, WingUpdates.Frame | WingUpdates.Physics, hostOnly: true, release: wing.ReleaseInstance);
         void PublishRoster() => WingMembership.Publish(wing.Members);
         wing.RosterChanged += PublishRoster;
 
-        var plans = new WingPlans();
+        var plans = new WingPlans(wing);
+        ctx.OnTeardown(plans.ReleaseInstance);
         runtime.Mission.Register(plans, WingUpdates.Frame, hostOnly: true, release: plans.ReleaseInstance);
-        var chatter = new WingChatter();
+        var chatter = new WingChatter(wing);
+        ctx.OnTeardown(chatter.ReleaseInstance);
         runtime.Mission.Register(chatter, WingUpdates.Frame, hostOnly: true, release: chatter.ReleaseInstance);
-        var spawns = new SpawnService();
+        var spawns = new SpawnService(wing);
+        ctx.OnTeardown(spawns.ReleaseInstance);
         runtime.Mission.Register(spawns, WingUpdates.Physics, hostOnly: true, release: spawns.ReleaseInstance);
-        var sorties = new WingSortieOrders();
+        var sorties = new WingSortieOrders(wing);
         runtime.Mission.Register(sorties, WingUpdates.Frame, hostOnly: true);
 
         runtime.Mission.Register(new WingHotkeys(), WingUpdates.Frame);
@@ -116,13 +147,14 @@ internal sealed class WingModule : FeatureModule
         runtime.Mission.Register(new WingScopeFeed(), WingUpdates.None);
 
         var squadService = new WingSquadService();
-        var radialOrders = new WingRadialOrders();
-        var mapMenu = new WingMapMenu();
+        var radialOrders = new WingRadialOrders(wing);
+        var mapMenu = new WingMapMenu(wing);
         SqdMfdPanel sqdPanel = null;
 
         if (!Application.isBatchMode)
         {
             WmcPanel panel = ctx.AddMfdPage(new WmcPanel());
+            ctx.OnTeardown(panel.ReleaseInstance);
             runtime.Mission.Register(panel, WingUpdates.Frame, release: panel.ReleaseInstance, late: panel.Overlay.LateTick);
 
             sqdPanel = ctx.AddMfdPage(new SqdMfdPanel(progression, squad, settings));
@@ -175,6 +207,7 @@ internal sealed class WingModule : FeatureModule
             MissionProfile.Changed -= OnProfileChanged;
             settings.ProgressionEnabled.SettingChanged -= OnProgressionSettingChanged;
             wing.RosterChanged -= PublishRoster;
+            WingTargetPatch.Reset();
             ProgressionState.ClearBindings();
             WingRosterState.ClearBindings();
         });

@@ -271,10 +271,12 @@ internal sealed class MissionModule : FeatureModule
                 ctx.Net.ClientAuthenticated += director.OnPeerAuthenticated;
                 ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= director.OnPeerAuthenticated);
             }
+            ctx.OnTeardown(KaijuAssets.Release);
             ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
         }
 
         SpookStore.Init(cfg);
+        ctx.OnTeardown(SpookStore.Reset);
         ctx.AddSceneService<SpookBosses>(73).Configure(cfg, ctx.Logger);
         ctx.AddSceneService<RadGhostWatcher>(74);
         ctx.AddSceneService<FallenAceDirector>(75);

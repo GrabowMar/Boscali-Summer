@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using NuclearOption.Networking;
 using BoscaliSummer.Core.Ai.Strategic;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
 
@@ -207,7 +208,7 @@ internal static class StrFeedsReader
     {
         if (group == null) return float.NaN;
         try { return group.GetCost(); }
-        catch (Exception) { return float.NaN; }
+        catch (Exception ex) { ModLog.WarnOnce("Command.ConvoyCost", ex); return float.NaN; }
     }
 
     private static string Composition(Faction.ConvoyGroup group)

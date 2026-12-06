@@ -3,6 +3,7 @@ using System;
 using BoscaliSummer.Features.Support.Runtime.Actions;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 
@@ -186,7 +187,7 @@ internal sealed class SpaceWatchOfficer
                 return owner.trackingDatabase != null && owner.trackingDatabase.TryGetValue(unit.persistentID, out TrackingInfo track) &&
                     track != null && owner.IsStrategicTarget(track);
             }
-            catch (Exception) { return false; }
+            catch (Exception ex) { ModLog.WarnOnce("Support.Overlord.IsStrategic", ex); return false; }
         }
 
         private float FrontMeters(float x, float z)

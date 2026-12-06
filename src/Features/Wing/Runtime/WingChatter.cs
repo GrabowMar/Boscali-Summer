@@ -32,6 +32,7 @@ internal sealed class WingChatter : IWingService
     private readonly int[] report = new int[4];
     private static readonly int[] NoReport = Array.Empty<int>();
 
+    private readonly WingService owner;
     private ChatterDirector listening;
     private WingEventRing ring;
     private EventCursor cursor;
@@ -43,8 +44,9 @@ internal sealed class WingChatter : IWingService
     private Aircraft sixFor;
     private MissileWarning sixWarning;
 
-    public WingChatter() => Instance = this;
-    internal void ReleaseInstance() { if (Instance == this) Instance = null; }
+    public WingChatter(WingService wing = null) { owner = wing; Instance = this; }
+    internal void ReleaseInstance() { if (ReferenceEquals(Instance, this)) Instance = null; }
+    private WingService Wing => owner ?? WingService.Instance;
 
     public void Activate()
     {
@@ -54,7 +56,8 @@ internal sealed class WingChatter : IWingService
         speakers.Clear();
         Contacts.Clear();
         pendingKey = null;
-        ring = WingService.Instance?.Events;
+        pendingEvent = null;
+        ring = Wing?.Events;
         cursor.Seen = ring?.Total ?? 0;
         contactClock = 0f;
         lossAt = combatAt = lastEngageAsk = float.NegativeInfinity;
@@ -73,15 +76,19 @@ internal sealed class WingChatter : IWingService
         director?.Conditions.Remove(WingAirborne);
         sixFor = null;
         sixWarning = null;
+        pendingKey = pendingEvent = null;
+        Contacts.Clear();
         speakers.Clear();
+        free.Clear();
         ring = null;
+        cursor = default;
     }
 
     public void FixedTick(float dt) { }
 
     public void Tick(float dt)
     {
-        WingService wing = WingService.Instance;
+        WingService wing = Wing;
         if (wing == null || !Radio()) return;
         if (!ReferenceEquals(ring, wing.Events)) { ring = wing.Events; cursor.Seen = 0; }
         float now = ChatterBus.Now;
@@ -242,7 +249,7 @@ internal sealed class WingChatter : IWingService
 
     private void OnKill(Aircraft shooter, uint victimId, string victimType)
     {
-        WingMember m = WingService.Instance?.MemberOf(shooter);
+        WingMember m = Wing?.MemberOf(shooter);
         if (!active || m == null || m.Released || !Radio()) return;
         Raise(m, WingCues.Splash, "splash:" + victimId.ToString(CultureInfo.InvariantCulture), ("target", victimType));
     }

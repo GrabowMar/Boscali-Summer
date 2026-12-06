@@ -14,10 +14,10 @@ namespace BoscaliSummer.Features.Theater.Patches.AirSurvival;
 internal static class AirMissionStationPatch
 {
     [HarmonyTargetMethod]
-    private static MethodBase Target() => AccessTools.Method(typeof(MissionPosition),
-        nameof(MissionPosition.TryGetClosestPosition),
-        new[] { typeof(Unit), typeof(GlobalPosition).MakeByRefType() })
-        ?? throw new MissingMethodException("MissionPosition.TryGetClosestPosition(Unit, out GlobalPosition)");
+    private static MethodBase Target() => GameRefs.TheaterAndAiRefs.MissionPositionTryGetClosestPosition;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => Target() != null;
 
     [HarmonyPostfix]
     private static void Postfix(Unit unit, ref GlobalPosition destination, ref bool __result)

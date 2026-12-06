@@ -90,11 +90,13 @@ internal sealed class SpawnService : IWingService
         public Airbase Field;
     }
 
+    private readonly WingService owner;
     private readonly List<GroundLaunch> groundPending = new List<GroundLaunch>();
     private readonly List<Joining> joining = new List<Joining>();
 
-    public SpawnService() => Instance = this;
-    internal void ReleaseInstance() { if (Instance == this) Instance = null; }
+    public SpawnService(WingService wing = null) { owner = wing; Instance = this; }
+    internal void ReleaseInstance() { if (ReferenceEquals(Instance, this)) Instance = null; }
+    private WingService Wing => owner ?? WingService.Instance;
     public void Activate() => Clear();
     public void Deactivate() => Clear();
     public void Tick(float dt) { }
@@ -122,7 +124,7 @@ internal sealed class SpawnService : IWingService
             }
             if (settling.Add(a)) continue;
             settling.Remove(a); pending.RemoveAt(i); pendingSince.Remove(a);
-            if (WingService.Instance == null || !WingService.Instance.Adopt(a))
+            if (Wing == null || !Wing.Adopt(a))
                 WingLog.Logger?.LogWarning($"[Spawn] {a.definition.unitName} could not join the wing and keeps the game's AI");
         }
     }
@@ -142,7 +144,7 @@ internal sealed class SpawnService : IWingService
 
     public int Call(int n, AircraftDefinition definition)
     {
-        WingService wing = WingService.Instance;
+        WingService wing = Wing;
         Aircraft player = wing?.Player;
         Aircraft leader = wing?.Leader;
         if (leader == null) leader = player;
@@ -236,7 +238,7 @@ internal sealed class SpawnService : IWingService
         bool sandbox = r.Sandbox || WingSettings.Instance.SandboxFreeCalls.Value;
         AircraftDefinition definition = r.Type;
         Airbase airbase = r.Field;
-        WingService wing = WingService.Instance;
+        WingService wing = Wing;
         Aircraft player = wing?.Player != null ? wing.Player : wing?.Leader;
         if (wing?.Selection == null || airbase == null || definition == null || player == null)
         { answer = "No field to launch from"; return 0; }
@@ -332,7 +334,7 @@ internal sealed class SpawnService : IWingService
                 into[n++] = new InboundRow { Type = a.definition, Phase = InboundPhase.Spawning, Eta = float.NaN };
             total++;
         }
-        WingService wing = WingService.Instance;
+        WingService wing = Wing;
         foreach (Joining j in joining)
         {
             WingMember m = MemberById(wing, j.MemberId);
@@ -358,7 +360,7 @@ internal sealed class SpawnService : IWingService
 
     private void PruneJoining()
     {
-        WingService wing = WingService.Instance;
+        WingService wing = Wing;
         for (int i = joining.Count - 1; i >= 0; i--)
         {
             WingMember m = MemberById(wing, joining[i].MemberId);
@@ -428,11 +430,11 @@ internal sealed class SpawnService : IWingService
         return new GroundLaunch { Aircraft = a, Traffic = traffic, Spawn = spot.WingPose, StartNode = spot.StartNode, TaxiPrefix = spot.TaxiPrefix };
     }
 
-    private static GroundLaunch FromAirStart(Airbase carrier, AircraftDefinition definition, Aircraft template, FactionHQ hq, Aircraft player,
+    private GroundLaunch FromAirStart(Airbase carrier, AircraftDefinition definition, Aircraft template, FactionHQ hq, Aircraft player,
         Loadout loadout, float fuel, LiveryKey livery, int slot)
     {
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        WingService wing = WingService.Instance;
+        WingService wing = Wing;
         if (spawner == null || wing?.Selection == null) return null;
         Transform t = carrier.transform;
         Rigidbody rb = carrier.GetComponentInParent<Rigidbody>();
@@ -504,7 +506,7 @@ internal sealed class SpawnService : IWingService
             if (off > 300f)
                 WingLog.Logger?.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " appeared " + (off / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                     + " km from its launch point at " + (g.Field != null ? g.Field.name : null));
-            WingService wing = WingService.Instance;
+            WingService wing = Wing;
             bool joined = false;
             groundPending.RemoveAt(i);
             try

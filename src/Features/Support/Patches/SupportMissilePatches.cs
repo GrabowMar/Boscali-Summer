@@ -1,5 +1,5 @@
-using System.Reflection;
 using System;
+using System.Reflection;
 using HarmonyLib;
 using NuclearOption.NetworkTransforms;
 using UnityEngine;
@@ -13,8 +13,7 @@ namespace BoscaliSummer.Features.Support.Patches;
 [HarmonyPatch]
 internal static class SupportMissileDetonatePatch
 {
-    private static MethodBase TargetMethod() =>
-        NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileRpcDetonate;
 
     private static bool Prepare() => TargetMethod() != null;
 
@@ -37,6 +36,7 @@ internal static class SupportMissileDetonatePatch
                 // Shell donors apply a fragmentation burst even when their warhead is unarmed.
                 return __instance.GetYield() > 200f;
             }
+            if (relativeUnit == null && Datum.origin == null) return true;
             Vector3 world = relativeUnit != null
                 ? relativeUnit.transform.TransformPoint(pos)
                 : pos + Datum.origin.position;
@@ -106,9 +106,11 @@ internal static class SupportMissileDetonatePatch
     }
 }
 
-[HarmonyPatch(typeof(Missile), "Detonate")]
+[HarmonyPatch(typeof(Missile), nameof(Missile.Detonate))]
 internal static class SupportMissileAuthorityPatch
 {
+    private static bool Prepare() => GameRefs.NativeCore.MissileDetonate != null;
+
     private static void Prefix(Missile __instance, out bool __state)
     {
         __state = __instance != null && !__instance.disabled &&
@@ -147,7 +149,7 @@ internal static class SupportMissileDescentPatch
 [HarmonyPatch]
 internal static class OrbitalLaunchMotionPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "FixedUpdate");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileFixedUpdate;
     private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(Missile __instance)
@@ -165,7 +167,7 @@ internal static class OrbitalLaunchMotionPatch
 [HarmonyPatch]
 internal static class OrbitalLaunchInterceptPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "InterceptPriority");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileInterceptPriority;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Missile __instance, ref float __result)
@@ -182,7 +184,7 @@ internal static class OrbitalLaunchInterceptPatch
 [HarmonyPatch]
 internal static class OrbitalLaunchDisarmPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "Arm");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileArm;
     private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(Missile __instance)
@@ -195,7 +197,7 @@ internal static class OrbitalLaunchDisarmPatch
 [HarmonyPatch]
 internal static class OrbitalLaunchSnapshotPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MissileNetworkTransform), "ApplySnapshot");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileNetworkTransformApplySnapshot;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(MissileNetworkTransform __instance)
@@ -209,8 +211,7 @@ internal static class OrbitalLaunchSnapshotPatch
 [HarmonyPatch]
 internal static class AsatStorePatches
 {
-    private static MethodBase TargetMethod() =>
-        AccessTools.Method(typeof(NetworkManagerNuclearOption), "RegisterPrefabs");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.NetworkManagerRegisterPrefabs;
 
     private static bool Prepare() => TargetMethod() != null;
 

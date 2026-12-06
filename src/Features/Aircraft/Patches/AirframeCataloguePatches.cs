@@ -98,16 +98,18 @@ internal static class AirframesHangarAvailabilityPatch
 {
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        yield return AccessTools.Method(typeof(Hangar), nameof(Hangar.GetAvailableAircraft));
-        yield return AccessTools.Method(typeof(Hangar), nameof(Hangar.CanSpawnAircraft));
+        if (GameRefs.TheaterAndAiRefs.HangarGetAvailableAircraft != null)
+            yield return GameRefs.TheaterAndAiRefs.HangarGetAvailableAircraft;
+        if (GameRefs.TheaterAndAiRefs.HangarCanSpawnAircraft != null)
+            yield return GameRefs.TheaterAndAiRefs.HangarCanSpawnAircraft;
     }
 
     [HarmonyPrepare]
     private static bool Prepare()
     {
-        foreach (MethodBase m in TargetMethods())
-            if (m == null) return false;
-        return true;
+        int count = 0;
+        foreach (MethodBase _ in TargetMethods()) count++;
+        return count == 2;
     }
 
     [HarmonyPrefix]
@@ -129,7 +131,7 @@ internal static class AirframesHangarAvailabilityPatch
 [HarmonyPatch]
 internal static class AirframesSupplyPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(FactionHQ), "OnMissionLoad");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.FactionHqOnMissionLoad;
 
     [HarmonyPrepare]
     private static bool Prepare() => TargetMethod() != null;

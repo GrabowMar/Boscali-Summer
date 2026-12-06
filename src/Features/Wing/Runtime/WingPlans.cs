@@ -39,6 +39,7 @@ internal sealed class WingPlans : IWingService
     public static WingPlans Instance { get; private set; }
     public static float TickSeconds = 0.5f, StationMetres = 3000f, OrbitMargin = 1.25f;
 
+    private readonly WingService owner;
     public string Name => "Plans";
     public WingPlan Plan { get; private set; } = new WingPlan();
     public PlanRunner Runner { get; private set; }
@@ -67,11 +68,23 @@ internal sealed class WingPlans : IWingService
     private EventCursor cursor;
     private float lastTick = float.NegativeInfinity;
 
-    public WingPlans() => Instance = this;
-    internal void ReleaseInstance() { if (Instance == this) Instance = null; }
+    public WingPlans(WingService wing = null) { owner = wing; Instance = this; }
+    internal void ReleaseInstance() { if (ReferenceEquals(Instance, this)) Instance = null; }
+    private WingService Wing => owner ?? WingService.Instance;
 
-    public void Activate() { Plan = new WingPlan(); Runner = null; Completed = false; Sent = 0; }
-    public void Deactivate() => Runner?.Abort();
+    public void Activate() { Plan = new WingPlan(); Runner = null; Completed = false; Sent = 0; cursor = default; lastTick = float.NegativeInfinity; }
+
+    public void Deactivate()
+    {
+        Runner?.Abort();
+        Runner = null;
+        Plan = new WingPlan();
+        Completed = false;
+        Sent = 0;
+        cursor = default;
+        foreach (List<uint> ids in laneIds) ids.Clear();
+    }
+
     public void FixedTick(float dt) { }
     public void Clear() { Abort(); Plan = new WingPlan(); Completed = false; }
     public void ForgetRun() { if (!Running) { Runner = null; Completed = false; } }
@@ -79,7 +92,7 @@ internal sealed class WingPlans : IWingService
 
     public List<string> Execute()
     {
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         if (w == null) return new List<string> { "Wing Command is not ready" };
         if (WingNet.ClientOnly) return new List<string> { "the host plans this mission" };
         List<string> errors = PlanRules.Validate(Plan);
@@ -115,7 +128,7 @@ internal sealed class WingPlans : IWingService
     public int Reaches(in WingScope scope)
     {
         if (!Running) return 0;
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         int bits = 0;
         switch (scope.Kind)
         {
@@ -146,7 +159,7 @@ internal sealed class WingPlans : IWingService
     public void Tick(float dt)
     {
         if (!Running) return;
-        WingService w = WingService.Instance;
+        WingService w = Wing;
         if (w == null || WingNet.ClientOnly) return;
         float now = w.MissionTime;
         bool changed = cursor.Seen != w.Events.Total && ReadEvents(w);

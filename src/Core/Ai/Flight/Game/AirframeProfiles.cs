@@ -62,7 +62,7 @@ internal static class AirframeProfiles
     private static AirframeClass SafeClassOf(Aircraft a)
     {
         try { return ProfileReader.ClassOf(a); }
-        catch (Exception) { return AirframeClass.FixedWing; }
+        catch (Exception ex) { ModLog.WarnOnce("AirframeProfiles.ClassOf", ex); return AirframeClass.FixedWing; }
     }
 
     private static void Layer(ProfileLibrary profiles, string source, string json, ManualLogSource log)

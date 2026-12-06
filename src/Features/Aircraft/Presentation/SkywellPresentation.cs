@@ -19,12 +19,21 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
     private uint serving;
     private float engageFrom = 1f;
 
+    private static void ReleaseLine(ref HudLineHandle handle)
+    {
+        handle?.Release();
+        handle = null;
+    }
+
+    private void ReleaseAllLines()
+    {
+        ReleaseLine(ref line);
+        ReleaseLine(ref pitLine);
+    }
+
     public void ResetForScene()
     {
-        line?.Release();
-        line = null;
-        pitLine?.Release();
-        pitLine = null;
+        ReleaseAllLines();
         lastFlags.Clear();
         serving = 0;
         pitAvailable = false;
@@ -72,10 +81,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         if (!MissionProfile.AllowsModule("vanguard"))
         {
             pitAvailable = false;
-            line?.Release();
-            line = null;
-            pitLine?.Release();
-            pitLine = null;
+            ReleaseAllLines();
             return;
         }
         VanguardHudFeeds.DeclareChannel(Channel, "SKYWELL");
@@ -91,13 +97,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
                 RefreshSlots(me);
             }
         }
-        if (!shown)
-        {
-            line?.Release();
-            line = null;
-            pitLine?.Release();
-            pitLine = null;
-        }
+        if (!shown) ReleaseAllLines();
     }
 
     private HudLineHandle Line() => line ??= VanguardHudFeeds.Acquire(Owner, Channel, "status");
@@ -173,8 +173,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
             lastFlags.Remove(serving);
             serving = 0;
             priority = -1;
-            pitLine?.Release();
-            pitLine = null;
+            ReleaseLine(ref pitLine);
         }
         return Approach(me);
     }
@@ -196,11 +195,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         if (!SkywellZone.Contains(rel, relSpeed, roll))
         {
             Line()?.Set(HudTone.Warning, "SKYWELL  LEAVING ZONE", SkywellZone.Director(rel, relSpeed, relForward, roll), 0f);
-            if (v.State != TenderState.Service)
-            {
-                pitLine?.Release();
-                pitLine = null;
-            }
+            if (v.State != TenderState.Service) ReleaseLine(ref pitLine);
             return true;
         }
         switch (v.State)
@@ -408,8 +403,7 @@ internal sealed partial class SkywellHud
         serving = 0;
         lastFlags.Clear();
         ResetStop();
-        pitLine?.Release();
-        pitLine = null;
+        ReleaseLine(ref pitLine);
         slots.Clear();
         slotSignature = 0;
     }
@@ -776,12 +770,13 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     internal static float TenderGap(uint tanker) =>
         Instance != null && Instance.rigs.TryGetValue(tanker, out Rig rig) ? rig.Gap : 99f;
 
-    private static SkywellVisuals Instance;
+    internal static SkywellVisuals Instance { get; private set; }
 
     private void Awake() => Instance = this;
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (Instance == this) Instance = null;
     }
 
@@ -1226,6 +1221,20 @@ internal sealed partial class SkywellVisuals
         rig.ArmStowed = rig.Reach < 0.05f && rig.Swing < 0.05f;
     }
 
+    private static void AimYaw(Joint yawJoint, Vector3 fromDir, Vector3 toDir, Vector3 up)
+    {
+        if (!yawJoint.Ok) return;
+        Vector3 from = Vector3.ProjectOnPlane(fromDir, up), to = Vector3.ProjectOnPlane(toDir, up);
+        if (from.sqrMagnitude > 0.01f && to.sqrMagnitude > 0.01f)
+            yawJoint.T.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(from, to, up), up) * yawJoint.T.rotation;
+    }
+
+    private static void AimSegment(Joint joint, Vector3 now, Vector3 want)
+    {
+        if (now.sqrMagnitude > 1e-4f && want.sqrMagnitude > 1e-4f)
+            joint.T.rotation = Quaternion.FromToRotation(now, want) * joint.T.rotation;
+    }
+
     private static void PoseBoom(Rig rig, Quaternion body, Vector3 point, float weight)
     {
         if (!rig.FuelBoom.Ok || !rig.Nozzle.Ok) return;
@@ -1238,15 +1247,9 @@ internal sealed partial class SkywellVisuals
         float dist = toPoint.magnitude;
         if (dist < 1e-3f) return;
         Vector3 dir = Vector3.Slerp(stowed, toPoint / dist, weight);
-        if (rig.FuelBase.Ok)
-        {
-            Vector3 from = Vector3.ProjectOnPlane(stowed, up), to = Vector3.ProjectOnPlane(dir, up);
-            if (from.sqrMagnitude > 0.01f && to.sqrMagnitude > 0.01f)
-                rig.FuelBase.T.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(from, to, up), up) * rig.FuelBase.T.rotation;
-        }
+        AimYaw(rig.FuelBase, stowed, dir, up);
         pivot = rig.FuelBoom.T.position;
-        Vector3 now = rig.Nozzle.T.position - pivot;
-        if (now.sqrMagnitude > 1e-4f) rig.FuelBoom.T.rotation = Quaternion.FromToRotation(now, dir) * rig.FuelBoom.T.rotation;
+        AimSegment(rig.FuelBoom, rig.Nozzle.T.position - pivot, dir);
         if (rig.FuelTele.Ok && rig.FuelTele.T.parent != null)
         {
             float extension = Mathf.Clamp(dist - rig.BoomLen, 0f, rig.TeleMax) * weight;
@@ -1265,21 +1268,16 @@ internal sealed partial class SkywellVisuals
             Vector3 shoulder = rig.LoadUpper.T.position;
             elbow = ArmIK.Elbow(shoulder, target, pole, rig.Upper, rig.Lower, out end);
             Vector3 now = rig.LoadFore.T.position - shoulder, want = elbow - shoulder;
-            if (pass == 0 && rig.LoadBase.Ok)
+            if (pass == 0)
             {
-                Vector3 from = Vector3.ProjectOnPlane(now, up), to = Vector3.ProjectOnPlane(want, up);
-                if (from.sqrMagnitude > 0.01f && to.sqrMagnitude > 0.01f)
-                    rig.LoadBase.T.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(from, to, up), up) * rig.LoadBase.T.rotation;
+                AimYaw(rig.LoadBase, now, want, up);
                 shoulder = rig.LoadUpper.T.position;
                 now = rig.LoadFore.T.position - shoulder;
                 want = elbow - shoulder;
             }
-            if (now.sqrMagnitude > 1e-4f && want.sqrMagnitude > 1e-4f)
-                rig.LoadUpper.T.rotation = Quaternion.FromToRotation(now, want) * rig.LoadUpper.T.rotation;
+            AimSegment(rig.LoadUpper, now, want);
         }
-        Vector3 foreNow = rig.Gripper.T.position - rig.LoadFore.T.position, foreWant = end - rig.LoadFore.T.position;
-        if (foreNow.sqrMagnitude > 1e-4f && foreWant.sqrMagnitude > 1e-4f)
-            rig.LoadFore.T.rotation = Quaternion.FromToRotation(foreNow, foreWant) * rig.LoadFore.T.rotation;
+        AimSegment(rig.LoadFore, rig.Gripper.T.position - rig.LoadFore.T.position, end - rig.LoadFore.T.position);
         if (weight >= 0.999f) return;
         Blend(rig.LoadBase, weight);
         Blend(rig.LoadUpper, weight);
@@ -1544,16 +1542,11 @@ internal sealed partial class SkywellVisuals
             if (!show) return 0f;
             if (tetherMaterial == null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-                if (shader == null) shader = Shader.Find("Sprites/Default");
+                Shader shader = VfxBuild.FindUnlitShader();
+                if (shader == null) return 0f;
                 tetherMaterial = new Material(shader) { color = new Color(0.08f, 0.085f, 0.09f) };
             }
-            rig.Tether = new GameObject("SkywellTether").AddComponent<LineRenderer>();
-            rig.Tether.sharedMaterial = tetherMaterial;
-            rig.Tether.positionCount = TetherPoints;
-            rig.Tether.widthMultiplier = 0.07f;
-            rig.Tether.numCapVertices = 2;
-            rig.Tether.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rig.Tether = VfxBuild.CreateLine("SkywellTether", null, tetherMaterial, TetherPoints, worldSpace: true, width: 0.07f, caps: 2);
         }
         rig.Tether.enabled = show;
         if (!show) return 0f;

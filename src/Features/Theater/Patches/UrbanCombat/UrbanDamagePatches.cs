@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Theater.Patches.UrbanCombat;
 [HarmonyPatch]
 internal static class ShellDamagePatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "TakeDamage");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingTakeDamage;
     private static bool Prepare() => TargetMethod() != null && GameAccess.MapBuildingHitPointsAvailable;
 
     private static void Postfix(MapBuilding __instance)
@@ -23,7 +23,7 @@ internal static class ShellDamagePatch
 [HarmonyPatch]
 internal static class StrongpointClientGuardPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "TakeDamage");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingTakeDamage;
     private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(MapBuilding __instance)
@@ -45,7 +45,7 @@ internal static class StrongpointClientGuardPatch
 internal static class DestroyCommandGuardPatch
 {
     private static MethodBase TargetMethod() =>
-        NativeRpc.Find(typeof(MapBuildingSet), "UserCode_CmdDestroyBuilding_");
+        GameRefs.NativeCore.MapBuildingSetCmdDestroyBuilding;
     private static bool Prepare() =>
         TargetMethod() != null && GameAccess.MapBuildingSetBuildingsAvailable;
 
@@ -70,7 +70,7 @@ internal static class DestroyCommandGuardPatch
 [HarmonyPatch]
 internal static class ShellDestructPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "Destruct");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingDestruct;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(MapBuilding __instance)

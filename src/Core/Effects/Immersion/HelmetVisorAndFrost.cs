@@ -97,7 +97,7 @@ internal sealed class VisorOverlay
                     ThreadPool.QueueUserWorkItem(_ =>
                     {
                         try { mask = VisorMask.Build(Width, Height); }
-                        catch (System.Exception) { mask = null; }
+                        catch (System.Exception ex) { ModLog.WarnOnce("VisorOverlay.MaskBake", ex); mask = null; }
                     });
                 return false;
             }

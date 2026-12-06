@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
     internal static class SkylarkAeroInitializePatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(AeroPart), "AeroPart_OnInitialize");
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.AeroPartOnInitialize;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(AeroPart __instance)
@@ -31,7 +31,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
     internal static class SkylarkSilentRunningPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Unit), nameof(Unit.HasIRSignature));
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitHasIRSignature;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Postfix(Unit __instance, ref bool __result)
@@ -48,7 +48,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class SkylarkBatteryFuelPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Aircraft), nameof(Aircraft.UseFuel));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftUseFuel;
         private static bool Prepare() => TargetMethod() != null;
 
         [HarmonyAfter("com.marci.boscalisummer.module.mission")]
@@ -72,8 +72,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
     internal static class SkylarkDroneCommandPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(ControlsFilter), "Filter");
-        private static bool Prepare() => TargetMethod() != null && AccessTools.Field(typeof(ControlsFilter), "aircraft")?.FieldType == typeof(Aircraft);
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterFilter;
+        private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft?.FieldType == typeof(Aircraft);
 
         private static void Prefix(Aircraft ___aircraft, Vector3 __1, out SkylarkFlightMode __state)
         {
@@ -97,8 +97,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyPatch]
 internal static class SkylarkModeButtonPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(ControlsFilter), "ToggleAutoHover");
-    private static bool Prepare() => TargetMethod() != null && AccessTools.Field(typeof(ControlsFilter), "aircraft")?.FieldType == typeof(Aircraft);
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterToggleAutoHover;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft?.FieldType == typeof(Aircraft);
 
     // The vanilla auto-hover button (Flight Assist hold, game wheel) switches DRONE/PLANE: DRONE already holds on its own.
     private static bool Prefix(Aircraft ___aircraft)
@@ -120,7 +120,7 @@ internal static class SkylarkModeButtonPatch
 [HarmonyPatch]
 internal static class SkylarkGearSelfContactPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(LandingGear), "BreakWheel");
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.LandingGearBreakWheel;
     private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(LandingGear __instance)
@@ -148,7 +148,7 @@ internal static class SkylarkGearSelfContactPatch
 [HarmonyPatch]
     internal static class SkylarkLiveryPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(UnitPart), nameof(UnitPart.SetLivery));
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitPartSetLivery;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(UnitPart __instance)
@@ -169,7 +169,7 @@ internal static class SkylarkGearSelfContactPatch
 [HarmonyPatch]
     internal static class SkylarkNozzleGaugePatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(NozzleGauge), nameof(NozzleGauge.Initialize));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeInitialize;
         private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(NozzleGauge __instance, Aircraft aircraft, ref string ___sourceName, ref float ___inputRange)
@@ -184,8 +184,8 @@ internal static class SkylarkGearSelfContactPatch
     [HarmonyPatch]
     internal static class SkylarkNozzleCaptionPatch
     {
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(NozzleGauge), nameof(NozzleGauge.Refresh));
-        private static bool Prepare() => TargetMethod() != null && AccessTools.Field(typeof(NozzleGauge), "sourceName")?.FieldType == typeof(string);
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeRefresh;
+        private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.NozzleGaugeSourceName?.FieldType == typeof(string);
 
         private static void Postfix(NozzleGauge __instance, string ___sourceName)
         {
@@ -205,7 +205,7 @@ internal static class SkylarkGearSelfContactPatch
 
         internal static int Refused { get; private set; }
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), nameof(Gun.Fire));
+        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunFire;
         private static bool Prepare() => TargetMethod() != null;
 
         private static bool Prefix(Gun __instance)

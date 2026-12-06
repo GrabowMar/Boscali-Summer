@@ -9,6 +9,8 @@ namespace BoscaliSummer.Features.Support.Patches;
 [HarmonyPatch(typeof(WeaponStation), nameof(WeaponStation.LaunchMount))]
 internal static class CyberLaunchMountPatch
 {
+    private static bool Prepare() => GameRefs.AircraftRefs.WeaponStationLaunchMount != null;
+
     private static bool Prefix(Unit owner)
     {
         CyberService active = CyberService.Active;

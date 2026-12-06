@@ -51,7 +51,7 @@ internal static class MapControlRects
                 probedFrame = Time.frameCount;
                 dragClaimed = false;
                 try { dragClaimed = DragProbe != null && DragProbe(Input.mousePosition); }
-                catch (Exception) { dragClaimed = false; }
+                catch (Exception ex) { ModLog.WarnOnce("MapControlRects.DragProbe", ex); dragClaimed = false; }
             }
             else if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0)) dragClaimed = false;
             return dragClaimed;

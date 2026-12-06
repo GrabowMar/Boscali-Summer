@@ -43,8 +43,6 @@ internal static class ConfigMenu
         new ConfigDefinition("Progression", "PerkStrength"),
     };
 
-    private static readonly FieldInfo DescriptionField = typeof(ConfigEntryBase)
-        .GetField("<Description>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
     private static bool expertEnabled;
 
     public static void Init(ConfigFile config)
@@ -57,7 +55,8 @@ internal static class ConfigMenu
 
     public static void Apply(ConfigFile config)
     {
-        if (DescriptionField == null || config == null) return;
+        FieldInfo descriptionField = GameRefs.BepInExRefs.ConfigEntryDescription;
+        if (descriptionField == null || config == null) return;
 
         Init(config);
 
@@ -79,7 +78,7 @@ internal static class ConfigMenu
             if (entry == null) continue;
             if (AlwaysHidden.Contains(bound.Key))
             {
-                Tag(DescriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
+                Tag(descriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
                 continue;
             }
 
@@ -88,7 +87,7 @@ internal static class ConfigMenu
             if (section == "Debug" && !key.Contains("Verbose"))
             {
                 if (entry.SettingType == typeof(bool)) entry.BoxedValue = false;
-                Tag(DescriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
+                Tag(descriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
                 continue;
             }
 
@@ -117,18 +116,19 @@ internal static class ConfigMenu
                 hint = new ConfigurationManagerAttributes { IsAdvanced = true };
             }
 
-            Tag(DescriptionField, entry, hint);
+            Tag(descriptionField, entry, hint);
         }
     }
 
     public static void HideLazy(ConfigEntryBase entry)
     {
-        if (entry == null || DescriptionField == null) return;
+        FieldInfo descriptionField = GameRefs.BepInExRefs.ConfigEntryDescription;
+        if (entry == null || descriptionField == null) return;
         ConfigDefinition def = entry.Definition;
         if (AlwaysHidden.Contains(def))
         {
             if (!HasExistingNonBrowsable(entry))
-                Tag(DescriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
+                Tag(descriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
             return;
         }
         if (HasExistingAttributes(entry)) return;
@@ -142,7 +142,7 @@ internal static class ConfigMenu
             hint = new ConfigurationManagerAttributes { IsAdvanced = true, Category = KeysCategory, DispName = def.Section == "Keys" ? def.Key : def.Section + ": " + def.Key };
         else
             hint = new ConfigurationManagerAttributes { IsAdvanced = true };
-        Tag(DescriptionField, entry, hint);
+        Tag(descriptionField, entry, hint);
     }
 
     private static bool HasExistingAttributes(ConfigEntryBase entry)

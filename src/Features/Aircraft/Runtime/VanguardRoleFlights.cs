@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
@@ -7,7 +6,6 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Cysharp.Threading.Tasks;
-using HarmonyLib;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -848,7 +846,6 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
 
     private static readonly List<Bait> Baits = new List<Bait>();
     private static readonly List<Cloud> Clouds = new List<Cloud>();
-    private static readonly FieldInfo SemiActiveAim = AccessTools.Field(typeof(SARHSeeker), "targetTransform");
     private readonly HashSet<Missile> diverted = new HashSet<Missile>();
     private static readonly Dictionary<FactionHQ, MaldxLedger> Ledgers = new Dictionary<FactionHQ, MaldxLedger>();
     private readonly List<Radar> emitters = new List<Radar>();
@@ -936,9 +933,9 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         if (threat.TryGetComponent(out SARHSeeker seeker))
         {
-            if (SemiActiveAim?.FieldType != typeof(Transform)) return false;
+            if (GameRefs.AircraftRefs.SarhSeekerTargetTransform?.FieldType != typeof(Transform)) return false;
             // The native semi-active seeker retains its own aim transform after a target-ID change.
-            SemiActiveAim.SetValue(seeker, decoy.transform);
+            GameRefs.AircraftRefs.SarhSeekerTargetTransform.SetValue(seeker, decoy.transform);
         }
         SeekerCapture.Retarget(threat, decoy);
         return true;

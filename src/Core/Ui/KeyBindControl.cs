@@ -45,7 +45,7 @@ internal sealed class KeyBindControl : MonoBehaviour
         try
         {
             Player player = GameManager.playerInput;
-            if (player == null) return null;
+            if (player == null || player.controllers == null || player.controllers.maps == null) return null;
             foreach (ControllerMap map in player.controllers.maps.GetAllMaps(ControllerType.Keyboard))
             {
                 if (map == null || !map.enabled) continue;
@@ -53,8 +53,9 @@ internal sealed class KeyBindControl : MonoBehaviour
                     if (element != null && element.enabled && element.keyCode == key) return element.actionDescriptiveName;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("KeyBindControl.GameActionOn", ex);
         }
         return null;
     }

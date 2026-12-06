@@ -4,6 +4,7 @@ using NuclearOption.Networking;
 using RoadPathfinding;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Domain.DynamicOperations;
 
@@ -315,6 +316,7 @@ internal sealed class OperationRewards
 
     private static bool TryRemove(Unit unit)
     {
+        if (unit == null) return false;
         try
         {
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
@@ -323,7 +325,7 @@ internal sealed class OperationRewards
             else return false;
             return true;
         }
-        catch { return false; }
+        catch (Exception ex) { ModLog.WarnOnce("DynamicOperations.TryRemove", ex); return false; }
     }
 
     private static bool Finite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);

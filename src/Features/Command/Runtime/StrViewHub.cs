@@ -4,6 +4,7 @@ using Cysharp.Threading.Tasks;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -66,7 +67,7 @@ internal sealed class StrViewHub : MonoBehaviour, ISceneService, IStrHub
     {
         float left;
         try { left = slot < 0 ? await player.CmdGetDelayContribute() : await player.CmdGetDelaySpawnConvoy((byte)slot); }
-        catch (Exception) { return; }
+        catch (Exception ex) { ModLog.WarnOnce("Command.AskSupply", ex); return; }
         if (this == null || epoch != supplyEpoch || !float.IsFinite(left)) return;
         float at = Time.unscaledTime + Mathf.Max(0f, left);
         if (slot < 0) DonateReadyAt = at;

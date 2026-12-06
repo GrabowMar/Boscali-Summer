@@ -53,12 +53,9 @@ internal static class FrontArt
     {
         Texture2D texture = Get(name);
         if (texture == null) return null;
-        var go = new GameObject("Art " + name, typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(parent, false);
-        var raw = go.AddComponent<RawImage>();
+        RawImage raw = FrontKit.Raw(parent, "Art " + name, enabled: true);
         raw.texture = texture;
         raw.color = tint;
-        raw.raycastTarget = false;
         Place(raw, x, y, w, h);
         return raw;
     }
@@ -161,6 +158,38 @@ internal static class FrontPanels
         OpsKit.Label(button, fullLabel ? "CHIP IN · " + Pays(ap) : "CHIP " + ap);
         OpsKit.Enable(button, v != null && v.Allocation >= ap);
         return true;
+    }
+
+    public static void BindButton(AvControl button, string label, bool enabled, bool latched, string help)
+    {
+        OpsKit.Label(button, label);
+        OpsKit.Enable(button, enabled);
+        button.Latched = latched;
+        if (help != null && button.Help != help) button.Help = help;
+    }
+
+    public static void BindChipIn(AvControl button, int chipAp, int allocation,
+        string help = "Optional: speed it up with your allocation. Front funds pay for it anyway.") =>
+        BindButton(button, "CHIP IN · " + Pays(chipAp), allocation >= chipAp, false, help);
+
+    public static void BuildCardState(FrontRoomView v, ushort row, float rawProgress, int buildLeft,
+        string buildPrefix, string upInPrefix, string upInSuffix,
+        out int chipAp, out bool building, out string stateWord, out string lineA, out string lineB)
+    {
+        building = QueueRow(v, row, out FrontQueueView q) && q.Building;
+        int total = Mathf.RoundToInt(q.Cost);
+        int funded = building ? total : Mathf.Min(total, Mathf.RoundToInt(q.Cost * q.Progress));
+        chipAp = ChipAp(q);
+        stateWord = building ? Clocked(buildPrefix, buildLeft) : "FUNDING " + Mathf.RoundToInt(Mathf.Clamp01(rawProgress) * 100f) + " %";
+        lineA = building ? Clocked(upInPrefix, buildLeft, AnyMoment) + upInSuffix : funded + " / " + total + " FUNDS";
+        lineB = building ? "" : "FRONT FUNDS PAY IT · CHIP IN SPEEDS IT UP";
+    }
+
+    public static string HintLine(bool armed, string pickWords, string pickMiss, string why, string verb, string offer,
+        Color missInk, Color activeInk, Color idleInk, out Color ink)
+    {
+        ink = armed && pickMiss.Length > 0 ? missInk : armed || why.Length > 0 ? activeInk : idleInk;
+        return armed ? pickWords : why.Length > 0 ? verb + " · " + why : offer;
     }
 
     public static string Clocked(string prefix, int left, string done = "ROLLING OUT") => left > 0 ? prefix + FrontKit.Clock(left) : done;
@@ -310,6 +339,26 @@ internal sealed class FrontVector : MaskableGraphic
     public void Frame(float x, float y, float w, float h, float t, Color k)
     {
         Rect(x, y, w, t, k); Rect(x, y + h - t, w, t, k); Rect(x, y, t, h, k); Rect(x + w - t, y, t, h, k);
+    }
+
+    public void DashRect(float x, float y, float w, float h, float t, Color k, float dash = 4f, float gap = 3f)
+    {
+        Dashed(new Vector2(x, y), new Vector2(x + w, y), t, k, dash, gap);
+        Dashed(new Vector2(x + w, y), new Vector2(x + w, y + h), t, k, dash, gap);
+        Dashed(new Vector2(x + w, y + h), new Vector2(x, y + h), t, k, dash, gap);
+        Dashed(new Vector2(x, y + h), new Vector2(x, y), t, k, dash, gap);
+    }
+
+    public void Hex(Vector2 p, float r, Color k, float w = 1.4f, bool dashed = false, float dash = 3f, float gap = 2f)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            float a0 = Mathf.PI / 3f * i, a1 = Mathf.PI / 3f * (i + 1);
+            Vector2 p0 = p + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r;
+            Vector2 p1 = p + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r;
+            if (dashed) Dashed(p0, p1, w, k, dash, gap);
+            else Line(p0, p1, w, k);
+        }
     }
 
     public void Line(Vector2 a, Vector2 b, float w, Color k)

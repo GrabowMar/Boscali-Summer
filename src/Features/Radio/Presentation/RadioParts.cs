@@ -110,8 +110,9 @@ internal static class RadioStationIconCache
                 ? new Entry { Texture = texture, Sprite = loaded, Owned = true }
                 : null;
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("RadioParts.IconLoad:" + path, ex);
             return null;
         }
     }

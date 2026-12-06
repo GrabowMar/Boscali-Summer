@@ -86,13 +86,20 @@ internal sealed class AirfieldLights
         foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
         {
             if (a == null || a.disabled || a.AttachedAirbase || a.center == null || a.runways == null || a.runways.Length == 0) continue;
-            if (fields.Exists(f => f.Base == a)) continue;
+            if (ContainsField(a)) continue;
             float d = (a.center.GlobalPosition().AsVector3() - eye).sqrMagnitude;
             if (d < bestD) { bestD = d; best = a; }
         }
         if (best == null) return;
         try { fields.Add(Build(best)); }
         catch (System.Exception e) { Plugin.Logger?.LogWarning("[Immersion] Airfield lights skipped " + best.name + ": " + e.Message); }
+    }
+
+    private bool ContainsField(Airbase airbase)
+    {
+        for (int i = 0; i < fields.Count; i++)
+            if (fields[i].Base == airbase) return true;
+        return false;
     }
 
     private static Field Build(Airbase a)

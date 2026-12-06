@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
@@ -145,7 +146,7 @@ internal sealed class TheaterLogisticsService : MonoBehaviour, ISceneService
             if (group == null || string.IsNullOrEmpty(group.Name) || !CombatGroup(group)) return default;
             return new GroupRead(true, group.GetCost(), hq.CmdGetDelaySpawnConvoy((byte)index));
         }
-        catch (Exception) { return default; }
+        catch (Exception ex) { ModLog.WarnOnce("TheaterOps.ReadGroup", ex); return default; }
     }
 
     private static bool CombatGroup(Faction.ConvoyGroup group)

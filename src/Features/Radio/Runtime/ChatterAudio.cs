@@ -74,7 +74,7 @@ internal static class ChatterAudio
                 bus.Apply(VolumeOf(i), fx);
                 if (busy[i]) busy[i] = bus.Tick(Time.unscaledDeltaTime);
             }
-            catch (Exception) { unavailable = true; }
+            catch (Exception ex) { unavailable = true; ModLog.WarnOnce("ChatterAudio.Tick", ex); }
         }
     }
 
@@ -112,9 +112,10 @@ internal static class ChatterAudio
             busy[(int)channel] = true;
             return bus.Transmit(clips, pan, cut, lineSeconds);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             unavailable = true;
+            ModLog.WarnOnce("ChatterAudio.Transmit", ex);
             return 0f;
         }
     }
@@ -142,9 +143,10 @@ internal static class ChatterAudio
             }
             chime.PlayOneShot(clip, master * 0.35f);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             unavailable = true;
+            ModLog.WarnOnce("ChatterAudio.Chime", ex);
         }
     }
 }

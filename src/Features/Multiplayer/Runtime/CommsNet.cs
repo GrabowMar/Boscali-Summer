@@ -73,7 +73,7 @@ internal sealed class CommsNet
                 NetworkClient client = ClientOf(GameAccess.NetworkManagerOrNull);
                 return client != null && client.Active && client.IsConnected && client.Player != null && client.Player.IsAuthenticated;
             }
-            catch { return false; }
+            catch (Exception ex) { ModLog.WarnOnce("CommsNet.ClientActive", ex); return false; }
         }
     }
 
@@ -102,7 +102,7 @@ internal sealed class CommsNet
     {
         NetworkClient client;
         try { client = ClientOf(GameAccess.NetworkManagerOrNull); }
-        catch { return false; }
+        catch (Exception ex) { ModLog.WarnOnce("CommsNet.SendUpClient", ex); return false; }
         if (net == null || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
             return false;
         net.SendToServer(new CommsUpMessage
@@ -150,8 +150,9 @@ internal sealed class CommsNet
             {
                 net.SendTo(peer, message);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("CommsNet.SendTo", ex);
                 dropped.Add(pair.Key);
             }
         }
@@ -200,7 +201,7 @@ internal sealed class CommsNet
             return;
         NetworkClient client;
         try { client = ClientOf(GameAccess.NetworkManagerOrNull); }
-        catch { return; }
+        catch (Exception ex) { ModLog.WarnOnce("CommsNet.ReceiveDownClient", ex); return; }
         if (client == null || !client.Active || !client.IsConnected || !ReferenceEquals(sender, client.Player))
             return;
         if (service != null)

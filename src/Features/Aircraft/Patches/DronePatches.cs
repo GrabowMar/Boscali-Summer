@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 [HarmonyAfter("com.marci.boscalisummer.module.cockpit")]
 internal static class DronePilotAxesPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(PilotPlayerState), nameof(PilotPlayerState.FixedUpdateState), new[] { typeof(Pilot) });
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateFixedUpdateState;
     private static bool Prepare() => TargetMethod() != null && DronePilot.Supported;
 
     private static bool Prefix(Pilot pilot)
@@ -29,7 +29,7 @@ internal static class DronePilotAxesPatch
 [HarmonyPatch]
 internal static class DronePilotActionsPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(PilotPlayerState), nameof(PilotPlayerState.UpdateState), new[] { typeof(Pilot) });
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateUpdateState;
     private static bool Prepare() => TargetMethod() != null && DronePilot.Supported;
 
     private static bool Prefix(Pilot pilot)
@@ -42,7 +42,7 @@ internal static class DronePilotActionsPatch
 [HarmonyPatch]
 internal static class DronePilotSteeringPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Missile), "Steering");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileSteering;
     private static bool Prepare() => TargetMethod() != null && DronePilot.Supported;
 
     private static bool Prefix(Missile __instance, ref Vector3 ___inputs, ref Vector3 ___localAngularVel)
@@ -55,7 +55,7 @@ internal static class DronePilotSteeringPatch
 [HarmonyPatch]
 internal static class DronePrefabRegistrationPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(ClientObjectManager), "GetSpawnHandler", new[] { typeof(int) });
+    private static MethodBase TargetMethod() => GameRefs.MirageRefs.ClientObjectManagerGetSpawnHandler;
     private static bool Prepare() => TargetMethod() != null;
 
     private static Exception Finalizer(ClientObjectManager __instance, int prefabHash, ref SpawnHandler __result, Exception __exception)

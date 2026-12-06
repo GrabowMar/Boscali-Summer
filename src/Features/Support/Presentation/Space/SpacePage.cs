@@ -633,13 +633,11 @@ internal sealed class SpacePage
 // Critical alerts are visible from every SPACE section. Launch guidance stays with the launch controls.
 internal sealed class TabHeader
 {
-    private const float AttackHoldSeconds = 20f;
     private readonly SpacePage s;
     private readonly AvAlert asat, attack, lost;
     private readonly AvButtons asatActs, lostActs;
     private readonly AvRow status;
     private readonly AvNote next;
-    private readonly float[] health = new float[SpaceProgression.MaxPads], hitAt = { -1e9f, -1e9f, -1e9f };
     private int lostPad = -1;
 
     public TabHeader(AvFlow p, SpacePage s)
@@ -696,17 +694,11 @@ internal sealed class TabHeader
         OpsKit.Enable(dodge, lockText.Length == 0);
     }
 
-    // shortcut: "under attack" = a live pad lost health in the last 20 s; the wire has no hit flag, add one if this misfires.
     private void PaintAttack(SpaceFleet f, float now)
     {
         int hit = -1;
         for (int p = 0; p < SpaceProgression.MaxPads; p++)
-        {
-            float h = f.Live(p) ? f.Pad(p).Health : 0f;
-            if (f.Live(p) && h < health[p] - 0.005f) hitAt[p] = now;
-            health[p] = h;
-            if (f.Live(p) && now - hitAt[p] < AttackHoldSeconds && hit < 0) hit = p;
-        }
+            if (f.Live(p) && f.Pad(p).IsUnderAttack(now)) { hit = p; break; }
         if (hit < 0) { attack.Hide(); return; }
         attack.Show(AvIcon.AlertTriangle, SpaceProgression.PadName(hit) + " UNDER ATTACK",
             "HEALTH " + (int)(f.Pad(hit).Health * 100f) + " % · " + f.Load(hit) + " SATELLITES HOMED THERE", AvState.Danger);

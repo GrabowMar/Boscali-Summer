@@ -111,7 +111,7 @@ internal sealed class WeatherCloudPass : ScriptableRenderPass, IDisposable
 
     public void Dispose()
     {
-        if (resolvedCamera == camera) { resolvedCamera = null; resolvedFrame = -1; }
+        if (ReferenceEquals(resolvedCamera, camera)) { resolvedCamera = null; resolvedFrame = -1; }
         Shader.SetGlobalFloat(CloudLowRes.CoverFrameId, 0f);
         if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
         hooked = false;

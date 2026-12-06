@@ -63,7 +63,7 @@ internal sealed partial class WingService : IWingService
     private readonly HashSet<WingStep> stepFaulted = new HashSet<WingStep>();
 
     public WingService() => Instance = this;
-    internal void ReleaseInstance() { if (Instance == this) Instance = null; }
+    internal void ReleaseInstance() { if (ReferenceEquals(Instance, this)) Instance = null; }
     public static int MaxMembers => WingSettings.Instance.MaxWingmen.Value;
 
     public void Activate()
@@ -125,6 +125,20 @@ internal sealed partial class WingService : IWingService
         WingTakeover.Reset();
         WingSquad.Reset();
         WingMarkers.Reset();
+        WingMarkerBadge.Reset();
+        WingPilotRoster.Reset();
+        WingLedger.Reset();
+        WingAdoption.Reset();
+        WingRequisition.Reset();
+        WingLoadoutCatalog.Reset();
+        WingAcks.Feed.Clear();
+        WingToast.Clear();
+        ResetCombat();
+        stepFaulted.Clear();
+        downed.Clear();
+        traced.Clear();
+        sarh.Clear();
+        storeClass.Clear();
         flyingPlayer = null;
         Members.Clear();
         Planner.Reset();
@@ -282,17 +296,21 @@ internal sealed partial class WingService : IWingService
 
     public bool CanRecruit(Aircraft a, out string reason)
     {
-        reason = null;
-        if (Wing == null) reason = "Wing Command is not ready";
-        else if (!Flying(Player)) reason = "Not flying";
-        else if (Members.Count + (SpawnService.Instance != null ? SpawnService.Instance.PendingTotal : 0) >= MaxMembers) reason = "the wing is full";
-        else if (a == null || a.disabled) reason = "it is no longer available";
-        else if (ReferenceEquals(a, Player) || a.Player != null) reason = "a player flies it";
-        else if (Player.NetworkHQ == null || a.NetworkHQ != Player.NetworkHQ) reason = "it is not in your faction";
-        else if (IsMember(a)) reason = "it is already in the wing";
-        else if (!Flying(a)) reason = "it has no pilot to fly it";
-        else if (a.radarAlt < RecruitMinHeight) reason = "it must be airborne";
-        else if (!a.LocalSim) reason = "this host does not fly it";
+        bool available = a != null && !a.disabled;
+        reason = WingRecruitRules.Refusal(
+            wingReady: Wing != null,
+            playerFlying: Flying(Player),
+            membersCount: Members.Count,
+            pendingTotal: SpawnService.Instance != null ? SpawnService.Instance.PendingTotal : 0,
+            maxMembers: MaxMembers,
+            targetAvailable: available,
+            isPlayerControlled: available && (ReferenceEquals(a, Player) || a.Player != null),
+            sameHq: available && Player != null && Player.NetworkHQ != null && a.NetworkHQ == Player.NetworkHQ,
+            alreadyMember: available && IsMember(a),
+            targetFlying: available && Flying(a),
+            radarAlt: available ? a.radarAlt : 0f,
+            minHeight: RecruitMinHeight,
+            localSim: available && a.LocalSim);
         return reason == null;
     }
 
@@ -566,11 +584,9 @@ internal sealed partial class WingService : IWingService
     private void UpdateUse()
     {
         if (Selection == null) return;
-        FormationUse wanted = Escorting ? FormationUse.Escort
-            : leaderClass == AirframeClass.Rotary ? FormationUse.Rotary : FormationUse.Jet;
+        FormationUse wanted = WingFormationPolicy.WantedUse(Escorting, leaderClass);
         if (wanted == Selection.Use) return;
-        string fallback = wanted == FormationUse.Escort ? FormationSelection.EscortDefaultId(AnyRotaryMember())
-            : wanted == FormationUse.Rotary ? RotaryDefaultShape : WingSettings.Instance.DefaultFormation.Value;
+        string fallback = WingFormationPolicy.FallbackShape(wanted, AnyRotaryMember(), RotaryDefaultShape, WingSettings.Instance.DefaultFormation.Value);
         Selection.SetUse(wanted, fallback);
         ApplySelection();
     }
@@ -654,16 +670,17 @@ internal sealed partial class WingService : IWingService
 
     private static bool Ejected(WingMember m) => (m.Pilot != null && m.Pilot.ejected) || (m.Aircraft != null && m.Aircraft.HasEjected());
 
-    private static string LeaveReason(WingMember m, bool ours)
-    {
-        if (m.Released) return "released";
-        if (m.Aircraft == null) return "aircraft gone";
-        if (m.Aircraft.disabled) return $"aircraft disabled ({m.Aircraft.unitState})";
-        if (m.Pilot == null) return "no pilot";
-        if (m.Pilot.dead) return "pilot dead";
-        if (Ejected(m)) return "pilot ejected";
-        return ours ? "unknown" : $"pilot state now {(m.Pilot.currentState != null ? m.Pilot.currentState.GetType().Name : "none")}";
-    }
+    private static string LeaveReason(WingMember m, bool ours) =>
+        WingLeaveRules.Reason(
+            m.Released,
+            m.Aircraft == null,
+            m.Aircraft != null && m.Aircraft.disabled,
+            m.Aircraft != null ? m.Aircraft.unitState.ToString() : string.Empty,
+            m.Pilot == null,
+            m.Pilot != null && m.Pilot.dead,
+            Ejected(m),
+            ours,
+            m.Pilot != null && m.Pilot.currentState != null ? m.Pilot.currentState.GetType().Name : null);
 
     private void Probe(in AnchorSample anchor, float dt)
     {

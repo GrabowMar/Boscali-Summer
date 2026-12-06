@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Domain.Nation;
-using BoscaliSummer.Features.Theater.Networking.Nation;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
 
 namespace BoscaliSummer.Features.Theater.Runtime.Nation;
@@ -607,7 +607,7 @@ internal sealed partial class NationService : MonoBehaviour, ISceneService, Thea
             name = name.Trim().ToUpperInvariant();
             return name.Length > 20 ? name.Substring(0, 20) : name;
         }
-        catch (Exception) { return "PILOT"; }
+        catch (Exception ex) { ModLog.WarnOnce("Nation.PilotName", ex); return "PILOT"; }
     }
 
     internal bool TryPack(FactionHQ hq, bool force, out byte[] bytes)

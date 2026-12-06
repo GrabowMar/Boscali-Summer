@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
@@ -317,7 +318,8 @@ internal sealed class RodImpactFx : MonoBehaviour
         foreach (var ps in new[] { flash, fireGlow, fireBody, skirt, lift, haze, rings, ringsAdd, embers, chunks, stem, cap, crater }) { ps.Clear(); ps.Play(); }
         CineFx.Drift(stem, wind * 1.6f); CineFx.Drift(cap, wind * 1.6f); CineFx.Drift(haze, wind * 0.5f); CineFx.Drift(lift, wind * 0.4f);
 
-        try { if (SceneSingleton<BlastManager>.i != null) SceneSingleton<BlastManager>.i.AddBlast(ground.ToGlobalPosition(), 70f * s); } catch (System.Exception) { }
+        try { if (SceneSingleton<BlastManager>.i != null) SceneSingleton<BlastManager>.i.AddBlast(ground.ToGlobalPosition(), 70f * s); }
+        catch (System.Exception ex) { ModLog.WarnOnce("Support.KineticRod.AddBlast", ex); }
 
         float shade = Mathf.Lerp(0.38f, 1f, day);
 

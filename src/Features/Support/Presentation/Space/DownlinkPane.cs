@@ -34,30 +34,16 @@ internal sealed class DownlinkPane
             PlateInk = RoomInk.Rgb(0x050C15);
     }
 
-    private static Vector2 EllP(Vector2 c, float rx, float ry, float th) => new Vector2(c.x + Mathf.Cos(th) * rx, c.y + Mathf.Sin(th) * ry);
-
-    private static int EllSeg(float rx, float ry) => Mathf.Clamp(Mathf.CeilToInt((rx + ry) * 0.1f), 32, 128);
-
-    private static void EllRing(FrontVector g, Vector2 c, float rx, float ry, float w, Color k, int dashSegs = 0)
+    private static void EllDraw(FrontVector g, Vector2 c, float rx, float ry, Color k, bool fill, float w = 1f, int dashSegs = 0)
     {
-        int n = EllSeg(rx, ry);
-        Vector2 prev = EllP(c, rx, ry, 0f);
+        int n = Mathf.Clamp(Mathf.CeilToInt((rx + ry) * 0.1f), 32, 128);
+        Vector2 prev = new Vector2(c.x + rx, c.y);
         for (int i = 1; i <= n; i++)
         {
-            Vector2 q = EllP(c, rx, ry, 2f * Mathf.PI * i / n);
-            if (dashSegs <= 0 || (i / dashSegs) % 2 == 0) g.Line(prev, q, w, k);
-            prev = q;
-        }
-    }
-
-    private static void EllDisc(FrontVector g, Vector2 c, float rx, float ry, Color k)
-    {
-        int n = EllSeg(rx, ry);
-        Vector2 prev = EllP(c, rx, ry, 0f);
-        for (int i = 1; i <= n; i++)
-        {
-            Vector2 q = EllP(c, rx, ry, 2f * Mathf.PI * i / n);
-            g.Tri(c, prev, q, k);
+            float th = 2f * Mathf.PI * i / n;
+            Vector2 q = new Vector2(c.x + Mathf.Cos(th) * rx, c.y + Mathf.Sin(th) * ry);
+            if (fill) g.Tri(c, prev, q, k);
+            else if (dashSegs <= 0 || (i / dashSegs) % 2 == 0) g.Line(prev, q, w, k);
             prev = q;
         }
     }
@@ -157,7 +143,7 @@ internal sealed class DownlinkPane
     private Rect inset;
     private bool compact;
 
-    private int phase = 3, shownPkt = -1, shownLink = -1, padsUp, barLink = -1, barPads = -1;
+    private int phase = 3, shownPkt = -1, shownLink = -1, padsUp, padCap = FrontRules.PadCap, barLink = -1, barPads = -1;
     private bool live, noBird, standbyDrawn, wasVisible, wideOk, zoomerFull = true;
     private float u0, v0, uw = 1f, vh = 1f, nextBlit, s0 = 1f;
     private Rect wideUv, zoomRect;
@@ -192,8 +178,7 @@ internal sealed class DownlinkPane
         pw = w - 24f - Strip;
         ph = h - 36f;
         float px = 8f, py = 28f, cx = w - 8f - Strip, cw = Strip;
-        panel = FrontVector.Add(rightCol, "Panel");
-        AvLay.Place(panel.rectTransform, 0f, 0f, w, h);
+        panel = FrontKit.Vec(rightCol, "Panel", w, h);
 
         for (int k = 0; k < birds.Length; k++)
         {
@@ -214,23 +199,23 @@ internal sealed class DownlinkPane
         back = AvLay.Solid(pic, "Back", Color.clear);
         AvLay.Fill(back.rectTransform);
         back.raycastTarget = true;
-        wideMap = Raw(pic, "WideMap");
+        wideMap = FrontKit.Raw(pic, "WideMap");
         AvLay.Fill(wideMap.rectTransform);
         zoomer = AvLay.Child(pic, "Zoomer");
         AvLay.Place(zoomer, 0f, 0f, pw, ph);
-        baseImg = Raw(zoomer, "Base");
+        baseImg = FrontKit.Raw(zoomer, "Base");
         AvLay.Fill(baseImg.rectTransform);
-        fineImg = Raw(zoomer, "Resolved");
+        fineImg = FrontKit.Raw(zoomer, "Resolved");
         AvLay.Fill(fineImg.rectTransform);
-        standby = Vec(pic, "Standby", pw, ph);
+        standby = FrontKit.Vec(pic, "Standby", pw, ph);
         float iw = 132f, ih = Mathf.Round(iw * 0.62f);
         inset = new Rect(pw - 10f - iw, ph - Bar - 46f - ih, iw, ih);
-        insetMap = Raw(pic, "Inset");
+        insetMap = FrontKit.Raw(pic, "Inset");
         AvLay.Place(insetMap.rectTransform, inset.x, inset.y, inset.width, inset.height);
-        hud = Vec(pic, "Hud", pw, ph);
+        hud = FrontKit.Vec(pic, "Hud", pw, ph);
         for (int i = 0; i < boxes.Length; i++) boxes[i] = new FeedBracket(pic, i, id => Do(() => feed.SelectEntry(id)));
-        fx = Vec(pic, "Fx", pw, ph);
-        bar = Vec(pic, "PacketBar", pw, ph);
+        fx = FrontKit.Vec(pic, "Fx", pw, ph);
+        bar = FrontKit.Vec(pic, "PacketBar", pw, ph);
         tl = Line(pic, "Tl", 10.5f, true); tl2 = Line(pic, "Tl2", 10f, false);
         tr = Line(pic, "Tr", 10.5f, true); tr2 = Line(pic, "Tr2", 10f, false);
         bl = Line(pic, "Bl", 10.5f, true); bl2 = Line(pic, "Bl2", 10f, false);
@@ -287,25 +272,21 @@ internal sealed class DownlinkPane
         compact = compactMode;
         Box.Resize(w, h);
         AvLay.Place(bodyRoot, 0f, 0f, w, h);
-        rightCol.gameObject.SetActive(!compact);
+        AvLay.Show(rightCol, !compact);
         float cx = w - 8f - Strip, cw = Strip;
         if (compact)
         {
             float tw = (w - 28f) / 3f;
-            for (int k = 0; k < birds.Length; k++)
-                AvLay.Place(birds[k].Rect, 8f + k * (tw + 6f), 26f, tw, 22f);
-            pw = w - 16f;
-            ph = h - 58f;
+            for (int k = 0; k < birds.Length; k++) AvLay.Place(birds[k].Rect, 8f + k * (tw + 6f), 26f, tw, 22f);
+            pw = w - 16f; ph = h - 58f;
             AvLay.Place(pic, 8f, 50f, pw, ph);
         }
         else
         {
             AvLay.Place(rightCol, 0f, 0f, w, h);
             AvLay.Place(panel.rectTransform, 0f, 0f, w, h);
-            for (int k = 0; k < birds.Length; k++)
-                AvLay.Place(birds[k].Rect, cx, 28f + k * 30f, cw, 26f);
-            pw = w - 24f - Strip;
-            ph = h - 36f;
+            for (int k = 0; k < birds.Length; k++) AvLay.Place(birds[k].Rect, cx, 28f + k * 30f, cw, 26f);
+            pw = w - 24f - Strip; ph = h - 36f;
             AvLay.Place(pic, 8f, 28f, pw, ph);
         }
         AvLay.Place(zoomer, 0f, 0f, pw, ph);
@@ -334,7 +315,7 @@ internal sealed class DownlinkPane
     private void PickBird(int kind)
     {
         if (feed == null) return;
-        if (feed != null) feed.Touch();
+        feed.Touch();
         pickBird?.Invoke(kind);
     }
 
@@ -380,23 +361,6 @@ internal sealed class DownlinkPane
 
     private static AvControl Tool(RectTransform p, string label, AvIcon icon, float x, float y, float w, float h, Action click, string help) =>
         FrontKit.Button(p, label, x, y, w, h, RoomInk.Ice, click, help, AvButtonStyle.Default, icon);
-
-    private static RawImage Raw(RectTransform p, string name)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(p, false);
-        RawImage r = go.AddComponent<RawImage>();
-        r.raycastTarget = false;
-        r.enabled = false;
-        return r;
-    }
-
-    private static FrontVector Vec(RectTransform p, string name, float w, float h)
-    {
-        FrontVector v = FrontVector.Add(p, name);
-        AvLay.Place(v.rectTransform, 0f, 0f, w, h);
-        return v;
-    }
 
     private static TMP_Text Line(RectTransform p, string name, float size, bool strong) =>
         FrontKit.Mono(p, name, 0f, 0f, 10f, 17f, size, TextAlignmentOptions.MidlineLeft, strong);
@@ -651,6 +615,7 @@ internal sealed class DownlinkPane
         if (insetOk) Inset(il, isz, ir);
         hud.Flush();
         padsUp = v.PadsUp;
+        padCap = v.Ops != null && v.Ops.Active && v.Slots != null ? v.Slots.PadCap : FrontRules.PadCap;
         DrawBar(f);
         PaintLink(v, f);
         Animate(f, Time.unscaledTime, true);
@@ -727,7 +692,7 @@ internal sealed class DownlinkPane
         string imageInfo = collected ? f.Telemetry[0] : live ? "FRM " + frame.ToString("000000", CultureInfo.InvariantCulture)
             + (f.Telemetry[0].Length > 0 ? " · " + f.Telemetry[0] : "") : "";
         Burn(tr2, imageInfo, dim, pw - 8f, 25f, 10f, true);
-        if (!live) { Burn(bl, "", ink, 0f, 0f, 10f, false); Burn(bl2, "", ink, 0f, 0f, 10f, false); Burn(br, "", ink, 0f, 0f, 10f, false); Burn(br2, "", ink, 0f, 0f, 10f, false); return; }
+        if (!live) { bl.text = bl2.text = br.text = br2.text = ""; return; }
         if (Mathf.Abs(f.LookU - gridU) > 1e-4f || Mathf.Abs(f.LookV - gridV) > 1e-4f)
         {
             gridU = f.LookU; gridV = f.LookV;
@@ -821,9 +786,9 @@ internal sealed class DownlinkPane
         {
             Vector2 c = new Vector2(ax * pw, (1f - ay) * ph);
             float r = Mathf.Max(12f, s.Radius * PxPerMetre(f));
-            if (s.Held) EllDisc(hud, c, r, r * 0.82f, red.WithAlpha(0.14f));
-            EllRing(hud, c, r, r * 0.82f, 1.8f, red, 2);
-            EllRing(hud, c, r * 1.25f, r * 1.03f, 1f, red.WithAlpha(0.4f), 3);
+            if (s.Held) EllDraw(hud, c, r, r * 0.82f, red.WithAlpha(0.14f), fill: true);
+            EllDraw(hud, c, r, r * 0.82f, red, fill: false, w: 1.8f, dashSegs: 2);
+            EllDraw(hud, c, r * 1.25f, r * 1.03f, red.WithAlpha(0.4f), fill: false, w: 1f, dashSegs: 3);
             FrontKit.Cross(hud, c, 5f, red);
         }
         else if (s.Has) word += " · OFF PICTURE";
@@ -874,7 +839,7 @@ internal sealed class DownlinkPane
         if (f.Link != barLink || padsUp != barPads)
         {
             barLink = f.Link; barPads = padsUp;
-            FrontKit.Set(linkWord, "LINK " + f.Link + "/5 · PADS " + padsUp + "/" + FrontRules.PadCap, LinkInk(f.Link));
+            FrontKit.Set(linkWord, "LINK " + f.Link + "/5 · PADS " + padsUp + "/" + padCap, LinkInk(f.Link));
         }
     }
 
@@ -940,7 +905,7 @@ internal sealed class DownlinkPane
     {
         if (compact) return;
         if (f.Link != shownLink) { shownLink = f.Link; DrawPanel(shownLink); }
-        FrontKit.Set(linkVal, "Q " + f.Link + "/5 · PADS " + v.PadsUp + "/" + FrontRules.PadCap, LinkInk(f.Link));
+        FrontKit.Set(linkVal, "Q " + f.Link + "/5 · PADS " + v.PadsUp + "/" + padCap, LinkInk(f.Link));
         string note = f.Link >= 5 ? "2+ PADS: FASTEST, SHARPEST PICTURE" : v.PadsUp >= 1 ? "1 PAD: SLOWER, BLOCKIER · T2/2ND PAD SHARPENS"
             : "NO PAD: SLOWEST, BLOCKIEST PICTURE";
         FrontKit.Set(linkNote, note, Mc.Steel);

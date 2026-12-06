@@ -8,9 +8,7 @@ namespace BoscaliSummer.Core.Effects.Buildings;
 [HarmonyPatch]
 internal static class BuildingDestructPatch
 {
-    private static readonly MethodInfo SpawnRubble = AccessTools.Method(typeof(MapBuilding), "SpawnDestroyedPrefab");
-
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "Destruct");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingDestruct;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(MapBuilding __instance, out BuildingDamageService.DestructState __state)
@@ -21,7 +19,8 @@ internal static class BuildingDestructPatch
             if (__instance == null) return;
             bool early = Time.timeSinceLevelLoad <= 10f;
             bool replay = early || (ReplayScope.Hooked && ReplayScope.Depth > 0);
-            if (early && __instance.destroyedPrefab != null && SpawnRubble != null) SpawnRubble.Invoke(__instance, null);
+            if (early && __instance.destroyedPrefab != null && GameRefs.NativeCore.MapBuildingSpawnDestroyedPrefab != null)
+                GameRefs.NativeCore.MapBuildingSpawnDestroyedPrefab.Invoke(__instance, null);
             if (BuildingDamageService.Active != null) __state = BuildingDamageService.Active.BeforeDestruct(__instance, !replay);
         }
         catch (Exception e)
@@ -48,7 +47,7 @@ internal static class BuildingDestructPatch
         internal static int Depth;
         internal static bool Hooked;
 
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuildingSet), "OnStartClient");
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingSetOnStartClient;
 
         private static bool Prepare()
         {
@@ -69,7 +68,7 @@ internal static class BuildingDestructPatch
 [HarmonyPatch]
 internal static class BuildingHitPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "TakeShockwave");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingTakeShockwave;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(MapBuilding __instance, Vector3 origin, float blastEffectScale, float blastPower)
@@ -88,7 +87,7 @@ internal static class BuildingHitPatch
 [HarmonyPatch]
 internal static class UnitBuildingHitPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(UnitPart), "ApplyDamage");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitPartApplyDamage;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(UnitPart __instance, float netPierceDamage, float netBlastDamage, float netFireDamage, float netImpactDamage)
@@ -112,7 +111,7 @@ internal static class UnitBuildingHitPatch
 [HarmonyPatch]
 internal static class UnitBuildingDestructPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Building), "UnitDisabled");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BuildingUnitDisabled;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Building __instance, bool oldState, bool newState)
@@ -133,7 +132,7 @@ internal static class UnitBuildingDestructPatch
 [HarmonyPatch]
 internal static class BulletHitMarkPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(BulletSim.Bullet), "TrajectoryTrace");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BulletTrajectoryTrace;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
@@ -160,8 +159,7 @@ internal static class BulletHitMarkPatch
 [HarmonyPatch]
 internal static class MissileScorchPatch
 {
-    private static MethodBase TargetMethod() =>
-        NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileRpcDetonate;
 
     private static bool Prepare() => TargetMethod() != null;
 

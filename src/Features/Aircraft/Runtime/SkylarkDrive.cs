@@ -1,12 +1,10 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
-using HarmonyLib;
 using Mirage.Serialization;
 using Mirage;
 using NuclearOption.Networking;
@@ -876,19 +874,24 @@ internal struct SkylarkState
     public byte Drive;
     public byte Mast;
     public byte Charge;
+    public byte SwivelLimit;
 }
 
 internal sealed class SkylarkNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 2, DriveAction = 0, MastAction = 1;
-    private const float IntentInterval = .4f, ResendInterval = 5f;
+    internal const byte ProtocolVersion = 3, DriveAction = 0, MastAction = 1, SwivelAction = 2;
+    private const float IntentInterval = .4f, SwivelInterval = .08f, ResendInterval = 5f;
 
     private static readonly SenderThrottle Throttle = new SenderThrottle();
     private static SkylarkNet instance;
     private float nextResend;
 
     private void Awake() => instance = this;
-    private void OnDestroy() { if (instance == this) instance = null; }
+    private void OnDestroy()
+    {
+        ResetForScene();
+        if (instance == this) instance = null;
+    }
 
     internal static void WriteIntent(NetworkWriter w, SkylarkIntent v)
     {
@@ -911,13 +914,14 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
         w.WriteByte(v.Drive);
         w.WriteByte(v.Mast);
         w.WriteByte(v.Charge);
+        w.WriteByte(v.SwivelLimit);
     }
 
     internal static SkylarkState ReadState(NetworkReader r)
     {
         byte protocol = r.ReadByte();
         return protocol != ProtocolVersion ? new SkylarkState { Protocol = protocol }
-            : new SkylarkState { Protocol = protocol, Aircraft = r.ReadPackedUInt32(), Drive = r.ReadByte(), Mast = r.ReadByte(), Charge = r.ReadByte() };
+            : new SkylarkState { Protocol = protocol, Aircraft = r.ReadPackedUInt32(), Drive = r.ReadByte(), Mast = r.ReadByte(), Charge = r.ReadByte(), SwivelLimit = r.ReadByte() };
     }
 
     public void ResetForScene()
@@ -937,6 +941,9 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
         if (aircraft == null) return;
         if (action == DriveAction && value <= (byte)DriveMode.Hybrid && aircraft.TryGetComponent(out SkylarkDrive drive)) drive.SetMode((DriveMode)value);
         else if (action == MastAction && value <= 1 && aircraft.TryGetComponent(out SkylarkMast mast)) mast.SetRequested(value == 1);
+        else if (action == SwivelAction && value >= (byte)SkylarkFlightMode.CruiseSwivelLimit &&
+            value <= (byte)SkylarkFlightMode.BrakeSwivelLimit && aircraft.TryGetComponent(out SkylarkFlightMode flight))
+            flight.SetRemoteSwivelLimit(value);
         else return;
         Broadcast(aircraft);
     }
@@ -948,13 +955,15 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
         SkylarkDrive drive = aircraft.GetComponent<SkylarkDrive>();
         if (drive == null) return false;
         SkylarkMast mast = aircraft.GetComponent<SkylarkMast>();
+        SkylarkFlightMode flight = aircraft.GetComponent<SkylarkFlightMode>();
         state = new SkylarkState
         {
             Protocol = ProtocolVersion,
             Aircraft = aircraft.persistentID.Id,
             Drive = (byte)drive.Mode,
             Mast = (byte)(mast != null && mast.Deployed ? 1 : 0),
-            Charge = (byte)Mathf.RoundToInt(drive.Charge * 255f)
+            Charge = (byte)Mathf.RoundToInt(drive.Charge * 255f),
+            SwivelLimit = (byte)Mathf.RoundToInt(flight != null ? flight.MirroredSwivelLimit : SkylarkFlightMode.CruiseSwivelLimit)
         };
         return true;
     }
@@ -1002,12 +1011,15 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
             sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
             !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
         bool valid = (message.Action == DriveAction && message.Value <= (byte)DriveMode.Hybrid) ||
-            (message.Action == MastAction && message.Value <= 1);
+            (message.Action == MastAction && message.Value <= 1) ||
+            (message.Action == SwivelAction && message.Value >= (byte)SkylarkFlightMode.CruiseSwivelLimit &&
+                message.Value <= (byte)SkylarkFlightMode.BrakeSwivelLimit);
         if (!valid) return;
         Aircraft aircraft = player.Aircraft;
         if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
             player.HQ != aircraft.NetworkHQ || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return;
-        if (!Throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime, IntentInterval)) return;
+        float interval = message.Action == SwivelAction ? SwivelInterval : IntentInterval;
+        if (!Throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime, interval)) return;
         Apply(aircraft, message.Action, message.Value);
     }
 
@@ -1021,5 +1033,10 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
             if (message.Drive <= (byte)DriveMode.Hybrid) drive.SetMode((DriveMode)message.Drive);
         }
         if (message.Mast <= 1 && aircraft.TryGetComponent(out SkylarkMast mast)) mast.ApplyState(message.Mast == 1);
+        if (!GameManager.IsLocalAircraft(aircraft) &&
+            message.SwivelLimit >= (byte)SkylarkFlightMode.CruiseSwivelLimit &&
+            message.SwivelLimit <= (byte)SkylarkFlightMode.BrakeSwivelLimit &&
+            aircraft.TryGetComponent(out SkylarkFlightMode flight))
+            flight.SetRemoteSwivelLimit(message.SwivelLimit);
     }
 }

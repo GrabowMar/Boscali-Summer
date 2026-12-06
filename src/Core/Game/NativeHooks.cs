@@ -10,9 +10,9 @@ namespace BoscaliSummer.Core.Game;
 internal static class NativeRpc
 {
     internal static MethodBase Find(Type type, string prefix) =>
-        AccessTools.FirstMethod(type, method => method.Name.StartsWith(prefix, StringComparison.Ordinal));
+        GameRefs.FindMethodByPrefix(type, prefix);
 
-    internal static MethodBase KillMessage() => Find(typeof(MessageManager), "UserCode_RpcKillMessage_");
+    internal static MethodBase KillMessage() => GameRefs.NativeCore.MessageManagerRpcKillMessage;
 }
 
 [HarmonyPatch]
@@ -21,8 +21,7 @@ internal static class MapLoadPatch
     internal static event Action<MapLoader> BeforeLoad;
     internal static Func<UniTask<MapLoader.LoadResult>, UniTask<MapLoader.LoadResult>> WrapResult;
 
-    private static MethodBase TargetMethod() => AccessTools.DeclaredMethod(
-        typeof(MapLoader), "Load", new[] { typeof(MapKey), typeof(IProgress<float>), typeof(LoadingFade?) });
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapLoaderLoad;
     private static bool Prepare() =>
         TargetMethod() is MethodInfo method && method.ReturnType == typeof(UniTask<MapLoader.LoadResult>);
 
@@ -39,7 +38,7 @@ internal static class UnitReportKilledPatch
 {
     internal static event Action<Unit> AfterReport;
 
-    private static MethodBase TargetMethod() => AccessTools.DeclaredMethod(typeof(Unit), "ReportKilled", Type.EmptyTypes);
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitReportKilled;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Unit __instance) => AfterReport?.Invoke(__instance);
@@ -60,20 +59,19 @@ internal static class ThreatItemNoAircraftPatch
 [HarmonyPatch]
 internal static class MissileMotorGuardPatch
 {
-    private static readonly Type Motor = AccessTools.Inner(typeof(Missile), "Motor");
-    private static readonly AccessTools.FieldRef<object, ParticleSystem[]> Particles = Reflect.FieldRef<ParticleSystem[]>(Motor, "particleSystems");
-    private static readonly AccessTools.FieldRef<object, TrailEmitter[]> Trails = Reflect.FieldRef<TrailEmitter[]>(Motor, "trailEmitters");
-    private static readonly AccessTools.FieldRef<object, AudioSource[]> Audio = Reflect.FieldRef<AudioSource[]>(Motor, "audioSources");
+    private static bool Prepare() =>
+        GameRefs.NativeCore.MissileMotorType != null
+        && GameRefs.NativeCore.MissileMotorParticleSystems != null
+        && GameRefs.NativeCore.MissileMotorTrailEmitters != null
+        && GameRefs.NativeCore.MissileMotorAudioSources != null;
 
-    private static bool Prepare() => Motor != null && Particles != null && Trails != null && Audio != null;
-
-    private static MethodBase TargetMethod() => AccessTools.Method(Motor, "Burnout");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileMotorBurnout;
 
     private static void Prefix(object __instance)
     {
-        Clean(ref Particles(__instance));
-        Clean(ref Trails(__instance));
-        Clean(ref Audio(__instance));
+        Clean(ref GameRefs.NativeCore.MissileMotorParticleSystems(__instance));
+        Clean(ref GameRefs.NativeCore.MissileMotorTrailEmitters(__instance));
+        Clean(ref GameRefs.NativeCore.MissileMotorAudioSources(__instance));
     }
 
     private static Exception Finalizer(Exception __exception) =>

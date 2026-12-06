@@ -552,6 +552,9 @@ internal sealed class SpaceService : MonoBehaviour, ISceneService
         into.AliveMask = state.AliveMask;
         into.DarkMask = state.DarkMask(now);
         into.LaunchingMask = state.LaunchingMask;
+        into.PadCap = (byte)fleet.PadCap;
+        into.SatsPerPad = (byte)fleet.SatsPerPad;
+        into.KineticCap = (byte)fleet.KineticCap;
         into.SatCap = (byte)(fleet.PadCap * fleet.SatsPerPad);
         into.BirdsLaunched = state.LaunchedMask;
         for (int i = 0; i < Slots; i++)
@@ -574,6 +577,7 @@ internal sealed class SpaceService : MonoBehaviour, ISceneService
             into.Sites.Add(new OpsSiteRow
             {
                 Slot = (byte)p, Tier = (byte)fleet.PadTier(p), Upgrading = pad.Upgrading,
+                UnderAttack = fleet.Live(p) && pad.IsUnderAttack(now),
                 State = Site(ps, pad.Placed), X = f.SiteX[p], Z = f.SiteZ[p], Phase = pad.Phase, PhaseEnd = pad.PhaseEnd,
                 Health = (byte)Mathf.RoundToInt(Mathf.Clamp01(pad.Health) * 100f), AutoRebuild = pad.AutoRebuild,
                 CoolingEnd = ps == PadState.Down ? pad.CoolingEnd : 0f

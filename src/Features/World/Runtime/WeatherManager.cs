@@ -246,13 +246,15 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         pendingSync.Clear();
         lastTapeTime = -1f;
         warned.Clear();
+        WeatherState.StormFlash = Vector4.zero;
+        WeatherClimate.Local = null;
     }
 
     private void OnDestroy()
     {
         environmentSnapshot = default;
         CloseConsole();
-        if (Live == this) Live = null;
+        if (ReferenceEquals(Live, this)) Live = null;
         RestoreNativeWeather();
         TeardownRainSystems();
         terrainRain.Reset();
@@ -264,7 +266,15 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         heatHaze.Restore();
         sunShafts.Dispose();
         sunDisc.Release();
+        CanopyGlassResolver.ResetForScene();
+        WeatherState.StormFlash = Vector4.zero;
+        WeatherClimate.Local = null;
+        pendingSync.Clear();
+        warned.Clear();
         flightClouds = null;
+        settings = null;
+        network = null;
+        logger = null;
     }
 
     private void EnsureRainSystems()

@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Support.Domain.C2;
@@ -61,7 +62,7 @@ internal static class OpsKit
         if (map != null && map.gridLabels != null)
         {
             try { return map.gridLabels.GetGridPosition(new GlobalPosition(x, 0f, z)).ToUpperInvariant(); }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("Support.OpsKit.Grid", ex); }
         }
         return FallbackGrid(x, z);
     }

@@ -75,7 +75,7 @@ internal sealed class WingManager : MonoBehaviour, ISceneService
             WingLog.Logger?.LogInfo("Mission started");
     }
 
-    private void OnDestroy()
+    internal void ReleaseInstance()
     {
         ResetForScene();
         Mission.Release();
@@ -88,4 +88,6 @@ internal sealed class WingManager : MonoBehaviour, ISceneService
             WingNet.Release();
         }
     }
+
+    private void OnDestroy() => ReleaseInstance();
 }

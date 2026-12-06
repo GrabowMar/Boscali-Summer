@@ -230,7 +230,7 @@ internal sealed class WeatherCloudShadows
                 if (requestRevision == Volatile.Read(ref revision))
                     Interlocked.Exchange(ref ready, new ShadowResult(requestRevision, cx, cz, pixels));
             }
-            catch (Exception) { }
+            catch (Exception ex) { ModLog.WarnOnce("WeatherCloudShadows.Queue", ex); }
             finally { Interlocked.Exchange(ref generating, 0); }
         });
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Features.Theater;
@@ -86,13 +87,14 @@ internal static class EventArtCache
                     }
                 }
             }
-            catch {  }
+            catch (Exception ex) { ModLog.WarnOnce("Events.ArtLoose", ex); }
 
             Sprite embedded = AssetStore.Sprite("BoscaliSummer.EventsArt." + key + ".jpg", 100f, MaximumFileBytes);
             return embedded != null ? new Entry { Sprite = embedded, Owned = false } : null;
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("Events.ArtRead", ex);
             return null;
         }
     }
@@ -104,8 +106,9 @@ internal static class EventArtCache
             return AssetStore.TryDecodeSprite(data, MaximumDimension, "BoscaliEvents.Art",
                 out Texture2D texture, out Sprite sprite) ? new Entry { Texture = texture, Sprite = sprite, Owned = true } : null;
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("Events.ArtDecode", ex);
             return null;
         }
     }
@@ -115,12 +118,14 @@ internal static class EventArtCache
         if (prepared) return;
         prepared = true;
         root = ModFolders.UserContent("Events", Plugin.Logger);
+        if (string.IsNullOrEmpty(root)) return;
         try
         {
             Directory.CreateDirectory(root);
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("Events.ArtFolder", ex);
         }
     }
 }

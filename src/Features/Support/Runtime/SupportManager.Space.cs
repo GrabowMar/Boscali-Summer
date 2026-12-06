@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Support.Domain.Calls;
 using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Fronts;
@@ -59,7 +60,7 @@ internal sealed partial class SupportManager
         Player player = FindPlayer(owner, id);
         if (player == null) return "";
         try { return SpaceWire.Clean(player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard), SpaceReply.MaxClaimant); }
-        catch (Exception) { return ""; }
+        catch (Exception ex) { ModLog.WarnOnce("Support.PlayerLabel", ex); return ""; }
     }
 
     internal TaskedOutcome TaskedGate(Player viewer, out int detail)
@@ -130,6 +131,7 @@ internal sealed partial class SupportManager
         sofMirror.Reset();
         opsMirror.Reset();
         frontMirror.Reset();
+        wireIds.Clear();
         inProcessReplies.Clear();
         spaceFeedWanted = false;
         mirrorFaction = 0;

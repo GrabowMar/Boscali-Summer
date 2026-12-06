@@ -10,6 +10,7 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Ai.Flight.Control;
 using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Ai.Tactical;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
@@ -99,7 +100,7 @@ internal static class IconFactory
         if (source == null) return false;
         Rect region;
         try { region = sprite.textureRect; }
-        catch { return false; }
+        catch (Exception e) { ModLog.WarnOnce("IconFactory.TextureRect", e); return false; }
         int x = Mathf.RoundToInt(region.x), y = Mathf.RoundToInt(region.y), w = Mathf.RoundToInt(region.width), h = Mathf.RoundToInt(region.height);
         if (w < 1 || h < 1) return false;
         if (source.isReadable)
@@ -112,7 +113,7 @@ internal static class IconFactory
                 copy.Apply(updateMipmaps: false, makeNoLongerReadable: false);
                 return true;
             }
-            catch { if (copy != null) UnityEngine.Object.Destroy(copy); copy = null; return false; }
+            catch (Exception e) { ModLog.WarnOnce("IconFactory.ReadPixels", e); if (copy != null) UnityEngine.Object.Destroy(copy); copy = null; return false; }
         }
         RenderTexture target = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
         RenderTexture previous = RenderTexture.active;
@@ -127,25 +128,36 @@ internal static class IconFactory
             copy.Apply(updateMipmaps: false, makeNoLongerReadable: false);
             return true;
         }
-        catch { if (copy != null) UnityEngine.Object.Destroy(copy); copy = null; return false; }
+        catch (Exception e) { ModLog.WarnOnce("IconFactory.BlitPixels", e); if (copy != null) UnityEngine.Object.Destroy(copy); copy = null; return false; }
         finally { RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); }
     }
 
     private static Texture2D NewGlyphTexture(int width, int height, FilterMode filter) =>
         new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false)
         { filterMode = filter, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+
+    internal static void Clear()
+    {
+        foreach (Sprite s in cache.Values)
+            if (s != null) { if (s.texture != null) UnityEngine.Object.Destroy(s.texture); UnityEngine.Object.Destroy(s); }
+        cache.Clear();
+        foreach (Sprite s in aircraftCache.Values)
+            if (s != null && s.name != null && s.name.EndsWith("_WmcGlyph", StringComparison.Ordinal))
+            { if (s.texture != null) UnityEngine.Object.Destroy(s.texture); UnityEngine.Object.Destroy(s); }
+        aircraftCache.Clear();
+    }
 }
 
 internal static class WingUi
 {
     public static TMP_FontAsset Font { get; set; }
     public static Color TextPrimary => AvTheme.Unity(AvTokens.TextPrimary);
+    public static void Clear() => Font = null;
 
     public static AvFrame Backdrop(RectTransform panel)
     {
-        AvFrame f = AvFrame.Add(panel, "Backdrop", default);
+        AvFrame f = AvLay.Framed(panel, "Backdrop", default, AvTheme.Ground, AvTheme.Unity(AvTokens.PanelEdge));
         AvLay.Fill(f.rectTransform);
-        f.Paint(AvTheme.Ground, AvTheme.Unity(AvTokens.PanelEdge));
         f.raycastTarget = true;
         f.rectTransform.SetAsFirstSibling();
         return f;
@@ -164,18 +176,13 @@ internal static class WingUi
 
     public static AvFrame Panel(RectTransform parent, Rect rect, Color color)
     {
-        AvFrame f = AvFrame.Add(parent, "Panel", AvChamfer.Diagonal(4f));
+        AvFrame f = AvLay.Framed(parent, "Panel", AvChamfer.Diagonal(4f), color, Color.clear);
         WmcDraw.Place(f.rectTransform, rect);
-        f.Paint(color, Color.clear);
         return f;
     }
 
-    public static Image Rule(RectTransform parent, Rect rect, Color color)
-    {
-        Image img = AvLay.Solid(parent, "Rule", color);
-        WmcDraw.Place(img.rectTransform, rect);
-        return img;
-    }
+    public static Image Rule(RectTransform parent, Rect rect, Color color) =>
+        AvLay.Rule(parent, "Rule", rect.x, -rect.y, rect.width, rect.height, color);
 
     public static Image HitButton(RectTransform parent, Rect rect, Action onClick)
     {
@@ -650,6 +657,9 @@ internal sealed class WingHudPanel : IWingService
 
     public string Name => "HUD";
 
+    private struct MemberSlot { public TMP_Text Text; public Image Lamp, Track, Bar; }
+    private struct ChipSlot { public AvFrame Frame; public TMP_Text Text; }
+
     private RectTransform root;
     private Canvas canvas, hudCanvas;
     private CombatHUD canvasOwner;
@@ -657,10 +667,9 @@ internal sealed class WingHudPanel : IWingService
     private AvVector chrome;
     private int chromeKey, ladderVersion = -1, shownMembers;
     private TMP_Text title, autopilot;
-    private readonly TMP_Text[] rows = new TMP_Text[FormationCatalog.MaxSlots];
-    private readonly Image[] lamps = new Image[FormationCatalog.MaxSlots], tracks = new Image[FormationCatalog.MaxSlots], bars = new Image[FormationCatalog.MaxSlots];
-    private readonly AvFrame[] chipFrames = new AvFrame[AckFeed.MaxChips];
-    private readonly TMP_Text[] chipText = new TMP_Text[AckFeed.MaxChips], ladder = new TMP_Text[WingCallLadder.MaxLines];
+    private readonly MemberSlot[] slots = new MemberSlot[FormationCatalog.MaxSlots];
+    private readonly ChipSlot[] chipSlots = new ChipSlot[AckFeed.MaxChips];
+    private readonly TMP_Text[] ladder = new TMP_Text[WingCallLadder.MaxLines];
     private readonly AckLine[] chips = new AckLine[AckFeed.MaxChips];
     private readonly string[] ladderLines = new string[WingCallLadder.MaxLines];
     private float nextRefresh, sizedHeight;
@@ -678,12 +687,12 @@ internal sealed class WingHudPanel : IWingService
         bool show = !ForeignMods.HudOverlaysYielded && hud != null &&
             WingHudShow.ShouldShow(hud.isActiveAndEnabled, wing != null ? wing.Members.Count : 0, boardShowsWing,
                 CockpitState.Autopilot.Available && CockpitState.Autopilot.Engaged, WingChordInput.Held);
-        if (!show) { if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false); return; }
+        if (!show) { AvLay.Show(root, false); return; }
         if (hud != canvasOwner) { canvasOwner = hud; hudCanvas = hud.GetComponentInParent<Canvas>(); }
         Canvas c = hudCanvas;
         if (c == null) return;
         if (root == null || canvas != c) { Reset(); Build(hud, c); }
-        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        AvLay.Show(root, true);
         if (root.anchoredPosition != Anchor) root.anchoredPosition = Anchor;
         if (Time.unscaledTime < nextRefresh && ladderVersion == WingCallLadder.Version && ladderShown == WingChordInput.Held && shownBoardWing == boardShowsWing) return;
         nextRefresh = Time.unscaledTime + 0.2f;
@@ -717,34 +726,39 @@ internal sealed class WingHudPanel : IWingService
         float inner = Width - Pad - 6f;
         title = WingUi.Label(root, "", new Rect(Pad, -3f, inner, LineHeight), AvTheme.Accent, AvTokens.FontBody, FontStyles.Bold, TextAlignmentOptions.Left);
         autopilot = WingUi.Label(root, "", new Rect(Pad, -3f - LineHeight, inner, LineHeight), AvTheme.Dim, AvTokens.FontBody, FontStyles.Normal, TextAlignmentOptions.Left);
-        for (int i = 0; i < rows.Length; i++)
+        for (int i = 0; i < slots.Length; i++)
         {
             float y = -3f - LineHeight * (i + 2);
-            rows[i] = WingUi.Label(root, "", new Rect(Pad + LampSize + LampGap, y, inner, LineHeight), WingUi.TextPrimary, AvTokens.FontBody, FontStyles.Normal, TextAlignmentOptions.Left);
-            lamps[i] = Owned("Lamp", AvSprites.White);
-            WmcDraw.Place(lamps[i].rectTransform, new Rect(Pad, y - (LineHeight - LampSize) * 0.5f, LampSize, LampSize));
-            tracks[i] = Owned("Track", AvSprites.White);
-            bars[i] = HudSprites.Child(tracks[i].rectTransform, "Bar", AvSprites.White, sliced: false);
-            bars[i].type = Image.Type.Filled; bars[i].fillMethod = Image.FillMethod.Horizontal; bars[i].fillOrigin = 0;
-            RectTransform t = tracks[i].rectTransform;
+            Image lamp = Owned("Lamp", AvSprites.White);
+            WmcDraw.Place(lamp.rectTransform, new Rect(Pad, y - (LineHeight - LampSize) * 0.5f, LampSize, LampSize));
+            Image track = Owned("Track", AvSprites.White);
+            Image bar = HudSprites.Child(track.rectTransform, "Bar", AvSprites.White, sliced: false);
+            bar.type = Image.Type.Filled; bar.fillMethod = Image.FillMethod.Horizontal; bar.fillOrigin = 0;
+            RectTransform t = track.rectTransform;
             t.anchorMin = t.anchorMax = new Vector2(1f, 1f);
             t.pivot = new Vector2(1f, 0.5f);
             t.sizeDelta = new Vector2(BarWidth, BarHeight);
             t.anchoredPosition = new Vector2(-Pad, y - LineHeight * 0.5f);
+            slots[i] = new MemberSlot
+            {
+                Text = WingUi.Label(root, "", new Rect(Pad + LampSize + LampGap, y, inner, LineHeight), WingUi.TextPrimary, AvTokens.FontBody, FontStyles.Normal, TextAlignmentOptions.Left),
+                Lamp = lamp, Track = track, Bar = bar,
+            };
         }
-        for (int i = 0; i < chipFrames.Length; i++)
+        for (int i = 0; i < chipSlots.Length; i++)
         {
-            chipFrames[i] = WingUi.Panel(root, new Rect(Pad, 0f, 120f, ChipHeight), Color.clear);
-            chipFrames[i].raycastTarget = false; chipFrames[i].Fill = false; chipFrames[i].Stroke = 1f;
-            chipFrames[i].Bracket = 4f; chipFrames[i].BracketColor = Color.clear;
-            chipText[i] = WingUi.Label(root, "", new Rect(Pad + 5f, 0f, inner - 10f, ChipHeight), WingUi.TextPrimary, AvTokens.FontSmall, FontStyles.Bold, TextAlignmentOptions.Left);
-            chipFrames[i].gameObject.SetActive(false); chipText[i].gameObject.SetActive(false);
+            AvFrame frame = WingUi.Panel(root, new Rect(Pad, 0f, 120f, ChipHeight), Color.clear);
+            frame.raycastTarget = false; frame.Fill = false; frame.Stroke = 1f;
+            frame.Bracket = 4f; frame.BracketColor = Color.clear;
+            TMP_Text text = WingUi.Label(root, "", new Rect(Pad + 5f, 0f, inner - 10f, ChipHeight), WingUi.TextPrimary, AvTokens.FontSmall, FontStyles.Bold, TextAlignmentOptions.Left);
+            AvLay.Show(frame, false); AvLay.Show(text, false);
+            chipSlots[i] = new ChipSlot { Frame = frame, Text = text };
         }
         for (int i = 0; i < ladder.Length; i++)
         {
             ladder[i] = WingUi.Label(root, "", new Rect(Pad, -3f - LineHeight * i, inner, LineHeight), WingUi.TextPrimary, AvTokens.FontBody, i == 0 ? FontStyles.Bold : FontStyles.Normal, TextAlignmentOptions.Left);
             ladder[i].color = i == 0 ? AvTheme.Accent : WingUi.TextPrimary;
-            ladder[i].gameObject.SetActive(false);
+            AvLay.Show(ladder[i], false);
         }
     }
 
@@ -774,15 +788,16 @@ internal sealed class WingHudPanel : IWingService
         if (background != null && background.color != HudSprites.BackdropColor) background.color = HudSprites.BackdropColor;
         SetLadder(false);
         bool changed = !stripSized;
-        int n = wing != null && !boardShowsWing ? Mathf.Min(wing.Members.Count, rows.Length) : 0;
+        int n = wing != null && !boardShowsWing ? Mathf.Min(wing.Members.Count, slots.Length) : 0;
         shownMembers = n;
         int worst = 0, inSlot = 0;
-        for (int i = 0; i < rows.Length; i++)
+        for (int i = 0; i < slots.Length; i++)
         {
+            MemberSlot s = slots[i];
             bool on = i < n;
-            if (lamps[i].gameObject.activeSelf != on) lamps[i].gameObject.SetActive(on);
-            if (tracks[i].gameObject.activeSelf != on) tracks[i].gameObject.SetActive(on);
-            if (!on) { changed |= SetText(rows[i], ""); continue; }
+            AvLay.Show(s.Lamp, on);
+            AvLay.Show(s.Track, on);
+            if (!on) { changed |= SetText(s.Text, ""); continue; }
             WingMember m = wing.Members[i];
             bool behind = m.Brain.LastRejoin.FallingBehind;
             string phase = WingHudText.Duty(m.Engaged, m.Recovery != null, m.Recovery != null ? m.Recovery.Intent : RecoveryIntent.Rtb)
@@ -792,18 +807,18 @@ internal sealed class WingHudPanel : IWingService
             WingFrame f = wing.FrameOf(m);
             float error = f != null && m.Brain.Slot < f.Count ? (f.Slots[m.Brain.Slot].Ref.Pos - m.Last.Pos).Length : 0f;
             float bingo = m.Bingo.SecondsToBingo;
-            changed |= SetText(rows[i], WingHudText.Member(m.Seat, phase, error, binding, WingHudText.BingoTime(bingo)));
+            changed |= SetText(s.Text, WingHudText.Member(m.Seat, phase, error, binding, WingHudText.BingoTime(bingo)));
             int severity = Severity(phase, binding, bingo);
             worst = Mathf.Max(worst, severity);
             if (phase == "SLOT" && error < InSlotM) inSlot++;
-            rows[i].color = severity == 2 ? Danger : severity == 1 ? Caution : Ink;
+            s.Text.color = severity == 2 ? Danger : severity == 1 ? Caution : Ink;
             FontStyles style = severity > 0 ? FontStyles.Bold : FontStyles.Normal;
-            if (rows[i].fontStyle != style) rows[i].fontStyle = style;
-            lamps[i].color = LampColor(phase, severity);
+            if (s.Text.fontStyle != style) s.Text.fontStyle = style;
+            s.Lamp.color = LampColor(phase, severity);
             Color barColor = error < InSlotM ? Ink : error < BarFullM * 0.5f ? InkDim : Caution;
-            bars[i].fillAmount = Mathf.Max(Mathf.Clamp01(error / BarFullM), 0.04f);
-            bars[i].color = barColor;
-            tracks[i].color = new Color(barColor.r * 0.15f, barColor.g * 0.15f, barColor.b * 0.15f, 0.8f);
+            s.Bar.fillAmount = Mathf.Max(Mathf.Clamp01(error / BarFullM), 0.04f);
+            s.Bar.color = barColor;
+            s.Track.color = new Color(barColor.r * 0.15f, barColor.g * 0.15f, barColor.b * 0.15f, 0.8f);
         }
         FormationSelection sel = wing?.Selection;
         changed |= SetText(title, n > 0 && sel != null
@@ -814,17 +829,18 @@ internal sealed class WingHudPanel : IWingService
         rail.color = lit; title.color = Ink; autopilot.color = Ink;
         float height = LineHeight * (2 + n) + 8f;
         int shown = WingAcks.Feed.Chips(Time.unscaledTime, chips);
-        for (int i = 0; i < chipFrames.Length; i++)
+        for (int i = 0; i < chipSlots.Length; i++)
         {
+            ChipSlot c = chipSlots[i];
             bool on = i < shown;
-            chipFrames[i].gameObject.SetActive(on); chipText[i].gameObject.SetActive(on);
+            AvLay.Show(c.Frame, on); AvLay.Show(c.Text, on);
             if (!on) continue;
             Color state = chips[i].Accepted ? Ink : Danger;
-            chipText[i].text = chips[i].Chip(); chipText[i].color = state;
-            if (chipFrames[i].BracketColor != state) { chipFrames[i].BracketColor = state; chipFrames[i].SetVerticesDirty(); }
-            float w = Mathf.Min(Width - Pad - 6f, chipText[i].preferredWidth + 12f);
-            WmcDraw.Place(chipFrames[i].rectTransform, new Rect(Pad, -height - 2f, w, ChipHeight));
-            WmcDraw.Place(chipText[i].rectTransform, new Rect(Pad + 6f, -height - 2f, w - 8f, ChipHeight));
+            c.Text.text = chips[i].Chip(); c.Text.color = state;
+            if (c.Frame.BracketColor != state) { c.Frame.BracketColor = state; c.Frame.SetVerticesDirty(); }
+            float w = Mathf.Min(Width - Pad - 6f, c.Text.preferredWidth + 12f);
+            WmcDraw.Place(c.Frame.rectTransform, new Rect(Pad, -height - 2f, w, ChipHeight));
+            WmcDraw.Place(c.Text.rectTransform, new Rect(Pad + 6f, -height - 2f, w - 8f, ChipHeight));
             height += ChipHeight + 3f;
         }
         if (shown > 0) height += 3f;
@@ -842,7 +858,7 @@ internal sealed class WingHudPanel : IWingService
         for (int i = 0; i < ladder.Length; i++)
         {
             bool on = i < n;
-            ladder[i].gameObject.SetActive(on);
+            AvLay.Show(ladder[i], on);
             if (!on) continue;
             ladder[i].text = ladderLines[i];
             bool readback = i == n - 1 && i > 0 && shown > 0 && ladderLines[i] == chips[0].Chip();
@@ -853,27 +869,27 @@ internal sealed class WingHudPanel : IWingService
 
     private void SetLadder(bool on)
     {
-        title.gameObject.SetActive(!on); autopilot.gameObject.SetActive(!on);
-        for (int i = 0; i < rows.Length; i++)
+        AvLay.Show(title, !on); AvLay.Show(autopilot, !on);
+        for (int i = 0; i < slots.Length; i++)
         {
-            rows[i].gameObject.SetActive(!on);
-            if (on) { lamps[i].gameObject.SetActive(false); tracks[i].gameObject.SetActive(false); }
+            AvLay.Show(slots[i].Text, !on);
+            if (on) { AvLay.Show(slots[i].Lamp, false); AvLay.Show(slots[i].Track, false); }
         }
         if (!on) return;
         shownMembers = 0;
-        for (int i = 0; i < chipFrames.Length; i++) { chipFrames[i].gameObject.SetActive(false); chipText[i].gameObject.SetActive(false); }
+        for (int i = 0; i < chipSlots.Length; i++) { AvLay.Show(chipSlots[i].Frame, false); AvLay.Show(chipSlots[i].Text, false); }
     }
 
     private void Size(float height)
     {
         float need = 0f, rowNeed = 0f;
         Fit(title, ref need); Fit(autopilot, ref need);
-        for (int i = 0; i < rows.Length; i++) Fit(rows[i], ref rowNeed);
+        for (int i = 0; i < slots.Length; i++) Fit(slots[i].Text, ref rowNeed);
         for (int i = 0; i < ladder.Length; i++) Fit(ladder[i], ref need);
         if (shownMembers > 0) need = Mathf.Max(need, rowNeed + LampSize + LampGap + BarColumn);
         float w = Mathf.Clamp(need + Pad + 8f, Width, MaxWidth), inner = w - Pad - 6f;
         Inner(title, inner); Inner(autopilot, inner);
-        for (int i = 0; i < rows.Length; i++) Inner(rows[i], inner - LampSize - LampGap - BarColumn);
+        for (int i = 0; i < slots.Length; i++) Inner(slots[i].Text, inner - LampSize - LampGap - BarColumn);
         for (int i = 0; i < ladder.Length; i++) Inner(ladder[i], inner);
         rail.rectTransform.sizeDelta = new Vector2(2f, height - 8f);
         root.sizeDelta = new Vector2(w, height);
@@ -903,7 +919,11 @@ internal sealed class WingHudPanel : IWingService
     private void Reset()
     {
         if (root != null) UnityEngine.Object.Destroy(root.gameObject);
-        root = null; chrome = null; chromeKey = 0; canvas = null;
+        root = null; chrome = null; chromeKey = 0; canvas = null; canvasOwner = null; hudCanvas = null;
+        background = rail = null; title = autopilot = null;
+        Array.Clear(slots, 0, slots.Length);
+        Array.Clear(chipSlots, 0, chipSlots.Length);
+        Array.Clear(ladder, 0, ladder.Length);
         nextRefresh = 0f; stripSized = false; ladderVersion = -1; shownMembers = 0;
     }
 }
@@ -916,7 +936,12 @@ internal static class WingHudShow
 
 internal static class WingHudTint
 {
-    public static void Restore(Unit unit) { if (TryMarker(unit, out HUDUnitMarker marker)) try { marker.UpdateColor(); } catch (Exception) { } }
+    public static void Restore(Unit unit)
+    {
+        if (TryMarker(unit, out HUDUnitMarker marker))
+            try { marker.UpdateColor(); }
+            catch (Exception e) { ModLog.WarnOnce("WingHudTint.Restore", e); }
+    }
     public static void Reassert(Unit unit) { if (TryMarker(unit, out HUDUnitMarker marker)) Apply(marker); }
 
     private static bool TryMarker(Unit unit, out HUDUnitMarker marker)
@@ -996,6 +1021,14 @@ internal static class WingMarkerBadge
     private static readonly List<Image> deadHosts = new List<Image>();
     private static Material outlined;
 
+    internal static void Reset() { slots.Clear(); deadHosts.Clear(); }
+
+    internal static void ReleaseMaterial()
+    {
+        Reset();
+        if (outlined != null) { UnityEngine.Object.Destroy(outlined); outlined = null; }
+    }
+
     private static Slots SlotsOf(Image host)
     {
         if (slots.TryGetValue(host, out Slots known)) return known;
@@ -1029,10 +1062,10 @@ internal static class WingMarkerBadge
         bool outlinedRing = presentation.Outline != WingMapPresentation.OutlineKind.None;
         if (!outlinedRing && !presentation.CommandBrackets)
         {
-            if (known.Layer != null) known.Layer.gameObject.SetActive(false);
-            if (ring != null) ring.gameObject.SetActive(false);
-            if (known.Selection != null) known.Selection.gameObject.SetActive(false);
-            if (known.Status != null) known.Status.gameObject.SetActive(false);
+            AvLay.Show(known.Layer, false);
+            AvLay.Show(ring, false);
+            AvLay.Show(known.Selection, false);
+            AvLay.Show(known.Status, false);
             return;
         }
         if (known.Layer == null)
@@ -1042,15 +1075,9 @@ internal static class WingMarkerBadge
             known.Layer.SetParent(host.rectTransform, false);
             go.GetComponent<WingMapBadgePose>().Host = host;
         }
-        known.Layer.gameObject.SetActive(true);
+        AvLay.Show(known.Layer, true);
         CancelIconScale(host, known.Layer);
-        Canvas canvas = ScreenCanvas(host);
-        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-        Rect rect = host.rectTransform.rect;
-        Vector2 bl = ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMin), camera);
-        Vector2 br = ScreenPoint(host.rectTransform, new Vector2(rect.xMax, rect.yMin), camera);
-        Vector2 tl = ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMax), camera);
-        WingMapBadgeGeometry geometry = WingMapBadgeGeometry.ForIcon(Vector2.Distance(bl, br), Vector2.Distance(bl, tl));
+        WingMapBadgeGeometry geometry = MeasureBadge(host, out Canvas canvas, out Camera camera);
 
         if (outlinedRing)
         {
@@ -1061,22 +1088,21 @@ internal static class WingMarkerBadge
                 ring.rectTransform.SetParent(known.Layer, worldPositionStays: false);
                 known.Ring = ring;
             }
-            ring.gameObject.SetActive(true); ring.raycastTarget = false;
+            AvLay.Show(ring, true); ring.raycastTarget = false;
             AlignToScreen(ring.rectTransform, canvas, camera);
             ring.SetGeometry(geometry);
             if (ring.color != color) ring.color = color;
         }
-        else if (ring != null) ring.gameObject.SetActive(false);
+        else AvLay.Show(ring, false);
 
-        ApplyCommandSelection(host, presentation.CommandBrackets, color, geometry, canvas, camera);
-        ApplyStatus(host, status, color, geometry, canvas, camera);
+        ApplyCommandSelection(known, presentation.CommandBrackets, color, geometry, canvas, camera);
+        ApplyStatus(host, known, status, color, geometry, canvas, camera);
     }
 
-    private static void ApplyStatus(Image host, string text, Color color, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
+    private static void ApplyStatus(Image host, Slots known, string text, Color color, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
     {
-        Slots known = SlotsOf(host);
         TMP_Text label = known.Status;
-        if (string.IsNullOrEmpty(text)) { if (label != null) label.gameObject.SetActive(false); return; }
+        if (string.IsNullOrEmpty(text)) { AvLay.Show(label, false); return; }
         if (label == null)
         {
             var go = new GameObject(StatusObjectName, typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -1086,11 +1112,8 @@ internal static class WingMarkerBadge
             label.raycastTarget = false; label.fontSharedMaterial = Outlined(label.fontSharedMaterial);
             known.Status = label;
         }
-        label.gameObject.SetActive(true);
-        AlignToScreen(label.rectTransform, canvas, camera);
-        RectTransform rt = label.rectTransform;
-        rt.position = host.rectTransform.position + rt.up * ((geometry.OuterRadiusPixels + 9f) * rt.lossyScale.y);
-        rt.sizeDelta = new Vector2(120f, 18f);
+        AvLay.Show(label, true);
+        PlaceStatusLabel(label, host, geometry, canvas, camera).sizeDelta = new Vector2(120f, 18f);
         if (label.color != color) label.color = color;
         if (!ReferenceEquals(label.text, text)) label.text = text;
     }
@@ -1106,7 +1129,25 @@ internal static class WingMarkerBadge
         return outlined;
     }
 
-    private static Canvas ScreenCanvas(Image host) => host.canvas != null ? host.canvas.rootCanvas : null;
+    private static WingMapBadgeGeometry MeasureBadge(Image host, out Canvas canvas, out Camera camera)
+    {
+        canvas = host.canvas != null ? host.canvas.rootCanvas : null;
+        camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        Rect rect = host.rectTransform.rect;
+        Vector2 origin = ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMin), camera);
+        return WingMapBadgeGeometry.ForIcon(
+            Vector2.Distance(origin, ScreenPoint(host.rectTransform, new Vector2(rect.xMax, rect.yMin), camera)),
+            Vector2.Distance(origin, ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMax), camera)));
+    }
+
+    private static RectTransform PlaceStatusLabel(TMP_Text label, Image host, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
+    {
+        RectTransform rt = label.rectTransform;
+        AlignToScreen(rt, canvas, camera);
+        rt.position = host.rectTransform.position + rt.up * ((geometry.OuterRadiusPixels + 9f) * rt.lossyScale.y);
+        return rt;
+    }
+
     private static Vector2 ScreenPoint(RectTransform transform, Vector2 point, Camera camera) =>
         RectTransformUtility.WorldToScreenPoint(camera, transform.TransformPoint(point));
 
@@ -1121,22 +1162,11 @@ internal static class WingMarkerBadge
     {
         if (host == null || !slots.TryGetValue(host, out Slots known) || known.Layer == null) return;
         CancelIconScale(host, known.Layer);
-        Canvas canvas = ScreenCanvas(host);
-        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-        Rect rect = host.rectTransform.rect;
-        Vector2 origin = ScreenPoint(host.rectTransform, rect.min, camera);
-        WingMapBadgeGeometry geometry = WingMapBadgeGeometry.ForIcon(
-            Vector2.Distance(origin, ScreenPoint(host.rectTransform, new Vector2(rect.xMax, rect.yMin), camera)),
-            Vector2.Distance(origin, ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMax), camera)));
+        WingMapBadgeGeometry geometry = MeasureBadge(host, out Canvas canvas, out Camera camera);
         if (known.Ring != null && known.Ring.gameObject.activeSelf) { AlignToScreen(known.Ring.rectTransform, canvas, camera); known.Ring.SetGeometry(geometry); }
         if (known.Selection != null && known.Selection.gameObject.activeSelf)
         { AlignToScreen(known.Selection.rectTransform, canvas, camera); known.Selection.rectTransform.sizeDelta = Vector2.one * (geometry.CommandHalfExtentPixels * 2f); }
-        if (known.Status != null && known.Status.gameObject.activeSelf)
-        {
-            RectTransform rt = known.Status.rectTransform;
-            AlignToScreen(rt, canvas, camera);
-            rt.position = host.rectTransform.position + rt.up * ((geometry.OuterRadiusPixels + 9f) * rt.lossyScale.y);
-        }
+        if (known.Status != null && known.Status.gameObject.activeSelf) PlaceStatusLabel(known.Status, host, geometry, canvas, camera);
     }
 
     private static void AlignToScreen(RectTransform badge, Canvas canvas, Camera camera)
@@ -1164,11 +1194,10 @@ internal static class WingMarkerBadge
         return up.sqrMagnitude < 1e-8f ? 0f : Vector2.SignedAngle(Vector2.up, up);
     }
 
-    private static void ApplyCommandSelection(Image host, bool selected, Color color, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
+    private static void ApplyCommandSelection(Slots known, bool selected, Color color, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
     {
-        Slots known = SlotsOf(host);
         Image badge = known.Selection;
-        if (!selected) { if (badge != null) badge.gameObject.SetActive(false); return; }
+        if (!selected) { AvLay.Show(badge, false); return; }
         if (badge == null)
         {
             var go = new GameObject(SelectionObjectName, typeof(RectTransform), typeof(Image));
@@ -1179,7 +1208,7 @@ internal static class WingMarkerBadge
         }
         AlignToScreen(badge.rectTransform, canvas, camera);
         badge.rectTransform.sizeDelta = Vector2.one * (geometry.CommandHalfExtentPixels * 2f);
-        badge.raycastTarget = false; badge.gameObject.SetActive(true);
+        badge.raycastTarget = false; AvLay.Show(badge, true);
         badge.color = new Color(Mathf.Clamp01(color.r + 0.65f), Mathf.Clamp01(color.g + 0.65f), Mathf.Clamp01(color.b + 0.65f), 1f);
     }
 }

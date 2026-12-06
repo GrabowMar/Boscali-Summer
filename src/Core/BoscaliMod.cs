@@ -123,6 +123,7 @@ internal sealed class BoscaliMod : IDisposable
             mod.logger.LogInfo("Environment: Nuclear Option " + Application.version + ", Unity " + Application.unityVersion +
                 ", BepInEx " + typeof(BepInEx.Bootstrap.Chainloader).Assembly.GetName().Version +
                 (Application.isBatchMode ? ", dedicated server" : "") + ".");
+            GameRefs.ValidateStartup();
             CapabilityReport.Log();
             return mod;
         }

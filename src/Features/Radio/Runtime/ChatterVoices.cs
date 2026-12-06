@@ -143,7 +143,11 @@ internal sealed class ChatterVoices
             if (Directory.Exists(voices))
                 foreach (string old in Directory.GetDirectories(voices))
                     if (!string.Equals(old, root, StringComparison.OrdinalIgnoreCase))
-                        try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                        try { Directory.Delete(old, true); }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            ModLog.WarnOnce("ChatterVoices.PruneCache:" + Path.GetFileName(old), ex);
+                        }
             string stamp = Path.Combine(root, "build.txt"), indexFile = Path.Combine(root, "index.txt");
             string build = assembly.ManifestModule.ModuleVersionId.ToString("N");
             bool sameBuild = File.Exists(stamp) && File.ReadAllText(stamp) == build;

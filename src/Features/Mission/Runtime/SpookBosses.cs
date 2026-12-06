@@ -38,6 +38,12 @@ internal static class SpookStore
     {
         if (config != null) config.Progress.Value = Current.Save();
     }
+
+    public static void Reset()
+    {
+        config = null;
+        Current = new SpookProgress();
+    }
 }
 
 internal sealed class SpookBosses : MonoBehaviour, ISceneService
@@ -66,11 +72,14 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ResetForScene();
         if (watched != null) watched.Defeated -= OnKaijuDefeated;
         watched = null;
         FallenAce.Defeated -= OnAceDefeated;
         HellGate.Defeated -= OnGateShut;
         Settings = null;
+        log = null;
+        SpookStore.Reset();
     }
 
     private void Update()

@@ -53,6 +53,44 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         public readonly List<GameObject> Shells = new List<GameObject>();
     }
 
+    private struct UrbanZone
+    {
+        public Vector3 Center;
+        public float RadiusSq;
+        public int Tier;
+    }
+
+    private struct BreachState
+    {
+        public GameObject Shell;
+        public FactionHQ Attacker;
+        public Airbase Airbase;
+        public int Troops;
+        public float CompleteAt;
+    }
+
+    private sealed class ShellState
+    {
+        public float BaseHp;
+        public float MaxHp;
+        public int ShellId;
+        public Building Defense;
+        public MapBuilding Map;
+        public Building ShellBuilding;
+        public UnitPart DugoutPart;
+        public int Key;
+        public int LastStage;
+        public int LastCarrierStep = -1;
+        public BuildingDefinition Definition;
+        public Airbase Airbase;
+        public string NameHead;
+        public string NameTail;
+        public int Spawns = 1;
+        public float RespawnAt;
+        public bool IsAssault;
+        public bool Ignited;
+    }
+
     public static ZoneGarrisonManager Instance { get; private set; }
     internal static event Action<UrbanSiegeEventKind, string, int> SiegeEvent;
 
@@ -63,6 +101,36 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private DiagnosticSettings diagnostics;
     private static UrbanCombatSettings Urban => Instance != null ? Instance.urban : null;
     private static DiagnosticSettings Diagnostics => Instance != null ? Instance.diagnostics : null;
+
+    private readonly List<PendingCapture> pending = new List<PendingCapture>();
+    private readonly Queue<Airbase> airDefenseQueue = new Queue<Airbase>();
+    private readonly Queue<CaptureJob> captureJobs = new Queue<CaptureJob>();
+    private readonly Dictionary<int, float> barrenZonesUntil = new Dictionary<int, float>();
+    private readonly Dictionary<int, GarrisonRecord> records = new Dictionary<int, GarrisonRecord>();
+    private readonly Dictionary<int, int> generations = new Dictionary<int, int>();
+    private readonly List<GameObject> shellCatalogue = new List<GameObject>(512);
+    private readonly Dictionary<long, List<GameObject>> shellGrid = new Dictionary<long, List<GameObject>>(256);
+    private readonly Dictionary<int, Bounds> shellBounds = new Dictionary<int, Bounds>(512);
+    private readonly Dictionary<int, int> urbanTiers = new Dictionary<int, int>();
+    private readonly List<UrbanZone> urbanIndex = new List<UrbanZone>(32);
+    private readonly List<Unit> scratchUnits = new List<Unit>(64);
+    private readonly List<Building> clientNestScratch = new List<Building>(RooftopPlacement.MaxBuildings);
+    private readonly Dictionary<GameObject, ShellState> shellStates = new Dictionary<GameObject, ShellState>();
+    private readonly List<BreachState> activeBreaches = new List<BreachState>(8);
+    private readonly List<int> emptyKeys = new List<int>();
+    private readonly HashSet<int> seenShells = new HashSet<int>();
+    private readonly List<Airbase> airbaseScratch = new List<Airbase>(32);
+    private readonly List<Airbase> fallbackAirbases = new List<Airbase>(32);
+    private static readonly List<Renderer> boundsRenderers = new List<Renderer>(16);
+
+    private float urbanIndexAt;
+    private float nextLifecycleCheck;
+    private bool missingDefinitionReported;
+    private bool initialScanComplete;
+    private float initialScanAt;
+    private int initialScanTries;
+    private float nextCatalogueAt;
+    private bool fallbackAirbasesScanned;
 
     internal void Configure(UrbanCombatSettings urbanSettings, DiagnosticSettings diagnosticSettings)
     {
@@ -78,9 +146,30 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         BoscaliMission.FortificationsAllowed && MissionProfile.AllowsModule("urban-combat") &&
         Urban != null && Urban.GarrisonsEnabled.Value && Urban.StrikeSuppression.Value;
 
-    internal static bool ArmorActive => SiegeActive && Urban.SiegeArmorBonus.Value;
+    internal static bool ArmorActive => SiegeActive && Urban != null && Urban.SiegeArmorBonus.Value;
 
     internal static float SiegeScale => Urban != null ? Urban.SiegeDefenseScale.Value : 1f;
+
+    internal static bool IsCriticalName(string name) => GarrisonMath.IsCriticalName(name);
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+            ModLog.WarnOnce("Garrison.Duplicate", "Duplicate ZoneGarrisonManager Awake; replacing Instance.");
+        Instance = this;
+    }
+
+    private void OnDestroy() => TeardownReset();
+
+    internal void TeardownReset()
+    {
+        ResetForScene();
+        boundsRenderers.Clear();
+        SiegeEvent = null;
+        urban = null;
+        diagnostics = null;
+        if (ReferenceEquals(Instance, this)) Instance = null;
+    }
 
     internal static int TierFor(Airbase airbase)
     {
@@ -105,8 +194,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         for (int i = 0; i < record.Defenses.Count; i++)
         {
             Building defense = record.Defenses[i];
-            if (defense == null || defense.disabled || defense.NetworkHQ != record.Owner) continue;
-            intact++;
+            if (defense != null && !defense.disabled && defense.NetworkHQ == record.Owner) intact++;
         }
         return intact;
     }
@@ -172,16 +260,20 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             bool spotted = friendly || (viewer != null && viewer.IsTargetBeingTracked(nest));
             if (!spotted) continue;
             int stage = 0;
+            bool breaching = false;
             if (nest.TryGetComponent<OccupiedBuildingMarking>(out var marking))
+            {
                 stage = marking.Stage;
-            buffer.Add(new StrongpointPip(nest.GlobalPosition(), friendly, stage, marking != null && marking.IsBreaching, true));
+                breaching = marking.IsBreaching;
+            }
+            buffer.Add(new StrongpointPip(nest.GlobalPosition(), friendly, stage, breaching, true));
         }
         Instance.clientNestScratch.Clear();
     }
 
     internal static void NoteShellDamage(MapBuilding shell)
     {
-        if (shell == null || Instance == null || !Urban.GarrisonsEnabled.Value) return;
+        if (shell == null || Instance == null || Urban == null || !Urban.GarrisonsEnabled.Value) return;
         GameObject go = shell.gameObject;
         if (go == null || !Instance.shellStates.TryGetValue(go, out ShellState state)) return;
         float frac = StrongpointHitPolicy.DamageFraction(GameAccess.GetMapBuildingHitPoints(shell), state.MaxHp);
@@ -193,13 +285,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             TickCarrier(state, frac);
         }
         if (GameAccess.IsServer() && stage >= UrbanRuinMath.StageRavaged && !state.Ignited)
-        {
             state.Ignited = WorldFireService.TryIgnite(go.transform.position.ToGlobalPosition());
-        }
         if (stage == state.LastStage) return;
         state.LastStage = stage;
-        if (state.Defense == null) return;
-        if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking)) marking.SetShellDamage(frac);
+        if (state.Defense != null && state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
+            marking.SetShellDamage(frac);
     }
 
     private static void TickCarrier(ShellState state, float fraction)
@@ -232,17 +322,18 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (shell == null || Instance == null || !GameAccess.IsServer()) return;
         GameObject go = shell.gameObject;
         if (go == null || !Instance.shellStates.TryGetValue(go, out ShellState state)) return;
-        Instance.CancelBreachForShell(go);
-        Instance.shellStates.Remove(go);
-        Instance.shellBounds.Remove(state.ShellId);
-        if (!Instance.records.TryGetValue(state.Key, out GarrisonRecord record)) return;
+        if (!Instance.records.TryGetValue(state.Key, out GarrisonRecord record))
+        {
+            Instance.DetachShellTracking(go, state);
+            return;
+        }
         int index = record.Shells.IndexOf(go);
-        if (index < 0) return;
-        Building defense = index < record.Defenses.Count ? record.Defenses[index] : null;
-        DestroyNetworked(defense);
-        GarrisonOccupancy.Clear(go, record.Owner);
-        if (index < record.Defenses.Count) record.Defenses.RemoveAt(index);
-        record.Shells.RemoveAt(index);
+        if (index < 0)
+        {
+            Instance.DetachShellTracking(go, state);
+            return;
+        }
+        Instance.DetachShellAt(record, index, go, state, restoreHp: false);
         string zoneName = state.Airbase != null ? GetAirbaseName(state.Airbase) : go.name;
         int remaining = state.Airbase != null ? IntactNestsFor(state.Airbase) : 0;
         SiegeEvent?.Invoke(remaining == 0 && state.Airbase != null ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
@@ -254,8 +345,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private void SeedShellState(GameObject shell, Building defense, int key,
         BuildingDefinition definition, Airbase airbase, string nameHead, string nameTail, bool isAssault)
     {
-        if (shell == null) return;
-        if (!shell.TryGetComponent<MapBuilding>(out var map)) return;
+        if (shell == null || !shell.TryGetComponent<MapBuilding>(out var map)) return;
         float baseHp = Mathf.Max(1f, GameAccess.GetMapBuildingHitPoints(map));
         float maxHp = baseHp;
         if (SiegeActive)
@@ -292,17 +382,19 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             StrongpointHitPolicy.RestoreHitPoints(cur, state.MaxHp, state.BaseHp));
     }
 
-    private const int MaxNestSpawns = 2;
-
     private bool HoldForRespawn(GarrisonRecord record, int index, GameObject shell)
     {
-        if (!BoscaliMission.FortificationsAllowed || !Urban.GarrisonsEnabled.Value ||
-            !shellStates.TryGetValue(shell, out ShellState state) || state.Definition == null ||
-            state.Spawns >= MaxNestSpawns || (state.Airbase != null && state.Airbase.CurrentHQ != record.Owner))
-            return false;
-        if (IsBreaching(shell) || HasEnemyGroundNear(shell.transform.position, 250f, record.Owner) ||
-            IsZonePinnedAtFloor(state.Airbase, record.Owner))
-            return false;
+        if (!shellStates.TryGetValue(shell, out ShellState state)) return false;
+        bool allowed = GarrisonMath.CanHoldForRespawn(
+            BoscaliMission.FortificationsAllowed,
+            Urban != null && Urban.GarrisonsEnabled.Value,
+            state.Definition != null,
+            state.Spawns,
+            state.Airbase == null || state.Airbase.CurrentHQ == record.Owner,
+            IsBreaching(shell),
+            HasEnemyGroundNear(shell.transform.position, GarrisonMath.NearbyEnemyRadius, record.Owner),
+            IsZonePinnedAtFloor(state.Airbase, record.Owner));
+        if (!allowed) return false;
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (spawner == null) return false;
         if (state.RespawnAt <= 0f)
@@ -311,7 +403,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             record.Defenses[index] = null;
             state.Defense = null;
             state.DugoutPart = null;
-            state.RespawnAt = Time.unscaledTime + UnityEngine.Random.Range(35f, 55f);
+            state.RespawnAt = Time.unscaledTime + UnityEngine.Random.Range(GarrisonMath.RespawnMinSeconds, GarrisonMath.RespawnMaxSeconds);
             return true;
         }
         if (Time.unscaledTime < state.RespawnAt) return true;
@@ -319,10 +411,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (!RooftopPlacement.TryPlace(shell, GetShellBounds(shell), state.Definition,
             out Vector3 position, out Quaternion rotation, out Vector4 roofExtents)) return false;
         state.Spawns++;
+        string markerName = RooftopPlacement.BuildMarkerName(
+            GarrisonMath.BuildRespawnName(state.NameHead, state.Spawns, state.NameTail), roofExtents);
         Building spawned = spawner.SpawnBuilding(state.Definition.unitPrefab, position.ToGlobalPosition(), rotation,
-            record.Owner, state.Airbase,
-            RooftopPlacement.BuildMarkerName(state.NameHead + "r" + state.Spawns + state.NameTail, roofExtents),
-            false, null);
+            record.Owner, state.Airbase, markerName, false, null);
         if (spawned == null) return false;
         NestRegistry.Add(spawned);
         GarrisonVisual.Apply(spawned);
@@ -333,7 +425,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         state.LastStage = int.MinValue;
         NoteShellDamage(state.Map);
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
-            Plugin.Logger.LogInfo($"[GARRISON] Nest {state.Spawns}/{MaxNestSpawns} respawned on {shell.name}.");
+            Plugin.Logger.LogInfo($"[GARRISON] Nest {state.Spawns}/{GarrisonMath.MaxNestSpawns} respawned on {shell.name}.");
         return true;
     }
 
@@ -347,11 +439,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         for (int i = 0; i < scratchUnits.Count; i++)
         {
             Unit u = scratchUnits[i];
-            if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == owner) continue;
-            if (!(u is GroundVehicle)) continue;
+            if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == owner || !(u is GroundVehicle)) continue;
             Vector3 d = u.transform.position - pos;
-            d.y = 0f;
-            if (d.sqrMagnitude <= rSq) { enemyNear = true; break; }
+            if (GarrisonMath.FlatDistanceSq(d.x, d.z) <= rSq) { enemyNear = true; break; }
         }
         scratchUnits.Clear();
         return enemyNear;
@@ -366,7 +456,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         float floor = SiegeMath.SiegeFloor(tier, intact, initial, SiegeScale);
         if (SuppressionActive)
             floor *= SuppressionMath.FloorRelief(StrikeSuppression.AverageFor(airbase));
-        return floor > 0f && airbase.capture.controlBalance <= floor + 0.02f;
+        return GarrisonMath.IsZonePinnedAtFloor(floor, airbase.capture.controlBalance);
     }
 
     internal static int TierAt(Vector3 position)
@@ -377,10 +467,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         List<UrbanZone> index = Instance.urbanIndex;
         for (int i = 0; i < index.Count; i++)
         {
-            if (index[i].Tier <= best) continue;
             Vector3 delta = index[i].Center - position;
-            delta.y = 0f;
-            if (delta.sqrMagnitude <= index[i].RadiusSq) best = index[i].Tier;
+            best = GarrisonMath.BestTierInRange(best, index[i].Tier, delta.x, delta.z, index[i].RadiusSq);
         }
         return best;
     }
@@ -388,7 +476,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private void RefreshUrbanIndex()
     {
         if (Time.unscaledTime < urbanIndexAt) return;
-        urbanIndexAt = Time.unscaledTime + 30f;
+        urbanIndexAt = Time.unscaledTime + GarrisonMath.UrbanIndexCooldown;
         urbanIndex.Clear();
         List<Airbase> airbases = GetAirbases();
         for (int i = 0; i < airbases.Count; i++)
@@ -397,9 +485,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             if (airbase == null || !airbase.gameObject.scene.IsValid() || airbase.AttachedAirbase) continue;
             if (!urbanTiers.TryGetValue(airbase.GetInstanceID(), out int tier) || tier < 1) continue;
             float range = ((ICapturable)airbase).CaptureRange;
-            if (range < 1f || urbanIndex.Count >= 64) continue;
-            Vector3 center = airbase.center != null ? airbase.center.position : airbase.transform.position;
-            urbanIndex.Add(new UrbanZone { Center = center, RadiusSq = range * range, Tier = tier });
+            if (range < GarrisonMath.MinCaptureRange || urbanIndex.Count >= GarrisonMath.MaxUrbanIndex) continue;
+            urbanIndex.Add(new UrbanZone { Center = AirbaseCenter(airbase), RadiusSq = range * range, Tier = tier });
         }
     }
 
@@ -411,29 +498,27 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         if (!BoscaliMission.FortificationsAllowed || !MissionProfile.AllowsModule("urban-combat") ||
             !GameAccess.IsServer() || airbase == null || owner == null ||
-            airbase.AttachedAirbase || airbase.CurrentHQ != owner)
+            airbase.AttachedAirbase || airbase.CurrentHQ != owner ||
+            Urban == null || !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null)
             return false;
 
-        if (!Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null)
-            return false;
         BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
         if (defense == null || defense.unitPrefab == null) return false;
         List<GameObject> candidates = FindCandidates(airbase, out _);
         if (candidates.Count == 0 && RefreshCatalogue()) candidates = FindCandidates(airbase, out _);
         if (candidates.Count == 0) return false;
 
-        int wanted = Mathf.Clamp(shells, 1, RooftopPlacement.MaxPerZone);
+        int wanted = GarrisonMath.ComputeFortifyAllocation(shells, 0, RooftopPlacement.MaxPerZone, out int syncMax, out _);
         int placed = 0;
-        // Place at most 2 synchronously so Fortify() never freezes a frame; queue remaining if wanted > 2.
-        int syncMax = Mathf.Min(wanted, 2);
         int nextIdx = 0;
-        for (int tries = 0; nextIdx < Mathf.Min(candidates.Count, 128) && placed < syncMax && tries < 8; nextIdx++)
+        int scanCap = Mathf.Min(candidates.Count, GarrisonMath.MaxFortifyScan);
+        for (int tries = 0; nextIdx < scanCap && placed < syncMax && tries < GarrisonMath.MaxFortifyTries; nextIdx++)
         {
             if (!FitsNest(candidates[nextIdx])) continue;
             tries++;
             if (Occupy(candidates[nextIdx], owner, airbase, airbase.GetInstanceID(), "Assault:", isAssault: true)) placed++;
         }
-        if (placed < wanted && nextIdx < candidates.Count && captureJobs.Count < MaxCaptureJobs)
+        if (placed < wanted && nextIdx < candidates.Count && captureJobs.Count < GarrisonMath.MaxCaptureJobs)
         {
             int key = airbase.GetInstanceID();
             if (!records.TryGetValue(key, out GarrisonRecord record))
@@ -442,22 +527,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 records[key] = record;
             }
             urbanTiers.TryGetValue(key, out int tier);
-            string zoneName = GetAirbaseName(airbase);
-            captureJobs.Enqueue(new CaptureJob
-            {
-                Airbase = airbase,
-                Owner = owner,
-                Key = key,
-                Tier = tier,
-                Count = Mathf.Min(RooftopPlacement.MaxPerZone, record.Defenses.Count + (wanted - placed)),
-                Generation = generations.TryGetValue(key, out int g) ? g : 1,
-                ZoneName = zoneName,
-                Seed = GarrisonComposition.ZoneSeed(zoneName),
-                OwnerName = owner.ToString(),
-                Candidates = candidates,
-                Next = nextIdx,
-                Record = record
-            });
+            int targetCount = GarrisonMath.ComputeFortifyTargetCount(record.Defenses.Count, wanted, placed, RooftopPlacement.MaxPerZone);
+            int generation = generations.TryGetValue(key, out int g) ? g : 1;
+            EnqueueCaptureJob(airbase, owner, key, tier, targetCount, generation, candidates, nextIdx, record);
             return true;
         }
         return placed > 0;
@@ -465,7 +537,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
     public bool TryOccupyBuilding(GameObject shell, FactionHQ owner)
     {
-        if (!BoscaliMission.FortificationsAllowed || shell == null || !Urban.GarrisonsEnabled.Value || IsCriticalName(shell.name)) return false;
+        if (!BoscaliMission.FortificationsAllowed || shell == null || Urban == null ||
+            !Urban.GarrisonsEnabled.Value || GarrisonMath.IsCriticalName(shell.name))
+            return false;
         Building building = shell.GetComponentInParent<Building>();
         if (building != null && (building.disabled || (building.NetworkHQ != null && building.NetworkHQ != owner)))
             return false;
@@ -477,51 +551,57 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     internal bool TryOccupyNearbyBuilding(Vector3 pos, float radius, FactionHQ owner)
     {
         if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer() || owner == null ||
-            !Urban.GarrisonsEnabled.Value) return false;
+            Urban == null || !Urban.GarrisonsEnabled.Value)
+            return false;
         float rSq = radius * radius;
-        int minCx = Mathf.FloorToInt((pos.x - radius) / ShellGridCellSize);
-        int maxCx = Mathf.FloorToInt((pos.x + radius) / ShellGridCellSize);
-        int minCz = Mathf.FloorToInt((pos.z - radius) / ShellGridCellSize);
-        int maxCz = Mathf.FloorToInt((pos.z + radius) / ShellGridCellSize);
+        GarrisonMath.ShellGridBounds(pos.x, pos.z, radius, GarrisonMath.ShellGridCellSize,
+            out int minCx, out int maxCx, out int minCz, out int maxCz);
         for (int cx = minCx; cx <= maxCx; cx++)
         for (int cz = minCz; cz <= maxCz; cz++)
         {
-            long cellKey = ((long)cx << 32) ^ (uint)cz;
-            if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
+            if (!shellGrid.TryGetValue(GarrisonMath.ShellCellKey(cx, cz), out List<GameObject> cell)) continue;
             for (int i = 0; i < cell.Count; i++)
             {
                 GameObject shell = cell[i];
-                if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) || IsCriticalName(shell.name)) continue;
+                if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
+                    GarrisonMath.IsCriticalName(shell.name)) continue;
                 Vector3 d = shell.transform.position - pos;
-                d.y = 0f;
-                if (d.sqrMagnitude > rSq || !FitsNest(shell)) continue;
+                if (GarrisonMath.FlatDistanceSq(d.x, d.z) > rSq || !FitsNest(shell)) continue;
                 if (TryOccupyBuilding(shell, owner)) return true;
             }
         }
         return false;
     }
 
-    internal bool PeekAssaultSite(Vector3 near, float radius, FactionHQ owner, out Vector3 centre)
+    private bool TryFindClosestAssaultShell(
+        Vector3 near, float radius, FactionHQ owner,
+        out GameObject bestShell, out ShellState bestState, out Vector3 centre)
     {
+        bestShell = null;
+        bestState = null;
         centre = default;
         float bestSq = radius * radius;
-        bool found = false;
         foreach (KeyValuePair<GameObject, ShellState> pair in shellStates)
         {
             GameObject shell = pair.Key;
             ShellState st = pair.Value;
-            if (!st.IsAssault || shell == null || st.Defense == null || st.Defense.disabled || st.Defense.NetworkHQ != owner) continue;
+            if (!st.IsAssault || shell == null || st.Defense == null || st.Defense.disabled || st.Defense.NetworkHQ != owner)
+                continue;
             Vector3 d = shell.transform.position - near;
-            d.y = 0f;
-            if (d.sqrMagnitude <= bestSq)
+            float distSq = GarrisonMath.FlatDistanceSq(d.x, d.z);
+            if (distSq <= bestSq)
             {
-                bestSq = d.sqrMagnitude;
+                bestSq = distSq;
+                bestShell = shell;
+                bestState = st;
                 centre = GetShellBounds(shell).center;
-                found = true;
             }
         }
-        return found;
+        return bestShell != null;
     }
+
+    internal bool PeekAssaultSite(Vector3 near, float radius, FactionHQ owner, out Vector3 centre) =>
+        TryFindClosestAssaultShell(near, radius, owner, out _, out _, out centre);
 
     internal bool TryFindEnemyStrongpointNear(Vector3 pos, float radius, FactionHQ attackerHq, out GameObject shell)
     {
@@ -536,10 +616,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             if (st.Defense.NetworkHQ == null || st.Defense.NetworkHQ == attackerHq) continue;
             if (IsBreaching(candidate)) continue;
             Vector3 d = candidate.transform.position - pos;
-            d.y = 0f;
-            if (d.sqrMagnitude <= bestSq)
+            float distSq = GarrisonMath.FlatDistanceSq(d.x, d.z);
+            if (distSq <= bestSq)
             {
-                bestSq = d.sqrMagnitude;
+                bestSq = distSq;
                 shell = candidate;
             }
         }
@@ -560,7 +640,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             Attacker = attackerHq,
             Airbase = zone,
             Troops = Mathf.Max(1, troops),
-            CompleteAt = Time.timeSinceLevelLoad + BreachDurationSeconds
+            CompleteAt = Time.timeSinceLevelLoad + GarrisonMath.BreachDurationSeconds
         });
         if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
             marking.SetBreaching(true);
@@ -604,7 +684,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             float s = SuppressionActive ? StrikeSuppression.Get(state.Defense) : 0f;
             if (s > 0f)
             {
-                b.CompleteAt -= Time.deltaTime * (SuppressionMath.BreachRate(s) - 1f);
+                b.CompleteAt = GarrisonMath.AdjustBreachCompletion(b.CompleteAt, s, Time.deltaTime, SuppressionMath.BreachRate(s));
                 activeBreaches[i] = b;
             }
             if (now < b.CompleteAt) continue;
@@ -621,17 +701,13 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (records.TryGetValue(state.Key, out GarrisonRecord oldRecord))
         {
             int idx = oldRecord.Shells.IndexOf(shell);
-            if (idx >= 0)
-            {
-                Building oldDef = idx < oldRecord.Defenses.Count ? oldRecord.Defenses[idx] : null;
-                DestroyNetworked(oldDef);
-                GarrisonOccupancy.Clear(shell, oldRecord.Owner);
-                if (idx < oldRecord.Defenses.Count) oldRecord.Defenses.RemoveAt(idx);
-                oldRecord.Shells.RemoveAt(idx);
-            }
+            if (idx >= 0) DetachShellAt(oldRecord, idx, shell, state, restoreHp: true);
         }
-        RestoreShellHitPoints(state);
-        shellStates.Remove(shell);
+        else
+        {
+            RestoreShellHitPoints(state);
+            DetachShellTracking(shell, state);
+        }
 
         string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
         int remainingEnemy = zone != null ? IntactNestsFor(zone) : 0;
@@ -640,7 +716,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0);
 
         // Only re-occupy intact building for attacker if it's an assault outpost (not under an enemy airbase).
-        if (zone == null || zone.CurrentHQ == breach.Attacker || zone.CurrentHQ == null)
+        if (GarrisonMath.ShouldReoccupyAfterBreach(zone != null, zone != null && zone.CurrentHQ == breach.Attacker, zone != null && zone.CurrentHQ == null))
         {
             int key = zone != null ? zone.GetInstanceID() : shell.GetInstanceID();
             Occupy(shell, breach.Attacker, zone, key, "Assault:", isAssault: true);
@@ -656,13 +732,12 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
         {
             if (ab == null || ab.AttachedAirbase || ab.CurrentHQ != owner) continue;
-            float r = Mathf.Max(ab.GetRadius() * 1.15f, 450f);
-            Vector3 c = ab.center != null ? ab.center.position : ab.transform.position;
-            Vector3 d = c - pos;
-            d.y = 0f;
-            if (d.sqrMagnitude <= r * r && d.sqrMagnitude < bestSq)
+            float r = GarrisonMath.OwnedAirbaseSearchRadius(ab.GetRadius());
+            Vector3 d = AirbaseCenter(ab) - pos;
+            float distSq = GarrisonMath.FlatDistanceSq(d.x, d.z);
+            if (distSq <= r * r && distSq < bestSq)
             {
-                bestSq = d.sqrMagnitude;
+                bestSq = distSq;
                 best = ab;
             }
         }
@@ -671,26 +746,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
     public bool TryReleaseOccupation(Vector3 near, float radius, FactionHQ owner, out Vector3 centre)
     {
-        centre = default;
-        int bestKey = 0;
-        GameObject bestShell = null;
-        float bestSq = radius * radius;
-        foreach (KeyValuePair<GameObject, ShellState> pair in shellStates)
-        {
-            GameObject shell = pair.Key;
-            ShellState st = pair.Value;
-            if (!st.IsAssault || shell == null || st.Defense == null || st.Defense.disabled || st.Defense.NetworkHQ != owner) continue;
-            Vector3 d = shell.transform.position - near;
-            d.y = 0f;
-            if (d.sqrMagnitude <= bestSq)
-            {
-                bestSq = d.sqrMagnitude;
-                bestKey = st.Key;
-                bestShell = shell;
-                centre = GetShellBounds(shell).center;
-            }
-        }
-        if (bestShell == null || !GameAccess.IsServer()) return false;
+        if (!TryFindClosestAssaultShell(near, radius, owner, out GameObject bestShell, out ShellState bestState, out centre) ||
+            !GameAccess.IsServer())
+            return false;
+        int bestKey = bestState.Key;
         if (bestKey == bestShell.GetInstanceID())
         {
             ClearRecord(bestKey);
@@ -701,13 +760,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             int idx = record.Shells.IndexOf(bestShell);
             if (idx >= 0)
             {
-                Building def = idx < record.Defenses.Count ? record.Defenses[idx] : null;
-                DestroyNetworked(def);
-                GarrisonOccupancy.Clear(bestShell, record.Owner);
-                RestoreShellHitPoints(shellStates.TryGetValue(bestShell, out ShellState st) ? st : null);
-                shellStates.Remove(bestShell);
-                if (idx < record.Defenses.Count) record.Defenses.RemoveAt(idx);
-                record.Shells.RemoveAt(idx);
+                DetachShellAt(record, idx, bestShell, bestState, restoreHp: true);
                 return true;
             }
         }
@@ -738,9 +791,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             out Vector3 position, out Quaternion rotation, out Vector4 roofExtents)) return false;
         int generation = generations.TryGetValue(key, out int current) ? current + 1 : 1;
         generations[key] = generation;
-        string zoneSeg = airbase != null ? GarrisonMarkerInfo.SanitizeZone(GetAirbaseName(airbase)) + ":" : tag;
-        string nameHead = $"{RooftopPlacement.NamePrefix}{zoneSeg}{shell.GetInstanceID()}:{generation}:{slot}";
-        string nameTail = airbase != null ? $":t{tier}" : string.Empty;
+        string sanitized = airbase != null ? GarrisonMarkerInfo.SanitizeZone(GetAirbaseName(airbase)) : string.Empty;
+        GarrisonMath.BuildDefenseNameParts(RooftopPlacement.NamePrefix, sanitized, airbase != null,
+            shell.GetInstanceID(), generation, slot, tier, tag, out string nameHead, out string nameTail);
         Building core = NetworkSceneSingleton<Spawner>.i.SpawnBuilding(
             defense.unitPrefab, position.ToGlobalPosition(), rotation, owner, airbase,
             RooftopPlacement.BuildMarkerName(nameHead + nameTail, roofExtents), false, null);
@@ -770,87 +823,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         return GameAccess.IsServer() && owner != null &&
             InfantryEncampmentBuilder.DeployParadropEncampment(position, owner, airbase, troopCount, minTier);
     }
-
-    private readonly List<PendingCapture> pending = new List<PendingCapture>();
-
-    private readonly Queue<Airbase> airDefenseQueue = new Queue<Airbase>();
-    private readonly Queue<CaptureJob> captureJobs = new Queue<CaptureJob>();
-    private const int MaxCaptureJobs = 64;
-    private const int RoofTriesPerFrame = 2;
-    private const int JobStepsPerFrame = 24;
-    private const float ShellGridCellSize = 250f;
-    private const float BreachDurationSeconds = 16f;
-    private const float SurrenderSecondsThreshold = 25f;
-    private readonly Dictionary<int, float> barrenZonesUntil = new Dictionary<int, float>();
-    private readonly Dictionary<int, GarrisonRecord> records = new Dictionary<int, GarrisonRecord>();
-    private readonly Dictionary<int, int> generations = new Dictionary<int, int>();
-    private readonly List<GameObject> shellCatalogue = new List<GameObject>(512);
-    private readonly Dictionary<long, List<GameObject>> shellGrid = new Dictionary<long, List<GameObject>>(256);
-    private readonly Dictionary<int, Bounds> shellBounds = new Dictionary<int, Bounds>(512);
-    private readonly Dictionary<int, int> urbanTiers = new Dictionary<int, int>();
-    private readonly List<UrbanZone> urbanIndex = new List<UrbanZone>(32);
-    private readonly List<Unit> scratchUnits = new List<Unit>(64);
-    private readonly List<Building> clientNestScratch = new List<Building>(RooftopPlacement.MaxBuildings);
-    private float urbanIndexAt;
-
-    private struct UrbanZone
-    {
-        public Vector3 Center;
-        public float RadiusSq;
-        public int Tier;
-    }
-
-    private struct BreachState
-    {
-        public GameObject Shell;
-        public FactionHQ Attacker;
-        public Airbase Airbase;
-        public int Troops;
-        public float CompleteAt;
-    }
-
-    private sealed class ShellState
-    {
-        public float BaseHp;
-        public float MaxHp;
-        public int ShellId;
-        public Building Defense;
-        public MapBuilding Map;
-        public Building ShellBuilding;
-        public UnitPart DugoutPart;
-        public int Key;
-        public int LastStage;
-        public int LastCarrierStep = -1;
-
-        public BuildingDefinition Definition;
-        public Airbase Airbase;
-        public string NameHead;
-        public string NameTail;
-        public int Spawns = 1;
-        public float RespawnAt;
-        public bool IsAssault;
-        public bool Ignited;
-    }
-
-    private readonly Dictionary<GameObject, ShellState> shellStates = new Dictionary<GameObject, ShellState>();
-    private readonly List<BreachState> activeBreaches = new List<BreachState>(8);
-    private float nextLifecycleCheck;
-    private bool missingDefinitionReported;
-    private bool initialScanComplete;
-    private float initialScanAt;
-    private int initialScanTries;
-    private float nextCatalogueAt;
-    private readonly List<int> emptyKeys = new List<int>();
-    private readonly HashSet<int> seenShells = new HashSet<int>();
-    private readonly List<Airbase> airbaseScratch = new List<Airbase>(32);
-    private readonly List<Airbase> fallbackAirbases = new List<Airbase>(32);
-    private bool fallbackAirbasesScanned;
-
-    private const int MaxRoofTries = 48;
-    private const int MaxCatalogue = 4096;
-
-    private void Awake() => Instance = this;
-    private void OnDestroy() { ResetForScene(); if (Instance == this) Instance = null; }
 
     private List<Airbase> GetAirbases()
     {
@@ -907,9 +879,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             urbanTiers.Clear();
             urbanIndex.Clear();
             urbanIndexAt = 0f;
+            nextLifecycleCheck = 0f;
             missingDefinitionReported = false;
             initialScanComplete = false;
-            initialScanAt = Time.unscaledTime + 3f;
+            initialScanAt = Time.unscaledTime + GarrisonMath.InitialScanDelay;
             initialScanTries = 0;
             nextCatalogueAt = 0f;
 
@@ -927,12 +900,12 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
         for (int i = pending.Count - 1; i >= 0; i--)
             if (pending[i].Airbase == airbase) pending.RemoveAt(i);
-        if (pending.Count >= 128) return;
+        if (pending.Count >= GarrisonMath.MaxPendingCaptures) return;
         pending.Add(new PendingCapture
         {
             Airbase = airbase,
             Owner = owner,
-            ExecuteAt = Time.unscaledTime + 0.25f + pending.Count * 0.08f,
+            ExecuteAt = Time.unscaledTime + GarrisonMath.PendingDelaySeconds(pending.Count),
             Attempts = 0
         });
     }
@@ -944,14 +917,14 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (!initialScanComplete && Time.unscaledTime >= initialScanAt)
         {
             RebuildShellCatalogue();
-
-            if (shellCatalogue.Count == 0 && ++initialScanTries < 10)
+            if (shellCatalogue.Count == 0 && ++initialScanTries < GarrisonMath.MaxInitialScanTries)
             {
-                initialScanAt = Time.unscaledTime + 3f;
+                initialScanAt = Time.unscaledTime + GarrisonMath.InitialScanDelay;
                 return;
             }
             initialScanComplete = true;
             fallbackAirbasesScanned = false;
+            int campsPerZone = Urban != null ? Urban.AirDefenseCampsPerZone.Value : 0;
             List<Airbase> airbases = GetAirbases();
             for (int i = 0; i < airbases.Count; i++)
             {
@@ -960,8 +933,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 List<GameObject> initCands = FindCandidates(airbase, out bool initFallback);
                 urbanTiers[airbase.GetInstanceID()] = SiegeActive && !initFallback ? SiegeMath.ComputeTier(initCands.Count) : 0;
                 ScheduleCapture(airbase, airbase.CurrentHQ);
-                if (airbase.CurrentHQ != null && Urban.AirDefenseCampsPerZone.Value > 0)
-                    InfantryEncampmentBuilder.QueueAirDefense(airbase, airbase.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
+                if (airbase.CurrentHQ != null && campsPerZone > 0)
+                    InfantryEncampmentBuilder.QueueAirDefense(airbase, airbase.CurrentHQ, campsPerZone);
             }
             urbanIndexAt = 0f;
         }
@@ -969,8 +942,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (airDefenseQueue.Count > 0)
         {
             Airbase zone = airDefenseQueue.Dequeue();
-            if (zone != null && zone.CurrentHQ != null)
-                InfantryEncampmentBuilder.QueueAirDefense(zone, zone.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
+            int campsPerZone = Urban != null ? Urban.AirDefenseCampsPerZone.Value : 0;
+            if (zone != null && zone.CurrentHQ != null && campsPerZone > 0)
+                InfantryEncampmentBuilder.QueueAirDefense(zone, zone.CurrentHQ, campsPerZone);
         }
         for (int i = 0; i < pending.Count; i++)
         {
@@ -983,8 +957,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
         if (captureJobs.Count > 0)
         {
-            int triesBudget = RoofTriesPerFrame;
-            int stepsBudget = JobStepsPerFrame;
+            int triesBudget = GarrisonMath.RoofTriesPerFrame;
+            int stepsBudget = GarrisonMath.JobStepsPerFrame;
             while (triesBudget > 0 && stepsBudget > 0 && captureJobs.Count > 0)
             {
                 CaptureJob job = captureJobs.Peek();
@@ -1004,7 +978,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         StrikeSuppression.Tick(Time.deltaTime);
         if (Time.unscaledTime >= nextLifecycleCheck)
         {
-            nextLifecycleCheck = Time.unscaledTime + 2f;
+            nextLifecycleCheck = Time.unscaledTime + GarrisonMath.LifecycleCheckInterval;
             CheckShellLifecycle();
         }
     }
@@ -1024,10 +998,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             candidates = FindCandidates(airbase, out fallback);
         if (candidates.Count == 0)
         {
-            if (capture.Attempts < 3) { Retry(capture); return; }
+            if (capture.Attempts < GarrisonMath.MaxCaptureAttempts) { Retry(capture); return; }
             if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
                 Plugin.Logger.LogInfo("No eligible civilian building shells around airbase " + GetAirbaseName(airbase));
-            barrenZonesUntil[key] = Time.unscaledTime + 30f;
+            barrenZonesUntil[key] = Time.unscaledTime + GarrisonMath.BarrenRetryCooldown;
             return;
         }
         barrenZonesUntil.Remove(key);
@@ -1035,12 +1009,12 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         int tier = SiegeActive && !fallback ? SiegeMath.ComputeTier(candidates.Count) : 0;
         urbanTiers[key] = tier;
         urbanIndexAt = 0f;
-        if (owner == null || !Urban.GarrisonsEnabled.Value) return;
+        if (owner == null || Urban == null || !Urban.GarrisonsEnabled.Value) return;
 
         BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
         if (defense == null || defense.unitPrefab == null || NetworkSceneSingleton<Spawner>.i == null)
         {
-            if (capture.Attempts < 4) { Retry(capture); return; }
+            if (capture.Attempts < GarrisonMath.MaxDefCaptureAttempts) { Retry(capture); return; }
             if (!missingDefinitionReported)
             {
                 missingDefinitionReported = true;
@@ -1051,18 +1025,21 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
         int generation = generations.TryGetValue(key, out int old) ? old + 1 : 1;
         generations[key] = generation;
-
-        uint seed = Deterministic.Hash(
-            (int)Deterministic.HashString(GetAirbaseName(airbase)),
-            owner.GetInstanceID(), generation);
-        Shuffle(candidates, seed);
-        int count = Mathf.Clamp(
-            SiegeMath.EffectiveGarrisons(Urban.GarrisonsPerZone.Value, tier, RooftopPlacement.MaxPerZone),
-            0, Mathf.Min(RooftopPlacement.MaxPerZone, RooftopPlacement.MaxBuildings - CountDefenses()));
+        GarrisonMath.Shuffle(candidates, GarrisonMath.ComputeCaptureSeed(GetAirbaseName(airbase), owner.GetInstanceID(), generation));
+        int effective = SiegeMath.EffectiveGarrisons(Urban.GarrisonsPerZone.Value, tier, RooftopPlacement.MaxPerZone);
+        int count = GarrisonMath.ComputeCaptureAllocation(effective, RooftopPlacement.MaxPerZone, CountDefenses(), RooftopPlacement.MaxBuildings);
         var record = new GarrisonRecord { Owner = owner };
         records[key] = record;
+        EnqueueCaptureJob(airbase, owner, key, tier, count, generation, candidates, 0, record);
+    }
+
+    private void EnqueueCaptureJob(
+        Airbase airbase, FactionHQ owner, int key, int tier, int count, int generation,
+        List<GameObject> candidates, int nextIdx, GarrisonRecord record)
+    {
+        if (captureJobs.Count >= GarrisonMath.MaxCaptureJobs) return;
         string zoneName = GetAirbaseName(airbase);
-        var job = new CaptureJob
+        captureJobs.Enqueue(new CaptureJob
         {
             Airbase = airbase,
             Owner = owner,
@@ -1074,16 +1051,15 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             Seed = GarrisonComposition.ZoneSeed(zoneName),
             OwnerName = owner.ToString(),
             Candidates = candidates,
+            Next = nextIdx,
             Record = record
-        };
-        if (captureJobs.Count >= MaxCaptureJobs) return;
-        captureJobs.Enqueue(job);
+        });
     }
 
     private bool StepCaptureJob(CaptureJob job)
     {
-        if (job.Next >= Mathf.Min(job.Candidates.Count, 128) ||
-            job.Record.Defenses.Count >= job.Count || job.Tries >= MaxRoofTries ||
+        if (job.Next >= Mathf.Min(job.Candidates.Count, GarrisonMath.MaxCandidatesPerJob) ||
+            job.Record.Defenses.Count >= job.Count || job.Tries >= GarrisonMath.MaxRoofTries ||
             CountDefenses() >= RooftopPlacement.MaxBuildings)
             return false;
 
@@ -1096,12 +1072,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         Bounds bounds = GetShellBounds(shell);
         if (roofDefense == null || !RooftopPlacement.TryPlace(shell, bounds, roofDefense,
             out Vector3 position, out Quaternion rotation, out Vector4 roofExtents)) { job.RoofSkips++; return true; }
-        string nameHead = RooftopPlacement.NamePrefix + GarrisonMarkerInfo.SanitizeZone(job.ZoneName) + ":" + job.Generation + ":" + slot;
-        string nameTail = ":t" + job.Tier;
+        GarrisonMath.BuildDefenseNameParts(RooftopPlacement.NamePrefix, GarrisonMarkerInfo.SanitizeZone(job.ZoneName),
+            true, shell.GetInstanceID(), job.Generation, slot, job.Tier, null, out string nameHead, out string nameTail);
         Building spawned = NetworkSceneSingleton<Spawner>.i.SpawnBuilding(
             roofDefense.unitPrefab, position.ToGlobalPosition(), rotation, job.Owner, job.Airbase,
-            RooftopPlacement.BuildMarkerName(nameHead + nameTail, roofExtents),
-            false, null);
+            RooftopPlacement.BuildMarkerName(nameHead + nameTail, roofExtents), false, null);
         if (spawned == null) { job.SpawnSkips++; return true; }
         NestRegistry.Add(spawned);
         GarrisonOccupancy.Set(shell, job.Owner);
@@ -1115,16 +1090,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private void FinalizeCaptureJob(CaptureJob job)
     {
         job.Record.InitialNests = Mathf.Max(job.Record.InitialNests, job.Record.Defenses.Count);
-        int rejected = job.OccupiedSkips + job.RoofSkips + job.SpawnSkips;
-        string rejectionSuffix = string.Empty;
-        if (rejected > 0)
-        {
-            string details = string.Empty;
-            if (job.RoofSkips > 0) details += job.RoofSkips + " no roof fit";
-            if (job.OccupiedSkips > 0) details += (details.Length > 0 ? ", " : string.Empty) + job.OccupiedSkips + " occupied";
-            if (job.SpawnSkips > 0) details += (details.Length > 0 ? ", " : string.Empty) + job.SpawnSkips + " spawn null";
-            rejectionSuffix = ", " + rejected + " rejected (" + details + ")";
-        }
+        string rejectionSuffix = GarrisonMath.FormatRejectionSummary(job.RoofSkips, job.OccupiedSkips, job.SpawnSkips);
         Plugin.Logger.LogInfo($"Occupied {job.Record.Defenses.Count} building(s) around {job.ZoneName} for {job.OwnerName} with visible MG/AT/AA rooftop nests (requested {job.Count}, urban tier {job.Tier}){rejectionSuffix}.");
     }
 
@@ -1138,7 +1104,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private void Retry(PendingCapture capture)
     {
         capture.Attempts++;
-        capture.ExecuteAt = Time.unscaledTime + 1.5f + capture.Attempts * 1.25f;
+        capture.ExecuteAt = Time.unscaledTime + GarrisonMath.RetryDelaySeconds(capture.Attempts);
         pending.Add(capture);
     }
 
@@ -1156,60 +1122,29 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 if (state != null && state.Airbase != null) zoneAirbase = state.Airbase;
                 Building shellBuilding = state != null ? state.ShellBuilding : null;
                 Building defense = record.Defenses[i];
-                if (shellAlive && (shellBuilding == null || !shellBuilding.disabled) &&
-                    defense != null && !defense.disabled && defense.NetworkHQ == record.Owner)
+                bool shellIntact = shellAlive && (shellBuilding == null || !shellBuilding.disabled);
+                if (shellIntact && defense != null && !defense.disabled && defense.NetworkHQ == record.Owner)
                     continue;
-
-                if (shellAlive && (shellBuilding == null || !shellBuilding.disabled) &&
-                    (defense == null || defense.disabled) && HoldForRespawn(record, i, shell))
+                if (shellIntact && (defense == null || defense.disabled) && HoldForRespawn(record, i, shell))
                     continue;
-                DestroyNetworked(defense);
-                if (shellAlive)
-                {
-                    GarrisonOccupancy.Clear(shell, record.Owner);
-                    RestoreShellHitPoints(state);
-                }
-                record.Defenses.RemoveAt(i);
-                record.Shells.RemoveAt(i);
-                if (!ReferenceEquals(shell, null))
-                {
-                    shellStates.Remove(shell);
-                    CancelBreachForShell(shell);
-                }
-                if (state != null) shellBounds.Remove(state.ShellId);
-                else if (shellAlive) shellBounds.Remove(shell.GetInstanceID());
+                DetachShellAt(record, i, shell, state, restoreHp: shellAlive);
             }
 
             // Pocket surrender: last isolated strongpoint surrounded >=25s by overwhelming enemy armor surrenders.
-            if (record.Defenses.Count == 1 && zoneAirbase != null && zoneAirbase.CurrentHQ == record.Owner &&
-                !HasCaptureJob(entry.Key) && IsPocketOverwhelmed(zoneAirbase, record.Owner))
+            bool isolatedValid = record.Defenses.Count == 1 && zoneAirbase != null &&
+                zoneAirbase.CurrentHQ == record.Owner && !HasCaptureJob(entry.Key);
+            bool overwhelmed = isolatedValid && IsPocketOverwhelmed(zoneAirbase, record.Owner);
+            record.SurrenderSeconds = GarrisonMath.AdvanceSurrenderTimer(
+                record.SurrenderSeconds, isolatedValid, overwhelmed, GarrisonMath.SurrenderStepSeconds, out bool surrendered);
+            if (surrendered)
             {
-                record.SurrenderSeconds += 2f;
-                if (record.SurrenderSeconds >= SurrenderSecondsThreshold)
-                {
-                    GameObject lastShell = record.Shells[0];
-                    Building lastDefense = record.Defenses[0];
-                    ShellState lastState = lastShell != null && shellStates.TryGetValue(lastShell, out ShellState lst) ? lst : null;
-                    DestroyNetworked(lastDefense);
-                    if (lastShell != null)
-                    {
-                        GarrisonOccupancy.Clear(lastShell, record.Owner);
-                        RestoreShellHitPoints(lastState);
-                        shellStates.Remove(lastShell);
-                        CancelBreachForShell(lastShell);
-                    }
-                    if (lastState != null) shellBounds.Remove(lastState.ShellId);
-                    record.Defenses.Clear();
-                    record.Shells.Clear();
-                    string zName = GetAirbaseName(zoneAirbase);
-                    SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0);
-                    SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0);
-                    Plugin.Logger.LogInfo($"[SIEGE] Isolated strongpoint at {zName} surrendered under armor encirclement.");
-                }
-            }
-            else
-            {
-                record.SurrenderSeconds = 0f;
+                GameObject lastShell = record.Shells[0];
+                ShellState lastState = lastShell != null && shellStates.TryGetValue(lastShell, out ShellState lst) ? lst : null;
+                DetachShellAt(record, 0, lastShell, lastState, restoreHp: lastShell != null);
+                string zName = GetAirbaseName(zoneAirbase);
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0);
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0);
+                Plugin.Logger.LogInfo($"[SIEGE] Isolated strongpoint at {zName} surrendered under armor encirclement.");
             }
 
             if (record.Defenses.Count == 0 && !HasCaptureJob(entry.Key)) emptyKeys.Add(entry.Key);
@@ -1220,12 +1155,38 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         emptyKeys.Clear();
     }
 
+    private void DetachShellAt(GarrisonRecord record, int index, GameObject shell, ShellState state, bool restoreHp)
+    {
+        Building defense = index < record.Defenses.Count ? record.Defenses[index] : null;
+        DestroyNetworked(defense);
+        bool shellAlive = !ReferenceEquals(shell, null) && shell != null;
+        if (shellAlive)
+        {
+            GarrisonOccupancy.Clear(shell, record.Owner);
+            if (restoreHp) RestoreShellHitPoints(state);
+        }
+        if (index < record.Defenses.Count) record.Defenses.RemoveAt(index);
+        if (index < record.Shells.Count) record.Shells.RemoveAt(index);
+        DetachShellTracking(shell, state);
+    }
+
+    private void DetachShellTracking(GameObject shell, ShellState state)
+    {
+        if (!ReferenceEquals(shell, null))
+        {
+            shellStates.Remove(shell);
+            CancelBreachForShell(shell);
+            if (state == null && shell != null) shellBounds.Remove(shell.GetInstanceID());
+        }
+        if (state != null) shellBounds.Remove(state.ShellId);
+    }
+
     private bool IsPocketOverwhelmed(Airbase airbase, FactionHQ owner)
     {
         if (airbase == null || owner == null) return false;
         float range = ((ICapturable)airbase).CaptureRange;
-        if (range < 10f) return false;
-        Vector3 center = airbase.center != null ? airbase.center.position : airbase.transform.position;
+        if (range < GarrisonMath.MinPocketRange) return false;
+        Vector3 center = AirbaseCenter(airbase);
         scratchUnits.Clear();
         BattlefieldGrid.GetUnitsInRangeNonAlloc(center.ToGlobalPosition(), range, scratchUnits);
         float friendly = 0f, enemy = 0f;
@@ -1235,14 +1196,13 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             Unit u = scratchUnits[i];
             if (u == null || u.disabled || u.NetworkHQ == null || !(u is GroundVehicle)) continue;
             Vector3 d = u.transform.position - center;
-            d.y = 0f;
-            if (d.sqrMagnitude > rSq) continue;
+            if (GarrisonMath.FlatDistanceSq(d.x, d.z) > rSq) continue;
             float strength = Mathf.Max(0.5f, u.CaptureStrength);
             if (u.NetworkHQ == owner) friendly += strength;
             else enemy += strength;
         }
         scratchUnits.Clear();
-        return enemy >= 2f && enemy >= friendly * 2f;
+        return GarrisonMath.IsPocketOverwhelmed(friendly, enemy);
     }
 
     private void ClearRecord(int key)
@@ -1256,12 +1216,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         {
             GameObject shell = record.Shells[i];
             ShellState st = !ReferenceEquals(shell, null) && shellStates.TryGetValue(shell, out ShellState found) ? found : null;
-            if (!ReferenceEquals(shell, null))
-            {
-                shellStates.Remove(shell);
-                CancelBreachForShell(shell);
-            }
-            if (st != null) shellBounds.Remove(st.ShellId);
+            DetachShellTracking(shell, st);
             if (shell == null) continue;
             RestoreShellHitPoints(st);
             GarrisonOccupancy.Clear(shell, record.Owner);
@@ -1298,20 +1253,20 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         var result = new List<GameObject>();
         seenShells.Clear();
-        float radius = Mathf.Max(airbase.GetRadius() * 1.15f, 420f);
-        Vector3 center = airbase.center != null ? airbase.center.position : airbase.transform.position;
+        float radius = GarrisonMath.ZoneSearchRadius(airbase.GetRadius());
+        Vector3 center = AirbaseCenter(airbase);
         GatherCandidates(airbase, center, radius, seenShells, result);
 
         float usedRadius = radius;
-        if (result.Count == 0 && radius < 2500f)
+        if (result.Count == 0 && radius < GarrisonMath.FallbackZoneSearchRadius)
         {
-            usedRadius = 2500f;
+            usedRadius = GarrisonMath.FallbackZoneSearchRadius;
             GatherCandidates(airbase, center, usedRadius, seenShells, result);
         }
         seenShells.Clear();
         fallback = usedRadius > radius;
 
-        if (Diagnostics.VerboseLogging.Value)
+        if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo($"Garrison search around {GetAirbaseName(airbase)}: {result.Count} shell(s), radius {usedRadius:0} m, center {center}.");
         return result;
     }
@@ -1319,16 +1274,13 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private void GatherCandidates(
         Airbase airbase, Vector3 center, float radius, HashSet<int> seen, List<GameObject> result)
     {
-        float reach = radius + 128f;
-        int minCx = Mathf.FloorToInt((center.x - reach) / ShellGridCellSize);
-        int maxCx = Mathf.FloorToInt((center.x + reach) / ShellGridCellSize);
-        int minCz = Mathf.FloorToInt((center.z - reach) / ShellGridCellSize);
-        int maxCz = Mathf.FloorToInt((center.z + reach) / ShellGridCellSize);
+        float reach = radius + GarrisonMath.ZoneSearchPadding;
+        GarrisonMath.ShellGridBounds(center.x, center.z, reach, GarrisonMath.ShellGridCellSize,
+            out int minCx, out int maxCx, out int minCz, out int maxCz);
         for (int cx = minCx; cx <= maxCx; cx++)
         for (int cz = minCz; cz <= maxCz; cz++)
         {
-            long cellKey = ((long)cx << 32) ^ (uint)cz;
-            if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
+            if (!shellGrid.TryGetValue(GarrisonMath.ShellCellKey(cx, cz), out List<GameObject> cell)) continue;
             for (int i = 0; i < cell.Count; i++)
                 TryAddCandidate(cell[i], airbase, center, radius, seen, result);
         }
@@ -1351,20 +1303,20 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     internal bool TryMissionRooftop(float x, float z, out int id, out float roofX, out float roofZ)
     {
         id = 0; roofX = roofZ = 0f;
-        if (!BoscaliMission.FortificationsAllowed) return false;
-        if (!GameAccess.IsServer()) return false;
-        float best = 2500f * 2500f;
+        if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer()) return false;
+        float best = GarrisonMath.FallbackZoneSearchRadius * GarrisonMath.FallbackZoneSearchRadius;
         for (int i = 0; i < shellCatalogue.Count; i++)
         {
             GameObject shell = shellCatalogue[i];
-            if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) || IsCriticalName(shell.name)) continue;
+            if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
+                GarrisonMath.IsCriticalName(shell.name)) continue;
             Building building = shell.GetComponentInParent<Building>();
             if (building != null && (building.disabled || building.NetworkHQ != null)) continue;
             Bounds bounds = GetShellBounds(shell);
-            if (bounds.size.x < RooftopPlacement.MinRoofSpan || bounds.size.z < RooftopPlacement.MinRoofSpan ||
-                bounds.size.y < 3f) continue;
+            if (!GarrisonMath.IsShellSizeEligible(bounds.size.x, bounds.size.y, bounds.size.z,
+                RooftopPlacement.MinRoofSpan, RooftopPlacement.MinRoofSpan)) continue;
             Vector3 global = bounds.center.ToGlobalPosition().AsVector3();
-            float distance = (global.x - x) * (global.x - x) + (global.z - z) * (global.z - z);
+            float distance = GarrisonMath.FlatDistanceSq(global.x - x, global.z - z);
             if (distance >= best || !Physics.Raycast(bounds.center + Vector3.up * (bounds.extents.y + 20f), Vector3.down,
                 out RaycastHit hit, 60f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
                 hit.normal.y < 0.95f || hit.point.y <= Datum.LocalSeaY + 1f ||
@@ -1378,23 +1330,18 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         GameObject shell, Airbase airbase, Vector3 center, float radius,
         HashSet<int> seen, List<GameObject> result)
     {
-        if (shell == null) return;
-
-        Vector3 origin = shell.transform.position - center;
-        origin.y = 0f;
-        float reach = radius + 500f;
-        if (origin.sqrMagnitude > reach * reach) return;
-        if (!shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
+        if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
             !shell.scene.IsValid() || shell.scene != airbase.gameObject.scene) return;
         Building networkBuilding = shell.GetComponentInParent<Building>();
         if (networkBuilding != null && (networkBuilding.disabled || networkBuilding.NetworkHQ != null)) return;
         int id = shell.GetInstanceID();
-        if (seen.Contains(id) || IsCriticalName(shell.name)) return;
+        if (seen.Contains(id) || GarrisonMath.IsCriticalName(shell.name)) return;
+        Vector3 origin = shell.transform.position - center;
         Bounds bounds = GetShellBounds(shell);
         Vector3 delta = bounds.center - center;
-        delta.y = 0f;
-        if (delta.sqrMagnitude > radius * radius) return;
-        if (bounds.size.x < 6f || bounds.size.z < 6f || bounds.size.y < 3f) return;
+        if (!GarrisonMath.IsCandidateInRange(origin.x, origin.z, delta.x, delta.z, radius,
+            bounds.size.x, bounds.size.y, bounds.size.z))
+            return;
         seen.Add(id);
         result.Add(shell);
     }
@@ -1402,7 +1349,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private bool RefreshCatalogue()
     {
         if (Time.unscaledTime < nextCatalogueAt) return false;
-        nextCatalogueAt = Time.unscaledTime + 30f;
+        nextCatalogueAt = Time.unscaledTime + GarrisonMath.CatalogueRefreshCooldown;
         RebuildShellCatalogue();
         return true;
     }
@@ -1420,7 +1367,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         shellBounds.Clear();
         seenShells.Clear();
         MapBuilding[] mapBuildings = UnityEngine.Object.FindObjectsByType<MapBuilding>(FindObjectsSortMode.None);
-        for (int i = 0; i < mapBuildings.Length && shellCatalogue.Count < MaxCatalogue; i++)
+        for (int i = 0; i < mapBuildings.Length && shellCatalogue.Count < GarrisonMath.MaxCatalogue; i++)
         {
             MapBuilding building = mapBuildings[i];
             if (building == null || !building.gameObject.scene.IsValid()) continue;
@@ -1428,9 +1375,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             if (!seenShells.Add(go.GetInstanceID())) continue;
             shellCatalogue.Add(go);
             Vector3 pos = go.transform.position;
-            int cx = Mathf.FloorToInt(pos.x / ShellGridCellSize);
-            int cz = Mathf.FloorToInt(pos.z / ShellGridCellSize);
-            long cellKey = ((long)cx << 32) ^ (uint)cz;
+            long cellKey = Deterministic.CellKey(pos.x, pos.z, GarrisonMath.ShellGridCellSize);
             if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell))
             {
                 cell = new List<GameObject>(16);
@@ -1446,31 +1391,15 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private Bounds GetShellBounds(GameObject shell)
     {
         int id = shell.GetInstanceID();
-        Bounds bounds;
-        if (!shellBounds.TryGetValue(id, out bounds))
+        if (!shellBounds.TryGetValue(id, out Bounds bounds))
         {
             bounds = CalculateBounds(shell);
-
             bounds.center -= shell.transform.position;
             shellBounds[id] = bounds;
         }
         bounds.center += shell.transform.position;
         return bounds;
     }
-
-    internal static bool IsCriticalName(string name)
-    {
-        string value = name ?? string.Empty;
-        for (int i = 0; i < CriticalNameFragments.Length; i++)
-            if (value.Contains(CriticalNameFragments[i], StringComparison.OrdinalIgnoreCase))
-                return true;
-        return false;
-    }
-
-    private static readonly string[] CriticalNameFragments =
-        { "hangar", "radar", "factory", "depot", "ammo", "tower", "runway", "fuel" };
-
-    private static readonly List<Renderer> boundsRenderers = new List<Renderer>(16);
 
     private static Bounds CalculateBounds(GameObject root)
     {
@@ -1489,16 +1418,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         return bounds;
     }
 
-    private static void Shuffle(List<GameObject> list, uint seed)
-    {
-        uint state = seed == 0 ? 0x9e3779b9u : seed;
-        for (int i = list.Count - 1; i > 0; i--)
-        {
-            state ^= state << 13; state ^= state >> 17; state ^= state << 5;
-            int j = (int)(state % (uint)(i + 1));
-            GameObject temp = list[i]; list[i] = list[j]; list[j] = temp;
-        }
-    }
+    private static Vector3 AirbaseCenter(Airbase airbase) =>
+        airbase.center != null ? airbase.center.position : airbase.transform.position;
 
     private static string GetAirbaseName(Airbase airbase) =>
         !string.IsNullOrEmpty(airbase.NetworknetworkUniqueName)

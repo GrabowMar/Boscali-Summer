@@ -5,7 +5,6 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Cysharp.Threading.Tasks;
-using HarmonyLib;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -32,11 +31,11 @@ internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapac
     public int MaxAmmo { get; private set; }
     public int PodIndex { get; internal set; }
 
-    internal static bool HasNativeRail => AccessTools.Field(typeof(MountedMissile), "fired")?.FieldType == typeof(bool) &&
-        AccessTools.Field(typeof(MountedMissile), "railDirection")?.FieldType == typeof(MountedMissile.RailDirection) &&
-        AccessTools.Field(typeof(MountedMissile), "railVector")?.FieldType == typeof(Vector3) &&
-        AccessTools.Method(typeof(MountedMissile), "RemoveFromHardpoint") != null &&
-        AccessTools.Method(typeof(MountedMissile), "RailLaunch", new[] { typeof(Unit), typeof(Unit) })?.ReturnType == typeof(UniTask);
+    internal static bool HasNativeRail => GameRefs.AircraftRefs.MountedMissileFired?.FieldType == typeof(bool) &&
+        GameRefs.AircraftRefs.MountedMissileRailDirection?.FieldType == typeof(MountedMissile.RailDirection) &&
+        GameRefs.AircraftRefs.MountedMissileRailVector?.FieldType == typeof(Vector3) &&
+        GameRefs.AircraftRefs.MountedMissileRemoveFromHardpoint != null &&
+        GameRefs.AircraftRefs.MountedMissileRailLaunch?.ReturnType == typeof(UniTask);
 
     internal void AddCell(MountedMissile cell, Aircraft carrier, Hardpoint hardpoint)
     {

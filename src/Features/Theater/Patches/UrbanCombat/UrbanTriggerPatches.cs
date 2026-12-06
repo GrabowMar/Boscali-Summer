@@ -6,10 +6,11 @@ using BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Patches.UrbanCombat;
 
-[HarmonyPatch(typeof(MountedTroops), nameof(MountedTroops.Fire))]
+[HarmonyPatch]
 internal static class MountedTroopsFirePatch
 {
-    private static bool Prepare() => AccessTools.Method(typeof(MountedTroops), nameof(MountedTroops.Fire)) != null;
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MountedTroopsFire;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(MountedTroops __instance, bool __runOriginal, Unit owner, Unit target, WeaponStation weaponStation, GlobalPosition aimpoint)
     {
@@ -26,7 +27,7 @@ internal static class MountedTroopsFirePatch
 [HarmonyPatch]
 internal static class AirbaseCapturePatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Airbase), "CaptureFaction");
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AirbaseCaptureFaction;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Airbase __instance, FactionHQ newHQ)
@@ -40,7 +41,7 @@ internal static class AirbaseCapturePatch
 [HarmonyPatch]
 internal static class GarrisonClientVisualPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(Building), "OnStartClient");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.BuildingOnStartClient;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Building __instance)

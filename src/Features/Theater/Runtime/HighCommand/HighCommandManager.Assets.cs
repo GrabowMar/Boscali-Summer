@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Domain.HighCommand;
@@ -551,15 +552,16 @@ internal sealed partial class HighCommandManager
 
     private static bool TryRemove(Unit unit)
     {
+        if (unit == null) return false;
         try
         {
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
             if (spawner != null && spawner.IsServer) spawner.ServerObjectManager.Destroy(unit.gameObject);
-            else if (unit != null && unit.IsServer) UnityEngine.Object.Destroy(unit.gameObject);
+            else if (unit.IsServer) UnityEngine.Object.Destroy(unit.gameObject);
             else return false;
             return true;
         }
-        catch { return false; }
+        catch (Exception ex) { ModLog.WarnOnce("HighCommand.TryRemove", ex); return false; }
     }
 
     private int intelCount, intelCursor = -1;

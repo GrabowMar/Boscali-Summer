@@ -52,10 +52,14 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         ResetCheats();
     }
 
+    private void OnDisable() => Disarm();
+
     private void OnDestroy()
     {
         ResetForScene();
-        if (Active == this) Active = null;
+        settings = null;
+        log = null;
+        if (ReferenceEquals(Active, this)) Active = null;
     }
 
     private void Update()

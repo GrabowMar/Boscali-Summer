@@ -297,6 +297,13 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         deck?.Dispose();
         receiver = deck = null;
         if (vanillaHeld) { vanillaHeld = false; ReleaseVanillaHold(); }
+        ClearBreak();
+        cursors.Clear();
+        localLibrary = null;
+        stations = Array.Empty<RadioStation>();
+        soundtrackCatalog = null;
+        settings = null;
+        log = null;
         if (ReferenceEquals(Active, this)) Active = null;
     }
 
@@ -887,8 +894,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         catch (Exception e)
         {
             log?.LogDebug("Could not snapshot vanilla music: " + e.Message);
-            try { MusicManager.i.StopMusic(); }
-            catch { }
+            try { if (MusicManager.i != null) MusicManager.i.StopMusic(); }
+            catch (Exception stopEx) { ModLog.WarnOnce("RadioManager.StopVanillaMusic", stopEx); }
         }
     }
 

@@ -177,8 +177,10 @@ internal static class CompetitiveFactoryPatch
 {
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        yield return AccessTools.Method(typeof(Factory), "ProduceUnit");
-        yield return AccessTools.Method(typeof(Factory), "ProduceWarhead");
+        if (GameRefs.NativeCore.FactoryProduceUnit != null)
+            yield return GameRefs.NativeCore.FactoryProduceUnit;
+        if (GameRefs.NativeCore.FactoryProduceWarhead != null)
+            yield return GameRefs.NativeCore.FactoryProduceWarhead;
     }
 
     private static bool Prefix() => !GamemodeRuntime.Competitive;

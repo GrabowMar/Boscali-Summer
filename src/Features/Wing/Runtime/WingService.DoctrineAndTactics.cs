@@ -69,24 +69,14 @@ internal sealed partial class WingService
             WingLog.Logger?.LogInfo($"[Wing] element {ElementRoster.Letter(element)} {axis} {value}");
             return;
         }
-        for (int e = 1; e < ElementRoster.MaxElements; e++)
-        {
-            if (!Roster.InUse(e)) continue;
-            if (Settings.HasDoctrine(e)) { if (element < 0) Settings.SetDoctrine(e, DoctrineOf(e).With(axis, value)); }
-            else if (element == 0) Settings.SetDoctrine(e, Doctrine);
-        }
+        WingDoctrineScope.ApplyAxisToElements(Roster, Settings, Doctrine, element, axis, value);
         SetDoctrine(Doctrine.With(axis, value));
     }
 
     public void SetProfile(int element, WingDoctrine d)
     {
         if (element > 0) { SetDoctrine(d, element); return; }
-        for (int e = 1; e < ElementRoster.MaxElements; e++)
-        {
-            if (!Roster.InUse(e)) continue;
-            if (Settings.HasDoctrine(e)) { if (element < 0) Settings.SetDoctrine(e, d); }
-            else if (element == 0) Settings.SetDoctrine(e, Doctrine);
-        }
+        WingDoctrineScope.ApplyProfileToElements(Roster, Settings, Doctrine, element, d);
         SetDoctrine(d);
     }
 
@@ -103,8 +93,7 @@ internal sealed partial class WingService
         WingLog.Logger?.LogInfo($"[Wing] doctrine {d.PatternName} ({d})");
     }
 
-    private static bool HoldsFormation(BehaviourId b) =>
-        b == BehaviourId.StationKeep || b == BehaviourId.Rejoin || b == BehaviourId.HoldOverhead || b == BehaviourId.Trail;
+    private static bool HoldsFormation(BehaviourId b) => WingTacticsMath.HoldsFormation(b);
 
     private void FireFromSlot(WingMember m, float dt)
     {
@@ -225,11 +214,9 @@ internal sealed partial class WingService
     private static float PerkRange(WingMember m, WeaponStation w, Aircraft a, Unit target, Vector3 to)
     {
         TargetRequirements req = w.WeaponInfo.targetRequirements;
-        Vector3 targetVel = target.rb != null ? target.rb.velocity : Vector3.zero;
-        Vector3 rel = targetVel - (a.rb != null ? a.rb.velocity : Vector3.zero);
-        float d = Math.Max(to.magnitude, 1f);
-        float closing = -Vector3.Dot(rel, to / d);
-        float aspect = targetVel.sqrMagnitude > 1f ? Vector3.Angle(targetVel, -to) : 180f;
+        Vec3 targetVel = target.rb != null ? target.rb.velocity.ToVec3() : Vec3.Zero;
+        Vec3 ownVel = a.rb != null ? a.rb.velocity.ToVec3() : Vec3.Zero;
+        WingTacticsMath.ClosingAndAspect(to.ToVec3(), ownVel, targetVel, out float closing, out float aspect);
         bool radar = target is Aircraft && req.minIR <= 0f;
         return m.Perks.MaxRange(req.maxRange, radar, a.GlobalPosition().y, closing, aspect);
     }
@@ -378,15 +365,8 @@ internal sealed partial class WingService
 
     private static bool InScope(WingMember m, Func<WingMember, bool> who) => !m.Released && m.Alive && (who == null || who(m));
 
-    private static string CannotReact(WingMember m)
-    {
-        if (m.OnGround) return "on the ground";
-        if (m.Settle != null) return "landed";
-        if (m.Recovery != null) return "going home";
-        if (m.Engaged) return "fighting";
-        if (!ReferenceEquals(m.Pilot.currentState, m.State)) return "not in formation";
-        return null;
-    }
+    private static string CannotReact(WingMember m) =>
+        WingDutyRules.MemberCannotReactReason(m.OnGround, m.Settle != null, m.Recovery != null, m.Engaged, ReferenceEquals(m.Pilot.currentState, m.State));
 
     private static bool Team(AIPilotCombatModes ai, Unit target, bool wantMates)
     {

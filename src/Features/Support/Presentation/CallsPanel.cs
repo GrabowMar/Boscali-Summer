@@ -43,8 +43,7 @@ internal sealed class CallsPanel : MfdPage
 
     private static string[] CountWords(string prefix, string suffix, int max)
     {
-        var words = new string[max + 1];
-        for (int i = 0; i < words.Length; i++) words[i] = prefix + i + suffix;
+        string[] words = OpsParts.BuildWords(prefix, suffix, max);
         words[1] = words[1].Replace("ALERTS", "ALERT").Replace("PERKS", "PERK");
         return words;
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
@@ -500,7 +501,8 @@ internal static class RodGuard
             Missile prefab = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Missile>() : null;
             if (prefab == null) return "no missile component";
             string top;
-            try { top = prefab.GetTopSpeed(RodTiming.ReleaseAltitude, 0f).ToString("0"); } catch { top = "?"; }
+            try { top = prefab.GetTopSpeed(RodTiming.ReleaseAltitude, 0f).ToString("0"); }
+            catch (Exception ex) { ModLog.WarnOnce("Support.RodEstimate.TopSpeed", ex); top = "?"; }
             return definition.jsonKey + " thrust " + prefab.GetThrust().ToString("0") + " N, burn " +
                 prefab.GetTotalBurnTime().ToString("0.0") + " s, deltaV " + prefab.CalcDeltaV().ToString("0") + " m/s, topSpeed " + top + " m/s";
         }

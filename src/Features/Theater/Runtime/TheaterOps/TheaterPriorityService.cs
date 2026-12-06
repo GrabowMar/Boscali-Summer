@@ -3,7 +3,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
-using BoscaliSummer.Features.Theater.Networking.TheaterOps;
 
 namespace BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 

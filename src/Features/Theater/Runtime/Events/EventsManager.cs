@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Theater.Domain.Events;
-using BoscaliSummer.Features.Theater.Networking.Events;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
 using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 

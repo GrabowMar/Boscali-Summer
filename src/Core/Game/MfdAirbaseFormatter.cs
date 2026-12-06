@@ -19,8 +19,9 @@ namespace BoscaliSummer.Core.Game
                     return FormatRaw(airbase.SavedAirbase.DisplayName);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("MfdAirbaseFormatter.SavedAirbase", ex);
             }
 
             try
@@ -33,8 +34,9 @@ namespace BoscaliSummer.Core.Game
                         return FormatRaw(unit.name);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("MfdAirbaseFormatter.AttachedUnit", ex);
             }
 
             try
@@ -44,8 +46,9 @@ namespace BoscaliSummer.Core.Game
                     return FormatRaw(airbase.MapTower.UniqueName);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ModLog.WarnOnce("MfdAirbaseFormatter.MapTower", ex);
             }
 
             return FormatRaw(airbase.name);

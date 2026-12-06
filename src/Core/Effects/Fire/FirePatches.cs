@@ -10,7 +10,7 @@ namespace BoscaliSummer.Core.Effects.Fire;
 [HarmonyPatch(typeof(BulletSim.Bullet), "TrajectoryTrace")]
 internal static class BulletImpactPatch
 {
-    private static bool Prepare() => AccessTools.Method(typeof(BulletSim.Bullet), "TrajectoryTrace") != null;
+    private static bool Prepare() => GameRefs.NativeCore.BulletTrajectoryTrace != null;
 
     private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
 
@@ -40,8 +40,7 @@ internal static class BulletImpactPatch
 [HarmonyPatch]
 internal static class MissileImpactPatch
 {
-    private static MethodBase TargetMethod() =>
-        NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MissileRpcDetonate;
 
     private static bool Prepare() => TargetMethod() != null;
 
@@ -76,7 +75,7 @@ internal static class MissileImpactPatch
 [HarmonyPatch(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled))]
 internal static class GroundVehicleDestructionPatch
 {
-    private static bool Prepare() => AccessTools.Method(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled)) != null;
+    private static bool Prepare() => GameRefs.NativeCore.GroundVehicleUnitDisabled != null;
 
     private static void Postfix(GroundVehicle __instance, bool oldState, bool newState)
     {
@@ -99,7 +98,7 @@ internal static class GroundVehicleDestructionPatch
 [HarmonyPatch]
 internal static class HostBuildingDestructPatch
 {
-    private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "Destruct");
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingDestruct;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(MapBuilding __instance)
@@ -123,7 +122,7 @@ internal static class AircraftWreckPersistencePatch
 {
     internal const float ExtendedDelaySeconds = 180f;
 
-    private static bool Prepare() => AccessTools.Method(typeof(Aircraft), "UnitDisabled") != null;
+    private static bool Prepare() => GameRefs.AircraftRefs.AircraftUnitDisabled != null;
 
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
     {
