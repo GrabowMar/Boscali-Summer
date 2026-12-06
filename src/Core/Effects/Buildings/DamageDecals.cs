@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
@@ -10,10 +11,10 @@ internal static class ScorchDecalMaterialResolver
     private static Material resolved;
     private static bool searchedThisScene;
 
-    private const int MaterialsPerStep = 200;
-    private static Material[] scan;
-    private static int scanAt, bestScore;
-    private static Material best;
+    private static readonly List<DecalProjector> projectorScratch = new List<DecalProjector>(4);
+    private static readonly List<DecalSpawner> spawnerScratch = new List<DecalSpawner>(8);
+    private static readonly List<UnitPart> partScratch = new List<UnitPart>(16);
+    private static readonly HashSet<GameObject> inspectedPrefabs = new HashSet<GameObject>();
 
     internal static DiagnosticSettings Diagnostics { get; set; }
 
@@ -21,47 +22,84 @@ internal static class ScorchDecalMaterialResolver
     {
         if (resolved != null) return resolved;
         if (searchedThisScene || Datum.origin == null) return null;
-        while (!Step(int.MaxValue)) { }
+        Step(int.MaxValue);
         return resolved;
     }
 
-    internal static bool Step(int budget = MaterialsPerStep)
+    internal static bool Step(int budget = 200)
     {
         if (resolved != null) return true;
         if (Datum.origin == null) return false;
         if (searchedThisScene) return true;
-        if (scan == null)
-        {
-            scan = Resources.FindObjectsOfTypeAll<Material>();
-            scanAt = bestScore = 0;
-            best = null;
-            return false;
-        }
 
+        GameAssets assets = GameAccess.GameAssetsOrNull;
+        Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
+        if (assets == null || encyclopedia == null) return false;
+
+        int bestScore = 0;
+        Material best = null;
+        inspectedPrefabs.Clear();
         try
         {
-            int end = budget >= scan.Length - scanAt ? scan.Length : scanAt + budget;
-            for (; scanAt < end; scanAt++)
-                Score(scan[scanAt], ref bestScore, ref best);
-            if (scanAt < scan.Length) return false;
+            if (assets.scorchMarkDecal != null)
+            {
+                projectorScratch.Clear();
+                assets.scorchMarkDecal.GetComponentsInChildren(true, projectorScratch);
+                for (int i = 0; i < projectorScratch.Count; i++)
+                    if (projectorScratch[i] != null)
+                        Score(projectorScratch[i].material, ref bestScore, ref best);
+                projectorScratch.Clear();
+            }
 
-            DecalSpawner[] spawners = Resources.FindObjectsOfTypeAll<DecalSpawner>();
-            for (int i = 0; i < spawners.Length; i++)
-                if (spawners[i] != null)
-                    Score(spawners[i].decalMaterial, ref bestScore, ref best);
+            if (encyclopedia.weaponMounts != null)
+                for (int i = 0; i < encyclopedia.weaponMounts.Count; i++)
+                {
+                    WeaponMount mount = encyclopedia.weaponMounts[i];
+                    if (mount != null && mount.info != null)
+                        InspectPrefab(mount.info.weaponPrefab, ref bestScore, ref best);
+                }
+
+            if (encyclopedia.missiles != null)
+                for (int i = 0; i < encyclopedia.missiles.Count; i++)
+                    if (encyclopedia.missiles[i] != null)
+                        InspectPrefab(encyclopedia.missiles[i].unitPrefab, ref bestScore, ref best);
+
+            if (encyclopedia.buildings != null)
+                for (int i = 0; i < encyclopedia.buildings.Count; i++)
+                {
+                    BuildingDefinition building = encyclopedia.buildings[i];
+                    if (building == null || building.unitPrefab == null) continue;
+                    InspectPrefab(building.unitPrefab, ref bestScore, ref best);
+                    Building comp = building.unitPrefab.GetComponentInChildren<Building>(true);
+                    if (comp != null) InspectPrefab(comp.wreckage, ref bestScore, ref best);
+                    partScratch.Clear();
+                    building.unitPrefab.GetComponentsInChildren(true, partScratch);
+                    for (int p = 0; p < partScratch.Count; p++)
+                    {
+                        UnitPart part = partScratch[p];
+                        if (part == null) continue;
+                        if (part.damageEffects != null)
+                            for (int d = 0; d < part.damageEffects.Count; d++)
+                                if (part.damageEffects[d] != null)
+                                    InspectPrefab(part.damageEffects[d].prefab, ref bestScore, ref best);
+                        if (part.disintegrationEffects != null)
+                            for (int d = 0; d < part.disintegrationEffects.Length; d++)
+                                InspectPrefab(part.disintegrationEffects[d], ref bestScore, ref best);
+                    }
+                    partScratch.Clear();
+                }
 
             resolved = best;
         }
-        catch
+        finally
         {
             searchedThisScene = true;
-            scan = null;
-            best = null;
-            throw;
+            inspectedPrefabs.Clear();
+            projectorScratch.Clear();
+            spawnerScratch.Clear();
+            partScratch.Clear();
         }
-        searchedThisScene = true;
-        scan = null;
-        best = null;
+
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo(resolved != null
                 ? $"Scorch decal material resolved: '{resolved.name}' " +
@@ -70,11 +108,19 @@ internal static class ScorchDecalMaterialResolver
         return true;
     }
 
+    private static void InspectPrefab(GameObject prefab, ref int bestScore, ref Material best)
+    {
+        if (prefab == null || !inspectedPrefabs.Add(prefab)) return;
+        spawnerScratch.Clear();
+        prefab.GetComponentsInChildren(true, spawnerScratch);
+        for (int i = 0; i < spawnerScratch.Count; i++)
+            if (spawnerScratch[i] != null)
+                Score(spawnerScratch[i].decalMaterial, ref bestScore, ref best);
+        spawnerScratch.Clear();
+    }
+
     internal static void ResetForScene()
     {
-        scan = null;
-        best = null;
-        bestScore = 0;
         if (resolved == null) searchedThisScene = false;
     }
 

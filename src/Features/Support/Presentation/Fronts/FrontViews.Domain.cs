@@ -128,6 +128,25 @@ internal static partial class FrontViews
         return "";
     }
 
+    private static readonly List<EwSource> netTrucks = new List<EwSource>(4);
+    private static readonly List<float> netLockUntil = new List<float>(4);
+    private static readonly List<CyberNode> netMineNodes = new List<CyberNode>(4);
+    private static readonly List<CyberNode> netGraph = new List<CyberNode>(CyberWire.MaxNodes);
+    private static bool[] netBusy = new bool[CyberWire.MaxNodes];
+    private static int[] netHops = new int[CyberWire.MaxNodes];
+
+    private static bool HasNode(List<CyberNodeRow> nodes, int id)
+    {
+        for (int i = 0; i < nodes.Count; i++) if (nodes[i].Id == id) return true;
+        return false;
+    }
+
+    private static NetNodeView FindNodeView(List<NetNodeView> nodes, int id)
+    {
+        for (int i = 0; i < nodes.Count; i++) if (nodes[i].Id == id) return nodes[i];
+        return default;
+    }
+
     public static void Network(FrontRoomView v, in FrontInputs c, CyberStateData s, bool known, int selected)
     {
         NetworkRoomView n = v.Network;
@@ -155,8 +174,8 @@ internal static partial class FrontViews
             return;
         }
         n.AgeSeconds = Math.Max(0, (int)(now - s.Now));
-        var trucks = new List<EwSource>(4);
-        var lockUntil = new List<float>(4);
+        netTrucks.Clear();
+        netLockUntil.Clear();
         int truckOrdinal = 0, centers = 0;
         bool locked = false, anyDown = false, anyTruck = false, packing = false;
         foreach (CyberAnchorRow a in s.Anchors)
@@ -164,8 +183,8 @@ internal static partial class FrontViews
             bool truck = a.Kind == AnchorKind.EwTruck;
             int ordinal = truck ? truckOrdinal++ : centers++;
             float reach = truck ? AnchorRules.Reach(a.Health) : 0f;
-            if (truck && a.Health != AnchorHealth.Down && !a.Packing) trucks.Add(new EwSource(ordinal, a.X, a.Z, reach));
-            if (truck) { lockUntil.Add(a.LockUntil); anyTruck = true; packing |= a.Packing; }
+            if (truck && a.Health != AnchorHealth.Down && !a.Packing) netTrucks.Add(new EwSource(ordinal, a.X, a.Z, reach));
+            if (truck) { netLockUntil.Add(a.LockUntil); anyTruck = true; packing |= a.Packing; }
             bool lockedNow = a.LockUntil > now;
             locked |= lockedNow; anyDown |= a.Health == AnchorHealth.Down;
             n.Anchors.Add(new NetAnchorView
@@ -186,25 +205,24 @@ internal static partial class FrontViews
         n.YourHeld = myHeld;
         n.Hopping = have && mine.Phase == IntrusionPhase.Hopping;
         if (have) n.Operator = string.IsNullOrEmpty(mine.Operator) ? "" : mine.Operator.ToUpperInvariant();
-        var mineNodes = new List<CyberNode>(4);
+        netMineNodes.Clear();
         for (int i = 0; i < myHeld; i++)
-            if (TryNode(s, mine.Held[i], out CyberNodeRow chainRow)) mineNodes.Add(new CyberNode(chainRow.Id, chainRow.Kind, chainRow.X, chainRow.Z, 0u, 0f, 0));
+            if (TryNode(s, mine.Held[i], out CyberNodeRow chainRow)) netMineNodes.Add(new CyberNode(chainRow.Id, chainRow.Kind, chainRow.X, chainRow.Z, 0u, 0f, 0));
 
         int nodeCount = s.Nodes.Count;
-        var graph = new List<CyberNode>(nodeCount);
-        var busy = new bool[nodeCount];
-        var hops = new int[nodeCount];
-        for (int i = 0; i < nodeCount; i++) { CyberNodeRow r = s.Nodes[i]; graph.Add(new CyberNode(r.Id, r.Kind, r.X, r.Z, 0u, 0f, 0)); busy[i] = r.Held || r.Hopping; }
-        CyberGraph.Hops(graph, have ? null : trucks, have ? mineNodes : null, busy, Math.Max(1, CyberRules.MaxHeldPerIntrusion - myHeld), hops);
+        netGraph.Clear();
+        if (netBusy.Length < nodeCount) { netBusy = new bool[nodeCount]; netHops = new int[nodeCount]; }
+        for (int i = 0; i < nodeCount; i++) { CyberNodeRow r = s.Nodes[i]; netGraph.Add(new CyberNode(r.Id, r.Kind, r.X, r.Z, 0u, 0f, 0)); netBusy[i] = r.Held || r.Hopping; }
+        CyberGraph.Hops(netGraph, have ? null : netTrucks, have ? netMineNodes : null, netBusy, Math.Max(1, CyberRules.MaxHeldPerIntrusion - myHeld), netHops);
 
         int inReachCount = 0;
         for (int ni = 0; ni < nodeCount; ni++)
         {
             CyberNodeRow r = s.Nodes[ni];
-            CyberNode cn = graph[ni];
+            CyberNode cn = netGraph[ni];
             int viaTruck = -1, viaNode = 0;
 
-            bool reach = have ? CyberGraph.Reachable(cn, null, mineNodes, out viaTruck, out viaNode) : CyberGraph.Reachable(cn, trucks, null, out viaTruck, out viaNode);
+            bool reach = have ? CyberGraph.Reachable(cn, null, netMineNodes, out viaTruck, out viaNode) : CyberGraph.Reachable(cn, netTrucks, null, out viaTruck, out viaNode);
             NetNodeState st = r.Held ? NetNodeState.Held : r.Hopping ? NetNodeState.Hopping : reach ? NetNodeState.InReach : NetNodeState.OutOfReach;
             if (st == NetNodeState.InReach) inReachCount++;
             int fromNode = -1, fromAnchor = -1;
@@ -212,12 +230,12 @@ internal static partial class FrontViews
             else if (reach) { fromNode = viaNode != 0 ? viaNode : -1; fromAnchor = viaTruck >= 0 ? TruckAnchor(n.Anchors, viaTruck) : -1; }
             string owner = r.Held ? (have && mine.Held != null && Array.IndexOf(mine.Held, r.Id) >= 0 ? "YOU" : HolderOf(s, r.Id)) : r.Hopping ? HopperOf(s, r.Id) : "";
             if (owner.Length == 0 && (r.Held || r.Hopping)) owner = "ALLY";
-            bool src = Nearest(trucks, mineNodes, have, r.X, r.Z, r.Id, out string srcTag, out float srcDist, out float _);
+            bool src = Nearest(netTrucks, netMineNodes, have, r.X, r.Z, r.Id, out string srcTag, out float srcDist, out float _);
             n.Nodes.Add(new NetNodeView
             {
                 Id = r.Id, Kind = r.Kind, X = frame.U(r.X), Y = frame.V(r.Z), State = st, HopPct = r.Hopping ? HopPercent(s, r.Id, now) : (byte)0,
                 FromNode = fromNode, FromAnchor = fromAnchor, Label = NodeLabel(r), Handle = NodeHandle(r.Kind, r.Id), Owner = owner,
-                Reach = src ? srcTag + " · " + Km(srcDist) + " KM" : "", SourceKm = src ? srcDist / 1000f : -1f, Place = PlaceOf(r.X, r.Z, c), Hops = hops[ni]
+                Reach = src ? srcTag + " · " + Km(srcDist) + " KM" : "", SourceKm = src ? srcDist / 1000f : -1f, Place = PlaceOf(r.X, r.Z, c), Hops = netHops[ni]
             });
         }
 
@@ -233,17 +251,17 @@ internal static partial class FrontViews
             });
         }
 
-        if (selected > 0 && !s.Nodes.Exists(q => q.Id == selected)) selected = Gone;
+        if (selected > 0 && !HasNode(s.Nodes, selected)) selected = Gone;
         n.SelectedId = selected;
 
         float maxRange = 0f;
         int freeTrucks = 0, lockedTrucks = 0, lockedLeft = 0;
         string lockedTag = "";
-        for (int i = 0; i < trucks.Count; i++)
+        for (int i = 0; i < netTrucks.Count; i++)
         {
-            maxRange = Math.Max(maxRange, trucks[i].Reach);
-            float lu = trucks[i].Index < lockUntil.Count ? lockUntil[trucks[i].Index] : 0f;
-            if (lu > now) { lockedTrucks++; if (lockedTag.Length == 0) { lockedTag = TruckTag(trucks[i].Index); lockedLeft = (int)Math.Ceiling(lu - now); } }
+            maxRange = Math.Max(maxRange, netTrucks[i].Reach);
+            float lu = netTrucks[i].Index < netLockUntil.Count ? netLockUntil[netTrucks[i].Index] : 0f;
+            if (lu > now) { lockedTrucks++; if (lockedTag.Length == 0) { lockedTag = TruckTag(netTrucks[i].Index); lockedLeft = (int)Math.Ceiling(lu - now); } }
             else freeTrucks++;
         }
         if (have)
@@ -276,7 +294,7 @@ internal static partial class FrontViews
         else if (have && mine.Trace >= 85) { n.Next = "TRACE " + mine.Trace + " % · BURN OR DROP NOW"; n.NextTone = AvState.Danger; }
         else if (n.Hopping) { n.Next = "HOP UNDER WAY · LANDS IN " + n.HopLeft + " S, THEN HOP DEEPER OR BURN"; n.NextTone = AvState.Info; }
         else if (have) { n.Next = "HOLDING " + myHeld + " · BURN FOR A STRIKE PACKAGE OR DROP BEFORE THE TRACE FILLS"; n.NextTone = mine.Trace >= 50 ? AvState.Caution : AvState.Ready; }
-        else if (trucks.Count == 0)
+        else if (netTrucks.Count == 0)
         {
             n.Next = packing ? "EW TRUCK PACKING UP · NO REACH UNTIL IT REDEPLOYS" : anyTruck ? "ALL EW TRUCKS DOWN · NO REACH · " + NoTruck(s.DataCenterUp) : NoTruck(s.DataCenterUp);
             n.NextTone = anyTruck && !packing ? AvState.Danger : AvState.Caution;
@@ -289,7 +307,7 @@ internal static partial class FrontViews
 
         if (selected > 0 && TryNode(s, selected, out CyberNodeRow sel))
         {
-            NetNodeView view = n.Nodes.Find(q => q.Id == selected);
+            NetNodeView view = FindNodeView(n.Nodes, selected);
             bool isHeld = sel.Held, exploit = CyberRules.Exploit(sel.Kind);
 
             bool mineSel = have && mine.Held != null && Array.IndexOf(mine.Held, selected) >= 0;
@@ -300,13 +318,13 @@ internal static partial class FrontViews
                 : sel.Hopping ? (who == "YOU" ? "HOP BY YOU · LANDS IN " + n.HopLeft + " S" : "HOP BY " + Who(who)) : "UNHELD · ENEMY NETWORK NODE";
             bool engagedSel = isHeld || sel.Hopping;
             string reachLine = engagedSel && Chain(s, selected, out CyberIntrusionRow chainOf, out int _, out int _) ? "PATH " + PathOf(s, chainOf, selected)
-                : Nearest(trucks, mineNodes, have, sel.X, sel.Z, selected, out string nearTag, out float nearDist, out float nearRange)
+                : Nearest(netTrucks, netMineNodes, have, sel.X, sel.Z, selected, out string nearTag, out float nearDist, out float nearRange)
                     ? (view.State == NetNodeState.InReach ? "IN REACH · " : "OUT OF REACH · NEAREST ") + nearTag + " · " + Km(nearDist) + " / " + Km(nearRange) + " KM"
                     : "NO REACH SOURCE STANDING";
 
             int viaT = -1;
-            if (!have && view.State == NetNodeState.InReach) CyberGraph.Reachable(new CyberNode(sel.Id, sel.Kind, sel.X, sel.Z, 0u, 0f, 0), trucks, null, out viaT, out int _);
-            float lockLeft = !have && viaT >= 0 && viaT < lockUntil.Count && lockUntil[viaT] > now ? lockUntil[viaT] - now : 0f;
+            if (!have && view.State == NetNodeState.InReach) CyberGraph.Reachable(new CyberNode(sel.Id, sel.Kind, sel.X, sel.Z, 0u, 0f, 0), netTrucks, null, out viaT, out int _);
+            float lockLeft = !have && viaT >= 0 && viaT < netLockUntil.Count && netLockUntil[viaT] > now ? netLockUntil[viaT] - now : 0f;
             bool canHop = false;
             string next; AvState nextTone;
             if (mineSel && sel.Purging) { next = "PURGE INCOMING · THE OWNER IS CUTTING THIS NODE · BURN IT NOW OR LOSE IT"; nextTone = AvState.Danger; }
@@ -327,7 +345,7 @@ internal static partial class FrontViews
             else if (view.State != NetNodeState.InReach)
             {
                 next = have ? "BLOCKED · OUT OF REACH OF YOUR HELD NODES (" + Km(CyberGraph.ChainReach) + " KM CHAIN) · HOP A NODE CLOSER FIRST"
-                    : trucks.Count == 0 ? "BLOCKED · NO LIVE EW TRUCK · " + NoTruck(s.DataCenterUp) : "BLOCKED · BEYOND EVERY LIVE EW TRUCK'S " + Km(maxRange) + " KM · PICK A NODE IN REACH";
+                    : netTrucks.Count == 0 ? "BLOCKED · NO LIVE EW TRUCK · " + NoTruck(s.DataCenterUp) : "BLOCKED · BEYOND EVERY LIVE EW TRUCK'S " + Km(maxRange) + " KM · PICK A NODE IN REACH";
                 nextTone = AvState.Caution;
             }
             else if (have && myHeld >= CyberRules.MaxHeldPerIntrusion) { next = "BLOCKED · YOUR SESSION HOLDS " + myHeld + " / " + CyberRules.MaxHeldPerIntrusion + " · BURN OR DROP ONE FIRST"; nextTone = AvState.Caution; }
@@ -464,7 +482,10 @@ internal static partial class FrontViews
         r.QrfTone = near > 0 || hunting > 0 ? AvState.Danger : AvState.Inert;
 
         string gone = "";
-        if (selectedSlot >= 0 && !s.Teams.Exists(t => t.Slot == selectedSlot)) { gone = SofRules.Callsign(selectedSlot) + " LEFT THE ROSTER"; selectedSlot = Gone; }
+        bool hasSelectedTeam = false;
+        if (selectedSlot >= 0)
+            for (int i = 0; i < s.Teams.Count; i++) if (s.Teams[i].Slot == selectedSlot) { hasSelectedTeam = true; break; }
+        if (selectedSlot >= 0 && !hasSelectedTeam) { gone = SofRules.Callsign(selectedSlot) + " LEFT THE ROSTER"; selectedSlot = Gone; }
         else if (selectedSlot == -1 && s.Teams.Count > 0) selectedSlot = s.Teams[0].Slot;
         SofTargetRow tgt = default;
         bool haveTarget = false;
@@ -573,7 +594,13 @@ internal static partial class FrontViews
 
         if (aim != 0)
         {
-            bool ring = cyber != null && cyber.Nodes.Exists(nd => nd.Held && SofRules.Distance(nd.X, nd.Z, ax, az) <= SofRules.RingBoostMetres);
+            bool ring = false;
+            if (cyber != null)
+                for (int i = 0; i < cyber.Nodes.Count; i++)
+                {
+                    CyberNodeRow nd = cyber.Nodes[i];
+                    if (nd.Held && SofRules.Distance(nd.X, nd.Z, ax, az) <= SofRules.RingBoostMetres) { ring = true; break; }
+                }
             foreach (MissionKind kind in Missions)
             {
                 bool recon = kind == MissionKind.Recon, valid = recon || (haveTarget && SofRules.Valid(kind, tgt.Kind, tgt.Sub)), exploit = !recon && haveTarget && tgt.Exploit;
@@ -650,7 +677,7 @@ internal static partial class FrontViews
     {
         ShadowRoomView r = v.Shadow;
         MapFrame f = c.Frame;
-        r.Camps.Clear(); r.Ghosts.Clear(); r.CampsUp = 0;
+        r.Camps.Clear(); r.CampsUp = 0;
         int n = s != null ? Math.Min(s.Camps.Count, CampRules.MaxCamps) : 0, present = 0, down = 0, taken = 0;
         for (int i = 0; i < n; i++) { present |= 1 << i; if (s.Camps[i].Health == AnchorHealth.Down) down |= 1 << i; }
         var fob = new SofFobView();
@@ -663,19 +690,16 @@ internal static partial class FrontViews
             {
                 fob = new SofFobView { Queued = true, Row = qv.Row, Progress = qv.Progress, State = qv.Building ? FrontPanels.Clocked("BUILDING ", qv.BuildLeft) : "FUNDING " + clock, Tone = qv.Building ? AvState.Caution : AvState.Info,
                     Note = qv.Building ? FrontPanels.Clocked("UP IN ", qv.BuildLeft, FrontPanels.AnyMoment) + " · REARM + REFUEL BY THE BUILDING" : "FRONT FUNDS PAY IT · CHIP IN SPEEDS IT UP" };
-                if (q.HasPoint) r.Ghosts.Add(new MapGhostView { U = f.U(q.X), V = f.V(q.Z), Kind = 1, Label = "FOB · " + clock });
                 continue;
             }
             if (q.Id != ProgrammeId.Camp) continue;
             int slot = FrontLadder.AnchorSlot(present, down, ref taken, CampRules.MaxCamps);
             if (slot < 0) continue;
-            var cv = new SofCampView
+            r.Camps.Add(new SofCampView
             {
                 Slot = slot, Name = CampName(slot), State = InfraState.Building, X = q.HasPoint ? f.U(q.X) : -1f, Y = q.HasPoint ? f.V(q.Z) : -1f,
                 Place = q.HasPoint ? PlaceOf(q.X, q.Z, c) : "AUTO PLACE", Holds = "", Row = qv.Row, Progress = qv.Progress, BuildLeft = qv.BuildLeft
-            };
-            r.Camps.Add(cv);
-            if (q.HasPoint) r.Ghosts.Add(new MapGhostView { U = cv.X, V = cv.Y, Label = cv.Name + " · " + cv.Place + " · " + clock });
+            });
         }
         for (int i = 0; i < n; i++)
         {

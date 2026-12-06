@@ -384,20 +384,6 @@ internal sealed class NativeFlightArcs
         hidden = false;
     }
 
-    internal string TextAlphas()
-    {
-        var sb = new System.Text.StringBuilder();
-        foreach (Component gauge in new Component[] { fuel, throttle })
-        {
-            if (gauge == null) continue;
-            foreach (TMP_Text tmp in gauge.GetComponentsInChildren<TMP_Text>(true))
-                sb.Append(tmp.name).Append('[').Append(tmp.text).Append("]=").Append(tmp.canvasRenderer.GetAlpha().ToString("0.##")).Append(tmp.isActiveAndEnabled ? "" : "(off)").Append(' ');
-        }
-        return sb.ToString();
-    }
-
-    public bool Hidden => hidden;
-
     private static void Set(List<CanvasRenderer> renderers, float alpha)
     {
         for (int i = 0; i < renderers.Count; i++)
@@ -1025,16 +1011,20 @@ internal sealed class NativeStatusDisplay : IDisposable
         }
     }
 
+    private static readonly List<Graphic> glitchGraphics = new List<Graphic>(16);
+
     private static void ResetGlitchMaterials(Transform root)
     {
         Material glitch = VisorGlitch.LineArt;
         if (glitch == null) return;
-        Graphic[] graphics = root.GetComponentsInChildren<Graphic>(true);
-        for (int i = 0; i < graphics.Length; i++)
+        glitchGraphics.Clear();
+        root.GetComponentsInChildren(true, glitchGraphics);
+        for (int i = 0; i < glitchGraphics.Count; i++)
         {
-            Graphic g = graphics[i];
+            Graphic g = glitchGraphics[i];
             if (g != null && g.material == glitch) g.material = null;
         }
+        glitchGraphics.Clear();
     }
 }
 

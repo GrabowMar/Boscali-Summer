@@ -19,7 +19,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
     private readonly HudFeedStore store = new HudFeedStore(() => Time.unscaledTime);
     private readonly BoardFrame frame = new BoardFrame();
-    internal bool MissionNoticeShown => frame.HasTicker && frame.Ticker.Channel == "mission";
     private readonly ExternalHudEnabler externalHud = new ExternalHudEnabler();
     private readonly WingviewCameraState wingview = new WingviewCameraState();
     private readonly NativeFlightNumberHider flightNumberHider = new NativeFlightNumberHider();
@@ -70,8 +69,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private readonly VisorBootHud boot = new VisorBootHud();
     private Aircraft bootedFor, identityFor;
     private bool everBooted, bootApplied, bootWarning;
-    private string identityCallsign = "", identityAirframe = "";
-    private float nextIdentity;
+    private string identityAirframe = "";
     private float nextRead;
     private bool hudYielded;
     private System.Func<int, bool> missileFlying;
@@ -90,25 +88,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     }
 
     public void Configure(HudSettings hudSettings) => settings = hudSettings;
-
-    internal int CueDrawn => panel != null ? panel.CueDrawn : -1;
-    internal int CueInCharge => panel != null ? panel.CueInCharge : -1;
-
-    internal MissileTracker Tracker => missileTracker;
-
-    internal CombatAlerts Alerts => alerts;
-    internal ArLayer Ar => ar;
-
-    internal TapeHud Tape => tape;
-
-    internal ArcsHud Arcs => arcs;
-
-    internal VisorRim Rim => rim;
-    internal VisorBootHud BootHud => boot;
-
-    internal string BootEnd { get; private set; } = "";
-
-    internal VisorFx Fx => fx;
 
     private void OnEnable()
     {
@@ -186,9 +165,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     }
 
     public bool ShowsWing => panel != null && panel.ShowsWing;
-    internal bool RwrOpen => panel != null && panel.RwrOpen;
-    internal bool FiresOpen => panel != null && panel.FiresOpen;
-    internal bool WingSide => panel != null && panel.WingSide;
 
     private static readonly string[] ReadSites =
     {
@@ -346,7 +322,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         bool allowed = BootAllowed(aircraft, arcsExternal) && aircraft == bootedFor;
         if (!boot.Step(Time.unscaledTime, allowed, warning))
         {
-            BootEnd = warning ? "warning" : !allowed ? "not allowed" : "finished";
             ReleaseBoot();
             return;
         }
@@ -385,12 +360,9 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
     private void RefreshIdentity(Aircraft aircraft, bool force)
     {
-        float now = Time.unscaledTime;
-        if (!force && aircraft == identityFor && (identityCallsign != "PILOT" || now < nextIdentity)) return;
+        if (!force && aircraft == identityFor) return;
         identityFor = aircraft;
-        identityCallsign = VisorIdentity.Callsign();
         identityAirframe = VisorIdentity.Airframe(aircraft);
-        nextIdentity = now + 2f;
     }
 
     private void TakeOptions()
@@ -508,7 +480,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
         try
         {
-            bool anyAr = options.ArPath || options.ArDomes || options.ArMissiles || options.ArBeacons || options.HudFx;
+            bool anyAr = options.ArMissiles || options.ArBeacons || options.HudFx;
             bool showAr = !inMissilePov && anyAr && hudAircraft != null && !hudAircraft.disabled && CockpitOverlayGate.NotSuppressed();
             ar ??= new ArLayer();
             ar.Read(showAr && ar.Ensure(), options, hudAircraft, frame, fuelWatch.Field, now);
@@ -524,7 +496,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
             rim ??= new VisorRim();
             RefreshIdentity(hudAircraft, false);
-            rim.Read(showBrow && rim.Ensure(), identityCallsign, identityAirframe, hudAircraft != null ? now - bootStart : -1f, this);
+            rim.Read(showBrow && rim.Ensure(), identityAirframe);
         }
         catch (Exception e) { PatchGuard.Report("Hud.Brow", e); }
 
@@ -708,7 +680,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         boot.Destroy();
         bootedFor = identityFor = null;
         everBooted = bootApplied = bootWarning = false;
-        identityCallsign = identityAirframe = "";
+        identityAirframe = "";
         TopCentre.Lift = 0f;
         nextRead = 0;
         targetReadout.Release();
@@ -774,33 +746,10 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         missileTracker.Launched -= OnOwnLaunch;
         missileTracker.Release();
         missileView.Exit();
-        missileFeed.Release();
-        panel?.Hide();
-        cluster?.Hide();
-        alerts?.Hide();
-        ar?.Hide();
-        alertAircraft = null;
-        tape?.Hide();
-        rim?.Hide();
-        boot.Abort();
-        ReleaseBoot();
-        fx.Reset();
-        VisorGlitch.Off();
-        tape?.ApplyGlitch(0f);
-        panel?.ApplyLook(BoardLook.Rest);
-        LeftHudStack.BootAlpha = 1f;
-        tape?.ApplyFx(1f);
-        rim?.ApplyFx(1f, 0f, FlashKind.None);
-        arcs?.ApplyFx(1f, 0f, 0f);
-        arcs?.Down();
-        TopCentre.Lift = 0f;
-        externalHud.Release();
+        StandDownHud();
         wingview.Reset();
-        flightNumberHider.Tick(false, null);
         ThirdPersonHudCenter.Uninstall();
         HudLayer.Paint -= OnLayerPaint;
-        LeftHudStack.ShiftX = LeftHudStack.ShiftY = 0f;
-        LeftHudStack.TearLeft = false;
         threats.Release();
         fuelWatch.Release();
         damageWatch.Release();

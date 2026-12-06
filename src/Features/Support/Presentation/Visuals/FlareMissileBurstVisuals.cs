@@ -464,15 +464,17 @@ internal sealed class FlareMissileBurstVisuals : MonoBehaviour
             }
         }
 
-        var allEjectors = Resources.FindObjectsOfTypeAll<FlareEjector>();
-        if (allEjectors != null)
+        if (UnitRegistry.allAircraft != null)
         {
-            for (int i = 0; i < allEjectors.Length; i++)
+            for (int i = 0; i < UnitRegistry.allAircraft.Count; i++)
             {
-                if (allEjectors[i] != null)
+                Aircraft live = UnitRegistry.allAircraft[i];
+                if (live == null) continue;
+                var ejector = live.GetComponentInChildren<FlareEjector>(true);
+                if (ejector != null && ejector.flarePrefab != null)
                 {
-                    cachedFlarePrefab = allEjectors[i].flarePrefab;
-                    if (cachedFlarePrefab != null) return cachedFlarePrefab;
+                    cachedFlarePrefab = ejector.flarePrefab;
+                    return cachedFlarePrefab;
                 }
             }
         }

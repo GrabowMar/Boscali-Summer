@@ -90,10 +90,32 @@ namespace BoscaliSummer.Core.Game
             points = Array.Empty<Vector2>();
             cellSize = System.Math.Max(8f, requestedCellSize);
 
-            TreeRenderer[] renderers = Resources.FindObjectsOfTypeAll<TreeRenderer>();
+            var seen = new HashSet<TreeRenderer>();
+            var renderers = new List<TreeRenderer>(4);
+            DetailRenderer detail = SceneSingleton<DetailRenderer>.i;
+            if (detail != null && detail.treeRenderers != null)
+            {
+                for (int r = 0; r < detail.treeRenderers.Length; r++)
+                {
+                    TreeRenderer tr = detail.treeRenderers[r];
+                    if (tr != null && seen.Add(tr)) renderers.Add(tr);
+                }
+            }
+            MapSettings loaded = LevelInfo.i != null ? LevelInfo.i.LoadedMapSettings : null;
+            if (loaded != null)
+            {
+                var mapTrees = new List<TreeRenderer>(4);
+                loaded.GetComponentsInChildren(true, mapTrees);
+                for (int r = 0; r < mapTrees.Count; r++)
+                {
+                    TreeRenderer tr = mapTrees[r];
+                    if (tr != null && seen.Add(tr)) renderers.Add(tr);
+                }
+            }
+
             var validData = new List<byte[]>();
             int totalCount = 0;
-            for (int r = 0; r < renderers.Length; r++)
+            for (int r = 0; r < renderers.Count; r++)
             {
                 TreeRenderer renderer = renderers[r];
                 if (renderer == null || renderer.PositionData == null || !renderer.gameObject.scene.IsValid()) continue;

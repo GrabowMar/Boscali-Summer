@@ -14,6 +14,8 @@ namespace BoscaliSummer.Core.Game
 
         private static HashSet<string> disabled = new HashSet<string>(StringComparer.Ordinal);
         private static HashSet<string> requiredDisabled = new HashSet<string>(StringComparer.Ordinal);
+        private static HashSet<string> remoteDisabledBattlefield = new HashSet<string>(StringComparer.Ordinal);
+        private static bool remoteBattlefieldOverrideActive;
 
         public static event Action Changed;
         public static event Action Preparing;
@@ -25,9 +27,21 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;
 
-        public static bool AllowsModule(string id) => id != null && (IsCore(id) || !disabled.Contains(id) && !requiredDisabled.Contains(id));
+        public static bool HasRemoteBattlefieldOverrides => remoteBattlefieldOverrideActive;
+
+        public static bool AllowsModule(string id)
+        {
+            if (id == null) return false;
+            if (IsCore(id)) return true;
+            if (requiredDisabled.Contains(id)) return false;
+            if (remoteBattlefieldOverrideActive && IsBattlefield(id))
+                return !remoteDisabledBattlefield.Contains(id);
+            return !disabled.Contains(id);
+        }
 
         internal static bool RequiredOff(string id) => requiredDisabled.Contains(id) && !IsCore(id);
+
+        internal static bool IsLocallyDisabled(string id) => id != null && disabled.Contains(id);
 
         public static void SetRequiredDisabled(IEnumerable<string> ids)
         {
@@ -68,6 +82,19 @@ namespace BoscaliSummer.Core.Game
         /// <summary>The systems switched off for this mission, in the form <see cref="Parse"/> reads back.</summary>
         public static string DisabledList => Format(disabled);
 
+        public static string[] GetDisabledBattlefieldModules()
+        {
+            var list = new List<string>();
+            for (int i = 0; i < BattlefieldModules.Length; i++)
+            {
+                string id = BattlefieldModules[i];
+                if (!AllowsModule(id)) list.Add(id);
+            }
+            return list.ToArray();
+        }
+
+        public static string DisabledBattlefieldList => Format(GetDisabledBattlefieldModules());
+
         public static void SetDisabled(IEnumerable<string> ids)
         {
             var next = new HashSet<string>(ids ?? Array.Empty<string>(), StringComparer.Ordinal);
@@ -75,6 +102,53 @@ namespace BoscaliSummer.Core.Game
             if (next.SetEquals(disabled)) return;
             disabled = next;
             Changed?.Invoke();
+        }
+
+        public static void ApplyRemoteBattlefieldOverrides(IEnumerable<string> hostDisabledBattlefieldIds)
+        {
+            var next = new HashSet<string>(StringComparer.Ordinal);
+            if (hostDisabledBattlefieldIds != null)
+            {
+                foreach (string id in hostDisabledBattlefieldIds)
+                    if (IsBattlefield(id)) next.Add(id);
+            }
+
+            if (remoteBattlefieldOverrideActive && next.SetEquals(remoteDisabledBattlefield)) return;
+
+            bool changed = false;
+            for (int i = 0; i < BattlefieldModules.Length; i++)
+            {
+                string id = BattlefieldModules[i];
+                if (AllowsModule(id) != (!requiredDisabled.Contains(id) && !next.Contains(id)))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+
+            remoteBattlefieldOverrideActive = true;
+            remoteDisabledBattlefield = next;
+            if (changed) Changed?.Invoke();
+        }
+
+        public static void ClearRemoteBattlefieldOverrides()
+        {
+            if (!remoteBattlefieldOverrideActive) return;
+
+            bool changed = false;
+            for (int i = 0; i < BattlefieldModules.Length; i++)
+            {
+                string id = BattlefieldModules[i];
+                if (AllowsModule(id) != (!requiredDisabled.Contains(id) && !disabled.Contains(id)))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+
+            remoteBattlefieldOverrideActive = false;
+            remoteDisabledBattlefield.Clear();
+            if (changed) Changed?.Invoke();
         }
 
         public static void PrepareMission() => Preparing?.Invoke();

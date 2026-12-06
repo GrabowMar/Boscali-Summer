@@ -35,6 +35,7 @@ internal sealed class SquadNet : MonoBehaviour
     internal const byte ProtocolVersion = 4;
     private const float FastPoll = 1f, IdlePoll = 5f;
     private SquadManager manager;
+    private NetHub hub;
     private readonly SenderThrottle nextReply = new SenderThrottle();
     private float nextPrune, lastQuery = -10f;
     private uint scene, token;
@@ -44,12 +45,26 @@ internal sealed class SquadNet : MonoBehaviour
     internal void Configure(SquadManager owner, ModuleContext ctx)
     {
         manager = owner;
+        if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
+        hub = ctx.Net;
+        if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
         ctx.AddNetMessage<SquadQuery>(WriteQuery, ReadQuery, onServer: ReceiveQuery);
         ctx.AddNetMessage<SquadSnapshot>(WriteSnapshot, ReadSnapshot, onClient: ReceiveSnapshot);
     }
 
     internal void ResetScene() { ResetClient(); nextReply.Clear(); }
     private void ResetClient() { scene++; pending = false; requestedHq = null; lastQuery = -10f; }
+
+    private void OnClientAuthenticated(INetworkPlayer sender)
+    {
+        if (!MissionProfile.AllowsModule("squad") || !GameAccess.IsServer() || !MissionManager.IsRunning ||
+            sender == null || !sender.IsAuthenticated || sender.IsHost ||
+            !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+        SquadSnapshot snapshot = manager.Snapshot(player);
+        snapshot.Scene = 0; snapshot.Token = 0;
+        if (NetHub.Live != null) NetHub.Live.SendTo(sender, snapshot);
+        else sender.Send(snapshot);
+    }
 
     private void Update()
     {
@@ -86,11 +101,11 @@ internal sealed class SquadNet : MonoBehaviour
 
     private void ReceiveQuery(INetworkPlayer sender, SquadQuery query)
     {
-        if (!MissionProfile.AllowsModule("squad") || !GameAccess.IsServer() || !MissionManager.IsRunning || query.Protocol != ProtocolVersion ||
+        if (!MissionProfile.AllowsModule("squad") || !GameAccess.IsServer() || !MissionManager.IsRunning ||
             sender == null || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
         ulong id = PlayerIdentity.Of(player);
         float now = Time.unscaledTime;
-        if (!nextReply.Allow(id, now, 0.75f)) return;
+        if (id == PlayerIdentity.None || !nextReply.Allow(id, now, 0.75f) || query.Protocol != ProtocolVersion) return;
         SquadSnapshot snapshot = manager.Snapshot(player);
         if (query.Revision != 0 && query.Revision == snapshot.Revision)
             snapshot = new SquadSnapshot { Protocol = ProtocolVersion, Revision = snapshot.Revision, Unchanged = true };
@@ -101,13 +116,26 @@ internal sealed class SquadNet : MonoBehaviour
 
     private void ReceiveSnapshot(INetworkPlayer sender, SquadSnapshot snapshot)
     {
-        if (!MissionProfile.AllowsModule("squad") || GameAccess.IsServer() || !pending || snapshot.Protocol != ProtocolVersion || snapshot.Scene != scene ||
-            snapshot.Token != token || !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.HQ != requestedHq) return;
+        if (!MissionProfile.AllowsModule("squad") || GameAccess.IsServer() || snapshot.Protocol != ProtocolVersion ||
+            !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.HQ == null) return;
+        bool initialPush = snapshot.Scene == 0 && snapshot.Token == 0 && manager.AppliedRevision == 0 &&
+            (requestedHq == null || requestedHq == local.HQ);
+        if (initialPush)
+        {
+            requestedHq = local.HQ;
+            if (!snapshot.Unchanged) manager.Apply(snapshot, PlayerIdentity.Of(local));
+            return;
+        }
+        if (!pending || snapshot.Scene != scene || snapshot.Token != token || local.HQ != requestedHq) return;
         pending = false;
         if (!snapshot.Unchanged) manager.Apply(snapshot, PlayerIdentity.Of(local));
     }
 
-    private void OnDestroy() => ResetScene();
+    private void OnDestroy()
+    {
+        if (hub != null) { hub.ClientAuthenticated -= OnClientAuthenticated; hub = null; }
+        ResetScene();
+    }
 
     private static void WriteText(NetworkWriter w, string text) => w.WriteString(NetText.Clip(text, 192));
     private static string ReadText(NetworkReader r) => NetText.Clip(r.ReadString(), 192);

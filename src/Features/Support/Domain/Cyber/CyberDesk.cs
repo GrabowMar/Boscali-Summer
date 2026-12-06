@@ -88,6 +88,7 @@ internal sealed class CyberNetwork
     private readonly CyberAnchorSet anchors;
     private readonly List<CyberIntrusion> active = new List<CyberIntrusion>(MaxIntrusions);
     private readonly List<CyberEvent> events = new List<CyberEvent>(16);
+    private readonly List<HeldNode> heldScratch = new List<HeldNode>(CyberRules.MaxHeldPerIntrusion);
     private int nextId;
 
     public CyberNetwork(CyberAnchorSet anchors) { this.anchors = anchors; }
@@ -220,11 +221,16 @@ internal sealed class CyberNetwork
             CyberIntrusion x = active[i];
             if (x.Ended) continue;
             if (anchors.Health(AnchorKind.EwTruck, x.Truck) == AnchorHealth.Down) { EndIntrusion(x, IntrusionEnd.SourceDown); continue; }
-            var before = new List<HeldNode>(x.Held);
+            heldScratch.Clear();
+            for (int h = 0; h < x.Held.Count; h++) heldScratch.Add(x.Held[h]);
             IntrusionStep step = x.Advance(now, traceFactor);
             if (step.Traced)
             {
-                foreach (HeldNode h in before) events.Add(new CyberEvent(CyberEventKind.Released, x.Operator, x.Id, h.NodeId, h.Kind, IntrusionEnd.Traced));
+                for (int h = 0; h < heldScratch.Count; h++)
+                {
+                    HeldNode hn = heldScratch[h];
+                    events.Add(new CyberEvent(CyberEventKind.Released, x.Operator, x.Id, hn.NodeId, hn.Kind, IntrusionEnd.Traced));
+                }
                 events.Add(new CyberEvent(CyberEventKind.Traced, x.Operator, x.Id, 0, default, IntrusionEnd.Traced));
                 anchors.Trace(x.Truck, now);
                 continue;
@@ -248,8 +254,13 @@ internal sealed class CyberNetwork
 
     private void EndIntrusion(CyberIntrusion x, IntrusionEnd why)
     {
-        foreach (HeldNode h in new List<HeldNode>(x.Held))
+        heldScratch.Clear();
+        for (int i = 0; i < x.Held.Count; i++) heldScratch.Add(x.Held[i]);
+        for (int i = 0; i < heldScratch.Count; i++)
+        {
+            HeldNode h = heldScratch[i];
             events.Add(new CyberEvent(CyberEventKind.Released, x.Operator, x.Id, h.NodeId, h.Kind, why));
+        }
         x.Finish(why);
     }
 

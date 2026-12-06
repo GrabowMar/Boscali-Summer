@@ -106,39 +106,38 @@ internal sealed class AircraftModule : FeatureModule
                     typeof(LanceTurbineThrottlePatch),
                     typeof(HawcxGlowPatch),
 
-                    // Drone pilot & roster
-                    typeof(DronePilotAxesPatch),
-                    typeof(DronePilotActionsPatch),
-                    typeof(DronePilotSteeringPatch),
-                    typeof(DronePrefabRegistrationPatch),
-                    typeof(RetiredGlaiveLoadoutPatch),
+                // Drone pilot & roster
+                typeof(DronePilotAxesPatch),
+                typeof(DronePilotActionsPatch),
+                typeof(DronePilotSteeringPatch),
+                typeof(DronePrefabRegistrationPatch),
 
-                    // Countermeasure pods & runtime stores
-                    typeof(AegisRegisterPatch),
-                    typeof(AegisCountermeasureOrderPatch),
-                    typeof(AegisCountermeasureRemovalPatch),
-                    typeof(AegisCountermeasureRearmPatch),
-                    typeof(AegisIndicatorPatch),
-                    typeof(AegisCombatHudPatch),
-                    typeof(AegisFinsPatch),
-                    typeof(AlexRegisterPatch),
-                    typeof(HiddenPodRegisterPatch),
-                    typeof(AiLoadoutFilterPatch),
-                    typeof(StorePrefabsPatch),
-                    typeof(StoreBlockedPatch),
+                // Countermeasure pods & runtime stores
+                typeof(AegisRegisterPatch),
+                typeof(AegisCountermeasureOrderPatch),
+                typeof(AegisCountermeasureRemovalPatch),
+                typeof(AegisCountermeasureRearmPatch),
+                typeof(AegisIndicatorPatch),
+                typeof(AegisCombatHudPatch),
+                typeof(AegisFinsPatch),
+                typeof(AlexRegisterPatch),
+                typeof(HiddenPodRegisterPatch),
+                typeof(AiLoadoutFilterPatch),
+                typeof(StorePrefabsPatch),
+                typeof(StoreBlockedPatch),
 
-                    // SA-74N fallout & blast
-                    typeof(Sa74DetonatePatch),
-                    typeof(Sa74ReleasedPatch),
-                    typeof(Sa74DetonationReplayPatch),
-                    typeof(Sa74SavedLoadoutPatch),
-                    typeof(Sa74BlastTargetsPatch),
-                    typeof(Sa74WinterPatch),
-                    typeof(Sa74PressureTimingPatch),
-                    typeof(Sa74LightningPatch),
-                    typeof(Sa74NativeBlastAudioPatch),
-                    typeof(Sa74BuildingRegistrationPatch),
-                    typeof(Sa74MapBuildingRegistrationPatch),
+                // SA-74N fallout & blast
+                typeof(Sa74DetonatePatch),
+                typeof(Sa74ReleasedPatch),
+                typeof(Sa74DetonationReplayPatch),
+                typeof(Sa74SavedLoadoutPatch),
+                typeof(Sa74BlastTargetsPatch),
+                typeof(Sa74WinterPatch),
+                typeof(Sa74PressureTimingPatch),
+                typeof(Sa74LightningPatch),
+                typeof(Sa74NativeBlastAudioPatch),
+                typeof(Sa74BuildingRegistrationPatch),
+                typeof(Sa74MapBuildingRegistrationPatch),
                 });
             }
 
@@ -152,7 +151,7 @@ internal sealed class AircraftModule : FeatureModule
         ctx.OnTeardown(() => Log = null);
 
         // Settings
-        MegaplaneSettings.Current = new MegaplaneSettings(ctx.Settings("Megaplane"), ctx.Registry.File);
+        MegaplaneSettings.Current = new MegaplaneSettings(ctx.Settings("Megaplane"));
 
         // KY-44 Groza
         MapLoadPatch.WrapResult = MegaplaneClientMapReady.WaitIfNeeded;
@@ -161,6 +160,7 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<MegaplaneStateMessage>(MegaplaneWire.WriteState, MegaplaneWire.ReadState, onClient: MegaplaneNet.ReceiveState);
         ctx.AddNetMessage<MegaplaneAskMessage>(MegaplaneWire.WriteAsk, MegaplaneWire.ReadAsk, onServer: MegaplaneNet.ReceiveAsk);
         ctx.AddNetMessage<MegaplaneDamageSeed>(MegaplaneDamageSeed.Write, MegaplaneDamageSeed.Read, onClient: MegaplaneNet.ReceiveDamage);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += MegaplaneNet.OnClientAuthenticated;
         if (!UnityEngine.Application.isBatchMode) ctx.AddSceneService<MegaplaneOperationsHud>(57);
 
         // XF-72 Nightjar
@@ -175,6 +175,7 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddSceneService<SkylarkNet>(81);
         ctx.AddNetMessage<SkylarkIntent>(SkylarkNet.WriteIntent, SkylarkNet.ReadIntent, onServer: SkylarkNet.ReceiveIntent);
         ctx.AddNetMessage<SkylarkState>(SkylarkNet.WriteState, SkylarkNet.ReadState, onClient: SkylarkNet.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += SkylarkNet.OnClientAuthenticated;
         AircraftCapabilityState.Skylark.Bind(
             () => MissionProfile.AllowsModule("skylark") && skylarkControl.Active,
             () => skylarkControl.Drive,
@@ -194,6 +195,11 @@ internal sealed class AircraftModule : FeatureModule
 
         ctx.OnTeardown(() =>
         {
+            if (ctx.Net != null)
+            {
+                ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
+            }
             MapLoadPatch.WrapResult = null;
             AircraftCapabilityState.CarrierBay.Unbind();
             if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
@@ -222,7 +228,6 @@ internal sealed class AircraftModule : FeatureModule
         Sa74Store.Register(ctx);
 
         ctx.AddSceneService<RuntimeStoreService>(55);
-        ctx.AddSceneService<GlaiveRoster>(57);
         ctx.AddSceneService<VanguardPricing>(60);
         ctx.AddSceneService<VanguardHudFeeds>(60);
         ctx.AddSceneService<AegisService>(60);
@@ -262,6 +267,14 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<MaldxEvent>(MaldxNet.Write, MaldxNet.Read, onClient: MaldxNet.Receive);
         ctx.AddNetMessage<OrcaNotice>(OrcaNet.Write, OrcaNet.Read, onClient: OrcaNet.Receive);
 
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += VanguardNet.OnClientAuthenticated;
+            ctx.Net.ClientAuthenticated += SkywellNet.OnClientAuthenticated;
+            ctx.Net.ClientAuthenticated += RemoraNet.OnClientAuthenticated;
+            ctx.Net.ClientAuthenticated += Sa74Net.OnClientAuthenticated;
+        }
+
         ctx.AddSceneService<DronePilot>(60).Configure(net, droneControls);
         ctx.AddSceneService<DroneFlightView>(60);
         ctx.AddSceneService<DroneFlightHud>(60).Configure(droneControls);
@@ -288,6 +301,13 @@ internal sealed class AircraftModule : FeatureModule
 
         ctx.OnTeardown(() =>
         {
+            if (ctx.Net != null)
+            {
+                ctx.Net.ClientAuthenticated -= VanguardNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= SkywellNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= RemoraNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Sa74Net.OnClientAuthenticated;
+            }
             AircraftCapabilityState.Skywell.Unbind();
             AircraftCapabilityState.Drones.Unbind();
             scopeGauges.Unregister();

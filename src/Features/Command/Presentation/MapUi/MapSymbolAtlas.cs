@@ -57,13 +57,37 @@ internal static class MapSymbolAtlas
 
     private static Sprite Vanilla(string name)
     {
+        if (vanilla.TryGetValue(name, out Sprite cached)) return cached;
         if (!vanillaScanned)
         {
-            vanillaScanned = true;
-            foreach (Sprite sprite in Resources.FindObjectsOfTypeAll<Sprite>())
-                if (sprite != null && sprite.name.Contains("mapIcon", StringComparison.OrdinalIgnoreCase) &&
-                    !vanilla.ContainsKey(sprite.name)) vanilla.Add(sprite.name, sprite);
+            Encyclopedia encyclopedia = Encyclopedia.i;
+            if (encyclopedia != null)
+            {
+                IndexDefinitions(encyclopedia.aircraft);
+                IndexDefinitions(encyclopedia.ships);
+                IndexDefinitions(encyclopedia.buildings);
+                IndexDefinitions(encyclopedia.vehicles);
+                IndexDefinitions(encyclopedia.missiles);
+            }
+            if (!vanilla.ContainsKey(name))
+            {
+                vanillaScanned = encyclopedia != null;
+                foreach (Sprite sprite in Resources.FindObjectsOfTypeAll<Sprite>())
+                    if (sprite != null && sprite.name.Contains("mapIcon", StringComparison.OrdinalIgnoreCase) &&
+                        !vanilla.ContainsKey(sprite.name)) vanilla.Add(sprite.name, sprite);
+            }
         }
         return vanilla.TryGetValue(name, out Sprite found) ? found : null;
+    }
+
+    private static void IndexDefinitions<T>(IReadOnlyList<T> definitions) where T : UnitDefinition
+    {
+        if (definitions == null) return;
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            Sprite icon = definitions[i] != null ? definitions[i].mapIcon : null;
+            if (icon != null && !vanilla.ContainsKey(icon.name))
+                vanilla.Add(icon.name, icon);
+        }
     }
 }

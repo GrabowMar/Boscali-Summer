@@ -484,6 +484,8 @@ internal static partial class VanillaMfdRebuild
             group == 0 ? encyclopedia.buildings : group == 1 ? encyclopedia.vehicles : group == 2 ? encyclopedia.ships :
             (IReadOnlyList<UnitDefinition>)encyclopedia.aircraft;
 
+        private readonly MissionStatsTracker.Stat[] ledgerValues = new MissionStatsTracker.Stat[4];
+
         private void RefreshLedger(FactionHQ hq)
         {
             if (ledgerRows == null) return;
@@ -497,15 +499,15 @@ internal static partial class VanillaMfdRebuild
                 return;
             }
             MissionStatsTracker.TypeStat category = LedgerCategory(hq.missionStatsTracker);
-            MissionStatsTracker.Stat[] values =
-            {
-                category.buildings, category.vehicles, category.ships, category.aircraft,
-            };
+            ledgerValues[0] = category.buildings;
+            ledgerValues[1] = category.vehicles;
+            ledgerValues[2] = category.ships;
+            ledgerValues[3] = category.aircraft;
             bool reserves = view == ForcesView.Reserves, losses = view == ForcesView.Losses;
             bool same = ledgerShowsData && !ledgerDirty;
             for (int i = 0; i < ledgerRows.Length; i++)
             {
-                MissionStatsTracker.Stat stat = values[i];
+                MissionStatsTracker.Stat stat = ledgerValues[i];
                 float value = reserves ? ReserveCount(hq, i) : LedgerValue(stat);
                 float denominator = reserves ? Mathf.Max(1f, value + stat.current) : Mathf.Max(1f, stat.total);
                 chartPrimary[i] = value;

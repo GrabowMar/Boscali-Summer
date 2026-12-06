@@ -120,11 +120,15 @@ internal sealed class StrChainPart : StrPart
 
     private StrOfficerRow SelectedRow() => selectedRow >= 0 && selectedRow < shown && list != null ? list[selectedRow] : null;
 
+    private TMP_Text[] dossierTexts;
+
     protected override void Apply(StrViewModel vm)
     {
         StrStaffView s = vm.Staff;
         bool roster = s.Mode == StrStaffMode.Roster;
-        foreach (string id in new[] { StrControlIds.InfoSide(false), StrControlIds.InfoSide(true), StrControlIds.InfoLocate }) Controls.Remove(id);
+        Controls.Remove(StrControlIds.InfoSide(false));
+        Controls.Remove(StrControlIds.InfoSide(true));
+        Controls.Remove(StrControlIds.InfoLocate);
         for (int i = 1; i <= StrViewModel.MaxOfficers; i++) Controls.Remove(StrControlIds.InfoPost(i));
         list = enemySide ? s.Enemy : s.Own;
         shown = roster ? (enemySide ? s.EnemyCount : s.OwnCount) : 0;
@@ -167,7 +171,8 @@ internal sealed class StrChainPart : StrPart
         portraitFrame.gameObject.SetActive(on);
         portraitIcon.gameObject.SetActive(on);
         dossierRule.gameObject.SetActive(on);
-        foreach (TMP_Text t in new[] { dossierName, dossierRole, stationKey, stationValue, intelKey, intelValue, noTraits, locateWhy }) t.gameObject.SetActive(on);
+        dossierTexts ??= new[] { dossierName, dossierRole, stationKey, stationValue, intelKey, intelValue, noTraits, locateWhy };
+        for (int i = 0; i < dossierTexts.Length; i++) dossierTexts[i].gameObject.SetActive(on);
         for (int i = 0; i < traits.Length; i++) traits[i].gameObject.SetActive(on && i < o.TraitCount);
         bool button = on && !o.Own;
         locate.SetActive(button);

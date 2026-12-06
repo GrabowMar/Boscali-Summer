@@ -37,7 +37,6 @@ internal sealed partial class LivingFrontService
         for (int i = 0; i < ranked.Count; i++)
             if (i != urgent && ranked[i].Front.Key != dropped) offers.Add(new DeckOffer(ranked[i].Front.Key, ranked[i].Kind, ranked[i].Score));
         DeckRules.Maintain(war.Deck, offers, war.Active?.Key, ref war.NextId, ref war.Revision);
-        if (war.Deck.Count > 0 && war.FirstDeckAt < 0f) war.FirstDeckAt = now;
         if (war.Active != null || war.Deck.Count == 0) war.DeadlineArmed = false;
         else if (!war.DeadlineArmed)
         {
@@ -108,9 +107,7 @@ internal sealed partial class LivingFrontService
 
         if (live != null)
         {
-            if (byStaff && !live.PickedByStaff) war.StaffOverrides++;
             EndOperation(war, TheaterOutcome.Redirected, TheaterWhy.None, now, "");
-            war.Redirects++;
         }
         float hold = 0f;
         bool hasHold = Territory != null && Territory.TryGetHoldStrength(war.HQ.GetInstanceID(), read.X, read.Z, out hold);
@@ -126,7 +123,6 @@ internal sealed partial class LivingFrontService
             LockUntil = byStaff ? 0f : now + LivingWarRules.PickLockSeconds,
         };
         war.DeadlineArmed = false;
-        if (byStaff) { war.StaffPicks++; war.StaffPickedAt = now; } else war.PilotPicks++;
         if (priority != null) priority.SetDirectedFix(war.HQ, read.Key, read.Name, read.X, read.Z);
         DirectNaval(war);
         string line = (byStaff ? "STAFF SELECTED " : "SELECTED ") + TheaterWords.Kind(kind) + " " + read.Name;
@@ -163,7 +159,6 @@ internal sealed partial class LivingFrontService
         if (live != null)
         {
             EndOperation(war, TheaterOutcome.Redirected, TheaterWhy.None, now, "");
-            war.Redirects++;
         }
         TheaterCarrier carrier = CarrierOf(read);
         string placeId = null;
@@ -176,7 +171,6 @@ internal sealed partial class LivingFrontService
             PhaseSince = now, PickedById = actor.Id, PickedBy = actor.Callsign, LockUntil = now + LivingWarRules.PickLockSeconds,
         };
         war.DeadlineArmed = false;
-        war.PilotPicks++;
         if (priority != null) priority.SetDirectedFix(war.HQ, read.Key, read.Name, ox, oz);
         DirectNaval(war);
         string line = "DRAWN " + TheaterWords.Kind(kind) + " " + read.Name;
@@ -294,7 +288,6 @@ internal sealed partial class LivingFrontService
         if (reward.Funds > 0 || reward.Morale > 0)
         {
             war.HQ.AddBonusFunds(reward.Funds);
-            war.RewardPaidTotal += reward.Funds;
             if (war.PaidUntil.Count >= MaximumRemembered) PruneExpired(war.PaidUntil, now);
             war.PaidUntil[op.Key] = now + LivingWarRules.RewardCooldownSeconds;
             try { if (TheaterStateService.Active != null) TheaterStateService.Active.Award(war.HQ.GetInstanceID(), reward.Morale); }
@@ -306,7 +299,6 @@ internal sealed partial class LivingFrontService
             Funds = Mathf.Clamp(reward.Funds, 0, 100000), Morale = Mathf.Clamp(reward.Morale, -10, 10),
         };
         war.LastResultAt = now;
-        war.ResultFunds += war.LastResult.Funds;
         war.Log.Add(TheaterWords.Result(op.Kind, op.Name, outcome, reward.Funds, by));
         Plugin.Logger?.LogInfo("Living Front " + war.HQ.faction.factionName + " " + op.Name + " " + TheaterWords.Outcome(outcome) +
             (why == TheaterWhy.None ? "" : " (" + TheaterWords.Why(why) + ")"));

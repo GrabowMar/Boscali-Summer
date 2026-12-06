@@ -6,6 +6,7 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Runtime;
     internal static class ExternalRadialBridge
     {
         private static readonly List<RadialMenuAction> LiveActions = new List<RadialMenuAction>(16);
+        private static readonly HashSet<RadialMenuAction> Seen = new HashSet<RadialMenuAction>();
         private static RadialMenuMain trackedMenu;
         private static RadialMenuAction[] baselineMain;
         private static bool menuSwapped;
@@ -13,6 +14,7 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Runtime;
         public static void Reset()
         {
             LiveActions.Clear();
+            Seen.Clear();
             trackedMenu = null;
             baselineMain = null;
             menuSwapped = false;
@@ -49,9 +51,10 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Runtime;
             RadialMenuAction[] currentMain = main.actionsMain;
             w.ExternalMenuSwapped = baselineMain != null && currentMain != null && !ArraysEqual(baselineMain, currentMain);
 
-            var seen = new HashSet<RadialMenuAction>();
-            ScanList(currentMain, aircraft, w, seen);
-            ScanList(main.actionsWeapons, aircraft, w, seen);
+            Seen.Clear();
+            ScanList(currentMain, aircraft, w, Seen);
+            ScanList(main.actionsWeapons, aircraft, w, Seen);
+            Seen.Clear();
         }
 
         public static bool TriggerExternal(int index, Aircraft aircraft)

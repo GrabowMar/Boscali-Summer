@@ -61,7 +61,7 @@ internal sealed partial class StoresHeader
         for (int i = 0; i < Art.Length; i++) Art[i] = default;
     }
 
-    public void Paint(ScopeCanvas g, in BoardGeometry geo, bool stackLayout, int declutterLevel, float clock, bool flashOn, bool storesShown)
+    public void Paint(ScopeCanvas g, in BoardGeometry geo, float clock, bool flashOn, bool storesShown)
     {
         WeaponDrawn = CmDrawn = CapDrawn = false;
         for (int i = 0; i < Art.Length; i++) Art[i] = default;

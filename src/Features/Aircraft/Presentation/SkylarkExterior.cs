@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO.Compression;
 using System.IO;
-using System.Linq;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
@@ -484,7 +483,13 @@ internal static class SkylarkDucts
                 var lathe = new List<Vector2>();
                 cowl.GetUVs(0, lathe);
                 for (int channel = 0; channel < skinUv.Length; channel++)
-                    cowl.SetUVs(channel, lathe.Select(uv => skinUv[channel] + new Vector2(uv.x / 16f, uv.y / 4f) * PatchUv).ToArray());
+                {
+                    var mapped = new Vector2[lathe.Count];
+                    Vector2 baseUv = skinUv[channel];
+                    for (int u = 0; u < lathe.Count; u++)
+                        mapped[u] = baseUv + new Vector2(lathe[u].x / 16f, lathe[u].y / 4f) * PatchUv;
+                    cowl.SetUVs(channel, mapped);
+                }
                 cowl.RecalculateTangents();
                 nodes[name] = Attach(name, duct, cowl, new[] { ring.sharedMaterial }, layer, shadows);
             }
@@ -510,10 +515,13 @@ internal static class SkylarkDucts
             // The blur disc was sized for the prefab blades; grow it to the new tip radius, then swap the blade mesh. The prefab hub
             // pod (shown with the blur) is emptied: the slim spinner stays visible at every speed.
             float grow = TipGrowth(duct, rotor);
-            var scaled = new List<Transform>();
+            var scaled = new List<Transform>(2);
             foreach (Transform part in new[] { rotor, nodes["Rotor_" + suffix + "_Blur"] })
             {
-                if (scaled.Any(part.IsChildOf)) continue;
+                bool isChild = false;
+                for (int s = 0; s < scaled.Count; s++)
+                    if (part.IsChildOf(scaled[s])) { isChild = true; break; }
+                if (isChild) continue;
                 part.localScale = Vector3.Scale(part.localScale, new Vector3(grow, grow, 1f));
                 scaled.Add(part);
             }

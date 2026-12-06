@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine.Rendering;
@@ -33,7 +32,12 @@ internal static class SkylarkTemplate
     internal static string ArtBundle => bundle != null ? bundle.name : null;
     internal static Texture2D LoadTexture(string filename) => bundle.LoadAsset<Texture2D>(ArtRoot + "textures/" + filename);
 
-    internal static Transform Node(Transform root, string name) => root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
+    internal static Transform Node(Transform root, string name)
+    {
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name == name) return t;
+        return null;
+    }
 
     private static readonly string[] Optional =
     {
@@ -64,7 +68,9 @@ internal static class SkylarkTemplate
             ((INetworkDefinition)turret).LookupIndex = encyclopedia.IndexLookup.Count;
             encyclopedia.IndexLookup.Add(turret);
             Encyclopedia.WeaponLookup.Add(SkylarkWeapons.TurretKey, turret);
-            Definition.mass = Definition.unitPrefab.GetComponentsInChildren<UnitPart>(true).Sum(p => p.mass);
+            float totalMass = 0f;
+            foreach (UnitPart part in Definition.unitPrefab.GetComponentsInChildren<UnitPart>(true)) totalMass += part.mass;
+            Definition.mass = totalMass;
 
             var manager = GameAccess.NetworkManagerOrNull;
             if (manager != null && manager.ClientObjectManager != null)
@@ -82,7 +88,10 @@ internal static class SkylarkTemplate
 
     private static AircraftDefinition Build(Encyclopedia encyclopedia)
     {
-        AircraftDefinition donor = encyclopedia.aircraft.First(d => d.jsonKey == "VTOLTrainer1");
+        AircraftDefinition donor = null;
+        for (int i = 0; i < encyclopedia.aircraft.Count; i++)
+            if (encyclopedia.aircraft[i].jsonKey == "VTOLTrainer1") { donor = encyclopedia.aircraft[i]; break; }
+        if (donor == null) throw new InvalidOperationException("VTOLTrainer1 donor aircraft not found.");
         GameObject art = bundle.LoadAsset<GameObject>(ArtRoot + "bs_skylark.prefab");
         if (art == null) throw new InvalidOperationException("The Boscali Summer Blueprinter pack has no usable BS_Skylark prefab.");
         holder = new GameObject("SkylarkTemplates");
@@ -140,7 +149,9 @@ internal static class SkylarkTemplate
         model.name = "SkylarkVisuals";
         model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         model.localScale = Vector3.one;
-        Dictionary<string, Transform> nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+        var nodes = new Dictionary<string, Transform>();
+        foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            if (!nodes.ContainsKey(t.name)) nodes.Add(t.name, t);
         Scale = (Vector3.Distance(nodes["Duct_FL"].position, nodes["Duct_RL"].position) + Vector3.Distance(nodes["Duct_FR"].position, nodes["Duct_RR"].position)) * .5f / ReferenceArm;
         definition.width = 7.3f * Scale;
         definition.height = 2.55f * Scale;
@@ -164,8 +175,10 @@ internal static class SkylarkTemplate
         SkylarkGeometry.WireDisintegration(aircraft);
         go.AddComponent<SkylarkDamage>().Configure(aircraft, nodes, wreck);
         go.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
-        string[] absent = Optional.Where(n => !nodes.ContainsKey(n)).ToArray();
-        if (absent.Length > 0) Debug.Log("[Skylark] art without optional nodes (those features stay off): " + string.Join(", ", absent));
+        var absentList = new List<string>();
+        for (int i = 0; i < Optional.Length; i++)
+            if (!nodes.ContainsKey(Optional[i])) absentList.Add(Optional[i]);
+        if (absentList.Count > 0) Debug.Log("[Skylark] art without optional nodes (those features stay off): " + string.Join(", ", absentList));
         return definition;
     }
 
@@ -173,8 +186,8 @@ internal static class SkylarkTemplate
     {
         Transform root = aircraft.transform;
         AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
-        Renderer[] nativeRenderers = root.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(model)).ToArray();
-        foreach (Renderer r in nativeRenderers) r.enabled = false;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+            if (!r.transform.IsChildOf(model)) r.enabled = false;
         foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
 
@@ -207,9 +220,15 @@ internal static class SkylarkTemplate
         if (nodes.TryGetValue("Internal_Radar", out Transform radarNode) && nodes.TryGetValue("Fuselage_Nose", out Transform noseNode))
             radarNode.SetParent(noseNode, true);
 
-        var byName = parts.ToDictionary(part => part.name);
+        var byName = new Dictionary<string, AeroPart>(parts.Length);
+        var originalPositions = new Dictionary<AeroPart, Vector3>(parts.Length);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            AeroPart part = parts[i];
+            if (!byName.ContainsKey(part.name)) byName.Add(part.name, part);
+            originalPositions[part] = part.transform.position;
+        }
         AeroPart rootPart = aircraft.GetComponent<AeroPart>();
-        var originalPositions = parts.ToDictionary(part => part, part => part.transform.position);
         foreach (AeroPart part in parts)
         {
             if (part == rootPart) continue;
@@ -237,14 +256,21 @@ internal static class SkylarkTemplate
             part.transform.SetPositionAndRotation(mapping.TryGetValue(part.name, out string name) ? nodes[name].position : originalPositions[part] * 0.65f, root.rotation);
         }
 
-        AudioClip fallbackBreakSound = parts.SelectMany(p => p.Joints ?? Array.Empty<PartJoint>())
-            .Select(j => j.breakSound).FirstOrDefault(c => c != null);
+        AudioClip fallbackBreakSound = null;
+        for (int i = 0; i < parts.Length && fallbackBreakSound == null; i++)
+        {
+            PartJoint[] joints = parts[i].Joints;
+            if (joints == null) continue;
+            for (int j = 0; j < joints.Length; j++)
+                if (joints[j] != null && joints[j].breakSound != null) { fallbackBreakSound = joints[j].breakSound; break; }
+        }
         GameObject[] fallbackDisFx = byName.TryGetValue("nose", out AeroPart donorNose) ? donorNose.disintegrationEffects : Array.Empty<GameObject>();
         if (byName.TryGetValue("nozzle_main", out AeroPart radomePart) && donorNose != null)
             radomePart.armorProperties = donorNose.armorProperties;
         if (byName.TryGetValue("elevator_R", out AeroPart rightIntake) && byName.TryGetValue("cockpit_R", out AeroPart leftIntake))
             rightIntake.armorProperties = leftIntake.armorProperties;
 
+        float rawPartMass = 0f;
         foreach (AeroPart part in parts)
         {
             if (mapping.TryGetValue(part.name, out string name)) nodes[name].SetParent(part.transform, true);
@@ -254,6 +280,7 @@ internal static class SkylarkTemplate
             part.centerOfLift = Vector3.zero;
             part.centerOfMass = null;
             if (part.name == "elevator_R" || part.name == "nozzle_main") part.SetWingArea(0);
+            rawPartMass += part.mass;
 
             if (part == rootPart)
             {
@@ -265,12 +292,12 @@ internal static class SkylarkTemplate
             AeroPart parentPart = partParents.TryGetValue(part.name, out string pName) && byName.TryGetValue(pName, out AeroPart found) ? found : rootPart;
             RewireJoint(part, parentPart, fallbackBreakSound);
         }
-        float scale = EmptyMass / parts.Sum(part => part.mass);
+        float scale = EmptyMass / rawPartMass;
         foreach (AeroPart part in parts) part.mass *= scale;
 
         void Reassign(string name, float mass, string recipient = Key)
         {
-            AeroPart source = parts.First(p => p.name == name), target = parts.First(p => p.name == recipient);
+            AeroPart source = byName[name], target = byName[recipient];
             target.mass += source.mass - mass;
             source.mass = mass;
         }
@@ -284,7 +311,8 @@ internal static class SkylarkTemplate
             if (tank.part != null && (tank.part.name == "nozzle_main" || tank.part.name == "cockpit_R" || tank.part.name == "elevator_R"))
                 Object.DestroyImmediate(tank);
         FuelTank[] tanks = root.GetComponentsInChildren<FuelTank>(true);
-        float capacity = tanks.Sum(t => t.FuelCapacity);
+        float capacity = 0f;
+        for (int i = 0; i < tanks.Length; i++) capacity += tanks[i].FuelCapacity;
         foreach (FuelTank tank in tanks) tank.fuelCapacity = tank.FuelCapacity * FuelCapacity / capacity;
         foreach (Transform node in nodes.Values)
             if (node.name.EndsWith("_LOD") || node.name.EndsWith("_Blur"))
@@ -476,10 +504,13 @@ internal static class SkylarkTemplate
         system.minSpeedForForward = 45f;
         system.thrustAtAirspeed = new AnimationCurve(new Keyframe(0, StaticGain * MaxThrust), new Keyframe(90, MaxThrust), new Keyframe(180, .63f * MaxThrust), new Keyframe(230, .26f * MaxThrust));
         system.intakeDoors = Array.Empty<DuctedThrustSystem.IntakeDoor>();
-        AeroPart[] allParts = aircraft.GetComponentsInChildren<AeroPart>(true);
-        AeroPart engineBody = allParts.FirstOrDefault(part => part.name == "fuselage_R");
-        AeroPart intakeL = allParts.FirstOrDefault(part => part.name == "cockpit_R");
-        AeroPart intakeR = allParts.FirstOrDefault(part => part.name == "elevator_R");
+        AeroPart engineBody = null, intakeL = null, intakeR = null;
+        foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
+        {
+            if (part.name == "fuselage_R") engineBody = part;
+            else if (part.name == "cockpit_R") intakeL = part;
+            else if (part.name == "elevator_R") intakeR = part;
+        }
         var crit = new List<Turbofan.CriticalPart>();
         if (engineBody != null) crit.Add(new Turbofan.CriticalPart { part = engineBody, threshold = 80f, weight = 1f });
         if (intakeL != null) crit.Add(new Turbofan.CriticalPart { part = intakeL, threshold = 50f, weight = .25f });
@@ -606,16 +637,24 @@ internal static class SkylarkTemplate
         camera.camMountLanding = landing;
         camera.targetScreenRenderer = nodes["Tacscreen"].GetComponent<Renderer>();
         camera.vtolLandingCam = true;
+        Transform ejectorL = nodes["FlareEjector_L"], ejectorR = nodes["FlareEjector_R"];
+        UnitPart partL = ejectorL.GetComponentInParent<UnitPart>(true), partR = ejectorR.GetComponentInParent<UnitPart>(true);
         foreach (FlareEjector flare in aircraft.GetComponentsInChildren<FlareEjector>(true))
         {
-            flare.ejectionPoints = new[] { "L", "R" }.Select(s => new FlareEjector.EjectionPoint
-            { part = nodes["FlareEjector_" + s].GetComponentInParent<UnitPart>(true), transform = nodes["FlareEjector_" + s] }).ToArray();
+            flare.ejectionPoints = new[]
+            {
+                new FlareEjector.EjectionPoint { part = partL, transform = ejectorL },
+                new FlareEjector.EjectionPoint { part = partR, transform = ejectorR }
+            };
             flare.flareDoors = Array.Empty<FlareEjector.FlareDoor>();
         }
         foreach (ChaffEjector chaff in aircraft.GetComponentsInChildren<ChaffEjector>(true))
         {
-            chaff.ejectionPoints = new[] { "L", "R" }.Select(s => new ChaffEjector.EjectionPoint
-            { part = nodes["FlareEjector_" + s].GetComponentInParent<UnitPart>(true), transform = nodes["FlareEjector_" + s] }).ToArray();
+            chaff.ejectionPoints = new[]
+            {
+                new ChaffEjector.EjectionPoint { part = partL, transform = ejectorL },
+                new ChaffEjector.EjectionPoint { part = partR, transform = ejectorR }
+            };
             chaff.flareDoors = Array.Empty<ChaffEjector.ChaffDoor>();
         }
     }
@@ -628,7 +667,14 @@ internal static class SkylarkGeometry
         string[] solidPrefixes = { "Fuselage_", "Wing_", "LERX_", "Sidepod_", "Intake_", "Canard_", "Arm_", "Fin_", "Ruddervator_", "Elevon_", "Flap_", "Endplate_" };
         foreach (Transform t in nodes.Values)
         {
-            if (t.name.EndsWith("_LOD") || t.name.StartsWith("LodMid_") || (t.name != "SkylarkVisuals" && !solidPrefixes.Any(p => t.name.StartsWith(p)))) continue;
+            if (t.name.EndsWith("_LOD") || t.name.StartsWith("LodMid_")) continue;
+            if (t.name != "SkylarkVisuals")
+            {
+                bool matched = false;
+                for (int p = 0; p < solidPrefixes.Length; p++)
+                    if (t.name.StartsWith(solidPrefixes[p])) { matched = true; break; }
+                if (!matched) continue;
+            }
             MeshFilter mesh = t.GetComponent<MeshFilter>();
             AeroPart owner = t.GetComponentInParent<AeroPart>(true);
             if (mesh == null || owner == null) continue;
@@ -659,10 +705,23 @@ internal static class SkylarkGeometry
                 segment.AddComponent<SkylarkHitbox>().Owner = owner;
             }
         }
-        foreach (IGrouping<AeroPart, SkylarkHitbox> group in aircraft.GetComponentsInChildren<SkylarkHitbox>(true).GroupBy(h => h.Owner))
+        var groups = new Dictionary<AeroPart, List<SkylarkHitbox>>();
+        foreach (SkylarkHitbox hitbox in aircraft.GetComponentsInChildren<SkylarkHitbox>(true))
+        {
+            if (hitbox.Owner == null) continue;
+            if (!groups.TryGetValue(hitbox.Owner, out List<SkylarkHitbox> list))
+                groups[hitbox.Owner] = list = new List<SkylarkHitbox>();
+            list.Add(hitbox);
+        }
+        foreach (KeyValuePair<AeroPart, List<SkylarkHitbox>> group in groups)
         {
             SkylarkDamageGroup shared = group.Key.gameObject.AddComponent<SkylarkDamageGroup>();
-            foreach (SkylarkHitbox hitbox in group) { hitbox.Group = shared; hitbox.BlastShare = 1f / group.Count(); }
+            float share = 1f / group.Value.Count;
+            for (int i = 0; i < group.Value.Count; i++)
+            {
+                group.Value[i].Group = shared;
+                group.Value[i].BlastShare = share;
+            }
         }
         RestoreLods(aircraft, nodes);
     }
@@ -673,18 +732,19 @@ internal static class SkylarkGeometry
         {
             if (part.gameObject == aircraft.gameObject || part.name == "cockpit_F")
             {
-                part.disintegrateObjects = System.Array.Empty<GameObject>();
+                part.disintegrateObjects = Array.Empty<GameObject>();
                 continue;
             }
-            var objects = new HashSet<GameObject>();
+            var objects = new List<GameObject>();
+            var seen = new HashSet<GameObject>();
             foreach (SkylarkHitbox hitbox in part.GetComponentsInChildren<SkylarkHitbox>(true))
-                if (hitbox.Owner == part) objects.Add(hitbox.gameObject);
+                if (hitbox.Owner == part && seen.Add(hitbox.gameObject)) objects.Add(hitbox.gameObject);
             foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(true))
             {
                 if (renderer.GetComponentInParent<AeroPart>(true) != part) continue;
                 string n = renderer.name;
-                if (n.StartsWith("Wreck_", System.StringComparison.Ordinal) || n.StartsWith("Internal_", System.StringComparison.Ordinal)) continue;
-                objects.Add(renderer.gameObject);
+                if (n.StartsWith("Wreck_", StringComparison.Ordinal) || n.StartsWith("Internal_", StringComparison.Ordinal)) continue;
+                if (seen.Add(renderer.gameObject)) objects.Add(renderer.gameObject);
             }
             part.disintegrateObjects = objects.ToArray();
         }
@@ -692,39 +752,68 @@ internal static class SkylarkGeometry
 
     private static void RestoreLods(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
-        var authored = new HashSet<Renderer>(nodes.Values.Select(t => t.GetComponent<Renderer>()).Where(r => r != null));
+        var authored = new HashSet<Renderer>();
+        foreach (Transform t in nodes.Values)
+        {
+            Renderer r = t.GetComponent<Renderer>();
+            if (r != null) authored.Add(r);
+        }
         bool Excluded(Renderer r) => r.name.StartsWith("Cockpit") || r.name.StartsWith("Canopy") || r.name.StartsWith("Rotor")
             || r.name.StartsWith("Internal_") || r.name.StartsWith("Wreck_")
             || r.name == "Tacscreen" || r.name == "Stick" || r.name == "Throttle" || r.name.StartsWith("MissileWarning");
         string FarName(string n) => n == "SkylarkVisuals" ? "BS_Skylark_LOD" : n + "_LOD";
+        var partRenderers = new List<Renderer>();
+        var nearList = new List<Renderer>();
+        var nearSet = new HashSet<Renderer>();
+        var midList = new List<Renderer>();
+        var midSet = new HashSet<Renderer>();
+        var farList = new List<Renderer>();
+        var farSet = new HashSet<Renderer>();
         foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
         {
-            Renderer[] renderers = part.GetComponentsInChildren<Renderer>(true)
-                .Where(r => authored.Contains(r) && r.GetComponentInParent<AeroPart>(true) == part && !Excluded(r)).ToArray();
-            if (renderers.Length == 0) continue;
-            Renderer[] near = renderers.Where(r => !r.name.EndsWith("_LOD") && !r.name.StartsWith("LodMid_")).ToArray();
-            if (near.Length == 0) continue;
-
-            var midList = new List<Renderer>();
-            var farList = new List<Renderer>();
-            var nearSet = new HashSet<Renderer>(near);
-            foreach (Renderer r in near)
+            partRenderers.Clear();
+            nearList.Clear();
+            nearSet.Clear();
+            midList.Clear();
+            midSet.Clear();
+            farList.Clear();
+            farSet.Clear();
+            foreach (Renderer r in part.GetComponentsInChildren<Renderer>(true))
             {
+                if (!authored.Contains(r) || r.GetComponentInParent<AeroPart>(true) != part || Excluded(r)) continue;
+                partRenderers.Add(r);
+                r.enabled = true;
+                if (!r.name.EndsWith("_LOD") && !r.name.StartsWith("LodMid_"))
+                {
+                    nearList.Add(r);
+                    nearSet.Add(r);
+                }
+            }
+            if (nearList.Count == 0) continue;
+            Renderer[] near = nearList.ToArray();
+
+            for (int i = 0; i < near.Length; i++)
+            {
+                Renderer r = near[i];
                 Renderer midR = nodes.TryGetValue("LodMid_" + r.name, out Transform midNode) && midNode != null ? midNode.GetComponent<Renderer>() : null;
                 Renderer farR = nodes.TryGetValue(FarName(r.name), out Transform farNode) && farNode != null ? farNode.GetComponent<Renderer>() : null;
                 bool fine = r.name.StartsWith("Fittings_") || r.name.StartsWith("GearBrace")
                     || r.name.StartsWith("ExitVane") || r.name.StartsWith("AirbrakePetal_");
-                if (midR != null) midList.Add(midR);
-                else if (!fine) midList.Add(r);
-                if (farR != null) farList.Add(farR);
-                else if (!fine) farList.Add(midR != null ? midR : r);
+                Renderer midPick = midR != null ? midR : !fine ? r : null;
+                if (midPick != null && midSet.Add(midPick))
+                {
+                    midList.Add(midPick);
+                    if (!nearSet.Contains(midPick)) midPick.shadowCastingMode = ShadowCastingMode.Off;
+                }
+                Renderer farPick = farR != null ? farR : !fine ? (midR != null ? midR : r) : null;
+                if (farPick != null && farSet.Add(farPick))
+                {
+                    farList.Add(farPick);
+                    if (!nearSet.Contains(farPick)) farPick.shadowCastingMode = ShadowCastingMode.Off;
+                }
             }
-            Renderer[] mid = midList.Distinct().ToArray();
-            Renderer[] far = farList.Distinct().ToArray();
-
-            foreach (Renderer renderer in renderers) renderer.enabled = true;
-            foreach (Renderer renderer in mid.Concat(far))
-                if (!nearSet.Contains(renderer)) renderer.shadowCastingMode = ShadowCastingMode.Off;
+            Renderer[] mid = midList.ToArray();
+            Renderer[] far = farList.ToArray();
 
             LODGroup lod = part.gameObject.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(.07f, near), new LOD(.02f, mid), new LOD(.001f, far) });
@@ -733,8 +822,9 @@ internal static class SkylarkGeometry
             lod.SetLODs(new[] { new LOD(.07f * sizeRatio, near), new LOD(.02f * sizeRatio, mid), new LOD(.001f * sizeRatio, far) });
         }
 
-        foreach (Transform t in nodes.Values.Where(t => t.name.StartsWith("Internal_ExhaustDuct_") || t.name.StartsWith("Internal_IntakeVanes_")))
+        foreach (Transform t in nodes.Values)
         {
+            if (!t.name.StartsWith("Internal_ExhaustDuct_") && !t.name.StartsWith("Internal_IntakeVanes_")) continue;
             if (!t.TryGetComponent<Renderer>(out var renderer)) continue;
             LODGroup lod = t.gameObject.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(.08f, new[] { renderer }) });
@@ -749,19 +839,36 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Collider[] colliders;
     [SerializeField] private UnitPart[] owners;
+    private UnitPart[] uniqueOwners;
     private Coroutine restoreContacts;
 
     internal void Configure(Aircraft source)
     {
         aircraft = source;
         colliders = source.GetComponentsInChildren<Collider>(true);
-        owners = colliders.Select(c => c.GetComponentInParent<UnitPart>(true)).ToArray();
+        owners = new UnitPart[colliders.Length];
+        for (int i = 0; i < colliders.Length; i++)
+            owners[i] = colliders[i].GetComponentInParent<UnitPart>(true);
     }
 
     private void Awake()
     {
         aircraft.onInitialize += IgnoreInternalContacts;
-        foreach (UnitPart part in owners.Where(p => p != null).Distinct()) part.onParentDetached += Detached;
+        var seen = new HashSet<UnitPart>();
+        var unique = new List<UnitPart>();
+        if (owners != null)
+        {
+            for (int i = 0; i < owners.Length; i++)
+            {
+                UnitPart part = owners[i];
+                if (part != null && seen.Add(part))
+                {
+                    unique.Add(part);
+                    part.onParentDetached += Detached;
+                }
+            }
+        }
+        uniqueOwners = unique.ToArray();
     }
 
     private void IgnoreInternalContacts()
@@ -783,7 +890,8 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
     {
         yield return _waitForSeconds1;
         if (colliders == null || owners == null) { restoreContacts = null; yield break; }
-        UnitPart[] assemblies = owners.Select(AssemblyRoot).ToArray();
+        var assemblies = new UnitPart[owners.Length];
+        for (int i = 0; i < owners.Length; i++) assemblies[i] = AssemblyRoot(owners[i]);
         for (int i = 0; i < colliders.Length; i++)
             if (colliders[i] != null && colliders[i].enabled && owners[i] != null)
                 for (int j = i + 1; j < colliders.Length; j++)
@@ -808,8 +916,9 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
     private void OnDestroy()
     {
         if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-        if (owners != null)
-            foreach (UnitPart part in owners.Where(p => p != null).Distinct()) part.onParentDetached -= Detached;
+        if (uniqueOwners != null)
+            for (int i = 0; i < uniqueOwners.Length; i++)
+                if (uniqueOwners[i] != null) uniqueOwners[i].onParentDetached -= Detached;
     }
 }
 
@@ -867,7 +976,14 @@ internal static class SkylarkHangars
         AircraftDefinition skylark = SkylarkTemplate.Definition;
         if (hangar == null || skylark == null) return;
         var aircraft = hangar.availableAircraft;
-        if (aircraft == null || aircraft.Contains(skylark) || !aircraft.Any(IsCompatible)) return;
+        if (aircraft == null) return;
+        bool compatible = false;
+        for (int i = 0; i < aircraft.Length; i++)
+        {
+            if (aircraft[i] == skylark) return;
+            if (IsCompatible(aircraft[i])) compatible = true;
+        }
+        if (!compatible) return;
         var expanded = new AircraftDefinition[aircraft.Length + 1];
         Array.Copy(aircraft, expanded, aircraft.Length);
         expanded[aircraft.Length] = skylark;

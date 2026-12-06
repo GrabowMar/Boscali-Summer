@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using BepInEx.Configuration;
 using NuclearOption.MissionEditorScripts;
@@ -164,8 +163,14 @@ internal sealed class CallsPanel : MfdPage
         for (int i = 0; i < calls.Favourites.Length; i++)
         {
             ConfigEntry<KeyboardShortcut> bound = FavouriteKey(i);
-            if (bound != null && bound.Value.MainKey == key && !bound.Value.Modifiers.Any() && calls.Favourites[i].HasValue) return true;
+            if (bound != null && bound.Value.MainKey == key && !HasModifiers(bound.Value) && calls.Favourites[i].HasValue) return true;
         }
+        return false;
+    }
+
+    private static bool HasModifiers(in KeyboardShortcut shortcut)
+    {
+        foreach (KeyCode _ in shortcut.Modifiers) return true;
         return false;
     }
 
@@ -374,11 +379,17 @@ internal sealed class CallsPanel : MfdPage
         console.Footer.Set(words, tone);
     }
 
+    private static readonly System.Text.StringBuilder routeSb = new System.Text.StringBuilder(64);
+
     private static string RouteLine(IReadOnlyList<GlobalPosition> legs)
     {
         if (legs == null || legs.Count == 0) return "";
-        var parts = new string[legs.Count];
-        for (int i = 0; i < legs.Count; i++) parts[i] = OpsKit.Grid((float)legs[i].x, (float)legs[i].z);
-        return string.Join(" › ", parts);
+        routeSb.Clear();
+        for (int i = 0; i < legs.Count; i++)
+        {
+            if (i > 0) routeSb.Append(" › ");
+            routeSb.Append(OpsKit.Grid((float)legs[i].x, (float)legs[i].z));
+        }
+        return routeSb.ToString();
     }
 }

@@ -501,28 +501,75 @@ internal sealed class FireVisualPool
         };
     }
 
+    private static readonly string[] ExplosiveKeywords = { "explosion", "spark", "shrapnel", "debris", "impact", "muzzle" };
+
     private void FindMaterials()
     {
         if (templatesSearched) return;
+        Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
+        if (encyclopedia == null) return;
         templatesSearched = true;
         int flameScore = int.MinValue;
-        DamageParticles[] effects = Resources.FindObjectsOfTypeAll<DamageParticles>();
-        for (int e = 0; e < effects.Length; e++)
+        var seen = new HashSet<GameObject>();
+        var particles = new List<DamageParticles>(4);
+        var systems = new List<ParticleSystem>(8);
+        var parts = new List<UnitPart>(16);
+
+        void ScanPrefab(GameObject prefab)
         {
-            if (effects[e] == null) continue;
-            ParticleSystem[] systems = effects[e].GetComponentsInChildren<ParticleSystem>(true);
-            for (int i = 0; i < systems.Length; i++)
+            if (prefab == null || !seen.Add(prefab)) return;
+            particles.Clear();
+            prefab.GetComponentsInChildren(true, particles);
+            for (int e = 0; e < particles.Count; e++)
             {
-                ParticleSystemRenderer renderer = systems[i].GetComponent<ParticleSystemRenderer>();
-                if (renderer == null || renderer.sharedMaterial == null) continue;
-                string path = (effects[e].name + "/" + systems[i].name).ToLowerInvariant();
-                if (path.Contains("fire") || path.Contains("flame"))
+                DamageParticles effect = particles[e];
+                if (effect == null) continue;
+                systems.Clear();
+                effect.GetComponentsInChildren(true, systems);
+                for (int i = 0; i < systems.Count; i++)
                 {
-                    int score = ScoreMaterial(path);
-                    if (score > flameScore) { flameScore = score; flameMaterial = renderer.sharedMaterial; flameTemplate = systems[i]; }
+                    ParticleSystemRenderer renderer = systems[i].GetComponent<ParticleSystemRenderer>();
+                    if (renderer == null || renderer.sharedMaterial == null) continue;
+                    string path = (effect.name + "/" + systems[i].name).ToLowerInvariant();
+                    if (path.Contains("fire") || path.Contains("flame"))
+                    {
+                        int score = ScoreMaterial(path);
+                        if (score > flameScore) { flameScore = score; flameMaterial = renderer.sharedMaterial; flameTemplate = systems[i]; }
+                    }
                 }
             }
         }
+
+        void ScanUnit(UnitDefinition def)
+        {
+            if (def == null || def.unitPrefab == null) return;
+            ScanPrefab(def.unitPrefab);
+            Building building = def.unitPrefab.GetComponentInChildren<Building>(true);
+            if (building != null) ScanPrefab(building.wreckage);
+            parts.Clear();
+            def.unitPrefab.GetComponentsInChildren(true, parts);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                UnitPart part = parts[i];
+                if (part == null) continue;
+                if (part.damageEffects != null)
+                    for (int d = 0; d < part.damageEffects.Count; d++)
+                        if (part.damageEffects[d] != null) ScanPrefab(part.damageEffects[d].prefab);
+                if (part.disintegrationEffects != null)
+                    for (int d = 0; d < part.disintegrationEffects.Length; d++)
+                        ScanPrefab(part.disintegrationEffects[d]);
+            }
+        }
+
+        if (encyclopedia.buildings != null)
+            for (int i = 0; i < encyclopedia.buildings.Count; i++) ScanUnit(encyclopedia.buildings[i]);
+        if (encyclopedia.vehicles != null)
+            for (int i = 0; i < encyclopedia.vehicles.Count; i++) ScanUnit(encyclopedia.vehicles[i]);
+        if (encyclopedia.aircraft != null)
+            for (int i = 0; i < encyclopedia.aircraft.Count; i++) ScanUnit(encyclopedia.aircraft[i]);
+        if (encyclopedia.ships != null)
+            for (int i = 0; i < encyclopedia.ships.Count; i++) ScanUnit(encyclopedia.ships[i]);
+
         Plugin.Logger.LogInfo($"Fire flame material ready: {flameMaterial != null} " +
             $"(flipbook {DescribeFlipbook(flameTemplate)}).");
     }
@@ -532,9 +579,8 @@ internal sealed class FireVisualPool
         int score = path.Contains("flame") ? 60 : 40;
         if (path.Contains("damage") || path.Contains("burn")) score += 25;
         if (path.Contains("engine")) score += 8;
-        string[] explosive = { "explosion", "spark", "shrapnel", "debris", "impact", "muzzle" };
-        for (int i = 0; i < explosive.Length; i++)
-            if (path.Contains(explosive[i])) score -= 80;
+        for (int i = 0; i < ExplosiveKeywords.Length; i++)
+            if (path.Contains(ExplosiveKeywords[i])) score -= 80;
         return score;
     }
 

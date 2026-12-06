@@ -55,7 +55,7 @@ internal static class AegisNet
 
     internal static void Raise(Unit launcher, AegisCue cue)
     {
-        if (launcher == null) return;
+        if (launcher == null || !GameAccess.IsServer()) return;
         AegisHud.Cue(launcher, cue);
         if (NetHub.Live != null) NetHub.Live.Broadcast(new AegisEvent
         {
@@ -71,7 +71,7 @@ internal static class AegisNet
 
     internal static void RaiseLaunch(Aircraft launcher, byte podIndex, byte cellIndex, byte ammo, float rangeM)
     {
-        if (launcher == null) return;
+        if (launcher == null || !GameAccess.IsServer()) return;
         ushort clampedRange = (ushort)Mathf.Clamp(Mathf.RoundToInt(rangeM), 0, ushort.MaxValue);
         AegisHud.Cue(launcher, AegisCue.Intercept, clampedRange);
         if (NetHub.Live != null) NetHub.Live.Broadcast(new AegisEvent
@@ -88,7 +88,7 @@ internal static class AegisNet
 
     internal static void Receive(INetworkPlayer _, AegisEvent message)
     {
-        if (message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
         if (message.Cue < (byte)AegisCue.Intercept || message.Cue > (byte)AegisCue.Empty) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.LauncherId }, out Unit unit)) return;
         if (message.Cue == (byte)AegisCue.Intercept && message.PodIndex != NoPod && unit is Aircraft aircraft)
@@ -134,11 +134,15 @@ internal static class AlexNet
         };
     }
 
-    internal static void Publish(Aircraft owner, byte pod, byte cell) { if (NetHub.Live != null) NetHub.Live.Broadcast(new AlexEjection { Protocol = ProtocolVersion, Owner = owner.persistentID.Id, Pod = pod, Cell = cell }, excludeLocalPlayer: true); }
+    internal static void Publish(Aircraft owner, byte pod, byte cell)
+    {
+        if (owner != null && GameAccess.IsServer() && NetHub.Live != null)
+            NetHub.Live.Broadcast(new AlexEjection { Protocol = ProtocolVersion, Owner = owner.persistentID.Id, Pod = pod, Cell = cell }, excludeLocalPlayer: true);
+    }
 
     internal static void Receive(INetworkPlayer _, AlexEjection message)
     {
-        if (message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
         if (UnitRegistry.TryGetUnit(new PersistentID { Id = message.Owner }, out Unit unit) && unit is Aircraft owner)
             AlexService.Mirror(owner, message.Pod, message.Cell);
     }
@@ -183,7 +187,8 @@ internal static class GlaiveNet
 
     internal static void Receive(INetworkPlayer _, GlaiveState state)
     {
-        if (state.Protocol != ProtocolVersion || GameAccess.IsServer() || state.Shots > GlaiveProfile.Rounds) return;
+        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            state.Shots > GlaiveProfile.Rounds || !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch) || !float.IsFinite(state.Slide)) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
             !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
         GlaiveDrone drone = GlaiveDrone.Attach(missile);
@@ -226,7 +231,7 @@ internal static class KestrelNet
 
     internal static void Receive(INetworkPlayer _, KestrelState state)
     {
-        if (state.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
             !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
         KestrelDrone drone = KestrelDrone.Attach(missile);
@@ -274,8 +279,9 @@ internal static class SentinelNet
 
     internal static void Receive(INetworkPlayer _, SentinelState state)
     {
-        if (state.Protocol != ProtocolVersion || GameAccess.IsServer() || state.Phase > (byte)SentinelPhase.Drop ||
-            state.Rounds > SentinelProfile.Rounds || !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch)) return;
+        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            state.Phase > (byte)SentinelPhase.Drop || state.Rounds > SentinelProfile.Rounds ||
+            !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch)) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
             !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
         SentinelDrone drone = SentinelDrone.Attach(missile);
@@ -332,7 +338,7 @@ internal static class MaldjNet
 
     internal static void Receive(INetworkPlayer _, MaldjEvent message)
     {
-        if (message.Protocol != ProtocolVersion || message.Kind > Burst || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || message.Kind > Burst || GameAccess.IsServer()) return;
         if (message.Kind == Burst && (!float.IsFinite(message.Position.x) || !float.IsFinite(message.Position.y) ||
             !float.IsFinite(message.Position.z))) return;
         Show(message);
@@ -392,6 +398,7 @@ internal static class MaldxNet
 
     internal static void Send(byte kind, Missile bait, Unit launcher, uint site, int count)
     {
+        if (!GameAccess.IsServer()) return;
         var e = new MaldxEvent
         {
             Protocol = ProtocolVersion, Kind = kind, Site = site, Count = count,
@@ -404,7 +411,7 @@ internal static class MaldxNet
 
     internal static void Receive(INetworkPlayer _, MaldxEvent e)
     {
-        if (e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > Spoofed) return;
+        if (!MissionProfile.AllowsModule("vanguard") || e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > Spoofed) return;
         MaldxHud.Show(e);
     }
 }
@@ -444,7 +451,7 @@ internal static class OrcaNet
 
     internal static void Report(Unit launcher, OrcaCall call, Unit subject, float km)
     {
-        if (!(launcher is Aircraft pilot) || pilot.Player == null) return;
+        if (!GameAccess.IsServer() || !(launcher is Aircraft pilot) || pilot.Player == null) return;
         var notice = new OrcaNotice
         {
             Protocol = ProtocolVersion, Call = (byte)call, OwnerId = launcher.persistentID.Id,
@@ -456,7 +463,8 @@ internal static class OrcaNet
 
     internal static void Receive(INetworkPlayer _, OrcaNotice notice)
     {
-        if (notice.Protocol != ProtocolVersion || notice.Call > (byte)OrcaCall.Expired || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || notice.Protocol != ProtocolVersion ||
+            notice.Call > (byte)OrcaCall.Expired || !float.IsFinite(notice.Km) || GameAccess.IsServer()) return;
         Show(notice);
     }
 

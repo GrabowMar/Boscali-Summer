@@ -244,9 +244,10 @@ internal static class MfdMapFooter
         {
             nextUnitProbe = Time.unscaledTime + unitProbeInterval;
             unitProbeInterval = Mathf.Min(unitProbeInterval * 2f, UnitProbeMaxSeconds);
-            UnitDebug ud = Object.FindObjectOfType<UnitDebug>(true);
+            UnitDebug ud = FindUnitDebug(MfdPanelInstaller.ResolveMfd(), gameplayUi != null ? gameplayUi : SceneSingleton<GameplayUI>.i);
             if (ud != null && ud.transform is RectTransform rt && contextSlot != null)
             {
+                unitDebugUi = ud;
                 Adopt(ref unitDebug, rt, contextSlot,
                     new Vector2(contextSlot.rect.width, Mathf.Min(48f, contextSlot.rect.height)));
                 unitDebug?.SuppressBackgroundImages();
@@ -311,7 +312,29 @@ internal static class MfdMapFooter
         unitProbeInterval = UnitProbeInitialSeconds;
     }
 
-    public static void Reset() => Restore();
+    public static void Reset()
+    {
+        Restore();
+        gameplayUi = null;
+        unitDebugUi = null;
+    }
+
+    private static UnitDebug FindUnitDebug(VirtualMFD mfd, GameplayUI gameplay)
+    {
+        if (unitDebugUi != null) return unitDebugUi;
+        UnitDebug found = gameplay != null && gameplay.gameplayCanvas != null
+            ? gameplay.gameplayCanvas.GetComponentInChildren<UnitDebug>(true) : null;
+        if (found == null && gameplay != null && gameplay.menuCanvas != null)
+            found = gameplay.menuCanvas.GetComponentInChildren<UnitDebug>(true);
+        if (found == null && mfd != null)
+            found = mfd.transform.root.GetComponentInChildren<UnitDebug>(true);
+        if (found == null)
+        {
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            if (map != null) found = map.transform.root.GetComponentInChildren<UnitDebug>(true);
+        }
+        return found;
+    }
 
     private static void EnsureRoot(Canvas canvas)
     {
@@ -444,8 +467,8 @@ internal static class MfdMapFooter
         RectTransform top = MapUiAccess.GetMfdTopInstruments(mfd);
 
         if (gameplayUi == null) gameplayUi = SceneSingleton<GameplayUI>.i;
-        if (unitDebugUi == null) unitDebugUi = Object.FindObjectOfType<UnitDebug>(true);
         GameplayUI gameplay = gameplayUi;
+        if (unitDebugUi == null) unitDebugUi = FindUnitDebug(mfd, gameplay);
         GameObject airbaseObject = MapUiAccess.GetSelectAirbasePanel(gameplay);
         GameObject spectatorObject = MapUiAccess.GetSpectatorPanel(gameplay);
         RectTransform airbasePanel = airbaseObject != null ? airbaseObject.transform as RectTransform : null;

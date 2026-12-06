@@ -110,15 +110,16 @@ internal static class MapUiPointer
         return RectTransformUtility.RectangleContainsScreenPoint(rect, screenPoint, camera);
     }
 
-    private static RectTransform cachedRect;
-    private static Canvas cachedCanvas;
+    private static readonly Dictionary<int, Canvas> canvasCache = new Dictionary<int, Canvas>(32);
 
     private static Canvas CanvasFor(RectTransform rect)
     {
-        if (cachedCanvas != null && ReferenceEquals(cachedRect, rect)) return cachedCanvas;
-        cachedRect = rect;
-        cachedCanvas = rect.GetComponentInParent<Canvas>();
-        return cachedCanvas;
+        int id = rect.GetInstanceID();
+        if (canvasCache.TryGetValue(id, out Canvas canvas) && canvas != null) return canvas;
+        if (canvasCache.Count >= 64) canvasCache.Clear();
+        canvas = rect.GetComponentInParent<Canvas>();
+        if (canvas != null) canvasCache[id] = canvas;
+        return canvas;
     }
 }
 

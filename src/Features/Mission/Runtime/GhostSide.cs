@@ -80,7 +80,10 @@ internal sealed class SpookSide
         {
             if (faction == null) faction = Build();
             go = new GameObject("FactionHQ_" + Key);
-            GameObject parent = GameObject.Find("SceneEssentials/FactionHQ");
+            GameObject parent = null;
+            foreach (FactionHQ existing in FactionRegistry.GetAllHQs())
+                if (existing != null && existing.transform.parent != null) { parent = existing.transform.parent.gameObject; break; }
+            if (parent == null) parent = GameObject.Find("SceneEssentials/FactionHQ");
             if (parent != null) go.transform.SetParent(parent.transform);
             NetworkIdentity identity = go.AddComponent<NetworkIdentity>();
             MissionUnitOps.AssignSceneId(identity);

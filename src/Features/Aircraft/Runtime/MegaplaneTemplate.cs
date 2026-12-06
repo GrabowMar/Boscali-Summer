@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
@@ -53,9 +52,22 @@ internal static class MegaplaneTemplate
         finally { building = false; }
     }
 
+    private static AeroPart FindPart(AeroPart[] parts, string name)
+    {
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i].name == name) return parts[i];
+        return null;
+    }
+
     private static AircraftDefinition Build(Encyclopedia encyclopedia)
     {
-        AircraftDefinition donor = encyclopedia.aircraft.First(d => d != null && (d.jsonKey == "Darkreach" || d.unitName == "SFB-81 Darkreach"));
+        AircraftDefinition donor = null;
+        for (int i = 0; i < encyclopedia.aircraft.Count; i++)
+        {
+            AircraftDefinition d = encyclopedia.aircraft[i];
+            if (d != null && (d.jsonKey == "Darkreach" || d.unitName == "SFB-81 Darkreach")) { donor = d; break; }
+        }
+        if (donor == null) throw new InvalidOperationException("Darkreach donor aircraft not found");
         holder = new GameObject("MegaplaneTemplates");
         holder.SetActive(false);
         Object.DontDestroyOnLoad(holder);
@@ -117,7 +129,9 @@ internal static class MegaplaneTemplate
         definition.width = envelope.size.x;
         definition.height = envelope.size.y;
         definition.length = envelope.size.z;
-        Dictionary<string, Transform> nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+        var nodes = new Dictionary<string, Transform>();
+        foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            if (!nodes.ContainsKey(t.name)) nodes.Add(t.name, t);
 
         foreach (string side in new[] { "L", "R" })
             if (nodes.ContainsKey("NoseAssist_" + side)) AddIsland(go.transform, "noseAssist_" + side, null);
@@ -126,10 +140,11 @@ internal static class MegaplaneTemplate
             AddIsland(go.transform, island, null);
 
         AeroPart center = go.GetComponent<AeroPart>();
+        AeroPart[] goParts = go.GetComponentsInChildren<AeroPart>(true);
         float plateMass = center.mass * .008f;
         foreach (string side in new[] { "L", "R" })
         {
-            AeroPart inner = go.GetComponentsInChildren<AeroPart>(true).First(part => part.name == "gearbay_" + side);
+            AeroPart inner = FindPart(goParts, "gearbay_" + side);
             AeroPart flap = AddIsland(go.transform, "innerFlap_" + side, null);
             flap.mass = inner.mass * .09f;
             inner.mass -= flap.mass;
@@ -139,7 +154,7 @@ internal static class MegaplaneTemplate
             center.mass -= plateMass;
         }
 
-        AeroPart bridge = go.GetComponentsInChildren<AeroPart>(true).First(part => part.name == "fuselage_F");
+        AeroPart bridge = FindPart(goParts, "fuselage_F");
         float bridgeMass = bridge.mass;
         foreach (var section in MegaplaneForebodyPanel.Sections)
         {
@@ -241,7 +256,9 @@ internal static class MegaplaneTemplate
         foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
             if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
         var displays = new List<Renderer>(15);
-        Renderer donor = aircraft.cockpit.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "tacScreen");
+        Renderer donor = null;
+        foreach (Renderer r in aircraft.cockpit.GetComponentsInChildren<Renderer>(true))
+            if (r.name == "tacScreen") { donor = r; break; }
         if (nodes.TryGetValue("SystemsScreen", out Transform systems))
             displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
         if (donor != null && donor.sharedMaterial != null) displays.Add(BuildTacticalDisplay(donor, pilot, nodes));
@@ -298,11 +315,11 @@ internal static class MegaplaneTemplate
     private static AeroPart AddIsland(Transform root, string name, string parent)
     {
         AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
-        AeroPart donor = parts.First(p => p.name == "tail");
-        Transform under = parent == null ? root : parts.First(p => p.name == parent).transform;
+        AeroPart donor = FindPart(parts, "tail");
+        Transform under = parent == null ? root : FindPart(parts, parent).transform;
         GameObject go = Object.Instantiate(donor.gameObject, under);
         go.name = name;
-        foreach (Transform child in go.transform.Cast<Transform>().ToList()) Object.DestroyImmediate(child.gameObject);
+        for (int i = go.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(go.transform.GetChild(i).gameObject);
         foreach (Component c in go.GetComponents<Component>())
             if (c is Collider || c is Renderer || c is MeshFilter || c is FuelTank || c is AudioSource || c is LODGroup) Object.DestroyImmediate(c);
         AeroPart part = go.GetComponent<AeroPart>();
@@ -319,18 +336,23 @@ internal static class MegaplaneTemplate
 
         MeshFilter[] art = model.GetComponentsInChildren<MeshFilter>(true);
         AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
-        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(model))) r.enabled = false;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+            if (!r.transform.IsChildOf(model)) r.enabled = false;
         foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         int Depth(Transform t) { int d = 0; for (; t != root; t = t.parent) d++; return d; }
-        AeroPart[] ordered = parts.Where(p => p.gameObject != aircraft.gameObject).OrderBy(p => Depth(p.transform)).ToArray();
+        var ordered = new List<AeroPart>(parts.Length);
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i].gameObject != aircraft.gameObject) ordered.Add(parts[i]);
+        ordered.Sort((a, b) => Depth(a.transform).CompareTo(Depth(b.transform)));
 
         Transform captain = aircraft.pilots[0].transform;
         if (!nodes.TryGetValue("FlightDeck_SeatMount_Pilot", out Transform captainSeat)) captainSeat = nodes["pilot"];
-        Transform cockpit = parts.First(p => p.name == "cockpit").transform;
+        Transform cockpit = FindPart(parts, "cockpit").transform;
         for (int pass = 0; pass < 2; pass++)
-            foreach (AeroPart part in ordered)
+            for (int i = 0; i < ordered.Count; i++)
             {
+                AeroPart part = ordered[i];
                 part.transform.rotation = root.rotation;
                 if (Mapping.TryGetValue(part.name, out string node)) part.transform.position = nodes[node].position;
                 else if (part.transform == cockpit) cockpit.position += captainSeat.position - captain.position;
@@ -339,6 +361,7 @@ internal static class MegaplaneTemplate
         if (aircraft.pilots.Length > 1 && aircraft.pilots[1] != null &&
             nodes.TryGetValue("FlightDeck_SeatMount_Copilot", out Transform copilotSeat))
             aircraft.pilots[1].transform.position = copilotSeat.position;
+        float totalPartMass = 0f;
         foreach (AeroPart part in parts)
         {
             if (Mapping.TryGetValue(part.name, out string node) && !NoArt.Contains(part.name)) nodes[node].SetParent(part.transform, true);
@@ -349,6 +372,7 @@ internal static class MegaplaneTemplate
             if (part.Joints != null)
                 foreach (PartJoint joint in part.Joints)
                     if (joint.anchor != null) joint.anchor.position = part.transform.position;
+            totalPartMass += part.mass;
         }
         // The donor's pod camera mounts land inside the Groza hull and film its interior: move them just outside the airframe's bottom corners.
         TargetCam pod = aircraft.GetComponentInChildren<TargetCam>(true);
@@ -366,7 +390,7 @@ internal static class MegaplaneTemplate
             if (pod.camMountForward != null) pod.camMountForward.position = root.TransformPoint(0f, hull.min.y - .3f, hull.max.z + .3f);
             if (pod.camMountRear != null) pod.camMountRear.position = root.TransformPoint(0f, hull.min.y - .3f, hull.min.z - .3f);
         }
-        float scale = Mass / parts.Sum(part => part.mass);
+        float scale = Mass / totalPartMass;
         foreach (AeroPart part in parts)
         {
             part.mass *= scale;
@@ -448,8 +472,9 @@ internal static class MegaplaneTemplate
                 AeroPart owner = art.GetComponentInParent<AeroPart>(true);
                 string hostName = host.Replace("{s}", side);
                 if (owner == null || owner.name != hostName) continue;
-                float hostVolume = owner.GetComponentsInChildren<MegaplaneHitbox>(true).Where(h => h.Owner == owner)
-                    .Sum(h => Volume(h.GetComponent<MeshFilter>()));
+                float hostVolume = 0f;
+                foreach (MegaplaneHitbox h in owner.GetComponentsInChildren<MegaplaneHitbox>(true))
+                    if (h.Owner == owner) hostVolume += Volume(h.GetComponent<MeshFilter>());
                 AeroPart piece = AddIsland(root, island.Replace("{s}", side), hostName);
                 piece.transform.SetPositionAndRotation(art.TransformPoint(mf.sharedMesh.bounds.center), root.rotation);
                 art.SetParent(piece.transform, true);
@@ -469,10 +494,22 @@ internal static class MegaplaneTemplate
 
     private static void GroupHitboxes(Aircraft aircraft)
     {
-        foreach (IGrouping<AeroPart, MegaplaneHitbox> group in aircraft.GetComponentsInChildren<MegaplaneHitbox>(true).GroupBy(h => h.Owner))
+        var groups = new Dictionary<AeroPart, List<MegaplaneHitbox>>();
+        foreach (MegaplaneHitbox hitbox in aircraft.GetComponentsInChildren<MegaplaneHitbox>(true))
+        {
+            if (!groups.TryGetValue(hitbox.Owner, out List<MegaplaneHitbox> list))
+                groups[hitbox.Owner] = list = new List<MegaplaneHitbox>();
+            list.Add(hitbox);
+        }
+        foreach (KeyValuePair<AeroPart, List<MegaplaneHitbox>> group in groups)
         {
             MegaplaneDamageGroup shared = group.Key.gameObject.AddComponent<MegaplaneDamageGroup>();
-            foreach (MegaplaneHitbox hitbox in group) { hitbox.Group = shared; hitbox.BlastShare = 1f / group.Count(); }
+            float share = 1f / group.Value.Count;
+            for (int i = 0; i < group.Value.Count; i++)
+            {
+                group.Value[i].Group = shared;
+                group.Value[i].BlastShare = share;
+            }
         }
     }
 }
@@ -548,21 +585,28 @@ internal static class MegaplaneLod
         "CruiseRack_", "Railgun_Power_", "Railgun_Magazine"
     };
 
-    private static bool Inside(string name) => name == "ReactorCore" || name == "Detail_ReactorWell" ||
-        InteriorPrefixes.Any(prefix => name.StartsWith(prefix, System.StringComparison.Ordinal));
+    private static bool Inside(string name)
+    {
+        if (name == "ReactorCore" || name == "Detail_ReactorWell") return true;
+        for (int i = 0; i < InteriorPrefixes.Length; i++)
+            if (name.StartsWith(InteriorPrefixes[i], StringComparison.Ordinal)) return true;
+        return false;
+    }
 
     internal static void FitCargoBerth(Transform berth, GameObject mount)
     {
         berth.TryGetComponent(out LODGroup group);
         if (mount == null)
         {
-            if (group != null) group.SetLODs(System.Array.Empty<LOD>());
+            if (group != null) group.SetLODs(Array.Empty<LOD>());
             return;
         }
         AeroPart owner = berth.GetComponentInParent<AeroPart>(true);
         Transform room = owner != null ? owner.transform.Find("GrozaInteriorLOD") : null;
         if (room == null || !room.TryGetComponent(out LODGroup roomLod)) return;
-        var models = new HashSet<Renderer>(mount.GetComponentsInChildren<Renderer>(true));
+        Renderer[] mountRenderers = mount.GetComponentsInChildren<Renderer>(true);
+        var models = new List<Renderer>(mountRenderers.Length);
+        var hidden = new HashSet<Renderer>();
         if (group == null) group = berth.gameObject.AddComponent<LODGroup>();
         // Some stock cargo mounts include lower-detail duplicates. Only the
         // mounted instance is in this hierarchy; release spawns a fresh unit.
@@ -571,12 +615,26 @@ internal static class MegaplaneLod
             LOD[] levels = donor.GetLODs();
             if (levels.Length == 0) continue;
             donor.enabled = false;
-            foreach (Renderer low in levels.Skip(1).SelectMany(l => l.renderers).Except(levels[0].renderers))
-                if (low != null)
+            var lod0 = new HashSet<Renderer>(levels[0].renderers);
+            for (int l = 1; l < levels.Length; l++)
+            {
+                Renderer[] rl = levels[l].renderers;
+                if (rl == null) continue;
+                for (int rIdx = 0; rIdx < rl.Length; rIdx++)
                 {
-                    low.forceRenderingOff = true;
-                    models.Remove(low);
+                    Renderer low = rl[rIdx];
+                    if (low != null && !lod0.Contains(low))
+                    {
+                        low.forceRenderingOff = true;
+                        hidden.Add(low);
+                    }
                 }
+            }
+        }
+        for (int i = 0; i < mountRenderers.Length; i++)
+        {
+            Renderer r = mountRenderers[i];
+            if (r != null && !hidden.Contains(r)) models.Add(r);
         }
         float threshold = roomLod.GetLODs()[0].screenRelativeTransitionHeight;
         group.SetLODs(new[] { new LOD(threshold, models.ToArray()) });
@@ -591,7 +649,7 @@ internal static class MegaplaneLod
         foreach (KeyValuePair<string, Transform> node in nodes)
         {
             if (!node.Value.TryGetComponent(out MeshRenderer renderer)) continue;
-            if (MegaplaneLights.IsFixture(node.Key) || node.Key.StartsWith("LiftGlow_", System.StringComparison.Ordinal)) continue;
+            if (MegaplaneLights.IsFixture(node.Key) || node.Key.StartsWith("LiftGlow_", StringComparison.Ordinal)) continue;
             AeroPart owner = node.Value.GetComponentInParent<AeroPart>(true);
             if (owner == null) continue;
             if (!islands.TryGetValue(owner, out Levels levels)) islands.Add(owner, levels = new Levels());
@@ -615,21 +673,30 @@ internal static class MegaplaneLod
             MegaplaneDeckMesh.Batch(nodes, cockpit.Near);
             cockpit.Near.AddRange(cockpitFittings);
         }
+        var interiorList = new List<Renderer>();
+        var shellList = new List<Renderer>();
         foreach (KeyValuePair<AeroPart, Levels> island in islands)
         {
             Transform pivot = island.Key.transform;
             var group = pivot.gameObject.AddComponent<LODGroup>();
             var levels = island.Value;
-            Renderer[] interior = levels.Near.Where(r => Inside(r.name) || cockpitFittings.Contains(r)).ToArray();
-            group.SetLODs(new[] { new LOD(.065f, levels.Near.Except(interior).ToArray()), new LOD(.0001f, levels.Far.ToArray()) });
+            interiorList.Clear();
+            shellList.Clear();
+            for (int i = 0; i < levels.Near.Count; i++)
+            {
+                Renderer r = levels.Near[i];
+                if (Inside(r.name) || cockpitFittings.Contains(r)) interiorList.Add(r);
+                else shellList.Add(r);
+            }
+            group.SetLODs(new[] { new LOD(.065f, shellList.ToArray()), new LOD(.0001f, levels.Far.ToArray()) });
             group.RecalculateBounds();
             group.size = 342f;
-            if (interior.Length == 0) continue;
+            if (interiorList.Count == 0) continue;
 
             // Share the shell's reference point so a distant camera always culls the room first.
             var room = new GameObject("GrozaInteriorLOD").AddComponent<LODGroup>();
             room.transform.SetParent(pivot, false);
-            room.SetLODs(new[] { new LOD(.25f, interior) });
+            room.SetLODs(new[] { new LOD(.25f, interiorList.ToArray()) });
             room.localReferencePoint = group.localReferencePoint;
             room.size = 130f;
         }

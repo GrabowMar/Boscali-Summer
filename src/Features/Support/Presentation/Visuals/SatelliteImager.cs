@@ -36,14 +36,12 @@ internal sealed class SatelliteImager : MonoBehaviour
     private Camera cam;
     private RenderTexture colour;
     private float nextFrame;
-    private int enabledFrame = -1;
     private float standoff = MinStandoff;
     private float softness;
     private OpticalVerdict verdict = OpticalVerdict.Ok;
-    private bool posed, cleared;
+    private bool posed, cleared, visible = true;
 
     private bool fogSaved;
-    private int fogSavedFrame;
     private bool fogWas = true;
     private FogMode fogModeWas;
     private float fogDensityWas;
@@ -60,7 +58,16 @@ internal sealed class SatelliteImager : MonoBehaviour
 
     public bool Ready => colour != null;
 
-    public bool Visible { get; set; } = true;
+    public bool Visible
+    {
+        get => visible;
+        set
+        {
+            if (visible == value) return;
+            visible = value;
+            if (!visible) RestoreFog();
+        }
+    }
 
     public bool NightCapable { get; set; }
 
@@ -146,6 +153,7 @@ internal sealed class SatelliteImager : MonoBehaviour
         if (colour == null || cleared) return;
         cleared = true;
         if (cam != null) cam.enabled = false;
+        if (!colour.IsCreated()) colour.Create();
         RenderTexture previous = RenderTexture.active;
         RenderTexture.active = colour;
         GL.Clear(true, true, Color.black);
@@ -156,6 +164,7 @@ internal sealed class SatelliteImager : MonoBehaviour
     {
         int had = rowCount;
         rowCount = 0;
+        bool changed = false;
         if (hostMirroredContacts != null)
         {
             float now = Runtime.SupportManager.MissionNow();
@@ -169,6 +178,7 @@ internal sealed class SatelliteImager : MonoBehaviour
                 bool same = rowCount < had && old.Id == row.Id && old.X == row.X && old.Z == row.Z && old.Class == row.Class && old.Percent == row.Percent;
                 if (!same)
                 {
+                    changed = true;
                     var point = new GlobalPosition(row.X, 0f, row.Z);
                     Vector3 local = point.ToLocalPosition();
                     if (Runtime.SupportTargeting.TryMapPoint(point, out Vector3 ground)) local = ground;
@@ -179,12 +189,12 @@ internal sealed class SatelliteImager : MonoBehaviour
                 rowCount++;
             }
         }
-        Project();
+        if (changed || rowCount != had) Project();
     }
 
     public void Aim(Vector3 aimLocal, Vector3 lineOfSight, Vector3 along, float footprint, float framesPerSecond)
     {
-        if (cam == null || colour == null || !Renders) return;
+        if (!visible || cam == null || colour == null || !Renders || !gameObject.activeInHierarchy) return;
         cleared = false;
         Vector3 los = lineOfSight.sqrMagnitude > 1e-6f ? lineOfSight.normalized : Vector3.up;
 
@@ -206,14 +216,12 @@ internal sealed class SatelliteImager : MonoBehaviour
         posed = true;
         Project();
 
-        if (!Visible) return;
-        float interval = 1f / Mathf.Clamp(framesPerSecond, 0.5f, 15f);
-        if (Time.unscaledTime >= nextFrame)
-        {
-            nextFrame = Time.unscaledTime + interval;
-            cam.enabled = true;
-            enabledFrame = Time.frameCount;
-        }
+        float interval = 1f / Mathf.Clamp(framesPerSecond, 0.5f, 8f);
+        float wall = Time.unscaledTime;
+        if (wall < nextFrame) return;
+        nextFrame = wall + interval;
+        if (!colour.IsCreated()) colour.Create();
+        cam.Render();
     }
 
     public bool TryProject(Vector3 local, out Vector2 uv)
@@ -237,16 +245,9 @@ internal sealed class SatelliteImager : MonoBehaviour
         }
     }
 
-    private void LateUpdate()
-    {
-        if (cam != null && cam.enabled && Time.frameCount > enabledFrame) cam.enabled = false;
-
-        if (fogSaved && Time.frameCount > fogSavedFrame) RestoreFog();
-    }
-
     private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
     {
-        if (camera != cam) return;
+        if (!visible || camera != cam) return;
         if (!fogSaved)
         {
             fogWas = RenderSettings.fog;
@@ -254,7 +255,6 @@ internal sealed class SatelliteImager : MonoBehaviour
             fogDensityWas = RenderSettings.fogDensity;
             fogColourWas = RenderSettings.fogColor;
             fogSaved = true;
-            fogSavedFrame = Time.frameCount;
         }
 
         if (softness > 0.01f)
@@ -296,9 +296,10 @@ internal sealed class SatelliteImager : MonoBehaviour
         if (cam != null) cam.targetTexture = null;
         if (colour != null)
         {
+            FxRtPool.Disown(colour);
             colour.Release();
             Destroy(colour);
+            colour = null;
         }
-        FxRtPool.Disown(colour);
     }
 }

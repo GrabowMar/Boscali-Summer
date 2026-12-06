@@ -27,6 +27,7 @@ namespace BoscaliSummer.Core.Ui
         private AvHit keyboardFocus;
         private bool systemsPage;
         private float nextDashboardTick;
+        private readonly List<KeyBindControl> keyBindScratch = new List<KeyBindControl>(8);
 
         private void UpdateDashboard()
         {
@@ -59,8 +60,12 @@ namespace BoscaliSummer.Core.Ui
             }
 
             if (Input.anyKeyDown)
-                foreach (var binding in window.Root.GetComponentsInChildren<KeyBindControl>())
-                    if (binding.ConsumingKeyboard) return;
+            {
+                keyBindScratch.Clear();
+                window.Root.GetComponentsInChildren(false, keyBindScratch);
+                for (int i = 0; i < keyBindScratch.Count; i++)
+                    if (keyBindScratch[i].ConsumingKeyboard) return;
+            }
             if (Input.GetKeyDown(KeyCode.Tab)) MoveFocus(Input.GetKey(KeyCode.LeftShift) ? -1 : 1);
             if (Input.GetKeyDown(KeyCode.Return) && keyboardFocus != null && keyboardFocus.Interactable)
                 keyboardFocus.OnPointerClick(new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left });

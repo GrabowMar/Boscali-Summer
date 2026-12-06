@@ -340,7 +340,6 @@ internal sealed partial class HighCommandManager
         int funds = BountyFor(slot);
         if (funds <= 0) return;
         TreasuryCredit.Add(attacker, funds);
-        BountyPaidTotal += funds;
         FactionCommand killer = FindFaction(attacker);
         if (killer != null)
             Broadcast(killer, key, CommanderLogTone.Loss,

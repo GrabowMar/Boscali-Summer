@@ -51,15 +51,13 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private float radiationStrength, beforeFog, writtenFog, beforeAmbient, writtenAmbient, beforeSun, writtenSun;
     private Light hazeSun;
     private bool hazeApplied;
-    private readonly Vector3[] flakes = new Vector3[1500];
     private Material beforeSkybox, falloutSkybox;
     private static readonly string[] SkyColours = { "_SkyColor", "_SkyColorAzimuth", "_SkyColorBright", "_SkyColorHorizon" };
     private readonly Color[] beforeSkyColours = new Color[SkyColours.Length];
-    private readonly ParticleSystem.Particle[] snow = new ParticleSystem.Particle[1500];
     private ParticleSystem ash;
-    private ParticleSystemRenderer ashRenderer;
-    private Material ashMaterial;
-    private Texture2D ashTexture;
+    private ParticleSystem.MainModule ashMain;
+    private ParticleSystem.EmissionModule ashEmission;
+    private ParticleSystem.VelocityOverLifetimeModule ashVelocity;
     private AudioSource geiger;
     private AudioClip crackle;
 
@@ -72,16 +70,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     // At night the scene is already dark: most of the ash darkening is eased off so it stays playable without NVG.
     internal float AtmosphereExposure => -(darkBlend * 1.5f + fireBlend * .6f * (1f - darkBlend)) * (1f - .75f * nightBlend);
 
-    private void Awake()
-    {
-        Instance = this;
-        // Per-flake random constants, hashed once instead of 4500 hashes per frame.
-        for (int i = 0; i < flakes.Length; i++)
-        {
-            uint seed = unchecked((uint)i * 104729u + 74074u);
-            flakes[i] = new Vector3(Sa74Firestorm.Hash(seed), Sa74Firestorm.Hash(seed + 17u), Sa74Firestorm.Hash(seed + 97u));
-        }
-    }
+    private void Awake() => Instance = this;
     internal static bool Active => Sites.Count != 0;
     internal static float ShockRadius
     {
@@ -351,43 +340,67 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
     private void CreateAsh()
     {
+        Material source = SmokeFx.Puff;
+        if (source == null) return;
         ashRoot = new GameObject("SA-74N permanent fallout snowfall");
         ashRoot.transform.SetParent(Datum.origin, false);
         ash = ashRoot.AddComponent<ParticleSystem>();
         ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        var main = ash.main;
-        main.loop = true; main.startLifetime = 10000f;
-        main.startSize = .15f;
-        main.startSpeed = 0f; main.startColor = Color.white;
-        main.maxParticles = snow.Length;
-        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
-        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
-        main.customSimulationSpace = Datum.origin;
-        var shape = ash.shape; shape.enabled = false;
-        var emission = ash.emission; emission.enabled = false;
-        const int side = 32;
-        ashTexture = new Texture2D(side, side, TextureFormat.RGBA32, true, true)
-        { name = "SA-74N soft ash flakes", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
-        var pixels = new Color[side * side];
-        for (int y = 0; y < side; y++) for (int x = 0; x < side; x++)
-        {
-            float u = (x + .5f) / side * 2f - 1f, v = (y + .5f) / side * 2f - 1f;
-            float r = new Vector2(u, v).magnitude;
-            float edge = .78f + .09f * Mathf.Sin(Mathf.Atan2(v, u) * 3f + .7f);
-            pixels[y * side + x] = new Color(1f, 1f, 1f, Mathf.Clamp01((edge - r) * 5f));
-        }
-        ashTexture.SetPixels(pixels); ashTexture.Apply(true, true);
-        Material source = SmokeFx.Puff;
-        if (source != null)
-        {
-            ashMaterial = new Material(source) { name = "SA-74N ash", renderQueue = 3100 };
-            if (ashMaterial.HasProperty("_BaseMap")) ashMaterial.SetTexture("_BaseMap", ashTexture);
-            if (ashMaterial.HasProperty("_MainTex")) ashMaterial.SetTexture("_MainTex", ashTexture);
-            var renderer = ash.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = ashMaterial; renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
-            renderer.maxParticleSize = .022f;
-            renderer.sortMode = ParticleSystemSortMode.Distance;
-        }
+        ashMain = ash.main;
+        ashMain.playOnAwake = false;
+        ashMain.loop = true;
+        ashMain.startLifetime = new ParticleSystem.MinMaxCurve(4f, 6.5f);
+        ashMain.startSize = new ParticleSystem.MinMaxCurve(.14f, .38f);
+        ashMain.startSpeed = 0f;
+        ashMain.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        ashMain.startColor = Color.white;
+        ashMain.maxParticles = 900;
+        ashMain.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        ashMain.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        ashMain.customSimulationSpace = Datum.origin;
+
+        var shape = ash.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(110f, 36f, 110f);
+
+        ashEmission = ash.emission;
+        ashEmission.enabled = true;
+        ashEmission.rateOverTime = 140f;
+        ashEmission.rateOverTimeMultiplier = 0f;
+
+        ashVelocity = ash.velocityOverLifetime;
+        ashVelocity.enabled = true;
+        ashVelocity.space = ParticleSystemSimulationSpace.World;
+        ashVelocity.y = new ParticleSystem.MinMaxCurve(-2.6f, -1.3f);
+
+        var noise = ash.noise;
+        noise.enabled = true;
+        noise.strength = 1.4f;
+        noise.frequency = .35f;
+        noise.scrollSpeed = .2f;
+        noise.octaveCount = 2;
+
+        var fade = ash.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(1f, .15f),
+                new GradientAlphaKey(1f, .82f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        fade.color = gradient;
+
+        var renderer = ash.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = source;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.maxParticleSize = .022f;
+        renderer.sortMode = ParticleSystemSortMode.Distance;
         ash.Play();
     }
 
@@ -395,49 +408,21 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     {
         if (ash == null || camera == null || Datum.origin == null) return;
 
+        ashRoot.transform.position = camera.transform.position + Vector3.up * 14f;
         GlobalPosition eye = camera.transform.position.ToGlobalPosition();
-        if (eye.y < -1f || falloutBlend < .012f) { ash.SetParticles(snow, 0); return; }
+        if (eye.y < -1f || falloutBlend < .012f)
+        {
+            ashEmission.rateOverTimeMultiplier = 0f;
+            return;
+        }
         // Never fall straight down: a minimum drift keeps the ash visibly wind-blown.
         Vector3 wind = level != null ? Vector3.ClampMagnitude(level.windVelocity, 14f) : Vector3.zero;
         if (wind.sqrMagnitude < 9f) wind = new Vector3(3f, 0f, 1.2f);
         float light = level != null ? Mathf.Clamp(level.GetAmbientLight() * 2.5f, .18f, 1f) : 1f;
-        float age = 0f;
-        foreach (Site site in Sites) age = Mathf.Max(age, Time.time - site.Started);
-        int count = 0;
-
-        Matrix4x4 toDatum = Datum.origin.worldToLocalMatrix;
-        Vector3 cameraAt = camera.transform.position;
-        for (int i = 0; i < snow.Length; i++)
-        {
-            Vector3 flake = flakes[i];
-            float a = flake.x, b = flake.y, c = flake.z;
-            bool near = i < 900;
-            float width = near ? 60f : 170f, height = near ? 50f : 100f;
-            float fall = 1.1f + c * 1.8f;
-            Vector3 relative = new Vector3(
-                Mathf.Repeat(a * width + wind.x * age - eye.x, width) - width * .5f,
-                Mathf.Repeat(b * height - fall * age - eye.y, height) - height * .5f + 12f,
-                Mathf.Repeat(c * width + wind.z * age - eye.z, width) - width * .5f);
-            float sway = age * .7f + c * 30f;
-            relative.x += Mathf.Sin(sway) * 1.8f;
-            relative.z += Mathf.Sin(sway * .8f + a * 20f) * 1.2f;
-
-            if (relative.sqrMagnitude < 36f) continue;
-            float edge = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(relative.x), Mathf.Abs(relative.z)) / (width * .5f)) * 5f);
-            float alpha = falloutBlend * edge * (.6f + .4f * b);
-            if (alpha < .01f) continue;
-            snow[count++] = new ParticleSystem.Particle
-            {
-                position = toDatum.MultiplyPoint3x4(cameraAt + relative),
-                startSize = near ? .10f + a * .26f : .34f + a * .5f,
-                startColor = new Color((.40f + c * .1f) * light, (.36f + c * .09f) * light, (.31f + c * .08f) * light, alpha),
-                rotation = a * 360f + age * (b - .5f) * 15f,
-                startLifetime = 10000f, remainingLifetime = 10000f, randomSeed = unchecked((uint)i * 104729u + 74075u)
-            };
-        }
-        ash.SetParticles(snow, count);
-        if (ashRenderer == null) ashRenderer = ash.GetComponent<ParticleSystemRenderer>();
-        ashRenderer.bounds = new Bounds(cameraAt, Vector3.one * 240f);
+        ashMain.startColor = new Color(.44f * light, .40f * light, .34f * light, falloutBlend * .82f);
+        ashVelocity.x = wind.x;
+        ashVelocity.z = wind.z;
+        ashEmission.rateOverTimeMultiplier = falloutBlend * FxBus.Scales.Particles;
     }
 
     private void Update() => RestoreHaze();
@@ -628,11 +613,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (dressing != null) UnityEngine.Object.Destroy(dressing);
         if (ashRoot != null) UnityEngine.Object.Destroy(ashRoot);
         if (profile != null) { foreach (VolumeComponent component in profile.components) UnityEngine.Object.Destroy(component); UnityEngine.Object.Destroy(profile); }
-        if (ashMaterial != null) UnityEngine.Object.Destroy(ashMaterial);
-        if (ashTexture != null) UnityEngine.Object.Destroy(ashTexture);
         FxVoiceBus.EndLoop("sa74-geiger"); FxVoiceBus.EndLoop("sa74-aftermath");
         dressing = ashRoot = null; profile = null; volume = null; grade = null; balance = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
-        ash = null; ashRenderer = null; ashMaterial = null; ashTexture = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
+        ash = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
         flashExposure = thermalPulse = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
         Sites.Clear(); Events = 0;
         lastReceivedId = 0;
@@ -995,7 +978,7 @@ internal sealed class Sa74FalloutTerrain
 internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
 {
     // Index work is plain distance math; collapses spawn native ruin prefabs and sync state, so they get the tighter budget.
-    internal const int DeathBudget = 16, IndexBudget = 4096, VerificationBudget = 8192;
+    internal const int DeathBudget = 16, IndexBudget = 4096;
     private const float ForestStep = 2000f;
     internal static Sa74Destruction Instance;
 
@@ -1030,23 +1013,20 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     {
         internal TreeRenderer Renderer;
         internal GraphicsBuffer Buffer;
-        internal AsyncGPUReadbackRequest Capture, Verification;
-        internal bool Capturing, Verifying, Restore;
-        internal Vector3[] Before, After;
-        internal int Count, Cursor, Burned, Remaining, VerificationRound;
     }
+
+    private static readonly List<Target> sceneMapBuildings = new List<Target>();
+    private static readonly HashSet<int> sceneMapBuildingIds = new HashSet<int>();
+    private static int mapBuildingSceneHandle;
 
     private readonly List<Target> targets = new List<Target>();
     private readonly HashSet<int> known = new HashSet<int>();
     private readonly List<Front> fronts = new List<Front>();
     private readonly List<Forest> forests = new List<Forest>();
     private CommandBuffer clearCommands;
-    private RenderTexture beforeBlastMap;
-    private RenderTexture capturedBlastMap;
     private uint epoch;
-    private bool searched, verifyRequested, reportedFailure;
-    private int forestCursor, frontCursor, verificationRound;
-    internal bool Ready => searched && (GameManager.IsHeadless || forests.Count != 0);
+    private bool searched, reportedFailure;
+    private int forestCursor, frontCursor;
 
     private void Awake() { Instance = this; epoch = Sa74Fallout.Epoch; }
 
@@ -1066,9 +1046,33 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
             searched = true;
             if (GameAccess.IsServer())
             {
-                foreach (Building building in UnityEngine.Object.FindObjectsOfType<Building>()) Register(building);
-                foreach (MapBuilding building in UnityEngine.Object.FindObjectsOfType<MapBuilding>())
-                    Register(building, building.buildingSet, building.index);
+                List<Unit> units = UnitRegistry.allUnits;
+                for (int i = 0; i < units.Count; i++)
+                    if (units[i] is Building building) Register(building);
+
+                int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+                if (mapBuildingSceneHandle != activeScene)
+                {
+                    sceneMapBuildings.Clear();
+                    sceneMapBuildingIds.Clear();
+                    mapBuildingSceneHandle = activeScene;
+                }
+                for (int i = 0; i < sceneMapBuildings.Count; i++)
+                {
+                    Target entry = sceneMapBuildings[i];
+                    if (entry.MapBuilding != null && entry.Set != null && known.Add(entry.MapBuilding.GetInstanceID()))
+                        targets.Add(entry);
+                }
+                if (sceneMapBuildings.Count == 0 && Datum.origin != null)
+                {
+                    Collider[] hits = Physics.OverlapSphere(site.Position.ToLocalPosition(), Sa74Fallout.ShockRadius,
+                        PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < hits.Length; i++)
+                    {
+                        MapBuilding mb = hits[i] != null ? hits[i].GetComponentInParent<MapBuilding>() : null;
+                        if (mb != null) Register(mb, mb.buildingSet, mb.index);
+                    }
+                }
             }
         }
         fronts.Add(new Front { Site = site });
@@ -1084,11 +1088,42 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
 
     internal static void Register(MapBuilding building, MapBuildingSet set, int index)
     {
+        if (building == null || set == null || !building.gameObject.scene.IsValid()) return;
+        int sceneHandle = building.gameObject.scene.handle;
+        if (sceneHandle != mapBuildingSceneHandle)
+        {
+            sceneMapBuildings.Clear();
+            sceneMapBuildingIds.Clear();
+            mapBuildingSceneHandle = sceneHandle;
+        }
+        int id = building.GetInstanceID();
+        Target entry = null;
+        if (sceneMapBuildingIds.Add(id))
+        {
+            entry = new Target { MapBuilding = building, Set = set, Index = index,
+                Position = building.transform.position.ToGlobalPosition() };
+            sceneMapBuildings.Add(entry);
+        }
         Sa74Destruction service = Instance;
-        if (service == null || building == null || set == null || !GameAccess.IsServer() ||
-            !building.gameObject.scene.IsValid() || !service.known.Add(building.GetInstanceID())) return;
-        service.targets.Add(new Target { MapBuilding = building, Set = set, Index = index,
-            Position = building.transform.position.ToGlobalPosition() });
+        if (service != null && GameAccess.IsServer() && service.known.Add(id))
+            service.targets.Add(entry ?? new Target { MapBuilding = building, Set = set, Index = index,
+                Position = building.transform.position.ToGlobalPosition() });
+    }
+
+    internal static void CollectBuildingLights(List<Renderer> renderers, List<Light> lamps)
+    {
+        int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (mapBuildingSceneHandle != activeScene) return;
+        for (int i = 0; i < sceneMapBuildings.Count; i++)
+        {
+            MapBuilding mb = sceneMapBuildings[i].MapBuilding;
+            if (mb == null) continue;
+            foreach (BuildingLights b in mb.GetComponentsInChildren<BuildingLights>(true))
+            {
+                if (b.renderers is Renderer[] r) renderers.AddRange(r);
+                if (b.lights is Light[] l) lamps.AddRange(l);
+            }
+        }
     }
 
     private void CaptureForest()
@@ -1106,22 +1141,7 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
             bool captured = false;
             for (int i = 0; i < forests.Count; i++) if (forests[i].Buffer == buffer) { captured = true; break; }
             if (captured) continue;
-            Forest forest = new Forest { Renderer = renderer, Buffer = buffer,
-                Count = renderer.PositionData != null ? renderer.PositionData.bytes.Length / 12 : buffer.count };
-            if (SystemInfo.supportsAsyncGPUReadback)
-            {
-                forest.Capture = AsyncGPUReadback.Request(buffer);
-                forest.Capturing = true;
-            }
-            forests.Add(forest);
-        }
-        BlastManager blast = SceneSingleton<BlastManager>.i;
-        if (beforeBlastMap == null && blast != null && blast.Texture != null)
-        {
-            capturedBlastMap = blast.Texture;
-            beforeBlastMap = new RenderTexture(blast.Texture.descriptor) { name = "SA-74N pre-burst vegetation mask" };
-            beforeBlastMap.Create();
-            Graphics.Blit(blast.Texture, beforeBlastMap);
+            forests.Add(new Forest { Renderer = renderer, Buffer = buffer });
         }
     }
 
@@ -1130,7 +1150,6 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
         if (Datum.origin == null) return;
         if (epoch != Sa74Fallout.Epoch) { ResetAftermath(); epoch = Sa74Fallout.Epoch; }
         for (int i = 0; i < Sa74Fallout.Sites.Count; i++) ObserveSite(Sa74Fallout.Sites[i]);
-        PollForest();
         if (fronts.Count == 0) return;
         if (forests.Count == 0) CaptureForest();
 
@@ -1232,81 +1251,8 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
             if (commands == 0) return;
             Graphics.ExecuteCommandBuffer(clearCommands);
             front.ClearedRadius = radius;
-            if (complete) RequestVerification();
-
             break;
         }
-    }
-
-    private void PollForest()
-    {
-        int budget = VerificationBudget;
-        for (int i = 0; i < forests.Count; i++)
-        {
-            Forest forest = forests[i];
-            if (forest.Capturing && forest.Capture.done)
-            {
-                forest.Capturing = false;
-                if (!forest.Capture.hasError) forest.Before = forest.Capture.GetData<Vector3>().ToArray();
-            }
-            if (forest.Restore && forest.Before != null)
-            {
-                if (forest.Buffer.IsValid()) forest.Buffer.SetData(forest.Before);
-                forest.Restore = false;
-            }
-            if (verifyRequested && forest.VerificationRound != verificationRound && !forest.Verifying &&
-                forest.After == null && forest.Before != null && forest.Buffer.IsValid())
-            {
-                forest.Verification = AsyncGPUReadback.Request(forest.Buffer);
-                forest.Verifying = true;
-                forest.VerificationRound = verificationRound;
-                forest.Cursor = forest.Burned = forest.Remaining = 0;
-            }
-            if (forest.Verifying && forest.Verification.done)
-            {
-                forest.Verifying = false;
-                if (!forest.Verification.hasError) forest.After = forest.Verification.GetData<Vector3>().ToArray();
-            }
-            if (forest.After != null)
-            {
-                int count = Math.Min(forest.Count, Math.Min(forest.Before.Length, forest.After.Length));
-                while (forest.Cursor < count && budget-- > 0)
-                {
-                    int at = forest.Cursor++;
-                    Vector3 before = forest.Before[at], after = forest.After[at];
-                    if (!Covered(before.x, before.z)) continue;
-                    if (before != after) forest.Burned++;
-                    else if (before.y > -9000f) forest.Remaining++;
-                }
-                if (forest.Cursor == count) forest.After = null;
-            }
-        }
-        if (verifyRequested)
-        {
-            bool waiting = false;
-            for (int i = 0; i < forests.Count; i++)
-                if (forests[i].Capturing || forests[i].Verifying || forests[i].After != null ||
-                    forests[i].Before != null && forests[i].VerificationRound != verificationRound) waiting = true;
-            if (!waiting) verifyRequested = false;
-        }
-    }
-
-    private bool Covered(float x, float z)
-    {
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front front = fronts[i];
-            float dx = x - front.Site.Position.x, dz = z - front.Site.Position.z;
-            if (dx * dx + dz * dz <= front.ClearedRadius * front.ClearedRadius) return true;
-        }
-        return false;
-    }
-
-    internal static void RequestVerification()
-    {
-        if (Instance == null) return;
-        Instance.verificationRound++;
-        Instance.verifyRequested = true;
     }
 
     internal static void Reset()
@@ -1317,17 +1263,7 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     private void ResetAftermath()
     {
         fronts.Clear();
-        foreach (Forest forest in forests)
-        {
-            if (forest.Before != null && forest.Buffer.IsValid()) forest.Buffer.SetData(forest.Before);
-            else if (forest.Capturing) forest.Restore = true;
-            forest.Burned = forest.Cursor = forest.Remaining = 0;
-            forest.After = null;
-            forest.Verifying = false;
-        }
-        if (beforeBlastMap != null && capturedBlastMap != null) Graphics.Blit(beforeBlastMap, capturedBlastMap);
         DetailRenderer.DatumShifted = true;
-        verifyRequested = false;
         forestCursor = frontCursor = 0;
         epoch = Sa74Fallout.Epoch;
     }
@@ -1338,10 +1274,15 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
         targets.Clear();
         known.Clear();
         forests.Clear();
+        int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (mapBuildingSceneHandle != activeScene)
+        {
+            sceneMapBuildings.Clear();
+            sceneMapBuildingIds.Clear();
+            mapBuildingSceneHandle = activeScene;
+        }
         searched = reportedFailure = false;
         clearCommands?.Clear();
-        if (beforeBlastMap != null) { beforeBlastMap.Release(); UnityEngine.Object.Destroy(beforeBlastMap); }
-        beforeBlastMap = capturedBlastMap = null;
     }
 
     private void OnDestroy()

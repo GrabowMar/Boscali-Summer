@@ -187,18 +187,6 @@ internal sealed class BattleFx
         }
     }
 
-    public void EmitBattleSmoke(Vector3 globalPos, bool withFire)
-    {
-        Vector3 vel = new Vector3(1.5f + (Next01() - 0.5f) * 0.8f, 3.8f + Next01() * 1.6f, 0.4f + (Next01() - 0.5f) * 0.8f);
-        Color dark = new Color(0.10f, 0.09f, 0.09f, 0.82f);
-        EmitCustomPuff(globalPos + Vector3.up * 1.2f, vel, 11.5f + Next01() * 3.5f, 5.5f, 27f, dark);
-        if (withFire)
-        {
-            float size = 2.4f + Next01() * 1.2f;
-            EmitFlash(globalPos + Vector3.up * 1.1f, size, new Color(1f, 0.42f, 0.08f, 0.85f), 0.35f);
-        }
-    }
-
     public void EmitDustPuff(Vector3 globalPos, float startSize = 1.4f, float endSize = 4.2f)
     {
         Vector3 vel = new Vector3((Next01() - 0.5f) * 1.0f, 1.0f + Next01() * 0.9f, (Next01() - 0.5f) * 1.0f);
@@ -652,38 +640,28 @@ internal sealed class BattleFx
             verts.Add(center + rx - uy);
             verts.Add(center + rx + uy);
             verts.Add(center - rx + uy);
-            AddTail(color, false);
+            AddTail(color);
         }
 
         public void AddRibbon(Vector3 tail, Vector3 head, Vector3 halfSide, Color color)
         {
             if (Quads >= maxQuads) return;
-            // Tail at u=0, Head at u=1 so streak texture puts bright hot tip at head!
+            // Tail at u=0, Head at u=1 so streak texture puts bright hot tip at head.
             verts.Add(tail - halfSide);
             verts.Add(head - halfSide);
             verts.Add(head + halfSide);
             verts.Add(tail + halfSide);
-            AddTail(color, true);
+            AddTail(color);
         }
 
-        private void AddTail(Color color, bool ribbon)
+        private void AddTail(Color color)
         {
             int b = verts.Count - 4;
             Color32 c = color;
-            if (ribbon)
-            {
-                uvs.Add(new Vector2(0f, 0f));
-                uvs.Add(new Vector2(1f, 0f));
-                uvs.Add(new Vector2(1f, 1f));
-                uvs.Add(new Vector2(0f, 1f));
-            }
-            else
-            {
-                uvs.Add(new Vector2(0f, 0f));
-                uvs.Add(new Vector2(1f, 0f));
-                uvs.Add(new Vector2(1f, 1f));
-                uvs.Add(new Vector2(0f, 1f));
-            }
+            uvs.Add(new Vector2(0f, 0f));
+            uvs.Add(new Vector2(1f, 0f));
+            uvs.Add(new Vector2(1f, 1f));
+            uvs.Add(new Vector2(0f, 1f));
             colors.Add(c); colors.Add(c); colors.Add(c); colors.Add(c);
             tris.Add(b); tris.Add(b + 1); tris.Add(b + 2);
             tris.Add(b); tris.Add(b + 2); tris.Add(b + 3);

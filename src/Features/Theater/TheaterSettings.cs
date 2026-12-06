@@ -330,7 +330,6 @@ internal sealed class UrbanCombatSettings
     public ConfigEntry<bool> SiegeArmorBonus { get; }
     public ConfigEntry<UrbanWarzoneLevel> WarzoneVisuals { get; }
     public ConfigEntry<bool> WarzoneAudio { get; }
-    public ConfigEntry<bool> WarzoneCasualties { get; }
     public ConfigEntry<bool> StrikeSuppression { get; }
 
     public UrbanCombatSettings(ModuleContext ctx)
@@ -383,9 +382,9 @@ internal sealed class UrbanCombatSettings
             tableSection: "URBAN COMBAT");
 
         WarzoneVisuals = wz.ClientChoice("Visuals", UrbanWarzoneLevel.High,
-            "GPU-instanced infantry squads, street firefights, tracers and rubble around garrisoned cities. Capped by overall FX quality.",
+            "Tracers, muzzle flashes, ground impacts, smoke columns and flares around contested cities. Capped by overall FX quality.",
             "URBAN BATTLES",
-            "GPU-instanced infantry squads, street firefights and tracers around garrisoned cities. Capped by overall FX quality.",
+            "Tracers, muzzle flashes, ground impacts and smoke around contested cities. Capped by overall FX quality.",
             new[] { "OFF", "LOW", "MEDIUM", "HIGH" },
             SettingsTab.Visuals, "WORLD FX",
             values: new[] { UrbanWarzoneLevel.Off, UrbanWarzoneLevel.Low, UrbanWarzoneLevel.Medium, UrbanWarzoneLevel.High });
@@ -393,11 +392,6 @@ internal sealed class UrbanCombatSettings
             "Distant small-arms crackle and firefight ambience for the nearest hot urban zones.",
             "BATTLE AUDIO",
             "Distant small-arms crackle and firefight ambience for the two nearest hot urban zones.",
-            SettingsTab.Visuals, "WORLD FX");
-        WarzoneCasualties = wz.ClientToggle("DownedSoldiers", true,
-            "Soldiers caught in blasts are thrown and stay down briefly before fading out; off removes hit figures in dust.",
-            "DOWNED SOLDIERS",
-            "Soldiers caught in blasts are thrown and stay down briefly; off removes hit figures in dust.",
             SettingsTab.Visuals, "WORLD FX");
     }
 }

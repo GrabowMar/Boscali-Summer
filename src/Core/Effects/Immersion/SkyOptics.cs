@@ -190,11 +190,10 @@ internal sealed class SkyOptics
         return r >= r0 ? Color.clear : new Color(1f, 1f, 1f, strength * (1f - r / r0));
     }
 
-    private static Color Add(params Color[] layers)
+    private static Color Add(Color a0, Color a1, Color a2)
     {
-        Color sum = Color.clear;
-        float a = 0f;
-        foreach (Color c in layers) { sum += c * c.a; a += c.a; }
+        Color sum = a0 * a0.a + a1 * a1.a + a2 * a2.a;
+        float a = a0.a + a1.a + a2.a;
         return a <= 0f ? Color.clear : new Color(sum.r / a, sum.g / a, sum.b / a, Mathf.Clamp01(a));
     }
 
@@ -212,15 +211,22 @@ internal sealed class SkyOptics
         nextMeteor = 20f;
         meteorAge = -1f;
         var textures = new System.Collections.Generic.HashSet<Texture>();
-        foreach (Glyph g in new[] { halo, dogLeft, dogRight, bow, glory, meteor })
-        {
-            if (g == null) continue;
-            if (g.Go != null) Object.Destroy(g.Go);
-            if (g.Mat == null) continue;
-            if (g.Mat.mainTexture != null) textures.Add(g.Mat.mainTexture);
-            Object.Destroy(g.Mat);
-        }
+        ReleaseGlyph(halo, textures);
+        ReleaseGlyph(dogLeft, textures);
+        ReleaseGlyph(dogRight, textures);
+        ReleaseGlyph(bow, textures);
+        ReleaseGlyph(glory, textures);
+        ReleaseGlyph(meteor, textures);
         foreach (Texture t in textures) Object.Destroy(t);
         halo = dogLeft = dogRight = bow = glory = meteor = null;
+    }
+
+    private static void ReleaseGlyph(Glyph g, System.Collections.Generic.HashSet<Texture> textures)
+    {
+        if (g == null) return;
+        if (g.Go != null) Object.Destroy(g.Go);
+        if (g.Mat == null) return;
+        if (g.Mat.mainTexture != null) textures.Add(g.Mat.mainTexture);
+        Object.Destroy(g.Mat);
     }
 }

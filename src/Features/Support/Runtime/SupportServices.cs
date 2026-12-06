@@ -417,15 +417,16 @@ internal sealed class SpaceActionTransaction
 
 internal static class RodBlast
 {
+    private static readonly Collider[] hits = new Collider[512];
+    private static readonly HashSet<IDamageable> damaged = new HashSet<IDamageable>();
+    private static readonly HashSet<Rigidbody> pushed = new HashSet<Rigidbody>();
+    private static readonly Dictionary<Unit, float> padBudget = new Dictionary<Unit, float>();
+
     public static void Apply(Vector3 point, PersistentID owner, float damageScale = 1f, float radiusScale = 1f)
     {
         if (!GameAccess.IsServer()) return;
         float blastRadius = SupportEffectPolicy.RodBlastRadius * radiusScale;
 
-        var hits = new Collider[512];
-        var damaged = new HashSet<IDamageable>();
-        var pushed = new HashSet<Rigidbody>();
-        var padBudget = new Dictionary<Unit, float>();
         UplinkSpawner pads = SpaceService.Active != null ? SpaceService.Active.Spawner : null;
         int count = Physics.OverlapSphereNonAlloc(point, blastRadius, hits);
         try
@@ -435,7 +436,7 @@ internal static class RodBlast
                 Collider hit = hits[i];
                 if (hit == null) continue;
                 var damageable = hit.GetComponentInParent<IDamageable>();
-                Unit unit = damageable?.GetUnit();
+                Unit unit = damageable != null ? damageable.GetUnit() : null;
                 if (unit != null && unit.disabled) continue;
                 Rigidbody body = hit.attachedRigidbody;
                 if (damageable == null && (body == null || body.isKinematic)) continue;
@@ -467,6 +468,9 @@ internal static class RodBlast
         finally
         {
             Array.Clear(hits, 0, count);
+            damaged.Clear();
+            pushed.Clear();
+            padBudget.Clear();
         }
     }
 }

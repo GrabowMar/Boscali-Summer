@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
@@ -6,629 +5,443 @@ using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 using BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Visuals.UrbanCombat.Warzone;
 
-internal sealed partial class UrbanBattleDirector : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class UrbanBattleDirector : MonoBehaviour, ISceneService, IClientEffect
 {
-    public static UrbanBattleDirector Live { get; private set; }
-
-    public string EffectId => "urban-warzone";
-
-    internal float ForcedHeat = -1f;
-
-    private UrbanCombatSettings urban;
-    private readonly SoldierCrowd crowd = new SoldierCrowd();
-    private readonly CrowdRenderer crowdRenderer = new CrowdRenderer();
-    private readonly BattleFx battleFx = new BattleFx();
-
-    private readonly Dictionary<int, ZoneState> zones = new Dictionary<int, ZoneState>(16);
-    private readonly List<ZoneState> activeZones = new List<ZoneState>(CrowdBudget.MaxActiveZones);
-    private readonly List<ZoneState> zoneScratch = new List<ZoneState>(16);
-    private readonly List<Building> nestScratch = new List<Building>(96);
-    private readonly List<Unit> unitScratch = new List<Unit>(64);
-    private readonly List<int> removeZoneKeys = new List<int>(8);
-    private readonly List<int> suppressionKeyScratch = new List<int>(16);
-    private readonly int[] budgetWants = new int[CrowdBudget.MaxActiveZones];
-    private readonly int[] budgetGrants = new int[CrowdBudget.MaxActiveZones];
-
-    private float nextScanAt;
-    private float nextTacticsAt;
-    private float msEma;
-    private int lastBudget;
-    private bool wasActive;
+    private const float ZoneScanInterval = 2f, HeatTickInterval = 0.5f, SmokeSyncInterval = 1.5f, NearestEnemyRange = 900f;
 
     private sealed class ZoneState
     {
         public int Key;
-        public Airbase Airbase;
         public string Name;
-        public Vector3 CenterGlobal;
-        public FactionHQ Owner;
-        public FactionHQ AttackerHq;
-        public int Tier;
-        public bool Active;
-        public bool Contested;
-        public float ControlBalance;
-        public int EnemyArmorCount;
-        public Vector3 NearestArmorGlobal;
-        public bool HasNearestArmor;
-        public Vector3 AttackDir;
-        public float Heat;
+        public Airbase Airbase;
+        public FactionHQ Owner, AttackerHq;
+        public Vector3 CenterGlobal, AttackDir = Vector3.forward, NearestArmorGlobal;
+        public int Tier, EnemyArmorCount;
+        public bool Contested, HasNearestArmor;
+        public float ControlBalance = 1f, Heat, LastLossAt = -60f, LastBlastAt = -60f;
+        public float NextRpgAt, NextMortarAt, NextTacticalSmokeAt, NextFlareAt, NextHudNoticeAt;
         public BattleStage Stage;
-        public float LastLossAt = -100f;
-        public float LastBlastAt = -100f;
-        public float HoldFireUntil;
-        public float NextAttritionAt;
-        public float NextHudNoticeAt = -200f;
-        public float NextRpgAt;
-        public float NextMortarAt;
-        public float NextTacticalSmokeAt;
-        public float NextBattleSmokeAt;
-        public float NextFlareAt;
-        public bool WasFirefight;
         public readonly List<Building> Nests = new List<Building>(8);
-        public readonly Dictionary<int, float> LocalSuppression = new Dictionary<int, float>(8);
-        public readonly Dictionary<int, float> LocalSupHitAt = new Dictionary<int, float>(8);
         public readonly HashSet<int> KnownNests = new HashSet<int>();
-        public readonly Dictionary<int, float> RoofReadyAt = new Dictionary<int, float>(8);
+        public readonly Dictionary<int, (float Val, float HitAt)> LocalSup = new Dictionary<int, (float, float)>(8);
     }
 
+    public static UrbanBattleDirector Live { get; private set; }
+
+    private UrbanCombatSettings urban;
+    private readonly BattleFx battleFx = new BattleFx();
+    private readonly SmokeColumns smokeColumns = new SmokeColumns();
+    private readonly FirefightAudio firefightAudio = new FirefightAudio();
+    private readonly List<ZoneState> zones = new List<ZoneState>(16);
+    private readonly List<ZoneState> activeZones = new List<ZoneState>(UrbanFxPlan.MaxActiveZones);
+    private readonly List<Building> nestScratch = new List<Building>(96);
+    private readonly List<Unit> unitScratch = new List<Unit>(64);
+    private readonly List<int> keyScratch = new List<int>(16);
+    private readonly List<Vector3> smokeAnchors = new List<Vector3>(SmokeColumns.MaxColumns);
+    private readonly List<int> smokeStages = new List<int>(SmokeColumns.MaxColumns);
+    private readonly List<int> smokeKeys = new List<int>(SmokeColumns.MaxColumns);
+
+    private float nextScanAt, nextHeatAt, nextSmokeSyncAt, nextPinnedNoticeAt = -60f;
+    private bool wasActive;
+    private uint fxRng = 0x91E10DA5u;
+
+    public string EffectId => "urban-warzone";
     internal void Configure(UrbanCombatSettings settings) => urban = settings;
-
-    private void Awake() => Live = this;
-
-    private void OnDestroy()
-    {
-        ReleaseFx();
-        if (Live == this) Live = null;
-    }
 
     public void ResetForScene()
     {
-        ReleaseSceneState();
-        nextScanAt = 0f;
-        nextTacticsAt = 0f;
-        ForcedHeat = -1f;
-    }
-
-    public void ReleaseFx()
-    {
-        ReleaseSceneState();
-        battleFx.Release();
-        SoldierMeshes.Release();
-        ReleaseStage6();
-    }
-
-    private void ReleaseSceneState()
-    {
-        crowd.Clear();
-        battleFx.Clear();
-        zones.Clear();
-        activeZones.Clear();
-        zoneScratch.Clear();
-        nestScratch.Clear();
-        unitScratch.Clear();
-        ClearSamplerState();
-        ClearAudioAndSmoke();
+        zones.Clear(); activeZones.Clear(); nestScratch.Clear(); unitScratch.Clear(); keyScratch.Clear();
+        smokeAnchors.Clear(); smokeStages.Clear(); smokeKeys.Clear();
+        battleFx.Clear(); smokeColumns.StopAll(); firefightAudio.StopAll();
+        nextScanAt = nextHeatAt = nextSmokeSyncAt = 0f;
+        nextPinnedNoticeAt = -60f;
         wasActive = false;
     }
 
-    public void DescribeFx(IDictionary<string, object> state) => Describe(state);
+    public void ReleaseFx() { ResetForScene(); battleFx.Release(); smokeColumns.Release(); firefightAudio.Release(); }
 
-    public void Describe(IDictionary<string, object> state)
+    public void DescribeFx(IDictionary<string, object> state)
     {
         if (state == null) return;
-        ZoneState nearest = activeZones.Count > 0 ? activeZones[0] : null;
-        state["zones"] = zones.Count;
-        state["active"] = activeZones.Count;
-        state["soldiers"] = crowd.LiveCount;
-        state["visible"] = crowdRenderer.Visible;
-        state["draws"] = crowdRenderer.DrawCalls;
-        state["tracers"] = battleFx.ActiveTracers;
-        state["quads"] = battleFx.ActiveQuads;
-        state["ms"] = msEma;
-        state["nearestStage"] = nearest != null ? nearest.Stage.ToString() : "None";
-        state["nearestHeat"] = nearest != null ? nearest.Heat : 0f;
-        state["downed"] = crowd.DownCount;
+        state["urbanZones"] = zones.Count;
+        state["urbanActiveZones"] = activeZones.Count;
+        state["urbanTracers"] = battleFx.ActiveTracers;
+        state["urbanQuads"] = battleFx.ActiveQuads;
+        state["urbanAudioActive"] = urban != null && urban.WarzoneAudio.Value && activeZones.Count > 0;
     }
 
-    internal void GetZoneList(List<ZoneSnapshot> dest)
-    {
-        if (dest == null) return;
-        dest.Clear();
-        RebuildZoneListOnly();
-        foreach (KeyValuePair<int, ZoneState> pair in zones)
-        {
-            ZoneState z = pair.Value;
-            dest.Add(new ZoneSnapshot(
-                z.Name,
-                z.CenterGlobal.x,
-                z.CenterGlobal.z,
-                z.Nests.Count,
-                z.Tier,
-                z.Owner != null && z.Owner.faction != null ? z.Owner.faction.factionName : "Neutral",
-                z.Active,
-                z.Heat,
-                z.Stage.ToString()));
-        }
-    }
-
-    internal readonly struct ZoneSnapshot
-    {
-        public readonly string Name;
-        public readonly float X;
-        public readonly float Z;
-        public readonly int Nests;
-        public readonly int Tier;
-        public readonly string Owner;
-        public readonly bool Active;
-        public readonly float Heat;
-        public readonly string Stage;
-
-        public ZoneSnapshot(string name, float x, float z, int nests, int tier, string owner, bool active, float heat, string stage)
-        {
-            Name = name; X = x; Z = z; Nests = nests; Tier = tier; Owner = owner; Active = active; Heat = heat; Stage = stage;
-        }
-    }
-
-    private void Update()
-    {
-        if (Application.isBatchMode || GameManager.IsHeadless || Datum.origin == null)
-            return;
-
-        Camera cam = WorldEffectCamera.Main;
-        if (cam == null) return;
-
-        bool allowed = BoscaliMission.FortificationsAllowed && MissionProfile.AllowsModule("urban-combat") &&
-            urban != null && urban.GarrisonsEnabled.Value;
-        UrbanWarzoneLevel level = allowed
-            ? CrowdBudget.Effective(urban.WarzoneVisuals.Value, (int)FxBus.EffectiveQuality)
-            : UrbanWarzoneLevel.Off;
-
-        if (level == UrbanWarzoneLevel.Off)
-        {
-            if (wasActive) ReleaseSceneState();
-            return;
-        }
-        wasActive = true;
-
-        long tStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        using (FxBus.Time(EffectId))
-        {
-            float now = Time.unscaledTime;
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            Vector3 originShift = new GlobalPosition(0f, 0f, 0f).ToLocalPosition();
-            Vector3 camGlobal = cam.transform.position - originShift;
-            float zoom = CrowdBudget.ZoomFactor(cam.fieldOfView);
-            int soldierBudget = CrowdBudget.Soldiers(level);
-            int quadBudget = CrowdBudget.FxQuads(level);
-            float fxRange = CrowdBudget.FxRange * zoom;
-            float fxRangeSq = fxRange * fxRange;
-
-            if (now >= nextScanAt)
-            {
-                nextScanAt = now + 1f;
-                ScanZones(now, camGlobal, zoom, soldierBudget);
-            }
-
-            TickSamplers(now);
-
-            if (now >= nextTacticsAt)
-            {
-                nextTacticsAt = now + 0.5f;
-                UpdateTactics(now, soldierBudget);
-            }
-
-            crowd.Tick(dt, now, battleFx, fxRangeSq, camGlobal);
-            battleFx.TickAndDraw(dt, now, cam, originShift, quadBudget, fxRangeSq);
-            TickAudioAndSmoke(now, camGlobal);
-        }
-        double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - tStart) * 1000.0 /
-            System.Diagnostics.Stopwatch.Frequency;
-        msEma = msEma <= 0f ? (float)ms : Mathf.Lerp(msEma, (float)ms, 0.1f);
-    }
+    private void Awake() => Live = this;
+    private void OnDestroy() { ReleaseFx(); if (Live == this) Live = null; }
 
     private void LateUpdate()
     {
-        if (!wasActive || Application.isBatchMode || GameManager.IsHeadless || Datum.origin == null)
+        if (Application.isBatchMode || GameManager.IsHeadless || urban == null || Datum.origin == null)
+        {
+            if (wasActive) ResetForScene();
             return;
+        }
+        bool allowed = BoscaliMission.FortificationsAllowed && MissionProfile.AllowsModule("urban-combat") && urban.GarrisonsEnabled.Value;
+        UrbanWarzoneLevel level = allowed ? UrbanFxPlan.Effective(urban.WarzoneVisuals.Value, (int)FxBus.EffectiveQuality) : UrbanWarzoneLevel.Off;
+        if (level == UrbanWarzoneLevel.Off)
+        {
+            if (wasActive) ResetForScene();
+            firefightAudio.StopAll();
+            return;
+        }
+        wasActive = true;
         Camera cam = WorldEffectCamera.Main;
         if (cam == null) return;
-        Vector3 originShift = new GlobalPosition(0f, 0f, 0f).ToLocalPosition();
-        float zoom = CrowdBudget.ZoomFactor(cam.fieldOfView);
-        crowdRenderer.Render(crowd, cam, originShift, zoom, lastBudget);
+
+        float now = Time.unscaledTime;
+        Vector3 originShift = Datum.originPosition, camLocal = cam.transform.position, camGlobal = camLocal - originShift;
+        float zoom = UrbanFxPlan.ZoomFactor(cam.fieldOfView);
+
+        if (now >= nextScanAt) { nextScanAt = now + ZoneScanInterval; ScanZones(now); SelectActiveZones(camGlobal, zoom); }
+        if (now >= nextHeatAt) { nextHeatAt = now + HeatTickInterval; StepHeatAndFx(now, camGlobal, zoom, originShift); }
+        if (now >= nextSmokeSyncAt) { nextSmokeSyncAt = now + SmokeSyncInterval; SyncSmokeColumns(camGlobal, zoom, originShift); SyncAudio(camGlobal, originShift); }
+
+        float fxRangeSq = UrbanFxPlan.FxRange * zoom;
+        fxRangeSq *= fxRangeSq;
+        battleFx.TickAndDraw(Time.unscaledDeltaTime, now, cam, originShift, UrbanFxPlan.FxQuads(level), fxRangeSq);
     }
 
-    private void RebuildZoneListOnly()
+    private void ScanZones(float now)
     {
-        foreach (KeyValuePair<int, ZoneState> pair in zones)
-            pair.Value.Nests.Clear();
-
+        for (int i = 0; i < zones.Count; i++) zones[i].Nests.Clear();
         nestScratch.Clear();
-        NestRegistry.Prune();
-        NestRegistry.CopyLiveNests(nestScratch, 96);
-
+        NestRegistry.CopyLiveNests(nestScratch, RooftopPlacement.MaxBuildings);
         for (int i = 0; i < nestScratch.Count; i++)
         {
             Building nest = nestScratch[i];
-            if (nest == null || nest.disabled) continue;
-
+            if (nest == null || nest.disabled || nest.Networkairbase == null) continue;
             Airbase ab = nest.Networkairbase;
-            int key;
-            if (ab != null && !ab.AttachedAirbase)
+            int key = ab.GetInstanceID();
+            ZoneState z = null;
+            for (int j = 0; j < zones.Count; j++) if (zones[j].Key == key) { z = zones[j]; break; }
+            if (z == null)
             {
-                key = ab.GetInstanceID();
-            }
-            else
-            {
-                GlobalPosition gp = nest.GlobalPosition();
-                int cx = Mathf.FloorToInt(gp.x / 500f);
-                int cz = Mathf.FloorToInt(gp.z / 500f);
-                key = -(int)(Deterministic.Hash(cx, cz, 71) & 0x3FFFFFFFu) - 1;
-            }
-
-            if (!zones.TryGetValue(key, out ZoneState z))
-            {
+                string raw = !string.IsNullOrEmpty(ab.NetworknetworkUniqueName) ? ab.NetworknetworkUniqueName : ab.name;
                 z = new ZoneState
                 {
-                    Key = key,
-                    Airbase = ab,
-                    Name = ResolveZoneName(ab, nest),
-                    AttackDir = Vector3.forward
+                    Key = key, Airbase = ab,
+                    Name = string.IsNullOrEmpty(raw) ? "SECTOR" : raw.Replace("(Clone)", "").Trim().ToUpperInvariant(),
+                    CenterGlobal = (ab.center != null ? ab.center.position : ab.transform.position).ToGlobalPosition().AsVector3()
                 };
-                zones[key] = z;
+                zones.Add(z);
             }
-            z.Airbase = ab;
             z.Nests.Add(nest);
         }
         nestScratch.Clear();
 
-        removeZoneKeys.Clear();
-        foreach (KeyValuePair<int, ZoneState> pair in zones)
+        for (int i = zones.Count - 1; i >= 0; i--)
         {
-            ZoneState z = pair.Value;
-            if (z.Nests.Count == 0 && (z.Airbase == null || z.Airbase.CurrentHQ == null))
-            {
-                removeZoneKeys.Add(pair.Key);
-                continue;
-            }
-            if (z.Airbase != null)
-            {
-                Vector3 cLocal = z.Airbase.center != null ? z.Airbase.center.position : z.Airbase.transform.position;
-                z.CenterGlobal = cLocal.ToGlobalPosition().AsVector3();
-                z.Owner = z.Airbase.CurrentHQ;
-                z.Tier = ZoneGarrisonManager.TierFor(z.Airbase);
-            }
-            else if (z.Nests.Count > 0)
-            {
-                Vector3 sum = Vector3.zero;
-                for (int i = 0; i < z.Nests.Count; i++)
-                    sum += z.Nests[i].GlobalPosition().AsVector3();
-                z.CenterGlobal = sum / z.Nests.Count;
-                z.Owner = MajorityHq(z.Nests);
-                z.Tier = 0;
-            }
+            ZoneState z = zones[i];
+            if (z.Nests.Count == 0 || z.Airbase == null || z.Airbase.AttachedAirbase) { activeZones.Remove(z); zones.RemoveAt(i); continue; }
+            UpdateZoneMetadata(z, now);
         }
-        for (int i = 0; i < removeZoneKeys.Count; i++)
-        {
-            int k = removeZoneKeys[i];
-            if (zones.TryGetValue(k, out ZoneState removed))
-            {
-                if (removed.Active) DeactivateZone(removed);
-                zones.Remove(k);
-            }
-        }
-        removeZoneKeys.Clear();
     }
 
-    private void ScanZones(float now, Vector3 camGlobal, float zoom, int totalBudget)
+    private void UpdateZoneMetadata(ZoneState z, float now)
     {
-        lastBudget = totalBudget;
-        RebuildZoneListOnly();
+        Airbase ab = z.Airbase;
+        z.Owner = ab.CurrentHQ;
+        z.Tier = ZoneGarrisonManager.TierFor(ab);
+        z.ControlBalance = ab.capture != null ? ab.capture.controlBalance : 1f;
+        z.Contested = ab.capture != null && z.ControlBalance < 0.99f;
+        Vector3 sum = Vector3.zero;
+        for (int i = 0; i < z.Nests.Count; i++) sum += z.Nests[i].GlobalPosition().AsVector3();
+        z.CenterGlobal = sum / z.Nests.Count;
 
-        float activateSq = CrowdBudget.ZoneActivateRange * zoom;
-        activateSq *= activateSq;
-        float releaseSq = CrowdBudget.ZoneReleaseRange * zoom;
-        releaseSq *= releaseSq;
-
-        zoneScratch.Clear();
-        foreach (KeyValuePair<int, ZoneState> pair in zones)
+        keyScratch.Clear();
+        foreach (int known in z.KnownNests)
         {
-            ZoneState z = pair.Value;
-            float distSq = HorizontalDistSq(z.CenterGlobal, camGlobal);
-            if (z.Active && distSq > releaseSq)
-                DeactivateZone(z);
-            if (distSq <= activateSq || (z.Active && distSq <= releaseSq))
-                zoneScratch.Add(z);
+            bool live = false;
+            for (int n = 0; n < z.Nests.Count; n++) if (z.Nests[n].GetInstanceID() == known) { live = true; break; }
+            if (!live) keyScratch.Add(known);
         }
+        for (int i = 0; i < keyScratch.Count; i++) { z.KnownNests.Remove(keyScratch[i]); z.LastLossAt = now; }
+        keyScratch.Clear();
+        for (int n = 0; n < z.Nests.Count; n++) z.KnownNests.Add(z.Nests[n].GetInstanceID());
 
-        // Sort candidates nearest-first (small N <= 16).
-        for (int i = 1; i < zoneScratch.Count; i++)
+        z.EnemyArmorCount = 0; z.HasNearestArmor = false; z.AttackerHq = null;
+        float nearestArmorSq = float.MaxValue;
+        unitScratch.Clear();
+        BattlefieldGrid.GetUnitsInRangeNonAlloc(new GlobalPosition(z.CenterGlobal.x, z.CenterGlobal.y, z.CenterGlobal.z), NearestEnemyRange, unitScratch);
+        for (int i = 0; i < unitScratch.Count; i++)
         {
-            ZoneState cur = zoneScratch[i];
-            float curD = HorizontalDistSq(cur.CenterGlobal, camGlobal);
-            int j = i - 1;
-            while (j >= 0 && HorizontalDistSq(zoneScratch[j].CenterGlobal, camGlobal) > curD)
+            Unit u = unitScratch[i];
+            if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == z.Owner || !(u is GroundVehicle)) continue;
+            z.EnemyArmorCount++;
+            z.AttackerHq = u.NetworkHQ;
+            Vector3 up = u.GlobalPosition().AsVector3();
+            float dSq = HorizontalDistSq(up, z.CenterGlobal);
+            if (dSq < nearestArmorSq) { nearestArmorSq = dSq; z.HasNearestArmor = true; z.NearestArmorGlobal = up; }
+        }
+        unitScratch.Clear();
+
+        if (z.HasNearestArmor)
+        {
+            Vector3 dir = z.NearestArmorGlobal - z.CenterGlobal; dir.y = 0f;
+            if (dir.sqrMagnitude > 1f) z.AttackDir = dir.normalized;
+        }
+        else if (FactionRegistry.airbaseLookup != null)
+        {
+            float bestBaseSq = float.MaxValue;
+            foreach (Airbase other in FactionRegistry.airbaseLookup.Values)
             {
-                zoneScratch[j + 1] = zoneScratch[j];
-                j--;
+                if (other == null || other == ab || other.AttachedAirbase || other.CurrentHQ == null || other.CurrentHQ == z.Owner) continue;
+                Vector3 op = (other.center != null ? other.center.position : other.transform.position).ToGlobalPosition().AsVector3();
+                float dSq = HorizontalDistSq(op, z.CenterGlobal);
+                if (dSq < bestBaseSq)
+                {
+                    bestBaseSq = dSq;
+                    z.AttackerHq = other.CurrentHQ;
+                    Vector3 dir = op - z.CenterGlobal; dir.y = 0f;
+                    if (dir.sqrMagnitude > 1f) z.AttackDir = dir.normalized;
+                }
             }
-            zoneScratch[j + 1] = cur;
         }
+    }
 
-        activeZones.Clear();
-        int keep = Mathf.Min(CrowdBudget.MaxActiveZones, zoneScratch.Count);
-        for (int i = 0; i < keep; i++)
-        {
-            ZoneState z = zoneScratch[i];
-            if (!z.Active) ActivateZone(z, now);
-            activeZones.Add(z);
-        }
-        for (int i = keep; i < zoneScratch.Count; i++)
-        {
-            if (zoneScratch[i].Active) DeactivateZone(zoneScratch[i]);
-        }
-        zoneScratch.Clear();
+    private void SelectActiveZones(Vector3 camGlobal, float zoom)
+    {
+        float actSq = UrbanFxPlan.ZoneActivateRange * zoom; actSq *= actSq;
+        float relSq = UrbanFxPlan.ZoneReleaseRange * zoom; relSq *= relSq;
+        for (int i = activeZones.Count - 1; i >= 0; i--)
+            if (HorizontalDistSq(activeZones[i].CenterGlobal, camGlobal) > relSq) activeZones.RemoveAt(i);
+        zones.Sort((a, b) => HorizontalDistSq(a.CenterGlobal, camGlobal).CompareTo(HorizontalDistSq(b.CenterGlobal, camGlobal)));
+        for (int i = 0; i < zones.Count && activeZones.Count < UrbanFxPlan.MaxActiveZones; i++)
+            if (!activeZones.Contains(zones[i]) && HorizontalDistSq(zones[i].CenterGlobal, camGlobal) <= actSq) activeZones.Add(zones[i]);
+    }
 
+    private void StepHeatAndFx(float now, Vector3 camGlobal, float zoom, Vector3 originShift)
+    {
+        float fxRangeSq = UrbanFxPlan.FxRange * zoom; fxRangeSq *= fxRangeSq;
         for (int i = 0; i < activeZones.Count; i++)
-            UpdateZoneHeat(activeZones[i], now);
+        {
+            ZoneState z = activeZones[i];
+            DecaySuppression(z, now);
+            int damaged = 0;
+            for (int n = 0; n < z.Nests.Count; n++)
+                if (z.Nests[n] != null && z.Nests[n].TryGetComponent(out OccupiedBuildingMarking mark) && mark.Stage >= 1) damaged++;
+            var inputs = new HeatInputs(z.Contested, z.ControlBalance, z.EnemyArmorCount, damaged, z.Nests.Count, now - z.LastLossAt < 25f, now - z.LastBlastAt < 15f);
+            z.Heat = BattleHeat.Step(z.Heat, BattleHeat.Target(in inputs), HeatTickInterval);
+            BattleStage prev = z.Stage;
+            z.Stage = BattleHeat.StageFor(z.Heat);
+            if (z.Stage >= BattleStage.Firefight && prev < BattleStage.Firefight) MaybeNotifyFirefight(z, now);
+            if (HorizontalDistSq(z.CenterGlobal, camGlobal) <= fxRangeSq) EmitZoneFx(z, now, originShift);
+        }
+    }
+
+    private void EmitZoneFx(ZoneState z, float now, Vector3 originShift)
+    {
+        float shotsRate = BattleHeat.ShotsPerSecond(z.Stage);
+        if (shotsRate <= 0f || z.Nests.Count == 0) return;
+        Color defColor = z.Owner != null && z.Owner.faction != null ? z.Owner.faction.color : new Color(0.55f, 0.85f, 0.55f, 1f);
+        Color attColor = z.AttackerHq != null && z.AttackerHq.faction != null ? z.AttackerHq.faction.color : new Color(0.95f, 0.55f, 0.30f, 1f);
+        Vector3 side = Vector3.Cross(Vector3.up, z.AttackDir).normalized;
+
+        float defProb = Mathf.Clamp01(shotsRate * 0.9f);
+        for (int n = 0; n < z.Nests.Count; n++)
+        {
+            Building nest = z.Nests[n];
+            if (nest == null || nest.disabled || GetNestSuppression(z, nest) > 0.5f || NextFx01() >= defProb) continue;
+            Vector3 nestPos = nest.GlobalPosition().AsVector3() + Vector3.up * 1.4f;
+            Vector3 target = z.HasNearestArmor
+                ? z.NearestArmorGlobal + new Vector3((NextFx01() - 0.5f) * 24f, 1.2f, (NextFx01() - 0.5f) * 24f)
+                : nestPos + z.AttackDir * (75f + NextFx01() * 85f) + side * ((NextFx01() - 0.5f) * 70f);
+            battleFx.EmitFlash(nestPos, 1.8f, new Color(1f, 0.84f, 0.42f, 1f), 0.12f);
+            battleFx.EmitTracer(nestPos, target, defColor, defender: true, heavy: NextFx01() < UrbanFxPlan.HeavyBurstChance(z.Stage));
+        }
+
+        if (z.Stage < BattleStage.Firefight) return;
+
+        int bursts = z.Stage >= BattleStage.Assault ? 3 : 2;
+        float attProb = Mathf.Clamp01(shotsRate * 0.8f);
+        for (int b = 0; b < bursts; b++)
+        {
+            if (NextFx01() >= attProb) continue;
+            Building targetNest = z.Nests[(int)(NextFx01() * z.Nests.Count) % z.Nests.Count];
+            if (targetNest == null) continue;
+            Vector3 dst = targetNest.GlobalPosition().AsVector3() + Vector3.up * (1f + NextFx01() * 2f);
+            Vector3 src = PickApproachGlobal(z, dst, side, 65f, 145f, originShift);
+            battleFx.EmitFlash(src, 1.9f, new Color(1f, 0.78f, 0.34f, 1f), 0.13f);
+            battleFx.EmitTracer(src, dst, attColor, defender: false, heavy: NextFx01() < UrbanFxPlan.HeavyBurstChance(z.Stage));
+        }
+
+        float rpgInt = UrbanFxPlan.RpgInterval(z.Stage);
+        if (rpgInt > 0f && now >= z.NextRpgAt)
+        {
+            z.NextRpgAt = now + rpgInt * (0.7f + NextFx01() * 0.6f);
+            Building target = z.Nests[(int)(NextFx01() * z.Nests.Count) % z.Nests.Count];
+            if (target != null)
+            {
+                Vector3 dst = target.GlobalPosition().AsVector3() + Vector3.up * 1.2f;
+                battleFx.EmitRpg(PickApproachGlobal(z, dst, side, 75f, 145f, originShift), dst);
+            }
+        }
+
+        float mortarInt = UrbanFxPlan.MortarInterval(z.Stage);
+        if (mortarInt > 0f && now >= z.NextMortarAt)
+        {
+            z.NextMortarAt = now + mortarInt * (0.65f + NextFx01() * 0.7f);
+            Building anchor = z.Nests[(int)(NextFx01() * z.Nests.Count) % z.Nests.Count];
+            Vector3 refPos = anchor != null ? anchor.GlobalPosition().AsVector3() : z.CenterGlobal;
+            float scale = z.Stage >= BattleStage.Assault ? 0.95f + NextFx01() * 0.4f : 0.75f + NextFx01() * 0.3f;
+            battleFx.EmitExplosion(PickApproachGlobal(z, refPos, side, 18f, 75f, originShift), scale);
+        }
+
+        if (now >= z.NextTacticalSmokeAt)
+        {
+            z.NextTacticalSmokeAt = now + 1.5f;
+            GameManager.GetLocalAircraft(out Aircraft localAc);
+            bool friendlyDef = localAc == null || z.Owner == localAc.NetworkHQ;
+            Color defSmoke = friendlyDef ? new Color(0.16f, 0.90f, 0.42f, 1f) : new Color(0.96f, 0.24f, 0.14f, 1f);
+            Color attSmoke = friendlyDef ? new Color(0.96f, 0.24f, 0.14f, 1f) : new Color(0.16f, 0.90f, 0.42f, 1f);
+            if (z.Nests[0] != null)
+            {
+                Vector3 defPos = z.Nests[0].GlobalPosition().AsVector3();
+                battleFx.EmitTacticalSmoke(defPos, defSmoke);
+                battleFx.EmitTacticalSmoke(PickApproachGlobal(z, defPos, side, 50f, 115f, originShift), attSmoke);
+            }
+        }
+
+        Light sun = RenderSettings.sun;
+        if (sun != null && sun.transform.forward.y > 0f && now >= z.NextFlareAt)
+        {
+            z.NextFlareAt = now + 16f + NextFx01() * 10f;
+            battleFx.EmitParaFlare(z.CenterGlobal + Vector3.up * 195f + z.AttackDir * 55f + side * ((NextFx01() - 0.5f) * 180f));
+        }
+    }
+
+    private void SyncSmokeColumns(Vector3 camGlobal, float zoom, Vector3 originShift)
+    {
+        smokeAnchors.Clear(); smokeStages.Clear(); smokeKeys.Clear();
+        float maxRangeSq = UrbanFxPlan.FxRange * zoom; maxRangeSq *= maxRangeSq;
+        for (int zi = 0; zi < activeZones.Count && smokeAnchors.Count < SmokeColumns.MaxColumns; zi++)
+        {
+            ZoneState z = activeZones[zi];
+            if (HorizontalDistSq(z.CenterGlobal, camGlobal) > maxRangeSq) continue;
+            int plumes = UrbanFxPlan.BattleSmokePlumes(z.Stage, z.Tier), added = 0;
+            for (int n = 0; n < z.Nests.Count && smokeAnchors.Count < SmokeColumns.MaxColumns; n++)
+            {
+                Building nest = z.Nests[n];
+                if (nest == null || nest.disabled) continue;
+                int stage = nest.TryGetComponent(out OccupiedBuildingMarking mark) ? mark.Stage : 0;
+                if (stage >= 1 || added < plumes)
+                {
+                    smokeAnchors.Add(nest.GlobalPosition().AsVector3());
+                    smokeStages.Add(Mathf.Max(stage, z.Stage >= BattleStage.Assault ? 2 : 1));
+                    smokeKeys.Add(nest.GetInstanceID());
+                    added++;
+                }
+            }
+        }
+        smokeColumns.SyncPositions(smokeAnchors, smokeStages, smokeKeys, originShift);
+    }
+
+    private void SyncAudio(Vector3 camGlobal, Vector3 originShift)
+    {
+        bool audioOn = urban != null && urban.WarzoneAudio.Value;
+        ZoneState z0 = activeZones.Count > 0 ? activeZones[0] : null;
+        ZoneState z1 = activeZones.Count > 1 ? activeZones[1] : null;
+        firefightAudio.Sync(audioOn, camGlobal, originShift,
+            z0 != null ? z0.CenterGlobal : Vector3.zero, z0 != null ? z0.Heat : 0f, z0 != null ? z0.Stage : BattleStage.Quiet, z0 != null,
+            z1 != null ? z1.CenterGlobal : Vector3.zero, z1 != null ? z1.Heat : 0f, z1 != null ? z1.Stage : BattleStage.Quiet, z1 != null);
+    }
+
+    public void OnBlast(GlobalPosition position, float radius)
+    {
+        if (!wasActive || urban == null) return;
+        Vector3 g = position.AsVector3();
+        float now = Time.unscaledTime, reach = SuppressionMath.ReachFromVisualRadius(radius), strength = SuppressionMath.StrengthFromVisualRadius(radius), reachSq = reach * reach;
+        GameManager.GetLocalAircraft(out Aircraft localAc);
+        FactionHQ viewerHq = localAc != null ? localAc.NetworkHQ : null;
+        Vector3 localPos = localAc != null ? localAc.GlobalPosition().AsVector3() : Vector3.zero;
+        bool nearNest = false;
 
         for (int i = 0; i < activeZones.Count; i++)
         {
             ZoneState z = activeZones[i];
-            BattleHeat.SquadMix(z.Stage, z.Tier, z.AttackerHq != null, out int defSq, out int attSq);
-            int visualBuildings = Mathf.Min(10, 3 + 2 * Mathf.Clamp(z.Tier, 0, 3));
-            int visualRoofCrew = visualBuildings * (z.Stage >= BattleStage.Firefight ? 2 : 1);
-            int want = z.Nests.Count * (z.Tier >= 2 ? 3 : 2)
-                + visualRoofCrew
-                + defSq * SquadTactics.SquadSize(z.Stage, false)
-                + attSq * SquadTactics.SquadSize(z.Stage, true);
-            budgetWants[i] = want;
-        }
-        CrowdBudget.Allocate(totalBudget, budgetWants, activeZones.Count, budgetGrants);
-        TrimExcessSoldiers(totalBudget);
-    }
-
-    private void UpdateZoneHeat(ZoneState z, float now)
-    {
-        // Decay local suppression for visual estimation (clients) or sync from StrikeSuppression (server).
-        suppressionKeyScratch.Clear();
-        foreach (KeyValuePair<int, float> pair in z.LocalSuppression)
-            suppressionKeyScratch.Add(pair.Key);
-        for (int i = 0; i < suppressionKeyScratch.Count; i++)
-        {
-            int nestId = suppressionKeyScratch[i];
-            float s = z.LocalSuppression[nestId];
-            float hitAt = z.LocalSupHitAt.TryGetValue(nestId, out float t) ? t : -100f;
-            s = SuppressionMath.Decay(s, now - hitAt, 1f);
-            if (s <= 0f) { z.LocalSuppression.Remove(nestId); z.LocalSupHitAt.Remove(nestId); }
-            else z.LocalSuppression[nestId] = s;
-        }
-        suppressionKeyScratch.Clear();
-
-        // Detect nest additions/removals and owner changes.
-        HandleNestLifecycleEvents(z, now);
-
-        float scanRange = z.Airbase != null ? Mathf.Max(((ICapturable)z.Airbase).CaptureRange, 600f) : 900f;
-        unitScratch.Clear();
-        BattlefieldGrid.GetUnitsInRangeNonAlloc(
-            new GlobalPosition(z.CenterGlobal.x, z.CenterGlobal.y, z.CenterGlobal.z),
-            scanRange, unitScratch);
-        int enemyArmor = 0;
-        float bestArmorSq = float.MaxValue;
-        Vector3 nearestArmor = default;
-        FactionHQ armorHq = null;
-
-        for (int i = 0; i < unitScratch.Count; i++)
-        {
-            Unit u = unitScratch[i];
-            if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == z.Owner) continue;
-            if (!(u is GroundVehicle)) continue;
-            enemyArmor++;
-            Vector3 g = u.GlobalPosition().AsVector3();
-            float dSq = HorizontalDistSq(g, z.CenterGlobal);
-            if (dSq < bestArmorSq)
+            if (HorizontalDistSq(z.CenterGlobal, g) <= 1500f * 1500f) z.LastBlastAt = now;
+            for (int n = 0; n < z.Nests.Count; n++)
             {
-                bestArmorSq = dSq;
-                nearestArmor = g;
-                armorHq = u.NetworkHQ;
-            }
-        }
-        unitScratch.Clear();
+                Building nest = z.Nests[n];
+                if (nest == null || nest.disabled) continue;
+                Vector3 ng = nest.GlobalPosition().AsVector3();
+                float dSq = (ng - g).sqrMagnitude;
+                if (dSq <= 250f * 250f) nearNest = true;
+                if (dSq >= reachSq) continue;
+                float impulse = SuppressionMath.Impulse(Mathf.Sqrt(dSq), reach, strength);
+                if (impulse <= 0f) continue;
 
-        z.EnemyArmorCount = enemyArmor;
-        z.HasNearestArmor = enemyArmor > 0;
-        z.NearestArmorGlobal = nearestArmor;
-
-        if (armorHq != null)
-        {
-            z.AttackerHq = armorHq;
-        }
-        else
-        {
-            z.AttackerHq = FindNearestEnemyAirbaseHq(z.CenterGlobal, z.Owner);
-        }
-
-        if (z.HasNearestArmor)
-        {
-            Vector3 dir = z.NearestArmorGlobal - z.CenterGlobal;
-            dir.y = 0f;
-            if (dir.sqrMagnitude > 1f) z.AttackDir = dir.normalized;
-        }
-        else
-        {
-            z.AttackDir = ComputeFallbackAttackDir(z.CenterGlobal, z.Owner);
-        }
-
-        int damaged = 0;
-        int intact = 0;
-        for (int i = 0; i < z.Nests.Count; i++)
-        {
-            Building n = z.Nests[i];
-            if (n == null || n.disabled) continue;
-            if (n.NetworkHQ == z.Owner || z.Owner == null) intact++;
-            if (n.TryGetComponent(out OccupiedBuildingMarking mark) && mark.Stage >= 1) damaged++;
-        }
-
-        z.Contested = z.Airbase != null && z.Airbase.capture != null && z.Airbase.capture.controlBalance < 0.99f;
-        z.ControlBalance = z.Airbase != null && z.Airbase.capture != null ? z.Airbase.capture.controlBalance : 1f;
-        bool recentLoss = (now - z.LastLossAt) <= 30f;
-        bool recentBlast = (now - z.LastBlastAt) <= 20f;
-
-        var inputs = new HeatInputs(z.Contested, z.ControlBalance, enemyArmor, damaged, intact, recentLoss, recentBlast);
-        z.Heat = ForcedHeat >= 0f
-            ? Mathf.Clamp01(ForcedHeat)
-            : BattleHeat.Step(z.Heat, BattleHeat.Target(in inputs), 1f);
-        z.Stage = BattleHeat.StageFor(z.Heat);
-
-        if (z.Stage >= BattleStage.Firefight && !z.WasFirefight)
-        {
-            z.WasFirefight = true;
-            MaybeNotifyFirefight(z, now);
-        }
-        else if (z.Stage < BattleStage.Firefight)
-        {
-            z.WasFirefight = false;
-        }
-    }
-
-    private void TrimExcessSoldiers(int totalBudget)
-    {
-        if (crowd.LiveCount <= totalBudget) return;
-        // First pass: trim non-rooftop soldiers.
-        for (int i = SoldierCrowd.Capacity - 1; i >= 0 && crowd.LiveCount > totalBudget; i--)
-        {
-            if (crowd.State[i] == SoldierState.Gone) continue;
-            if ((crowd.Flags[i] & SoldierCrowd.FlagRooftop) != 0) continue;
-            crowd.Free(i);
-        }
-        // Second pass: trim rooftop crews if still over budget.
-        for (int i = SoldierCrowd.Capacity - 1; i >= 0 && crowd.LiveCount > totalBudget; i--)
-        {
-            if (crowd.State[i] == SoldierState.Gone) continue;
-            crowd.Free(i);
-        }
-    }
-
-    private void ActivateZone(ZoneState z, float now)
-    {
-        z.Active = true;
-        z.KnownNests.Clear();
-        for (int i = 0; i < z.Nests.Count; i++)
-            if (z.Nests[i] != null) z.KnownNests.Add(z.Nests[i].GetInstanceID());
-        OnZoneActivated(z, now);
-    }
-
-    private void DeactivateZone(ZoneState z)
-    {
-        z.Active = false;
-        for (int i = 0; i < SoldierCrowd.Capacity; i++)
-        {
-            if (crowd.State[i] != SoldierState.Gone && crowd.ZoneKey[i] == z.Key)
-                crowd.Free(i);
-        }
-        OnZoneDeactivated(z);
-    }
-
-    private static string ResolveZoneName(Airbase ab, Building nest)
-    {
-        if (ab != null)
-        {
-            string raw = !string.IsNullOrEmpty(ab.NetworknetworkUniqueName) ? ab.NetworknetworkUniqueName : ab.name;
-            return string.IsNullOrEmpty(raw) ? "AIRFIELD" : raw.Replace("(Clone)", "").Trim().ToUpperInvariant();
-        }
-        return nest != null ? "OUTPOST" : "ZONE";
-    }
-
-    private static FactionHQ MajorityHq(List<Building> nests)
-    {
-        FactionHQ first = null;
-        int firstCount = 0;
-        FactionHQ second = null;
-        int secondCount = 0;
-        for (int i = 0; i < nests.Count; i++)
-        {
-            FactionHQ hq = nests[i].NetworkHQ;
-            if (hq == null) continue;
-            if (first == null || first == hq) { first = hq; firstCount++; }
-            else if (second == null || second == hq) { second = hq; secondCount++; }
-        }
-        return secondCount > firstCount ? second : first;
-    }
-
-    private static FactionHQ FindNearestEnemyAirbaseHq(Vector3 centerGlobal, FactionHQ owner)
-    {
-        if (FactionRegistry.airbaseLookup == null) return null;
-        FactionHQ best = null;
-        float bestSq = float.MaxValue;
-        foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
-        {
-            if (ab == null || ab.AttachedAirbase || ab.CurrentHQ == null || ab.CurrentHQ == owner) continue;
-            Vector3 c = (ab.center != null ? ab.center.position : ab.transform.position).ToGlobalPosition().AsVector3();
-            float dSq = HorizontalDistSq(c, centerGlobal);
-            if (dSq < bestSq)
-            {
-                bestSq = dSq;
-                best = ab.CurrentHQ;
-            }
-        }
-        return best;
-    }
-
-    private static Vector3 ComputeFallbackAttackDir(Vector3 centerGlobal, FactionHQ owner)
-    {
-        if (FactionRegistry.airbaseLookup != null)
-        {
-            Vector3 bestPos = Vector3.zero;
-            float bestSq = float.MaxValue;
-            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
-            {
-                if (ab == null || ab.AttachedAirbase || ab.CurrentHQ == null || ab.CurrentHQ == owner) continue;
-                Vector3 c = (ab.center != null ? ab.center.position : ab.transform.position).ToGlobalPosition().AsVector3();
-                float dSq = HorizontalDistSq(c, centerGlobal);
-                if (dSq < bestSq)
+                int id = nest.GetInstanceID();
+                float prev = z.LocalSup.TryGetValue(id, out var cur) ? cur.Val : 0f;
+                float next = SuppressionMath.Add(prev, impulse);
+                z.LocalSup[id] = (next, now);
+                if (!SuppressionMath.IsPinned(prev) && SuppressionMath.IsPinned(next) && viewerHq != null && nest.NetworkHQ != null &&
+                    nest.NetworkHQ != viewerHq && localAc != null && HorizontalDistSq(ng, localPos) <= 4000f * 4000f && now >= nextPinnedNoticeAt)
                 {
-                    bestSq = dSq;
-                    bestPos = c;
+                    nextPinnedNoticeAt = now + 15f;
+                    if (HudBus.Bound) HudBus.Notice("urban.pinned", HudTone.Info, z.Name + " NEST PINNED", "ASSAULT WINDOW");
                 }
             }
-            if (bestSq < float.MaxValue)
-            {
-                Vector3 d = bestPos - centerGlobal;
-                d.y = 0f;
-                if (d.sqrMagnitude > 1f) return d.normalized;
-            }
         }
-        return Vector3.forward;
+        if (nearNest) battleFx.EmitDustBurst(g, 4);
     }
 
-    private static float HorizontalDistSq(Vector3 a, Vector3 b)
+    private void MaybeNotifyFirefight(ZoneState z, float now)
     {
-        float dx = a.x - b.x;
-        float dz = a.z - b.z;
-        return dx * dx + dz * dz;
+        if (now < z.NextHudNoticeAt || !GameManager.GetLocalAircraft(out Aircraft localAc) || localAc == null || localAc.NetworkHQ == null) return;
+        if (HorizontalDistSq(z.CenterGlobal, localAc.GlobalPosition().AsVector3()) > 6000f * 6000f) return;
+        z.NextHudNoticeAt = now + 120f;
+        if (HudBus.Bound) HudBus.Notice("urban.battle", HudTone.Info, z.Name + " STREET FIGHTING",
+            z.Owner == localAc.NetworkHQ ? "FRIENDLY TROOPS ENGAGED" : "ENEMY GARRISON ENGAGED");
     }
 
-    private float GetNestSuppression(ZoneState z, Building nest)
+    private Vector3 PickApproachGlobal(ZoneState z, Vector3 refGlobal, Vector3 side, float minDist, float maxDist, Vector3 originShift)
+    {
+        if (z.HasNearestArmor && NextFx01() < 0.55f)
+            return z.NearestArmorGlobal + side * ((NextFx01() - 0.5f) * 28f) + Vector3.up * 1.4f;
+        float dist = minDist + NextFx01() * (maxDist - minDist);
+        Vector3 candidate = refGlobal + z.AttackDir * dist + side * ((NextFx01() - 0.5f) * dist * 0.9f);
+        if (Physics.Raycast(candidate + originShift + Vector3.up * 80f, Vector3.down, out RaycastHit hit, 180f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+            candidate.y = Mathf.Max(hit.point.y - originShift.y, refGlobal.y - 20f) + 1.2f;
+        else
+            candidate.y = refGlobal.y + 1.2f;
+        return candidate;
+    }
+
+    private void DecaySuppression(ZoneState z, float now)
+    {
+        if (z.LocalSup.Count == 0) return;
+        keyScratch.Clear();
+        foreach (int k in z.LocalSup.Keys) keyScratch.Add(k);
+        for (int i = 0; i < keyScratch.Count; i++)
+        {
+            int id = keyScratch[i];
+            var cur = z.LocalSup[id];
+            float next = SuppressionMath.Decay(cur.Val, now - cur.HitAt, HeatTickInterval);
+            if (next <= 0f) z.LocalSup.Remove(id);
+            else z.LocalSup[id] = (next, cur.HitAt);
+        }
+        keyScratch.Clear();
+    }
+
+    private static float GetNestSuppression(ZoneState z, Building nest)
     {
         if (nest == null) return 0f;
-        if (GameAccess.IsServer() && ZoneGarrisonManager.SuppressionActive)
-            return StrikeSuppression.Get(nest);
-        return z.LocalSuppression.TryGetValue(nest.GetInstanceID(), out float v) ? v : 0f;
+        if (GameAccess.IsServer() && ZoneGarrisonManager.SuppressionActive) return StrikeSuppression.Get(nest);
+        return z.LocalSup.TryGetValue(nest.GetInstanceID(), out var v) ? v.Val : 0f;
     }
 
-    // Partial hooks implemented in Step 5 (Tactics & Sampler) and Step 6 (Audio & Smoke).
-    partial void OnZoneActivated(ZoneState z, float now);
-    partial void OnZoneDeactivated(ZoneState z);
-    partial void ClearSamplerState();
-    partial void ClearAudioAndSmoke();
-    partial void ReleaseStage6();
-    partial void TickSamplers(float now);
-    partial void UpdateTactics(float now, int soldierBudget);
-    partial void HandleNestLifecycleEvents(ZoneState z, float now);
-    partial void MaybeNotifyFirefight(ZoneState z, float now);
-    partial void TickAudioAndSmoke(float now, Vector3 camGlobal);
+    private static float HorizontalDistSq(Vector3 a, Vector3 b) { float dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; }
+
+    private float NextFx01() { fxRng ^= fxRng << 13; fxRng ^= fxRng >> 17; fxRng ^= fxRng << 5; return (fxRng & 0x00FFFFFFu) / 16777216f; }
 }

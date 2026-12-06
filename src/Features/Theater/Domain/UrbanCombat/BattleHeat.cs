@@ -78,30 +78,6 @@ internal static class BattleHeat
         return BattleStage.Assault;
     }
 
-    public static void SquadMix(BattleStage stage, int tier, bool enemyPresent, out int defenders, out int attackers)
-    {
-        int t = Math.Clamp(tier, 0, 3);
-        switch (stage)
-        {
-            case BattleStage.Quiet:
-                defenders = 1;
-                attackers = 0;
-                break;
-            case BattleStage.Alert:
-                defenders = 2;
-                attackers = 0;
-                break;
-            case BattleStage.Firefight:
-                defenders = Math.Min(4, 2 + t / 2);
-                attackers = Math.Min(5, enemyPresent ? 2 + t / 2 : 1);
-                break;
-            default:
-                defenders = Math.Min(4, 2 + t / 2);
-                attackers = Math.Min(5, enemyPresent ? 3 + t : 2);
-                break;
-        }
-    }
-
     public static float ShotsPerSecond(BattleStage stage)
     {
         switch (stage)

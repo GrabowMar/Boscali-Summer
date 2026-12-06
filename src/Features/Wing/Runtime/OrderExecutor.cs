@@ -13,6 +13,8 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 internal static class OrderExecutor
 {
     private static readonly List<Unit> units = new List<Unit>();
+    private static readonly List<WingMember> chosen = new List<WingMember>(FormationCatalog.MaxSlots);
+    private static readonly Func<WingMember, bool> isChosen = chosen.Contains;
 
     public static OrderResult Execute(WingOrder o)
     {
@@ -120,17 +122,16 @@ internal static class OrderExecutor
             return OrderResult.Acked(away > 0 ? $"Form up, {away} going home" : "Form up", 0);
         }
         Func<WingMember, bool> who = Who(w, scope);
-        var chosen = new List<WingMember>();
+        chosen.Clear();
         foreach (WingMember m in w.Members) if (who(m)) chosen.Add(m);
-        int home = w.CallOffRecovery(chosen.Contains);
+        int home = w.CallOffRecovery(isChosen);
         if (home >= chosen.Count) return OrderResult.Refused(home == 1 ? "Going home" : $"{home} going home");
 
         foreach (WingMember member in chosen) w.Roster.Rejoin(member.AircraftId.Id);
         w.CloseEmptyElements(reason);
         if (scope.Kind == ScopeKind.Element && scope.Element == 0 && w.Planner.Active) w.OrderElement(0, WingTask.Form(), reason);
-        Func<WingMember, bool> these = chosen.Contains;
-        w.Disengage(these);
-        w.TakeOff(these);
+        w.Disengage(isChosen);
+        w.TakeOff(isChosen);
         foreach (WingMember m in chosen) m.Brain.FormUp(w.MissionTime, w.Events);
         int rejoining = chosen.Count - home;
         return OrderResult.Acked((rejoining == 1 ? "Rejoining" : $"{rejoining} rejoining") + (home > 0 ? $", {home} going home" : ""), 0);

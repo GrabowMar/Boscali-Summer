@@ -28,6 +28,7 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
 
     private readonly Dictionary<FactionHQ, Task> tasks = new Dictionary<FactionHQ, Task>(MaximumFactions);
     private readonly Dictionary<Ship, float> nextRoute = new Dictionary<Ship, float>(MaximumShips);
+    private readonly List<Ship> staleShips = new List<Ship>(MaximumShips);
     private TheaterOpsSettings settings;
 
     internal void Configure(TheaterOpsSettings config) => settings = config;
@@ -44,6 +45,7 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
     {
         tasks.Clear();
         nextRoute.Clear();
+        staleShips.Clear();
         NavalFrontChooseTargetPatch.Reset();
     }
 
@@ -95,10 +97,11 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
         if (nextRoute.TryGetValue(ship, out float next) && now < next) return false;
         if (nextRoute.Count >= MaximumShips && !nextRoute.ContainsKey(ship))
         {
-            var stale = new List<Ship>();
+            staleShips.Clear();
             foreach (KeyValuePair<Ship, float> entry in nextRoute)
-                if (entry.Key == null || now - entry.Value > TaskSeconds) stale.Add(entry.Key);
-            foreach (Ship old in stale) nextRoute.Remove(old);
+                if (entry.Key == null || now - entry.Value > TaskSeconds) staleShips.Add(entry.Key);
+            for (int i = 0; i < staleShips.Count; i++) nextRoute.Remove(staleShips[i]);
+            staleShips.Clear();
             if (nextRoute.Count >= MaximumShips) return false;
         }
 

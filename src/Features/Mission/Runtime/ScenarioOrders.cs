@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -12,6 +11,7 @@ internal sealed class ScenarioOrders
     private const float Period = 0.4f, LeadRadians = 0.7f;
 
     private readonly Dictionary<string, Order> orders = new Dictionary<string, Order>(StringComparer.Ordinal), defaults = new Dictionary<string, Order>(StringComparer.Ordinal);
+    private readonly HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
     private readonly Func<string, Unit> find;
     private readonly Func<IEnumerable<string>> scripted;
     private float next;
@@ -22,7 +22,7 @@ internal sealed class ScenarioOrders
         this.scripted = scripted;
     }
 
-    public void Clear() { orders.Clear(); defaults.Clear(); }
+    public void Clear() { orders.Clear(); defaults.Clear(); names.Clear(); }
 
     public void Give(string unit, string mode, string target, float x, float z, float radius)
     {
@@ -34,7 +34,8 @@ internal sealed class ScenarioOrders
     {
         if (now < next) return;
         next = now + Period;
-        var names = new HashSet<string>(orders.Keys, StringComparer.Ordinal);
+        names.Clear();
+        foreach (string key in orders.Keys) names.Add(key);
         foreach (string name in scripted()) names.Add(name);
         foreach (string name in names) Fly(name, orders.TryGetValue(name, out Order order) ? order : null);
     }
@@ -50,7 +51,7 @@ internal sealed class ScenarioOrders
 
         if (order == null)
         {
-            if (aircraft.NetworkHQ.GetAirbases().Any()) return;
+            if (HasAnyAirbase(aircraft.NetworkHQ)) return;
             if (!defaults.TryGetValue(name, out order))
             {
                 GlobalPosition first = aircraft.GlobalPosition();
@@ -108,5 +109,11 @@ internal sealed class ScenarioOrders
         Transform t = leader.transform;
         slot = t.GlobalPosition() + (-t.forward * 250f + 180f * side * t.right);
         return true;
+    }
+
+    private static bool HasAnyAirbase(FactionHQ hq)
+    {
+        foreach (Airbase _ in hq.GetAirbases()) return true;
+        return false;
     }
 }

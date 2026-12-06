@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -104,7 +103,12 @@ internal static class AirframesHangarAvailabilityPatch
     }
 
     [HarmonyPrepare]
-    private static bool Prepare() => TargetMethods().All(m => m != null);
+    private static bool Prepare()
+    {
+        foreach (MethodBase m in TargetMethods())
+            if (m == null) return false;
+        return true;
+    }
 
     [HarmonyPrefix]
     private static void Prefix(Hangar __instance)

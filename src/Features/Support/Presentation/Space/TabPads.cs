@@ -81,13 +81,12 @@ internal sealed class TabPad
         {
             s.QueueOf(ProgrammeId.UplinkSite, b, out FrontQueueView q);
             row = q.Row;
-            int ap = queued ? FrontPanels.ChipAp(q) : 0;
+            bool apOpen = queued && FrontPanels.ChipAp(q) > 0;
             head.SetCaption(SpaceProgression.PadName(b) + " BUILDING");
             info.Set(SpaceProgression.PadName(b) + (f.Pad(b).Placed ? " · REBUILD" : ""), queued ? (q.Building ? "READY IN " + FrontRules.Clock(q.BuildLeft) : "FUNDING · BUILD " + FrontRules.Clock(q.BuildTotal) + " AFTER") : "BUILDING", "", AvState.Caution);
             gauge.Set(queued ? q.Progress : 0f, queued ? (q.Building ? FrontRules.Clock(q.BuildLeft) : (int)(q.Progress * 100f) + " %") : "…", q.Building ? AvState.Ready : AvState.Info);
-            chip.SetShown(ap > 0);
-            OpsKit.Label(chip.Controls[0], "CHIP IN · " + FrontPanels.Pays(ap));
-            OpsKit.Enable(chip.Controls[0], ap > 0 && v.Allocation >= ap);
+            chip.SetShown(apOpen);
+            if (apOpen) FrontPanels.SetChipIn(chip.Controls[0], v, q, fullLabel: true);
             return;
         }
         chip.SetShown(false);
@@ -645,13 +644,10 @@ internal sealed class TabWizard
                 home = q.Id == ProgrammeId.UplinkSite && q.Slot >= 0 ? SpaceProgression.PadName(q.Slot) : q.Id == ProgrammeId.Asat ? "ASAT BAY" : "OPS";
                 state = q.Waiting ? "WAITING FOR BAY" : qv.Building ? "BUILDING · " + FrontRules.Clock(qv.BuildLeft) : "FUNDED " + Mathf.RoundToInt(qv.Progress * 100f) + " %";
             }
-            int ap = FrontPanels.ChipAp(qv);
             rowIds[n] = qv.Row;
             rows[n].SetShown(true);
             rows[n].Set(title + " · " + home, state + " · " + Mathf.RoundToInt(qv.Cost) + " FUNDS", "", warn ? AvState.Caution : AvState.Info);
-            chips[n].gameObject.SetActive(ap > 0);
-            OpsKit.Label(chips[n], "CHIP " + ap);
-            OpsKit.Enable(chips[n], ap > 0 && v.Allocation >= ap);
+            FrontPanels.SetChipIn(chips[n], v, qv);
             n++;
         }
         for (int i = n; i < rows.Length; i++) rows[i].SetShown(false);

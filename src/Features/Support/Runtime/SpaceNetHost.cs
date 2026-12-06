@@ -142,11 +142,33 @@ internal sealed class SpaceNetHost
         finally { resolving = null; }
     }
 
+    public void PushSnapshot(Player player)
+    {
+        if (!GameAccess.IsServer() || player == null || player.HQ == null) return;
+        ulong id = PlayerIdentity.Of(player);
+        if (id == PlayerIdentity.None) return;
+        float wall = Time.unscaledTime;
+        float now = SupportManager.MissionNow();
+        if (!SpaceRules.MissionTime(now)) return;
+        if (subs.Ensure(id)) commands.Cache.Forget(id);
+        subs.Resync(id);
+        Poll(player, now, wall);
+        cyberFeed.Subs.Resync(id);
+        sofFeed.Subs.Resync(id);
+        opsFeed.Subs.Resync(id);
+        frontFeed.Subs.Resync(id);
+        cyberFeed.Poll(player, now, wall);
+        sofFeed.Poll(player, now, wall);
+        opsFeed.Poll(player, now, wall);
+        frontFeed.Poll(player, now, wall);
+    }
+
     public void Tick()
     {
         float wall = Time.unscaledTime;
         if (wall < nextPoll) return;
         nextPoll = wall + PollWallSeconds;
+        net.TickPendingAuth();
         float now = SupportManager.MissionNow();
         if (!SpaceRules.MissionTime(now)) return;
         var hqs = FactionRegistry.GetAllHQs();

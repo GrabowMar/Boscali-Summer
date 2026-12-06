@@ -39,8 +39,6 @@ internal static partial class MfdTerrainRelief
     private const float VerticalScale = 2.6f;
     private const float MaximumAirLift = 120f;
 
-    private const float RenderInterval = 1f;
-
     private const float MovingRenderInterval = 0f, FollowRenderInterval = 1f / 60f;
     private const float SlowMovingRenderInterval = 1f / 30f;
     private const float SlowFrame = .022f;
@@ -71,7 +69,9 @@ internal static partial class MfdTerrainRelief
     private static float peakMeters;
     private static bool ready;
     private static bool unavailable;
-    private static float nextRender;
+    private static bool renderDirty = true;
+    private static float nextMovingRender;
+    private static int lastControlBakeRevision = -1;
     private static bool cameraWasMoving;
     private static float nextIconRefresh;
     private static GameObject sceneRoot;
@@ -411,16 +411,19 @@ internal static partial class MfdTerrainRelief
         selectedSeen = map.selectedIcons.Count;
         if (selectionChanged) RedrawMinis();
 
+        if (opening) renderDirty = true;
         bool cameraMoved = UpdateViewportCamera(map);
         HideNativeGrid();
         CaptureFieldLayers();
+        if (UpdateMinis()) renderDirty = true;
 
-        bool renderNow = Time.unscaledTime >= nextRender || (cameraMoved && !cameraWasMoving);
+        bool throttleMoving = cameraMoved && cameraWasMoving && Time.unscaledTime < nextMovingRender;
+        bool renderNow = renderDirty || (cameraMoved && !throttleMoving);
         cameraWasMoving = cameraMoved;
         if (renderNow)
         {
+            renderDirty = false;
             cursorSampleValid = false;
-            UpdateMinis();
             if (!RenderTerrain())
             {
                 Release();
@@ -428,16 +431,16 @@ internal static partial class MfdTerrainRelief
                 return;
             }
 
-            nextRender = Time.unscaledTime + (!cameraMoved ? RenderInterval
-                : Time.unscaledDeltaTime > SlowFrame ? SlowMovingRenderInterval
-                : ReliefNavigator.Following ? FollowRenderInterval : MovingRenderInterval);
+            float interval = Time.unscaledDeltaTime > SlowFrame ? SlowMovingRenderInterval
+                : ReliefNavigator.Following ? FollowRenderInterval : MovingRenderInterval;
+            nextMovingRender = Time.unscaledTime + interval;
             if (cameraMoved) viewRevision++;
             lastCameraPosition = camera.transform.localPosition;
             lastCameraRotation = camera.transform.localRotation;
             lastCameraSize = camera.orthographicSize;
             lastCameraAspect = camera.aspect;
         }
-        else
+        else if (cameraMoved)
         {
             camera.transform.SetLocalPositionAndRotation(lastCameraPosition, lastCameraRotation);
             camera.orthographicSize = lastCameraSize;
@@ -526,7 +529,7 @@ internal static partial class MfdTerrainRelief
     internal static bool DirectDrawOff
     {
         get => directBroken;
-        set { directBroken = value; nextRender = 0f; }
+        set { directBroken = value; renderDirty = true; }
     }
 
     private static void DrawDirect()
@@ -622,11 +625,11 @@ internal static partial class MfdTerrainRelief
             };
             camera.targetTexture = texture;
             view.texture = texture;
-            nextRender = 0f;
+            renderDirty = true;
         }
-        else if (!texture.IsCreated()) nextRender = 0f;
+        else if (!texture.IsCreated()) renderDirty = true;
         camera.aspect = aspect;
-        if (Mathf.Abs(aspect - lastCameraAspect) > .001f) nextRender = 0f;
+        if (Mathf.Abs(aspect - lastCameraAspect) > .001f) renderDirty = true;
 
         rig.HalfX = ModelSpanX * .5f;
         rig.HalfZ = ModelSpanZ * .5f;
@@ -722,7 +725,9 @@ internal static partial class MfdTerrainRelief
         if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
         aircraftTrails = null;
         nextTrailSample = 0f;
-        nextRender = 0f;
+        renderDirty = true;
+        nextMovingRender = 0f;
+        lastControlBakeRevision = -1;
         cameraWasMoving = false;
         nextIconRefresh = 0f;
         ReliefNavigator.Release();
@@ -833,11 +838,21 @@ internal static partial class MfdTerrainRelief
         bool controlOn = controlImage != null && controlImage.texture != null &&
             controlImage.gameObject.activeInHierarchy && CommandSettings.Current?.FrontlinesOverlay.Value == true;
         foreach (MeshRenderer renderer in controlRenderers)
-            if (renderer.enabled != controlOn) { renderer.enabled = controlOn; nextRender = 0f; }
-        if (controlOn && controlMaterial.mainTexture != controlImage.texture)
+            if (renderer.enabled != controlOn) { renderer.enabled = controlOn; renderDirty = true; }
+        if (controlOn)
         {
-            controlMaterial.mainTexture = controlImage.texture;
-            seaControlMaterial.mainTexture = controlImage.texture;
+            if (controlMaterial.mainTexture != controlImage.texture)
+            {
+                controlMaterial.mainTexture = controlImage.texture;
+                seaControlMaterial.mainTexture = controlImage.texture;
+                renderDirty = true;
+            }
+            int bakeRevision = ComMapOverlay.ControlBakeRevision;
+            if (bakeRevision != lastControlBakeRevision)
+            {
+                lastControlBakeRevision = bakeRevision;
+                renderDirty = true;
+            }
         }
         if (controlImage != null && controlImage.enabled) controlImage.enabled = false;
     }

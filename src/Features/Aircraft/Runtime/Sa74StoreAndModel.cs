@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO.Compression;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine.Rendering.Universal;
@@ -32,6 +31,7 @@ internal static class Sa74Store
     private static MountedMissile donorRail;
     private static ClientObjectManager registeredWith;
     private static StoreRecipe recipe;
+    private static int resolvedAircraftCount = -1;
 
     internal readonly struct CargoPair
     {
@@ -51,13 +51,9 @@ internal static class Sa74Store
         context.AddSceneService<Sa74CargoService>(61);
         context.AddSceneService<Sa74Fallout>(62);
         WeatherState.NativeOverride = Sa74Fallout.Winter;
-            context.OnTeardown(() => { if (WeatherState.NativeOverride == Sa74Fallout.Winter) WeatherState.NativeOverride = null; });
-        context.AddSceneService<Sa74Net>(62);
+        context.OnTeardown(() => { if (WeatherState.NativeOverride == Sa74Fallout.Winter) WeatherState.NativeOverride = null; });
         context.AddSceneService<Sa74CloudClearance>(63);
-        context.AddSceneService<Sa74Mushroom>(63);
-        context.AddSceneService<Sa74Particles>(63);
-        context.AddSceneService<Sa74Smolder>(63);
-        context.AddSceneService<Sa74GroundFx>(63);
+        context.AddSceneService<Sa74AftermathFx>(63);
         context.AddSceneService<Sa74BlastAudio>(64);
         context.AddSceneService<Sa74Destruction>(64);
     }
@@ -172,23 +168,45 @@ internal static class Sa74Store
     private static bool IsNativeCargo(WeaponMount mount) => mount != null && !Is(mount) && mount.prefab != null &&
         mount.prefab.GetComponentInChildren<MountedCargo>(true) != null;
 
+    private static bool HasNativeDoubleCargo(HardpointSet set)
+    {
+        for (int i = 0; i < set.weaponOptions.Count; i++)
+        {
+            WeaponMount m = set.weaponOptions[i];
+            if (IsNativeCargo(m) && m.prefab.GetComponentsInChildren<MountedCargo>(true).Length >= 2) return true;
+        }
+        return false;
+    }
+
     public static void Resolve()
     {
         WeaponMount store = RuntimeStores.Mount(MountKey);
         Encyclopedia e = GameAccess.EncyclopediaOrNull;
         if (store == null || e == null) return;
+        if (e.aircraft.Count == resolvedAircraftCount) return;
+        resolvedAircraftCount = e.aircraft.Count;
+        var cargo = new List<int>(4);
         foreach (AircraftDefinition aircraft in e.aircraft)
         {
             if (aircraft == null || aircraft.unitPrefab == null || Pairs.ContainsKey(aircraft.jsonKey)) continue;
             WeaponManager manager = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
             HardpointSet[] sets = manager != null ? manager.hardpointSets : null;
-            if (sets == null || !sets.Any(s => s.weaponOptions.Contains(store))) continue;
-            var cargo = new List<int>();
+            if (sets == null) continue;
+            bool offersStore = false;
             for (int i = 0; i < sets.Length; i++)
-                if (sets[i].hardpoints.Count == 1 && sets[i].weaponOptions.Any(IsNativeCargo)) cargo.Add(i);
+                if (sets[i].weaponOptions.Contains(store)) { offersStore = true; break; }
+            if (!offersStore) continue;
+            cargo.Clear();
+            for (int i = 0; i < sets.Length; i++)
+            {
+                if (sets[i].hardpoints.Count != 1) continue;
+                List<WeaponMount> options = sets[i].weaponOptions;
+                for (int j = 0; j < options.Count; j++)
+                    if (IsNativeCargo(options[j])) { cargo.Add(i); break; }
+            }
             CargoPair pair;
             if (cargo.Count >= 2) pair = new CargoPair(cargo[0], cargo[1]);
-            else if (cargo.Count == 1 && sets[cargo[0]].weaponOptions.Any(m => IsNativeCargo(m) && m.prefab.GetComponentsInChildren<MountedCargo>(true).Length >= 2))
+            else if (cargo.Count == 1 && HasNativeDoubleCargo(sets[cargo[0]]))
                 pair = new CargoPair(cargo[0], cargo[0]);
             else { foreach (HardpointSet set in sets) set.weaponOptions.Remove(store); continue; }
             Pairs[aircraft.jsonKey] = pair;
@@ -606,14 +624,29 @@ internal static class Sa74PowerCut
     private static void List()
     {
         listed = true;
-        foreach (BuildingLights b in UnityEngine.Object.FindObjectsOfType<BuildingLights>())
+        List<Unit> units = UnitRegistry.allUnits;
+        for (int i = 0; i < units.Count; i++)
         {
-            if (b.renderers is Renderer[] r) renderers.AddRange(r);
-            if (b.lights is Light[] l) lamps.AddRange(l);
+            if (units[i] is not Building building || building == null) continue;
+            foreach (BuildingLights b in building.GetComponentsInChildren<BuildingLights>(true))
+            {
+                if (b.renderers is Renderer[] r) renderers.AddRange(r);
+                if (b.lights is Light[] l) lamps.AddRange(l);
+            }
+        }
+        Sa74Destruction.CollectBuildingLights(renderers, lamps);
+        foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
+        {
+            if (a == null) continue;
+            foreach (BuildingLights b in a.GetComponentsInChildren<BuildingLights>(true))
+            {
+                if (b.renderers is Renderer[] r) renderers.AddRange(r);
+                if (b.lights is Light[] l) lamps.AddRange(l);
+            }
         }
         buildingRenderers = renderers.Count;
         foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
-            if (a.runwayLights is Renderer[] r) renderers.AddRange(r);
+            if (a != null && a.runwayLights is Renderer[] r) renderers.AddRange(r);
     }
 }
 
@@ -625,13 +658,33 @@ internal static class Sa74NativeGround
         get
         {
             if (soot != null) return soot;
-            foreach (DecalSpawner spawner in Resources.FindObjectsOfTypeAll<DecalSpawner>())
+            Encyclopedia e = GameAccess.EncyclopediaOrNull;
+            if (e != null && e.missiles != null)
             {
-                Material material = spawner.decalMaterial;
-                if (material != null && material.name.Contains("scorch", StringComparison.OrdinalIgnoreCase))
-                    return soot = material;
+                for (int i = 0; i < e.missiles.Count; i++)
+                {
+                    MissileDefinition def = e.missiles[i];
+                    if (def == null || def.unitPrefab == null || !def.unitPrefab.TryGetComponent(out Missile missile)) continue;
+                    Missile.Warhead warhead = missile.warhead;
+                    if (warhead == null) continue;
+                    Material found = FindScorchMaterial(warhead.terrainEffect);
+                    if (found == null) found = FindScorchMaterial(warhead.airEffect);
+                    if (found != null) return soot = found;
+                }
             }
             return null;
+
+            static Material FindScorchMaterial(GameObject fx)
+            {
+                if (fx == null) return null;
+                foreach (DecalSpawner spawner in fx.GetComponentsInChildren<DecalSpawner>(true))
+                {
+                    Material material = spawner.decalMaterial;
+                    if (material != null && material.name.Contains("scorch", StringComparison.OrdinalIgnoreCase))
+                        return material;
+                }
+                return null;
+            }
         }
     }
 
@@ -674,61 +727,33 @@ internal static class Sa74NativeGround
 internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
 {
     private DecalProjector dust;
-    private Renderer vapor;
     private Renderer[] mushroomVisuals;
     private ParticleSystem[] mushroomParticles;
-    private Renderer[] rings;
-    private bool[] ringsSuppressed, ringsWereVisible;
-    private Renderer[] supports;
-    private bool[] supportSuppressed, supportWasVisible;
     private Renderer[] groundRenderers;
     private ParticleSystem[] groundParticles;
     private GameObject dustObject;
     private uint siteId;
     private float created;
-    private bool vaporSuppressed, vaporWasVisible;
 
     internal void Initialize(Shockwave shockwave, uint id)
     {
         siteId = id; created = Time.time;
         mushroomVisuals = GetComponentsInChildren<Renderer>(true);
         mushroomParticles = GetComponentsInChildren<ParticleSystem>(true);
-        var support = new List<Renderer>();
         var ground = new List<Renderer>();
         var groundPs = new List<ParticleSystem>();
         foreach (Renderer renderer in mushroomVisuals)
         {
-            if (renderer.name == "BaseCloud")
-            {
-                ground.Add(renderer);
-                if (renderer.TryGetComponent(out ParticleSystem ps)) groundPs.Add(ps);
-            }
-            else if (renderer.name == "stemParticles" || renderer.name == "stemTop") support.Add(renderer);
+            if (renderer.name != "BaseCloud") continue;
+            ground.Add(renderer);
+            if (renderer.TryGetComponent(out ParticleSystem ps)) groundPs.Add(ps);
         }
         groundRenderers = ground.ToArray();
         groundParticles = groundPs.ToArray();
-        var condensation = new List<Renderer>();
-        foreach (MushroomCloud mushroom in GetComponentsInChildren<MushroomCloud>(true))
-        {
-            MushroomCloud.Cloud cloudOwner = mushroom.cloud;
-            ParticleSystem capParticles = cloudOwner != null ? cloudOwner.cloudParticles : null;
-            ParticleSystemRenderer capRenderer = capParticles != null ? capParticles.GetComponent<ParticleSystemRenderer>() : null;
-            if (capRenderer != null && !support.Contains(capRenderer)) support.Add(capRenderer);
-            if (mushroom.cloudRings == null) continue;
-            foreach (MushroomCloud.CloudRing ring in mushroom.cloudRings)
-                if (ring != null && ring.renderer is Renderer renderer)
-                    condensation.Add(renderer);
-        }
-        supports = support.ToArray();
-        supportSuppressed = new bool[supports.Length]; supportWasVisible = new bool[supports.Length];
-        rings = condensation.ToArray();
-        ringsSuppressed = new bool[rings.Length]; ringsWereVisible = new bool[rings.Length];
         if (shockwave == null) return;
         dustObject = shockwave.groundDecal;
         dust = dustObject != null ? dustObject.GetComponent<DecalProjector>() : null;
         if (dust != null) dust.drawDistance = Mathf.Max(dust.drawDistance, 90000f);
-        GameObject cloud = shockwave.vaporCloud;
-        vapor = cloud != null ? cloud.GetComponent<Renderer>() : null;
     }
 
     private void LateUpdate()
@@ -754,51 +779,10 @@ internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
             foreach (ParticleSystem particles in mushroomParticles)
                 if (particles != null && particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
-        bool replaced = Sa74Mushroom.DrawsSite(siteId);
-        bool supportHidden = replaced || age >= Sa74BlastShape.MaximumVisualAge;
-        for (int i = 0; i < supports.Length; i++)
-        {
-            Renderer renderer = supports[i];
-            if (renderer == null) continue;
-            if (supportHidden && !supportSuppressed[i])
-            {
-                supportWasVisible[i] = renderer.enabled; renderer.enabled = false; supportSuppressed[i] = true;
-            }
-            else if (!supportHidden && supportSuppressed[i])
-            {
-                renderer.enabled = supportWasVisible[i]; supportSuppressed[i] = false;
-            }
-        }
-        bool hidden = retired || replaced || Sa74Particles.DrawsPressure(siteId);
-
-        for (int i = 0; i < rings.Length; i++)
-        {
-            Renderer ring = rings[i];
-            if (ring == null) continue;
-            if (hidden && !ringsSuppressed[i])
-            {
-                ringsWereVisible[i] = ring.enabled; ring.enabled = false; ringsSuppressed[i] = true;
-            }
-            else if (!hidden && ringsSuppressed[i])
-            {
-                ring.enabled = ringsWereVisible[i]; ringsSuppressed[i] = false;
-            }
-        }
-        if (vapor == null) return;
-        if (hidden && !vaporSuppressed)
-        {
-            vaporWasVisible = vapor.enabled;
-            vapor.enabled = false; vaporSuppressed = true;
-        }
-        else if (!hidden && vaporSuppressed)
-        {
-            vapor.enabled = vaporWasVisible; vaporSuppressed = false;
-        }
     }
 
     private void OnDestroy()
     {
-
         if (dustObject != null) Destroy(dustObject);
         if (mushroomParticles == null || Datum.origin == null) return;
         foreach (ParticleSystem particles in mushroomParticles)

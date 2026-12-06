@@ -102,7 +102,6 @@ internal sealed class WingSettings
     public ConfigEntry<bool> ProgressionEnabled { get; }
     public ConfigEntry<int> ScorePerPoint { get; }
     public ConfigEntry<int> MaximumPoints { get; }
-    public ConfigEntry<float> PerkStrength { get; }
     public ConfigEntry<string> SquadronName { get; }
     public ConfigEntry<string> Emblem { get; }
     public ConfigEntry<string> EmblemFile { get; }
@@ -236,8 +235,6 @@ internal sealed class WingSettings
             "Log a landing and rotor trace of each wingman every 10 seconds.",
             null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 70 }));
         ConfigMenu.HideLazy(DevTools);
-        ConfigMenu.HideLazy(c.Bind("Debug", "Overlay", false, new ConfigDescription("Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false })));
-        ConfigMenu.HideLazy(c.Bind("Debug", "ExportLogs", false, new ConfigDescription("Retired: no effect.", null, new ConfigurationManagerAttributes { Browsable = false })));
         VerboseLogging = c.Bind("Debug", "WingVerboseLogging", false, new ConfigDescription(
             "Log decisions, state transitions and flight diagnostics. Applies immediately.",
             null, new ConfigurationManagerAttributes { DispName = "Debug action logging", Order = 60 }));
@@ -274,9 +271,6 @@ internal sealed class WingSettings
         MaximumPoints = prog.HostOnly("MaximumPoints", 7,
             "Most picks one player can earn in a mission.",
             new AcceptableValueRange<int>(1, 20));
-        PerkStrength = prog.Entry("PerkStrength", 1f,
-            "Retired with the flying passives; kept for config compatibility.",
-            new AcceptableValueRange<float>(0f, 2f));
 
         SquadronName = squadron.Entry("Name", "BOSCALI SUMMER",
             "Local squadron name shown on the PILOT pilot dossier. Cosmetic and client-local.");

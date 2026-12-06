@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Mirage;
 using Mirage.Serialization;
@@ -61,12 +62,46 @@ internal sealed class TheaterOpsNet : MonoBehaviour
 
     public void ResetScene()
     {
+        StopAllCoroutines();
         queried = false;
         queriedHq = null;
         nextFactionCheck = 0f;
         nextCheck = 0f;
         lastClientQuery = -10f;
         nextQuery.Clear();
+    }
+
+    private void OnDestroy() => ResetScene();
+
+    internal void OnServerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null) return;
+        SendTo(player);
+        StartCoroutine(SendLateJoinSnapshot(player));
+    }
+
+    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+    {
+        yield return new WaitForSecondsRealtime(3f);
+        SendTo(player);
+    }
+
+    private void SendTo(INetworkPlayer connection)
+    {
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("theater-ops") ||
+            service == null || connection == null || !connection.IsAuthenticated)
+            return;
+        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = networkManager != null ? networkManager.Server : null;
+        if (server == null || !server.Active || ReferenceEquals(connection, server.LocalPlayer)) return;
+        if (!connection.TryGetPlayer<Player>(out Player player) || player == null ||
+            player.HQ == null || player.HQ.faction == null)
+            return;
+        string own = player.HQ.faction.factionName;
+        int count = service.CopyDirectives(buffer);
+        for (int i = 0; i < count; i++)
+            if (string.Equals(buffer[i].Key, own, StringComparison.Ordinal))
+                connection.Send(StateOf(buffer[i].Key, buffer[i].Value));
     }
 
     private void Update()
@@ -129,7 +164,8 @@ internal sealed class TheaterOpsNet : MonoBehaviour
 
     internal void ReceiveQuery(INetworkPlayer sender, TheaterPriorityQuery query)
     {
-        if (!GameAccess.IsServer() || query.Protocol != ProtocolVersion || sender == null ||
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("theater-ops") ||
+            query.Protocol != ProtocolVersion || sender == null ||
             !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
             !nextQuery.Allow(PlayerIdentity.Of(player), Time.unscaledTime, QueryInterval))
             return;
@@ -146,16 +182,21 @@ internal sealed class TheaterOpsNet : MonoBehaviour
 
     internal void ReceiveState(INetworkPlayer _, TheaterPrioritySnapshot state)
     {
-        if (GameAccess.IsServer() || state.Protocol != ProtocolVersion) return;
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("theater-ops") ||
+            state.Protocol != ProtocolVersion) return;
 
         string faction = NetText.Clip(state.Faction, MaximumFactionLength);
         if (string.IsNullOrEmpty(faction)) return;
+        if (!GameAccess.TryGetLocalFaction(out FactionHQ localHq) || localHq.faction == null ||
+            !string.Equals(localHq.faction.factionName, faction, StringComparison.Ordinal))
+            return;
 
         if (state.Active == 0)
         {
             service.ApplyRemoteClear(faction);
             return;
         }
+        if (!float.IsFinite(state.X) || !float.IsFinite(state.Y) || !float.IsFinite(state.Z)) return;
 
         service.ApplyRemote(
             faction, NetText.Clip(state.Key, MaximumKeyLength), NetText.Clip(state.Label, MaximumLabelLength),

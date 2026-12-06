@@ -55,7 +55,7 @@ internal sealed partial class StatusPanel
         g.Begin(pal, unit, height, pixel, HudType.BoardBoost);
         try
         {
-            header.Paint(g, geo, boardStack, (int)Options.Declutter, now, flashOn, allow.ShowStores);
+            header.Paint(g, geo, now, flashOn, allow.ShowStores);
             headerFault = false;
         }
         catch (Exception e)

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO.Compression;
 using System.IO;
-using System.Linq;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
@@ -346,22 +345,33 @@ internal static class MegaplaneDeckMesh
             if (sources.Count > 0 && !Matches(renderer, sources[0].Renderer)) return;
             Material[] materials = renderer.sharedMaterials;
             Mesh mesh = filter.sharedMesh;
-            if (materials.Length != mesh.subMeshCount || !CanCopy(mesh) ||
-                materials.Any(m => m == null || m.renderQueue > (int)RenderQueue.GeometryLast)) return;
+            if (materials.Length != mesh.subMeshCount || !CanCopy(mesh)) return;
+            for (int m = 0; m < materials.Length; m++)
+                if (materials[m] == null || materials[m].renderQueue > (int)RenderQueue.GeometryLast) return;
             vertexCount += mesh.vertexCount;
             if (vertexCount > ushort.MaxValue) return;
             sources.Add((filter, renderer, materials));
         }
 
         if (sources.Count < 2) return;
-        Material[] palette = sources.SelectMany(s => s.Materials).Distinct().ToArray();
-        if (palette.Length == sources.Sum(s => s.Materials.Length)) return;
+        var paletteList = new List<Material>();
+        int totalSlots = 0;
+        for (int s = 0; s < sources.Count; s++)
+        {
+            Material[] mats = sources[s].Materials;
+            totalSlots += mats.Length;
+            for (int m = 0; m < mats.Length; m++)
+                if (!paletteList.Contains(mats[m])) paletteList.Add(mats[m]);
+        }
+        if (paletteList.Count == totalSlots) return;
+        Material[] palette = paletteList.ToArray();
 
         var points = new Vector3[vertexCount];
         var normals = new Vector3[vertexCount];
         var tangents = new Vector4[vertexCount];
         var uvs = new Vector2[vertexCount];
-        var triangles = palette.ToDictionary(m => m, _ => new List<int>());
+        var triangles = new Dictionary<Material, List<int>>(palette.Length);
+        for (int p = 0; p < palette.Length; p++) triangles[palette[p]] = new List<int>();
         int offset = 0;
         foreach (var source in sources)
         {
@@ -432,15 +442,33 @@ internal static class MegaplaneCrewSeats
     internal static void Fit(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes,
         List<Renderer> cockpitFittings)
     {
-        AircraftDefinition donor = encyclopedia.aircraft.FirstOrDefault(d => d != null && d.unitPrefab != null &&
-            ((d.unitName ?? "").IndexOf("Tarantula", StringComparison.OrdinalIgnoreCase) >= 0 ||
-             (d.jsonKey ?? "").IndexOf("Tarantula", StringComparison.OrdinalIgnoreCase) >= 0));
+        AircraftDefinition donor = null;
+        for (int i = 0; i < encyclopedia.aircraft.Count; i++)
+        {
+            AircraftDefinition d = encyclopedia.aircraft[i];
+            if (d != null && d.unitPrefab != null &&
+                ((d.unitName ?? "").IndexOf("Tarantula", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 (d.jsonKey ?? "").IndexOf("Tarantula", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                donor = d;
+                break;
+            }
+        }
         if (donor == null) { Summary = "no Tarantula"; Debug.LogWarning("[Megaplane] crew seats: " + Summary); return; }
         Transform root = donor.unitPrefab.transform;
         Pilot[] pilots = root.GetComponentsInChildren<Pilot>(true);
-        List<Transform> seats = root.GetComponentsInChildren<Transform>(true)
-            .Where(t => t.name.IndexOf("seat", StringComparison.OrdinalIgnoreCase) >= 0 && t.GetComponentInChildren<Renderer>(true) != null).ToList();
-        seats.RemoveAll(t => seats.Any(other => other != t && t.IsChildOf(other)));
+        var seats = new List<Transform>();
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name.IndexOf("seat", StringComparison.OrdinalIgnoreCase) >= 0 && t.GetComponentInChildren<Renderer>(true) != null)
+                seats.Add(t);
+        for (int i = seats.Count - 1; i >= 0; i--)
+        {
+            Transform candidate = seats[i];
+            for (int j = 0; j < seats.Count; j++)
+            {
+                if (i != j && candidate.IsChildOf(seats[j])) { seats.RemoveAt(i); break; }
+            }
+        }
         if (pilots.Length == 0 || seats.Count == 0)
         {
             Summary = $"Tarantula has {pilots.Length} pilots, {seats.Count} seats";
@@ -448,7 +476,13 @@ internal static class MegaplaneCrewSeats
             return;
         }
         Transform pilot = pilots[0].transform;
-        Transform seat = seats.OrderBy(t => (t.position - pilot.position).sqrMagnitude).First();
+        Transform seat = seats[0];
+        float bestDist = (seat.position - pilot.position).sqrMagnitude;
+        for (int i = 1; i < seats.Count; i++)
+        {
+            float d = (seats[i].position - pilot.position).sqrMagnitude;
+            if (d < bestDist) { bestDist = d; seat = seats[i]; }
+        }
         Quaternion toDonor = Quaternion.Inverse(root.rotation);
         Vector3 offset = toDonor * (seat.position - pilot.position);
         Quaternion turn = toDonor * seat.rotation;
@@ -471,7 +505,9 @@ internal static class MegaplaneCrewSeats
             fitted++;
         }
         Summary = $"{fitted} x {seat.name} from {donor.unitName}, {offset.x:F2},{offset.y:F2},{offset.z:F2} m from the pilot";
-        Debug.Log("[Megaplane] crew seats: " + Summary + "; donor seat candidates: " + string.Join(", ", seats.Select(t => t.name)));
+        var seatNames = new string[seats.Count];
+        for (int i = 0; i < seats.Count; i++) seatNames[i] = seats[i].name;
+        Debug.Log("[Megaplane] crew seats: " + Summary + "; donor seat candidates: " + string.Join(", ", seatNames));
     }
 
     // Only the mesh stays: the donor's scripts, physics and lower LOD levels would act on or draw over the Groza.
@@ -531,7 +567,12 @@ internal static class MegaplaneBatteryArt
         lod.SetLODs(new[] { new LOD(.045f, close.ToArray()), new LOD(.0025f, distant.ToArray()) });
         lod.RecalculateBounds();
 
-        MeshRenderer Find(string name) => source.FirstOrDefault(r => r.name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        MeshRenderer Find(string name)
+        {
+            for (int i = 0; i < source.Length; i++)
+                if (source[i].name.Equals(name, StringComparison.OrdinalIgnoreCase)) return source[i];
+            return null;
+        }
 
         void Replace(MeshRenderer donor, string shape, float width)
         {
@@ -658,8 +699,18 @@ internal sealed class MegaplaneSkywellPod : MonoBehaviour
         memory.Position = 0;
         using var input = new BinaryReader(memory);
         if (input.ReadInt32() != 0x504D5342 || input.ReadInt32() != 2) throw new InvalidDataException("Invalid Skywell pod mesh.");
-        Dictionary<string, Material> known = palette.SelectMany(r => r.sharedMaterials).Where(m => m != null)
-            .GroupBy(m => m.name.Replace(" (Instance)", "")).ToDictionary(g => g.Key, g => g.First());
+        var known = new Dictionary<string, Material>();
+        for (int i = 0; i < palette.Length; i++)
+        {
+            Material[] mats = palette[i].sharedMaterials;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                Material mat = mats[m];
+                if (mat == null) continue;
+                string key = mat.name.Replace(" (Instance)", "");
+                if (!known.ContainsKey(key)) known.Add(key, mat);
+            }
+        }
         var materials = new Material[input.ReadInt32()];
         for (int i = 0; i < materials.Length; i++)
         {

@@ -12,24 +12,31 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 internal static class MissionUnitOps
 {
     private static readonly FieldInfo SceneIdField = AccessTools.Field(typeof(NetworkIdentity), "_sceneId");
+    private static readonly HashSet<ulong> knownSceneIds = new HashSet<ulong>();
+    private static readonly System.Random sceneIdRandom = new System.Random();
+    private static readonly byte[] sceneIdBytes = new byte[8];
+    private static int knownSceneHandle = int.MinValue;
 
     internal static ulong FreshSceneId()
     {
-        var taken = new HashSet<ulong>();
-        if (SceneIdField != null)
+        int handle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (handle != knownSceneHandle)
         {
-            foreach (NetworkIdentity existing in Resources.FindObjectsOfTypeAll<NetworkIdentity>())
-                taken.Add((ulong)SceneIdField.GetValue(existing));
+            knownSceneHandle = handle;
+            knownSceneIds.Clear();
+            if (SceneIdField != null)
+            {
+                foreach (NetworkIdentity existing in Resources.FindObjectsOfTypeAll<NetworkIdentity>())
+                    knownSceneIds.Add((ulong)SceneIdField.GetValue(existing));
+            }
         }
-        var random = new System.Random();
-        var bytes = new byte[8];
         ulong id;
         do
         {
-            random.NextBytes(bytes);
-            id = BitConverter.ToUInt64(bytes, 0);
+            sceneIdRandom.NextBytes(sceneIdBytes);
+            id = BitConverter.ToUInt64(sceneIdBytes, 0);
         }
-        while (id == 0 || taken.Contains(id));
+        while (id == 0 || !knownSceneIds.Add(id));
         return id;
     }
 

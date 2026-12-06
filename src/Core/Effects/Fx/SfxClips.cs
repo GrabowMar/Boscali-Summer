@@ -26,12 +26,7 @@ internal static class SfxClips
     private static int decodes, failed, rejected;
 
     internal static int KnownCount => Resources.Count;
-    internal static IEnumerable<string> KnownIds => Resources.Keys;
     internal static int CachedCount => clips.Count;
-    internal static long DecodedBytes => decodedBytes;
-    internal static int DecodeCount => decodes;
-    internal static int FailedCount => failed;
-    internal static int RejectedCount => rejected;
 
     private static Dictionary<string, string> Resources
     {

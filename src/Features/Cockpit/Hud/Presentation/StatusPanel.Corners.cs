@@ -60,7 +60,7 @@ internal sealed partial class StatusPanel
         Vector3 feedAt = feedUp ? screenCorners.FeedBox.position : default, mapAt = mapUp ? screenCorners.MapPlate.position : default;
 
         bool charge = LogInCharge(feedUp);
-        int signature = charge ? eventLog.Signature(LogClock(), Options.Declutter) : 0;
+        int signature = charge ? eventLog.Signature(Time.timeSinceLevelLoad, Options.Declutter) : 0;
         bool moved = feedUp != seenFeedUp || mapUp != seenMapUp || feedSize != seenFeedSize || mapSize != seenMapSize || feedAt != seenFeedAt || mapAt != seenMapAt || charge != logCharge || signature != logSig;
         if (tick || moved)
         {
@@ -285,13 +285,9 @@ internal sealed partial class StatusPanel
     private bool logCharge;
     private int logSig;
 
-    private float logClockOverride = float.NaN;
-
-    private float LogClock() => float.IsNaN(logClockOverride) ? Time.timeSinceLevelLoad : logClockOverride;
-
     private bool LogInCharge(bool feedUp)
     {
-        float clock = LogClock();
+        float clock = Time.timeSinceLevelLoad;
         eventLog.Tick(clock);
         bool healthy = eventLog.Healthy(clock, screenCorners.FeedHasText);
         return feedUp && !screenCorners.Typing && healthy;
@@ -316,7 +312,7 @@ internal sealed partial class StatusPanel
     private bool PaintEventLog(float boxLeft, float boxTop)
     {
         if (!EnsureLogTree()) return false;
-        float clock = LogClock();
+        float clock = Time.timeSinceLevelLoad;
         BoardDeclutter level = Options.Declutter;
         float columnWidth = HudZones.ColumnWidth(canvasRect.rect.width / baseUnit);
         int lineChars = EventLogLayout.LineChars(columnWidth);

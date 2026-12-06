@@ -1,6 +1,8 @@
+using System.Collections;
 using System.Collections.Generic;
 using Mirage;
 using Mirage.Serialization;
+using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
@@ -56,9 +58,49 @@ internal sealed class FactionMoraleNet : MonoBehaviour
 
     internal void ResetScene()
     {
+        StopAllCoroutines();
         remote.Clear();
         sent.Clear();
         nextBroadcast = nextHeartbeat = 0f;
+    }
+
+    private void OnDestroy() => ResetScene();
+
+    internal void OnServerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null) return;
+        SendSnapshot(player);
+        StartCoroutine(SendLateJoinSnapshot(player));
+    }
+
+    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+    {
+        yield return new WaitForSecondsRealtime(3f);
+        SendSnapshot(player);
+    }
+
+    private void SendSnapshot(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null ||
+            player == null || !player.IsAuthenticated) return;
+        NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = net != null ? net.Server : null;
+        if (server == null || !server.Active || ReferenceEquals(player, server.LocalPlayer)) return;
+        var factions = FactionRegistry.GetAllHQs();
+        if (factions == null) return;
+        int inspected = 0;
+        foreach (FactionHQ hq in factions)
+        {
+            if (++inspected > MaximumFactions) break;
+            string name = hq != null && hq.faction != null ? hq.faction.factionName : null;
+            if (string.IsNullOrEmpty(name) || !owner.Morale.TryGet(hq.GetInstanceID(), out float morale)) continue;
+            player.Send(new FactionMoraleChanged
+            {
+                Protocol = ProtocolVersion,
+                FactionHash = Hash(name),
+                Morale = morale,
+            });
+        }
     }
 
     internal bool TryGet(string factionName, out float morale)
@@ -104,6 +146,7 @@ internal sealed class FactionMoraleNet : MonoBehaviour
     internal void Receive(INetworkPlayer _, FactionMoraleChanged message)
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning ||
+            !MissionProfile.AllowsModule("strategic") ||
             message.Protocol != ProtocolVersion || message.FactionHash == 0 ||
             !float.IsFinite(message.Morale) ||
             message.Morale < 0f || message.Morale > 100f) return;

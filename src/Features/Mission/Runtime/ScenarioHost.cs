@@ -258,20 +258,43 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     private readonly List<AudioSource> quieted = new List<AudioSource>();
     private float nextQuiet;
 
+    private readonly List<AudioSource> musicScratch = new List<AudioSource>(8);
+
     private void QuietGameMusic()
     {
         if (Time.unscaledTime < nextQuiet || SoundManager.i == null) return;
 
         nextQuiet = Time.unscaledTime + 1f;
         UnityEngine.Audio.AudioMixerGroup channel = SoundManager.i.MusicMixer;
-        foreach (AudioSource source in FindObjectsOfType<AudioSource>())
+        QuietChildren(SoundManager.i.gameObject, channel);
+        if (MusicManager.i != null)
         {
-            if (source == music || source.mute) continue;
-            if (source.outputAudioMixerGroup != channel && (MusicManager.i == null || source != GameAccess.GetCurrentMusicSource(MusicManager.i) &&
-                source != GameAccess.GetFadeMusicSource(MusicManager.i))) continue;
+            QuietChildren(MusicManager.i.gameObject, channel);
+            QuietMusicSource(GameAccess.GetCurrentMusicSource(MusicManager.i));
+            QuietMusicSource(GameAccess.GetFadeMusicSource(MusicManager.i));
+        }
+    }
+
+    private void QuietChildren(GameObject host, UnityEngine.Audio.AudioMixerGroup channel)
+    {
+        if (host == null) return;
+        musicScratch.Clear();
+        host.GetComponentsInChildren(true, musicScratch);
+        for (int i = 0; i < musicScratch.Count; i++)
+        {
+            AudioSource source = musicScratch[i];
+            if (source == null || source == music || source.mute || source.outputAudioMixerGroup != channel) continue;
             source.mute = true;
             quieted.Add(source);
         }
+        musicScratch.Clear();
+    }
+
+    private void QuietMusicSource(AudioSource source)
+    {
+        if (source == null || source == music || source.mute) return;
+        source.mute = true;
+        quieted.Add(source);
     }
 
     private void ReleaseGameMusic()
@@ -622,9 +645,13 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         player.SetFaction(wanted);
         if (SceneSingleton<DynamicMap>.i != null) SceneSingleton<DynamicMap>.i.SetFaction(wanted);
         hidden = null;
-        NuclearOption.UI.LeaderboardMenu menu = FindObjectOfType<NuclearOption.UI.LeaderboardMenu>();
+        GameplayUI ui = SceneSingleton<GameplayUI>.i;
+        NuclearOption.UI.LeaderboardMenu menu = ui != null && ui.menuCanvas != null
+            ? ui.menuCanvas.GetComponentInChildren<NuclearOption.UI.LeaderboardMenu>(true) : null;
+        if (menu == null && ui != null && ui.gameplayCanvas != null)
+            menu = ui.gameplayCanvas.GetComponentInChildren<NuclearOption.UI.LeaderboardMenu>(true);
         if (menu != null) menu.Close();
-        else if (SceneSingleton<GameplayUI>.i != null) SceneSingleton<GameplayUI>.i.CloseJoinMenu();
+        else if (ui != null) ui.CloseJoinMenu();
 
         GameManager.flightControlsEnabled = true;
     }

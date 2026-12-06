@@ -15,13 +15,10 @@ internal sealed class ReinforcementDesk
         internal readonly FocusHistory History = new FocusHistory();
         internal readonly List<string> Queued = new List<string>(4);
         internal OperationFocus Live;
-        internal int Seq, Extra, AiWaves;
+        internal int Seq, Extra;
         internal TheaterOutcomeView Last;
         internal float LastBoughtAt = -1f, NextAi;
         internal WaveBlock HeldBlock = WaveBlock.None;
-
-        internal string Trail = "";
-        internal int LastViewCost = -2, PriceMatches;
     }
 
     private readonly Dictionary<int, Books> books = new Dictionary<int, Books>(8);
@@ -41,7 +38,6 @@ internal sealed class ReinforcementDesk
         if (counted)
         {
             bool credited = b.Ledger.Credit();
-            if (credited) Mark(b, b.Ledger.Credits.ToString());
             log.Add(credited ? WaveText.Counted(b.Ledger.Credits, outcome.Title, outcome.Pilot) : WaveText.BankFull(outcome.Title));
         }
         else if (tied) log.Add(WaveText.NoCredit);
@@ -69,7 +65,7 @@ internal sealed class ReinforcementDesk
                 WaveQuote quote = logistics.Quote(hq, live, SortiesAvailable, false, 2f);
                 if (quote.Block == WaveBlock.None && logistics.Buy(hq, quote, 0f, "AI", out _))
                 {
-                    b.Extra++; b.AiWaves++; b.LastBoughtAt = now;
+                    b.Extra++; b.LastBoughtAt = now;
                     log.Add(WaveText.AiConvoy(quote.Name, quote.Cost));
                     changed = true;
                 }
@@ -86,7 +82,6 @@ internal sealed class ReinforcementDesk
         bool human = Human(hq);
         bool off = !human && !(settings != null && settings.AiStaffConvoys.Value);
         WaveQuote q = logistics.Quote(hq, b.Live, SortiesAvailable, off, human ? 1f : 2f);
-        b.LastViewCost = q.Cost;
         WaveState state = q.Block == WaveBlock.SwitchedOff || q.Block == WaveBlock.NoSorties || q.Block == WaveBlock.MissionForbids ? WaveState.Off
             : human && b.Ledger.Owed && q.Block != WaveBlock.None ? WaveState.Blocked : WaveState.Earning;
         float ago = b.LastBoughtAt < 0f ? -1f : Math.Clamp(now - b.LastBoughtAt, 0f, 86400f);
@@ -119,8 +114,6 @@ internal sealed class ReinforcementDesk
         if (quote.Block == WaveBlock.None && logistics.Buy(hq, quote, 0f, "WAVE", out _))
         {
             b.Ledger.Spend();
-            b.PriceMatches = b.LastViewCost == quote.Cost ? 1 : 0;
-            Mark(b, "B");
             b.LastBoughtAt = now;
             b.HeldBlock = WaveBlock.None;
             log.Add(WaveText.Bought(quote.Name, quote.Cost, (int)Math.Clamp((float)Math.Floor(hq.factionFunds), 0f, 1000000f)));
@@ -129,14 +122,8 @@ internal sealed class ReinforcementDesk
         WaveBlock held = quote.Block == WaveBlock.None ? WaveBlock.NoGroup : quote.Block;
         if (held == b.HeldBlock) return false;
         b.HeldBlock = held;
-        Mark(b, "H");
         log.Add(WaveText.Held(held, quote.Cost, quote.Pool));
         return true;
-    }
-
-    private static void Mark(Books b, string token)
-    {
-        if (b.Trail.Length < 64) b.Trail += (b.Trail.Length > 0 ? "," : "") + token;
     }
 
     private static void Observe(Books b, in OperationFocus live, float now)

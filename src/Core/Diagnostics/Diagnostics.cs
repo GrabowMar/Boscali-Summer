@@ -35,7 +35,6 @@ internal sealed class DiagnosticSettings
     public readonly ConfigEntry<bool> VerboseLogging;
     public readonly ConfigEntry<bool> BypassRequirements;
     public readonly ConfigEntry<bool> DisableOpsCooldowns;
-    public readonly ConfigEntry<bool> FootprintProfiler;
 
     public DiagnosticSettings(ConfigFile config)
     {
@@ -51,8 +50,6 @@ internal sealed class DiagnosticSettings
             "DEBUG CHEAT: Disable loading times (cooldowns) between abilities in OPS, " +
             "allowing consecutive support requests without waiting. " +
             "Host-authoritative: on a server, only the host's value decides what is allowed.");
-        FootprintProfiler = config.Bind("Debug", "FootprintProfiler", false,
-            "Retired: no longer has any effect.");
     }
 }
 

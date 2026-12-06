@@ -114,7 +114,8 @@ internal sealed class LivingFrontNet : MonoBehaviour
 
     internal void ResetScene()
     {
-        clientActive = false;
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        clientActive = network != null && network.Client != null && network.Client.MessageHandler != null;
         ClearClientState();
         if (owner != null) owner.ClearRemoteState();
         hostEpoch = NewHostEpoch();
@@ -125,7 +126,11 @@ internal sealed class LivingFrontNet : MonoBehaviour
         clientSessions.Clear();
     }
 
-    private void OnDestroy() => ResetScene();
+    private void OnDestroy()
+    {
+        ResetScene();
+        clientActive = false;
+    }
 
     internal void ClearClientState()
     {
@@ -273,7 +278,8 @@ internal sealed class LivingFrontNet : MonoBehaviour
 
     internal void ReceiveResult(INetworkPlayer _, LivingFrontResult result)
     {
-        if (GameAccess.IsServer() || result.Protocol != ProtocolVersion ||
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("theater-ops") ||
+            result.Protocol != ProtocolVersion ||
             result.Session != clientSession || result.HostEpoch != seenHostEpoch ||
             !CommandPending || result.RequestId != pendingRequestId ||
             !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null ||
@@ -285,7 +291,8 @@ internal sealed class LivingFrontNet : MonoBehaviour
 
     internal void ReceiveSnapshot(INetworkPlayer _, LivingFrontSnapshot snapshot)
     {
-        if (snapshot.Protocol != ProtocolVersion || GameAccess.IsServer() || owner == null ||
+        if (snapshot.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !MissionProfile.AllowsModule("theater-ops") || owner == null ||
             snapshot.Session != clientSession || snapshot.HostEpoch <= 0 ||
             snapshot.HostEpoch < seenHostEpoch ||
             snapshot.HasSnapshot && snapshot.Body == null ||

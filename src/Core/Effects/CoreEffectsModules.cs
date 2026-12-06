@@ -102,7 +102,6 @@ internal static class CoreEffectsModules
             typeof(StallHornPatch),
             typeof(RpmWarningSoftPatch),
             typeof(VrsWarningSoftPatch),
-            typeof(WorldDetailBlastPatch),
             typeof(NearMissCrackPatch),
             typeof(ExplosionMufflePatch),
             typeof(ParkedEnterPatch),

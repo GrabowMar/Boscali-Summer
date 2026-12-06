@@ -64,6 +64,7 @@ internal static class TrenchRoadIndex
     }
 
     private static readonly Dictionary<long, CellSpan> occupied = new Dictionary<long, CellSpan>();
+    private static readonly List<Vector2> roadPointScratch = new List<Vector2>(1024);
     private static Vector2[] samples = Array.Empty<Vector2>();
     private static RoadNetwork source;
     private static int sourceRoads;
@@ -74,6 +75,7 @@ internal static class TrenchRoadIndex
     public static void ResetForScene()
     {
         occupied.Clear();
+        roadPointScratch.Clear();
         samples = Array.Empty<Vector2>();
         source = null;
         sourceRoads = sourcePoints = 0;
@@ -125,28 +127,29 @@ internal static class TrenchRoadIndex
     private static void Rebuild(RoadNetwork network)
     {
         occupied.Clear();
-        var points = new List<Vector2>(1024);
+        roadPointScratch.Clear();
         int roads = Math.Min(network.roads.Count, MaximumRoads);
-        for (int r = 0; r < roads && points.Count < MaximumSamples; r++)
+        for (int r = 0; r < roads && roadPointScratch.Count < MaximumSamples; r++)
         {
             Road road = network.roads[r];
             if (road?.points == null || road.points.Count < 2) continue;
-            for (int i = 1; i < road.points.Count && points.Count < MaximumSamples; i++)
+            for (int i = 1; i < road.points.Count && roadPointScratch.Count < MaximumSamples; i++)
             {
                 GlobalPosition a = road.points[i - 1], b = road.points[i];
                 float dx = b.x - a.x, dz = b.z - a.z;
                 float length = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (!(length > 0.01f)) continue;
                 int steps = Math.Min((int)Math.Ceiling(length / SampleStep),
-                    MaximumSamples - points.Count);
-                for (int s = 0; s < steps && points.Count < MaximumSamples; s++)
+                    MaximumSamples - roadPointScratch.Count);
+                for (int s = 0; s < steps && roadPointScratch.Count < MaximumSamples; s++)
                 {
                     float k = (float)s / steps;
-                    points.Add(new Vector2(a.x + dx * k, a.z + dz * k));
+                    roadPointScratch.Add(new Vector2(a.x + dx * k, a.z + dz * k));
                 }
             }
         }
-        samples = points.ToArray();
+        samples = roadPointScratch.ToArray();
+        roadPointScratch.Clear();
         long[] keys = new long[samples.Length];
         for (int i = 0; i < samples.Length; i++)
             keys[i] = Deterministic.CellKey(samples[i].x, samples[i].y, CellSize);

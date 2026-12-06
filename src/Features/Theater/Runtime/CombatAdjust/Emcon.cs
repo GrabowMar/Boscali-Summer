@@ -31,7 +31,7 @@ internal sealed class Emcon
             if ((u.transform.position - m.transform.position).sqrMagnitude > ReachMetres * ReachMetres) continue;
             e.EmconJudged = true;
             uint uid = u.persistentID.Id, mid = MissileBook.Id(m);
-            if (!CombatStats.ForceReactions && !Triggers.EmconReacts(mid, uid, Chance)) continue;
+            if (!Triggers.EmconReacts(mid, uid, Chance)) continue;
             e.EmconRadar = uid;
             hunted.Add(uid);
             book.Darken(uid, now, Triggers.EmconDelay(mid, uid));
@@ -48,7 +48,7 @@ internal sealed class Emcon
         dark.Clear();
         light.Clear();
         book.Due(now, dark, light);
-        foreach (uint id in dark) { Set(id, false); CombatStats.RadarsDark++; }
+        foreach (uint id in dark) Set(id, false);
         foreach (uint id in light) Set(id, true);
 
         foreach (uint id in scratch)

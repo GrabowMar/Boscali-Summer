@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO.Compression;
 using System.IO;
-using System.Linq;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
@@ -42,11 +41,17 @@ internal static class NightjarVisuals
     internal static Bounds Install(Aircraft aircraft)
     {
         Transform root = aircraft.transform;
-        var nodes = root.GetComponentsInChildren<Transform>(true)
-            .GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+        var nodes = new Dictionary<string, Transform>();
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (!nodes.ContainsKey(t.name)) nodes.Add(t.name, t);
         nodes["Root"] = root;
         var cockpit = new HashSet<Renderer>(aircraft.cockpitRenderers);
-        var exteriorView = new List<Renderer>(aircraft.exteriorRenderers.Where(r => r != null && KeepNative(r, cockpit)));
+        var exteriorView = new List<Renderer>(aircraft.exteriorRenderers.Length);
+        for (int i = 0; i < aircraft.exteriorRenderers.Length; i++)
+        {
+            Renderer r = aircraft.exteriorRenderers[i];
+            if (r != null && KeepNative(r, cockpit)) exteriorView.Add(r);
+        }
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             if (!KeepNative(renderer, cockpit))
             {
@@ -229,7 +234,9 @@ internal static class NightjarVisuals
         {
             Transform source = nodes[name];
             AeroPart island = source.GetComponentInParent<AeroPart>(true);
-            ControlSurface control = controls.FirstOrDefault(c => c.attachedSurface == island);
+            ControlSurface control = null;
+            for (int i = 0; i < controls.Length; i++)
+                if (controls[i].attachedSurface == island) { control = controls[i]; break; }
             if (control == null) throw new InvalidDataException("Missing Ifrit control surface for " + name);
             // The inboard surface is one solid elevon. The donor's upper split leaf
             // opens independently at zero throttle, even when the lift hinge is neutral.
@@ -675,9 +682,17 @@ internal sealed class NightjarPlumes : MonoBehaviour
             if (fx.templateMaterial.HasProperty(key)) fx.templateMaterial.SetTexture(key, fx.templateTexture);
         fx.jets = new[] { fx.MakeJet(art, "Nozzle_L"), fx.MakeJet(art, "Nozzle_R") };
 
-        var stage = aircraft.GetComponentsInChildren<JetNozzle>(true)
-            .Where(n => n.afterburners != null).SelectMany(n => n.afterburners)
-            .FirstOrDefault(s => s != null && s.source != null && s.source.clip != null);
+        JetNozzle.Afterburner stage = null;
+        foreach (JetNozzle n in aircraft.GetComponentsInChildren<JetNozzle>(true))
+        {
+            if (n.afterburners == null) continue;
+            for (int i = 0; i < n.afterburners.Length; i++)
+            {
+                JetNozzle.Afterburner s = n.afterburners[i];
+                if (s != null && s.source != null && s.source.clip != null) { stage = s; break; }
+            }
+            if (stage != null) break;
+        }
         if (stage == null) return;
         AudioSource source = stage.source;
         fx.roar = art.gameObject.AddComponent<AudioSource>();
@@ -786,16 +801,30 @@ internal sealed class NightjarMovingVisuals : MonoBehaviour
         var visibility = aircraft.gameObject.AddComponent<NightjarMovingVisuals>();
         visibility.aircraft = aircraft;
         Renderer[] renderers = aircraft.GetComponentsInChildren<Renderer>(true);
-        visibility.crew = aircraft.GetComponentsInChildren<Pilot>(true)
-            .Select(p => (Renderer)p.skinnedMeshRenderer).Where(r => r != null).Distinct().ToArray();
-        visibility.ejectionSeat = renderers.Where(r => r.name == "EjectionSeat").ToArray();
-        visibility.gear = renderers.OfType<MeshRenderer>().Where(r =>
-            r.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null && (
-            r.name.StartsWith("Nightjar wheel_", StringComparison.Ordinal) ||
-            r.name.StartsWith("Nightjar gear_", StringComparison.Ordinal) ||
-            r.name.StartsWith("gear_arm_", StringComparison.Ordinal) ||
-            r.name.StartsWith("gear_", StringComparison.Ordinal) && r.name.EndsWith("_arm", StringComparison.Ordinal) ||
-            r.name.StartsWith("gearLight_", StringComparison.Ordinal))).Cast<Renderer>().ToArray();
+        Pilot[] pilots = aircraft.GetComponentsInChildren<Pilot>(true);
+        var crewList = new List<Renderer>(pilots.Length);
+        for (int i = 0; i < pilots.Length; i++)
+        {
+            Renderer r = pilots[i].skinnedMeshRenderer;
+            if (r != null && !crewList.Contains(r)) crewList.Add(r);
+        }
+        visibility.crew = crewList.ToArray();
+        var seatList = new List<Renderer>();
+        var gearList = new List<Renderer>();
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r.name == "EjectionSeat") seatList.Add(r);
+            if (r is MeshRenderer && r.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null && (
+                r.name.StartsWith("Nightjar wheel_", StringComparison.Ordinal) ||
+                r.name.StartsWith("Nightjar gear_", StringComparison.Ordinal) ||
+                r.name.StartsWith("gear_arm_", StringComparison.Ordinal) ||
+                (r.name.StartsWith("gear_", StringComparison.Ordinal) && r.name.EndsWith("_arm", StringComparison.Ordinal)) ||
+                r.name.StartsWith("gearLight_", StringComparison.Ordinal)))
+                gearList.Add(r);
+        }
+        visibility.ejectionSeat = seatList.ToArray();
+        visibility.gear = gearList.ToArray();
     }
 
     private void LateUpdate()

@@ -390,12 +390,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (Time.unscaledTime < urbanIndexAt) return;
         urbanIndexAt = Time.unscaledTime + 30f;
         urbanIndex.Clear();
-        IEnumerable<Airbase> airbases = (FactionRegistry.airbaseLookup != null && FactionRegistry.airbaseLookup.Count > 0)
-            ? (IEnumerable<Airbase>)FactionRegistry.airbaseLookup.Values
-            : Resources.FindObjectsOfTypeAll<Airbase>();
-        if (airbases == null) return;
-        foreach (Airbase airbase in airbases)
+        List<Airbase> airbases = GetAirbases();
+        for (int i = 0; i < airbases.Count; i++)
         {
+            Airbase airbase = airbases[i];
             if (airbase == null || !airbase.gameObject.scene.IsValid() || airbase.AttachedAirbase) continue;
             if (!urbanTiers.TryGetValue(airbase.GetInstanceID(), out int tier) || tier < 1) continue;
             float range = ((ICapturable)airbase).CaptureRange;
@@ -843,12 +841,38 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private int initialScanTries;
     private float nextCatalogueAt;
     private readonly List<int> emptyKeys = new List<int>();
+    private readonly HashSet<int> seenShells = new HashSet<int>();
+    private readonly List<Airbase> airbaseScratch = new List<Airbase>(32);
+    private readonly List<Airbase> fallbackAirbases = new List<Airbase>(32);
+    private bool fallbackAirbasesScanned;
 
     private const int MaxRoofTries = 48;
     private const int MaxCatalogue = 4096;
 
     private void Awake() => Instance = this;
     private void OnDestroy() { ResetForScene(); if (Instance == this) Instance = null; }
+
+    private List<Airbase> GetAirbases()
+    {
+        airbaseScratch.Clear();
+        if (FactionRegistry.airbaseLookup != null && FactionRegistry.airbaseLookup.Count > 0)
+        {
+            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
+                if (ab != null) airbaseScratch.Add(ab);
+            return airbaseScratch;
+        }
+        if (!fallbackAirbasesScanned)
+        {
+            fallbackAirbasesScanned = true;
+            fallbackAirbases.Clear();
+            Airbase[] found = UnityEngine.Object.FindObjectsByType<Airbase>(FindObjectsSortMode.None);
+            for (int i = 0; i < found.Length; i++)
+                if (found[i] != null) fallbackAirbases.Add(found[i]);
+        }
+        for (int i = 0; i < fallbackAirbases.Count; i++)
+            if (fallbackAirbases[i] != null) airbaseScratch.Add(fallbackAirbases[i]);
+        return airbaseScratch;
+    }
 
     public void ResetForScene()
     {
@@ -860,11 +884,17 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         activeBreaches.Clear();
         scratchUnits.Clear();
         clientNestScratch.Clear();
+        airbaseScratch.Clear();
+        fallbackAirbases.Clear();
+        fallbackAirbasesScanned = false;
         NestRegistry.Reset();
         StrikeSuppression.Reset();
         try
         {
-            foreach (int key in new List<int>(records.Keys)) ClearRecord(key);
+            emptyKeys.Clear();
+            foreach (int key in records.Keys) emptyKeys.Add(key);
+            for (int i = 0; i < emptyKeys.Count; i++) ClearRecord(emptyKeys[i]);
+            emptyKeys.Clear();
         }
         finally
         {
@@ -873,6 +903,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             shellCatalogue.Clear();
             shellGrid.Clear();
             shellBounds.Clear();
+            seenShells.Clear();
             urbanTiers.Clear();
             urbanIndex.Clear();
             urbanIndexAt = 0f;
@@ -920,22 +951,19 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 return;
             }
             initialScanComplete = true;
-            IEnumerable<Airbase> airbases = (FactionRegistry.airbaseLookup != null && FactionRegistry.airbaseLookup.Count > 0)
-                ? (IEnumerable<Airbase>)FactionRegistry.airbaseLookup.Values
-                : Resources.FindObjectsOfTypeAll<Airbase>();
-            if (airbases != null)
+            fallbackAirbasesScanned = false;
+            List<Airbase> airbases = GetAirbases();
+            for (int i = 0; i < airbases.Count; i++)
             {
-                foreach (Airbase airbase in airbases)
-                {
-                    if (airbase == null || !airbase.gameObject.scene.IsValid() || airbase.AttachedAirbase) continue;
-                    List<GameObject> initCands = FindCandidates(airbase, out bool initFallback);
-                    urbanTiers[airbase.GetInstanceID()] = SiegeActive && !initFallback ? SiegeMath.ComputeTier(initCands.Count) : 0;
-                    ScheduleCapture(airbase, airbase.CurrentHQ);
-                    if (airbase.CurrentHQ != null && Urban.AirDefenseCampsPerZone.Value > 0)
-                        InfantryEncampmentBuilder.QueueAirDefense(airbase, airbase.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
-                }
-                urbanIndexAt = 0f;
+                Airbase airbase = airbases[i];
+                if (airbase == null || !airbase.gameObject.scene.IsValid() || airbase.AttachedAirbase) continue;
+                List<GameObject> initCands = FindCandidates(airbase, out bool initFallback);
+                urbanTiers[airbase.GetInstanceID()] = SiegeActive && !initFallback ? SiegeMath.ComputeTier(initCands.Count) : 0;
+                ScheduleCapture(airbase, airbase.CurrentHQ);
+                if (airbase.CurrentHQ != null && Urban.AirDefenseCampsPerZone.Value > 0)
+                    InfantryEncampmentBuilder.QueueAirDefense(airbase, airbase.CurrentHQ, Urban.AirDefenseCampsPerZone.Value);
             }
+            urbanIndexAt = 0f;
         }
         InfantryEncampmentBuilder.TickSeededSpawns();
         if (airDefenseQueue.Count > 0)
@@ -1269,47 +1297,23 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private List<GameObject> FindCandidates(Airbase airbase, out bool fallback)
     {
         var result = new List<GameObject>();
-        var seen = new HashSet<int>();
+        seenShells.Clear();
         float radius = Mathf.Max(airbase.GetRadius() * 1.15f, 420f);
         Vector3 center = airbase.center != null ? airbase.center.position : airbase.transform.position;
-        GatherCandidates(airbase, center, radius, seen, result);
+        GatherCandidates(airbase, center, radius, seenShells, result);
 
         float usedRadius = radius;
         if (result.Count == 0 && radius < 2500f)
         {
             usedRadius = 2500f;
-            GatherCandidates(airbase, center, usedRadius, seen, result);
+            GatherCandidates(airbase, center, usedRadius, seenShells, result);
         }
+        seenShells.Clear();
         fallback = usedRadius > radius;
 
         if (Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo($"Garrison search around {GetAirbaseName(airbase)}: {result.Count} shell(s), radius {usedRadius:0} m, center {center}.");
         return result;
-    }
-
-    internal static void CopyNearbyShells(Vector3 localPos, float radius, List<GameObject> dest, int cap)
-    {
-        if (dest == null || cap <= 0 || Instance == null || Instance.shellGrid.Count == 0) return;
-        float rSq = radius * radius;
-        float reach = radius + 64f;
-        int minCx = Mathf.FloorToInt((localPos.x - reach) / ShellGridCellSize);
-        int maxCx = Mathf.FloorToInt((localPos.x + reach) / ShellGridCellSize);
-        int minCz = Mathf.FloorToInt((localPos.z - reach) / ShellGridCellSize);
-        int maxCz = Mathf.FloorToInt((localPos.z + reach) / ShellGridCellSize);
-        for (int cx = minCx; cx <= maxCx && dest.Count < cap; cx++)
-        for (int cz = minCz; cz <= maxCz && dest.Count < cap; cz++)
-        {
-            long cellKey = ((long)cx << 32) ^ (uint)cz;
-            if (!Instance.shellGrid.TryGetValue(cellKey, out List<GameObject> cell)) continue;
-            for (int i = 0; i < cell.Count && dest.Count < cap; i++)
-            {
-                GameObject go = cell[i];
-                if (go == null || !go.activeInHierarchy) continue;
-                Vector3 d = go.transform.position - localPos;
-                d.y = 0f;
-                if (d.sqrMagnitude <= rSq) dest.Add(go);
-            }
-        }
     }
 
     private void GatherCandidates(
@@ -1414,14 +1418,14 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         shellCatalogue.Clear();
         shellGrid.Clear();
         shellBounds.Clear();
-        var seen = new HashSet<int>();
+        seenShells.Clear();
         MapBuilding[] mapBuildings = UnityEngine.Object.FindObjectsByType<MapBuilding>(FindObjectsSortMode.None);
         for (int i = 0; i < mapBuildings.Length && shellCatalogue.Count < MaxCatalogue; i++)
         {
             MapBuilding building = mapBuildings[i];
             if (building == null || !building.gameObject.scene.IsValid()) continue;
             GameObject go = building.gameObject;
-            if (!seen.Add(go.GetInstanceID())) continue;
+            if (!seenShells.Add(go.GetInstanceID())) continue;
             shellCatalogue.Add(go);
             Vector3 pos = go.transform.position;
             int cx = Mathf.FloorToInt(pos.x / ShellGridCellSize);
@@ -1434,6 +1438,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             }
             cell.Add(go);
         }
+        seenShells.Clear();
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo($"Cached {shellCatalogue.Count} civilian shells in {shellGrid.Count} spatial cells for garrison searches.");
     }

@@ -49,10 +49,15 @@ internal sealed class CommsNet
 {
     internal const byte ProtocolVersion = CommsWire.ProtocolVersion;
     private const int MaxRoster = 64;
+    private const float SyncThrottleSeconds = 2f;
+    private const float InvalidThrottleSeconds = 2f;
 
     private readonly NetHub net;
     private readonly Dictionary<ulong, INetworkPlayer> roster = new Dictionary<ulong, INetworkPlayer>();
     private readonly List<ulong> dropped = new List<ulong>();
+    private readonly SenderThrottle syncThrottle = new SenderThrottle(MaxRoster);
+    private readonly SenderThrottle invalidThrottle = new SenderThrottle(MaxRoster);
+    private float nextPrune;
     private CommsService service;
 
     public CommsNet(NetHub netHub) => net = netHub;
@@ -72,9 +77,24 @@ internal sealed class CommsNet
         }
     }
 
-    public void ClearRoster() => roster.Clear();
+    public void ClearRoster()
+    {
+        roster.Clear();
+        syncThrottle.Clear();
+        invalidThrottle.Clear();
+    }
 
-    public void ResetScene() => roster.Clear();
+    public void ResetScene() => ClearRoster();
+
+    internal void OnPeerAuthenticated(INetworkPlayer player)
+    {
+        if (!GameAccess.IsServer() || player == null || !player.IsAuthenticated || !player.IsConnected ||
+            !player.TryGetPlayer<Player>(out Player p) || p == null)
+            return;
+        ulong id = PlayerIdentity.Of(p);
+        if (!roster.ContainsKey(id) && roster.Count >= MaxRoster) return;
+        roster[id] = player;
+    }
 
     private static NetworkClient ClientOf(NetworkManagerNuclearOption network) => network != null ? network.Client : null;
 
@@ -104,12 +124,19 @@ internal sealed class CommsNet
     public void Route(CommsOutbound outbound)
     {
         if (net == null || !GameAccess.IsServer() || roster.Count == 0) return;
+        float now = UnityEngine.Time.unscaledTime;
+        if (now >= nextPrune)
+        {
+            nextPrune = now + 2f;
+            syncThrottle.Prune(now);
+            invalidThrottle.Prune(now);
+        }
         CommsDownMessage message = ToMessage(outbound.Envelope);
         dropped.Clear();
         foreach (KeyValuePair<ulong, INetworkPlayer> pair in roster)
         {
             INetworkPlayer peer = pair.Value;
-            if (peer == null || !peer.IsAuthenticated)
+            if (peer == null || !peer.IsAuthenticated || !peer.IsConnected)
             {
                 dropped.Add(pair.Key);
                 continue;
@@ -134,10 +161,20 @@ internal sealed class CommsNet
     internal void ReceiveUp(INetworkPlayer sender, CommsUpMessage message)
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion || sender == null ||
-            !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null)
+            !sender.IsAuthenticated || !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null)
             return;
 
         ulong id = PlayerIdentity.Of(player);
+        float now = UnityEngine.Time.unscaledTime;
+        if (now >= nextPrune)
+        {
+            nextPrune = now + 2f;
+            syncThrottle.Prune(now);
+            invalidThrottle.Prune(now);
+        }
+        if (message.Op == (byte)CommsOp.Sync && !syncThrottle.Allow(id, now, SyncThrottleSeconds)) return;
+        if (message.Op > (byte)CommsOp.RpsCancel && !invalidThrottle.Allow(id, now, InvalidThrottleSeconds)) return;
+
         if (!roster.ContainsKey(id) && roster.Count >= MaxRoster) return;
         roster[id] = sender;
 
@@ -156,9 +193,16 @@ internal sealed class CommsNet
             });
     }
 
-    internal void ReceiveDown(INetworkPlayer _, CommsDownMessage message)
+    internal void ReceiveDown(INetworkPlayer sender, CommsDownMessage message)
     {
-        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion) return;
+        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected)
+            return;
+        NetworkClient client;
+        try { client = ClientOf(GameAccess.NetworkManagerOrNull); }
+        catch { return; }
+        if (client == null || !client.Active || !client.IsConnected || !ReferenceEquals(sender, client.Player))
+            return;
         if (service != null)
             service.ApplyRemote(new CommsEnvelope
             {

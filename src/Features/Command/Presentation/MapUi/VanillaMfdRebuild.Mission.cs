@@ -155,7 +155,12 @@ internal static partial class VanillaMfdRebuild
         private void BindJob(int index, JobCard card)
         {
             JobRow job = model.Jobs[index];
-            SecondaryObjectiveView entry = job.Kind == JobKind.StrikePackage ? null : model.Contracts.Find(c => c.Id == job.Id);
+            SecondaryObjectiveView entry = null;
+            if (job.Kind != JobKind.StrikePackage)
+            {
+                for (int i = 0; i < model.Contracts.Count; i++)
+                    if (model.Contracts[i].Id == job.Id) { entry = model.Contracts[i]; break; }
+            }
             bool expanded = entry != null && entry.Id == openSlipId;
             card.Set(job, Range(job), entry, secondaryFresh, expanded);
             if (expanded)
@@ -193,11 +198,18 @@ internal static partial class VanillaMfdRebuild
         {
             List<JobRow> jobs = model.Jobs;
 
-            if (openSlipId >= 0 && !jobs.Exists(j => j.Kind != JobKind.StrikePackage && j.Id == openSlipId)) openSlipId = -2;
+            if (openSlipId >= 0)
+            {
+                bool foundOpen = false;
+                for (int i = 0; i < jobs.Count; i++)
+                    if (jobs[i].Kind != JobKind.StrikePackage && jobs[i].Id == openSlipId) { foundOpen = true; break; }
+                if (!foundOpen) openSlipId = -2;
+            }
             if (openSlipId == -2)
             {
-                int own = jobs.FindIndex(j => j.Mine && j.Kind != JobKind.StrikePackage);
-                openSlipId = own >= 0 ? jobs[own].Id : -1;
+                openSlipId = -1;
+                for (int i = 0; i < jobs.Count; i++)
+                    if (jobs[i].Mine && jobs[i].Kind != JobKind.StrikePackage) { openSlipId = jobs[i].Id; break; }
             }
 
             hudShown = 0;

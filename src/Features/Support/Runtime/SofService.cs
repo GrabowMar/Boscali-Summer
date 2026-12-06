@@ -70,6 +70,7 @@ internal sealed partial class SofService : MonoBehaviour, ISceneService
     private readonly List<FrontPlacement.Base> landBases = new List<FrontPlacement.Base>(32);
     private readonly List<Airbase> heldAirbases = new List<Airbase>(MaximumBases);
     private readonly List<(float X, float Z)> campSpots = new List<(float X, float Z)>(37);
+    private readonly List<FactionHQ> hqScratch = new List<FactionHQ>(MaximumFactions);
     private SupportManager manager;
     private SpaceService space;
     private CyberService cyber;
@@ -167,8 +168,11 @@ internal sealed partial class SofService : MonoBehaviour, ISceneService
             spawner.RetryCleanup();
             var hqs = FactionRegistry.GetAllHQs();
             if (hqs == null) return;
-            foreach (FactionHQ hq in new List<FactionHQ>(hqs))
+            hqScratch.Clear();
+            foreach (FactionHQ item in hqs) if (item != null) hqScratch.Add(item);
+            for (int i = 0; i < hqScratch.Count; i++)
             {
+                FactionHQ hq = hqScratch[i];
                 if (hq == null) continue;
                 if (!factions.TryGetValue(hq, out FactionSof f))
                 {

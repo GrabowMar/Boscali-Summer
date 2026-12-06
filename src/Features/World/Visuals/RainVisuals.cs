@@ -498,9 +498,9 @@ internal sealed class HeatDistortionSorting
 
     private static readonly float[] LadderSeconds = { 0f, 4f, 12f, 30f, 60f };
     private const float RescanSeconds = 120f;
-    private const float FoundRescanSeconds = 600f;
     private const int MaxMaterials = 16;
 
+    private static readonly List<Material> cachedHeatMaterials = new List<Material>(4);
     private readonly Dictionary<Material, int> originals = new Dictionary<Material, int>();
     private float nextScan;
     private int ladderStep;
@@ -515,7 +515,8 @@ internal sealed class HeatDistortionSorting
             sceneHandle = handle;
             ladderStep = 0;
             ladderStart = now;
-            nextScan = now;
+            ApplyCached();
+            nextScan = originals.Count > 0 ? float.MaxValue : now;
         }
         if (now < nextScan || originals.Count >= MaxMaterials) return;
         bool ladderDone = ladderStep >= LadderSeconds.Length - 1;
@@ -525,12 +526,28 @@ internal sealed class HeatDistortionSorting
         for (int i = 0; i < all.Length && originals.Count < MaxMaterials; i++)
         {
             Material material = all[i];
-            if (material == null || material.name != MaterialName || originals.ContainsKey(material)) continue;
+            if (material == null || material.name != MaterialName) continue;
+            if (!cachedHeatMaterials.Contains(material)) cachedHeatMaterials.Add(material);
+            if (!originals.ContainsKey(material))
+            {
+                originals[material] = material.renderQueue;
+                material.renderQueue = BeforeDeckQueue;
+            }
+        }
+
+        if (originals.Count > 0 || ladderDone) nextScan = float.MaxValue;
+    }
+
+    private void ApplyCached()
+    {
+        for (int i = cachedHeatMaterials.Count - 1; i >= 0; i--)
+        {
+            Material material = cachedHeatMaterials[i];
+            if (material == null) { cachedHeatMaterials.RemoveAt(i); continue; }
+            if (originals.ContainsKey(material) || originals.Count >= MaxMaterials) continue;
             originals[material] = material.renderQueue;
             material.renderQueue = BeforeDeckQueue;
         }
-
-        if (ladderDone) nextScan = originals.Count > 0 ? now + FoundRescanSeconds : float.MaxValue;
     }
 
     public void Restore()

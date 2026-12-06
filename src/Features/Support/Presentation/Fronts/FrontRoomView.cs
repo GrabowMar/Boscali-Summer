@@ -77,72 +77,12 @@ internal struct OrbitTrackView
     public float BookedU, BookedV, BookedAt;
 }
 
-internal struct OrbitSiteView
-{
-    public float X, Y;
-    public bool Own, Live, Rebuilding;
-    public string Name, State;
-
-    public string Grid, Cost;
-}
-
-internal struct PadView
-{
-    public int Slot, Tier;
-
-    public string Name;
-    public bool Up, Building, Upgrading, Lost;
-
-    public float U, V;
-
-    public string Place;
-
-    public string Links;
-    public ushort Row;
-    public float Progress;
-    public int BuildLeft;
-}
-
-internal struct FleetCardView
-{
-    public int Kind;
-    public SatelliteBus Bus;
-    public string Callsign;
-
-    public string State;
-    public AvState Tone;
-
-    public bool Up;
-
-    public float Fuel;
-
-    public string Covers;
-
-    public string Perk;
-    public bool CanRelocate;
-    public FrontOfferView Launch;
-}
-
-internal struct HostileBirdView
-{
-    public int Kind, Id;
-
-    public string Word;
-}
-
 internal struct CollectionReportView
 {
     public int ContactId;
     public bool CanSend;
     public float FreshUntil;
     public string Title, Grid, Summary, SendRefusal;
-}
-
-internal struct MapGhostView
-{
-    public float U, V, Radius;
-    public string Label;
-    public byte Kind;
 }
 
 internal enum AirbaseSide : byte { Neutral, Own, Enemy }
@@ -199,7 +139,6 @@ internal sealed class FrontRoomView
     public float AimU, AimV;
     public string AimGrid = "";
     public readonly List<OrbitTrackView> Birds = new List<OrbitTrackView>(6);
-    public readonly List<OrbitSiteView> Sites = new List<OrbitSiteView>(6);
     public string Theatre = "";
 
     public bool HasFocus;
@@ -208,15 +147,9 @@ internal sealed class FrontRoomView
     public readonly List<MapAirbaseView> Airbases = new List<MapAirbaseView>(MaxAirbases);
     public const int MaxAirbases = 24;
 
-    public readonly List<PadView> Pads = new List<PadView>(FrontRules.PadCap);
-    public readonly List<FleetCardView> Fleet = new List<FleetCardView>(FrontRules.BirdCap);
-    public readonly List<HostileBirdView> Hostile = new List<HostileBirdView>(FrontRules.BirdCap);
     public FrontOfferView Asat;
-    public readonly List<MapGhostView> Ghosts = new List<MapGhostView>(FrontWire.MaxQueue);
 
-    public string CoverageGap = "";
-
-    public int PadsUp, BirdsUp, BirdCap;
+    public int PadsUp, BirdsUp;
     public float CostScale = 1f;
 
     // SPACE tab (slot based): the mirrored OPS state (null until known) and the fleet rebuilt from it.
@@ -343,8 +276,6 @@ internal sealed class NetworkRoomView
     public readonly List<InfraCenterView> Centers = new List<InfraCenterView>(FrontRules.DataCenterCap);
     public readonly List<InfraTruckView> Trucks = new List<InfraTruckView>(FrontRules.TruckCap);
     public FrontOfferView BuildCenter, DeployTruck, ZeroDay;
-
-    public readonly List<MapGhostView> Ghosts = new List<MapGhostView>(FrontRules.MaxQueue);
 
     public int CentersUp, TrucksUp;
 
@@ -478,8 +409,6 @@ internal sealed class ShadowRoomView
     public bool Active;
 
     public readonly List<SofCampView> Camps = new List<SofCampView>(CampRules.MaxCamps);
-
-    public readonly List<MapGhostView> Ghosts = new List<MapGhostView>(FrontRules.MaxQueue);
     public SofFobView Fob;
 
     public int CampsUp, TeamsUp;

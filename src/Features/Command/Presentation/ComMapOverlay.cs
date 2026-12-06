@@ -53,6 +53,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private bool textureClear;
 
     internal static ComMapOverlay Active { get; private set; }
+    internal static int ControlBakeRevision { get; private set; }
 
     public TacticalSectorGrid Grid => sectorGrid;
 
@@ -249,6 +250,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         overlayTexture.SetPixels32(transparentPixels);
         overlayTexture.Apply(false);
         textureClear = true;
+        ControlBakeRevision++;
     }
 
     private void PollBake()
@@ -277,6 +279,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         overlayTexture.SetPixels32(job.Pixels);
         overlayTexture.Apply(false);
         textureClear = false;
+        ControlBakeRevision++;
     }
 
     private void StartBake(int texW, int texH, float overlayAlpha)

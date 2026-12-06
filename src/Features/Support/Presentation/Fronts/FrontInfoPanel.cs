@@ -132,12 +132,8 @@ internal sealed class FrontInfoPanel
         });
     }
 
-    private void Slab(FrontVector g, float x, float y, float sw, float sh, Color rail)
-    {
-        g.Rect(x, y, sw, sh, ink.Slab);
-        g.Frame(x, y, sw, sh, 1f, ink.Edge);
-        g.Rect(x, y, 3f, sh, rail.WithAlpha(0.9f));
-    }
+    private void Slab(FrontVector g, float x, float y, float sw, float sh, Color rail) =>
+        FrontKit.Slab(g, x, y, sw, sh, ink.Slab, ink.Edge, rail);
 
     private TMP_Text Head(RectTransform p, float y, string text, Color k)
     {
@@ -246,7 +242,10 @@ internal sealed class FrontInfoPanel
 
         public void Layout(float y, float pitch, bool shown)
         {
-            foreach (TMP_Text t in new[] { grade, name, state, line }) t.gameObject.SetActive(shown);
+            FrontKit.Show(grade, shown);
+            FrontKit.Show(name, shown);
+            FrontKit.Show(state, shown);
+            FrontKit.Show(line, shown);
             if (!shown) return;
             bool two = pitch >= 34f;
             AvLay.Place(grade.rectTransform, x + 4f, y + 2f, 28f, 18f);

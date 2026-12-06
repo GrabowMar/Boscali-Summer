@@ -79,7 +79,7 @@ internal struct BoardOptions
 
     public bool CentreAlerts;
 
-    public bool ArPath, ArDomes, ArMissiles, ArBeacons, HudFx;
+    public bool ArMissiles, ArBeacons, HudFx;
 
     public bool Brow;
 
@@ -101,15 +101,13 @@ internal struct BoardOptions
         ShowStores = true,
         PageMissileCam = true,
         ShowLamps = true, ShowGauges = true, ShowTicker = true, ShowSystems = true,
-        ArPath = false, ArDomes = false, ArMissiles = true, ArBeacons = true, HudFx = true,
+        ArMissiles = true, ArBeacons = true, HudFx = true,
         Sway = true, Corners = true, CentreAlerts = true, Brow = true, Arcs = true, Boot = true, Reactive = true, VisorSound = 0.6f, TextEdge = 0.16f,
     };
 
     public void Sanitize()
     {
         BoardOptions d = Default;
-        ArPath = false;
-        ArDomes = false;
         Scale = Fit(Scale, ScaleMin, ScaleMax, d.Scale);
         Shade = Fit(Shade, 0f, 1f, d.Shade);
         TextEdge = Fit(TextEdge, 0f, TextEdgeMax, d.TextEdge);

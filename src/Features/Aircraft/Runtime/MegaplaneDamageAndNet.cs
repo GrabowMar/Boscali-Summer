@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
@@ -43,6 +42,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
     private readonly HashSet<AeroPart> dirty = new HashSet<AeroPart>();
     // A dedicated server never runs the detach locally (RpcBreakPart needs a client), so IsDetached stays false there.
     private readonly HashSet<AeroPart> broken = new HashSet<AeroPart>();
+    private readonly List<INetworkPlayer> departedPlayers = new List<INetworkPlayer>();
     private MegaplaneFx fx;
     private float nextCheck, wreckTime, totalMass;
     private List<MegaplaneSkinDamage.Live> skins;
@@ -80,7 +80,6 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
     // Lift or trim lost beyond recovery: the flight model lets the hull fall, but the unit lives until it lands,
     // its crew section goes or the crew ejects (native aircraft never die from lost lift alone).
     internal bool Crippled { get; private set; }
-    internal IEnumerable<string> Lost => parts.Where(p => p != null && p.IsDetached()).Select(p => p.name);
 
     // A section is gone with anything it hangs from; a dedicated server never sees the children detach itself.
     internal bool Gone(AeroPart p)
@@ -108,21 +107,44 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         return (p.hitPoints - threshold) / Mathf.Max(100f - threshold, 1f);
     }
 
+    private AeroPart FindPart(string name)
+    {
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i] != null && parts[i].name == name) return parts[i];
+        return null;
+    }
+
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
         fx = GetComponent<MegaplaneFx>();
         skins = MegaplaneSkinDamage.Bind(gameObject);
-        parts = GetComponentsInChildren<AeroPart>(true).Where(p => p.gameObject != gameObject).ToArray();
-        sectionMass = parts.Select(p => p.mass).ToArray();
-        totalMass = Mathf.Max(parts.Sum(p => p.mass), 1f);
-        forebody = MegaplaneForebodyPanel.Sections.Select(s => parts.First(p => p.name == s.name)).ToArray();
+        AeroPart[] rawParts = GetComponentsInChildren<AeroPart>(true);
+        var partList = new List<AeroPart>(rawParts.Length);
+        float massSum = 0f;
+        for (int i = 0; i < rawParts.Length; i++)
+        {
+            AeroPart p = rawParts[i];
+            if (p.gameObject == gameObject) continue;
+            partList.Add(p);
+            massSum += p.mass;
+        }
+        parts = partList.ToArray();
+        sectionMass = new float[parts.Length];
+        fragment = new bool[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            sectionMass[i] = parts[i].mass;
+            fragment[i] = parts[i].GetComponent<MegaplaneFragment>() != null;
+        }
+        totalMass = Mathf.Max(massSum, 1f);
+        forebody = new AeroPart[MegaplaneForebodyPanel.Sections.Length];
+        for (int i = 0; i < forebody.Length; i++) forebody[i] = FindPart(MegaplaneForebodyPanel.Sections[i].name);
         liftArea = new float[parts.Length];
         liftArm = new float[parts.Length];
         pitchArea = new float[parts.Length];
         yawArea = new float[parts.Length];
-        fragment = parts.Select(p => p.GetComponent<MegaplaneFragment>() != null).ToArray();
-        var index = new Dictionary<AeroPart, int>();
+        var index = new Dictionary<AeroPart, int>(parts.Length);
         for (int i = 0; i < parts.Length; i++)
         {
             AeroPart part = parts[i];
@@ -154,8 +176,15 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         keelOwners = new AeroPart[Keel.Length];
         for (int i = 0; i < Keel.Length; i++)
         {
-            MeshFilter mesh = meshes.FirstOrDefault(m => m.name == Keel[i].mesh);
-            if (mesh != null) keelOwners[i] = mesh.GetComponentInParent<AeroPart>(true);
+            string targetMesh = Keel[i].mesh;
+            for (int m = 0; m < meshes.Length; m++)
+            {
+                if (meshes[m].name == targetMesh)
+                {
+                    keelOwners[i] = meshes[m].GetComponentInParent<AeroPart>(true);
+                    break;
+                }
+            }
         }
     }
 
@@ -258,8 +287,16 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
     private void GroundKill()
     {
         impacted = true;
-        AeroPart critical = parts.FirstOrDefault(p => p != null && p.name == "fuselage_F" && !Gone(p));
-        if (critical == null) critical = parts.FirstOrDefault(p => p != null && Critical.Contains(p.name) && !Gone(p));
+        AeroPart critical = FindPart("fuselage_F");
+        if (critical != null && Gone(critical)) critical = null;
+        if (critical == null)
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                AeroPart p = parts[i];
+                if (p != null && Critical.Contains(p.name) && !Gone(p)) { critical = p; break; }
+            }
+        }
         if (critical != null)
         {
             if (aircraft.IsServer) critical.TakeDamage(0f, 0f, 1f, 0f, 1000f, PersistentID.None);
@@ -306,9 +343,9 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
                 if (mounted != null && (mounted.name == "noseAssist_L" || mounted.name == "noseAssist_R")) Break(mounted);
         }
         if (part.name == "wing2_L" || part.name == "wing2_R")
-            Break(parts.FirstOrDefault(p => p != null && p.name == "pod4_" + part.name[part.name.Length - 1]));
+            Break(FindPart("pod4_" + part.name[part.name.Length - 1]));
         if (part.name == "gearbay_L" || part.name == "gearbay_R")
-            Break(parts.FirstOrDefault(p => p != null && p.name == "innerFlap_" + part.name[part.name.Length - 1]));
+            Break(FindPart("innerFlap_" + part.name[part.name.Length - 1]));
     }
 
     private void Separate(UnitPart part)
@@ -502,14 +539,25 @@ internal sealed partial class MegaplaneDamage
 
     private void Start()
     {
-        var all = parts.Concat(new[] { GetComponent<AeroPart>() }).Where(p => p != null).ToArray();
-        if (aircraft.damageables.Count > 256 || all.Any(p => p.id >= aircraft.damageables.Count ||
-            aircraft.damageables[p.id].Damageable != (IDamageable)p) || all.Select(p => p.id).Distinct().Count() != all.Length)
+        if (aircraft.damageables.Count > 256)
         {
             Debug.LogError("[Megaplane] Native damage IDs do not fit the Groza part table.");
             return;
         }
-        damageRoster = new SortedDictionary<byte, AeroPart>(all.ToDictionary(p => p.id));
+        var roster = new SortedDictionary<byte, AeroPart>();
+        AeroPart rootPart = GetComponent<AeroPart>();
+        for (int i = -1; i < parts.Length; i++)
+        {
+            AeroPart p = i < 0 ? rootPart : parts[i];
+            if (p == null) continue;
+            if (p.id >= aircraft.damageables.Count || aircraft.damageables[p.id].Damageable != (IDamageable)p || roster.ContainsKey(p.id))
+            {
+                Debug.LogError("[Megaplane] Native damage IDs do not fit the Groza part table.");
+                return;
+            }
+            roster.Add(p.id, p);
+        }
+        damageRoster = roster;
         layout = 2166136261u;
         unchecked
         {
@@ -536,8 +584,10 @@ internal sealed partial class MegaplaneDamage
         if (!aircraft.IsServer || damageRoster == null) return false;
         float now = Time.unscaledTime;
         if (servedAt.TryGetValue(observer, out float previous) && now - previous < 1f) return false;
-        foreach (INetworkPlayer departed in servedAt.Keys.Where(p => !aircraft.Identity.observers.Contains(p)).ToArray())
-            servedAt.Remove(departed);
+        departedPlayers.Clear();
+        foreach (INetworkPlayer p in servedAt.Keys)
+            if (!aircraft.Identity.observers.Contains(p)) departedPlayers.Add(p);
+        for (int i = 0; i < departedPlayers.Count; i++) servedAt.Remove(departedPlayers[i]);
         servedAt[observer] = now;
         var records = new List<MegaplaneDamageSeed.Part>();
         foreach (var pair in damageRoster)
@@ -554,9 +604,12 @@ internal sealed partial class MegaplaneDamage
 
     internal void Restore(MegaplaneDamageSeed message)
     {
-        if (initializedFromHost || aircraft.IsServer || damageRoster == null || message.Layout != layout ||
-            message.Changes.Any(c => !damageRoster.TryGetValue(c.Id, out AeroPart p) ||
-                p == null || c.Detached && p.gameObject == gameObject)) return;
+        if (initializedFromHost || aircraft.IsServer || damageRoster == null || message.Layout != layout || message.Changes == null) return;
+        for (int i = 0; i < message.Changes.Length; i++)
+        {
+            MegaplaneDamageSeed.Part c = message.Changes[i];
+            if (!damageRoster.TryGetValue(c.Id, out AeroPart p) || p == null || (c.Detached && p.gameObject == gameObject)) return;
+        }
 
         Restoring = true;
         try
@@ -763,11 +816,13 @@ internal static class MegaplaneWire
 
 internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
 {
+    private const float AskInterval = 0.25f, SeedInterval = 1f;
     internal static MegaplaneNet Instance { get; private set; }
     private static readonly List<MegaplaneBay> bays = new List<MegaplaneBay>();
     private static readonly List<MegaplaneRailgun> railguns = new List<MegaplaneRailgun>();
     private static readonly List<MegaplaneReactor> reactors = new List<MegaplaneReactor>();
 
+    private readonly SenderThrottle throttle = new SenderThrottle();
     private float nextPoll, nextRefresh;
 
     internal static void Register(MegaplaneBay bay)
@@ -793,6 +848,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
     {
         nextPoll = 0f;
         nextRefresh = 0f;
+        throttle.Clear();
     }
 
     private void OnDestroy()
@@ -835,8 +891,13 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
 
     internal static void ReceiveAsk(INetworkPlayer sender, MegaplaneAskMessage message)
     {
-        if (!GameAccess.IsServer() || message.Protocol != MegaplaneWire.ProtocolVersion || sender == null || !sender.IsAuthenticated) return;
-        if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("megaplane") || Instance == null ||
+            message.Protocol != MegaplaneWire.ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return;
+        if (!sender.TryGetPlayer<Player>(out Player player) || player == null || player.Identity == null) return;
+        ulong senderKey = ((ulong)player.Identity.NetId << 32) | ((ulong)message.Unit << 8) | message.Verb;
+        float interval = message.Verb == MegaplaneWire.InitialDamageVerb ? SeedInterval : AskInterval;
+        if (!Instance.throttle.Allow(senderKey, Time.unscaledTime, interval)) return;
+
         var unit = new PersistentID { Id = message.Unit };
         if (!unit.TryGetUnit(out Unit u) || !(u is Aircraft carrier)) return;
         if (message.Verb == MegaplaneWire.InitialDamageVerb)
@@ -847,10 +908,11 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             return;
         }
 
-        if (player.Aircraft != carrier || player.HQ != carrier.NetworkHQ || carrier.disabled) return;
+        if (player.Aircraft != carrier || player.HQ == null || player.HQ != carrier.NetworkHQ ||
+            carrier.Owner != sender || carrier.Player != player || carrier.disabled) return;
         if (message.Verb is MegaplaneWire.SelectRailVerb or MegaplaneWire.DeselectRailVerb)
         {
-            if (player.HQ != null && carrier.Owner == sender && carrier.Player == player && carrier.TryGetComponent(out MegaplaneRailgun rail))
+            if (carrier.TryGetComponent(out MegaplaneRailgun rail))
                 rail.SetRemoteSelection(player, message.Verb == MegaplaneWire.SelectRailVerb);
             return;
         }
@@ -861,6 +923,45 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             case MegaplaneWire.RecallVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.Recall); break;
             case MegaplaneWire.WaveOffVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.WaveOff); break;
         }
+    }
+
+    internal static void OnClientAuthenticated(INetworkPlayer player)
+    {
+        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = manager != null ? manager.Server : null;
+        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
+            !player.IsAuthenticated || !player.IsConnected || NetHub.Live == null) return;
+        if (Instance != null) Instance.nextRefresh = Mathf.Min(Instance.nextRefresh, Time.unscaledTime + 1.5f);
+        for (int i = 0; i < bays.Count; i++)
+        {
+            MegaplaneBay bay = bays[i];
+            if (bay == null || bay.Carrier == null || !bay.Carrier.persistentID.IsValid) continue;
+            uint unit = bay.Carrier.persistentID.Id;
+            if (bay.TryGetComponent(out MegaplaneBayOperations operations)) operations.SendTo(player, bay);
+            if (bay.State[0] != 0) SendTo(player, unit, 0, (byte)bay.State[0]);
+            if (bay.State[1] != 0) SendTo(player, unit, 1, (byte)bay.State[1]);
+        }
+        for (int i = 0; i < railguns.Count; i++)
+        {
+            MegaplaneRailgun rail = railguns[i];
+            if (rail != null && rail.Wanted) SendTo(player, rail.UnitId, MegaplaneWire.RailgunIndex, 1);
+        }
+        for (int i = 0; i < reactors.Count; i++)
+        {
+            MegaplaneReactor reactor = reactors[i];
+            if (reactor != null && reactor.State != 0) SendTo(player, reactor.UnitId, MegaplaneWire.ReactorIndex, reactor.State);
+        }
+    }
+
+    internal static void SendTo(INetworkPlayer player, uint unit, int index, byte value)
+    {
+        if (NetHub.Live != null && player != null) NetHub.Live.SendTo(player, new MegaplaneStateMessage
+        {
+            Protocol = MegaplaneWire.ProtocolVersion,
+            Unit = unit,
+            Index = (byte)index,
+            Value = value,
+        });
     }
 
     internal static void Broadcast(uint unit, int index, byte value)
@@ -877,10 +978,12 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
     private void Update()
     {
         if (Time.unscaledTime < nextPoll) return;
-        nextPoll = Time.unscaledTime + .5f;
+        float now = Time.unscaledTime;
+        nextPoll = now + .5f;
+        throttle.Prune(now);
         if (!GameAccess.IsServer()) return;
-        bool refresh = Time.unscaledTime >= nextRefresh;
-        if (refresh) nextRefresh = Time.unscaledTime + 5f;
+        bool refresh = now >= nextRefresh;
+        if (refresh) nextRefresh = now + 5f;
         foreach (MegaplaneBay bay in bays)
         {
             if (bay == null || bay.Carrier == null || !bay.Carrier.persistentID.IsValid) continue;

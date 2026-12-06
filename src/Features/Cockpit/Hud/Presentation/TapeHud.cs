@@ -43,23 +43,6 @@ internal sealed class TapeHud
     public float Boot = 1f;
 
     internal Transform Root => root;
-    internal bool Shown => root != null && root.gameObject.activeSelf;
-    internal int MarkCount => marks.Count;
-    internal bool TapeFound => tapeOk;
-
-    internal string Describe()
-    {
-        var s = new System.Text.StringBuilder(96);
-        s.Append("tape ").Append(tapeOk ? "ok cx=" + tape.CentreX.ToString("0.#") + " y=" + tape.TickY.ToString("0.#") + " ppd=" + tape.PxPerDeg.ToString("0.###") + " half=" + tape.HalfRangeDeg.ToString("0.#") : "none");
-        float heading = own != null ? own.eulerAngles.y : 0f;
-        for (int i = 0; i < marks.Count; i++)
-        {
-            TapeMark m = marks[i];
-            float x = TapeBearings.X(m.Abs - heading + jitterDeg, tape, out int beyond);
-            s.Append(" | ").Append(m.Label).Append(" abs=").Append(m.Abs.ToString("0")).Append(" x=").Append(x.ToString("0.#")).Append(" beyond=").Append(beyond).Append(m.Low ? " low" : "");
-        }
-        return s.ToString();
-    }
 
     public void ApplyFx(float a)
     {

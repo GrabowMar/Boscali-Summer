@@ -23,6 +23,7 @@ internal sealed class OrbitalLaunchRocket : MonoBehaviour
     private bool staged, isAsat;
     private CapsuleCollider hull;
     private GameObject model, plume;
+    private Renderer[] carrierMeshes;
     private IRSource exhaustHeat;
 
     internal static bool Is(Missile rocket) => rocket != null && rocket.UniqueName != null &&
@@ -127,7 +128,7 @@ internal sealed class OrbitalLaunchRocket : MonoBehaviour
 
     private void AttachArt(Missile rocket)
     {
-        Renderer[] carrierMeshes = rocket.GetComponentsInChildren<Renderer>(true);
+        carrierMeshes = rocket.GetComponentsInChildren<Renderer>(true);
         string prefab = isAsat ? "Asat_Ground" : "Slv_Orbital";
         model = SpaceModelArt.Spawn(prefab, transform, isAsat ? "ASAT interceptor" : "Orbital launch vehicle");
         if (model != null)
@@ -206,9 +207,9 @@ internal sealed class OrbitalLaunchRocket : MonoBehaviour
     {
         if (hull != null) hull.enabled = false;
         if (model != null) model.SetActive(false);
-        else
-            foreach (Renderer mesh in GetComponentsInChildren<Renderer>(true))
-                if (mesh is MeshRenderer || mesh is SkinnedMeshRenderer) mesh.enabled = false;
+        else if (carrierMeshes != null)
+            for (int i = 0; i < carrierMeshes.Length; i++)
+                if (carrierMeshes[i] is MeshRenderer || carrierMeshes[i] is SkinnedMeshRenderer) carrierMeshes[i].enabled = false;
         if (plume != null) plume.SetActive(false);
     }
 }

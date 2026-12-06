@@ -1,6 +1,8 @@
 using System;
 using Mirage;
 using Mirage.Serialization;
+using NuclearOption.Networking;
+using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
@@ -59,7 +61,9 @@ internal static class KaijuNet
     {
         byte protocol = r.ReadByte();
         if (protocol != ProtocolVersion) return new KaijuSpikes { Protocol = protocol };
-        var ids = new uint[r.ReadByte()];
+        int raw = r.ReadByte();
+        if (raw > 64) return new KaijuSpikes { Protocol = 0 };
+        var ids = new uint[raw];
         for (int i = 0; i < ids.Length; i++) ids[i] = r.ReadPackedUInt32();
         return new KaijuSpikes { Protocol = protocol, Ids = ids };
     }
@@ -71,21 +75,42 @@ internal static class KaijuNet
         NetHub.Live.Broadcast(state, excludeLocalPlayer: true);
     }
 
+    internal static void SendTo(INetworkPlayer peer, KaijuState state)
+    {
+        if (NetHub.Live == null || peer == null || !peer.IsAuthenticated || !peer.IsConnected) return;
+        state.Protocol = ProtocolVersion;
+        NetHub.Live.SendTo(peer, state);
+    }
+
     internal static void SendSpikes(uint[] ids)
     {
         if (NetHub.Live == null || ids == null || ids.Length == 0) return;
         NetHub.Live.Broadcast(new KaijuSpikes { Protocol = ProtocolVersion, Ids = ids }, excludeLocalPlayer: true);
     }
 
+    private static bool IsAuthorizedServerMessage(INetworkPlayer sender)
+    {
+        if (GameAccess.IsServer() || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return false;
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        return client != null && client.Active && client.IsConnected && ReferenceEquals(sender, client.Player);
+    }
+
     internal static void OnState(INetworkPlayer sender, KaijuState state)
     {
-        if (state.Protocol == ProtocolVersion && !GameAccess.IsServer() && KaijuDirector.Instance != null)
-            KaijuDirector.Instance.Receive(state);
+        if (state.Protocol != ProtocolVersion || !IsAuthorizedServerMessage(sender) || KaijuDirector.Instance == null)
+            return;
+        if (state.Action != Gone && (state.Action > (byte)KaijuAction.Death ||
+            !float.IsFinite(state.X) || !float.IsFinite(state.Y) || !float.IsFinite(state.Z) ||
+            !float.IsFinite(state.Yaw) || !float.IsFinite(state.Elapsed) || state.Elapsed < 0f ||
+            !float.IsFinite(state.AimX) || !float.IsFinite(state.AimY) || !float.IsFinite(state.AimZ)))
+            return;
+        KaijuDirector.Instance.Receive(state);
     }
 
     internal static void OnSpikes(INetworkPlayer sender, KaijuSpikes spikes)
     {
-        if (spikes.Protocol != ProtocolVersion || GameAccess.IsServer() || spikes.Ids == null) return;
+        if (spikes.Protocol != ProtocolVersion || spikes.Ids == null || !IsAuthorizedServerMessage(sender)) return;
         foreach (uint id in spikes.Ids)
             if (UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) && unit is Missile missile)
                 KaijuBody.Restyle(missile);

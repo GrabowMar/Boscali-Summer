@@ -28,22 +28,12 @@ internal sealed class ArcsHud
     private readonly NativeFlightArcs natives = new NativeFlightArcs();
     private readonly char[] scratch = new char[24];
     private float lastK;
-    private bool drawing;
 
     public float Boot = 1f;
 
     private float level = float.NaN, need;
     private bool hasNeed, bingo;
     private bool bingoReached, jokerReached;
-
-    internal bool Shown => drawing;
-    internal bool NativesHidden => natives.Hidden;
-    internal string NativeTexts => natives.TextAlphas();
-    internal int FuelLit { get; private set; }
-    internal int ThrottleLit { get; private set; }
-    internal float FuelRadius { get; private set; }
-    internal float FuelAxis { get; private set; }
-    internal string ThrottleWord { get; private set; } = "";
 
     public void Read(Aircraft aircraft, BoardFrame frame)
     {
@@ -106,8 +96,6 @@ internal sealed class ArcsHud
         Place(left, fuelArc, k);
         Place(right, throttleArc, k);
         float fill = Mathf.Clamp01(Boot);
-        FuelLit = FlightArcs.Lit(level * fill);
-        ThrottleLit = FlightArcs.Lit(throttle * fill);
         int fuelFill = FlightArcs.Percent(level * fill), throttleFill = FlightArcs.Percent(throttle * fill);
         int fuelPct = FlightArcs.Percent(level);
         Color32 inkKey = ink, amberKey = amber;
@@ -127,12 +115,8 @@ internal sealed class ArcsHud
             PaintThrottle(right, thrRadius, throttleArc.AxisDeg, throttleFill * 0.01f, detent, word, ink);
             right.Signature = sigR;
         }
-        FuelRadius = fuelArc.Radius;
-        FuelAxis = fuelArc.AxisDeg;
-        ThrottleWord = word ?? "";
 
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-        drawing = true;
         natives.Hide();
     }
 
@@ -288,7 +272,6 @@ internal sealed class ArcsHud
     public void Down()
     {
         natives.Show();
-        drawing = false;
         if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
     }
 
@@ -301,6 +284,5 @@ internal sealed class ArcsHud
         root = null;
         canvasRoot = null;
         group = null;
-        drawing = false;
     }
 }

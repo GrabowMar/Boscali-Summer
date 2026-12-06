@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using UnityEngine;
 
@@ -24,7 +23,12 @@ internal static class NightjarHeadroom
     private const int Across = 13, Along = 14;
     private const float EyeClearance = .030f;
 
-    internal static float[] EmptyGrid() => Enumerable.Repeat(float.PositiveInfinity, Across * Along).ToArray();
+    internal static float[] EmptyGrid()
+    {
+        var grid = new float[Across * Along];
+        Array.Fill(grid, float.PositiveInfinity);
+        return grid;
+    }
 
     internal static void Include(float[] roof, Vector3[] vertices, int[] indices)
     {

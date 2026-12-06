@@ -137,37 +137,64 @@ internal static partial class VanillaMfdRebuild
             Refresh();
         }
 
+        private int lastCount = -1, lastPage = -1;
+
         private void Refresh()
         {
+            bool anyChanged = count != lastCount || page != lastPage;
+            lastCount = count;
+            lastPage = page;
             for (int i = 0; i < cells.Length; i++)
             {
                 int index = CurrentIndex(i);
                 bool exists = index >= 0 && index < count;
                 MfdIconCell cell = cells[i];
-                cell.Rect.gameObject.SetActive(exists);
+                if (cell.Rect.gameObject.activeSelf != exists)
+                {
+                    cell.Rect.gameObject.SetActive(exists);
+                    anyChanged = true;
+                }
                 if (!exists) continue;
 
                 bool canUse = enabledFn == null || enabledFn(index);
                 string text = label != null ? label(index) : "";
-                cell.SetTitle(text, subFn != null ? subFn(index) : "");
-                cell.SetIcon(iconFn != null ? iconFn(index) : null);
-                if (tile) cell.SetGlyph(glyphFn != null ? glyphFn(index) : AvIcon.None);
+                anyChanged |= cell.SetTitle(text, subFn != null ? subFn(index) : "");
+                anyChanged |= cell.SetIcon(iconFn != null ? iconFn(index) : null);
+                if (tile) anyChanged |= cell.SetGlyph(glyphFn != null ? glyphFn(index) : AvIcon.None);
                 cell.Interactable = canUse && !readOnly;
 
                 cell.Help = detailFn != null ? detailFn(index) : text;
                 cell.Refresh();
             }
 
-            empty.gameObject.SetActive(count == 0);
+            if (empty.gameObject.activeSelf != (count == 0))
+            {
+                empty.gameObject.SetActive(count == 0);
+                anyChanged = true;
+            }
             if (pageLabel != null)
-                pageLabel.text = count == 0 ? "—"
-                    : AvNum.Fixed(page + 1, 0) + " / " + AvNum.Fixed(PageCount, 0);
+            {
+                string nextPage = count == 0 ? "—" : AvNum.Fixed(page + 1, 0) + " / " + AvNum.Fixed(PageCount, 0);
+                if (!string.Equals(pageLabel.text, nextPage, StringComparison.Ordinal)) pageLabel.text = nextPage;
+            }
             bool pager = PagerShown;
-            if (prev != null) { prev.gameObject.SetActive(pager); prev.Interactable = page > 0; }
-            if (next != null) { next.gameObject.SetActive(pager); next.Interactable = page < PageCount - 1; }
-            if (pageLabel != null) pageLabel.gameObject.SetActive(pager);
+            if (prev != null)
+            {
+                if (prev.gameObject.activeSelf != pager) { prev.gameObject.SetActive(pager); anyChanged = true; }
+                prev.Interactable = page > 0;
+            }
+            if (next != null)
+            {
+                if (next.gameObject.activeSelf != pager) { next.gameObject.SetActive(pager); anyChanged = true; }
+                next.Interactable = page < PageCount - 1;
+            }
+            if (pageLabel != null && pageLabel.gameObject.activeSelf != pager)
+            {
+                pageLabel.gameObject.SetActive(pager);
+                anyChanged = true;
+            }
 
-            Changed();
+            if (anyChanged) Changed();
 
             int sizeKey = count == 0 ? 0 : ShownRows() * 2 + (pager ? 1 : 0);
             bool changedRows = sizeKey != lastSizeKey;

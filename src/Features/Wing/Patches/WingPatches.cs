@@ -60,7 +60,7 @@ internal static class PatchManifest
             foreach (MethodBase m in harmony.GetPatchedMethods())
                 if (m != null) names.Add(m.DeclaringType?.Name + "." + m.Name);
             names.Sort(StringComparer.Ordinal);
-            WingLog.Logger?.LogInfo(new WingDiagnostic(WingDiagnosticEvent.PatchesInstalled, names.Count));
+            WingLog.Logger?.LogInfo($"Harmony patches installed: count={names.Count}");
             WingLog.Verbose($"Harmony patched {names.Count} method(s) for Wing: {string.Join(", ", names)}");
             foreach (string want in Expected)
                 if (!names.Contains(want)) WingLog.Logger?.LogWarning($"Expected Harmony patch missing: {want}");

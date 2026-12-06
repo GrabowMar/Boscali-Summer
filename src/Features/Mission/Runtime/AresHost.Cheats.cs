@@ -65,6 +65,8 @@ internal sealed partial class AresHost
         return Say(on ? "BULLET TIME." : "Time runs at speed again.");
     }
 
+    private readonly List<Unit> cheatUnitBuffer = new List<Unit>(128);
+
     public string SetTimeStop(bool on)
     {
         if (!Host(out string refusal)) return Say(refusal);
@@ -72,15 +74,22 @@ internal sealed partial class AresHost
         int n = 0;
         if (on)
         {
-            foreach (Unit unit in UnitRegistry.allUnits.ToArray())
+            cheatUnitBuffer.Clear();
+            cheatUnitBuffer.AddRange(UnitRegistry.allUnits);
+            for (int i = 0; i < cheatUnitBuffer.Count; i++)
+            {
+                Unit unit = cheatUnitBuffer[i];
                 if (unit != null && !GameManager.IsLocalAircraft(unit) && Freeze(unit, true)) n++;
+            }
+            cheatUnitBuffer.Clear();
             return Say("TIME STOP: " + n + " unit(s) frozen.");
         }
-        var thaw = new List<Unit>();
+        cheatUnitBuffer.Clear();
         foreach (KeyValuePair<Unit, Frozen> entry in frozen)
-            if (entry.Value.ByTimeStop) thaw.Add(entry.Key);
-        foreach (Unit unit in thaw)
-            if (Thaw(unit)) n++;
+            if (entry.Value.ByTimeStop) cheatUnitBuffer.Add(entry.Key);
+        for (int i = 0; i < cheatUnitBuffer.Count; i++)
+            if (Thaw(cheatUnitBuffer[i])) n++;
+        cheatUnitBuffer.Clear();
         return Say("TIME RUNS: " + n + " unit(s) thawed.");
     }
 

@@ -14,7 +14,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     private readonly AirfieldLights airfield = new AirfieldLights();
     private readonly CityLights city = new CityLights();
     private readonly VegetationDressing vegetation = new VegetationDressing();
-    private readonly WorldDetailDressing worldDetail = new WorldDetailDressing();
     private readonly Vapour vapour = new Vapour();
     private readonly SkyOptics optics = new SkyOptics();
     private readonly MissileBoom boom = new MissileBoom();
@@ -31,11 +30,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
 
     internal void Configure(ImmersionSettings value) => settings = value;
 
-    internal void RecordDetailBlast(GlobalPosition position, float radius)
-    {
-        if (settings != null && settings.Enabled.Value) worldDetail.RecordBlast(position, radius);
-    }
-
     private void Awake() => Live = this;
 
     public void ResetForScene()
@@ -45,7 +39,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         airfield.Reset();
         city.Reset();
         vegetation.Reset();
-        worldDetail.Reset();
         vapour.Reset();
         optics.Reset();
         boom.Reset();
@@ -100,7 +93,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         airfield.Tick(eyeGlobal, settings.AirfieldLightsEnabled.Value, night, Time.time);
         city.Tick(eyeGlobal, settings.CityLightsEnabled.Value, night);
         vegetation.Tick(eye, settings.ForestVariationEnabled.Value, settings.UnderbrushEnabled.Value);
-        worldDetail.Tick(eye, settings.UnderbrushEnabled.Value);
 
         float rainAhead = 0f, humidity = .4f;
         WeatherViewSample sky = default;
@@ -134,10 +126,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         state["fxCityLights"] = city.Lights;
         state["fxForests"] = vegetation.StyledForests;
         state["fxGrass"] = vegetation.StyledGrass;
-        state["fxDetailVisible"] = worldDetail.Visible;
-        state["fxDetailDraws"] = worldDetail.DrawCalls;
-        state["fxDetailCells"] = worldDetail.CachedCells;
-        state["fxDetailDamage"] = worldDetail.DamageRecords;
         state["fxVapour"] = vapour.Tracked;
         state["fxVapourCone"] = vapour.PeakCone;
         state["fxVapourTip"] = vapour.PeakTip;

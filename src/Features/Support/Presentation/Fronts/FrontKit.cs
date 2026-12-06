@@ -92,6 +92,56 @@ internal static class FrontKit
             }
     }
 
+    public static void Put(RectTransform t, float x, float y, float w, float h)
+    {
+        if (t != null) AvLay.Place(t, x, y, w, h);
+    }
+
+    public static void Show(Component c, bool on)
+    {
+        if (c != null && c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
+    }
+
+    public static void Show(GameObject g, bool on)
+    {
+        if (g != null && g.activeSelf != on) g.SetActive(on);
+    }
+
+    public static void Slab(FrontVector g, float x, float y, float w, float h, Color fill, Color edge, Color rail)
+    {
+        g.Rect(x, y, w, h, fill);
+        g.Frame(x, y, w, h, 1f, edge);
+        g.Rect(x, y, 3f, h, rail.WithAlpha(0.9f));
+    }
+
+    public static AvControl Button(RectTransform p, string label, float x, float y, float w, float h, Color accent, Action click, string help = "",
+        AvButtonStyle style = AvButtonStyle.Default, AvIcon icon = AvIcon.None)
+    {
+        AvControl c = AvControl.Make(p, new AvControl.Spec(label, click, style, icon));
+        c.Accent = accent;
+        AvLay.Place(c.Rect, x, y, w, h);
+        c.SingleLine();
+        if (!string.IsNullOrEmpty(help)) c.Help = help;
+        return c;
+    }
+
+    public static TMP_Text Wrap(RectTransform p, string name, float x, float y, float w, float h, float size,
+        TextAlignmentOptions align = TextAlignmentOptions.TopLeft, bool autoSize = false)
+    {
+        TMP_Text t = Mono(p, name, x, y, w, h, size, align);
+        t.enableWordWrapping = true;
+        if (autoSize) { t.enableAutoSizing = true; t.fontSizeMin = AvTokens.FontMicro; t.fontSizeMax = size; }
+        return t;
+    }
+
+    public static bool Local(RectTransform target, Vector2 screen, out Vector2 p)
+    {
+        p = default;
+        if (target == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(target, screen, null, out Vector2 lp)) return false;
+        p = new Vector2(lp.x - target.rect.xMin, target.rect.yMax - lp.y);
+        return true;
+    }
+
     public static Color Tone(AvState s) => s == AvState.Inert ? AvInk.Muted : s == AvState.Info ? AvInk.Key : OpsInk.Word(s);
 }
 
@@ -131,7 +181,7 @@ internal sealed class FrontBox
         AvLay.Place(Rect, x, y, w, h);
         bool paper = look == FrontLook.Folder;
         frame = FrontKit.Panel(Rect, "Frame", 0f, 0f, w, h, 6f, 7f);
-        if (look != FrontLook.Plain)
+        if (paper)
         {
             dress = FrontVector.Add(Rect, "Dress");
             AvLay.Place(dress.rectTransform, 0f, 0f, w, h);
@@ -233,7 +283,6 @@ internal sealed class FrontBox
                 tagPlate.color = RoomInk.Telemetry;
                 tag.color = RoomInk.Plate.WithAlpha(1f);
                 if (icon != null) icon.color = RoomInk.Telemetry;
-                Bezel();
                 break;
             case FrontLook.Terminal:
                 frame.Paint(RoomInk.Crt, RoomInk.Phosphor.WithAlpha(0.3f));
@@ -268,19 +317,6 @@ internal sealed class FrontBox
         Color quiet = look == FrontLook.Terminal ? RoomInk.PhosphorDim : look == FrontLook.Console ? RoomInk.Engrave.WithAlpha(0.75f)
             : look == FrontLook.Folder ? RoomInk.Gold.WithAlpha(0.8f) : AvInk.Dim;
         if (meta != null) meta.color = metaTone.a > 0f ? metaTone : quiet;
-    }
-
-    private void Bezel()
-    {
-        dress.Clear();
-        dress.Frame(3f, FrontKit.HeaderH + 3f, Width - 6f, Height - FrontKit.HeaderH - 6f, 1f, RoomInk.Bezel.WithAlpha(0.35f));
-        for (int s = 0; s < 2; s++)
-        {
-            var c = new Vector2(s == 0 ? 7f : Width - 7f, Height - 7f);
-            dress.Disc(c, 2.6f, RoomInk.Bezel, 14);
-            dress.Line(c + new Vector2(-1.6f, -1.6f), c + new Vector2(1.6f, 1.6f), 0.9f, RoomInk.Plate.WithAlpha(1f));
-        }
-        dress.Flush();
     }
 }
 

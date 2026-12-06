@@ -1,4 +1,3 @@
-using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,56 +8,6 @@ namespace BoscaliSummer.Features.Theater.Presentation.Events;
 
 internal sealed partial class EventsMfdPanel
 {
-    private sealed class ArchiveTilePart : AvPart
-    {
-        private readonly AvFrame frame;
-        private readonly TMP_Text glyph, title, count;
-        private bool hover;
-
-        public ArchiveTilePart(RectTransform parent, AvIcon icon, string titleText, Action onClick)
-        {
-            Rect = AvLay.Child(parent, "Tile " + titleText);
-            frame = AvFrame.Add(Rect, "Frame", default);
-            AvLay.Fill(frame.rectTransform);
-            glyph = AvIcons.Make(Rect, icon, AvGridTokens.IconHead, Color.white);
-            title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
-            AvText.Fit(title, false);
-            count = AvText.Make(Rect, "Count", AvTextRole.DataSmall, "—", TextAlignmentOptions.MidlineRight);
-            AvHit hit = AvHit.On(frame);
-            hit.Hover = h => { hover = h; Restyle(); };
-            hit.Click = e => onClick?.Invoke();
-            Restyle();
-        }
-
-        public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
-
-        public void SetCount(int records)
-        {
-            string text = records > 0 ? AvNum.Fixed(records, 0) : "—";
-            if (count.text != text) count.text = text;
-        }
-
-        public override float Measure(float width) => 42f;
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            float countW = Mathf.Max(26f, AvText.Width(count));
-            AvLay.Place(glyph.rectTransform, 10f, 0f, 18f, s.H);
-            AvLay.Place(title.rectTransform, 38f, 0f, Mathf.Max(1f, s.W - 54f - countW), s.H);
-            AvLay.Place(count.rectTransform, s.W - 10f - countW, 0f, countW, s.H);
-        }
-
-        public override void Restyle()
-        {
-            AvStyle c = AvStyleHost.FuiStyle(hover ? "card raised" : "card");
-            frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.Surface), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-            glyph.color = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
-            title.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-            count.color = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
-        }
-    }
-
     private static AvHelpTip HelpOn(AvPart part, string text)
     {
         if (part == null || part.Rect == null) return null;

@@ -784,9 +784,9 @@ internal sealed class SofDesk
     public void EndHeliPass()
     {
         if (landedSince.Count == 0) return;
-        var gone = new List<int>();
-        foreach (var pair in landedSince) if (!heliSeen.Contains(pair.Key)) gone.Add(pair.Key);
-        for (int i = 0; i < gone.Count; i++) landedSince.Remove(gone[i]);
+        idScratch.Clear();
+        foreach (var pair in landedSince) if (!heliSeen.Contains(pair.Key)) idScratch.Add(pair.Key);
+        for (int i = 0; i < idScratch.Count; i++) landedSince.Remove(idScratch[i]);
     }
 
     public void NoteHeli(int heliId, ulong pilot, float x, float z, bool landed)

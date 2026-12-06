@@ -4,6 +4,8 @@ using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
@@ -65,6 +67,27 @@ internal struct CruiseLegsMessage
 }
 
 [NetworkMessage]
+internal struct SupportSnapshotMessage
+{
+    public const int MaxCooldowns = 32;
+    public const int MaxStrikes = 8;
+
+    public byte Protocol;
+    public byte CooldownCount;
+    public byte[] CooldownAction;
+    public float[] CooldownRemaining;
+    public byte StrikeCount;
+    public int[] StrikeRequestId;
+    public byte[] StrikeAction;
+    public float[] StrikeX;
+    public float[] StrikeY;
+    public float[] StrikeZ;
+    public float[] StrikeRadius;
+    public float[] StrikeEta;
+    public float[] StrikeDuration;
+}
+
+[NetworkMessage]
 internal struct SpaceCommandMessage { public SpaceCommand Command; }
 
 [NetworkMessage]
@@ -90,9 +113,19 @@ internal sealed class SupportNet
     internal const byte ProtocolVersion = 52;
 
     private const float QueryInterval = 0.4f;
-    private const int MaximumQueries = 64;
+    private const float RequestInterval = 0.15f;
+    private const float SpaceMutateInterval = 0.08f;
+    private const float SpaceSyncInterval = 0.25f;
+    private const float PendingAuthTimeout = 30f;
+    private const int MaxPendingAuth = 32;
 
-    private readonly Dictionary<INetworkPlayer, float> queries = new Dictionary<INetworkPlayer, float>();
+    private struct PendingAuth { public INetworkPlayer Conn; public float ExpiresAt; }
+
+    private readonly SenderThrottle requestThrottle = new SenderThrottle(64);
+    private readonly SenderThrottle waypointThrottle = new SenderThrottle(64);
+    private readonly SenderThrottle spaceMutateThrottle = new SenderThrottle(64);
+    private readonly SenderThrottle spaceSyncThrottle = new SenderThrottle(256);
+    private readonly List<PendingAuth> pendingAuth = new List<PendingAuth>(8);
     private readonly SupportManager manager;
 
     private sealed class WireWriter : ISpaceWriter
@@ -127,6 +160,7 @@ internal sealed class SupportNet
         ctx.AddNetMessage<SupportResultMessage>(WriteResult, ReadResult, onClient: ReceiveResult);
         ctx.AddNetMessage<CruiseWaypointMessage>(WriteWaypoint, ReadWaypoint, onServer: ReceiveWaypoint);
         ctx.AddNetMessage<CruiseLegsMessage>(WriteCruiseLegs, ReadCruiseLegs, onClient: ReceiveCruiseLegs);
+        ctx.AddNetMessage<SupportSnapshotMessage>(WriteSnapshot, ReadSnapshot, onClient: ReceiveSnapshot);
         ctx.AddNetMessage<SpaceCommandMessage>(WriteSpaceCommand, ReadSpaceCommand, onServer: ReceiveSpaceCommand);
         ctx.AddNetMessage<SpaceReplyMessage>(WriteSpaceReply, ReadSpaceReply, onClient: ReceiveSpaceReply);
 
@@ -155,15 +189,17 @@ internal sealed class SupportNet
         {
             if (active && manager != null) manager.OnSpaceLinked();
         }
-        void OnServerState(bool _) => queries.Clear();
+        void OnServerState(bool _) => Clear();
 
         NetHub.ClientStateChanged += OnClientState;
         NetHub.ServerStateChanged += OnServerState;
+        ctx.Net.ClientAuthenticated += OnClientAuthenticated;
         ctx.OnTeardown(() =>
         {
             NetHub.ClientStateChanged -= OnClientState;
             NetHub.ServerStateChanged -= OnServerState;
-            queries.Clear();
+            ctx.Net.ClientAuthenticated -= OnClientAuthenticated;
+            Clear();
         });
 
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
@@ -171,7 +207,82 @@ internal sealed class SupportNet
             manager.OnSpaceLinked();
     }
 
-    public void Clear() => queries.Clear();
+    public void Clear()
+    {
+        requestThrottle.Clear();
+        waypointThrottle.Clear();
+        spaceMutateThrottle.Clear();
+        spaceSyncThrottle.Clear();
+        pendingAuth.Clear();
+    }
+
+    private void OnClientAuthenticated(INetworkPlayer conn)
+    {
+        if (!GameAccess.IsServer() || conn == null || !conn.IsAuthenticated || manager == null) return;
+        if (GameManager.GetLocalPlayer<Player>(out Player local) && local != null && ReferenceEquals(local.Owner, conn)) return;
+        if (conn.TryGetPlayer<Player>(out Player player) && player != null && player.HQ != null)
+        {
+            PushLateJoin(player, conn);
+            return;
+        }
+        float expires = Time.unscaledTime + PendingAuthTimeout;
+        for (int i = 0; i < pendingAuth.Count; i++)
+        {
+            if (ReferenceEquals(pendingAuth[i].Conn, conn))
+            {
+                pendingAuth[i] = new PendingAuth { Conn = conn, ExpiresAt = expires };
+                return;
+            }
+        }
+        if (pendingAuth.Count >= MaxPendingAuth) pendingAuth.RemoveAt(0);
+        pendingAuth.Add(new PendingAuth { Conn = conn, ExpiresAt = expires });
+    }
+
+    internal void TickPendingAuth()
+    {
+        if (!GameAccess.IsServer()) return;
+        float wall = Time.unscaledTime;
+        requestThrottle.Prune(wall);
+        waypointThrottle.Prune(wall);
+        spaceMutateThrottle.Prune(wall);
+        spaceSyncThrottle.Prune(wall);
+        for (int i = pendingAuth.Count - 1; i >= 0; i--)
+        {
+            PendingAuth entry = pendingAuth[i];
+            if (entry.Conn == null || !entry.Conn.IsAuthenticated || wall >= entry.ExpiresAt)
+            {
+                pendingAuth.RemoveAt(i);
+                continue;
+            }
+            if (entry.Conn.TryGetPlayer<Player>(out Player player) && player != null && player.HQ != null)
+            {
+                pendingAuth.RemoveAt(i);
+                PushLateJoin(player, entry.Conn);
+            }
+        }
+    }
+
+    private void PushLateJoin(Player player, INetworkPlayer conn)
+    {
+        if (manager == null || player == null || player.HQ == null || conn == null || !conn.IsAuthenticated) return;
+        manager.SpaceNet?.PushSnapshot(player);
+        conn.Send(manager.BuildSnapshot(player));
+        manager.SendLateJoinCruiseLegs(player, conn);
+    }
+
+    private static ulong SenderKey(INetworkPlayer sender, Player player)
+    {
+        ulong id = PlayerIdentity.Of(player);
+        return id != PlayerIdentity.None ? id : (1UL << 63) | unchecked((uint)sender.GetHashCode());
+    }
+
+    private static bool TryAuthenticatedPlayer(INetworkPlayer sender, out Player player)
+    {
+        player = null;
+        return GameAccess.IsServer() && sender != null && sender.IsAuthenticated &&
+            sender.TryGetPlayer<Player>(out player) && player != null && player.HQ != null &&
+            ReferenceEquals(player.Owner, sender);
+    }
 
     public void Request(int requestId, SupportActionId action, GlobalPosition target)
     {
@@ -193,7 +304,9 @@ internal sealed class SupportNet
                 return;
             }
             SupportResult result = manager.Evaluate(local, message);
-            manager.ReceiveResult(Reply(message, result, manager.ServerCooldownFor(local, action), local));
+            SupportResultMessage reply = Reply(message, result, manager.ServerCooldownFor(local, action), local);
+            if (result == SupportResult.Accepted) manager.RecordServerStrike(local.HQ, reply);
+            manager.ReceiveResult(reply);
             return;
         }
 
@@ -243,12 +356,12 @@ internal sealed class SupportNet
 
     private void ReceiveRequest(INetworkPlayer sender, SupportRequestMessage request)
     {
-        if (request.Protocol != ProtocolVersion) return;
-        if (sender == null || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null)
-            return;
+        if (request.Protocol != ProtocolVersion || !TryAuthenticatedPlayer(sender, out Player player)) return;
+        if (!requestThrottle.Allow(SenderKey(sender, player), Time.unscaledTime, RequestInterval)) return;
         SupportResult result = manager.Evaluate(player, request);
-        sender.Send(Reply(request, result, manager.ServerCooldownFor(player, (SupportActionId)request.Action), player));
+        SupportResultMessage reply = Reply(request, result, manager.ServerCooldownFor(player, (SupportActionId)request.Action), player);
+        if (result == SupportResult.Accepted) manager.RecordServerStrike(player.HQ, reply);
+        sender.Send(reply);
     }
 
     private void ReceiveResult(INetworkPlayer _, SupportResultMessage result)
@@ -297,7 +410,7 @@ internal sealed class SupportNet
             manager.QueueSpaceReply(reply);
             return;
         }
-        player.Owner?.Send(new SpaceReplyMessage { Reply = reply });
+        if (player.Owner != null) player.Owner.Send(new SpaceReplyMessage { Reply = reply });
     }
 
     internal void SendSpaceState(Player player, SpaceStateData data)
@@ -308,7 +421,7 @@ internal sealed class SupportNet
             manager.ReceiveSpaceState(data);
             return;
         }
-        player.Owner?.Send(new SpaceStateMessage { Data = data });
+        if (player.Owner != null) player.Owner.Send(new SpaceStateMessage { Data = data });
     }
 
     internal void SendFactionState<TData, TMsg>(Player player, TData data, MirrorFeed<TData> feed, TMsg message) where TData : FactionStateData<TData>, new()
@@ -319,18 +432,44 @@ internal sealed class SupportNet
             feed.Receive(data);
             return;
         }
-        player.Owner?.Send(message);
+        if (player.Owner != null) player.Owner.Send(message);
     }
 
-    private void ReceiveOpsState(INetworkPlayer _, OpsStateMessage message) => manager.OpsFeed.Receive(message.Data);
-    private void ReceiveFrontState(INetworkPlayer _, FrontStateMessage message) => manager.FrontFeed.Receive(message.Data);
-    private void ReceiveSofState(INetworkPlayer _, SofStateMessage message) => manager.SofFeed.Receive(message.Data);
-    private void ReceiveCyberState(INetworkPlayer _, CyberStateMessage message) => manager.CyberFeed.Receive(message.Data);
+    private void ReceiveOpsState(INetworkPlayer _, OpsStateMessage message)
+    {
+        if (message.Data != null && message.Data.Protocol == ProtocolVersion) manager.OpsFeed.Receive(message.Data);
+    }
+
+    private void ReceiveFrontState(INetworkPlayer _, FrontStateMessage message)
+    {
+        if (message.Data != null && message.Data.Protocol == ProtocolVersion) manager.FrontFeed.Receive(message.Data);
+    }
+
+    private void ReceiveSofState(INetworkPlayer _, SofStateMessage message)
+    {
+        if (message.Data != null && message.Data.Protocol == ProtocolVersion) manager.SofFeed.Receive(message.Data);
+    }
+
+    private void ReceiveCyberState(INetworkPlayer _, CyberStateMessage message)
+    {
+        if (message.Data != null && message.Data.Protocol == ProtocolVersion) manager.CyberFeed.Receive(message.Data);
+    }
+
+    private void ReceiveSnapshot(INetworkPlayer _, SupportSnapshotMessage message)
+    {
+        if (message.Protocol == ProtocolVersion) manager.ReceiveSnapshot(message);
+    }
 
     private void ReceiveSpaceCommand(INetworkPlayer sender, SpaceCommandMessage message)
     {
-        if (message.Command.Protocol != ProtocolVersion || message.Command.Kind == SpaceCommandKind.None || !GameAccess.IsServer() ||
-            sender == null || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        if (message.Command.Protocol != ProtocolVersion || message.Command.Kind == SpaceCommandKind.None ||
+            !TryAuthenticatedPlayer(sender, out Player player) || PlayerIdentity.Of(player) == PlayerIdentity.None) return;
+        ulong key = SenderKey(sender, player);
+        float wall = Time.unscaledTime;
+        bool allowed = message.Command.Mutating
+            ? spaceMutateThrottle.Allow(key, wall, SpaceMutateInterval)
+            : spaceSyncThrottle.Allow(key ^ ((ulong)message.Command.Kind * 0x9E3779B97F4A7C15UL), wall, SpaceSyncInterval);
+        if (!allowed) return;
         manager.SpaceNet?.Receive(player, message.Command);
     }
 
@@ -355,32 +494,16 @@ internal sealed class SupportNet
 
     private void ReceiveWaypoint(INetworkPlayer sender, CruiseWaypointMessage intent)
     {
-        if (intent.Protocol != ProtocolVersion || !GameAccess.IsServer() || !RateLimit(sender)) return;
-        if (sender == null || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null)
-            return;
+        if (intent.Protocol != ProtocolVersion || !TryAuthenticatedPlayer(sender, out Player player)) return;
+        if (!intent.Clear && (!float.IsFinite(intent.X) || !float.IsFinite(intent.Z) ||
+            Math.Abs(intent.X) > 10000000f || Math.Abs(intent.Z) > 10000000f)) return;
+        if (!waypointThrottle.Allow(SenderKey(sender, player), Time.unscaledTime, QueryInterval)) return;
         manager.ApplyWaypoint(player, intent.RequestId, new GlobalPosition(intent.X, 0f, intent.Z), intent.Clear);
     }
 
     private void ReceiveCruiseLegs(INetworkPlayer _, CruiseLegsMessage message)
     {
         if (message.Protocol == ProtocolVersion) manager.ReceiveCruiseLegs(message);
-    }
-
-    private bool RateLimit(INetworkPlayer sender)
-    {
-        if (sender == null) return false;
-        float now = Time.unscaledTime;
-        if (queries.TryGetValue(sender, out float last) && now - last < QueryInterval) return false;
-        if (!queries.ContainsKey(sender) && queries.Count >= MaximumQueries)
-        {
-            INetworkPlayer expired = null;
-            foreach (var pair in queries) if (now - pair.Value > 10f) { expired = pair.Key; break; }
-            if (expired == null) return false;
-            queries.Remove(expired);
-        }
-        queries[sender] = now;
-        return true;
     }
 
     private static void WriteRequest(NetworkWriter writer, SupportRequestMessage value)
@@ -393,15 +516,20 @@ internal sealed class SupportNet
         writer.WriteSingle(value.Z);
     }
 
-    private static SupportRequestMessage ReadRequest(NetworkReader reader) => new SupportRequestMessage
+    private static SupportRequestMessage ReadRequest(NetworkReader reader)
     {
-        Protocol = reader.ReadByte(),
-        RequestId = reader.ReadPackedInt32(),
-        Action = reader.ReadByte(),
-        X = reader.ReadSingle(),
-        Y = reader.ReadSingle(),
-        Z = reader.ReadSingle()
-    };
+        byte protocol = reader.ReadByte();
+        if (protocol != ProtocolVersion) return new SupportRequestMessage { Protocol = protocol };
+        return new SupportRequestMessage
+        {
+            Protocol = protocol,
+            RequestId = reader.ReadPackedInt32(),
+            Action = reader.ReadByte(),
+            X = reader.ReadSingle(),
+            Y = reader.ReadSingle(),
+            Z = reader.ReadSingle()
+        };
+    }
 
     private static void WriteResult(NetworkWriter writer, SupportResultMessage value)
     {
@@ -498,6 +626,79 @@ internal sealed class SupportNet
         message.Dive = r.ReadByte() != 0;
         message.Tti = r.ReadSingle();
         return message;
+    }
+
+    private static void WriteSnapshot(NetworkWriter w, SupportSnapshotMessage v)
+    {
+        w.WriteByte(v.Protocol);
+        int cd = Math.Max(0, Math.Min((int)v.CooldownCount, Math.Min(SupportSnapshotMessage.MaxCooldowns,
+            Math.Min(v.CooldownAction?.Length ?? 0, v.CooldownRemaining?.Length ?? 0))));
+        w.WriteByte((byte)cd);
+        for (int i = 0; i < cd; i++)
+        {
+            w.WriteByte(v.CooldownAction[i]);
+            w.WriteSingle(v.CooldownRemaining[i]);
+        }
+        int sc = Math.Max(0, Math.Min((int)v.StrikeCount, Math.Min(SupportSnapshotMessage.MaxStrikes,
+            Math.Min(Math.Min(v.StrikeRequestId?.Length ?? 0, v.StrikeAction?.Length ?? 0),
+                Math.Min(Math.Min(v.StrikeX?.Length ?? 0, v.StrikeY?.Length ?? 0),
+                Math.Min(Math.Min(v.StrikeZ?.Length ?? 0, v.StrikeRadius?.Length ?? 0),
+                Math.Min(v.StrikeEta?.Length ?? 0, v.StrikeDuration?.Length ?? 0)))))));
+        w.WriteByte((byte)sc);
+        for (int i = 0; i < sc; i++)
+        {
+            w.WritePackedInt32(v.StrikeRequestId[i]);
+            w.WriteByte(v.StrikeAction[i]);
+            w.WriteSingle(v.StrikeX[i]);
+            w.WriteSingle(v.StrikeY[i]);
+            w.WriteSingle(v.StrikeZ[i]);
+            w.WriteSingle(v.StrikeRadius[i]);
+            w.WriteSingle(v.StrikeEta[i]);
+            w.WriteSingle(v.StrikeDuration[i]);
+        }
+    }
+
+    private static SupportSnapshotMessage ReadSnapshot(NetworkReader r)
+    {
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new SupportSnapshotMessage { Protocol = protocol };
+        int cd = r.ReadByte();
+        if (cd > SupportSnapshotMessage.MaxCooldowns) return default;
+        var msg = new SupportSnapshotMessage
+        {
+            Protocol = protocol,
+            CooldownCount = (byte)cd,
+            CooldownAction = new byte[cd],
+            CooldownRemaining = new float[cd]
+        };
+        for (int i = 0; i < cd; i++)
+        {
+            msg.CooldownAction[i] = r.ReadByte();
+            msg.CooldownRemaining[i] = r.ReadSingle();
+        }
+        int sc = r.ReadByte();
+        if (sc > SupportSnapshotMessage.MaxStrikes) return default;
+        msg.StrikeCount = (byte)sc;
+        msg.StrikeRequestId = new int[sc];
+        msg.StrikeAction = new byte[sc];
+        msg.StrikeX = new float[sc];
+        msg.StrikeY = new float[sc];
+        msg.StrikeZ = new float[sc];
+        msg.StrikeRadius = new float[sc];
+        msg.StrikeEta = new float[sc];
+        msg.StrikeDuration = new float[sc];
+        for (int i = 0; i < sc; i++)
+        {
+            msg.StrikeRequestId[i] = r.ReadPackedInt32();
+            msg.StrikeAction[i] = r.ReadByte();
+            msg.StrikeX[i] = r.ReadSingle();
+            msg.StrikeY[i] = r.ReadSingle();
+            msg.StrikeZ[i] = r.ReadSingle();
+            msg.StrikeRadius[i] = r.ReadSingle();
+            msg.StrikeEta[i] = r.ReadSingle();
+            msg.StrikeDuration[i] = r.ReadSingle();
+        }
+        return msg;
     }
 
     private static void WriteSpaceCommand(NetworkWriter w, SpaceCommandMessage v)

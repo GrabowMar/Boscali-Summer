@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Reflection;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
@@ -83,7 +82,14 @@ internal static class MissileMotorGuardPatch
     private static void Clean<T>(ref T[] items) where T : UnityEngine.Object
     {
         if (items == null) return;
+        int valid = 0;
         for (int i = 0; i < items.Length; i++)
-            if (items[i] == null) { items = items.Where(x => x != null).ToArray(); return; }
+            if (items[i] != null) valid++;
+        if (valid == items.Length) return;
+        if (valid == 0) { items = Array.Empty<T>(); return; }
+        var kept = new T[valid];
+        for (int i = 0, w = 0; i < items.Length; i++)
+            if (items[i] != null) kept[w++] = items[i];
+        items = kept;
     }
 }

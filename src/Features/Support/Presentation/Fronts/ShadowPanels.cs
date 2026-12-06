@@ -19,9 +19,10 @@ internal sealed partial class ShadowRoom
 
     private FrontBox bases;
     private FrontVector basesG;
-    private TMP_Text funds, alloc, campHead, campHint, teamHead, teamNote, teamHint, orderLock, orderLine;
+    private FrontFundsBar fundsBar;
+    private FrontStandingOrders standingOrders;
+    private TMP_Text campHead, campHint, teamHead, teamNote, teamHint;
     private AvControl buildCamp, train;
-    private readonly AvControl[] orders = new AvControl[3];
     private readonly CampCard[] campCards = new CampCard[MaxCamps + 1];
     private string campWhy = "", fobWhy = "";
 
@@ -45,8 +46,7 @@ internal sealed partial class ShadowRoom
             Slab(basesG, SecX, OrderY, secW, OrderH);
             basesG.Flush();
         });
-        funds = FrontKit.Mono(b, "Funds", SecX + 2f, 26f, secW * 0.64f, 20f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
-        alloc = FrontKit.Mono(b, "Alloc", SecX + secW * 0.64f, 26f, secW * 0.36f - 2f, 20f, 10.5f, TextAlignmentOptions.MidlineRight);
+        fundsBar = new FrontFundsBar(b, skin, SecX, secW, RoomInk.FieldInk, RoomInk.Khaki);
 
         campHead = Head(b, "CampHead", CampY);
         TMP_Text campNote = FrontKit.Mono(b, "CampNote", SecX + 150f, CampY + 5f, 200f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
@@ -63,32 +63,15 @@ internal sealed partial class ShadowRoom
         for (int i = 0; i < cards.Length; i++) cards[i] = new Card(this, b, CardX, cardW);
         teamHint = FrontKit.Mono(b, "TeamHint", CardX + 2f, TeamY + TeamH - 22f, cardW - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft);
 
-        TMP_Text orderHead = Head(b, "OrderHead", OrderY);
-        orderHead.text = "STANDING ORDERS";
-        orderLock = FrontKit.Mono(b, "OrderLock", SecX + secW * 0.45f, OrderY + 5f, secW * 0.55f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
-        float ow = (cardW - 12f) / 3f;
-        string locks = ((int)FrontRules.LockSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        for (int i = 0; i < orders.Length; i++)
-        {
-            FrontDirective d = Orders[i];
-            orders[i] = Button(b, FrontRules.Name(d), CardX + i * (ow + 6f), OrderY + 30f, ow, 24f, AvButtonStyle.Default, () => Do(() => actions.SetDirective(Front.Sof, d)),
-                FrontRules.Name(d) + ": " + FrontPanels.Describe(Front.Sof, d) + " The directors follow it when nobody is driving. Free for any pilot on your side; a " + locks + " s lock follows.");
-        }
-        orderLine = FrontKit.Mono(b, "OrderLine", CardX + 2f, OrderY + 60f, cardW - 4f, 16f, 10.5f, TextAlignmentOptions.MidlineLeft);
-        TMP_Text orderNote = FrontKit.Mono(b, "OrderNote", CardX + 2f, OrderY + 80f, cardW - 4f, 16f, 10f, TextAlignmentOptions.MidlineLeft);
-        orderNote.text = "WHEN NOBODY IS DRIVING · ANY PILOT ON YOUR SIDE MAY CHANGE IT";
+        standingOrders = new FrontStandingOrders(b, skin, actions, Front.Sof, Orders, SecX, secW, CardX, cardW, OrderY, RoomInk.FieldInk, RoomInk.Khaki, RoomInk.Gold, EndPicks);
         skin.Add(() =>
         {
-            alloc.color = RoomInk.Khaki; campNote.color = Paper.BoardInk; teamNote.color = Paper.BoardInk; orderNote.color = Paper.BoardInk; orderHead.color = RoomInk.Gold;
+            campNote.color = Paper.BoardInk; teamNote.color = Paper.BoardInk;
         });
     }
 
-    private static void Slab(FrontVector g, float x, float y, float w, float h)
-    {
-        g.Rect(x, y, w, h, RoomInk.OliveGlass.WithAlpha(0.88f));
-        g.Frame(x, y, w, h, 1f, RoomInk.Gold.WithAlpha(0.3f));
-        g.Rect(x, y, 3f, h, RoomInk.Gold.WithAlpha(0.9f));
-    }
+    private static void Slab(FrontVector g, float x, float y, float w, float h) =>
+        FrontKit.Slab(g, x, y, w, h, RoomInk.OliveGlass.WithAlpha(0.88f), RoomInk.Gold.WithAlpha(0.3f), RoomInk.Gold);
 
     private static TMP_Text Head(RectTransform p, string name, float y) =>
         FrontKit.Mono(p, name, SecX + 10f, y + 5f, 140f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
@@ -96,11 +79,7 @@ internal sealed partial class ShadowRoom
     private void PaintBases(FrontRoomView v)
     {
         ShadowRoomView s = v.Shadow;
-        FrontRow r = v.Row;
-        bool wait = FrontViews.IsWaiting(r);
-        FrontKit.Set(funds, wait ? "FRONT FUNDS — · WAITING FOR THE HOST" : "FRONT FUNDS " + r.Budget + " · +" + v.FundsRate + " / MIN · CAP " + (int)FrontRules.BudgetCap,
-            wait ? RoomInk.Khaki : RoomInk.FieldInk);
-        FrontKit.Set(alloc, "YOUR ALLOCATION " + v.Allocation + " AP", RoomInk.Khaki);
+        fundsBar.Paint(v);
         bases.SetMeta("CAMPS " + s.CampsUp + "/" + FrontRules.CampCap + " · TEAMS " + s.TeamsUp + "/" + FrontRules.TeamCap + (s.Fob.Up ? " · FOB UP" : ""), RoomInk.Gold.WithAlpha(0.8f));
 
         FrontOfferView camp = FrontPanels.OfferOf(v, ProgrammeId.Camp);
@@ -126,15 +105,7 @@ internal sealed partial class ShadowRoom
         AvLay.Place(teamHint.rectTransform, CardX + 2f, Mathf.Min(y + 2f, TeamY + TeamH - 22f), bases.Width - 2f * CardX - 4f, 18f);
         FrontKit.Set(teamHint, FrontKit.Fit(teamHint, why, 10.5f), string.IsNullOrEmpty(tr.Refusal) ? RoomInk.Khaki : RoomInk.Gold);
 
-        float left = r.DirectiveLockUntil - v.Now;
-        bool locked = !wait && left > 0f, blocked = locked && !FrontPanels.SameName(r.DirectiveBy, v.Callsign);
-        for (int i = 0; i < orders.Length; i++)
-        {
-            orders[i].Latched = !wait && r.Directive == Orders[i];
-            OpsKit.Enable(orders[i], !wait && !blocked);
-        }
-        FrontKit.Set(orderLock, wait ? "WAITING FOR HOST" : locked ? FrontPanels.LockWord(!blocked, r.DirectiveBy, left) : FrontRules.Name(r.Directive) + " ACTIVE", locked ? RoomInk.Gold : RoomInk.Khaki);
-        FrontKit.Set(orderLine, FrontKit.Fit(orderLine, wait ? "WAITING FOR THE HOST" : "> " + FrontPanels.Describe(Front.Sof, r.Directive).ToUpperInvariant(), 10.5f), RoomInk.FieldInk);
+        standingOrders.Paint(v);
     }
 
     private void Why(FrontRoomView v)
@@ -761,7 +732,6 @@ internal sealed partial class ShadowRoom
         g.Rect(x + 48f, y + 1f, 1f, CardH - 2f, RoomInk.Rgba(0.78f, 0.25f, 0.2f, 0.3f));
         if (isOpen) g.Rect(x, y + CardH, w, BodyH, Paper.Folder);
         g.Frame(x, y, w, h, isOpen ? 2f : 1f, isOpen ? Paper.Pen : Paper.CardEdge);
-        Hand.Hole(g, x + 6.5f, y + 6.5f, 2.3f);
 
         RawImage thumb = rowThumb[slot];
         Texture2D print = point || thumb == null ? null : FrontArt.Get(PrintOf(t));
@@ -776,19 +746,18 @@ internal sealed partial class ShadowRoom
         }
         else if (point)
         {
-            Hand.Circle(g, gp, 11f, 1.8f, Paper.Grease, 5);
+            g.Ring(gp, 11f, 1.8f, Paper.Grease, 20);
             FrontKit.Cross(g, gp, 4f, Paper.Pen);
         }
         else
         {
             Color mark = t.Resisted ? Paper.PenDim : Paper.Grease;
-            Hand.Circle(g, gp, 12f, 1.8f, mark, t.Id * 5 + 1);
+            g.Ring(gp, 12f, 1.8f, mark, 24);
             TargetGlyph(g, t.Kind, gp, 5f, Paper.Pen);
         }
         FrontVector mk = print != null ? m : g;
         if (!point && t.Resisted) mk.Line(gp + new Vector2(-12f, 9f), gp + new Vector2(12f, -9f), 1.8f, Paper.Grease);
         if (!point && t.Exploit) mk.Disc(new Vector2(x + 41f, y + 8f), 3f, Paper.Amber, 10);
-        if (isOpen) Hand.Clip(g, x + w - 9f, y + 9f);
 
         float tagW = 200f, nw = w - 56f - tagW - 14f;
         TMP_Text name = rowName[slot], grid = rowGrid[slot], tag = rowTag[slot];
@@ -817,8 +786,8 @@ internal sealed partial class ShadowRoom
         bool printed = print != null && filePhoto != null;
         Show(filePhoto, printed);
         if (printed) { filePhoto.texture = print; filePhoto.color = pick.Resisted ? PrintTint.WithAlpha(0.45f) : PrintTint; FrontArt.Place(filePhoto, photo.x, photo.y, photo.width, photo.height); }
-        Hand.Recon(m, photo, have ? pick.Id : 3, have ? pick.Kind : TargetKind.Ground, have, printed);
-        if (!have) Hand.Circle(m, photo.center, 18f, 1.8f, Paper.Grease, 5);
+        Hand.Recon(m, photo, have ? pick.Kind : TargetKind.Ground, have, printed);
+        if (!have) m.Ring(photo.center, 18f, 1.8f, Paper.Grease, 24);
         Show(fileTab, true);
         Put(fileTab.rectTransform, photo.x, photo.yMax + 3f, photo.width, 13f);
         FrontKit.Set(fileTab, s.FileTab, Paper.PenDim);
@@ -916,13 +885,9 @@ internal sealed partial class ShadowRoom
         FrontKit.Set(sendNote, why, canSend ? Paper.Olive : Paper.Red);
     }
 
-    private static void Show(Component c, bool on) { if (c != null && c.gameObject.activeSelf != on) c.gameObject.SetActive(on); }
+    private static void Show(Component c, bool on) => FrontKit.Show(c, on);
 
-    private static void Put(RectTransform t, float x, float y, float w, float h)
-    {
-        Vector2 p = t.anchoredPosition, s = t.sizeDelta;
-        if (p.x != x || p.y != -y || s.x != w || s.y != h) AvLay.Place(t, x, y, w, h);
-    }
+    private static void Put(RectTransform t, float x, float y, float w, float h) => FrontKit.Put(t, x, y, w, h);
 
     private static void Line(TMP_Text t, float x, float y, float w, float h, string s, Color ink)
     {

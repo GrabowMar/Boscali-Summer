@@ -32,6 +32,8 @@ internal sealed class CinematicPost
     private static readonly float[] LumSatTimes = { 0f, 0.25f, 0.60f, 0.85f, 1f };
     private static readonly float[] SatSatTimes = { 0f, 0.45f, 0.78f, 1f };
 
+    private readonly float[] lumSatValues = new float[5];
+    private readonly float[] satSatValues = new float[4];
     private GameObject holder;
     private Volume nativeVolume, volume;
     private VolumeProfile profile;
@@ -229,21 +231,20 @@ internal sealed class CinematicPost
         if (lumVsSat == null || satVsSat == null) return;
         if (Mathf.Abs(amount - curveAmount) < 0.004f && Mathf.Abs(overcast - curveOvercast) < 0.004f) return;
 
-        if (amount != curveAmount) SetKeys(lumVsSat, LumSatTimes, new[]
+        if (amount != curveAmount)
         {
-            Mathf.Lerp(0.5f, 0.34f, amount),
-            Mathf.Lerp(0.5f, 0.48f, amount),
-            Mathf.Lerp(0.5f, 0.49f, amount),
-            Mathf.Lerp(0.5f, 0.44f, amount),
-            Mathf.Lerp(0.5f, 0.32f, amount)
-        });
-        SetKeys(satVsSat, SatSatTimes, new[]
-        {
-            0.5f,
-            Mathf.Lerp(0.5f, 0.485f - 0.025f * overcast, amount),
-            Mathf.Lerp(0.5f, 0.43f - 0.04f * overcast, amount),
-            Mathf.Lerp(0.5f, 0.38f - 0.04f * overcast, amount)
-        });
+            lumSatValues[0] = Mathf.Lerp(0.5f, 0.34f, amount);
+            lumSatValues[1] = Mathf.Lerp(0.5f, 0.48f, amount);
+            lumSatValues[2] = Mathf.Lerp(0.5f, 0.49f, amount);
+            lumSatValues[3] = Mathf.Lerp(0.5f, 0.44f, amount);
+            lumSatValues[4] = Mathf.Lerp(0.5f, 0.32f, amount);
+            SetKeys(lumVsSat, LumSatTimes, lumSatValues);
+        }
+        satSatValues[0] = 0.5f;
+        satSatValues[1] = Mathf.Lerp(0.5f, 0.485f - 0.025f * overcast, amount);
+        satSatValues[2] = Mathf.Lerp(0.5f, 0.43f - 0.04f * overcast, amount);
+        satSatValues[3] = Mathf.Lerp(0.5f, 0.38f - 0.04f * overcast, amount);
+        SetKeys(satVsSat, SatSatTimes, satSatValues);
         curveAmount = amount;
         curveOvercast = overcast;
     }

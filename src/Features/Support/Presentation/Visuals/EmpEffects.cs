@@ -110,18 +110,20 @@ internal sealed class EmpVisualEffect : MonoBehaviour
     {
         if (skyMaterial != null) return;
         Texture glow = CineFx.Glow.GetTexture(ShaderIds.BaseMap);
-        skyMaterial = Sky(Loaded("Boscali/SkyGlow"), glow, "BoscaliEmpSky");
-        Shader over = Loaded("Boscali/SkyGlowOver");
-        skyOverMaterial = over != null ? Sky(over, glow, "BoscaliEmpSkyOver") : skyMaterial;
-    }
-
-    private static Shader Loaded(string name)
-    {
-        Shader found = Shader.Find(name);
-        if (found != null) return found;
-        foreach (Shader s in Resources.FindObjectsOfTypeAll<Shader>())
-            if (s != null && s.name == name) return s;
-        return null;
+        Shader baseShader = Shader.Find("Boscali/SkyGlow");
+        Shader overShader = Shader.Find("Boscali/SkyGlowOver");
+        if (baseShader == null || overShader == null)
+        {
+            foreach (Shader s in Resources.FindObjectsOfTypeAll<Shader>())
+            {
+                if (s == null) continue;
+                if (baseShader == null && s.name == "Boscali/SkyGlow") baseShader = s;
+                else if (overShader == null && s.name == "Boscali/SkyGlowOver") overShader = s;
+                if (baseShader != null && overShader != null) break;
+            }
+        }
+        skyMaterial = Sky(baseShader, glow, "BoscaliEmpSky");
+        skyOverMaterial = overShader != null ? Sky(overShader, glow, "BoscaliEmpSkyOver") : skyMaterial;
     }
 
     private static Material Sky(Shader shader, Texture glow, string name)
@@ -147,7 +149,9 @@ internal sealed class EmpVisualEffect : MonoBehaviour
         fireball = Mathf.Clamp(2600f * Mathf.Pow(range / 12000f, 0.33f), 1800f, 5200f);
         Vector3 ground = point;
         if (Physics.Raycast(point, Vector3.down, out RaycastHit hit, 60000f, PhysicsLayers.StaticsMask)) ground = hit.point; else ground.y = Datum.LocalSeaY;
-        foreach (var ps in new[] { arcs, sparks, wisps }) { ps.Clear(); ps.Play(); }
+        arcs.Clear(); arcs.Play();
+        sparks.Clear(); sparks.Play();
+        wisps.Clear(); wisps.Play();
         for (int i = 0; i < FlickerLights; i++) { flickers[i].enabled = false; flickerUntil[i] = 0f; }
         transform.localPosition = Vector3.zero;
         flash.enabled = true;

@@ -54,6 +54,7 @@ internal sealed class SpaceService : MonoBehaviour, ISceneService
 
     private readonly List<FrontPlacement.Base> heldBases = new List<FrontPlacement.Base>(MaximumBases);
     private readonly List<Component> heldSites = new List<Component>(MaximumBases);
+    private readonly List<FactionHQ> hqScratch = new List<FactionHQ>(MaximumFactions);
     private readonly UplinkSpawner spawner = new UplinkSpawner();
     private readonly SpaceWatchOfficer watch = new SpaceWatchOfficer();
     private readonly Dictionary<FactionHQ, IntentEntry> intents = new Dictionary<FactionHQ, IntentEntry>();
@@ -932,8 +933,11 @@ internal sealed class SpaceService : MonoBehaviour, ISceneService
                 pair.Value.State.JamFactor = (CyberService.Active != null ? CyberService.Active.BirdCooldownFactor(pair.Key) : 1f) * (manager != null && manager.Fronts != null ? manager.Fronts.SpaceCooldownFactor(pair.Key) : 1f);
             var hqs = FactionRegistry.GetAllHQs();
             if (hqs == null) return;
-            foreach (FactionHQ hq in new List<FactionHQ>(hqs))
+            hqScratch.Clear();
+            foreach (FactionHQ item in hqs) if (item != null) hqScratch.Add(item);
+            for (int i = 0; i < hqScratch.Count; i++)
             {
+                FactionHQ hq = hqScratch[i];
                 if (hq == null) continue;
                 if (!factions.TryGetValue(hq, out FactionSpace faction))
                 {

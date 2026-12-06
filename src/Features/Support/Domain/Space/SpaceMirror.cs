@@ -316,6 +316,11 @@ internal sealed class SpaceSubscriptions
         if (subs.TryGetValue(player, out Sub s) && s.Feed) { s.Feed = false; s.NeedFull = true; }
     }
 
+    public void Resync(ulong player)
+    {
+        if (subs.TryGetValue(player, out Sub s)) { s.NeedFull = true; s.NextAt = 0f; }
+    }
+
     public void Clear() { subs.Clear(); removed.Clear(); }
 
     public void BeginRound() { foreach (var pair in subs) pair.Value.Seen = false; }

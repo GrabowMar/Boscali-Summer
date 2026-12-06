@@ -36,9 +36,11 @@ internal sealed class GamemodeNet
 {
     internal const byte ProtocolVersion = 1;
     private const float PollSeconds = 1f, StaleSeconds = 5f;
+    private const int MaximumLateJoinPeers = 64;
     private static uint nextMission = unchecked((uint)Environment.TickCount);
     private readonly GamemodeRuntime runtime;
     private readonly SenderThrottle replies = new SenderThrottle();
+    private readonly System.Collections.Generic.List<LateJoinPeer> lateJoin = new System.Collections.Generic.List<LateJoinPeer>(16);
     private uint scene, token, hostMission, knownMission, requestedMission;
     private float lastQuery = -10f, lastApplied = -10f, nextPrune;
     private bool pending, fresh;
@@ -47,6 +49,13 @@ internal sealed class GamemodeNet
     private NetworkClient requestedClient;
     private INetworkPlayer requestedPeer;
     private FactionHQ requestedHq;
+
+    private struct LateJoinPeer
+    {
+        public INetworkPlayer Peer;
+        public float NextAt;
+        public int Left;
+    }
 
     public GamemodeNet(GamemodeRuntime owner)
     {
@@ -68,7 +77,26 @@ internal sealed class GamemodeNet
         observedMode = GamemodeRuntime.Kind;
         lastQuery = lastApplied = -10f;
         replies.Clear();
+        lateJoin.Clear();
         if (runtime != null) runtime.Apply(default);
+    }
+
+    internal void OnPeerAuthenticated(INetworkPlayer peer)
+    {
+        if (runtime == null || !GameAccess.IsServer() || peer == null || !peer.IsAuthenticated ||
+            GamemodeRuntime.Kind == GameModeKind.None)
+            return;
+        float now = Time.unscaledTime;
+        for (int i = 0; i < lateJoin.Count; i++)
+        {
+            if (ReferenceEquals(lateJoin[i].Peer, peer))
+            {
+                lateJoin[i] = new LateJoinPeer { Peer = peer, NextAt = now + 1f, Left = 2 };
+                return;
+            }
+        }
+        if (lateJoin.Count >= MaximumLateJoinPeers) lateJoin.RemoveAt(0);
+        lateJoin.Add(new LateJoinPeer { Peer = peer, NextAt = now + 1f, Left = 2 });
     }
 
     public void Tick(float now)
@@ -83,9 +111,11 @@ internal sealed class GamemodeNet
         if (!ReferenceEquals(observedMission, MissionManager.CurrentMission) || observedMode != mode) ResetScene();
         if (mode == GameModeKind.None)
         {
+            lateJoin.Clear();
             if (fresh) Clear();
             return;
         }
+        if (GameAccess.IsServer() && lateJoin.Count > 0) PumpLateJoin(now);
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
         NetworkClient client = network != null ? network.Client : null;
         GameManager.GetLocalPlayer<Player>(out Player player);
@@ -95,6 +125,41 @@ internal sealed class GamemodeNet
         if (fresh && now - lastApplied >= StaleSeconds) Clear();
         if (pending && now - lastQuery >= 2f) pending = false;
         if (!pending && now - lastQuery >= PollSeconds) Request(player);
+    }
+
+    private void PumpLateJoin(float now)
+    {
+        for (int i = lateJoin.Count - 1; i >= 0; i--)
+        {
+            LateJoinPeer entry = lateJoin[i];
+            if (entry.Peer == null || !entry.Peer.IsAuthenticated || !entry.Peer.IsConnected)
+            {
+                lateJoin.RemoveAt(i);
+                continue;
+            }
+            if (now < entry.NextAt) continue;
+            if (!entry.Peer.TryGetPlayer<Player>(out Player joiner) || joiner == null)
+            {
+                entry.NextAt = now + 1f;
+                if (--entry.Left <= 0) lateJoin.RemoveAt(i);
+                else lateJoin[i] = entry;
+                continue;
+            }
+            if (NetHub.Live != null)
+            {
+                NetHub.Live.SendTo(entry.Peer, new GamemodeReply
+                {
+                    Protocol = ProtocolVersion, Scene = 0, Token = 0, Mission = hostMission,
+                    Status = runtime.Snapshot(joiner)
+                });
+            }
+            if (--entry.Left <= 0) lateJoin.RemoveAt(i);
+            else
+            {
+                entry.NextAt = now + 2f;
+                lateJoin[i] = entry;
+            }
+        }
     }
 
     private void Request(Player player)
@@ -128,6 +193,9 @@ internal sealed class GamemodeNet
             !sender.IsAuthenticated || !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
             !replies.Allow(PlayerIdentity.Of(player), Time.unscaledTime, 0.75f)) return;
 
+        for (int i = lateJoin.Count - 1; i >= 0; i--)
+            if (ReferenceEquals(lateJoin[i].Peer, sender)) lateJoin.RemoveAt(i);
+
         if (NetHub.Live != null)
             NetHub.Live.SendTo(sender, new GamemodeReply
             {
@@ -141,17 +209,30 @@ internal sealed class GamemodeNet
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
         GameManager.GetLocalPlayer<Player>(out Player player);
-        if (runtime == null || GameAccess.IsServer() || !pending || !ReferenceEquals(observedMission, MissionManager.CurrentMission) || reply.Protocol != ProtocolVersion ||
-            reply.Scene != scene || reply.Token != token || reply.Mission == 0 ||
+        if (runtime == null || GameAccess.IsServer() || !ReferenceEquals(observedMission, MissionManager.CurrentMission) ||
+            reply.Protocol != ProtocolVersion || reply.Mission == 0 || reply.Status.Mode == GameModeKind.None ||
             reply.Status.Mode != GamemodeRuntime.Kind || client == null || !client.Active || !client.IsConnected ||
-            !ReferenceEquals(client, requestedClient) || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !ReferenceEquals(sender, requestedPeer) || !ReferenceEquals(sender, client.Player) || (player != null ? player.HQ : null) != requestedHq) return;
-        pending = false;
-        if (reply.Mission != requestedMission)
-        {
-            knownMission = reply.Mission;
-            Clear();
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player))
             return;
+
+        bool push = reply.Scene == 0 && reply.Token == 0;
+        if (!push)
+        {
+            if (!pending || reply.Scene != scene || reply.Token != token ||
+                !ReferenceEquals(client, requestedClient) || !ReferenceEquals(sender, requestedPeer) ||
+                (player != null ? player.HQ : null) != requestedHq)
+                return;
+            pending = false;
+            if (reply.Mission != requestedMission)
+            {
+                knownMission = reply.Mission;
+                Clear();
+                return;
+            }
+        }
+        else
+        {
+            pending = false;
         }
         knownMission = reply.Mission;
         runtime.Apply(reply.Status);

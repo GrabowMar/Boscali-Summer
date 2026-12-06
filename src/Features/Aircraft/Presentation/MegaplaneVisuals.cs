@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
@@ -24,12 +23,22 @@ internal sealed class MegaplaneFx : MonoBehaviour
     private readonly Dictionary<AeroPart, Vector3> wound = new Dictionary<AeroPart, Vector3>();
     private readonly Dictionary<AeroPart, Vector3[]> skin = new Dictionary<AeroPart, Vector3[]>();
     private readonly Dictionary<AeroPart, Vector3> centre = new Dictionary<AeroPart, Vector3>();
+    private readonly List<AeroPart> partList = new List<AeroPart>();
     private readonly HashSet<AeroPart> engines = new HashSet<AeroPart>();
     private readonly List<Vector3> blasts = new List<Vector3>();
+    private readonly List<Vector3> dueBlasts = new List<Vector3>();
     private float nextBurn;
     private bool secondaries;
 
-    internal int Burning => stage.Count(s => s.Value >= 2);
+    internal int Burning
+    {
+        get
+        {
+            int count = 0;
+            foreach (int value in stage.Values) if (value >= 2) count++;
+            return count;
+        }
+    }
 
     private void Awake()
     {
@@ -49,8 +58,12 @@ internal sealed class MegaplaneFx : MonoBehaviour
                 foreach (PartJoint j in p.Joints) if (j != null && j.breakSound != null) { snap = j.breakSound; break; }
             if (p.gameObject == gameObject) continue;
             AeroPart part = p;
-            skin[part] = Sample(part, surfaceVertices);
-            centre[part] = skin[part].Aggregate(Vector3.zero, (a, b) => a + b) / skin[part].Length;
+            Vector3[] points = Sample(part, surfaceVertices);
+            skin[part] = points;
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < points.Length; i++) sum += points[i];
+            centre[part] = sum / points.Length;
+            partList.Add(part);
             part.onApplyDamage += e => Hurt(part);
             part.onPartDetached += u => Broke(part);
         }
@@ -207,8 +220,15 @@ internal sealed class MegaplaneFx : MonoBehaviour
     // The hull hitting the ground sets off the engines still on it, one after another.
     private System.Collections.IEnumerator Secondaries()
     {
-        foreach (AeroPart pod in engines.OrderBy(_ => UnityEngine.Random.value).ToArray())
+        var order = new List<AeroPart>(engines);
+        for (int i = order.Count - 1; i > 0; i--)
         {
+            int j = UnityEngine.Random.Range(0, i + 1);
+            AeroPart tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+        }
+        for (int i = 0; i < order.Count; i++)
+        {
+            AeroPart pod = order[i];
             yield return new WaitForSeconds(UnityEngine.Random.Range(.12f, .45f));
             if (pod != null && !pod.IsDetached()) Spawn(fireball, pod, UnityEngine.Random.Range(1.3f, 1.9f), Centre(pod));
         }
@@ -217,8 +237,9 @@ internal sealed class MegaplaneFx : MonoBehaviour
     // Server only, outside the detach callback so the damage it deals cannot re-enter DetachPart.
     private void Blast(Vector3 at)
     {
-        foreach (AeroPart part in centre.Keys.ToArray())
+        for (int i = 0; i < partList.Count; i++)
         {
+            AeroPart part = partList[i];
             // The blast wounds and sets fires but never destroys a section by itself (a wing root would drop the
             // whole wing); the fire it starts finishes the job, which gives the crew time to see it coming.
             if (damage.Gone(part) || MegaplaneDamage.Critical.Contains(part.name) || part.hitPoints <= 5f ||
@@ -287,9 +308,10 @@ internal sealed class MegaplaneFx : MonoBehaviour
     {
         if (blasts.Count > 0)
         {
-            Vector3[] due = blasts.ToArray();
+            dueBlasts.Clear();
+            dueBlasts.AddRange(blasts);
             blasts.Clear();
-            foreach (Vector3 at in due) Blast(transform.TransformPoint(at));
+            for (int i = 0; i < dueBlasts.Count; i++) Blast(transform.TransformPoint(dueBlasts[i]));
         }
         if (Time.time < nextBurn || stage.Count == 0) return;
         nextBurn = Time.time + 1f;
@@ -563,10 +585,20 @@ internal sealed class MegaplaneFans : MonoBehaviour
     {
         aircraft = GetComponent<Aircraft>();
         reactor = GetComponent<MegaplaneReactor>();
-        fans = GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Fan_Pod_")).ToArray();
-        engines = fans.Select(t => t.GetComponentInParent<AeroPart>(true)).ToArray();
-        rest = fans.Select(t => t.localRotation).ToArray();
-        rate = fans.Select(t => t.name.EndsWith("1") || t.name.EndsWith("2") ? BigRate : SmallRate).ToArray();
+        var fanList = new List<Transform>(8);
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+            if (t.name.StartsWith("Fan_Pod_")) fanList.Add(t);
+        fans = fanList.ToArray();
+        engines = new AeroPart[fans.Length];
+        rest = new Quaternion[fans.Length];
+        rate = new float[fans.Length];
+        for (int i = 0; i < fans.Length; i++)
+        {
+            Transform t = fans[i];
+            engines[i] = t.GetComponentInParent<AeroPart>(true);
+            rest[i] = t.localRotation;
+            rate[i] = t.name.EndsWith("1") || t.name.EndsWith("2") ? BigRate : SmallRate;
+        }
         angle = new float[fans.Length];
         rotorSpeed = new float[fans.Length];
         propBlock = new MaterialPropertyBlock();

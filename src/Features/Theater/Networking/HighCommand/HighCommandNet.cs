@@ -144,7 +144,8 @@ internal sealed class HighCommandNet : MonoBehaviour
 
     internal void ReceiveQuery(INetworkPlayer sender, HighCommandQuery query)
     {
-        if (!GameAccess.IsServer() || query.Protocol != ProtocolVersion || sender == null ||
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("high-command") ||
+            query.Protocol != ProtocolVersion || sender == null ||
             !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null)
             return;
         ulong id = PlayerIdentity.Of(player);
@@ -158,7 +159,8 @@ internal sealed class HighCommandNet : MonoBehaviour
 
     internal void ReceiveSnapshot(INetworkPlayer sender, HighCommandSnapshot snapshot)
     {
-        if (GameAccess.IsServer() || !pending || snapshot.Protocol != ProtocolVersion ||
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("high-command") ||
+            !pending || snapshot.Protocol != ProtocolVersion ||
             snapshot.Scene != scene || snapshot.Token != token ||
             !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.HQ != requestedHq)
             return;

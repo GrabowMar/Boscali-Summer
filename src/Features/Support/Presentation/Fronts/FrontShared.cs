@@ -82,35 +82,12 @@ internal static class FrontArt
 
 internal static class FrontPointer
 {
-#pragma warning disable CS0649
-    private struct Frame { public Vector2 Pos; public int Held; public float Wheel; public bool Esc; public float Gap; }
-
-    private static readonly Queue<Frame> script = new Queue<Frame>(64);
-    private static Frame cur, prev;
-    private static int frame = -1;
-    private static bool scripted;
-#pragma warning restore CS0649
-    private static float steppedAt;
-
-    public static Vector2 Position { get { Step(); return scripted ? cur.Pos : (Vector2)Input.mousePosition; } }
-    public static bool Held(int button) { Step(); return scripted ? (cur.Held & (1 << button)) != 0 : Input.GetMouseButton(button); }
-    public static bool Down(int button) { Step(); return scripted ? (cur.Held & ~prev.Held & (1 << button)) != 0 : Input.GetMouseButtonDown(button); }
-    public static bool Up(int button) { Step(); return scripted ? (prev.Held & ~cur.Held & (1 << button)) != 0 : Input.GetMouseButtonUp(button); }
-    public static float Wheel { get { Step(); return scripted ? cur.Wheel : Input.mouseScrollDelta.y; } }
-    public static bool Escape { get { Step(); return scripted ? cur.Esc : Input.GetKeyDown(KeyCode.Escape); } }
-
-    private static void Step()
-    {
-        if (frame == Time.frameCount) return;
-        frame = Time.frameCount;
-        if (!scripted) return;
-        prev = cur;
-
-        if (script.Count > 0 && Time.unscaledTime - steppedAt >= script.Peek().Gap) { cur = script.Dequeue(); steppedAt = Time.unscaledTime; }
-        else if (script.Count > 0) { cur.Wheel = 0f; cur.Esc = false; }
-        else { cur.Wheel = 0f; cur.Esc = false; }
-    }
-
+    public static Vector2 Position => Input.mousePosition;
+    public static bool Held(int button) => Input.GetMouseButton(button);
+    public static bool Down(int button) => Input.GetMouseButtonDown(button);
+    public static bool Up(int button) => Input.GetMouseButtonUp(button);
+    public static float Wheel => Input.mouseScrollDelta.y;
+    public static bool Escape => Input.GetKeyDown(KeyCode.Escape);
 }
 
 internal readonly struct ColumnTab
@@ -176,6 +153,16 @@ internal static class FrontPanels
         if (v != null && QueueRow(v, row, out FrontQueueView q) && ChipAp(q) > 0) actions.Donate(front, row, ChipAp(q));
     }
 
+    public static bool SetChipIn(AvControl button, FrontRoomView v, in FrontQueueView q, bool fullLabel = false)
+    {
+        int ap = ChipAp(q);
+        FrontKit.Show(button, ap > 0);
+        if (ap <= 0) return false;
+        OpsKit.Label(button, fullLabel ? "CHIP IN · " + Pays(ap) : "CHIP " + ap);
+        OpsKit.Enable(button, v != null && v.Allocation >= ap);
+        return true;
+    }
+
     public static string Clocked(string prefix, int left, string done = "ROLLING OUT") => left > 0 ? prefix + FrontKit.Clock(left) : done;
 
     public const string AnyMoment = "ANY MOMENT NOW";
@@ -208,6 +195,77 @@ internal static class FrontPanels
                     : d == FrontDirective.Sabotage ? "Hunts enemy anchors: uplinks, trucks, launch sites."
                     : "Seizes buildings and keeps them.";
         }
+    }
+}
+
+internal sealed class FrontFundsBar
+{
+    private readonly TMP_Text funds, alloc;
+    private readonly Color bright, dim;
+
+    public FrontFundsBar(RectTransform parent, FrontSkin skin, float x, float w, Color bright, Color dim)
+    {
+        this.bright = bright; this.dim = dim;
+        funds = FrontKit.Mono(parent, "Funds", x + 2f, 26f, w * 0.64f, 20f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
+        alloc = FrontKit.Mono(parent, "Alloc", x + w * 0.64f, 26f, w * 0.36f - 2f, 20f, 10.5f, TextAlignmentOptions.MidlineRight);
+        skin.Add(() => alloc.color = this.dim);
+    }
+
+    public void Paint(FrontRoomView v)
+    {
+        FrontRow r = v.Row;
+        bool wait = FrontViews.IsWaiting(r);
+        FrontKit.Set(funds, wait ? "FRONT FUNDS — · WAITING FOR THE HOST" : "FRONT FUNDS " + r.Budget + " · +" + v.FundsRate + " / MIN · CAP " + (int)FrontRules.BudgetCap,
+            wait ? dim : bright);
+        FrontKit.Set(alloc, "YOUR ALLOCATION " + v.Allocation + " AP", dim);
+    }
+}
+
+internal sealed class FrontStandingOrders
+{
+    private readonly Front front;
+    private readonly FrontDirective[] directives;
+    private readonly AvControl[] buttons;
+    private readonly TMP_Text orderLock, orderLine;
+    private readonly Color bright, dim, accent;
+
+    public FrontStandingOrders(RectTransform parent, FrontSkin skin, FrontController actions, Front front,
+        FrontDirective[] directives, float secX, float secW, float cardX, float cardW, float orderY,
+        Color bright, Color dim, Color accent, Action touch = null)
+    {
+        this.front = front; this.directives = directives; this.bright = bright; this.dim = dim; this.accent = accent;
+        TMP_Text head = FrontKit.Mono(parent, "OrderHead", secX + 10f, orderY + 5f, 178f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
+        head.text = "STANDING ORDERS";
+        orderLock = FrontKit.Mono(parent, "OrderLock", secX + secW * 0.45f, orderY + 5f, secW * 0.55f - 10f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
+        float ow = (cardW - 12f) / 3f;
+        string locks = ((int)FrontRules.LockSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        buttons = new AvControl[directives.Length];
+        for (int i = 0; i < directives.Length; i++)
+        {
+            FrontDirective d = directives[i];
+            buttons[i] = FrontKit.Button(parent, FrontRules.Name(d), cardX + i * (ow + 6f), orderY + 30f, ow, 24f, accent,
+                () => { touch?.Invoke(); actions.Touch(); actions.SetDirective(front, d); },
+                FrontRules.Name(d) + ": " + FrontPanels.Describe(front, d) + " The directors follow it when nobody is driving. Free for any pilot on your side; a " + locks + " s lock follows.");
+        }
+        orderLine = FrontKit.Mono(parent, "OrderLine", cardX + 2f, orderY + 60f, cardW - 4f, 16f, 10.5f, TextAlignmentOptions.MidlineLeft);
+        TMP_Text orderNote = FrontKit.Mono(parent, "OrderNote", cardX + 2f, orderY + 80f, cardW - 4f, 16f, 10f, TextAlignmentOptions.MidlineLeft);
+        orderNote.text = "WHEN NOBODY IS DRIVING · ANY PILOT ON YOUR SIDE MAY CHANGE IT";
+        skin.Add(() => { head.color = this.accent; orderNote.color = this.dim; });
+    }
+
+    public void Paint(FrontRoomView v)
+    {
+        FrontRow r = v.Row;
+        bool wait = FrontViews.IsWaiting(r);
+        float left = r.DirectiveLockUntil - v.Now;
+        bool locked = !wait && left > 0f, blocked = locked && !FrontPanels.SameName(r.DirectiveBy, v.Callsign);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            buttons[i].Latched = !wait && r.Directive == directives[i];
+            OpsKit.Enable(buttons[i], !wait && !blocked);
+        }
+        FrontKit.Set(orderLock, wait ? "WAITING FOR HOST" : locked ? FrontPanels.LockWord(!blocked, r.DirectiveBy, left) : FrontRules.Name(r.Directive) + " ACTIVE", locked ? accent : dim);
+        FrontKit.Set(orderLine, FrontKit.Fit(orderLine, wait ? "WAITING FOR THE HOST" : "> " + FrontPanels.Describe(front, r.Directive).ToUpperInvariant(), 10.5f), bright);
     }
 }
 

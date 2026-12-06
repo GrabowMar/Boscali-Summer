@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System;
 using UnityEngine.Rendering;
@@ -24,17 +23,25 @@ internal static class SkylarkMaterials
 
     internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
-        Renderer[] skin = nodes.Values.Select(t => t.GetComponent<Renderer>())
-            .Where(r => r != null && r.sharedMaterial != null
-                && r.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal)
-                && !r.name.StartsWith("Fittings_", StringComparison.Ordinal)
-                && !r.name.StartsWith("Rail_", StringComparison.Ordinal)
-                && !r.name.StartsWith("Strobe_", StringComparison.Ordinal)
-                && !r.name.StartsWith("GunCoil", StringComparison.Ordinal)
-                && !r.name.StartsWith("GunGlow", StringComparison.Ordinal)).Distinct().ToArray();
-        if (skin.Length == 0) throw new InvalidOperationException("Skylark skin renderers are missing.");
-        if (skin.Any(r => r.sharedMaterials.Length != 1))
-            throw new InvalidOperationException("Skylark native damage expects one skin material per renderer.");
+        var skinList = new List<Renderer>();
+        var skinSet = new HashSet<Renderer>();
+        foreach (Transform t in nodes.Values)
+        {
+            Renderer r = t.GetComponent<Renderer>();
+            if (r == null || r.sharedMaterial == null ||
+                !r.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal) ||
+                r.name.StartsWith("Fittings_", StringComparison.Ordinal) ||
+                r.name.StartsWith("Rail_", StringComparison.Ordinal) ||
+                r.name.StartsWith("Strobe_", StringComparison.Ordinal) ||
+                r.name.StartsWith("GunCoil", StringComparison.Ordinal) ||
+                r.name.StartsWith("GunGlow", StringComparison.Ordinal)) continue;
+            if (skinSet.Add(r)) skinList.Add(r);
+        }
+        if (skinList.Count == 0) throw new InvalidOperationException("Skylark skin renderers are missing.");
+        for (int i = 0; i < skinList.Count; i++)
+            if (skinList[i].sharedMaterials.Length != 1)
+                throw new InvalidOperationException("Skylark native damage expects one skin material per renderer.");
+        Renderer[] skin = skinList.ToArray();
         if (nativeSkin == null)
         {
             Material source = skin[0].sharedMaterial;
@@ -42,8 +49,18 @@ internal static class SkylarkMaterials
             Texture normal = SkylarkWingSkin.Patch(OwnTexture(source, "_BumpMap", "_Normal"), "Normal", true);
             Texture metallic = SkylarkWingSkin.Patch(OwnTexture(source, "_MetallicGlossMap", "_Metallic"), "Ms", true);
             Texture ao = SkylarkWingSkin.Patch(OwnTexture(source, "_OcclusionMap", "_AO"), "Ao", true);
-            Material donor = aircraft.GetComponentsInChildren<Renderer>(true).Where(r => !skin.Contains(r))
-                .SelectMany(r => r.sharedMaterials).FirstOrDefault(m => m != null && m.shader.name == NativeShader);
+            Material donor = null;
+            foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
+            {
+                if (skinSet.Contains(r)) continue;
+                Material[] mats = r.sharedMaterials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material cand = mats[m];
+                    if (cand != null && cand.shader.name == NativeShader) { donor = cand; break; }
+                }
+                if (donor != null) break;
+            }
             if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
             nativeSkin = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
             damageBase = SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_b.png");
@@ -66,15 +83,24 @@ internal static class SkylarkMaterials
             if (nodes.TryGetValue(name, out Transform strobe) && strobe.TryGetComponent(out Renderer lens)
                 && lens.sharedMaterial != null && lens.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal))
                 lens.sharedMaterial = nativeSkin;
+        var ownedByPart = new Dictionary<UnitPart, List<Renderer>>();
+        for (int i = 0; i < skin.Length; i++)
+        {
+            UnitPart owner = skin[i].GetComponentInParent<UnitPart>(true);
+            if (owner == null) continue;
+            if (!ownedByPart.TryGetValue(owner, out List<Renderer> list))
+                ownedByPart[owner] = list = new List<Renderer>();
+            list.Add(skin[i]);
+        }
         foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
         {
-            Renderer[] owned = skin.Where(r => r.GetComponentInParent<UnitPart>(true) == part).ToArray();
+            List<Renderer> ownedList = ownedByPart.TryGetValue(part, out List<Renderer> found) ? found : new List<Renderer>();
             part.damageMaterial = new DamageMaterial
             {
-                threshold = 100f, renderers = owned.ToList(), indices = new byte[owned.Length]
+                threshold = 100f, renderers = ownedList, indices = new byte[ownedList.Count]
             };
             SkylarkPartMaterials cleanup = part.gameObject.AddComponent<SkylarkPartMaterials>();
-            cleanup.Configure(owned);
+            cleanup.Configure(ownedList.ToArray());
         }
     }
 
@@ -977,8 +1003,9 @@ internal static class SkylarkLights
         records[1] = Bind(manager, aircraft, nodes["NavLight_R"], right, "R", new Color(.02f, 1f, .10f), null);
         records[2] = Bind(manager, aircraft, nodes["NavLight_Tail"], landing, "Tail", new Color(1f, .94f, .83f), null, false);
 
-        LandingGear gear = aircraft.GetComponentsInChildren<LandingGear>(true)
-            .First(g => g.steering);
+        LandingGear gear = null;
+        foreach (LandingGear g in aircraft.GetComponentsInChildren<LandingGear>(true))
+            if (g.steering) { gear = g; break; }
         Transform lamp = new GameObject("SkylarkLandingLightAnchor").transform;
         if (nodes.TryGetValue("LandingLight_Steer", out Transform steerLamp))
         {
@@ -994,21 +1021,22 @@ internal static class SkylarkLights
         records[3] = Bind(manager, aircraft, lamp, landing, "Landing", Color.white, gear);
         manager.aircraft = aircraft;
         manager.navLights = records;
-        Renderer[] strobes = new[] { "Strobe_Top", "Strobe_Bottom" }.Where(nodes.ContainsKey).Select(n => nodes[n].GetComponent<Renderer>()).Where(r => r != null).ToArray();
-        if (strobes.Length > 0)
+        var strobeList = new List<Renderer>(2);
+        foreach (string strobeName in new[] { "Strobe_Top", "Strobe_Bottom" })
+            if (nodes.TryGetValue(strobeName, out Transform strobeNode) && strobeNode.TryGetComponent(out Renderer sr))
+                strobeList.Add(sr);
+        if (strobeList.Count > 0)
         {
+            Renderer[] strobes = strobeList.ToArray();
             SkylarkStrobe strobe = aircraft.gameObject.AddComponent<SkylarkStrobe>();
             strobe.strobes = strobes;
-            strobe.strobeParts = strobes.Select(r => r.GetComponentInParent<UnitPart>(true)).ToArray();
-            strobe.lit = left.litMaterial;
-            strobe.dark = SkylarkMaterials.Skin;
-            strobe.navLenses = new[] { records[0].renderer, records[1].renderer, records[2].renderer };
-            strobe.navLitMaterials = new[] { left.litMaterial, right.litMaterial, landing.litMaterial };
-            strobe.navParts = new[] { records[0].part, records[1].part, records[2].part };
-            strobe.glows = strobes.Select(r =>
+            strobe.strobeParts = new UnitPart[strobes.Length];
+            strobe.glows = new Light[strobes.Length];
+            for (int i = 0; i < strobes.Length; i++)
             {
+                strobe.strobeParts[i] = strobes[i].GetComponentInParent<UnitPart>(true);
                 var point = new GameObject("SkylarkStrobeGlow");
-                point.transform.SetParent(r.transform, false);
+                point.transform.SetParent(strobes[i].transform, false);
                 Light light = point.AddComponent<Light>();
                 light.type = LightType.Point;
                 light.color = new Color(1f, .08f, .04f);
@@ -1016,8 +1044,13 @@ internal static class SkylarkLights
                 light.range = 3f * SkylarkTemplate.Scale;
                 light.shadows = LightShadows.None;
                 light.enabled = false;
-                return light;
-            }).ToArray();
+                strobe.glows[i] = light;
+            }
+            strobe.lit = left.litMaterial;
+            strobe.dark = SkylarkMaterials.Skin;
+            strobe.navLenses = new[] { records[0].renderer, records[1].renderer, records[2].renderer };
+            strobe.navLitMaterials = new[] { left.litMaterial, right.litMaterial, landing.litMaterial };
+            strobe.navParts = new[] { records[0].part, records[1].part, records[2].part };
         }
     }
 

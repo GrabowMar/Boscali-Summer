@@ -101,6 +101,7 @@ internal struct WcSnapshot
     public const int MaxMembers = 8;
 
     public uint Tick, Owner;
+    public int Count;
     public SnapshotMember[] Members;
 
     public void Encode(ByteWriter w)
@@ -108,7 +109,7 @@ internal struct WcSnapshot
         WireCodec.Header(w, MessageKind.Snapshot);
         w.U32(Tick);
         w.U32(Owner);
-        int n = Math.Min(Members?.Length ?? 0, MaxMembers);
+        int n = Math.Min(Count, Math.Min(Members?.Length ?? 0, MaxMembers));
         w.U8((byte)n);
         for (int i = 0; i < n; i++)
         {
@@ -134,6 +135,7 @@ internal struct WcSnapshot
         m.Owner = r.U32();
         int n = r.U8();
         if (r.Failed || n > MaxMembers) return false;
+        m.Count = n;
         m.Members = new SnapshotMember[n];
         for (int i = 0; i < n; i++)
             m.Members[i] = new SnapshotMember
@@ -227,6 +229,7 @@ internal static class WingNet
     private static readonly Dictionary<INetworkPlayer, float> hellos = new Dictionary<INetworkPlayer, float>();
     private static readonly HashSet<INetworkPlayer> answered = new HashSet<INetworkPlayer>();
     private static readonly HashSet<INetworkPlayer> silent = new HashSet<INetworkPlayer>();
+    private static readonly SenderThrottle clientThrottle = new SenderThrottle(64);
 
     private static string Version => WingLog.FullVersion;
 
@@ -294,6 +297,7 @@ internal static class WingNet
         wasAllowed = true;
         NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
         if (nm == null || nm.Server == null || !nm.Server.Active) return;
+        clientThrottle.Prune(Time.unscaledTime);
         if ((snapshotClock += dt) >= SnapshotSeconds)
         {
             snapshotClock = 0f;
@@ -334,7 +338,7 @@ internal static class WingNet
     }
 
     private static void Forget(INetworkPlayer p) { hellos.Remove(p); answered.Remove(p); silent.Remove(p); }
-    private static void ClearPlayers() { hellos.Clear(); answered.Clear(); silent.Clear(); }
+    private static void ClearPlayers() { hellos.Clear(); answered.Clear(); silent.Clear(); clientThrottle.Clear(); }
 
     private static void OnServerState(bool active)
     {
@@ -376,9 +380,10 @@ internal static class WingNet
 
     private static void GreetPlayer(INetworkPlayer p, float now)
     {
-        if (p == null) return;
+        if (p == null || !p.IsAuthenticated) return;
         if (!hellos.TryGetValue(p, out float at))
         {
+            if (hellos.Count >= 128) ClearPlayers();
             var w = new ByteWriter(buffer);
             new WcHello { ModVersion = Version, PerPlayer = 8, Total = 16 }.Encode(w);
             p.Send(new WcToClient { Payload = buffer, Count = w.Length }, Channel.Reliable);
@@ -389,10 +394,22 @@ internal static class WingNet
             WingLog.Logger?.LogWarning($"[Net] a player did not answer the hello in {SilentSeconds:0} s: Wing Command is missing there");
     }
 
+    private static ulong SenderKey(INetworkPlayer player) =>
+        player.TryGetPlayer<Player>(out Player p) && p != null
+            ? PlayerIdentity.Of(p)
+            : unchecked((ulong)(uint)player.GetHashCode() | 0x4000000000000000UL);
+
     private static void FromClient(INetworkPlayer player, WcToHost m)
     {
-        if (Disabled || !MissionProfile.AllowsModule("wing")) return;
+        if (Disabled || !MissionProfile.AllowsModule("wing") || !GameAccess.IsServer() ||
+            player == null || !player.IsAuthenticated) return;
+        if (!clientThrottle.Allow(SenderKey(player), Time.unscaledTime, 0.25f)) return;
         In++;
+        if (m.Payload == null || m.Count < 2 || m.Count > Protocol.MaxMessage || m.Count > m.Payload.Length)
+        {
+            DecodeFailures++;
+            return;
+        }
         ByteReader r = WireCodec.Open(m.Payload, 0, m.Count, out MessageKind kind);
         if (kind == MessageKind.HelloReply && WcHelloReply.TryDecode(r, out WcHelloReply reply))
         {
@@ -409,16 +426,19 @@ internal static class WingNet
     private static void SendSnapshots()
     {
         WingService wing = WingService.Instance;
-        if (wing == null) return;
+        if (wing == null || answered.Count == 0) return;
+        int length = -1;
         foreach (INetworkPlayer p in answered)
         {
-            if (!p.IsHost) continue;
-            int n = wing.FillSnapshot(snapshotMembers);
-            var members = new SnapshotMember[n];
-            Array.Copy(snapshotMembers, members, n);
-            var w = new ByteWriter(buffer);
-            new WcSnapshot { Tick = ++snapshotTick, Owner = HostWing, Members = members }.Encode(w);
-            p.Send(new WcToClient { Payload = buffer, Count = w.Length }, Channel.Unreliable);
+            if (p == null || !p.IsAuthenticated || p.IsHost) continue;
+            if (length < 0)
+            {
+                int n = wing.FillSnapshot(snapshotMembers);
+                var w = new ByteWriter(buffer);
+                new WcSnapshot { Tick = ++snapshotTick, Owner = HostWing, Count = n, Members = snapshotMembers }.Encode(w);
+                length = w.Length;
+            }
+            p.Send(new WcToClient { Payload = buffer, Count = length }, Channel.Unreliable);
             Out++;
         }
     }
@@ -427,10 +447,15 @@ internal static class WingNet
     {
         if (Disabled || !MissionProfile.AllowsModule("wing")) return;
         In++;
+        if (m.Payload == null || m.Count < 2 || m.Count > Protocol.MaxMessage || m.Count > m.Payload.Length)
+        {
+            DecodeFailures++;
+            return;
+        }
         ByteReader r = WireCodec.Open(m.Payload, 0, m.Count, out MessageKind kind);
         if (kind == MessageKind.Snapshot)
         {
-            if (!HostGreeted || !WcSnapshot.TryDecode(r, out WcSnapshot snapshot)) { DecodeFailures++; return; }
+            if (!ClientOnly || !HostGreeted || !WcSnapshot.TryDecode(r, out WcSnapshot snapshot)) { DecodeFailures++; return; }
             if (Mirror == null) Mirror = new WingMirror(snapshot.Owner);
             if (Mirror.Apply(snapshot, Time.unscaledTime)) SnapshotsIn++;
             return;

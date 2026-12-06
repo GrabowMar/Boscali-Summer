@@ -179,10 +179,6 @@ internal sealed partial class StatusPanel
 
     public bool ShowsWing => wingPainted && root != null && root.gameObject.activeInHierarchy;
 
-    internal bool RwrOpen => rwrOpen;
-    internal bool FiresOpen => slotOpen[ScopeLayout.SlotFires];
-    internal bool WingSide => paintedGeo.Slot2.Present && paintedGeo.Slot2.X < (paintedGeo.Sys.Present ? paintedGeo.Sys.X : paintedGeo.Width - ScopeLayout.WingW);
-
     private bool wingPainted;
 
     public bool TryGetScreenBox(out float left, out float top, out float right, out float bottom)

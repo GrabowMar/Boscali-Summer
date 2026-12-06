@@ -246,12 +246,25 @@ internal sealed class SeaSpray
         wake.Play();
     }
 
+    private static Material cachedSpraySource;
+
     private static Material GameSprayMaterial()
     {
-        Material[] all = Resources.FindObjectsOfTypeAll<Material>();
-        for (int i = 0; i < all.Length; i++)
-            if (all[i] != null && all[i].name == "WaterSpray") return new Material(all[i]) { name = "BoscaliSeaSpray", hideFlags = HideFlags.HideAndDontSave };
-        return null;
+        if (cachedSpraySource == null)
+        {
+            Material[] all = Resources.FindObjectsOfTypeAll<Material>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].name == "WaterSpray")
+                {
+                    cachedSpraySource = all[i];
+                    break;
+                }
+            }
+        }
+        return cachedSpraySource != null
+            ? new Material(cachedSpraySource) { name = "BoscaliSeaSpray", hideFlags = HideFlags.HideAndDontSave }
+            : null;
     }
 
     private static Texture2D LaceTexture()

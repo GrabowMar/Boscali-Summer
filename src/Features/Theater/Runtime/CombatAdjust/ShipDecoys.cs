@@ -50,11 +50,10 @@ internal sealed class ShipDecoys
                 if (e.DecoyJudgedSalvo < salvo && (ship.transform.position - m.transform.position).sqrMagnitude <= ReachMetres * ReachMetres)
                 {
                     e.DecoyJudgedSalvo = salvo;
-                    if (CombatStats.ForceReactions || Seeded.Roll01(MissileBook.Id(m), ship.persistentID.Id, (uint)salvo) < Triggers.DecoyChance(e.Kind))
+                    if (Seeded.Roll01(MissileBook.Id(m), ship.persistentID.Id, (uint)salvo) < Triggers.DecoyChance(e.Kind))
                     {
                         e.Seduced = true;
                         e.DecoyPoint = s.Point;
-                        CombatStats.Seduced++;
                     }
                 }
             }
@@ -77,7 +76,6 @@ internal sealed class ShipDecoys
         s.Point = ship.GlobalPosition() + beam + Vector3.up * 20f;
         s.Fired++;
         s.Last = now;
-        CombatStats.DecoySalvos++;
         SmokeCloudVisual.Decoy(s.Point);
     }
 }

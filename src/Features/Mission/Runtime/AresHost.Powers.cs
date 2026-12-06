@@ -181,15 +181,25 @@ internal sealed partial class AresHost
 
     public string ArmLevel() => Arm("LEVEL", "LEVEL: right-click the centre; every building within 200 m falls.", false, (at, heading) => LevelAt(at));
 
+    private readonly Collider[] levelColliders = new Collider[512];
+    private readonly HashSet<MapBuilding> levelBuildings = new HashSet<MapBuilding>();
+    private readonly List<Unit> levelUnits = new List<Unit>(128);
+
     public string LevelAt(GlobalPosition at)
     {
         if (!Host(out string refusal)) return Say(refusal);
         Vector3 centre = Ground(at, out _);
         float r2 = LevelRadius * LevelRadius;
         int fallen = 0;
-        foreach (MapBuilding building in FindObjectsOfType<MapBuilding>())
+        levelBuildings.Clear();
+        int hits = Physics.OverlapSphereNonAlloc(centre, LevelRadius, levelColliders, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits; i++)
         {
-            if (building == null || (building.transform.position - centre).sqrMagnitude > r2) continue;
+            Collider col = levelColliders[i];
+            if (col == null) continue;
+            MapBuilding building = col.GetComponentInParent<MapBuilding>();
+            if (building == null || !levelBuildings.Add(building)) continue;
+            if ((building.transform.position - centre).sqrMagnitude > r2) continue;
             try
             {
                 building.TakeDamage(0f, 0f, 1f, 0f, 100000f, default);
@@ -197,12 +207,18 @@ internal sealed partial class AresHost
             }
             catch (Exception error) { log?.LogWarning("[Ares] level: " + error.Message); }
         }
-        foreach (Unit unit in UnitRegistry.allUnits.ToArray())
-            if (unit is Building building && !building.disabled && (building.transform.position - centre).sqrMagnitude <= r2)
+        levelBuildings.Clear();
+        levelUnits.Clear();
+        levelUnits.AddRange(UnitRegistry.allUnits);
+        for (int i = 0; i < levelUnits.Count; i++)
+        {
+            if (levelUnits[i] is Building building && !building.disabled && (building.transform.position - centre).sqrMagnitude <= r2)
             {
                 building.DisableUnit();
                 fallen++;
             }
+        }
+        levelUnits.Clear();
         return Say(fallen > 0 ? "LEVELLED: " + fallen + " building(s)." : "No buildings within 200 m.");
     }
 }

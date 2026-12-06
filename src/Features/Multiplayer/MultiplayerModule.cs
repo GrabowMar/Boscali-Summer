@@ -60,6 +60,11 @@ internal sealed class MultiplayerModule : FeatureModule
 
         ctx.AddNetMessage<CommsUpMessage>(CommsWire.WriteUp, CommsWire.ReadUp, onServer: commsNet.ReceiveUp);
         ctx.AddNetMessage<CommsDownMessage>(CommsWire.WriteDown, CommsWire.ReadDown, onClient: commsNet.ReceiveDown);
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += commsNet.OnPeerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= commsNet.OnPeerAuthenticated);
+        }
 
         CommsState.BoxSelectionBlocked = () => comms != null && comms.BlocksBoxSelection;
         CommsState.QuickCalls.Bind(

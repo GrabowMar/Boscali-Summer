@@ -25,15 +25,17 @@ internal struct HostSettingsMessage
     public string Version;
     public string Map;
     public byte Flags;
+    public string DisabledBattlefield;
     public string[] Keys;
     public string[] Values;
 }
 
 internal sealed class SessionNet : MonoBehaviour
 {
-    internal const byte ProtocolVersion = 2;
+    internal const byte ProtocolVersion = 3;
     internal const byte FlagReply = 1;
     internal const byte FlagComplete = 2;
+    internal const byte FlagBattlefield = 4;
 
     private const string HudChannel = "session";
     private const float HelloInterval = 4f;
@@ -44,6 +46,7 @@ internal sealed class SessionNet : MonoBehaviour
     private const int MaximumPeers = 64;
     private const int MaximumVersionLength = 32;
     private const int MaximumMapsLength = 160;
+    private const int MaximumDisabledLength = 512;
 
     private readonly Dictionary<string, ConfigEntryBase> allowed =
         new Dictionary<string, ConfigEntryBase>(StringComparer.Ordinal);
@@ -53,7 +56,7 @@ internal sealed class SessionNet : MonoBehaviour
     private readonly HashSet<ConfigEntryBase> owned = new HashSet<ConfigEntryBase>();
     private readonly HashSet<ConfigEntryBase> dirty = new HashSet<ConfigEntryBase>();
     private readonly Dictionary<INetworkPlayer, float> peers = new Dictionary<INetworkPlayer, float>();
-    private readonly Dictionary<INetworkPlayer, float> lastHello = new Dictionary<INetworkPlayer, float>();
+    private readonly SenderThrottle helloThrottle = new SenderThrottle(MaximumPeers);
     private readonly Dictionary<INetworkPlayer, string> peerMaps = new Dictionary<INetworkPlayer, string>();
     private readonly Dictionary<INetworkPlayer, float> turnedAway = new Dictionary<INetworkPlayer, float>();
     private readonly List<INetworkPlayer> leaving = new List<INetworkPlayer>();
@@ -80,6 +83,7 @@ internal sealed class SessionNet : MonoBehaviour
     private bool sessionActive;
     private bool applying;
     private bool wasServer;
+    private bool battlefieldDirty;
 
     public void Configure(SettingsRegistry settingsRegistry, NetHub netHub, ManualLogSource log)
     {
@@ -91,6 +95,7 @@ internal sealed class SessionNet : MonoBehaviour
         SyncRegistry();
         if (registry != null && registry.File != null)
             registry.File.SettingChanged += OnSettingChanged;
+        MissionProfile.Changed += OnProfileChanged;
     }
 
     internal void OnPeerAuthenticated(INetworkPlayer player)
@@ -136,8 +141,9 @@ internal sealed class SessionNet : MonoBehaviour
         {
             wasServer = true;
             if (sessionActive) EndSession("now hosting");
+            else MissionProfile.ClearRemoteBattlefieldOverrides();
             CheckPeerMaps(now);
-            if (dirty.Count > 0 && now >= nextFlush)
+            if ((dirty.Count > 0 || battlefieldDirty) && now >= nextFlush)
             {
                 nextFlush = now + FlushInterval;
                 PushChanges();
@@ -155,6 +161,7 @@ internal sealed class SessionNet : MonoBehaviour
         if (client == null || !client.Active)
         {
             if (sessionActive) EndSession("left the server");
+            else MissionProfile.ClearRemoteBattlefieldOverrides();
             ResetHandshake();
             return;
         }
@@ -195,6 +202,7 @@ internal sealed class SessionNet : MonoBehaviour
     {
         if (now < nextMapCheck) return;
         nextMapCheck = now + 1f;
+        helloThrottle.Prune(now);
         string hosted = MapBuilds.Hosted();
 
         leaving.Clear();
@@ -231,7 +239,6 @@ internal sealed class SessionNet : MonoBehaviour
     {
         if (player == null) return;
         peers.Remove(player);
-        lastHello.Remove(player);
         peerMaps.Remove(player);
         turnedAway.Remove(player);
     }
@@ -239,10 +246,11 @@ internal sealed class SessionNet : MonoBehaviour
     private void ClearServerState()
     {
         peers.Clear();
-        lastHello.Clear();
+        helloThrottle.Clear();
         peerMaps.Clear();
         turnedAway.Clear();
         dirty.Clear();
+        battlefieldDirty = false;
         checkedMap = "";
     }
 
@@ -267,15 +275,19 @@ internal sealed class SessionNet : MonoBehaviour
         catch { return null; }
     }
 
+    private static ulong PeerKey(INetworkPlayer sender) =>
+        sender.TryGetPlayer<Player>(out Player player) && player != null
+            ? PlayerIdentity.Of(player)
+            : (0x4000000000000000UL | unchecked((uint)sender.GetHashCode()));
+
     internal void ReceiveHello(INetworkPlayer sender, SessionHello hello)
     {
         if (registry == null || !GameAccess.IsServer() || hello.Protocol != ProtocolVersion ||
-            sender == null || !sender.IsAuthenticated)
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected)
             return;
 
         float now = Time.unscaledTime;
-        if (lastHello.TryGetValue(sender, out float last) && now - last < HelloSpacing) return;
-        lastHello[sender] = now;
+        if (!helloThrottle.Allow(PeerKey(sender), now, HelloSpacing)) return;
         if (!peers.ContainsKey(sender) && peers.Count >= MaximumPeers) EvictOldestPeer();
         peers[sender] = now;
 
@@ -297,11 +309,12 @@ internal sealed class SessionNet : MonoBehaviour
             if (switchEntries[i] != null)
                 outgoing.Add(new KeyValuePair<string, string>(SettingsRegistry.Key(switchEntries[i]), switchEntries[i].GetSerializedValue()));
 
+        string disabledBattlefield = MissionProfile.DisabledBattlefieldList;
         List<KeyValuePair<string[], string[]>> chunks = HostValueChunks.Split(outgoing);
         for (int i = 0; i < chunks.Count; i++)
         {
-            byte flags = (byte)(FlagReply | (i == chunks.Count - 1 ? FlagComplete : 0));
-            if (!TrySend(sender, Message(flags, chunks[i]))) break;
+            byte flags = (byte)(FlagReply | (i == 0 ? FlagBattlefield : 0) | (i == chunks.Count - 1 ? FlagComplete : 0));
+            if (!TrySend(sender, Message(flags, chunks[i], i == 0 ? disabledBattlefield : ""))) break;
         }
     }
 
@@ -323,6 +336,12 @@ internal sealed class SessionNet : MonoBehaviour
         if (oldest != null) RemovePeer(oldest);
     }
 
+    private void OnProfileChanged()
+    {
+        if (applying || !GameAccess.IsServer() || peers.Count == 0) return;
+        battlefieldDirty = true;
+    }
+
     private void OnSettingChanged(object sender, SettingChangedEventArgs change)
     {
         if (applying || change?.ChangedSetting == null || !GameAccess.IsServer()) return;
@@ -334,18 +353,33 @@ internal sealed class SessionNet : MonoBehaviour
     private void PushChanges()
     {
         outgoing.Clear();
-        foreach (ConfigEntryBase entry in dirty)
-            outgoing.Add(new KeyValuePair<string, string>(SettingsRegistry.Key(entry), entry.GetSerializedValue()));
+        bool sendBattlefield = battlefieldDirty;
+        battlefieldDirty = false;
+        if (sendBattlefield)
+        {
+            SyncRegistry();
+            IReadOnlyList<ConfigEntryBase> hostEntries = registry.HostEntries;
+            for (int i = 0; i < hostEntries.Count; i++)
+                if (hostEntries[i] != null)
+                    outgoing.Add(new KeyValuePair<string, string>(SettingsRegistry.Key(hostEntries[i]), hostEntries[i].GetSerializedValue()));
+        }
+        else
+        {
+            foreach (ConfigEntryBase entry in dirty)
+                outgoing.Add(new KeyValuePair<string, string>(SettingsRegistry.Key(entry), entry.GetSerializedValue()));
+        }
         dirty.Clear();
         if (peers.Count == 0) return;
 
+        string disabledBattlefield = sendBattlefield ? MissionProfile.DisabledBattlefieldList : "";
         List<KeyValuePair<string[], string[]>> chunks = HostValueChunks.Split(outgoing);
         dropped.Clear();
         foreach (KeyValuePair<INetworkPlayer, float> peer in peers)
         {
             for (int i = 0; i < chunks.Count; i++)
             {
-                if (TrySend(peer.Key, Message(0, chunks[i]))) continue;
+                byte flags = i == 0 && sendBattlefield ? FlagBattlefield : (byte)0;
+                if (TrySend(peer.Key, Message(flags, chunks[i], i == 0 ? disabledBattlefield : ""))) continue;
                 dropped.Add(peer.Key);
                 break;
             }
@@ -353,13 +387,14 @@ internal sealed class SessionNet : MonoBehaviour
         for (int i = 0; i < dropped.Count; i++) RemovePeer(dropped[i]);
     }
 
-    private static HostSettingsMessage Message(byte flags, KeyValuePair<string[], string[]> chunk) =>
+    private static HostSettingsMessage Message(byte flags, KeyValuePair<string[], string[]> chunk, string disabledBattlefield) =>
         new HostSettingsMessage
         {
             Protocol = ProtocolVersion,
             Version = Plugin.PluginVersion,
             Map = MapBuilds.Hosted(),
             Flags = flags,
+            DisabledBattlefield = disabledBattlefield ?? "",
             Keys = chunk.Key,
             Values = chunk.Value,
         };
@@ -378,11 +413,16 @@ internal sealed class SessionNet : MonoBehaviour
         }
     }
 
-    internal void ReceiveSettings(INetworkPlayer _, HostSettingsMessage message)
+    internal void ReceiveSettings(INetworkPlayer sender, HostSettingsMessage message)
     {
         if (registry == null || GameAccess.IsServer() || message.Protocol != ProtocolVersion || registry.File == null ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
             message.Keys == null || message.Values == null || message.Keys.Length != message.Values.Length ||
             message.Keys.Length > HostValueChunks.MaximumEntries)
+            return;
+
+        NetworkClient client = ClientOrNull();
+        if (client == null || !client.Active || !client.IsConnected || !ReferenceEquals(sender, client.Player))
             return;
 
         if ((message.Flags & FlagReply) != 0)
@@ -404,8 +444,11 @@ internal sealed class SessionNet : MonoBehaviour
             }
         }
 
-        SyncRegistry();
         if (!sessionActive) BeginSession();
+        if ((message.Flags & FlagBattlefield) != 0)
+            MissionProfile.ApplyRemoteBattlefieldOverrides(MissionProfile.Parse(message.DisabledBattlefield));
+        SyncRegistry();
+
         int changed = 0;
         applying = true;
         try
@@ -450,7 +493,11 @@ internal sealed class SessionNet : MonoBehaviour
 
     private void EndSession(string reason)
     {
-        if (!sessionActive || registry?.File == null) return;
+        if (!sessionActive || registry?.File == null)
+        {
+            MissionProfile.ClearRemoteBattlefieldOverrides();
+            return;
+        }
         SyncRegistry();
         applying = true;
         try
@@ -461,6 +508,7 @@ internal sealed class SessionNet : MonoBehaviour
         {
             applying = false;
         }
+        MissionProfile.ClearRemoteBattlefieldOverrides();
         ConfigMenu.SetReadOnly(registry.HostEntries, false);
         registry.File.SaveOnConfigSet = savedSaveOnSet;
         sessionActive = false;
@@ -490,6 +538,8 @@ internal sealed class SessionNet : MonoBehaviour
     private void OnDestroy()
     {
         EndSession("unloading");
+        MissionProfile.ClearRemoteBattlefieldOverrides();
+        MissionProfile.Changed -= OnProfileChanged;
         if (registry?.File != null) registry.File.SettingChanged -= OnSettingChanged;
         ClearServerState();
     }
@@ -519,6 +569,7 @@ internal sealed class SessionNet : MonoBehaviour
         w.WriteString(NetText.Clip(v.Version, MaximumVersionLength));
         w.WriteString(NetText.Clip(v.Map ?? "", MaximumMapsLength));
         w.WriteByte(v.Flags);
+        w.WriteString(NetText.Clip(v.DisabledBattlefield ?? "", MaximumDisabledLength));
         int count = v.Keys == null || v.Values == null ? 0 : Math.Min(v.Keys.Length, v.Values.Length);
         if (count > HostValueChunks.MaximumEntries) count = HostValueChunks.MaximumEntries;
         w.WriteByte((byte)count);
@@ -537,6 +588,7 @@ internal sealed class SessionNet : MonoBehaviour
         message.Version = NetText.Clip(r.ReadString(), MaximumVersionLength);
         message.Map = NetText.Clip(r.ReadString(), MaximumMapsLength);
         message.Flags = r.ReadByte();
+        message.DisabledBattlefield = NetText.Clip(r.ReadString(), MaximumDisabledLength);
         int count = r.ReadByte();
         if (count > HostValueChunks.MaximumEntries) return message;
         var keys = new string[count];

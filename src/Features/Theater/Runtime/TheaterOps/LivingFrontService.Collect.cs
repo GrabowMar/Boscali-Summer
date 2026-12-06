@@ -78,7 +78,6 @@ internal sealed partial class LivingFrontService
     {
         fixes.Clear(); ownGround.Clear();
         war.GroundSeen = false;
-        war.HostileFixes = 0;
         scanWar = war; scanAt = 0; scanNow = now;
     }
 
@@ -117,7 +116,6 @@ internal sealed partial class LivingFrontService
             }
             if (!float.IsFinite(at.x) || !float.IsFinite(at.z)) continue;
             fixes.Add(new ContactFix(at.x, at.z, kind));
-            if (kind == ContactKind.HostileSurface || kind == ContactKind.HostileAir) war.HostileFixes++;
             if (kind == ContactKind.FriendlyGround || kind == ContactKind.FriendlyCarrier) ownGround.Add(new Vector2(at.x, at.z));
         }
         scanAt = end;
@@ -221,7 +219,6 @@ internal sealed partial class LivingFrontService
             int hostile = rings.NearHostile + rings.HostileAirNear;
             if (hostile > 0) postScratch.Add((hostile, i));
         }
-        war.PostsHit = postScratch.Count;
         postScratch.Sort((a, b) => a.Hostile != b.Hostile ? b.Hostile.CompareTo(a.Hostile) : string.CompareOrdinal(war.Places[a.Index].Id, war.Places[b.Index].Id));
         for (int i = 0, added = 0; i < postScratch.Count && added < LivingWarRules.ReservedBaseSlots && war.Candidates.Count < LivingWarRules.MaximumFronts; i++)
         {

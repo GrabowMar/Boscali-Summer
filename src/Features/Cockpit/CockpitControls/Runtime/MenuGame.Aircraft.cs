@@ -14,8 +14,11 @@ internal static partial class MenuGame
     private const float AirborneRadarAlt = 0.2f;
     private const float BayHold = 1e9f, BayHeldAbove = 1e6f;
 
-    private static Aircraft flareOwner;
+    private static Aircraft flareOwner, bayDoorOwner;
     private static FlareEjector[] flareEjectors;
+    private static BayDoor[] bayDoors;
+    private static readonly List<Unit> unitScratch = new List<Unit>(16);
+    private static readonly List<Missile> missileScratch = new List<Missile>(16);
 
     private static Action Bind(MenuRow row) => BindVanilla(row) ?? BindContracts(row);
 
@@ -105,7 +108,7 @@ internal static partial class MenuGame
         w.GunsLinked = CockpitStateProbe.GunsLinked(wm) ?? false;
         w.HasTurrets = wm.StationsWithTurrets() > 0 && CombatHUD.i != null;
         w.TurretAuto = CombatHUD.i != null && CombatHUD.i.turretAutoControl;
-        BayDoor[] doors = a.GetComponentsInChildren<BayDoor>(true);
+        BayDoor[] doors = BayDoorsOf(a);
         w.HasBayDoors = doors.Length > 0;
         w.BayDoorsOpen = BayHeld(doors);
         if (AircraftCapabilityState.CarrierBay.Available && AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
@@ -355,14 +358,21 @@ internal static partial class MenuGame
         if (targets == null || targets.Count < 2) return;
         Unit nearest = null;
         float best = float.MaxValue;
-        foreach (Unit t in targets)
+        for (int i = 0; i < targets.Count; i++)
         {
+            Unit t = targets[i];
             if (t == null) continue;
             float d = (t.transform.position - a.transform.position).sqrMagnitude;
             if (d < best) { best = d; nearest = t; }
         }
-        foreach (Unit t in targets.ToArray())
-            if (t != null && t != nearest) hud.DeSelectUnit(t);
+        unitScratch.Clear();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            Unit t = targets[i];
+            if (t != null && t != nearest) unitScratch.Add(t);
+        }
+        for (int i = 0; i < unitScratch.Count; i++) hud.DeSelectUnit(unitScratch[i]);
+        unitScratch.Clear();
     }
 
     private static int NearestThreat(Aircraft a, out Aircraft nearest, out float metres)
@@ -392,8 +402,14 @@ internal static partial class MenuGame
         if (targets == null || NearestThreat(a, out Aircraft threat, out _) == 0) return;
         if (!targets.Contains(threat)) hud.SelectUnit(threat);
         if (!targets.Contains(threat)) return;
-        foreach (Unit t in targets.ToArray())
-            if (t != threat) hud.DeSelectUnit(t);
+        unitScratch.Clear();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            Unit t = targets[i];
+            if (t != threat) unitScratch.Add(t);
+        }
+        for (int i = 0; i < unitScratch.Count; i++) hud.DeSelectUnit(unitScratch[i]);
+        unitScratch.Clear();
     }
 
     private static void TargetInbound(Aircraft a)
@@ -402,8 +418,20 @@ internal static partial class MenuGame
         MissileWarning warning = a.GetMissileWarningSystem();
         var targets = hud != null ? hud.GetTargetList() : null;
         if (targets == null || warning == null || warning.knownMissiles == null) return;
-        foreach (Missile m in warning.knownMissiles.ToArray())
-            if (m != null && !m.disabled && !targets.Contains(m)) hud.SelectUnit(m);
+        missileScratch.Clear();
+        for (int i = 0; i < warning.knownMissiles.Count; i++)
+        {
+            Missile m = warning.knownMissiles[i];
+            if (m != null && !m.disabled && !targets.Contains(m)) missileScratch.Add(m);
+        }
+        for (int i = 0; i < missileScratch.Count; i++) hud.SelectUnit(missileScratch[i]);
+        missileScratch.Clear();
+    }
+
+    private static BayDoor[] BayDoorsOf(Aircraft a)
+    {
+        if (bayDoorOwner != a) { bayDoorOwner = a; bayDoors = a.GetComponentsInChildren<BayDoor>(true); }
+        return bayDoors;
     }
 
     private static bool BayHeld(BayDoor[] doors)
@@ -415,7 +443,7 @@ internal static partial class MenuGame
 
     private static void ToggleBayDoors(Aircraft a)
     {
-        BayDoor[] doors = a.GetComponentsInChildren<BayDoor>(true);
+        BayDoor[] doors = BayDoorsOf(a);
         float timer = BayHeld(doors) ? 0f : BayHold;
         foreach (BayDoor door in doors)
             if (door != null) door.OpenDoor(timer);

@@ -170,8 +170,6 @@ internal sealed class DownlinkPane
     private float zoomShown = 1f, zoomTarget = 1f, nextZoomSend, nextPanSend;
     private Vector2 dragLast, panAcc;
 
-    private readonly Vector2[] tail = new Vector2[4];
-    private int tailN, tailId;
     private bool lockShown;
     private Vector2 lockAt;
     private string grid = "";
@@ -366,22 +364,11 @@ internal sealed class DownlinkPane
             ? "CONJUNCTION IN " + FrontKit.Clock(view.IncomingPassSeconds)
             : "LAUNCH IN " + FrontKit.Clock(view.IncomingSeconds) + "  /  CONJUNCTION " + FrontKit.Clock(view.IncomingPassSeconds));
 
-    private static void Slab(FrontVector g, float x, float y, float w, float h, Color accent)
-    {
-        g.Rect(x, y, w, h, RoomInk.Plate.WithAlpha(0.92f));
-        g.Frame(x, y, w, h, 1f, RoomInk.Bezel.WithAlpha(0.85f));
-        g.Rect(x, y, 3f, h, accent.WithAlpha(0.9f));
-    }
+    private static void Slab(FrontVector g, float x, float y, float w, float h, Color accent) =>
+        FrontKit.Slab(g, x, y, w, h, RoomInk.Plate.WithAlpha(0.92f), RoomInk.Bezel.WithAlpha(0.85f), accent);
 
-    private static TMP_Text Wrap(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions align)
-    {
-        TMP_Text t = FrontKit.Mono(p, name, x, y, w, h, size, align);
-        t.enableWordWrapping = true;
-        t.enableAutoSizing = true;
-        t.fontSizeMin = AvTokens.FontMicro;
-        t.fontSizeMax = size;
-        return t;
-    }
+    private static TMP_Text Wrap(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions align) =>
+        FrontKit.Wrap(p, name, x, y, w, h, size, align, autoSize: true);
 
     public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse)
     {
@@ -391,15 +378,8 @@ internal sealed class DownlinkPane
         return BoscaliSummer.Core.Ui.CursorShape.None;
     }
 
-    private static AvControl Tool(RectTransform p, string label, AvIcon icon, float x, float y, float w, float h, Action click, string help)
-    {
-        AvControl c = AvControl.Make(p, new AvControl.Spec(label, click, AvButtonStyle.Default, icon));
-        c.Accent = RoomInk.Ice;
-        AvLay.Place(c.Rect, x, y, w, h);
-        c.SingleLine();
-        c.Help = help;
-        return c;
-    }
+    private static AvControl Tool(RectTransform p, string label, AvIcon icon, float x, float y, float w, float h, Action click, string help) =>
+        FrontKit.Button(p, label, x, y, w, h, RoomInk.Ice, click, help, AvButtonStyle.Default, icon);
 
     private static RawImage Raw(RectTransform p, string name)
     {
@@ -425,13 +405,7 @@ internal sealed class DownlinkPane
 
     private static void Help(AvControl c, string s) { if (c.Help != s) c.Help = s; }
 
-    private bool Local(Vector2 mouse, out Vector2 p)
-    {
-        p = default;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(pic, mouse, null, out Vector2 lp)) return false;
-        p = new Vector2(lp.x - pic.rect.xMin, pic.rect.yMax - lp.y);
-        return true;
-    }
+    private bool Local(Vector2 mouse, out Vector2 p) => FrontKit.Local(pic, mouse, out p);
 
     private void Crop(SpaceFeedView f) => SpaceFeedRules.CoverCrop(pw / ph, f.ImageAspect, out u0, out v0, out uw, out vh);
 
@@ -557,8 +531,7 @@ internal sealed class DownlinkPane
     private void DrawFx(float k)
     {
         fx.Clear();
-        if (live && phase <= 1 && wideOk) Wide(phase == 0 ? 1f : 1f - k, k);
-        if (live && phase == 1) Streaks(k);
+        if (live && phase <= 1 && wideOk) Wide(phase == 0 ? 1f : 1f - k);
         if (live && phase == 2)
         {
             float ys = k * ph, yb = Mathf.Floor(k * Bands) / Bands * ph;
@@ -570,7 +543,7 @@ internal sealed class DownlinkPane
         fx.Flush();
     }
 
-    private void Wide(float a, float k)
+    private void Wide(float a)
     {
         if (mapTex == null)
         {
@@ -583,29 +556,13 @@ internal sealed class DownlinkPane
         float r = wideRadius * pw;
         fx.Disc(c, r, Own.WithAlpha(0.08f * a), 72);
         fx.Ring(c, r, 1.8f, Own.WithAlpha(0.9f * a), 96);
-        fx.Ring(c, r + 7f, 1f, Own.WithAlpha(0.35f * a), 96, 1f, 1f);
         Sat(fx, c, Own.WithAlpha(a), true, 0.9f);
         Rect z = zoomRect;
         Vector2 lc = z.center;
         Color amber = RoomInk.Telemetry;
         fx.Line(new Vector2(0f, lc.y), new Vector2(pw, lc.y), 1f, amber.WithAlpha(0.35f * a));
         fx.Line(new Vector2(lc.x, 0f), new Vector2(lc.x, ph), 1f, amber.WithAlpha(0.35f * a));
-        float pulse = 0.55f + 0.45f * Mathf.Sin(k * Mathf.PI * 3f);
-        for (int i = 3; i >= 1; i--) fx.Frame(z.x - i * 3.5f, z.y - i * 3.5f, z.width + i * 7f, z.height + i * 7f, 3f, amber.WithAlpha(0.13f * (4 - i) * pulse * a));
         fx.Frame(z.x, z.y, z.width, z.height, 2f, amber.WithAlpha(a));
-    }
-
-    private void Streaks(float k)
-    {
-        Vector2 c = new Vector2(pw * 0.5f, ph * 0.5f);
-        float diag = Mathf.Sqrt(pw * pw + ph * ph) * 0.5f, a = 0.5f * (1f - k) + 0.08f;
-        for (int i = 0; i < 32; i++)
-        {
-            float ang = i * (2f * Mathf.PI / 32f) + (i * 0.618f % 1f) * 0.15f, jitter = (i * 7 % 5) / 5f;
-            Vector2 d = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-            float r1 = diag * (0.1f + 0.75f * k + 0.08f * jitter), r2 = r1 + diag * (0.08f + 0.24f * k);
-            fx.Line(c + d * r1, c + d * r2, i % 3 == 0 ? 1.6f : 1f, RoomInk.Engrave.WithAlpha(a * (i % 2 == 0 ? 1f : 0.55f)));
-        }
     }
 
     public void Paint(FrontRoomView v)
@@ -618,7 +575,7 @@ internal sealed class DownlinkPane
         bool sourceUp = false;
         for (int k = 0; k < birds.Length; k++)
         {
-            bool up = k < v.Fleet.Count && v.Fleet[k].Up;
+            bool up = TryBird(v, k, out OrbitTrackView tb) && tb.Alive;
             if (up && firstUp < 0) firstUp = k;
             sourceUp |= up && k == (int)f.Source;
             OpsKit.Enable(birds[k], up);
@@ -687,7 +644,7 @@ internal sealed class DownlinkPane
             Crosshair(f);
             Compass(f);
             ZoomScale(f, zoom);
-            LockMarks(f);
+            LockMarks();
         }
         else { zTop.text = ""; zBot.text = ""; zCur.text = ""; }
         Strike(f);
@@ -848,23 +805,10 @@ internal sealed class DownlinkPane
         FrontKit.Set(zCur, SpaceFeedRules.ZoomWord(zoom), ice);
     }
 
-    private void LockMarks(SpaceFeedView f)
+    private void LockMarks()
     {
         if (!lockShown) return;
-        Color red = Mc.NoGo;
-        hud.Frame(lockAt.x - 16f, lockAt.y - 16f, 32f, 32f, 2f, red.WithAlpha(0.35f));
-        hud.Frame(lockAt.x - 21f, lockAt.y - 21f, 42f, 42f, 1.4f, red.WithAlpha(0.15f));
-        if (tailN < 2) return;
-        float ppm = PxPerMetre(f);
-        Vector2 now = tail[tailN - 1], prev = lockAt;
-        for (int i = tailN - 2; i >= 0; i--)
-        {
-            Vector2 d = tail[i] - now, p = lockAt + new Vector2(d.x, -d.y) * ppm;
-            if ((p - lockAt).sqrMagnitude < 4f) continue;
-            hud.Dashed(prev, p, 1.2f, red.WithAlpha(0.45f), 3f, 3f);
-            hud.Disc(p, 2.8f, red.WithAlpha(0.25f + 0.45f * (i + 1) / (tailN - 1)), 10);
-            prev = p;
-        }
+        hud.Frame(lockAt.x - 16f, lockAt.y - 16f, 32f, 32f, 2f, Mc.NoGo.WithAlpha(0.55f));
     }
 
     private void Strike(SpaceFeedView f)
@@ -942,13 +886,6 @@ internal sealed class DownlinkPane
         Color whatInk, stareInk = steel;
         if (b.Has)
         {
-            Vector2 at = new Vector2(b.X, b.Z);
-            if (b.Id != tailId) { tailId = b.Id; tailN = 0; }
-            if (tailN == 0 || (at - tail[tailN - 1]).sqrMagnitude > 4f)
-            {
-                if (tailN == tail.Length) { Array.Copy(tail, 1, tail, 0, tail.Length - 1); tailN--; }
-                tail[tailN++] = at;
-            }
             FrontKit.Set(lockHead, (b.FixedPoint ? "MARK · " : "LOCK · ") + C2Orbit.TrackId(b.Id), b.FixedPoint ? RoomInk.Telemetry : red);
             age = b.FixedPoint ? "HELD " + FrontKit.Clock(Mathf.Max(0f, b.Left)) + " MORE" : "REVEALED " + FrontKit.Clock(Mathf.Max(0f, SpaceContacts.RevealSeconds - b.Left)) + " AGO";
             what = b.Title + (b.Percent > 0 && b.Percent <= 100 ? " " + b.Percent + " %" : "") + (b.Moving ? " · MOVING" : "") + (b.Marked && !b.FixedPoint ? " · MARKED" : "") + " · GRID " + b.Grid;
@@ -959,7 +896,6 @@ internal sealed class DownlinkPane
         }
         else
         {
-            tailN = 0; tailId = 0;
             FrontKit.Set(lockHead, "NO LOCK", steel);
             what = f.NoContacts.Length > 0 ? f.NoContacts : !live ? "" : f.Brackets.Count > 0 ? "CLICK A BOX ON THE PICTURE TO LOCK IT" : "NO BOX IN VIEW · ONLY HOST-REVEALED CONTACTS GET ONE";
             whatInk = steel;

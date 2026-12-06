@@ -112,10 +112,6 @@ internal sealed partial class HighCommandManager : MonoBehaviour, ISceneService,
     private FactionHQ viewHq;
     private bool wasEnabled;
 
-    internal int BountyPaidTotal { get; private set; }
-
-    internal int LastPickId { get; private set; } = -1;
-
     public float AgeSeconds => float.IsNegativeInfinity(appliedAt) ? float.PositiveInfinity : Time.unscaledTime - appliedAt;
     public bool Available => viewHq != null && AgeSeconds <= StaleSeconds;
     public string Status => viewHq != null && AgeSeconds > StaleSeconds ? StaffWords.Stale(AgeSeconds) : status;
@@ -149,7 +145,6 @@ internal sealed partial class HighCommandManager : MonoBehaviour, ISceneService,
         convoys.Clear();
         intel.Clear();
         bounties.Clear();
-        BountyPaidTotal = 0;
         viewCommanders.Clear();
         viewLog.Clear();
         missionIdentity = null;
@@ -312,6 +307,8 @@ internal sealed partial class HighCommandManager : MonoBehaviour, ISceneService,
         }
     }
 
+    private readonly List<CommanderWire> snapshotNodesScratch = new List<CommanderWire>(CommandSnapshotRules.MaximumNodes);
+
     internal HighCommandSnapshot Snapshot(Player player)
     {
         var snapshot = new HighCommandSnapshot
@@ -332,25 +329,26 @@ internal sealed partial class HighCommandManager : MonoBehaviour, ISceneService,
 
         float now = MissionTime;
         int observer = factions.IndexOf(own);
-        var nodes = new List<CommanderWire>(CommandSnapshotRules.MaximumNodes);
+        snapshotNodesScratch.Clear();
         float total = Mathf.Max(1f, own.Tree.TotalWeight);
-        for (int i = 0; i < own.Tree.Slots.Count && nodes.Count < CommandSnapshotRules.MaximumNodes; i++)
-            nodes.Add(OwnWire(own, observer, own.Tree.Slots[i], total, now));
+        for (int i = 0; i < own.Tree.Slots.Count && snapshotNodesScratch.Count < CommandSnapshotRules.MaximumNodes; i++)
+            snapshotNodesScratch.Add(OwnWire(own, observer, own.Tree.Slots[i], total, now));
         int enemies = 0;
         for (int f = 0; f < factions.Count; f++)
         {
             if (f == observer) continue;
             FactionCommand owner = factions[f];
-            for (int i = 0; i < owner.Tree.Slots.Count && nodes.Count < CommandSnapshotRules.MaximumNodes; i++)
+            for (int i = 0; i < owner.Tree.Slots.Count && snapshotNodesScratch.Count < CommandSnapshotRules.MaximumNodes; i++)
             {
                 int key = GlobalId(f, owner.Tree.Slots[i].Id);
                 if (!intel.TryGet(observer, key, now, out PostSighting seen)) continue;
-                nodes.Add(EnemyWire(owner, key, owner.Tree.Slots[i], own, seen));
+                snapshotNodesScratch.Add(EnemyWire(owner, key, owner.Tree.Slots[i], own, seen));
                 enemies++;
             }
         }
 
-        snapshot.Nodes = nodes.ToArray();
+        snapshot.Nodes = snapshotNodesScratch.ToArray();
+        snapshotNodesScratch.Clear();
         snapshot.Log = BuildLog(own, now);
         snapshot.Cohesion = own.Tree.Cohesion(0f);
         snapshot.Active = own.Tree.Slots.Count;
@@ -543,7 +541,6 @@ internal sealed partial class HighCommandManager : MonoBehaviour, ISceneService,
         CommandSlot chosen = picked.Tree.Find(LocalId(id));
         Unit post = FindAsset(picked, chosen, AssetKind.Post).Unit;
         intel.TryGet(observer, id, now, out PostSighting at);
-        LastPickId = id;
         target = new CommandPostTarget(id, post, at.X, at.Y, at.Z, chosen.Person?.Rank ?? "", chosen.Person?.Name ?? "", chosen.Role,
             Label(picked, chosen.SiteName), BountyFor(chosen));
         return true;

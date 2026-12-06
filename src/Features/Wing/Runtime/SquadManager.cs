@@ -72,6 +72,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     private int lastChatterHuntId;
     private EnemyWingView[] enemies = Array.Empty<EnemyWingView>();
     private readonly List<EnemyWingView> rows = new List<EnemyWingView>(8);
+    private readonly List<RivalRecord> rivalCandidates = new List<RivalRecord>(16);
     private PilotView pilot;
     private string status = "Waiting for mission and Wing Command.";
     private float lastBoardRead = -10f;
@@ -483,14 +484,14 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     private bool Spawn(Career career, Aircraft target, float now, int debugTier = 0)
     {
         RivalRecord chosenRival = null;
-        var candidates = new List<RivalRecord>();
+        rivalCandidates.Clear();
         for (int i = 0; debugTier == 0 && i < survivingRivals.Count; i++)
         {
             RivalRecord r = survivingRivals[i];
-            if (r.EnemyHq == career.ProvokedHq && Survived(r.AceId)) candidates.Add(r);
+            if (r.EnemyHq == career.ProvokedHq && Survived(r.AceId)) rivalCandidates.Add(r);
         }
-        if (candidates.Count > 0 && UnityEngine.Random.value < 0.30f)
-            chosenRival = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+        if (rivalCandidates.Count > 0 && UnityEngine.Random.value < 0.30f)
+            chosenRival = rivalCandidates[UnityEngine.Random.Range(0, rivalCandidates.Count)];
 
         int id = ++sequence;
         int seed = chosenRival != null ? chosenRival.Seed : UnityEngine.Random.Range(1, int.MaxValue);
@@ -665,7 +666,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
                 h.SpawnedCount, h.Outcome == HuntOutcome.Hunting ? h.Owner == career ? "YOU" : h.Owner.Callsign : "", h.Returns,
                 h.Aircraft != null && h.Aircraft.Length > 0 ? WingSurvivalPerks.AceAbilityMask(h.Aircraft[0]) : 0));
         }
-        result.Wings = rows.ToArray();
+        if (rows.Count > 0) result.Wings = rows.ToArray();
         result.Revision = Revision(result);
         return result;
     }

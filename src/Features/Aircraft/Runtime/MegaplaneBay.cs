@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
+using Mirage;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
@@ -25,7 +25,12 @@ internal static class MegaplaneBayTemplate
             bool Is(AircraftDefinition d, string s) => d.unitPrefab != null && (d.unitPrefab.name == s || d.jsonKey == s || d.unitName == s);
             foreach (string want in FighterKeys)
             {
-                AircraftDefinition fighter = encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want));
+                AircraftDefinition fighter = null;
+                for (int i = 0; i < encyclopedia.aircraft.Count; i++)
+                {
+                    AircraftDefinition d = encyclopedia.aircraft[i];
+                    if (d != null && Is(d, want)) { fighter = d; break; }
+                }
                 if (fighter == null || Fighters.Contains(fighter)) continue;
                 Fighters.Add(fighter);
                 foreach (string key in Slots)
@@ -44,10 +49,23 @@ internal static class MegaplaneBayTemplate
 
         private static void Visual(GameObject prefab, Transform slot, string key)
         {
-            var groups = prefab.GetComponentsInChildren<LODGroup>(true).Select(g => (Source: g, Levels: g.GetLODs()))
-                .Where(g => g.Levels.Length > 0).ToArray();
-            var top = new HashSet<Renderer>(groups.SelectMany(g => g.Levels[0].renderers));
-            var lower = new HashSet<Renderer>(groups.SelectMany(g => g.Levels.Skip(1).SelectMany(l => l.renderers)));
+            LODGroup[] rawGroups = prefab.GetComponentsInChildren<LODGroup>(true);
+            var groups = new List<(LODGroup Source, LOD[] Levels)>(rawGroups.Length);
+            var top = new HashSet<Renderer>();
+            var lower = new HashSet<Renderer>();
+            for (int i = 0; i < rawGroups.Length; i++)
+            {
+                LOD[] levels = rawGroups[i].GetLODs();
+                if (levels.Length == 0) continue;
+                groups.Add((rawGroups[i], levels));
+                Renderer[] r0 = levels[0].renderers;
+                if (r0 != null) for (int k = 0; k < r0.Length; k++) if (r0[k] != null) top.Add(r0[k]);
+                for (int l = 1; l < levels.Length; l++)
+                {
+                    Renderer[] rl = levels[l].renderers;
+                    if (rl != null) for (int k = 0; k < rl.Length; k++) if (rl[k] != null) lower.Add(rl[k]);
+                }
+            }
             var excluded = new HashSet<Renderer>();
 
             foreach (JetNozzle nozzle in prefab.GetComponentsInChildren<JetNozzle>(true))
@@ -102,18 +120,58 @@ internal static class MegaplaneBayTemplate
         }
 
         private static void CopyLods(Transform prefab, Transform visual, Matrix4x4 toRoot,
-            (LODGroup Source, LOD[] Levels)[] groups, Dictionary<Renderer, Mesh> meshes,
+            List<(LODGroup Source, LOD[] Levels)> groups, Dictionary<Renderer, Mesh> meshes,
             Dictionary<Renderer, MeshRenderer> copies, HashSet<Renderer> excluded)
         {
-            var shared = new HashSet<Renderer>(groups.SelectMany(g => g.Levels.SelectMany(l => l.renderers).Distinct())
-                .GroupBy(r => r).Where(g => g.Count() > 1).Select(g => g.Key));
+            var seenInAnyGroup = new HashSet<Renderer>();
+            var shared = new HashSet<Renderer>();
+            var seenInLevel = new HashSet<Renderer>();
+            for (int g = 0; g < groups.Count; g++)
+            {
+                LOD[] levels = groups[g].Levels;
+                var seenInGroup = new HashSet<Renderer>();
+                for (int l = 0; l < levels.Length; l++)
+                {
+                    Renderer[] lr = levels[l].renderers;
+                    if (lr == null) continue;
+                    for (int rIdx = 0; rIdx < lr.Length; rIdx++)
+                    {
+                        Renderer r = lr[rIdx];
+                        if (r != null && seenInGroup.Add(r) && !seenInAnyGroup.Add(r)) shared.Add(r);
+                    }
+                }
+            }
+            var keptLevel = new List<Renderer>();
             foreach (var (source, levels) in groups)
             {
                 if (!source.enabled || levels.Length < 2 || !Shown(source.transform, prefab)) continue;
-                Renderer[][] keep = levels.Select(l => l.renderers
-                    .Where(r => r is MeshRenderer && r != null && r.enabled && !excluded.Contains(r) && Shown(r.transform, prefab))
-                    .Distinct().ToArray()).ToArray();
-                if (keep.Any(level => level.Length == 0 || level.Any(r => !meshes.ContainsKey(r) || shared.Contains(r)))) continue;
+                var keep = new Renderer[levels.Length][];
+                bool valid = true;
+                for (int l = 0; l < levels.Length; l++)
+                {
+                    keptLevel.Clear();
+                    seenInLevel.Clear();
+                    Renderer[] lr = levels[l].renderers;
+                    if (lr != null)
+                    {
+                        for (int rIdx = 0; rIdx < lr.Length; rIdx++)
+                        {
+                            Renderer r = lr[rIdx];
+                            if (r is MeshRenderer && r != null && r.enabled && !excluded.Contains(r) &&
+                                Shown(r.transform, prefab) && seenInLevel.Add(r))
+                                keptLevel.Add(r);
+                        }
+                    }
+                    if (keptLevel.Count == 0) { valid = false; break; }
+                    for (int k = 0; k < keptLevel.Count; k++)
+                    {
+                        Renderer r = keptLevel[k];
+                        if (!meshes.ContainsKey(r) || shared.Contains(r)) { valid = false; break; }
+                    }
+                    if (!valid) break;
+                    keep[l] = keptLevel.ToArray();
+                }
+                if (!valid) continue;
 
                 Matrix4x4 frame = toRoot * source.transform.localToWorldMatrix;
                 float size = source.size * Mathf.Max(frame.GetColumn(0).magnitude,
@@ -287,10 +345,14 @@ internal static class MegaplaneBayTemplate
             if (cached) return;
             cached = true;
             carrier = GetComponent<Aircraft>();
-            Dictionary<string, Transform> all = GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+            var all = new Dictionary<string, Transform>();
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))
+            {
+                if (!all.ContainsKey(t.name)) all.Add(t.name, t);
+                if (t.name.StartsWith("FighterDoor_"))
+                    doors.Add((t, t.localRotation, t.name.EndsWith("_L") ? -1f : 1f));
+            }
             if (all.TryGetValue("FighterBay_Liner", out Transform hangar)) liner = hangar.GetComponent<MeshFilter>();
-            foreach (KeyValuePair<string, Transform> kv in all.Where(kv => kv.Key.StartsWith("FighterDoor_")))
-                doors.Add((kv.Value, kv.Value.localRotation, kv.Key.EndsWith("_L") ? -1f : 1f));
             for (int i = 0; i < 2; i++)
             {
                 string k = MegaplaneBayTemplate.Slots[i];
@@ -372,7 +434,8 @@ internal static class MegaplaneBayTemplate
         private void RefreshVisuals()
         {
             if (GameManager.IsHeadless) return;
-            Camera camera = Camera.main;
+            CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameras != null && cameras.mainCamera != null ? cameras.mainCamera : Camera.main;
             Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
             bool canSeeBay = camera != null && (Door > .05f || liner != null && liner.sharedMesh != null &&
                 liner.sharedMesh.bounds.Contains(liner.transform.InverseTransformPoint(eye)));
@@ -742,7 +805,15 @@ internal static class MegaplaneBayTemplate
 
         private bool TakePilot(Rigidbody body)
         {
-            pilot = self.pilots?.FirstOrDefault(p => p != null && !p.dead && p.currentState != null);
+            pilot = null;
+            if (self.pilots != null)
+            {
+                for (int i = 0; i < self.pilots.Length; i++)
+                {
+                    Pilot p = self.pilots[i];
+                    if (p != null && !p.dead && p.currentState != null) { pilot = p; break; }
+                }
+            }
             if (pilot == null) return false;
             previous = pilot.currentState;
             datalink = new DatalinkPilot(launch);
@@ -843,6 +914,17 @@ internal sealed class MegaplaneBayOperations : MonoBehaviour
             if (!refresh && phases[slot] == value) continue;
             phases[slot] = value;
             MegaplaneNet.Broadcast(bay.Carrier.persistentID.Id, MegaplaneWire.OperationsIndex + slot, value);
+        }
+    }
+
+    internal void SendTo(INetworkPlayer player, MegaplaneBay bay)
+    {
+        if (player == null || bay == null || bay.Carrier == null || !bay.Carrier.persistentID.IsValid) return;
+        for (int slot = 0; slot < phases.Length; slot++)
+        {
+            byte value = (byte)ReadHost(bay, slot);
+            phases[slot] = value;
+            MegaplaneNet.SendTo(player, bay.Carrier.persistentID.Id, MegaplaneWire.OperationsIndex + slot, value);
         }
     }
 }

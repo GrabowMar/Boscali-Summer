@@ -12,7 +12,6 @@ namespace BoscaliSummer.Features.Theater.Presentation.Events;
 internal sealed partial class EventsMfdPanel : MfdPage
 {
     private const int TabDispatch = 0;
-    private const int TabDesk = 1;
 
     internal const int MaximumEventSteps = 4;
 
@@ -31,12 +30,6 @@ internal sealed partial class EventsMfdPanel : MfdPage
     private int historyCapacity;
 
     private const int VisibleLogRows = 5;
-    private AvSection archiveSection;
-    private ArchiveTilePart[] tiles;
-    private EventCaseFilePart deskCase;
-    private AvButtons deskCaseAction;
-    private int deskCaseCatalog = -1;
-    private EventDeskArchive archive;
 
     private string boundId;
     private float boundStart;
@@ -45,11 +38,10 @@ internal sealed partial class EventsMfdPanel : MfdPage
     private bool boundAimed;
     private bool boundResolved;
     private bool boundPictures;
-    private bool countsBound;
 
     public EventsMfdPanel(EventsSettings config, EventsManager manager)
         : base(MfdSlots.Events, "EVENTS", "BoscaliEvents.Screen", false, MfdMount.Host,
-            (AvIcon.AlertTriangle, "DISPATCH"), (AvIcon.Bookmark, "DESK"))
+            (AvIcon.AlertTriangle, "DISPATCH"))
     {
         Rail = new MfdRailInfo("EVENTS", AvIcon.Burst, MfdRailGroup.War, 6);
         settings = config;
@@ -67,14 +59,6 @@ internal sealed partial class EventsMfdPanel : MfdPage
         onCallRow = null;
         timeline = null;
         historyCapacity = 0;
-        archiveSection = null;
-        tiles = null;
-        deskCase = null;
-        deskCaseAction = null;
-        deskCaseCatalog = -1;
-        countsBound = false;
-        if (archive != null) archive.Close();
-        archive = null;
         boundId = null;
         boundStart = 0f;
         boundMultiplier = float.NaN;
@@ -84,15 +68,6 @@ internal sealed partial class EventsMfdPanel : MfdPage
         cabinetSection = decisionsSection = null;
         cabinetCard = null;
         boundCard = -1;
-    }
-
-    protected override void Tick()
-    {
-        if (archive != null && (!archive.IsOpen || !Visible || Console.CurrentPage != TabDesk))
-        {
-            archive.Close();
-            archive = null;
-        }
     }
 
     protected override RectTransform Build(RectTransform host, float height)
@@ -106,9 +81,7 @@ internal sealed partial class EventsMfdPanel : MfdPage
         CountryStrip.Mount(console);
         historyCapacity = Mathf.Max(1, settings.HistoryLength.Value);
         BuildDispatchPage(console.Page(TabDispatch));
-        BuildDeskPage(console.Page(TabDesk));
         console.Orders(TabDispatch, "One dispatch runs at a time. COST and RESET price it for your side; LEFT is its clock.");
-        console.Orders(TabDesk, "Pull a drawer to read its cards. The archive is a local copy and sends nothing.");
     }
 
     private void BuildDispatchPage(AvFlow p)
@@ -132,7 +105,7 @@ internal sealed partial class EventsMfdPanel : MfdPage
         directorSupers.Set(0f, "—", AvState.Inert);
 
         onCallRow = p.Add(new AvRow(p.Content));
-        onCallRow.Help = "ON CALL: the dispatches in the director's authored catalog by tier. Their dossiers are in the EVENTS drawer on DESK.";
+        onCallRow.Help = "ON CALL: the dispatches in the director's authored catalog by tier.";
         EventDefinition[] catalog = EventCatalog.All;
         int minor = 0, medium = 0, super = 0;
         foreach (EventDefinition definition in catalog)
@@ -149,50 +122,6 @@ internal sealed partial class EventsMfdPanel : MfdPage
         timeline.SetNote("NO DISPATCHES FILED");
     }
 
-    private void BuildDeskPage(AvFlow p)
-    {
-        archiveSection = p.Section(AvIcon.Database, "FIELD ARCHIVE", "RECORDS HELD");
-        tiles = new ArchiveTilePart[ArchiveShelf.Count];
-        for (int i = 0; i < tiles.Length; i++)
-        {
-            int shelf = i;
-            tiles[i] = new ArchiveTilePart(p.Content, ArchiveShelf.Icons[i], ArchiveShelf.Names[i],
-                () => OpenArchive(shelf));
-            tiles[i].Help = ArchiveShelf.Help[i] + " Opens the field archive at this drawer.";
-        }
-        for (int i = 0; i < tiles.Length; i += 2) p.Row(tiles[i], tiles[i + 1]);
-
-        deskCase = p.Add(new EventCaseFilePart(p.Content));
-        deskCase.Help = "CASE FILE: the running dispatch, or the last one filed: poster, tier, target, price effect and time left. Older dossiers are in the EVENTS drawer.";
-        BindNoCase();
-        deskCaseAction = p.Buttons(new AvControl.Spec("OPEN CASE DOSSIER", () =>
-        {
-            if (deskCaseCatalog >= 0) OpenArchive(ArchiveShelf.Events, deskCaseCatalog);
-        }, AvButtonStyle.Quiet, AvIcon.Bookmark));
-        deskCaseAction.MinHeight = 44f;
-        deskCaseAction.Controls[0].Help ="Read this event's catalog dossier, including its authored effects and timed orders.";
-        deskCaseAction.SetShown(false);
-    }
-
-    private void BindNoCase() =>
-        deskCase.Bind("NO CASE FILED", "AWAITING DIRECTOR REPORT",
-            "A case opens when the director issues a dispatch. The last one closed stays on file.",
-            AvIcon.Radar2, null, AvState.Inert);
-
-    private void OpenArchive(int section, int record = 0)
-    {
-        if (archive == null) archive = EventDeskArchive.Create();
-        archive.Show(section, record);
-    }
-
-    private static int CatalogIndexOf(string id)
-    {
-        EventDefinition[] all = EventCatalog.All;
-        for (int i = 0; i < all.Length; i++)
-            if (all[i].Id == id) return i;
-        return -1;
-    }
-
     public override void Refresh()
     {
         AvConsole console = Console;
@@ -207,7 +136,7 @@ internal sealed partial class EventsMfdPanel : MfdPage
         string summary = current != null ? EventSelector.EffectSummary(multiplier) : null;
         bool aimedAtLocal = current != null && (events.LocalTargeted || current.Target == "ALL THEATER");
 
-        if (console.CurrentPage == TabDispatch) RefreshDirector();
+        RefreshDirector();
 
         bool historyOff = settings.HistoryLength.Value <= 0;
         float secondsLeft = current != null ? current.EndsAtMissionTime - now : 0f;
@@ -250,8 +179,7 @@ internal sealed partial class EventsMfdPanel : MfdPage
 
         onCallRow.SetShown(current == null);
 
-        if (console.CurrentPage == TabDispatch) RefreshTimeline(current, history, now, historyOff);
-        if (console.CurrentPage == TabDesk) RefreshDesk(current, history, now);
+        RefreshTimeline(current, history, now, historyOff);
         string cabinet = RefreshCabinet();
 
         string ambient = cabinet.Length > 0 ? cabinet
@@ -282,49 +210,6 @@ internal sealed partial class EventsMfdPanel : MfdPage
                 IsNeutral(effect) ? AvState.Inert : effect[0] == '+' ? AvState.Danger : AvState.Ready);
         }
         timeline.SetCount(historyOff ? 0 : rows);
-    }
-
-    private void RefreshDesk(ActiveEventView current, IReadOnlyList<ActiveEventView> history, float now)
-    {
-        if (deskCase == null) return;
-        ActiveEventView file = current ?? (history.Count > 0 ? history[history.Count - 1] : null);
-        deskCaseCatalog = file != null ? CatalogIndexOf(file.Id) : -1;
-        deskCaseAction?.SetShown(deskCaseCatalog >= 0);
-        if (!countsBound)
-        {
-            countsBound = true;
-            int held = 0;
-            for (int i = 0; i < tiles.Length; i++)
-            {
-                int records = ArchiveShelf.CountOf(i);
-                held += records;
-                tiles[i].SetCount(records);
-            }
-            archiveSection.SetCaption(AvNum.Thousands(held) + " RECORDS HELD");
-        }
-
-        bool wide = file != null;
-        if (deskCase.Wide != wide)
-        {
-            deskCase.Wide = wide;
-            Console.Page(TabDesk).RequestRelayout();
-        }
-        if (file == null)
-        {
-            BindNoCase();
-        }
-        else
-        {
-            string meta = current != null ? file.Tier + " · LIVE · " + file.Target
-                : file.Tier + " · LAST FILED · " + file.Target;
-            string body = current != null
-                ? file.EffectSummary +
-                    (string.IsNullOrEmpty(file.TempoSummary) ? "" : " · " + file.TempoSummary) +
-                    " · ENDS " + AvNum.Clock(file.EndsAtMissionTime - now)
-                : "CLOSED";
-            deskCase.Bind(file.Title.ToUpperInvariant(), meta, body, CategoryIcon(file.Category),
-                EventArtCache.Get(file.IconKey, file.IsSuper ? "tier_super" : "tier_medium"), TierState(file.Tier));
-        }
     }
 
     private void RefreshDirector()

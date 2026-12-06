@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Hud.Domain;
@@ -11,9 +10,8 @@ namespace BoscaliSummer.Features.Cockpit.Hud.Presentation;
 
 internal sealed class ArLayer
 {
-    private const int LabelMax = 12, SpinMax = 6, InboundMax = 6;
+    private const int LabelMax = 12, SpinMax = 6, InboundMax = 6, BeaconRingSegments = 32;
     private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, Bold = HudStroke.Heavy, PillarM = 800f, InboundLeadS = 2f, BoxHalf = 14f;
-
 
     private RectTransform root;
     private TMP_FontAsset font;
@@ -28,20 +26,11 @@ internal sealed class ArLayer
     private HudView view;
     private float k = 1f, halfW, halfH;
 
-    private bool on, showDomes, showMissiles, showBeacons, showFx;
+    private bool on, showMissiles, showBeacons, showFx;
     private Aircraft aircraft;
     private AvUnits units = AvUnits.Metric;
 
-    private struct Dome
-    {
-        public float X, GroundY, Z, MaxRange, MinAltitude, MaxAltitude, Distance;
-        public bool Inside;
-    }
-    private readonly AirDefenceRing[] rings = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
-    private readonly Dome[] domes = new Dome[ArRules.DomeMax];
-    private int domeCount;
-    private float nextDomes;
-    private readonly Vector3[] ringPoints = new Vector3[ArRules.DomeSegments];
+    private readonly Vector3[] ringPoints = new Vector3[BeaconRingSegments];
 
     private Airbase home;
     private bool objectiveOn;
@@ -63,25 +52,6 @@ internal sealed class ArLayer
     internal Transform Root => root;
 
     internal float Jitter(float now) => on && showFx && !AvFxDriver.ReducedMotion ? ArRules.Jitter(now - glitchAt, glitchSeed) : 0f;
-
-    internal bool PathShown { get; private set; }
-    internal bool PathAlert { get; private set; }
-    internal int DomesShown { get; private set; }
-    internal bool InsideDome { get; private set; }
-    internal int OwnMissilesShown { get; private set; }
-    internal int InboundShown { get; private set; }
-    internal bool HomeShown { get; private set; }
-    internal bool ObjectiveShown { get; private set; }
-    internal int SpinsShown { get; private set; }
-
-    internal int RingsKnown { get; private set; }
-    internal float NearestRingKm { get; private set; } = -1f;
-
-    internal int SpinsActive { get; private set; }
-    internal bool Glitching { get; private set; }
-    internal int Quads => lines != null ? lines.Buffer.Count + fx.Buffer.Count : 0;
-
-    private const bool ForceHome = false;
 
     public bool Ensure()
     {
@@ -122,54 +92,12 @@ internal sealed class ArLayer
         on = true;
         aircraft = own;
         units = frame.Units;
-        showDomes = options.ArDomes;
         showMissiles = options.ArMissiles;
         showBeacons = options.ArBeacons;
         showFx = options.HudFx;
-        if (!showDomes) domeCount = 0;
-        else if (now >= nextDomes)
-        {
-            nextDomes = now + 1f;
-            ReadDomes(own);
-        }
         ReadBeacons(own, frame, field);
         ReadLocks(now);
         ReadHits(own, frame, now);
-    }
-
-    private void ReadDomes(Aircraft own)
-    {
-        domeCount = 0;
-        FactionHQ hq = own.NetworkHQ;
-        ThreatPictureService picture = ThreatPictureService.Active;
-        if (picture == null || hq == null) return;
-        int observer = hq.GetInstanceID();
-        if (!picture.IsReady(observer)) return;
-        int n = picture.CopyAirDefence(observer, rings);
-        Vector3 at = own.transform.position.ToGlobalPosition().AsVector3();
-        RingsKnown = 0;
-        NearestRingKm = -1f;
-        for (int i = 0; i < n; i++)
-        {
-            AirDefenceRing r = rings[i];
-            if (!ArRules.IsDome(r.Kind)) continue;
-            float dx = r.X - at.x, dz = r.Z - at.z, distance = Mathf.Sqrt(dx * dx + dz * dz);
-            RingsKnown++;
-            if (NearestRingKm < 0f || distance * 0.001f < NearestRingKm) NearestRingKm = distance * 0.001f;
-            if (!ArRules.DomeNear(distance, r.MaxRange)) continue;
-
-            int slot;
-            if (domeCount < ArRules.DomeMax) slot = domeCount++;
-            else if (distance < domes[ArRules.DomeMax - 1].Distance) slot = ArRules.DomeMax - 1;
-            else continue;
-            while (slot > 0 && domes[slot - 1].Distance > distance) { domes[slot] = domes[slot - 1]; slot--; }
-            domes[slot] = new Dome
-            {
-                X = r.X, Z = r.Z, MaxRange = r.MaxRange, MinAltitude = r.MinAltitude, MaxAltitude = r.MaxAltitude, Distance = distance,
-                GroundY = Ground(r.X, r.Z),
-                Inside = distance < r.EffectiveRadius(own.radarAlt),
-            };
-        }
     }
 
     private static float Ground(float x, float z)
@@ -186,7 +114,7 @@ internal sealed class ArLayer
         objectiveOn = false;
         if (!showBeacons) return;
         DamageState d = frame.Damage;
-        if (field != null && field.center != null && (ForceHome || ArRules.HomeWanted(frame.Fuel.Joker, frame.Fuel.Bingo, d.Flags, d.EnginesOut, d.DetachedRatio)))
+        if (field != null && field.center != null && ArRules.HomeWanted(frame.Fuel.Joker, frame.Fuel.Bingo, d.Flags, d.EnginesOut, d.DetachedRatio))
             home = field;
         if (ScopeBus.TryRead(out ObjectiveScope o) && o.Id != 0 && o.HasMarker)
         {
@@ -245,7 +173,7 @@ internal sealed class ArLayer
         if (root == null) return;
         bool show = on && aircraft != null && !aircraft.disabled;
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
-        if (!show) { Clear(); return; }
+        if (!show) return;
         float scale = frameView.CanvasSize.y / 1080f;
         if (!frameView.Valid || !(scale > 0.01f)) return;
         view = frameView;
@@ -266,7 +194,6 @@ internal sealed class ArLayer
         labelsUsed = 0;
         Vector3 eye = view.Eye;
 
-        PaintDomes(b, palette, eye, now, calm);
         PaintBeacons(b, palette, eye);
         PaintMissiles(b, palette, tracker, threats);
         PaintSpins(f, palette, eye, now, calm);
@@ -280,106 +207,8 @@ internal sealed class ArLayer
         if (root.anchoredPosition != jitter) root.anchoredPosition = jitter;
     }
 
-    private void PaintDomes(AvQuadBuffer b, VanillaHudStyle.Palette palette, Vector3 eye, float now, bool calm)
-    {
-        DomesShown = 0;
-        InsideDome = false;
-        if (!showDomes) return;
-        float ownY = aircraft.transform.position.GlobalY(), agl = aircraft.radarAlt;
-        for (int d = 0; d < domeCount; d++)
-        {
-            Dome dome = domes[d];
-            Vector3 site = new GlobalPosition(dome.X, dome.GroundY, dome.Z).ToLocalPosition();
-            Rgba ink = HudInk.Range((dome.Inside ? palette.Alert : palette.Warning).ToRgba().WithAlpha(dome.Inside ? 0.7f : 0.5f), Vector3.Distance(eye, site));
-            float reach = AirDefenceRing.EffectiveRadius(dome.MaxRange, dome.MinAltitude, dome.MaxAltitude, agl);
-            if (dome.Inside)
-            {
-                PaintExit(b, dome, site, reach, ownY, palette.Alert.ToRgba(), now, calm, d);
-                InsideDome = true;
-                DomesShown++;
-                continue;
-            }
-
-            ArRules.Level(dome.MaxRange, dome.MinAltitude, dome.MaxAltitude, 0, out float floorHeight, out float floorRadius);
-            float ownHeight = ownY - dome.GroundY;
-            float capHeight = Mathf.Min(dome.MaxAltitude, Mathf.Max(ownHeight, floorHeight) + 1500f);
-            float capRadius = AirDefenceRing.EffectiveRadius(dome.MaxRange, dome.MinAltitude, dome.MaxAltitude, capHeight);
-            Rgba wire = ink.WithAlpha(ink.A * 0.5f);
-            if (floorRadius > 50f) Ring(b, site + Vector3.up * floorHeight, floorRadius, Wire, ink);
-            if (capRadius > 50f && capHeight > floorHeight + 1f) Ring(b, site + Vector3.up * capHeight, capRadius, Wire, wire);
-            Vector3 fromSite = aircraft.transform.position - site;
-            float facing = Mathf.Atan2(fromSite.z, fromSite.x);
-            for (int s = 0; s < ArRules.DomeStruts; s++)
-            {
-                float a = s * Mathf.PI * 2f / ArRules.DomeStruts;
-                if (Mathf.Abs(Mathf.DeltaAngle(a * Mathf.Rad2Deg, facing * Mathf.Rad2Deg)) < 35f) continue;
-                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Vector3 floor = site + dir * floorRadius + Vector3.up * floorHeight, top = site + dir * capRadius + Vector3.up * capHeight;
-                if (floorHeight > 1f) Seg(b, site, floor, Wire, wire);
-                if (capHeight > floorHeight + 1f) Seg(b, floor, top, Wire, wire);
-            }
-            if (reach > 50f) PaintFence(b, dome, reach, ownY, ink, d);
-            DomesShown++;
-        }
-    }
-
-    private void PaintFence(AvQuadBuffer b, in Dome dome, float reach, float ownY, Rgba ink, int slot)
-    {
-        Vector3 own = aircraft.transform.position, centre = new GlobalPosition(dome.X, ownY, dome.Z).ToLocalPosition();
-        Vector3 toward = own - centre;
-        toward.y = 0f;
-        float bearing = Mathf.Atan2(toward.z, toward.x);
-        Rgba bold = ink.WithAlpha(Mathf.Min(1f, ink.A * 1.8f));
-        const int Steps = 20;
-        const float Arc = 100f * Mathf.Deg2Rad, Post = 250f;
-        Rgba rail = ink.WithAlpha(ink.A * 0.8f);
-        Vector3 prev = default, up = Vector3.up * Post;
-
-        for (int i = 0; i <= Steps; i++)
-        {
-            float a = bearing - Arc * 0.5f + Arc * i / Steps;
-            Vector3 p = centre + new Vector3(Mathf.Cos(a) * reach, 0f, Mathf.Sin(a) * reach);
-            if (i > 0)
-            {
-                Seg(b, prev, p, Bold, bold);
-                Seg(b, prev + up, p + up, Wire, rail);
-                Seg(b, prev - up, p - up, Wire, rail);
-            }
-            if ((i & 1) == 0) Seg(b, p - up, p + up, Wire, rail);
-            prev = p;
-        }
-        Vector3 near = centre + new Vector3(Mathf.Cos(bearing) * reach, 0f, Mathf.Sin(bearing) * reach);
-        if (Project(near + Vector3.up * Post, out float lx, out float ly))
-            LabelDistance(lx, ly + 6f, 3_000_000 + slot * 100_000, bold, "SAM EDGE ", Mathf.Max(0f, dome.Distance - reach), TopCentre.DetailPt);
-    }
-
-    private void PaintExit(AvQuadBuffer b, in Dome dome, Vector3 site, float reach, float ownY, Rgba ink, float now, bool calm, int slot)
-    {
-        Vector3 own = aircraft.transform.position, centre = new GlobalPosition(dome.X, ownY, dome.Z).ToLocalPosition();
-        Vector3 away = own - centre;
-        away.y = 0f;
-        if (away.sqrMagnitude < 1f) { away = aircraft.transform.forward; away.y = 0f; }
-        away.Normalize();
-        Vector3 exit = centre + away * reach, side = Vector3.Cross(Vector3.up, away);
-        float breathe = calm ? 1f : 0.75f + 0.25f * Mathf.Sin(now * 4f);
-        Rgba gate = ink.WithAlpha(breathe);
-        const float HalfW = 220f, HalfH = 120f;
-        Vector3 a = exit - side * HalfW - Vector3.up * HalfH, c = exit + side * HalfW - Vector3.up * HalfH;
-        Vector3 e = exit + side * HalfW + Vector3.up * HalfH, f = exit - side * HalfW + Vector3.up * HalfH;
-        Seg(b, a, c, Bold, gate); Seg(b, c, e, Bold, gate); Seg(b, e, f, Bold, gate); Seg(b, f, a, Bold, gate);
-        if (Project(exit, out float gx, out float gy) && Project(exit + away * 400f, out float ox, out float oy))
-        {
-            float angle = Mathf.Atan2(oy - gy, ox - gx) * Mathf.Rad2Deg;
-            AvStrokes.Chevron(b, gx, gy, 12f, angle, 2f, gate);
-            LabelDistance(gx, gy + 18f, 2_100_000 + slot * 100_000, ink, "SAM EXIT ", Mathf.Max(0f, reach - Vector3.Distance(own, centre)), TopCentre.DetailPt);
-        }
-        Seg(b, site, site + Vector3.up * 600f, Wire, ink.WithAlpha(0.6f));
-        if (Project(site + Vector3.up * 600f, out float sx, out float sy)) Label(sx, sy + 6f, 2_000_000 + slot, ink, "IN SAM ENVELOPE", -1, null);
-    }
-
     private void PaintBeacons(AvQuadBuffer b, VanillaHudStyle.Palette palette, Vector3 eye)
     {
-        HomeShown = ObjectiveShown = false;
         if (!showBeacons) return;
         if (home != null && home.center != null)
         {
@@ -389,7 +218,6 @@ internal sealed class ArLayer
             Pillar(b, at, ink, far, diamond: true);
             if (Project(at + Vector3.up * PillarHeight(far), out float x, out float y))
                 LabelDistance(x, y + 12f, 4_000_000, ink, "HOME ", Vector3.Distance(aircraft.transform.position, at));
-            HomeShown = true;
         }
         if (objectiveOn)
         {
@@ -399,7 +227,6 @@ internal sealed class ArLayer
             Pillar(b, at, ink, far, diamond: false);
             if (Project(at + Vector3.up * PillarHeight(far), out float x, out float y))
                 LabelDistance(x, y + 12f, 5_000_000, ink, "OBJ ", Vector3.Distance(aircraft.transform.position, at));
-            ObjectiveShown = true;
         }
     }
 
@@ -422,11 +249,11 @@ internal sealed class ArLayer
 
     private void PaintMissiles(AvQuadBuffer b, VanillaHudStyle.Palette palette, MissileTracker tracker, ThreatWatch threats)
     {
-        OwnMissilesShown = InboundShown = 0;
         if (!showMissiles) return;
+        int ownShown = 0;
         Rgba ink = palette.AllClear.ToRgba();
         IReadOnlyList<Missile> own = tracker.Missiles;
-        for (int i = 0; i < own.Count && OwnMissilesShown < 4; i++)
+        for (int i = 0; i < own.Count && ownShown < 4; i++)
         {
             Missile m = own[i];
             if (m == null || m.disabled) continue;
@@ -461,7 +288,7 @@ internal sealed class ArLayer
                     }
                 }
             }
-            OwnMissilesShown++;
+            ownShown++;
         }
 
         Rgba alert = palette.Alert.ToRgba();
@@ -486,14 +313,12 @@ internal sealed class ArLayer
             float tti = ThreatWatch.Tti(range, closure, velocity.magnitude);
             int seconds = float.IsFinite(tti) ? Mathf.Clamp(Mathf.CeilToInt(tti), 0, 999) : -1;
             LabelMissile(x, y + 14f, inboundNumbers[i], seconds, alert);
-            InboundShown++;
         }
         System.Array.Clear(inbound, 0, inbound.Length);
     }
 
     private void PaintSpins(AvQuadBuffer f, VanillaHudStyle.Palette palette, Vector3 eye, float now, bool calm)
     {
-        SpinsShown = SpinsActive = 0;
         Rgba ink = palette.AllClear.ToRgba();
         for (int s = 0; s < SpinMax; s++)
         {
@@ -504,22 +329,19 @@ internal sealed class ArLayer
                 spinUnits[s] = null;
                 continue;
             }
-            SpinsActive++;
             if (!Anchor(u, out float x, out float y, out float half, out Vector3 at)) continue;
             Rgba c = Ramp(ink, u, Vector3.Distance(eye, at));
             c = c.WithAlpha(c.A * alpha);
             float r = ArRules.SpinRadius(close, half);
             AvStrokes.Arc(f, x, y, r, angle - 45f, angle + 45f, 12, HudStroke.Standard, c);
             AvStrokes.Arc(f, x, y, r, angle + 135f, angle + 225f, 12, HudStroke.Standard, c);
-            SpinsShown++;
         }
     }
 
     private void PaintGlitch(AvQuadBuffer f, VanillaHudStyle.Palette palette, float now, bool calm)
     {
         float age = now - glitchAt;
-        Glitching = showFx && age >= 0f && age < ArRules.GlitchS;
-        if (!Glitching) return;
+        if (!showFx || age < 0f || age >= ArRules.GlitchS) return;
         float life = 1f - age / ArRules.GlitchS;
         Rgba ink = palette.Alert.ToRgba();
         if (calm)
@@ -578,13 +400,12 @@ internal sealed class ArLayer
 
     private void Ring(AvQuadBuffer b, Vector3 centre, float radius, float width, Rgba ink)
     {
-        int n = ArRules.DomeSegments;
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < BeaconRingSegments; i++)
         {
-            float a = i * Mathf.PI * 2f / n;
+            float a = i * Mathf.PI * 2f / BeaconRingSegments;
             ringPoints[i] = centre + new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
         }
-        for (int i = 0; i < n; i++) Seg(b, ringPoints[i], ringPoints[(i + 1) % n], width, ink);
+        for (int i = 0; i < BeaconRingSegments; i++) Seg(b, ringPoints[i], ringPoints[(i + 1) % BeaconRingSegments], width, ink);
     }
 
     private void LabelMissile(float x, float y, int number, int seconds, Rgba ink)
@@ -644,12 +465,6 @@ internal sealed class ArLayer
         return t;
     }
 
-    private void Clear()
-    {
-        PathShown = PathAlert = InsideDome = HomeShown = ObjectiveShown = Glitching = false;
-        DomesShown = OwnMissilesShown = InboundShown = SpinsShown = 0;
-    }
-
     private static RectTransform Holder(RectTransform parent, string name)
     {
         var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
@@ -664,7 +479,6 @@ internal sealed class ArLayer
     {
         on = false;
         aircraft = null;
-        Clear();
         if (root != null) root.gameObject.SetActive(false);
     }
 
@@ -673,7 +487,6 @@ internal sealed class ArLayer
         if (root != null) Object.Destroy(root.gameObject);
         root = null;
         Hide();
-        domeCount = 0;
         lastTargets.Clear();
         System.Array.Clear(spinUnits, 0, SpinMax);
         damageAircraft = null;
