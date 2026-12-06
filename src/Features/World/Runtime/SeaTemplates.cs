@@ -1,0 +1,510 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Mirage;
+using NuclearOption.Networking;
+using UnityEngine;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Features.World.Domain;
+
+namespace BoscaliSummer.Features.World.Runtime;
+
+internal static class SeaArt
+{
+    private static readonly Dictionary<SeaKind, Material> Materials = new Dictionary<SeaKind, Material>();
+    private static readonly Dictionary<int, Mesh> Full = new Dictionary<int, Mesh>();
+
+    public static void Bind()
+    {
+        if (SeaLayouts.Source == null)
+            SeaLayouts.Source = file => AssetStore.Bytes("BoscaliSummer.Sea." + file, 64 * 1024 * 1024, typeof(SeaArt).Assembly);
+    }
+
+    public static Material Material(SeaLayout layout)
+    {
+        if (Materials.TryGetValue(layout.Kind, out Material known) && known != null) return known;
+        AssetBundle bundle = AssetStore.Bundle("BoscaliSummer.Sea.sea.bundle", 64 * 1024 * 1024);
+        Material material = bundle == null ? null : bundle.LoadAsset<Material>("BoscaliSummer.Sea." + layout.Key);
+        if (material == null) throw new InvalidDataException("missing sea material " + layout.Key);
+        AssetStore.UseGameShader(material);
+        Materials[layout.Kind] = material;
+        return material;
+    }
+
+    public static Mesh Whole(SeaLayout layout, int section)
+    {
+        int key = (int)layout.Kind * 1000 + section;
+        if (Full.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ToMesh(SeaMesh.Build(layout.Sections[section], 0, 100f), layout.Key + ":" + section);
+        Full[key] = mesh;
+        return mesh;
+    }
+
+    public static Mesh Point(SeaLayout layout, SeaSection section, SeaPointPlan point, int index) =>
+        ToMesh(SeaMesh.Point(section, point.Pieces, 1f), layout.Key + ":p" + index);
+
+    public static Mesh ToMesh(SeaMesh.Data data, string name)
+    {
+        var mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
+        if (data.Vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.SetVertices(data.Vertices);
+        mesh.SetNormals(data.Normals);
+        mesh.SetUVs(0, data.Uv);
+        mesh.SetTriangles(data.Triangles, 0);
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+}
+
+internal static class SeaTemplates
+{
+    public const string MeshPrefix = "BSS";
+    private static readonly int[] Hashes = { 0x42535231, 0x42534631 };
+
+    private static readonly GameObject[] Templates = new GameObject[2];
+    private static readonly string[] DonorKeys = new string[2];
+    private static bool tried;
+    private static GameObject holder;
+    private static ClientObjectManager registeredWith;
+
+    public static GameObject Of(SeaKind kind)
+    {
+        EnsureDefinitions(GameAccess.EncyclopediaOrNull);
+        return Templates[(int)kind];
+    }
+
+    public static string Donor(SeaKind kind) => DonorKeys[(int)kind];
+
+    public static void EnsureRegistered(bool force = false)
+    {
+        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+        ClientObjectManager objects = manager != null ? manager.ClientObjectManager : null;
+        if (objects == null) return;
+        EnsureDefinitions(GameAccess.EncyclopediaOrNull);
+        if (!tried) return;
+        if (objects == registeredWith && !force) return;
+        foreach (GameObject template in Templates)
+            if (template != null) objects.RegisterPrefab(template.GetComponent<NetworkIdentity>());
+        registeredWith = objects;
+    }
+
+    internal static void EnsureDefinitions(Encyclopedia encyclopedia)
+    {
+        if (encyclopedia == null) return;
+        if (!tried) Build(encyclopedia);
+        SeaFacility.RegisterDefinitions(encyclopedia, Templates);
+    }
+
+    private static void Build(Encyclopedia encyclopedia)
+    {
+        tried = true;
+        SeaArt.Bind();
+        Debug.Log("[SeaStructures] building templates from " + encyclopedia.ships.Count + " ships");
+        holder = new GameObject("SeaStructureTemplates");
+        holder.SetActive(false);
+        UnityEngine.Object.DontDestroyOnLoad(holder);
+        foreach (SeaKind kind in new[] { SeaKind.OilRig, SeaKind.SeaFort })
+        {
+            try
+            {
+                ShipDefinition donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 10);
+                if (donor == null) donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 6);
+                if (donor == null) { Debug.LogWarning("[SeaStructures] no warship to refit as " + kind); continue; }
+                SeaLayout layout = SeaLayouts.Of(kind);
+                if (layout == null) { Debug.LogWarning("[SeaStructures] the model of " + kind + " is not embedded"); continue; }
+                Templates[(int)kind] = Refit(encyclopedia, layout, donor, Hashes[(int)kind]);
+                DonorKeys[(int)kind] = donor.jsonKey;
+            }
+            catch (Exception error) { Debug.LogError("[SeaStructures] refit " + kind + ": " + error); }
+        }
+    }
+
+    private static ShipDefinition Pick(List<ShipDefinition> ships, bool fort, int minParts)
+    {
+        ShipDefinition best = null;
+        int bestScore = int.MaxValue;
+        foreach (ShipDefinition def in ships)
+        {
+            GameObject p = def != null ? def.unitPrefab : null;
+            if (p == null || p.GetComponent<Ship>() == null || p.GetComponent<ShipPart>() == null) continue;
+            int turrets = p.GetComponentsInChildren<Turret>(true).Length, parts = p.GetComponentsInChildren<ShipPart>(true).Length;
+            if (turrets == 0 || parts < minParts || p.GetComponent<Airbase>() == null ||
+                p.GetComponentsInChildren<Hangar>(true).Length != 1 || def.shipType == SeaFacility.PlatformType) continue;
+            if (fort && def.jsonKey == "Frigate1") return def;
+            int score = (fort ? -turrets : turrets) * 100 - parts;
+            if (score < bestScore) { bestScore = score; best = def; }
+        }
+        return best;
+    }
+
+    private static GameObject Refit(Encyclopedia encyclopedia, SeaLayout layout, ShipDefinition donor, int hash)
+    {
+        GameObject go = UnityEngine.Object.Instantiate(donor.unitPrefab, holder.transform);
+        go.name = layout.Key;
+        Transform root = go.transform;
+        root.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        Ship ship = go.GetComponent<Ship>();
+        ShipPart rootPart = go.GetComponent<ShipPart>();
+
+        var mounts = new List<Transform>();
+        var turretOf = new Dictionary<Transform, Transform>();
+        var kinds = new Dictionary<Transform, MountKind>();
+        var controllers = new HashSet<Transform>();
+        var fixedLaunchers = new HashSet<Transform>();
+        foreach (Turret turret in go.GetComponentsInChildren<Turret>(true))
+        {
+            Transform r = turret.transform;
+            if (r == root) continue;
+            while (r.parent != root && r.parent.GetComponent<ShipPart>() == null) r = r.parent;
+            if (Under(r, mounts)) continue;
+            mounts.RemoveAll(m => m.IsChildOf(r));
+            mounts.Add(r);
+            turretOf[r] = turret.transform;
+            bool missile = r.GetComponentInChildren<MissileLauncher>(true) != null;
+
+            if (turret.weaponStations is WeaponStation[] stations)
+                foreach (WeaponStation station in stations)
+                    foreach (Weapon weapon in station.Weapons)
+                        missile |= weapon is MissileLauncher;
+            kinds[r] = missile ? MountKind.Missile : MountKind.Gun;
+            if (missile && r.GetComponentInChildren<Weapon>(true) == null) controllers.Add(r);
+        }
+
+        foreach (MissileLauncher launcher in go.GetComponentsInChildren<MissileLauncher>(true))
+        {
+            if (Under(launcher.transform, mounts)) continue;
+            Transform r = launcher.transform;
+            if (launcher.launchTransforms is Transform[] points)
+                foreach (Transform point in points)
+                    if (point != null && !point.IsChildOf(r)) point.SetParent(r, true);
+            mounts.Add(r);
+            turretOf[r] = r;
+            kinds[r] = MountKind.Missile;
+            fixedLaunchers.Add(r);
+        }
+        var stores = new List<Transform>();
+        var hull = new List<ShipPart>();
+        foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
+        {
+            if (part == rootPart || Under(part.transform, mounts)) continue;
+            if (part is ShipPart shipPart) hull.Add(shipPart);
+            else if (!Under(part.transform, stores)) stores.Add(part.transform);
+        }
+        var kept = new List<Transform>(mounts);
+        kept.AddRange(stores);
+
+        var low = new HashSet<Renderer>();
+        var top = new HashSet<Renderer>();
+        foreach (LODGroup group in go.GetComponentsInChildren<LODGroup>(true))
+        {
+            LOD[] lods = group.GetLODs();
+            for (int i = 0; i < lods.Length; i++)
+                foreach (Renderer r in lods[i].renderers)
+                    if (r != null) (i == 0 ? top : low).Add(r);
+            UnityEngine.Object.DestroyImmediate(group);
+        }
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
+            if (Under(r.transform, mounts) && (!low.Contains(r) || top.Contains(r))) continue;
+            r.forceRenderingOff = true;
+            if (r.TryGetComponent<MeshFilter>(out var filter)) filter.sharedMesh = null;
+        }
+
+        foreach (WaterEffect wake in go.GetComponentsInChildren<WaterEffect>(true)) wake.gameObject.SetActive(false);
+
+        PhysicMaterial surface = null;
+        foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
+            if (c.sharedMaterial != null) { surface = c.sharedMaterial; break; }
+        foreach (Transform t in kept) t.SetParent(root, true);
+        foreach (ShipPart part in hull) part.transform.SetParent(root, true);
+        foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
+            if (!Under(c.transform, kept)) UnityEngine.Object.DestroyImmediate(c);
+
+        int n = layout.Sections.Length;
+        var assigned = new ShipPart[n];
+        assigned[0] = rootPart;
+        var critical = new HashSet<ShipPart>(ship.criticalParts);
+        Take(layout, assigned, hull, p => Has<Hangar>(p), s => s.Pad);
+        Take(layout, assigned, hull, p => Has<Radar>(p), s => s.Sensor);
+        Take(layout, assigned, hull, p => Has<TargetDetector>(p), s => s.Sensor);
+        Take(layout, assigned, hull, critical.Contains, s => s.Critical);
+        Take(layout, assigned, hull, critical.Contains, s => true);
+        Take(layout, assigned, hull, p => true, s => true);
+
+        var plan = SeaDamagePlans.Of(layout.Kind);
+        Debug.Log("[SeaStructures] " + layout.Key + " plan: " + plan.Count + " points");
+        var spinePlan = new SeaPointPlan[n];
+        var spineIndex = new int[n];
+        for (int i = 0; i < plan.Count; i++)
+            if (plan[i].Spine) { spinePlan[plan[i].Section] = plan[i]; spineIndex[plan[i].Section] = i; }
+
+        var node = new Transform[n];
+        for (int i = 0; i < n; i++)
+        {
+            SeaSection section = layout.Sections[i];
+            SeaPointPlan spine = spinePlan[i];
+            UnitPart spinePart;
+            if (assigned[i] != null)
+            {
+                Transform t = assigned[i].transform;
+                if (i > 0) t.SetParent(node[section.Parent], false);
+                t.SetPositionAndRotation(section.At, Quaternion.identity);
+                t.localScale = Vector3.one;
+                node[i] = t;
+                spinePart = assigned[i];
+                assigned[i].disintegrateObjects = Array.Empty<GameObject>();
+            }
+            else
+            {
+                var sectHolder = new GameObject("BSPINE" + i);
+                sectHolder.transform.SetParent(node[section.Parent], false);
+                sectHolder.transform.SetPositionAndRotation(section.At, Quaternion.identity);
+                node[i] = sectHolder.transform;
+                spinePart = sectHolder.AddComponent<UnitPart>();
+                ConfigurePoint(spinePart, node[section.Parent].GetComponent<UnitPart>(), spine, ship);
+            }
+            if (section.Pad)
+                foreach (SeaBox box in section.Boxes) PointVolume(node[i].gameObject, box.Centre, box.Size, surface);
+            else
+                PointVolume(node[i].gameObject, spine.Centre, PointSize(spine), surface);
+            PointMesh(node[i], spineIndex[i], "BSS", spine, section, layout, Vector3.zero);
+            node[i].gameObject.AddComponent<SeaPointTag>().Index = spineIndex[i];
+
+            for (int p = 0; p < plan.Count; p++)
+            {
+                SeaPointPlan detail = plan[p];
+                if (detail.Spine || detail.Section != i) continue;
+                var part = new GameObject("BSP" + p);
+                part.layer = node[i].gameObject.layer;
+                part.transform.SetParent(node[i], false);
+                part.transform.SetLocalPositionAndRotation(detail.Centre, Quaternion.identity);
+                part.transform.localScale = Vector3.one;
+                PointVolume(part, Vector3.zero, PointSize(detail), surface);
+                var unit = part.AddComponent<UnitPart>();
+                ConfigurePoint(unit, spinePart, detail, ship);
+                part.AddComponent<SeaPointTag>().Index = p;
+                PointMesh(part.transform, p, "BSD", detail, section, layout, -detail.Centre);
+            }
+        }
+
+        for (int i = 0; i < hull.Count; i++)
+        {
+            Transform t = hull[i].transform;
+            t.SetPositionAndRotation(new Vector3(0f, -8f - 2f * i, 0f), Quaternion.identity);
+            Box(t.gameObject, Vector3.zero, Vector3.one, surface);
+        }
+
+        var free = new List<int>();
+        for (int i = 0; i < layout.Mounts.Length; i++) free.Add(i);
+        int spare = 0;
+        foreach (Transform mount in mounts)
+        {
+            MountKind kind = kinds[mount];
+            int slot = free.FindIndex(i => layout.Mounts[i].Kind == kind);
+            if (slot < 0) slot = free.FindIndex(i => layout.Mounts[i].Kind != MountKind.Store);
+            SeaMount at;
+            if (slot >= 0)
+            {
+                at = layout.Mounts[free[slot]];
+                if (!controllers.Contains(mount)) free.RemoveAt(slot);
+            }
+            else
+            {
+                var weapons = new List<SeaMount>();
+                foreach (SeaMount point in layout.Mounts) if (point.Kind != MountKind.Store) weapons.Add(point);
+                SeaMount b = weapons[spare++ % weapons.Count];
+                at = new SeaMount(b.Section, b.At + new Vector3(0f, 0f, b.At.z > 0f ? -7f : 7f), b.Yaw, kind);
+            }
+            Place(mount, turretOf[mount], at, node[at.Section], fixedLaunchers.Contains(mount));
+        }
+        for (int i = 0; i < stores.Count; i++)
+        {
+            int slot = free.FindIndex(k => layout.Mounts[k].Kind == MountKind.Store);
+            if (slot >= 0)
+            {
+                SeaMount at = layout.Mounts[free[slot]];
+                free.RemoveAt(slot);
+                Place(stores[i], stores[i], at, node[at.Section]);
+                Dress(stores[i], layout);
+            }
+            else stores[i].position = new Vector3(4f + 2f * i, -8f, 0f);
+        }
+
+        foreach (Transform controller in controllers)
+        {
+            Turret turret = turretOf[controller].GetComponent<Turret>();
+            var dependencies = new List<UnitPart>(turret.criticalParts);
+            foreach (WeaponStation station in turret.GetWeaponStations())
+                foreach (Weapon weapon in station.Weapons)
+                {
+                    UnitPart owner = weapon.GetComponentInParent<UnitPart>(true);
+                    if (owner != null && !dependencies.Contains(owner)) dependencies.Add(owner);
+                }
+            turret.criticalParts = dependencies.ToArray();
+        }
+
+        foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
+            if (part.parentUnit == null && (part.transform.parent == null || part.transform.parent.parent == null ||
+                                            part.transform.parent.parent.GetComponent<UnitPart>() == null))
+                part.parentUnit = ship;
+
+        ship.criticalParts.Clear();
+        foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
+        {
+            part.criticalPart = false;
+            part.structuralThreshold = -1e9f;
+        }
+
+        if (go.TryGetComponent<Rigidbody>(out var body)) body.constraints = RigidbodyConstraints.FreezeAll;
+        int padIndex = Array.FindIndex(layout.Sections, s => s.Pad);
+        SeaFacility.Configure(encyclopedia, go, layout, donor, node[padIndex], assigned[padIndex] != null ? assigned[padIndex] : node[padIndex].GetComponent<UnitPart>());
+        go.AddComponent<SeaStructure>().Kind = (int)layout.Kind;
+        go.GetComponent<NetworkIdentity>().PrefabHash = hash;
+
+        int placed = 0;
+        for (int i = 1; i < n; i++) if (assigned[i] != null) placed++;
+        int units = go.GetComponentsInChildren<UnitPart>(true).Length;
+        if (units > 200) Debug.LogWarning("[SeaStructures] " + layout.Key + " has " + units + " native parts; UnitPart ids are bytes");
+        Debug.Log("[SeaStructures] " + layout.Key + " refitted from " + donor.jsonKey + ": " + placed + "/" + (n - 1) + " sections, " +
+                  plan.Count + " damage points, " + mounts.Count + " turrets, " + stores.Count + " stores, " + hull.Count + " hull parts stowed");
+        return go;
+    }
+
+    private static void ConfigurePoint(UnitPart part, UnitPart template, SeaPointPlan point, Ship ship)
+    {
+        part.parentUnit = ship;
+        part.mass = 5f;
+        part.criticalPart = false;
+        part.structuralThreshold = -1e9f;
+        part.disintegrateObjects = Array.Empty<GameObject>();
+        part.damageMaterial = new DamageMaterial { renderers = new List<Renderer>(), indices = Array.Empty<byte>() };
+        if (template == null) return;
+        ArmorProperties armor = template.GetArmorProperties();
+        float k = Mathf.Max(0.2f, point.Toughness);
+        armor.pierceTolerance = Mathf.Max(0.01f, armor.pierceTolerance * k);
+        armor.blastTolerance = Mathf.Max(0.01f, armor.blastTolerance * k);
+        armor.fireTolerance = Mathf.Max(0.01f, armor.fireTolerance * k);
+        part.armorProperties = armor;
+    }
+
+    private static void PointVolume(GameObject go, Vector3 centre, Vector3 size, PhysicMaterial surface)
+    {
+        BoxCollider box = go.AddComponent<BoxCollider>();
+        box.center = centre;
+        box.size = size;
+        box.sharedMaterial = surface;
+    }
+
+    private static Vector3 PointSize(SeaPointPlan point)
+    {
+        Vector3 size = point.Size;
+        return new Vector3(Mathf.Max(size.x, 0.6f), Mathf.Max(size.y, 0.6f), Mathf.Max(size.z, 0.6f));
+    }
+
+    private static void PointMesh(Transform parent, int index, string prefix, SeaPointPlan point, SeaSection section,
+        SeaLayout layout, Vector3 local)
+    {
+        var mesh = new GameObject(prefix + index);
+        mesh.layer = parent.gameObject.layer;
+        mesh.transform.SetParent(parent, false);
+        mesh.transform.localPosition = local;
+        mesh.AddComponent<MeshFilter>().sharedMesh = SeaArt.Point(layout, section, point, index);
+        mesh.AddComponent<MeshRenderer>().sharedMaterial = SeaArt.Material(layout);
+    }
+
+    private static void Take(SeaLayout layout, ShipPart[] assigned, List<ShipPart> pool, Predicate<ShipPart> part, Predicate<SeaSection> section)
+    {
+        for (int i = 1; i < assigned.Length; i++)
+        {
+            if (assigned[i] != null || !section(layout.Sections[i])) continue;
+            int at = pool.FindIndex(part);
+            if (at < 0) return;
+            assigned[i] = pool[at];
+            pool.RemoveAt(at);
+        }
+    }
+
+    private static bool Has<T>(ShipPart part) where T : Component => part.GetComponentInChildren<T>(true) != null;
+
+    private static bool Under(Transform t, List<Transform> roots)
+    {
+        foreach (Transform r in roots)
+            if (t == r || t.IsChildOf(r)) return true;
+        return false;
+    }
+
+    private static void Box(GameObject on, Vector3 centre, Vector3 size, PhysicMaterial surface)
+    {
+        BoxCollider box = on.AddComponent<BoxCollider>();
+        box.center = centre;
+        box.size = size;
+        box.sharedMaterial = surface;
+    }
+
+    private static void Place(Transform mount, Transform pivot, SeaMount at, Transform section, bool preserveTilt = false)
+    {
+        mount.SetParent(section, true);
+        if (preserveTilt)
+        {
+            float heading = Mathf.Atan2(mount.forward.x, mount.forward.z) * Mathf.Rad2Deg;
+            mount.rotation = Quaternion.AngleAxis(at.Yaw - heading, Vector3.up) * mount.rotation;
+        }
+        else mount.rotation = Quaternion.Euler(0f, at.Yaw, 0f);
+        float low = float.MaxValue;
+        bool hatchPlane = false;
+        foreach (MeshFilter filter in mount.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Renderer r = filter.GetComponent<Renderer>();
+            if (filter.sharedMesh == null || r == null || r.forceRenderingOff) continue;
+            low = Mathf.Min(low, Lowest(filter.transform, filter.sharedMesh.bounds));
+        }
+        if (low == float.MaxValue && !preserveTilt)
+            foreach (MissileLauncher launcher in mount.GetComponentsInChildren<MissileLauncher>(true))
+            {
+                hatchPlane = true;
+                if (launcher.launchTransforms is Transform[] points && points.Length > 0)
+                {
+                    foreach (Transform point in points) if (point != null) low = Mathf.Min(low, point.position.y);
+                }
+                else low = Mathf.Min(low, launcher.transform.position.y);
+            }
+        if (low == float.MaxValue)
+            foreach (BoxCollider box in mount.GetComponentsInChildren<BoxCollider>(true))
+                low = Mathf.Min(low, Lowest(box.transform, new Bounds(box.center, box.size)));
+        if (low == float.MaxValue) low = pivot.position.y;
+        mount.position += new Vector3(at.At.x - pivot.position.x, at.At.y - low, at.At.z - pivot.position.z);
+        if (hatchPlane)
+            foreach (BoxCollider box in mount.GetComponentsInChildren<BoxCollider>(true))
+            {
+                float top = box.transform.TransformPoint(box.center + 0.5f * box.size.y * Vector3.up).y;
+                box.center += box.transform.InverseTransformVector(Vector3.up * (at.At.y - top));
+            }
+    }
+
+    private static float Lowest(Transform t, Bounds b)
+    {
+        float low = float.MaxValue;
+        for (int i = 0; i < 8; i++)
+        {
+            var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+            low = Mathf.Min(low, t.TransformPoint(corner).y);
+        }
+        return low;
+    }
+
+    private static void Dress(Transform mount, SeaLayout layout)
+    {
+        foreach (Renderer r in mount.GetComponentsInChildren<Renderer>(true))
+            if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !r.forceRenderingOff) return;
+        foreach (BoxCollider box in mount.GetComponentsInChildren<BoxCollider>(true))
+        {
+            var look = new GameObject("BSB");
+            look.layer = box.gameObject.layer;
+            look.transform.SetParent(box.transform, false);
+            look.AddComponent<MeshFilter>().sharedMesh = SeaArt.ToMesh(SeaMesh.Box(box.center, box.size, layout.PaintUv(0, 0.8f)), "BoscaliSummer.Sea.Store");
+            look.AddComponent<MeshRenderer>().sharedMaterial = SeaArt.Material(layout);
+        }
+    }
+}

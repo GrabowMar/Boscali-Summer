@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using Mirage;
+using NuclearOption.Networking;
+using NuclearOption.SavedMission;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Mission.Runtime;
+
+internal static class MissionUnitOps
+{
+    private static readonly FieldInfo SceneIdField = AccessTools.Field(typeof(NetworkIdentity), "_sceneId");
+
+    internal static ulong FreshSceneId()
+    {
+        var taken = new HashSet<ulong>();
+        if (SceneIdField != null)
+        {
+            foreach (NetworkIdentity existing in Resources.FindObjectsOfTypeAll<NetworkIdentity>())
+                taken.Add((ulong)SceneIdField.GetValue(existing));
+        }
+        var random = new System.Random();
+        var bytes = new byte[8];
+        ulong id;
+        do
+        {
+            random.NextBytes(bytes);
+            id = BitConverter.ToUInt64(bytes, 0);
+        }
+        while (id == 0 || taken.Contains(id));
+        return id;
+    }
+
+    internal static void AssignSceneId(NetworkIdentity identity)
+    {
+        if (identity != null && SceneIdField != null)
+            SceneIdField.SetValue(identity, FreshSceneId());
+    }
+
+    internal static void DefaultLoadout(AircraftDefinition definition, out Loadout loadout, out float fuel)
+    {
+        loadout = null;
+        fuel = 1f;
+        if (definition == null || definition.aircraftParameters == null) return;
+        StandardLoadout[] standard = definition.aircraftParameters.StandardLoadouts;
+        if (standard == null) return;
+        foreach (StandardLoadout option in standard)
+        {
+            if (option != null && !option.disabled && option.loadout != null)
+            {
+                loadout = option.loadout;
+                fuel = option.FuelRatio > 0f ? option.FuelRatio : 1f;
+                return;
+            }
+        }
+    }
+
+    internal static float CruiseSpeed(AircraftDefinition definition)
+    {
+        AircraftParameters p = definition != null ? definition.aircraftParameters : null;
+        if (p == null) return 150f;
+        if (p.takeoffSpeed < 5f) return 25f;
+        return Mathf.Max(80f, Mathf.Clamp(p.cornerSpeed, p.takeoffSpeed * 1.5f, Mathf.Max(p.takeoffSpeed * 1.5f, p.maxSpeed * 0.75f)));
+    }
+
+    internal static void WakeAi(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.pilots == null || aircraft.pilots.Length == 0) return;
+        Pilot pilot = aircraft.pilots[0];
+        if (pilot == null) return;
+        if (pilot.AICombatState != null) pilot.SwitchState(pilot.AICombatState);
+        else if (pilot.AIHeloCombatState != null) pilot.SwitchState(pilot.AIHeloCombatState);
+    }
+
+    internal static void DespawnUnit(Unit unit, bool clearPilots = true)
+    {
+        if (unit == null) return;
+        if (clearPilots && unit is Aircraft aircraft && aircraft.pilots != null)
+        {
+            foreach (Pilot pilot in aircraft.pilots)
+                if (pilot != null) pilot.SwitchState(null);
+        }
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        ServerObjectManager objects = network != null ? network.ServerObjectManager : null;
+        if (objects != null && unit.Identity != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
+        else UnityEngine.Object.Destroy(unit.gameObject);
+    }
+
+    internal static void ResetPrevVelocity(GameObject root)
+    {
+        if (root == null) return;
+        foreach (ImpactDetector detector in root.GetComponentsInChildren<ImpactDetector>(true))
+            detector.velocityPrev = Vector3.zero;
+        foreach (FuelTank tank in root.GetComponentsInChildren<FuelTank>(true))
+            tank.velocityPrev = Vector3.zero;
+    }
+
+    internal static Vector3 Flat(Vector3 v)
+    {
+        v.y = 0f;
+        return v.sqrMagnitude > 0.001f ? v.normalized : Vector3.forward;
+    }
+
+    internal static void FeedTracking(FactionHQ hq, Unit unit)
+    {
+        if (hq == null || unit == null || unit.disabled || unit.NetworkHQ == hq) return;
+        TrackingInfo info = hq.GetTrackingData(unit.persistentID);
+        if (info != null) info.UpdateInfo(unit.GlobalPosition());
+        else hq.RpcUpdateTrackingInfo(unit.persistentID);
+    }
+}

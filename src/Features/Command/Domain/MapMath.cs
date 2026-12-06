@@ -1,0 +1,103 @@
+using System;
+
+namespace BoscaliSummer.Features.Command.Domain;
+
+internal enum MapBoxSide { All, Hostile, Friendly }
+
+internal enum MapBoxMode { None, Add, Drop }
+
+internal enum MapRightClick { Tool, Wing, Native, Card }
+
+internal static class MapClickRules
+{
+    public static MapBoxMode BoxMode(bool ctrl, bool shift, bool dragBoxes) =>
+        ctrl ? MapBoxMode.Drop : shift != dragBoxes ? MapBoxMode.Add : MapBoxMode.None;
+
+    public static MapRightClick RightClick(bool toolArmed, bool wingTakes, bool nativeCommand) =>
+        toolArmed ? MapRightClick.Tool : wingTakes ? MapRightClick.Wing : nativeCommand ? MapRightClick.Native : MapRightClick.Card;
+
+    public static bool BoxTakes(MapBoxSide side, bool hasFaction, bool own) =>
+        side == MapBoxSide.All || (hasFaction && own == (side == MapBoxSide.Friendly));
+}
+
+internal static class FlatFocus
+{
+    public const float AreaZoom = 3f, MinZoom = 1f, MaxZoom = 40f;
+
+    public static void Offset(float worldX, float worldZ, float displayFactor, float stationaryX, float stationaryZ, out float x, out float z)
+    {
+        x = worldX * displayFactor - stationaryX;
+        z = worldZ * displayFactor - stationaryZ;
+    }
+
+    public static float Zoom(float current, bool zoomIn)
+    {
+        if (!zoomIn) return current;
+        float z = float.IsNaN(current) ? AreaZoom : Math.Max(current, AreaZoom);
+        return z < MinZoom ? MinZoom : z > MaxZoom ? MaxZoom : z;
+    }
+}
+
+internal static class MapFix
+{
+    internal enum Hold { Unknown, Unclaimed, Friendly, Contested, Hostile }
+
+    private const float HeldAbove = .35f;
+    private const float NoClaim = .01f;
+
+    internal static int Bearing(float ax, float az, float bx, float bz)
+    {
+        int degrees = (int)Math.Round(Math.Atan2(bx - ax, bz - az) * 180.0 / Math.PI);
+        return (degrees % 360 + 360) % 360;
+    }
+
+    internal static float Range(float ax, float az, float bx, float bz)
+    {
+        double dx = bx - ax, dz = bz - az;
+        return (float)Math.Sqrt(dx * dx + dz * dz);
+    }
+
+    internal static int EtaSeconds(float metres, float speed)
+    {
+        if (!(speed >= 30f) || !(metres >= 0f)) return -1;
+        float seconds = metres / speed;
+        return seconds < 6000f ? (int)seconds : -1;
+    }
+
+    internal static Hold Classify(bool known, float hold) =>
+        !known || float.IsNaN(hold) ? Hold.Unknown :
+        hold > HeldAbove ? Hold.Friendly :
+        hold < -HeldAbove ? Hold.Hostile :
+        Math.Abs(hold) <= NoClaim ? Hold.Unclaimed : Hold.Contested;
+}
+
+internal static class GridLabelsMath
+{
+    public const float MajorPadding = 10f;
+    public const float MinorPadding = 30f;
+    public const float FallbackSize = 900f;
+
+    public static float CalculateTopEdge(float viewportHeight, float padding = MajorPadding) =>
+        viewportHeight * 0.5f - padding;
+
+    public static float CalculateLeftEdge(float viewportWidth, float padding = MajorPadding) =>
+        -viewportWidth * 0.5f + padding;
+
+    public static float CalculateTopEdgeMinor(float viewportHeight, float padding = MinorPadding) =>
+        viewportHeight * 0.5f - padding;
+
+    public static float CalculateLeftEdgeMinor(float viewportWidth, float padding = MinorPadding) =>
+        -viewportWidth * 0.5f + padding;
+
+    public static void CalculateTooltipPosition(float viewportWidth, float viewportHeight, out float x, out float y)
+    {
+        x = viewportWidth * 0.5f - 20f;
+        y = -viewportHeight * 0.5f + 60f;
+    }
+
+    public static void CalculateAircraftCoordPosition(float viewportWidth, float viewportHeight, out float x, out float y)
+    {
+        x = viewportWidth * 0.5f - 20f;
+        y = -viewportHeight * 0.5f + 30f;
+    }
+}

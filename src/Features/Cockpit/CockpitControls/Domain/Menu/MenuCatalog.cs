@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
     internal static class MenuCatalog
     {
         public const int MaxLabel = 22, MaxState = 30;
@@ -873,4 +871,3 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             return c;
         }
     }
-}

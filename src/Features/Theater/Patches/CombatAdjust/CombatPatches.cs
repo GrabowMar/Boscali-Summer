@@ -1,0 +1,172 @@
+using System;
+using HarmonyLib;
+using NuclearOption.Jobs;
+using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+
+namespace BoscaliSummer.Features.Theater.Patches.CombatAdjust;
+
+internal static class CombatScope
+{
+    [ThreadStatic] internal static TargetDetector Detecting;
+
+    [ThreadStatic] internal static bool FogBypass;
+}
+
+[HarmonyPatch(typeof(TargetDetector), nameof(TargetDetector.DetectTarget))]
+internal static class CombatDetectScopePatch
+{
+    private static void Prefix(TargetDetector __instance, out TargetDetector __state)
+    {
+        __state = null;
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s == null || !s.LinkOn || !GameAccess.IsServer()) return;
+        __state = CombatScope.Detecting;
+        CombatScope.Detecting = __instance;
+    }
+
+    private static Exception Finalizer(Exception __exception, TargetDetector __state)
+    {
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s != null && s.LinkOn && GameAccess.IsServer()) CombatScope.Detecting = __state;
+        return __exception;
+    }
+}
+
+[HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.RpcUpdateTrackingInfo))]
+internal static class CombatShareGatePatch
+{
+    private static bool Prefix(PersistentID id)
+    {
+        TargetDetector detector = CombatScope.Detecting;
+        if (detector == null) return true;
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s == null || !s.LinkOn) return true;
+        try { return s.LinkShares(detector, id); }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.ShareGate", e); return true; }
+    }
+}
+
+[HarmonyPatch(typeof(TrackingInfo), nameof(TrackingInfo.GetPosition))]
+internal static class CombatFogPatch
+{
+    private static void Postfix(TrackingInfo __instance, ref GlobalPosition __result)
+    {
+        if (CombatScope.FogBypass) return;
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s == null || !s.FogOn) return;
+        try { __result += s.FogOffset(__instance); }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.Fog", e); }
+    }
+}
+
+[HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.IsTargetPositionAccurate))]
+internal static class CombatAccuracyScopePatch
+{
+    private static void Prefix(out bool __state)
+    {
+        __state = CombatScope.FogBypass;
+        CombatScope.FogBypass = true;
+    }
+
+    private static Exception Finalizer(Exception __exception, bool __state)
+    {
+        CombatScope.FogBypass = __state;
+        return __exception;
+    }
+}
+
+[HarmonyPatch(typeof(Missile), "StartMissile")]
+internal static class CombatMissileStartPatch
+{
+    private static void Postfix(Missile __instance)
+    {
+        try { if (CombatAdjustService.Active != null) CombatAdjustService.Active.OnMissileStart(__instance); }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.MissileStart", e); }
+    }
+}
+
+[HarmonyPatch(typeof(Missile), "LocalStart")]
+internal static class CombatMissileLocalStartPatch
+{
+    private static void Prefix(Missile __instance)
+    {
+        try { if (CombatAdjustService.Active != null) CombatAdjustService.Active.OnLocalStart(__instance); }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.LocalStart", e); }
+    }
+}
+
+[HarmonyPatch(typeof(Missile), nameof(Missile.SetProxyFuse))]
+internal static class CombatProxyFusePatch
+{
+    private static bool Prefix(Missile __instance, Transform targetTransform)
+    {
+        if (targetTransform == null) return true;
+        CombatAdjustService s = CombatAdjustService.Active;
+        return s == null || !s.IsDud(__instance);
+    }
+}
+
+[HarmonyPatch(typeof(Missile), nameof(Missile.SetAimpoint))]
+internal static class CombatAimPatch
+{
+    private static void Prefix(Missile __instance, ref GlobalPosition aimPoint)
+    {
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s != null && s.TryAimOffset(__instance, out Vector3 offset)) aimPoint += offset;
+    }
+}
+
+[HarmonyPatch(typeof(DetectorManager), nameof(DetectorManager.RequestLoSCheck))]
+internal static class CombatSmokeLosPatch
+{
+    private static bool Prefix(TargetDetector detector, Unit target)
+    {
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s == null || !s.SmokeOn || !s.AnySmoke) return true;
+        try { return !s.SmokeBlocksSight(detector, target); }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.SmokeLoS", e); return true; }
+    }
+}
+
+[HarmonyPatch(typeof(Missile), "DetectCollisions")]
+internal static class MissileWaterImpactPatch
+{
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var codes = new List<CodeInstruction>(instructions);
+        MethodInfo detonate = AccessTools.Method(typeof(Missile), nameof(Missile.Detonate),
+            new[] { typeof(Vector3), typeof(bool), typeof(bool) });
+        MethodInfo up = AccessTools.PropertyGetter(typeof(Vector3), nameof(Vector3.up));
+        MethodInfo body = AccessTools.PropertyGetter(typeof(Unit), nameof(Unit.rb));
+        MethodInfo zero = AccessTools.PropertyGetter(typeof(Vector3), nameof(Vector3.zero));
+        MethodInfo velocity = AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.velocity));
+        int matches = 0, at = -1;
+        if (detonate != null && up != null && body != null && zero != null && velocity != null)
+            for (int i = 8; i < codes.Count; i++)
+                if (codes[i - 8].opcode == OpCodes.Ldarg_0 && codes[i - 7].Calls(up) &&
+                    codes[i - 6].opcode == OpCodes.Ldc_I4_0 && codes[i - 5].opcode == OpCodes.Ldc_I4_0 &&
+                    codes[i - 4].Calls(detonate) && codes[i - 3].opcode == OpCodes.Ldarg_0 &&
+                    codes[i - 2].Calls(body) && codes[i - 1].Calls(zero) && codes[i].Calls(velocity))
+                { matches++; at = i; }
+        if (matches != 1)
+        {
+            Plugin.Logger?.LogWarning("[CombatAdjust] Missile water velocity guard not installed: expected one native call pattern, found " + matches + ".");
+            return codes;
+        }
+
+        codes[at].opcode = OpCodes.Call;
+        codes[at].operand = AccessTools.Method(typeof(MissileWaterImpactPatch), nameof(SetWaterVelocity));
+        return codes;
+    }
+
+    private static void SetWaterVelocity(Rigidbody body, Vector3 velocity)
+    {
+        if (!body.isKinematic) body.velocity = velocity;
+    }
+}

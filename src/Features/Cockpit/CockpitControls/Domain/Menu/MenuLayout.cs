@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
-{
+namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
     internal enum MenuFont : byte { Plate, Badge, Row, State, Header, Hint, Title, Group }
 
     internal static class MenuFonts
@@ -323,4 +322,3 @@ namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
             return d.Side > 0 ? Math.Min(0f, d.Rect.L - 12f - Hint.R) : Math.Max(0f, d.Rect.R + 12f - Hint.L);
         }
     }
-}

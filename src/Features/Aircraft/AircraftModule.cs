@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using BepInEx.Bootstrap;
+using BepInEx.Logging;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Patches;
+using BoscaliSummer.Features.Airframes.Presentation;
+using BoscaliSummer.Features.Airframes.Runtime;
+
+namespace BoscaliSummer.Features.Airframes;
+
+internal sealed class AircraftModule : FeatureModule
+{
+    public const string BlueprinterGuid = "com.nikkorap.blueprinter";
+    internal static ManualLogSource Log { get; private set; }
+
+    public static bool HasBlueprinter => Chainloader.PluginInfos.ContainsKey(BlueprinterGuid);
+
+    public override string Id => "aircraft";
+    public override string DisplayName => "Aircraft & Vanguard";
+
+    public override ModuleMetadata[] SubSystems => HasBlueprinter
+        ? new[]
+        {
+            new ModuleMetadata("megaplane", "KY-44 Groza"),
+            new ModuleMetadata("nightjar", "XF-72 Nightjar"),
+            new ModuleMetadata("skylark", "VS-4 Skylark"),
+            new ModuleMetadata("vanguard", "Vanguard weapons"),
+        }
+        : new[]
+        {
+            new ModuleMetadata("megaplane", "KY-44 Groza"),
+            new ModuleMetadata("nightjar", "XF-72 Nightjar"),
+            new ModuleMetadata("skylark", "VS-4 Skylark"),
+        };
+
+    public override Type[] PatchTypes
+    {
+        get
+        {
+            var types = new List<Type>(88)
+            {
+                // Airframe catalogue, Blueprinter & hangars (deterministic order: Skylark -> Megaplane -> Nightjar)
+                typeof(BlueprinterEncyclopediaPatch),
+                typeof(AirframesEncyclopediaPatch),
+                typeof(AirframesHangarAvailabilityPatch),
+                typeof(AirframesSupplyPatch),
+
+                // KY-44 Groza (Megaplane)
+                typeof(MegaplaneAeroInitializePatch),
+                typeof(MegaplanePhysicsLodPatch),
+                typeof(MegaplaneFilterPatch),
+                typeof(MegaplaneMassPatch),
+                typeof(MegaplaneSelfHitPatch),
+                typeof(MegaplaneTurretPatch),
+                typeof(MegaplaneCargoReleasePatch),
+                typeof(MegaplaneLoadoutPatch),
+                typeof(MegaplaneAiLoadoutPatch),
+                typeof(MegaplaneSavedLoadoutPatch),
+                typeof(MegaplaneCargoStationPatch),
+                typeof(MegaplaneBatteryFirePatch),
+                typeof(MegaplaneBatterySafetyPatch),
+                typeof(MegaplaneBatteryBulletPatch),
+                typeof(MegaplaneBatteryVolleyPatch),
+                typeof(MegaplaneBatteryAimPatch),
+                typeof(MegaplaneSiloSelectPatch),
+                typeof(MegaplaneSiloFirePatch),
+                typeof(MegaplanePreviewPatch),
+                typeof(MegaplaneHideSelectionPatch),
+                typeof(MegaplaneSelectionDestroyPatch),
+                typeof(MegaplaneHangarAirStartPatch),
+                typeof(MegaplaneStatusInitializePatch),
+
+                // VS-4 Skylark
+                typeof(SkylarkAeroInitializePatch),
+                typeof(SkylarkSilentRunningPatch),
+                typeof(SkylarkBatteryFuelPatch),
+                typeof(SkylarkDroneCommandPatch),
+                typeof(SkylarkModeButtonPatch),
+                typeof(SkylarkGearSelfContactPatch),
+                typeof(SkylarkLiveryPatch),
+                typeof(SkylarkNozzleGaugePatch),
+                typeof(SkylarkNozzleCaptionPatch),
+                typeof(SkylarkCoilsDryPatch),
+            };
+
+            if (HasBlueprinter)
+            {
+                types.AddRange(new[]
+                {
+                    // Vanguard weapons, pods & flight
+                    typeof(VanguardArticulationPatch),
+                    typeof(VanguardInitializePatch),
+                    typeof(VanguardSeekPatch),
+                    typeof(VanguardSlowChecksPatch),
+                    typeof(SkywellLaunchPatch),
+                    typeof(SkywellFirePatch),
+                    typeof(SkywellHoldPatch),
+                    typeof(SkywellFilterPatch),
+                    typeof(TorpedoCollisionsPatch),
+                    typeof(LanceFirePatch),
+                    typeof(LanceAttachPatch),
+                    typeof(LanceRemoteShotPatch),
+                    typeof(LanceArmorPenetratePatch),
+                    typeof(LanceTurbineThrottlePatch),
+                    typeof(HawcxGlowPatch),
+
+                    // Drone pilot & roster
+                    typeof(DronePilotAxesPatch),
+                    typeof(DronePilotActionsPatch),
+                    typeof(DronePilotSteeringPatch),
+                    typeof(DronePrefabRegistrationPatch),
+                    typeof(RetiredGlaiveLoadoutPatch),
+
+                    // Countermeasure pods & runtime stores
+                    typeof(AegisRegisterPatch),
+                    typeof(AegisCountermeasureOrderPatch),
+                    typeof(AegisCountermeasureRemovalPatch),
+                    typeof(AegisCountermeasureRearmPatch),
+                    typeof(AegisIndicatorPatch),
+                    typeof(AegisCombatHudPatch),
+                    typeof(AegisFinsPatch),
+                    typeof(AlexRegisterPatch),
+                    typeof(HiddenPodRegisterPatch),
+                    typeof(AiLoadoutFilterPatch),
+                    typeof(StorePrefabsPatch),
+                    typeof(StoreBlockedPatch),
+
+                    // SA-74N fallout & blast
+                    typeof(Sa74DetonatePatch),
+                    typeof(Sa74ReleasedPatch),
+                    typeof(Sa74DetonationReplayPatch),
+                    typeof(Sa74SavedLoadoutPatch),
+                    typeof(Sa74BlastTargetsPatch),
+                    typeof(Sa74WinterPatch),
+                    typeof(Sa74PressureTimingPatch),
+                    typeof(Sa74LightningPatch),
+                    typeof(Sa74NativeBlastAudioPatch),
+                    typeof(Sa74BuildingRegistrationPatch),
+                    typeof(Sa74MapBuildingRegistrationPatch),
+                });
+            }
+
+            return types.ToArray();
+        }
+    }
+
+    public override void Install(ModuleContext ctx)
+    {
+        Log = ctx.Logger;
+        ctx.OnTeardown(() => Log = null);
+
+        // Settings
+        MegaplaneSettings.Current = new MegaplaneSettings(ctx.Settings("Megaplane"), ctx.Registry.File);
+
+        // KY-44 Groza
+        MapLoadPatch.WrapResult = MegaplaneClientMapReady.WaitIfNeeded;
+        AircraftCapabilityState.CarrierBay.Bind(MegaplaneBayControls.TryRead, MegaplaneBayControls.Request);
+        ctx.AddSceneService<MegaplaneNet>(55);
+        ctx.AddNetMessage<MegaplaneStateMessage>(MegaplaneWire.WriteState, MegaplaneWire.ReadState, onClient: MegaplaneNet.ReceiveState);
+        ctx.AddNetMessage<MegaplaneAskMessage>(MegaplaneWire.WriteAsk, MegaplaneWire.ReadAsk, onServer: MegaplaneNet.ReceiveAsk);
+        ctx.AddNetMessage<MegaplaneDamageSeed>(MegaplaneDamageSeed.Write, MegaplaneDamageSeed.Read, onClient: MegaplaneNet.ReceiveDamage);
+        if (!UnityEngine.Application.isBatchMode) ctx.AddSceneService<MegaplaneOperationsHud>(57);
+
+        // XF-72 Nightjar
+        Predicate<Aircraft> orbitalCapable = a => a != null && a.definition != null && a.definition.jsonKey == NightjarTemplate.Key;
+        Predicate<Aircraft> orbitalBooster = a => orbitalCapable(a) && NightjarBooster.IsFitted(a);
+        AircraftCapabilityState.OrbitalCapableProvider = orbitalCapable;
+        AircraftCapabilityState.OrbitalBoosterFittedProvider = orbitalBooster;
+        AircraftCapabilityState.IsOrbitalSortie = orbitalBooster;
+
+        // VS-4 Skylark
+        SkylarkControl skylarkControl = ctx.AddSceneService<SkylarkControl>(80);
+        ctx.AddSceneService<SkylarkNet>(81);
+        ctx.AddNetMessage<SkylarkIntent>(SkylarkNet.WriteIntent, SkylarkNet.ReadIntent, onServer: SkylarkNet.ReceiveIntent);
+        ctx.AddNetMessage<SkylarkState>(SkylarkNet.WriteState, SkylarkNet.ReadState, onClient: SkylarkNet.ReceiveState);
+        AircraftCapabilityState.Skylark.Bind(
+            () => MissionProfile.AllowsModule("skylark") && skylarkControl.Active,
+            () => skylarkControl.Drive,
+            () => skylarkControl.Vector,
+            () => skylarkControl.Battery,
+            skylarkControl.SetDrive,
+            skylarkControl.SetVector,
+            () => skylarkControl.MastDeployed,
+            skylarkControl.ToggleMast,
+            () => skylarkControl.AutopilotOwnsFans,
+            v => skylarkControl.AutopilotOwnsFans = v);
+        ScopeBus.RegisterGauge("drive", SkylarkDrive.ReadGauge);
+        Func<Aircraft, bool> platform = a => MissionProfile.AllowsModule("skylark") &&
+            a.definition != null && a.definition.jsonKey == SkylarkTemplate.Key && !a.disabled &&
+            a.TryGetComponent(out SkylarkMast mast) && mast.Deployed;
+        CommandPlatform.Provider = platform;
+
+        ctx.OnTeardown(() =>
+        {
+            MapLoadPatch.WrapResult = null;
+            AircraftCapabilityState.CarrierBay.Unbind();
+            if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
+            if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
+            if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;
+            AircraftCapabilityState.Skylark.Unbind();
+            ScopeBus.UnregisterGauge("drive", SkylarkDrive.ReadGauge);
+            if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
+            NightjarTemplate.Reset();
+            SkylarkDrive.ResetStatic();
+            SkylarkFlightMode.ResetStatic();
+            SkylarkAirframeMeshes.ClearOriginalMeshes();
+            SkylarkControl.FansHeld = false;
+        });
+
+        if (!HasBlueprinter) return;
+
+        // Vanguard weapons, pods, drones & SA-74N
+        var droneControls = new DroneControlSettings(ctx.Settings("DroneControls"));
+
+        TorchBoost.Register(ctx);
+        SunspearPod.Register(ctx);
+        StormcellPod.Register(ctx);
+        WatchtowerPod.Register(ctx);
+        MantaStore.Register(ctx);
+        Sa74Store.Register(ctx);
+
+        ctx.AddSceneService<RuntimeStoreService>(55);
+        ctx.AddSceneService<GlaiveRoster>(57);
+        ctx.AddSceneService<VanguardPricing>(60);
+        ctx.AddSceneService<VanguardHudFeeds>(60);
+        ctx.AddSceneService<AegisService>(60);
+        ctx.AddSceneService<LanceService>(60);
+        ctx.AddSceneService<MaldxService>(60);
+        ctx.AddSceneService<LanceFxPlayer>(60);
+        ctx.AddSceneService<LanceEngineDraw>(60);
+        ctx.AddSceneService<MaldjService>(60);
+        ctx.AddSceneService<MaldjHud>(60);
+        ctx.AddSceneService<SkywellService>(60);
+        ctx.AddSceneService<SkywellVisuals>(60);
+        SkywellHud skywellHud = ctx.AddSceneService<SkywellHud>(60);
+        ctx.AddSceneService<RemoraHud>(60);
+        ctx.AddSceneService<SkywellScopeFeed>(60);
+
+        VanguardNet net = ctx.AddSceneService<VanguardNet>(60);
+        ctx.AddSceneService<SkywellNet>(60);
+        ctx.AddSceneService<LanceNet>(60);
+        ctx.AddSceneService<RemoraNet>(60);
+        ctx.AddSceneService<Sa74Net>(60);
+
+        ctx.AddNetMessage<VanguardDroneOrder>(VanguardNet.WriteOrder, VanguardNet.ReadOrder, onServer: VanguardNet.ReceiveOrder);
+        ctx.AddNetMessage<VanguardDroneState>(VanguardNet.WriteState, VanguardNet.ReadState, onClient: VanguardNet.ReceiveState);
+        ctx.AddNetMessage<VanguardDroneControls>(VanguardNet.WriteControls, VanguardNet.ReadControls, onServer: VanguardNet.ReceiveControls);
+        ctx.AddNetMessage<SkywellIntent>(SkywellNet.WriteIntent, SkywellNet.ReadIntent, onServer: SkywellNet.ReceiveIntent);
+        ctx.AddNetMessage<SkywellState>(SkywellNet.WriteState, SkywellNet.ReadState, onClient: SkywellNet.ReceiveState);
+        ctx.AddNetMessage<LanceIntent>(LanceNet.WriteIntent, LanceNet.ReadIntent, onServer: LanceNet.ReceiveIntent);
+        ctx.AddNetMessage<LanceFx>(LanceNet.WriteFx, LanceNet.ReadFx, onClient: LanceNet.ReceiveFx);
+        ctx.AddNetMessage<RemoraState>(RemoraNet.WriteState, RemoraNet.ReadState, onClient: RemoraNet.Receive);
+        ctx.AddNetMessage<Sa74State>(Sa74Net.WriteState, Sa74Net.ReadState, onClient: Sa74Net.Receive);
+        ctx.AddNetMessage<AegisEvent>(AegisNet.Write, AegisNet.Read, onClient: AegisNet.Receive);
+        ctx.AddNetMessage<AlexEjection>(AlexNet.Write, AlexNet.Read, onClient: AlexNet.Receive);
+        ctx.AddNetMessage<GlaiveState>(GlaiveNet.Write, GlaiveNet.Read, onClient: GlaiveNet.Receive);
+        ctx.AddNetMessage<KestrelState>(KestrelNet.Write, KestrelNet.Read, onClient: KestrelNet.Receive);
+        ctx.AddNetMessage<SentinelState>(SentinelNet.Write, SentinelNet.Read, onClient: SentinelNet.Receive);
+        ctx.AddNetMessage<MaldjEvent>(MaldjNet.Write, MaldjNet.Read, onClient: MaldjNet.Receive);
+        ctx.AddNetMessage<MaldxEvent>(MaldxNet.Write, MaldxNet.Read, onClient: MaldxNet.Receive);
+        ctx.AddNetMessage<OrcaNotice>(OrcaNet.Write, OrcaNet.Read, onClient: OrcaNet.Receive);
+
+        ctx.AddSceneService<DronePilot>(60).Configure(net, droneControls);
+        ctx.AddSceneService<DroneFlightView>(60);
+        ctx.AddSceneService<DroneFlightHud>(60).Configure(droneControls);
+        DroneLinkService drones = ctx.AddSceneService<DroneLinkService>(60);
+        drones.Configure(net);
+
+        AircraftCapabilityState.Skywell.Bind(
+            () => skywellHud.Carried,
+            () => skywellHud.Deployed,
+            () => skywellHud.Stock,
+            skywellHud.Toggle,
+            () => skywellHud.PitAvailable,
+            () => skywellHud.PitMode,
+            skywellHud.SetPitMode,
+            () => skywellHud.PitStationCount,
+            skywellHud.PitStationAt,
+            skywellHud.PitStationLabel,
+            skywellHud.PitStationStatus,
+            skywellHud.PrioritiseStation);
+        AircraftCapabilityState.Drones.Bind(drones);
+
+        var scopeGauges = new VanguardScopeGauges(drones);
+        scopeGauges.Register();
+
+        ctx.OnTeardown(() =>
+        {
+            AircraftCapabilityState.Skywell.Unbind();
+            AircraftCapabilityState.Drones.Unbind();
+            scopeGauges.Unregister();
+        });
+    }
+}

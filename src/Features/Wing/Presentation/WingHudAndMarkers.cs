@@ -1,0 +1,1359 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using BepInEx.Configuration;
+using NuclearOption.MissionEditorScripts;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using BoscaliSummer.Core.Ai.Flight.Control;
+using BoscaliSummer.Core.Ai.Flight.Ground;
+using BoscaliSummer.Core.Ai.Tactical;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Wing.Configuration;
+using BoscaliSummer.Features.Wing.Domain;
+using BoscaliSummer.Features.Wing.Networking;
+using BoscaliSummer.Features.Wing.Presentation.Wmc;
+using BoscaliSummer.Features.Wing.Runtime;
+
+namespace BoscaliSummer.Features.Wing.Presentation;
+
+internal static class IconFactory
+{
+    private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
+    private static readonly Dictionary<int, Sprite> aircraftCache = new Dictionary<int, Sprite>();
+    private const int MaxIconBytes = 1 << 20;
+
+    public static Sprite Get(string key)
+    {
+        if (string.IsNullOrEmpty(key)) key = "root";
+        if (cache.TryGetValue(key, out Sprite sprite)) return sprite;
+        sprite = AssetStore.Sprite("WingCommand.Icons." + key + ".png", 100f, MaxIconBytes);
+        if (sprite == null)
+        {
+            WingLog.Logger?.LogWarning("Missing or invalid wing icon: " + key);
+            return cache[key] = key == "root" ? null : Get("root");
+        }
+        return cache[key] = sprite;
+    }
+
+    public static Sprite Aircraft(AircraftDefinition definition)
+    {
+        Sprite source = null;
+        if (definition != null)
+        {
+            if (definition.mapIcon != null) source = definition.mapIcon;
+            else if (definition.friendlyIcon != null) source = definition.friendlyIcon;
+        }
+        return source == null ? Get("airframe") : TransparentGlyph(source);
+    }
+
+    private static Sprite TransparentGlyph(Sprite source)
+    {
+        int id = source.GetInstanceID();
+        if (aircraftCache.TryGetValue(id, out Sprite cached) && cached != null) return cached;
+        Sprite prepared = PrepareTransparentGlyph(source);
+        if (prepared == null) prepared = source;
+        aircraftCache[id] = prepared;
+        return prepared;
+    }
+
+    private static Sprite PrepareTransparentGlyph(Sprite source)
+    {
+        if (!TryCopySpritePixels(source, out Texture2D copy)) return null;
+        Color[] colors = copy.GetPixels();
+        float[] rgba = new float[colors.Length * 4];
+        for (int i = 0; i < colors.Length; i++)
+        {
+            Color c = colors[i];
+            int o = i * 4;
+            rgba[o] = c.r; rgba[o + 1] = c.g; rgba[o + 2] = c.b; rgba[o + 3] = c.a;
+        }
+        if (!GlyphKnockout.NeedsKnockout(rgba, copy.width, copy.height)) { UnityEngine.Object.Destroy(copy); return source; }
+        GlyphKnockout.Apply(rgba, copy.width, copy.height);
+        for (int i = 0; i < colors.Length; i++)
+        {
+            int o = i * 4;
+            colors[i] = new Color(rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]);
+        }
+        copy.SetPixels(colors);
+        copy.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        float pixelsPerUnit = source.pixelsPerUnit > 0f ? source.pixelsPerUnit : 100f;
+        Sprite sprite = Sprite.Create(copy, new Rect(0f, 0f, copy.width, copy.height), new Vector2(0.5f, 0.5f),
+            pixelsPerUnit, 0u, SpriteMeshType.Tight);
+        sprite.name = source.name + "_WmcGlyph";
+        sprite.hideFlags = copy.hideFlags = HideFlags.HideAndDontSave;
+        copy.name = sprite.name;
+        return sprite;
+    }
+
+    private static bool TryCopySpritePixels(Sprite sprite, out Texture2D copy)
+    {
+        copy = null;
+        Texture2D source = sprite != null ? sprite.texture : null;
+        if (source == null) return false;
+        Rect region;
+        try { region = sprite.textureRect; }
+        catch { return false; }
+        int x = Mathf.RoundToInt(region.x), y = Mathf.RoundToInt(region.y), w = Mathf.RoundToInt(region.width), h = Mathf.RoundToInt(region.height);
+        if (w < 1 || h < 1) return false;
+        if (source.isReadable)
+        {
+            try
+            {
+                Color[] pixels = source.GetPixels(x, y, w, h);
+                copy = NewGlyphTexture(w, h, source.filterMode);
+                copy.SetPixels(pixels);
+                copy.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+                return true;
+            }
+            catch { if (copy != null) UnityEngine.Object.Destroy(copy); copy = null; return false; }
+        }
+        RenderTexture target = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        RenderTexture previous = RenderTexture.active;
+        try
+        {
+            float texW = source.width, texH = source.height;
+            if (texW < 1f || texH < 1f) return false;
+            Graphics.Blit(source, target, new Vector2(region.width / texW, region.height / texH), new Vector2(region.x / texW, region.y / texH));
+            RenderTexture.active = target;
+            copy = NewGlyphTexture(w, h, source.filterMode);
+            copy.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, recalculateMipMaps: false);
+            copy.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+            return true;
+        }
+        catch { if (copy != null) UnityEngine.Object.Destroy(copy); copy = null; return false; }
+        finally { RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); }
+    }
+
+    private static Texture2D NewGlyphTexture(int width, int height, FilterMode filter) =>
+        new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false)
+        { filterMode = filter, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+}
+
+internal static class WingUi
+{
+    public static TMP_FontAsset Font { get; set; }
+    public static Color TextPrimary => AvTheme.Unity(AvTokens.TextPrimary);
+
+    public static AvFrame Backdrop(RectTransform panel)
+    {
+        AvFrame f = AvFrame.Add(panel, "Backdrop", default);
+        AvLay.Fill(f.rectTransform);
+        f.Paint(AvTheme.Ground, AvTheme.Unity(AvTokens.PanelEdge));
+        f.raycastTarget = true;
+        f.rectTransform.SetAsFirstSibling();
+        return f;
+    }
+
+    public static TMP_Text Label(RectTransform parent, string text, Rect rect, Color color, float size, FontStyles style,
+        TextAlignmentOptions align)
+    {
+        TMP_Text label = AvText.Make(parent, "Label", AvTextRole.ProseSmall, text ?? "", align);
+        if (Font != null) label.font = Font;
+        label.fontSize = size; label.fontStyle = style; label.characterSpacing = 0f;
+        label.color = color; label.overflowMode = TextOverflowModes.Ellipsis;
+        WmcDraw.Place(label.rectTransform, rect);
+        return label;
+    }
+
+    public static AvFrame Panel(RectTransform parent, Rect rect, Color color)
+    {
+        AvFrame f = AvFrame.Add(parent, "Panel", AvChamfer.Diagonal(4f));
+        WmcDraw.Place(f.rectTransform, rect);
+        f.Paint(color, Color.clear);
+        return f;
+    }
+
+    public static Image Rule(RectTransform parent, Rect rect, Color color)
+    {
+        Image img = AvLay.Solid(parent, "Rule", color);
+        WmcDraw.Place(img.rectTransform, rect);
+        return img;
+    }
+
+    public static Image HitButton(RectTransform parent, Rect rect, Action onClick)
+    {
+        Image hit = AvLay.Solid(parent, "HitTarget", Color.clear);
+        WmcDraw.Place(hit.rectTransform, rect);
+        AvHit.On(hit).Click = e => { if (e.button == PointerEventData.InputButton.Left) onClick?.Invoke(); };
+        return hit;
+    }
+
+    public static AvControl Button(RectTransform parent, string text, Rect rect, Action onClick)
+    {
+        AvControl b = AvControl.Make(parent, new AvControl.Spec(text, onClick));
+        WmcDraw.Place(b.Rect, rect);
+        return b;
+    }
+}
+
+internal static class WingCallLadder
+{
+    private enum WhereKind : byte { Threat, MyTarget, Here, Map }
+
+    private struct WhereChoice
+    {
+        public WhereKind Kind;
+        public uint Id;
+        public string Label;
+    }
+
+    public const int MaxLines = 12, MaxWho = 13, MaxWhere = 8, PerDoPage = OrderGrid.Columns;
+    public static readonly LadderState State = new LadderState();
+    public static bool Open { get; private set; }
+    public static int Version { get; private set; }
+
+    private static readonly WingScope[] whoScope = new WingScope[MaxWho];
+    private static readonly string[] whoLabel = new string[MaxWho];
+    private static int whoCount, whereCount;
+    private static string pickedWho;
+    private static readonly WhereChoice[] where = new WhereChoice[MaxWhere];
+    private static readonly ConfirmGate dismissGate = new ConfirmGate();
+    private static readonly AckLine[] chips = new AckLine[AckFeed.MaxChips];
+    private static readonly StringBuilder sb = new StringBuilder(96);
+    private static readonly string numberOpen = "<color=#" + ColorUtility.ToHtmlStringRGB(AvTheme.Accent) + ">";
+
+    public static void Close()
+    {
+        if (!Open && State.Step == LadderStep.Who && State.Who < 0) return;
+        Open = false; pickedWho = null; State.Reset(); Version++;
+    }
+
+    public static void Begin() { Open = true; State.Reset(); Version++; }
+
+    public static void Press(int digit)
+    {
+        if (!Open) return;
+        LadderStep before = State.Step;
+        int total = Total(before);
+        LadderKind k = State.Press(digit, total, PerPage(before, total), NeedsWhere);
+        if (before == LadderStep.Who && State.Step != LadderStep.Who && State.Who >= 0 && State.Who < whoCount)
+            pickedWho = whoLabel[State.Who];
+        switch (k)
+        {
+            case LadderKind.Close: Close(); return;
+            case LadderKind.Send: Send(); break;
+            case LadderKind.Moved: if (State.Step == LadderStep.Where && before != LadderStep.Where) BuildWhere(CellAt(State.Do)); break;
+        }
+        Version++;
+    }
+
+    private static bool NeedsWhere(int doIndex) => CellAt(doIndex).Input != GridInput.Now;
+
+    private static int Total(LadderStep step)
+    {
+        switch (step)
+        {
+            case LadderStep.Who: BuildWho(); return whoCount;
+            case LadderStep.Do: return OrderGrid.Rows * OrderGrid.Columns;
+            default: return whereCount;
+        }
+    }
+
+    private static int PerPage(LadderStep step, int total) => step == LadderStep.Do ? PerDoPage : LadderState.AutoPerPage(total);
+
+    public static void RunOrderKey(int cellIndex)
+    {
+        if (cellIndex < 0 || cellIndex >= OrderGrid.Rows * OrderGrid.Columns) return;
+        GridCell cell = CellAt(cellIndex);
+        if (cell.Input != GridInput.Now)
+        {
+            if (!Ready(out string why)) { WingToast.Show(why); return; }
+            Open = true; pickedWho = null; State.OpenAt(cellIndex, PerDoPage); BuildWhere(cell); Version++;
+            return;
+        }
+        RunNow(cell, WingScope.Wing);
+    }
+
+    public static void RunStance(int slot)
+    {
+        if (!Ready(out string why)) { WingToast.Show(why); return; }
+        Stance s = WmcStanceActions.Book.Slot(slot);
+        if (s == null) { WingToast.Show("Stance slot " + (slot + 1) + " is empty"); return; }
+        WmcStanceActions.Run(WingScope.Wing, s);
+    }
+
+    private static bool Helos()
+    {
+        WingService w = WingService.Instance;
+        if (w == null) return false;
+        bool any = false;
+        foreach (WingMember m in w.Members)
+        {
+            if (m.Released || m.Aircraft == null) continue;
+            if (m.Profile == null || m.Profile.Class == AirframeClass.FixedWing) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    private static GridCell CellAt(int index) => OrderGrid.At(index / OrderGrid.Columns, index % OrderGrid.Columns, Helos());
+
+    private static void BuildWho()
+    {
+        whoCount = 0;
+        whoScope[whoCount] = WingScope.Wing;
+        whoLabel[whoCount++] = "WING";
+        WingService w = WingService.Instance;
+        if (w == null) return;
+        int elements = 0;
+        for (int e = 0; e < WingScope.MaxElements; e++) if (CountIn(w, e) > 0) elements++;
+        if (elements > 1)
+            for (int e = 0; e < WingScope.MaxElements && whoCount < MaxWho; e++)
+                if (CountIn(w, e) > 0) { whoScope[whoCount] = WingScope.OfElement(e); whoLabel[whoCount++] = "ELEMENT " + ElementRoster.Letter(e); }
+        foreach (WingMember m in w.Members)
+        {
+            if (whoCount >= MaxWho) break;
+            if (m.Released || !m.Alive || m.Aircraft == null) continue;
+            whoScope[whoCount] = WingScope.OfMembers(m.Aircraft.persistentID.Id);
+            whoLabel[whoCount++] = "#" + m.Number;
+        }
+    }
+
+    private static int CountIn(WingService w, int element)
+    {
+        int n = 0;
+        foreach (WingMember m in w.Members) if (!m.Released && m.Alive && m.Aircraft != null && w.ElementOf(m) == element) n++;
+        return n;
+    }
+
+    private static void BuildWhere(GridCell cell)
+    {
+        whereCount = 0;
+        WingService w = WingService.Instance;
+        if (cell.Order == GridOrder.Attack && w != null)
+        {
+            int n = w.Threats(out ThreatRow[] rows);
+            for (int i = 0; i < n && whereCount < 5; i++)
+                where[whereCount++] = new WhereChoice { Kind = WhereKind.Threat, Id = rows[i].Id, Label = WingThreatList.Text(rows[i]) };
+            where[whereCount++] = new WhereChoice { Kind = WhereKind.MyTarget, Label = "MY TARGET" };
+        }
+        else if (OrderGrid.HasHere(cell.Order))
+            where[whereCount++] = new WhereChoice { Kind = WhereKind.Here, Label = "HERE" };
+        where[whereCount++] = new WhereChoice { Kind = WhereKind.Map, Label = "MAP CLICK" };
+    }
+
+    private static bool Ready(out string why)
+    {
+        why = WingNet.ClientOnly ? "Orders are host only for now" : WingService.Instance?.Selection == null ? "Wing Command is not ready" : null;
+        return why == null;
+    }
+
+    private static void Send()
+    {
+        BuildWho();
+        int who = 0;
+        if (pickedWho != null)
+        {
+            who = -1;
+            for (int i = 0; i < whoCount; i++) if (whoLabel[i] == pickedWho) { who = i; break; }
+            if (who < 0)
+            {
+                WingToast.Show(pickedWho + " is no longer in the wing: order not sent");
+                State.Reset(); pickedWho = null;
+                return;
+            }
+        }
+        WingScope scope = whoScope[who];
+        GridCell cell = CellAt(State.Do);
+        if (!Ready(out string why)) { WingToast.Show(why); return; }
+        WingService w = WingService.Instance;
+        string refusal = OrderGrid.Why(cell, true, w.Members.Count, scope.Kind != ScopeKind.Wing);
+        if (refusal != null) { WingToast.Show(refusal); State.Reset(); return; }
+        if (cell.Input == GridInput.Now) RunNow(cell, scope);
+        else if (State.Where >= 0 && State.Where < whereCount) RunWhere(cell, scope, where[State.Where]);
+        State.Reset(); pickedWho = null;
+    }
+
+    private static void RunWhere(GridCell cell, WingScope scope, WhereChoice at)
+    {
+        switch (at.Kind)
+        {
+            case WhereKind.Threat: WingOrders.Run(new WingOrder { Kind = OrderKind.Attack, Units = new[] { at.Id }, Scope = scope }); break;
+            case WhereKind.MyTarget: WingCommands.AttackTarget(scope); break;
+            case WhereKind.Here: if (cell.Order == GridOrder.Hold) WingCommands.HoldHere(scope); else WingCommands.OrbitHere(scope); break;
+            default: ArmMap(cell, scope); break;
+        }
+    }
+
+    private static void ArmMap(GridCell cell, WingScope scope)
+    {
+        WmcPanel panel = WmcPanel.Instance;
+        if (panel == null || cell.Map == MapMode.Off) { WingToast.Show("Wing Command is not ready"); return; }
+        if (!DynamicMap.mapMaximized || !panel.Visible) panel.Open();
+        panel.FillContext();
+        WmcContext c = panel.Context;
+        WingService w = WingService.Instance;
+        switch (scope.Kind)
+        {
+            case ScopeKind.Element:
+                var ids = new List<uint>();
+                foreach (WingMember m in w.Members) if (!m.Released && m.Alive && m.Aircraft != null && w.ElementOf(m) == scope.Element) ids.Add(m.Aircraft.persistentID.Id);
+                c.Selection.SelectElement(scope.Element, ids);
+                break;
+            case ScopeKind.Members: c.Selection.SelectOnly(scope.Members[0]); break;
+            default: c.Selection.Clear(); break;
+        }
+        c.Rescope();
+        c.Map.Arm(c, cell.Map);
+    }
+
+    private static void RunNow(GridCell cell, WingScope scope)
+    {
+        if (!Ready(out string why)) { WingToast.Show(why); return; }
+        string refusal = OrderGrid.Why(cell, true, WingService.Instance.Members.Count, scope.Kind != ScopeKind.Wing);
+        if (refusal != null) { WingToast.Show(refusal); return; }
+        switch (cell.Order)
+        {
+            case GridOrder.Detach: WingToast.Show("Select the wingmen to detach"); break;
+            case GridOrder.Dismiss:
+                if (!dismissGate.Press("dismiss", Time.unscaledTime)) { WingToast.Show("Release every wingman to the game's AI? Do it again"); return; }
+                WingCommands.Dismiss();
+                break;
+            default: WingCommands.RunGrid(cell.Order, scope); break;
+        }
+    }
+
+    public static int Lines(string[] into, float now)
+    {
+        int n = 0;
+        if (!Open)
+        {
+            into[n++] = "WING KEY";
+            for (int i = 0; i < StanceBook.Slots && n < into.Length - 3; i++)
+            {
+                Stance s = WmcStanceActions.Book.Slot(i);
+                into[n++] = Key(i + 1) + (s != null ? s.Name : "-");
+            }
+            into[n++] = "KEY  ORDER     " + numberOpen + "ENTER</color>  LADDER";
+            return Readback(into, n, now);
+        }
+        LadderStep step = State.Step;
+        int total = Total(step), per = PerPage(step, total), page = State.Page, pages = LadderState.PageCount(total, per);
+        into[n++] = Header(step, page, pages);
+        int count = LadderState.OnPage(total, per, page);
+        for (int i = 0; i < count && n < into.Length - 3; i++) into[n++] = Key(i + 1) + Choice(step, page * per + i);
+        int more = LadderState.MoreDigit(total, per);
+        if (more > 0) into[n++] = Key(more) + "MORE  " + (page + 1) + "/" + pages;
+        into[n++] = Key(0) + (step == LadderStep.Who ? "CLOSE" : "BACK");
+        return Readback(into, n, now);
+    }
+
+    private static int Readback(string[] into, int n, float now)
+    {
+        if (WingAcks.Feed.Chips(now, chips) > 0 && n < into.Length) into[n++] = chips[0].Chip();
+        return n;
+    }
+
+    private static string Key(int digit) => numberOpen + digit + "</color>  ";
+
+    private static string Header(LadderStep step, int page, int pages)
+    {
+        sb.Length = 0; sb.Append("WING");
+        if (step == LadderStep.Who) return sb.Append(" > WHO").ToString();
+        BuildWho();
+        string who = State.Who >= 0 && State.Who < whoCount ? whoLabel[State.Who] : "WING";
+        sb.Length = 0; sb.Append(who);
+        if (step == LadderStep.Do) sb.Append(" > ").Append(OrderGrid.RowLabels[page]).Append(pages > 1 ? "  " + (page + 1) + "/" + pages : "");
+        else sb.Append(" > ").Append(CellAt(State.Do).Label).Append(" > WHERE");
+        return sb.ToString();
+    }
+
+    private static string Choice(LadderStep step, int index)
+    {
+        switch (step)
+        {
+            case LadderStep.Who: return index < whoCount ? whoLabel[index] : "";
+            case LadderStep.Do: GridCell cell = CellAt(index); return cell.Label + (cell.Input != GridInput.Now ? " >" : "");
+            default: return index < whereCount ? where[index].Label : "";
+        }
+    }
+}
+
+internal static class WingChordInput
+{
+    private static readonly KeyCode[] letterCodes = BuildLetterCodes();
+    private static string hotasText;
+    private static HotasBinding hotas;
+    private static bool hotasBound;
+
+    public static bool Held { get; private set; }
+    public static void Release() => Held = false;
+    public static bool Typing => WmcNameField.Typing || InputFieldChecker.InsideInputField || MapTool.Typing();
+
+    public static void Tick(WingSettings s, bool typing)
+    {
+        bool held = !typing && (KeyHeld(s) || HotasHeld(s));
+        if (!held) { if (Held) { Held = false; WingCallLadder.Close(); } return; }
+        Held = true;
+        KeyCode wingKey = s.KeyWing.Value.MainKey;
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+        {
+            if (WingCallLadder.Open) WingCallLadder.Close(); else WingCallLadder.Begin();
+            return;
+        }
+        for (int d = 0; d <= 9; d++)
+        {
+            if (!Input.GetKeyDown(KeyCode.Alpha0 + d) && !Input.GetKeyDown(KeyCode.Keypad0 + d)) continue;
+            Chord c = ChordResolver.Resolve(true, typing, WingCallLadder.Open, (char)('0' + d));
+            if (c.Kind == ChordKind.Ladder) WingCallLadder.Press(c.Index);
+            else if (c.Kind == ChordKind.Stance) WingCallLadder.RunStance(c.Index);
+        }
+        string keys = ChordResolver.OrderKeys;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            if (letterCodes[i] == wingKey || !Input.GetKeyDown(letterCodes[i])) continue;
+            Chord c = ChordResolver.Resolve(true, typing, WingCallLadder.Open, keys[i]);
+            if (c.Kind == ChordKind.Order) WingCallLadder.RunOrderKey(c.Index);
+        }
+    }
+
+    private static bool KeyHeld(WingSettings s) => s.KeyWing.Value.MainKey != KeyCode.None && s.KeyWing.Value.IsPressed();
+
+    private static bool HotasHeld(WingSettings s)
+    {
+        string text = s.HotasWingKey.Value;
+        if (text != hotasText) { hotasText = text; hotasBound = HotasBinding.TryParse(text, out hotas); }
+        if (!hotasBound || !Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return false;
+        var sticks = Rewired.ReInput.controllers.Joysticks;
+        if (sticks == null) return false;
+        for (int j = 0; j < sticks.Count; j++)
+        {
+            Rewired.Joystick stick = sticks[j];
+            if (stick != null && hotas.Button <= stick.buttonCount && hotas.Matches(stick.name) && stick.GetButton(hotas.Button - 1)) return true;
+        }
+        return false;
+    }
+
+    private static KeyCode[] BuildLetterCodes()
+    {
+        string keys = ChordResolver.OrderKeys;
+        var codes = new KeyCode[keys.Length];
+        for (int i = 0; i < keys.Length; i++) codes[i] = keys[i] == ',' ? KeyCode.Comma : KeyCode.A + (keys[i] - 'A');
+        return codes;
+    }
+}
+
+internal sealed class WingHotkeys : IWingService
+{
+    public string Name => "Hotkeys";
+    private HotasBinding[] bindings;
+    private bool[] bound;
+    private string[] parsed;
+    private bool anyBound, reported;
+
+    public void Activate() { }
+    public void Deactivate() { WingCallLadder.Close(); WingChordInput.Release(); }
+    public void FixedTick(float dt) { }
+
+    public void Tick(float dt)
+    {
+        WingSettings s = WingSettings.Instance;
+        bool paused = GameplayUI.GameIsPaused, typing = WingChordInput.Typing;
+        WingChordInput.Tick(s, typing || paused);
+        if (paused) return;
+        if (typing) { TickHotas(s); return; }
+        if (Down(s.KeyCallWingman)) WingCommands.Call(1);
+        if (Down(s.KeyFormUp)) WingCommands.FormUp();
+        if (Down(s.KeyNextShape)) WingCommands.NextShape();
+        if (Down(s.KeyNextSpacing)) WingCommands.CycleSpacing();
+        if (Down(s.KeyDismiss)) WingCommands.Dismiss();
+        if (Down(s.KeyBuddyAttack)) WingCommands.BuddyAttack();
+        if (Down(s.KeyNextField)) WingCommands.NextField();
+        if (Down(s.KeyMoveAhead)) WingCommands.MoveAhead();
+        if (Down(s.KeyWmc)) WmcPanel.Instance?.Open();
+        TickHotas(s);
+    }
+
+    private static bool Down(ConfigEntry<KeyboardShortcut> key) => key.Value.MainKey != KeyCode.None && key.Value.IsDown();
+
+    private void TickHotas(WingSettings s)
+    {
+        Parse(s);
+        if (!anyBound && !s.HotasLogButtons.Value) return;
+        if (!Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return;
+        var joysticks = Rewired.ReInput.controllers.Joysticks;
+        if (joysticks == null || joysticks.Count == 0) return;
+        for (int j = 0; j < joysticks.Count; j++)
+        {
+            Rewired.Joystick stick = joysticks[j];
+            if (stick == null) continue;
+            if (s.HotasLogButtons.Value)
+                for (int b = 0; b < stick.buttonCount; b++)
+                    if (stick.GetButtonDown(b)) WingLog.Logger?.LogInfo($"[Hotas] {stick.name}: button {b + 1}");
+            if (!anyBound) continue;
+            for (int i = 0; i < bindings.Length; i++)
+            {
+                if (!bound[i] || bindings[i].Button > stick.buttonCount || !bindings[i].Matches(stick.name)) continue;
+                if (stick.GetButtonDown(bindings[i].Button - 1)) Run(WingSettings.HotasCommands[i]);
+            }
+        }
+    }
+
+    private void Parse(WingSettings s)
+    {
+        int n = s.Hotas.Length;
+        if (bindings == null) { bindings = new HotasBinding[n]; bound = new bool[n]; parsed = new string[n]; }
+        for (int i = 0; i < n; i++)
+        {
+            string text = s.Hotas[i].Value.Value;
+            if (text == parsed[i]) continue;
+            parsed[i] = text;
+            bound[i] = HotasBinding.TryParse(text, out bindings[i]);
+            if (!bound[i] && !string.IsNullOrWhiteSpace(text))
+                WingLog.Logger?.LogWarning($"[Hotas] {s.Hotas[i].Key} = \"{text}\" is not <device>:<button>; ignored");
+            reported = false;
+        }
+        if (reported) return;
+        reported = true; anyBound = false;
+        for (int i = 0; i < n; i++) anyBound |= bound[i];
+    }
+
+    private static void Run(string command)
+    {
+        switch (command)
+        {
+            case "CallWingman": WingCommands.Call(1); break;
+            case "FormUp": WingCommands.FormUp(); break;
+            case "NextShape": WingCommands.NextShape(); break;
+            case "NextSpacing": WingCommands.CycleSpacing(); break;
+            case "Dismiss": WingCommands.Dismiss(); break;
+            case "Engage": WingCommands.Engage(); break;
+            case "Disengage": WingCommands.Disengage(); break;
+            case "AttackTarget": WingCommands.AttackTarget(); break;
+            case "Splash": WingCommands.Splash(); break;
+            case "ClearMySix": WingCommands.ClearMySix(); break;
+            case "BogeyDope": WingCommands.BogeyDope(); break;
+            case "Rtb": WingCommands.Rtb(); break;
+            case "OrbitHere": WingCommands.OrbitHere(); break;
+            case "GoHigh": WingCommands.Stack(WingCommands.GoHighMetres, "Going high"); break;
+            case "GoLow": WingCommands.Stack(WingCommands.GoLowMetres, "Going low"); break;
+            case "Level": WingCommands.Stack(0f, "Level with you"); break;
+            case "ApOff": WingCommands.Autopilot(AutopilotCommand.Off); break;
+            default: throw new InvalidOperationException("unknown HOTAS command " + command);
+        }
+    }
+}
+
+internal sealed class WingHudPanel : IWingService
+{
+    private const float Width = 250f, MaxWidth = 500f, LineHeight = 17f, Pad = 8f, ChipHeight = 16f;
+    private const float LampSize = 6f, LampGap = 6f, BarWidth = 40f, BarHeight = 3f, BarColumn = BarWidth + 10f;
+    private const float BarFullM = 400f, InSlotM = 60f, BingoWarnSeconds = 120f, ShadeMargin = 44f;
+    private static readonly Vector2 Anchor = new Vector2(372f, 24f);
+
+    public string Name => "HUD";
+
+    private RectTransform root;
+    private Canvas canvas, hudCanvas;
+    private CombatHUD canvasOwner;
+    private Image background, rail;
+    private AvVector chrome;
+    private int chromeKey, ladderVersion = -1, shownMembers;
+    private TMP_Text title, autopilot;
+    private readonly TMP_Text[] rows = new TMP_Text[FormationCatalog.MaxSlots];
+    private readonly Image[] lamps = new Image[FormationCatalog.MaxSlots], tracks = new Image[FormationCatalog.MaxSlots], bars = new Image[FormationCatalog.MaxSlots];
+    private readonly AvFrame[] chipFrames = new AvFrame[AckFeed.MaxChips];
+    private readonly TMP_Text[] chipText = new TMP_Text[AckFeed.MaxChips], ladder = new TMP_Text[WingCallLadder.MaxLines];
+    private readonly AckLine[] chips = new AckLine[AckFeed.MaxChips];
+    private readonly string[] ladderLines = new string[WingCallLadder.MaxLines];
+    private float nextRefresh, sizedHeight;
+    private bool stripSized, ladderShown, boardShowsWing, shownBoardWing;
+
+    public void Activate() => Reset();
+    public void Deactivate() => Reset();
+    public void FixedTick(float dt) { }
+
+    public void Tick(float dt)
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        WingService wing = WingService.Instance;
+        boardShowsWing = HudBus.ShowsWing;
+        bool show = !ForeignMods.HudOverlaysYielded && hud != null &&
+            WingHudShow.ShouldShow(hud.isActiveAndEnabled, wing != null ? wing.Members.Count : 0, boardShowsWing,
+                CockpitState.Autopilot.Available && CockpitState.Autopilot.Engaged, WingChordInput.Held);
+        if (!show) { if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false); return; }
+        if (hud != canvasOwner) { canvasOwner = hud; hudCanvas = hud.GetComponentInParent<Canvas>(); }
+        Canvas c = hudCanvas;
+        if (c == null) return;
+        if (root == null || canvas != c) { Reset(); Build(hud, c); }
+        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        if (root.anchoredPosition != Anchor) root.anchoredPosition = Anchor;
+        if (Time.unscaledTime < nextRefresh && ladderVersion == WingCallLadder.Version && ladderShown == WingChordInput.Held && shownBoardWing == boardShowsWing) return;
+        nextRefresh = Time.unscaledTime + 0.2f;
+        ladderVersion = WingCallLadder.Version; ladderShown = WingChordInput.Held; shownBoardWing = boardShowsWing;
+        if (ladderShown) RefreshLadder();
+        else Refresh(wing);
+    }
+
+    private void Build(CombatHUD hud, Canvas c)
+    {
+        TMP_Text template = hud.GetComponentInChildren<TMP_Text>(includeInactive: true);
+        if (template != null) WingUi.Font = template.font;
+        canvas = c;
+        var go = new GameObject("WingCommand_HudPanel", typeof(RectTransform));
+        root = go.GetComponent<RectTransform>();
+        root.SetParent(c.transform, worldPositionStays: false);
+        root.SetAsLastSibling();
+        root.anchorMin = root.anchorMax = Vector2.zero;
+        root.pivot = Vector2.zero;
+        root.anchoredPosition = Anchor;
+
+        background = HudSprites.Child(root, "Shade", HudSprites.Feather, sliced: true);
+        background.rectTransform.offsetMin = new Vector2(-ShadeMargin, -ShadeMargin);
+        background.rectTransform.offsetMax = new Vector2(ShadeMargin, ShadeMargin);
+        background.color = HudSprites.BackdropColor;
+        chrome = AvVector.Create(root, "Chrome", 24, HudGlow.Stroke, HudGlow.Alpha);
+        chromeKey = 0;
+
+        rail = WingUi.Rule(root, new Rect(0f, -4f, 2f, LineHeight * 2f), AvTheme.Accent);
+        rail.raycastTarget = false;
+        float inner = Width - Pad - 6f;
+        title = WingUi.Label(root, "", new Rect(Pad, -3f, inner, LineHeight), AvTheme.Accent, AvTokens.FontBody, FontStyles.Bold, TextAlignmentOptions.Left);
+        autopilot = WingUi.Label(root, "", new Rect(Pad, -3f - LineHeight, inner, LineHeight), AvTheme.Dim, AvTokens.FontBody, FontStyles.Normal, TextAlignmentOptions.Left);
+        for (int i = 0; i < rows.Length; i++)
+        {
+            float y = -3f - LineHeight * (i + 2);
+            rows[i] = WingUi.Label(root, "", new Rect(Pad + LampSize + LampGap, y, inner, LineHeight), WingUi.TextPrimary, AvTokens.FontBody, FontStyles.Normal, TextAlignmentOptions.Left);
+            lamps[i] = Owned("Lamp", AvSprites.White);
+            WmcDraw.Place(lamps[i].rectTransform, new Rect(Pad, y - (LineHeight - LampSize) * 0.5f, LampSize, LampSize));
+            tracks[i] = Owned("Track", AvSprites.White);
+            bars[i] = HudSprites.Child(tracks[i].rectTransform, "Bar", AvSprites.White, sliced: false);
+            bars[i].type = Image.Type.Filled; bars[i].fillMethod = Image.FillMethod.Horizontal; bars[i].fillOrigin = 0;
+            RectTransform t = tracks[i].rectTransform;
+            t.anchorMin = t.anchorMax = new Vector2(1f, 1f);
+            t.pivot = new Vector2(1f, 0.5f);
+            t.sizeDelta = new Vector2(BarWidth, BarHeight);
+            t.anchoredPosition = new Vector2(-Pad, y - LineHeight * 0.5f);
+        }
+        for (int i = 0; i < chipFrames.Length; i++)
+        {
+            chipFrames[i] = WingUi.Panel(root, new Rect(Pad, 0f, 120f, ChipHeight), Color.clear);
+            chipFrames[i].raycastTarget = false; chipFrames[i].Fill = false; chipFrames[i].Stroke = 1f;
+            chipFrames[i].Bracket = 4f; chipFrames[i].BracketColor = Color.clear;
+            chipText[i] = WingUi.Label(root, "", new Rect(Pad + 5f, 0f, inner - 10f, ChipHeight), WingUi.TextPrimary, AvTokens.FontSmall, FontStyles.Bold, TextAlignmentOptions.Left);
+            chipFrames[i].gameObject.SetActive(false); chipText[i].gameObject.SetActive(false);
+        }
+        for (int i = 0; i < ladder.Length; i++)
+        {
+            ladder[i] = WingUi.Label(root, "", new Rect(Pad, -3f - LineHeight * i, inner, LineHeight), WingUi.TextPrimary, AvTokens.FontBody, i == 0 ? FontStyles.Bold : FontStyles.Normal, TextAlignmentOptions.Left);
+            ladder[i].color = i == 0 ? AvTheme.Accent : WingUi.TextPrimary;
+            ladder[i].gameObject.SetActive(false);
+        }
+    }
+
+    private Image Owned(string name, Sprite sprite)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(root, false);
+        Image image = go.GetComponent<Image>();
+        image.sprite = sprite; image.raycastTarget = false;
+        return image;
+    }
+
+    private static Color Ink => VanillaHudStyle.Ink;
+    private static Color InkDim => VanillaHudStyle.InkDim;
+    private static Color Caution => VanillaHudStyle.Caution;
+    private static Color Danger => VanillaHudStyle.WarningRed;
+
+    private static int Severity(string phase, string binding, float bingoSeconds) =>
+        binding == "GCAS" || binding == "COLL" || phase == "DEFEND" ? 2
+        : phase == "BEHIND" || phase == "RTB" || phase == "REFIT" || phase == "MNVR" || bingoSeconds < BingoWarnSeconds ? 1 : 0;
+
+    private static Color LampColor(string phase, int severity) =>
+        severity == 2 || phase == "FIGHT" ? Danger : severity == 1 ? Caution : phase == "SLOT" ? Ink : InkDim;
+
+    private void Refresh(WingService wing)
+    {
+        if (background != null && background.color != HudSprites.BackdropColor) background.color = HudSprites.BackdropColor;
+        SetLadder(false);
+        bool changed = !stripSized;
+        int n = wing != null && !boardShowsWing ? Mathf.Min(wing.Members.Count, rows.Length) : 0;
+        shownMembers = n;
+        int worst = 0, inSlot = 0;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            bool on = i < n;
+            if (lamps[i].gameObject.activeSelf != on) lamps[i].gameObject.SetActive(on);
+            if (tracks[i].gameObject.activeSelf != on) tracks[i].gameObject.SetActive(on);
+            if (!on) { changed |= SetText(rows[i], ""); continue; }
+            WingMember m = wing.Members[i];
+            bool behind = m.Brain.LastRejoin.FallingBehind;
+            string phase = WingHudText.Duty(m.Engaged, m.Recovery != null, m.Recovery != null ? m.Recovery.Intent : RecoveryIntent.Rtb)
+                           ?? (m.Settle != null ? WingHudText.Settle(m.Settle.Phase) : null)
+                           ?? WingHudText.Phase(m.Brain.Mind.Current, behind);
+            string binding = WingHudText.Binding(m.Brain.Pipeline.Report);
+            WingFrame f = wing.FrameOf(m);
+            float error = f != null && m.Brain.Slot < f.Count ? (f.Slots[m.Brain.Slot].Ref.Pos - m.Last.Pos).Length : 0f;
+            float bingo = m.Bingo.SecondsToBingo;
+            changed |= SetText(rows[i], WingHudText.Member(m.Seat, phase, error, binding, WingHudText.BingoTime(bingo)));
+            int severity = Severity(phase, binding, bingo);
+            worst = Mathf.Max(worst, severity);
+            if (phase == "SLOT" && error < InSlotM) inSlot++;
+            rows[i].color = severity == 2 ? Danger : severity == 1 ? Caution : Ink;
+            FontStyles style = severity > 0 ? FontStyles.Bold : FontStyles.Normal;
+            if (rows[i].fontStyle != style) rows[i].fontStyle = style;
+            lamps[i].color = LampColor(phase, severity);
+            Color barColor = error < InSlotM ? Ink : error < BarFullM * 0.5f ? InkDim : Caution;
+            bars[i].fillAmount = Mathf.Max(Mathf.Clamp01(error / BarFullM), 0.04f);
+            bars[i].color = barColor;
+            tracks[i].color = new Color(barColor.r * 0.15f, barColor.g * 0.15f, barColor.b * 0.15f, 0.8f);
+        }
+        FormationSelection sel = wing?.Selection;
+        changed |= SetText(title, n > 0 && sel != null
+            ? $"{sel.Current.Name.ToUpperInvariant()}  {sel.Spacing.ToString().ToUpperInvariant()}  {wing.Doctrine.PatternName}  {inSlot}/{n} SLOT"
+            : "AUTOPILOT");
+        changed |= SetText(autopilot, CockpitState.Autopilot.Available ? CockpitState.Autopilot.Status : "");
+        Color lit = worst == 2 ? Danger : worst == 1 ? Caution : Ink;
+        rail.color = lit; title.color = Ink; autopilot.color = Ink;
+        float height = LineHeight * (2 + n) + 8f;
+        int shown = WingAcks.Feed.Chips(Time.unscaledTime, chips);
+        for (int i = 0; i < chipFrames.Length; i++)
+        {
+            bool on = i < shown;
+            chipFrames[i].gameObject.SetActive(on); chipText[i].gameObject.SetActive(on);
+            if (!on) continue;
+            Color state = chips[i].Accepted ? Ink : Danger;
+            chipText[i].text = chips[i].Chip(); chipText[i].color = state;
+            if (chipFrames[i].BracketColor != state) { chipFrames[i].BracketColor = state; chipFrames[i].SetVerticesDirty(); }
+            float w = Mathf.Min(Width - Pad - 6f, chipText[i].preferredWidth + 12f);
+            WmcDraw.Place(chipFrames[i].rectTransform, new Rect(Pad, -height - 2f, w, ChipHeight));
+            WmcDraw.Place(chipText[i].rectTransform, new Rect(Pad + 6f, -height - 2f, w - 8f, ChipHeight));
+            height += ChipHeight + 3f;
+        }
+        if (shown > 0) height += 3f;
+        if (changed || height != sizedHeight) { Size(height); sizedHeight = height; }
+        stripSized = true;
+    }
+
+    private static bool SetText(TMP_Text t, string s) { if (t.text == s) return false; t.text = s; return true; }
+
+    private void RefreshLadder()
+    {
+        SetLadder(true);
+        int n = WingCallLadder.Lines(ladderLines, Time.unscaledTime);
+        int shown = WingAcks.Feed.Chips(Time.unscaledTime, chips);
+        for (int i = 0; i < ladder.Length; i++)
+        {
+            bool on = i < n;
+            ladder[i].gameObject.SetActive(on);
+            if (!on) continue;
+            ladder[i].text = ladderLines[i];
+            bool readback = i == n - 1 && i > 0 && shown > 0 && ladderLines[i] == chips[0].Chip();
+            ladder[i].color = i == 0 || !readback ? Ink : chips[0].Accepted ? Ink : Danger;
+        }
+        rail.color = Ink; stripSized = false; Size(LineHeight * n + 8f);
+    }
+
+    private void SetLadder(bool on)
+    {
+        title.gameObject.SetActive(!on); autopilot.gameObject.SetActive(!on);
+        for (int i = 0; i < rows.Length; i++)
+        {
+            rows[i].gameObject.SetActive(!on);
+            if (on) { lamps[i].gameObject.SetActive(false); tracks[i].gameObject.SetActive(false); }
+        }
+        if (!on) return;
+        shownMembers = 0;
+        for (int i = 0; i < chipFrames.Length; i++) { chipFrames[i].gameObject.SetActive(false); chipText[i].gameObject.SetActive(false); }
+    }
+
+    private void Size(float height)
+    {
+        float need = 0f, rowNeed = 0f;
+        Fit(title, ref need); Fit(autopilot, ref need);
+        for (int i = 0; i < rows.Length; i++) Fit(rows[i], ref rowNeed);
+        for (int i = 0; i < ladder.Length; i++) Fit(ladder[i], ref need);
+        if (shownMembers > 0) need = Mathf.Max(need, rowNeed + LampSize + LampGap + BarColumn);
+        float w = Mathf.Clamp(need + Pad + 8f, Width, MaxWidth), inner = w - Pad - 6f;
+        Inner(title, inner); Inner(autopilot, inner);
+        for (int i = 0; i < rows.Length; i++) Inner(rows[i], inner - LampSize - LampGap - BarColumn);
+        for (int i = 0; i < ladder.Length; i++) Inner(ladder[i], inner);
+        rail.rectTransform.sizeDelta = new Vector2(2f, height - 8f);
+        root.sizeDelta = new Vector2(w, height);
+        PaintChrome(w, height);
+    }
+
+    private void PaintChrome(float w, float height)
+    {
+        TMP_Text caption = ladderShown ? ladder[0] : title;
+        bool shelf = caption != null && caption.gameObject.activeSelf && !string.IsNullOrEmpty(caption.text);
+        float shelfY = height - 3f - LineHeight;
+        Color ink = Ink;
+        int key = (int)(w * 2f) * 7919 + (int)(height * 2f) * 31 + (shelf ? 104729 : 0) + ((Color32)ink).GetHashCode();
+        if (key == chromeKey) return;
+        chromeKey = key;
+        var white = new Rgba(1f, 1f, 1f, 1f);
+        AvQuadBuffer b = chrome.Buffer;
+        b.Clear();
+        if (shelf && w > Pad * 2f) AvStrokes.Line(b, Pad, shelfY, w - Pad, shelfY, HudStroke.Hairline, white);
+        chrome.color = ink.WithAlpha(HudInk.LineMid);
+        chrome.Commit();
+    }
+
+    private static void Fit(TMP_Text t, ref float need) { if (t != null && t.gameObject.activeSelf && !string.IsNullOrEmpty(t.text)) need = Mathf.Max(need, t.preferredWidth); }
+    private static void Inner(TMP_Text t, float width) { if (t == null) return; RectTransform r = t.rectTransform; if (!Mathf.Approximately(r.sizeDelta.x, width)) r.sizeDelta = new Vector2(width, r.sizeDelta.y); }
+
+    private void Reset()
+    {
+        if (root != null) UnityEngine.Object.Destroy(root.gameObject);
+        root = null; chrome = null; chromeKey = 0; canvas = null;
+        nextRefresh = 0f; stripSized = false; ladderVersion = -1; shownMembers = 0;
+    }
+}
+
+internal static class WingHudShow
+{
+    public static bool ShouldShow(bool hudUp, int members, bool boardShowsWing, bool autopilot, bool chordHeld) =>
+        hudUp && ((members > 0 && !boardShowsWing) || autopilot || chordHeld);
+}
+
+internal static class WingHudTint
+{
+    public static void Restore(Unit unit) { if (TryMarker(unit, out HUDUnitMarker marker)) try { marker.UpdateColor(); } catch (Exception) { } }
+    public static void Reassert(Unit unit) { if (TryMarker(unit, out HUDUnitMarker marker)) Apply(marker); }
+
+    private static bool TryMarker(Unit unit, out HUDUnitMarker marker)
+    {
+        marker = null;
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        return unit != null && hud != null && hud.TryGetMarker(unit, out marker) && marker != null;
+    }
+
+    internal static void Apply(HUDUnitMarker marker)
+    {
+        if (ForeignMods.HudOverlaysYielded || marker.image == null || marker.selected || WingSettings.Instance.MapMarkers.Value == HighlightMode.Off) return;
+        WingMarkers.Role role = WingMarkers.RoleOf(marker.unit, out int element, out _);
+        if (role == WingMarkers.Role.None) return;
+        Color tint = WingMarkers.ColorOf(role, element);
+        marker.image.color = new Color(tint.r, tint.g, tint.b, marker.image.color.a);
+    }
+}
+
+internal static class WingMapTint
+{
+    private static bool warned;
+
+    public static void Restore(Unit unit)
+    {
+        if (unit == null || SceneSingleton<DynamicMap>.i == null) return;
+        try { if (!DynamicMap.TryGetMapIcon(unit, out UnitMapIcon icon) || icon == null) return; icon.UpdateColor(); Apply(icon); }
+        catch (Exception e) { Warn(e); }
+    }
+
+    public static void Reassert(Unit unit)
+    {
+        if (unit == null || SceneSingleton<DynamicMap>.i == null) return;
+        try { if (DynamicMap.TryGetMapIcon(unit, out UnitMapIcon icon)) Apply(icon); }
+        catch (Exception e) { Warn(e); }
+    }
+
+    private static void Warn(Exception e)
+    {
+        if (warned) return;
+        warned = true;
+        WingLog.Logger?.LogWarning("[Map] wing marks failed once (further failures are silent): " + e.Message);
+    }
+
+    internal static void Apply(UnitMapIcon icon)
+    {
+        if (icon == null || icon.iconImage == null) return;
+        WingMarkers.Role role = WingMarkers.RoleOf(icon.unit, out int element, out int number);
+        WmcPanel panel = WmcPanel.Instance;
+        bool wmc = panel != null && panel.Visible;
+        bool isPlayer = SceneSingleton<CombatHUD>.i != null && ReferenceEquals(SceneSingleton<CombatHUD>.i.aircraft, icon.unit);
+        icon.iconImage.raycastTarget = MapSelectionPolicy.IconReceivesPointer(isPlayer, icon.isSelected, role == WingMarkers.Role.Member, wmc);
+        HighlightMode mode = WingSettings.Instance.MapMarkers.Value;
+        bool selected = wmc && role == WingMarkers.Role.Member && icon.unit is Aircraft a && panel.Context.Selection.Contains(a.persistentID.Id);
+        WingMapPresentation p = WingMapPresentation.Resolve(role == WingMarkers.Role.Member, role == WingMarkers.Role.Target,
+            mode != HighlightMode.Off, mode == HighlightMode.WingAndTargets, wmc, selected, role == WingMarkers.Role.Downed);
+        string status = role == WingMarkers.Role.Member ? (mode != HighlightMode.Off ? WingMarkers.Badge(element, number) : null)
+            : role == WingMarkers.Role.Downed ? WingMarkers.DownedLabel(icon.unit) : null;
+        WingMarkerBadge.Apply(icon.iconImage, p, WingMarkers.ColorOf(role, element), status);
+    }
+}
+
+internal static class WingMarkerBadge
+{
+    private const string LayerObjectName = "WingCommand_BadgeLayer", RingObjectName = "WingCommand_MembershipRing";
+    private const string SelectionObjectName = "WingCommand_SelectionBadge", StatusObjectName = "WingCommand_StatusLabel";
+
+    private sealed class Slots
+    {
+        public RectTransform Layer;
+        public WingMapRingGraphic Ring;
+        public Image Selection;
+        public TMP_Text Status;
+    }
+
+    private static readonly Dictionary<Image, Slots> slots = new Dictionary<Image, Slots>();
+    private static readonly List<Image> deadHosts = new List<Image>();
+    private static Material outlined;
+
+    private static Slots SlotsOf(Image host)
+    {
+        if (slots.TryGetValue(host, out Slots known)) return known;
+        if (slots.Count > 512)
+        {
+            deadHosts.Clear();
+            foreach (Image h in slots.Keys) if (h == null) deadHosts.Add(h);
+            foreach (Image h in deadHosts) slots.Remove(h);
+        }
+        Transform layer = host.transform.Find(LayerObjectName);
+        WingMapBadgePose pose = layer != null ? layer.GetComponent<WingMapBadgePose>() : null;
+        if (pose != null) pose.Host = host;
+        else if (layer != null) { layer.gameObject.SetActive(false); UnityEngine.Object.Destroy(layer.gameObject); layer = null; }
+        Transform ring = layer != null ? layer.Find(RingObjectName) : null;
+        Transform selection = layer != null ? layer.Find(SelectionObjectName) : null;
+        Transform status = layer != null ? layer.Find(StatusObjectName) : null;
+        return slots[host] = new Slots
+        {
+            Layer = layer as RectTransform,
+            Ring = ring != null ? ring.GetComponent<WingMapRingGraphic>() : null,
+            Selection = selection != null ? selection.GetComponent<Image>() : null,
+            Status = status != null ? status.GetComponent<TMP_Text>() : null,
+        };
+    }
+
+    public static void Apply(Image host, WingMapPresentation presentation, Color color, string status = null)
+    {
+        if (host == null) return;
+        Slots known = SlotsOf(host);
+        WingMapRingGraphic ring = known.Ring;
+        bool outlinedRing = presentation.Outline != WingMapPresentation.OutlineKind.None;
+        if (!outlinedRing && !presentation.CommandBrackets)
+        {
+            if (known.Layer != null) known.Layer.gameObject.SetActive(false);
+            if (ring != null) ring.gameObject.SetActive(false);
+            if (known.Selection != null) known.Selection.gameObject.SetActive(false);
+            if (known.Status != null) known.Status.gameObject.SetActive(false);
+            return;
+        }
+        if (known.Layer == null)
+        {
+            var go = new GameObject(LayerObjectName, typeof(RectTransform), typeof(WingMapBadgePose));
+            known.Layer = go.GetComponent<RectTransform>();
+            known.Layer.SetParent(host.rectTransform, false);
+            go.GetComponent<WingMapBadgePose>().Host = host;
+        }
+        known.Layer.gameObject.SetActive(true);
+        CancelIconScale(host, known.Layer);
+        Canvas canvas = ScreenCanvas(host);
+        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        Rect rect = host.rectTransform.rect;
+        Vector2 bl = ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMin), camera);
+        Vector2 br = ScreenPoint(host.rectTransform, new Vector2(rect.xMax, rect.yMin), camera);
+        Vector2 tl = ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMax), camera);
+        WingMapBadgeGeometry geometry = WingMapBadgeGeometry.ForIcon(Vector2.Distance(bl, br), Vector2.Distance(bl, tl));
+
+        if (outlinedRing)
+        {
+            if (ring == null)
+            {
+                var go = new GameObject(RingObjectName, typeof(RectTransform), typeof(WingMapRingGraphic));
+                ring = go.GetComponent<WingMapRingGraphic>();
+                ring.rectTransform.SetParent(known.Layer, worldPositionStays: false);
+                known.Ring = ring;
+            }
+            ring.gameObject.SetActive(true); ring.raycastTarget = false;
+            AlignToScreen(ring.rectTransform, canvas, camera);
+            ring.SetGeometry(geometry);
+            if (ring.color != color) ring.color = color;
+        }
+        else if (ring != null) ring.gameObject.SetActive(false);
+
+        ApplyCommandSelection(host, presentation.CommandBrackets, color, geometry, canvas, camera);
+        ApplyStatus(host, status, color, geometry, canvas, camera);
+    }
+
+    private static void ApplyStatus(Image host, string text, Color color, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
+    {
+        Slots known = SlotsOf(host);
+        TMP_Text label = known.Status;
+        if (string.IsNullOrEmpty(text)) { if (label != null) label.gameObject.SetActive(false); return; }
+        if (label == null)
+        {
+            var go = new GameObject(StatusObjectName, typeof(RectTransform), typeof(TextMeshProUGUI));
+            label = go.GetComponent<TMP_Text>();
+            label.rectTransform.SetParent(known.Layer, worldPositionStays: false);
+            label.fontSize = 11f; label.fontStyle = FontStyles.Bold; label.alignment = TextAlignmentOptions.Center;
+            label.raycastTarget = false; label.fontSharedMaterial = Outlined(label.fontSharedMaterial);
+            known.Status = label;
+        }
+        label.gameObject.SetActive(true);
+        AlignToScreen(label.rectTransform, canvas, camera);
+        RectTransform rt = label.rectTransform;
+        rt.position = host.rectTransform.position + rt.up * ((geometry.OuterRadiusPixels + 9f) * rt.lossyScale.y);
+        rt.sizeDelta = new Vector2(120f, 18f);
+        if (label.color != color) label.color = color;
+        if (!ReferenceEquals(label.text, text)) label.text = text;
+    }
+
+    private static Material Outlined(Material font)
+    {
+        if (outlined != null || font == null) return outlined != null ? outlined : font;
+        outlined = new Material(font) { name = "WingCommand_BadgeOutline" };
+        outlined.EnableKeyword(ShaderUtilities.Keyword_Outline);
+        outlined.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.28f);
+        outlined.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0f, 0f, 0f, 0.85f));
+        outlined.SetFloat(ShaderUtilities.ID_FaceDilate, 0.12f);
+        return outlined;
+    }
+
+    private static Canvas ScreenCanvas(Image host) => host.canvas != null ? host.canvas.rootCanvas : null;
+    private static Vector2 ScreenPoint(RectTransform transform, Vector2 point, Camera camera) =>
+        RectTransformUtility.WorldToScreenPoint(camera, transform.TransformPoint(point));
+
+    private static void CancelIconScale(Image host, RectTransform layer)
+    {
+        layer.anchoredPosition = Vector2.zero;
+        Vector3 scale = host.transform.localScale;
+        layer.localScale = new Vector3(1f / Mathf.Max(.0001f, scale.x), 1f / Mathf.Max(.0001f, scale.y), 1f / Mathf.Max(.0001f, scale.z));
+    }
+
+    internal static void RefreshPose(Image host)
+    {
+        if (host == null || !slots.TryGetValue(host, out Slots known) || known.Layer == null) return;
+        CancelIconScale(host, known.Layer);
+        Canvas canvas = ScreenCanvas(host);
+        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        Rect rect = host.rectTransform.rect;
+        Vector2 origin = ScreenPoint(host.rectTransform, rect.min, camera);
+        WingMapBadgeGeometry geometry = WingMapBadgeGeometry.ForIcon(
+            Vector2.Distance(origin, ScreenPoint(host.rectTransform, new Vector2(rect.xMax, rect.yMin), camera)),
+            Vector2.Distance(origin, ScreenPoint(host.rectTransform, new Vector2(rect.xMin, rect.yMax), camera)));
+        if (known.Ring != null && known.Ring.gameObject.activeSelf) { AlignToScreen(known.Ring.rectTransform, canvas, camera); known.Ring.SetGeometry(geometry); }
+        if (known.Selection != null && known.Selection.gameObject.activeSelf)
+        { AlignToScreen(known.Selection.rectTransform, canvas, camera); known.Selection.rectTransform.sizeDelta = Vector2.one * (geometry.CommandHalfExtentPixels * 2f); }
+        if (known.Status != null && known.Status.gameObject.activeSelf)
+        {
+            RectTransform rt = known.Status.rectTransform;
+            AlignToScreen(rt, canvas, camera);
+            rt.position = host.rectTransform.position + rt.up * ((geometry.OuterRadiusPixels + 9f) * rt.lossyScale.y);
+        }
+    }
+
+    private static void AlignToScreen(RectTransform badge, Canvas canvas, Camera camera)
+    {
+        badge.anchorMin = badge.anchorMax = new Vector2(0.5f, 0.5f);
+        badge.pivot = new Vector2(0.5f, 0.5f);
+        badge.anchoredPosition = Vector2.zero; badge.localScale = Vector3.one;
+        badge.rotation = canvas != null ? canvas.transform.rotation : Quaternion.identity;
+        float roll = ScreenRoll(badge, camera);
+        if (Mathf.Abs(roll) > 0.5f)
+        {
+            Quaternion upright = badge.rotation * Quaternion.Euler(0f, 0f, -roll);
+            badge.rotation = upright;
+            if (Mathf.Abs(ScreenRoll(badge, camera)) > 1f) badge.rotation = upright * Quaternion.Euler(0f, 0f, 2f * roll);
+        }
+        Vector2 origin = ScreenPoint(badge, Vector2.zero, camera);
+        float scaleX = Vector2.Distance(origin, ScreenPoint(badge, Vector2.right, camera));
+        float scaleY = Vector2.Distance(origin, ScreenPoint(badge, Vector2.up, camera));
+        badge.localScale = new Vector3(1f / Mathf.Max(0.0001f, scaleX), 1f / Mathf.Max(0.0001f, scaleY), 1f);
+    }
+
+    private static float ScreenRoll(RectTransform badge, Camera camera)
+    {
+        Vector2 up = ScreenPoint(badge, Vector2.up, camera) - ScreenPoint(badge, Vector2.zero, camera);
+        return up.sqrMagnitude < 1e-8f ? 0f : Vector2.SignedAngle(Vector2.up, up);
+    }
+
+    private static void ApplyCommandSelection(Image host, bool selected, Color color, WingMapBadgeGeometry geometry, Canvas canvas, Camera camera)
+    {
+        Slots known = SlotsOf(host);
+        Image badge = known.Selection;
+        if (!selected) { if (badge != null) badge.gameObject.SetActive(false); return; }
+        if (badge == null)
+        {
+            var go = new GameObject(SelectionObjectName, typeof(RectTransform), typeof(Image));
+            badge = go.GetComponent<Image>();
+            badge.rectTransform.SetParent(known.Layer, worldPositionStays: false);
+            badge.sprite = IconFactory.Get("selection"); badge.preserveAspect = true;
+            known.Selection = badge;
+        }
+        AlignToScreen(badge.rectTransform, canvas, camera);
+        badge.rectTransform.sizeDelta = Vector2.one * (geometry.CommandHalfExtentPixels * 2f);
+        badge.raycastTarget = false; badge.gameObject.SetActive(true);
+        badge.color = new Color(Mathf.Clamp01(color.r + 0.65f), Mathf.Clamp01(color.g + 0.65f), Mathf.Clamp01(color.b + 0.65f), 1f);
+    }
+}
+
+internal sealed class WingMapBadgePose : MonoBehaviour
+{
+    internal Image Host;
+    private void OnEnable() => Canvas.preWillRenderCanvases += Refresh;
+    private void OnDisable() => Canvas.preWillRenderCanvases -= Refresh;
+    private void Refresh() => WingMarkerBadge.RefreshPose(Host);
+}
+
+internal sealed class WingMapRingGraphic : MaskableGraphic
+{
+    private WingMapBadgeGeometry geometry;
+
+    public void SetGeometry(WingMapBadgeGeometry next)
+    {
+        if (Mathf.Abs(geometry.InnerRadiusPixels - next.InnerRadiusPixels) < 0.05f) return;
+        geometry = next;
+        rectTransform.sizeDelta = Vector2.one * ((geometry.OuterRadiusPixels + WingMapBadgeGeometry.FeatherPixels) * 2f);
+        SetVerticesDirty();
+    }
+
+    protected override void OnPopulateMesh(VertexHelper vh)
+    {
+        vh.Clear();
+        if (geometry.InnerRadiusPixels <= 0f) return;
+        const int segments = 64;
+        Color opaque = color, transparent = new Color(color.r, color.g, color.b, 0f);
+        Vector2 center = rectTransform.rect.center;
+        for (int row = 0; row < 4; row++)
+        {
+            float radius = row == 0 ? geometry.InnerRadiusPixels - WingMapBadgeGeometry.FeatherPixels
+                : row == 1 ? geometry.InnerRadiusPixels
+                : row == 2 ? geometry.OuterRadiusPixels : geometry.OuterRadiusPixels + WingMapBadgeGeometry.FeatherPixels;
+            Color vertexColor = row == 0 || row == 3 ? transparent : opaque;
+            for (int i = 0; i <= segments; i++)
+            {
+                float angle = 2f * Mathf.PI * i / segments;
+                vh.AddVert(center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius, vertexColor, Vector2.zero);
+                if (row == 0 || i == 0) continue;
+                int outer = row * (segments + 1) + i, inner = outer - segments - 1;
+                vh.AddTriangle(inner - 1, inner, outer);
+                vh.AddTriangle(inner - 1, outer, outer - 1);
+            }
+        }
+    }
+}
+
+internal static class WingMarkers
+{
+    public enum Role { None, Member, Target, Downed }
+
+    private struct Mark
+    {
+        public Unit Unit;
+        public Role Role;
+        public int Element, Number, GlyphMask;
+        public string Label;
+    }
+
+    public static readonly Color TargetColor = new Color(1f, 0.69f, 0.13f), DownedColor = new Color(1f, 0.22f, 0.18f);
+    private static readonly List<Mark> marks = new List<Mark>(), previous = new List<Mark>();
+    private static readonly List<Unit> downed = new List<Unit>();
+    private static readonly string[,] badges = new string[ElementRoster.MaxElements, 40];
+    private static float nextPoll;
+
+    public static void Reset()
+    {
+        previous.Clear();
+        previous.AddRange(marks);
+        marks.Clear();
+        foreach (Mark p in previous) Restore(p.Unit);
+        previous.Clear();
+        nextPoll = 0f;
+    }
+
+    public static void Tick(WingService w)
+    {
+        if (Time.unscaledTime < nextPoll) return;
+        nextPoll = Time.unscaledTime + 0.25f;
+        previous.Clear(); previous.AddRange(marks); marks.Clear();
+        HighlightMode mode = WingSettings.Instance.MapMarkers.Value;
+        if (w != null)
+        {
+            if (mode != HighlightMode.Off)
+            {
+                downed.Clear(); WingSearchAndRescue.CollectDowned(downed);
+                foreach (Unit u in downed) Add(u, Role.Downed, 0, 0);
+            }
+            foreach (WingMember m in w.Members) if (m.Aircraft != null && m.Alive && !m.Released) AddMember(w, m);
+            if (mode == HighlightMode.WingAndTargets)
+                foreach (WingMember m in w.Members) if (m.Alive && !m.Released) Add(TargetOf(m), Role.Target, 0, 0);
+        }
+        foreach (Mark p in previous) if (IndexOf(p.Unit) < 0) Restore(p.Unit);
+        foreach (Mark m in marks) { WingMapTint.Reassert(m.Unit); WingHudTint.Reassert(m.Unit); }
+    }
+
+    private static void Add(Unit u, Role role, int element, int number)
+    {
+        if (u == null || u.disabled || IndexOf(u) >= 0) return;
+        marks.Add(new Mark { Unit = u, Role = role, Element = element, Number = number });
+    }
+
+    private static void AddMember(WingService w, WingMember m)
+    {
+        int element = w.ElementOf(m);
+        char stance = '\0';
+        Stance st = WmcStanceActions.Matching(StanceDoctrine.Axes(w.DoctrineFor(m)));
+        if (st != null && !string.IsNullOrEmpty(st.Name)) stance = char.ToUpperInvariant(st.Name[0]);
+        bool low = m.Bingo.Bingo || m.Bingo.Joker, sar = m.RescueTarget != null;
+        int mask = BadgeGlyphs.Mask(stance, low, m.Damage.Damaged, sar);
+        string label = null;
+        foreach (Mark p in previous)
+            if (ReferenceEquals(p.Unit, m.Aircraft) && p.GlyphMask == mask && p.Element == element && p.Number == m.Number) label = p.Label;
+        if (label == null) label = BadgeGlyphs.Label(PlainBadge(element, m.Number), stance, low, m.Damage.Damaged, sar);
+        Add(m.Aircraft, Role.Member, element, m.Number);
+        int i = IndexOf(m.Aircraft);
+        if (i < 0) return;
+        Mark mk = marks[i]; mk.Label = label; mk.GlyphMask = mask; marks[i] = mk;
+    }
+
+    private static int IndexOf(Unit u) { for (int i = 0; i < marks.Count; i++) if (ReferenceEquals(marks[i].Unit, u)) return i; return -1; }
+
+    internal static Unit TargetOf(WingMember m)
+    {
+        Unit t = m.AssignedTarget != null && !m.AssignedTarget.disabled ? m.AssignedTarget : m.StandingTarget;
+        if (t != null && !t.disabled) return t;
+        if (!m.Engaged || m.Aircraft == null || m.Aircraft.weaponManager == null) return null;
+        List<Unit> list = m.Aircraft.weaponManager.GetTargetList();
+        return list != null && list.Count > 0 ? list[0] : null;
+    }
+
+    public static Role RoleOf(Unit unit, out int element, out int number)
+    {
+        int i = unit != null ? IndexOf(unit) : -1;
+        element = i >= 0 ? marks[i].Element : 0;
+        number = i >= 0 ? marks[i].Number : 0;
+        return i >= 0 ? marks[i].Role : Role.None;
+    }
+
+    public static Color ColorOf(Role role, int element) =>
+        role == Role.Member ? WmcMapOverlay.ElementColor(element) : role == Role.Downed ? DownedColor : TargetColor;
+
+    public static string Badge(int element, int number)
+    {
+        foreach (Mark m in marks) if (m.Role == Role.Member && m.Element == element && m.Number == number && m.Label != null) return m.Label;
+        return PlainBadge(element, number);
+    }
+
+    private static string PlainBadge(int element, int number) =>
+        element < 0 || element >= ElementRoster.MaxElements || number < 0 || number >= badges.GetLength(1) ? null
+        : badges[element, number] ?? (badges[element, number] = ElementRoster.Letter(element) + number);
+
+    public static string DownedLabel(Unit unit)
+    {
+        WingPilot pilot = WingSearchAndRescue.PilotOf(unit as PilotDismounted);
+        return pilot != null ? "SAR · " + pilot.Callsign : "SAR";
+    }
+
+    private static void Restore(Unit unit) { WingMapTint.Restore(unit); WingHudTint.Restore(unit); }
+}
+
+internal static class BadgeGlyphs
+{
+    public const string Fuel = "<color=#FFC252>F</color>", Damage = "<color=#FF6166>D</color>", Rescue = "<color=#80C2D9>S</color>";
+
+    public static string Label(string badge, char stance, bool lowFuel, bool damaged, bool sar)
+    {
+        string letters = (stance != '\0' && stance != ' ' ? stance.ToString() : "") + (lowFuel ? Fuel : "") + (damaged ? Damage : "") + (sar ? Rescue : "");
+        return letters.Length == 0 ? badge : (badge ?? "") + " " + letters;
+    }
+
+    public static int Mask(char stance, bool lowFuel, bool damaged, bool sar) =>
+        stance | (lowFuel ? 1 << 16 : 0) | (damaged ? 1 << 17 : 0) | (sar ? 1 << 18 : 0);
+}

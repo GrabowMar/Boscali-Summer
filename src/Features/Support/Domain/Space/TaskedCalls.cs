@@ -1,0 +1,480 @@
+using System.Collections.Generic;
+using System;
+using BoscaliSummer.Features.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Sof;
+using BoscaliSummer.Features.Support.Runtime;
+
+namespace BoscaliSummer.Features.Support.Domain.Space;
+
+internal enum TaskedDomain : byte { Space = 0, Cyber = 1, Sof = 2 }
+
+internal readonly struct TaskedKind
+{
+    public readonly SupportActionId Action;
+    public readonly TaskedDomain Domain;
+    public readonly string Label;
+
+    public TaskedKind(SupportActionId action, TaskedDomain domain, string label)
+    { Action = action; Domain = domain; Label = label; }
+}
+
+internal static class TaskedKinds
+{
+    public static bool TryGet(SupportActionId action, out TaskedKind kind)
+    {
+        if (action == SupportActionId.OrbitalIntel)
+        {
+            kind = new TaskedKind(action, TaskedDomain.Space, "ORBITAL INTEL");
+            return true;
+        }
+        if (CyberPackages.TryOfAction(action, out PackageDef def))
+        {
+            kind = new TaskedKind(action, TaskedDomain.Cyber, def.Label);
+            return true;
+        }
+        if (SofPosts.IsPost(action))
+        {
+            kind = new TaskedKind(action, TaskedDomain.Sof, SofPosts.Label(action));
+            return true;
+        }
+        if (CallSheet.TryGet(action, out CallRow row))
+        {
+            kind = new TaskedKind(action, row.Front == Fronts.Front.Cyber ? TaskedDomain.Cyber : row.Front == Fronts.Front.Sof ? TaskedDomain.Sof : TaskedDomain.Space,
+                row.Label);
+            return true;
+        }
+        kind = default;
+        return false;
+    }
+
+    public static bool IsHostPost(SupportActionId action) => SofPosts.IsPost(action) || CyberPackages.TryOfAction(action, out _);
+
+    public static TaskedDomain DomainOf(SupportActionId action) => TryGet(action, out TaskedKind kind) ? kind.Domain : TaskedDomain.Space;
+
+    public static string Label(SupportActionId action) => TryGet(action, out TaskedKind kind) ? kind.Label : "TASKED";
+
+    public static string Slab(TaskedDomain domain) => domain == TaskedDomain.Cyber ? "CYB" : domain == TaskedDomain.Sof ? "SOF" : "SPC";
+}
+
+internal readonly struct EffortShare
+{
+    public readonly ulong Player;
+    public readonly float Effort;
+    public EffortShare(ulong player, float effort) { Player = player; Effort = effort; }
+}
+
+internal sealed class TaskedCall
+{
+    public readonly int Id, HumanProfile;
+    public readonly SupportActionId Action;
+
+    public readonly TaskedDomain Domain;
+    public readonly ulong Maker;
+    public readonly bool WatchOfficer;
+    public readonly float CreatedAt, ExpiresAt;
+    private readonly SpaceMark[] marks;
+    private readonly EffortShare[] shares;
+
+    public TaskedCall(int id, SupportActionId action, ulong maker, bool watchOfficer, int humanProfile,
+        float createdAt, SpaceMark[] marks, EffortShare[] shares)
+    {
+        Id = id; Action = action; Domain = TaskedKinds.DomainOf(action); Maker = maker; WatchOfficer = watchOfficer; HumanProfile = humanProfile;
+        CreatedAt = createdAt; ExpiresAt = createdAt + TaskedBoard.CallSeconds;
+
+        this.marks = marks != null && marks.Length <= TaskedBoard.MaxMarks ? (SpaceMark[])marks.Clone() : null;
+        this.shares = shares != null && shares.Length <= TaskedBoard.MaxMarks ? (EffortShare[])shares.Clone() : null;
+    }
+
+    public int MarkCount => marks?.Length ?? 0;
+    public int ShareCount => shares?.Length ?? 0;
+    public SpaceMark MarkAt(int index) => marks[index];
+
+    public EffortShare ShareAt(int index) => shares[index];
+
+    internal bool Valid(float now)
+    {
+        if (Id <= 0 || (!WatchOfficer && Maker == 0) || !TaskedFees.ValidProfile(HumanProfile) ||
+            !TaskedKinds.TryGet(Action, out _) || !SpaceRules.MissionTime(CreatedAt) ||
+            !SpaceRules.MissionTime(now) || now < CreatedAt || !float.IsFinite(ExpiresAt) ||
+            ExpiresAt <= CreatedAt || now >= ExpiresAt || marks == null || marks.Length == 0 || shares == null) return false;
+        for (int i = 0; i < marks.Length; i++)
+        {
+            SpaceMark mark = marks[i];
+            if (mark.Id <= 0 || !SpaceRules.Coordinate(mark.X) || !SpaceRules.Coordinate(mark.Z) ||
+                !float.IsFinite(mark.ExpiresAt) || CreatedAt >= mark.ExpiresAt ||
+                (mark.Source != BirdKind.Optical && mark.Source != BirdKind.Radar)) return false;
+            for (int j = 0; j < i; j++) if (marks[j].Id == mark.Id) return false;
+        }
+        for (int i = 0; i < shares.Length; i++)
+            if (shares[i].Player == 0 || !float.IsFinite(shares[i].Effort) || shares[i].Effort < 0) return false;
+        return true;
+    }
+
+    internal bool ValidAtSend(float now)
+    {
+        if (!Valid(now)) return false;
+        for (int i = 0; i < marks.Length; i++) if (now >= marks[i].ExpiresAt) return false;
+        return true;
+    }
+}
+
+internal readonly struct TaskedPostInfo
+{
+    public readonly TaskedCall Call;
+
+    public readonly bool Held;
+
+    public readonly bool Launching;
+    public readonly ulong Holder;
+    public TaskedPostInfo(TaskedCall call, bool held, bool launching, ulong holder) { Call = call; Held = held; Launching = launching; Holder = holder; }
+}
+
+internal readonly struct TaskedClaim
+{
+    public readonly int CallId, RequestId, SceneGeneration, CallGeneration;
+    public readonly ulong Pilot;
+    public readonly float ReservationExpiresAt;
+    internal readonly TaskedBoard Owner;
+    internal readonly int Token;
+
+    internal TaskedClaim(TaskedBoard owner, int token, int callId, int requestId, ulong pilot,
+        float expiresAt, int sceneGeneration, int callGeneration)
+    {
+        Owner = owner; Token = token; CallId = callId; RequestId = requestId; Pilot = pilot;
+        ReservationExpiresAt = expiresAt; SceneGeneration = sceneGeneration; CallGeneration = callGeneration;
+    }
+}
+
+internal sealed class TaskedBoard
+{
+    public const int MaxCalls = 12, MaxMarks = 6, MaxClaimants = 128;
+    public const int MaxConsumedTokens = MaxCalls * MaxMarks + SpaceContacts.MaxMarks;
+    public const float CallSeconds = 600f, ArbitrationSeconds = .2f, ReservationSeconds = 2f, LaunchSeconds = 30f;
+    private enum Status : byte { Available, Reserved, Launching }
+
+    private readonly struct Contender
+    {
+        public readonly int RequestId;
+        public readonly ulong Pilot;
+        public readonly bool Favorite;
+        public Contender(int requestId, ulong pilot, bool favorite) { RequestId = requestId; Pilot = pilot; Favorite = favorite; }
+    }
+
+    private sealed class Entry
+    {
+        public readonly TaskedCall Call;
+        public readonly int Generation;
+        public readonly bool VerifiedWork;
+        public readonly List<Contender> Claims = new List<Contender>();
+        public Status Status;
+        public float FirstClaimAt, ReservedAt, LaunchAt;
+        public TaskedClaim Claim;
+        public Entry(TaskedCall call, int generation, bool verifiedWork) { Call = call; Generation = generation; VerifiedWork = verifiedWork; }
+    }
+
+    private readonly struct WorkKey : IEquatable<WorkKey>
+    {
+        public readonly int Id, Generation;
+        public WorkKey(int id, int generation) { Id = id; Generation = generation; }
+        public bool Equals(WorkKey other) => Id == other.Id && Generation == other.Generation;
+        public override bool Equals(object obj) => obj is WorkKey key && Equals(key);
+        public override int GetHashCode() => unchecked(Id * 397 ^ Generation);
+    }
+
+    private readonly struct UsedWork
+    {
+        public readonly float SpentAt, ExpiresAt;
+        public UsedWork(float spentAt, float expiresAt) { SpentAt = spentAt; ExpiresAt = expiresAt; }
+    }
+
+    private readonly Dictionary<int, Entry> calls = new Dictionary<int, Entry>();
+    private readonly Dictionary<WorkKey, UsedWork> consumed = new Dictionary<WorkKey, UsedWork>();
+    private readonly Dictionary<ulong, float> effortAdjustments = new Dictionary<ulong, float>();
+    private readonly List<int> expiredCalls = new List<int>(MaxCalls);
+    private readonly List<WorkKey> expiredWork = new List<WorkKey>(MaxConsumedTokens);
+    private SpaceContacts workOwner;
+    private int contactsGeneration, sceneGeneration = 1, nextCallGeneration, nextClaimToken, posted, fired;
+    private bool retired;
+
+    public int Count { get { SyncContacts(); return calls.Count; } }
+
+    public int CountWatchOfficer(float now, TaskedDomain domain)
+    {
+        SyncContacts();
+        int n = 0;
+        foreach (Entry entry in calls.Values) if (entry.Call.WatchOfficer && entry.Call.Domain == domain && entry.Call.Valid(now)) n++;
+        return n;
+    }
+
+    public static int CapacityFor(int humanProfile) => !TaskedFees.ValidProfile(humanProfile) ? 0 :
+        humanProfile <= 4 ? 6 : humanProfile <= 16 ? 6 + humanProfile / 4 : MaxCalls;
+
+    public bool TryPost(TaskedCall call, float now)
+    {
+        SyncContacts();
+        if (!SpaceRules.MissionTime(now)) return false;
+        Prune(now);
+        if (!CanPost(call, now)) return false;
+        Add(call, false);
+        return true;
+    }
+
+    public bool TryPostVerified(int id, SupportActionId action, ulong maker, bool watchOfficer,
+        int humanProfile, int[] markIds, SpaceContacts contacts, float now, out TaskedCall call)
+    {
+        call = null;
+        SyncContacts();
+        if (contacts == null || contacts.Generation <= 0 || (workOwner != null && !ReferenceEquals(workOwner, contacts)) ||
+            !SpaceRules.MissionTime(now) || markIds == null || markIds.Length == 0 || markIds.Length > MaxMarks) return false;
+        Prune(now);
+        var marks = new SpaceMark[markIds.Length];
+        var provenance = new SpaceMarkProvenance[markIds.Length];
+        var shares = new List<EffortShare>(MaxMarks);
+        var types = new Dictionary<int, int>();
+        int newPlayers = 0;
+
+        bool spendsWork = action != SupportActionId.OrbitalIntel;
+        for (int i = 0; i < markIds.Length; i++)
+        {
+            int markId = markIds[i];
+            for (int j = 0; j < i; j++) if (markIds[j] == markId) return false;
+            if (!contacts.TryMark(markId, now, out marks[i]) || !contacts.TryProvenance(markId, now, out provenance[i]) ||
+                provenance[i].ObservationGeneration <= 0 || provenance[i].Player == 0 || provenance[i].TypeId < 0 ||
+                provenance[i].EarnedEffort < 0 || provenance[i].EarnedEffort > 1 ||
+                (spendsWork && consumed.ContainsKey(new WorkKey(markId, provenance[i].ObservationGeneration)))) return false;
+            if (!spendsWork || watchOfficer || provenance[i].EarnedEffort == 0) continue;
+            types.TryGetValue(provenance[i].TypeId, out int sameType);
+            if (sameType >= 2) continue;
+            types[provenance[i].TypeId] = sameType + 1;
+            ulong player = provenance[i].Player;
+            int share = -1;
+            for (int j = 0; j < shares.Count; j++) if (shares[j].Player == player) { share = j; break; }
+            if (share >= 0) shares[share] = new EffortShare(player, shares[share].Effort + 1);
+            else { shares.Add(new EffortShare(player, 1)); if (!effortAdjustments.ContainsKey(player)) newPlayers++; }
+        }
+        var candidate = new TaskedCall(id, action, maker, watchOfficer, humanProfile, now, marks, shares.ToArray());
+        if (!CanPost(candidate, now) || (spendsWork && consumed.Count + marks.Length > MaxConsumedTokens) ||
+            effortAdjustments.Count + newPlayers > SpaceContacts.MaxPlayers) return false;
+        if (workOwner == null) { workOwner = contacts; contactsGeneration = contacts.Generation; }
+        if (spendsWork)
+            for (int i = 0; i < marks.Length; i++)
+                consumed.Add(new WorkKey(marks[i].Id, provenance[i].ObservationGeneration), new UsedWork(now, marks[i].ExpiresAt));
+        for (int i = 0; i < shares.Count; i++) Adjust(shares[i].Player, -shares[i].Effort);
+        Add(candidate, spendsWork);
+        call = candidate;
+        return true;
+    }
+
+    public bool TryGet(int callId, out TaskedCall call)
+    {
+        SyncContacts();
+        if (calls.TryGetValue(callId, out Entry entry)) { call = entry.Call; return true; }
+        call = null; return false;
+    }
+
+    public int Snapshot(float now, List<TaskedPostInfo> into)
+    {
+        into.Clear();
+        SyncContacts();
+        if (!SpaceRules.MissionTime(now)) return 0;
+        foreach (Entry entry in calls.Values)
+        {
+            if (!entry.Call.Valid(now)) continue;
+            bool held = entry.Status != Status.Available;
+            into.Add(new TaskedPostInfo(entry.Call, held, entry.Status == Status.Launching, held ? entry.Claim.Pilot : 0UL));
+        }
+        return into.Count;
+    }
+
+    public bool EnqueueClaim(int callId, int requestId, ulong pilot, bool favorite, float now)
+    {
+        SyncContacts();
+        if (retired || requestId <= 0 || pilot == 0 || !SpaceRules.MissionTime(now)) return false;
+        Prune(now);
+        if (!calls.TryGetValue(callId, out Entry entry) || entry.Status != Status.Available || !entry.Call.Valid(now)) return false;
+        for (int i = 0; i < entry.Claims.Count; i++)
+            if (entry.Claims[i].RequestId == requestId && entry.Claims[i].Pilot == pilot)
+                return entry.Claims[i].Favorite == favorite;
+        if (entry.Claims.Count >= MaxClaimants) return false;
+        if (entry.Claims.Count == 0)
+        {
+            if (!Deadline(now, ArbitrationSeconds, out _)) return false;
+            entry.FirstClaimAt = now;
+        }
+        else if (now < entry.FirstClaimAt || now >= entry.FirstClaimAt + ArbitrationSeconds) return false;
+        entry.Claims.Add(new Contender(requestId, pilot, favorite));
+        return true;
+    }
+
+    public bool TryReserve(int callId, float now, out TaskedClaim claim)
+    {
+        claim = default;
+        SyncContacts();
+        if (retired || !SpaceRules.MissionTime(now) || nextClaimToken == int.MaxValue) return false;
+        Prune(now);
+        if (!calls.TryGetValue(callId, out Entry entry) || entry.Status != Status.Available ||
+            entry.Claims.Count == 0 || now < entry.FirstClaimAt + ArbitrationSeconds || !entry.Call.Valid(now) ||
+            !Deadline(now, ReservationSeconds, out float expiresAt)) return false;
+        Contender winner = entry.Claims[0];
+        for (int i = 0; i < entry.Claims.Count; i++)
+            if (entry.Claims[i].Favorite) { winner = entry.Claims[i]; break; }
+        claim = new TaskedClaim(this, ++nextClaimToken, callId, winner.RequestId, winner.Pilot,
+            expiresAt, sceneGeneration, entry.Generation);
+        entry.Claim = claim; entry.ReservedAt = now; entry.Status = Status.Reserved;
+        return true;
+    }
+
+    public bool CanLaunch(in TaskedClaim claim, float now)
+    {
+        SyncContacts();
+        if (!SpaceRules.MissionTime(now) || !TryClaim(claim, out Entry entry) || !entry.Call.Valid(now)) return false;
+        return entry.Status == Status.Reserved ? now >= entry.ReservedAt && now < claim.ReservationExpiresAt :
+            entry.Status == Status.Launching && now >= entry.LaunchAt && now < entry.LaunchAt + LaunchSeconds;
+    }
+
+    public bool BeginLaunch(in TaskedClaim claim, float now)
+    {
+        if (!CanLaunch(claim, now) || !TryClaim(claim, out Entry entry) || entry.Status != Status.Reserved) return false;
+        entry.Status = Status.Launching; entry.LaunchAt = now;
+        return true;
+    }
+
+    public bool Commit(in TaskedClaim claim, float now)
+    {
+        SyncContacts();
+        if (!SpaceRules.MissionTime(now) || !TryClaim(claim, out Entry entry) ||
+            entry.Status != Status.Launching || now < entry.LaunchAt || now >= entry.LaunchAt + LaunchSeconds) return false;
+        calls.Remove(claim.CallId);
+        if (fired < int.MaxValue) fired++;
+        return true;
+    }
+
+    public void Release(in TaskedClaim claim)
+    {
+        SyncContacts();
+        if (TryClaim(claim, out Entry entry)) ResetClaim(entry);
+    }
+
+    public bool Withdraw(int callId)
+    {
+        SyncContacts();
+        if (!calls.TryGetValue(callId, out Entry entry) || entry.Status != Status.Available || entry.Claims.Count > 0) return false;
+        calls.Remove(callId);
+        return true;
+    }
+
+    public void Prune(float now)
+    {
+        SyncContacts();
+        if (!SpaceRules.MissionTime(now)) return;
+        expiredCalls.Clear();
+        foreach (var pair in calls)
+        {
+            Entry entry = pair.Value;
+
+            if (entry.Status == Status.Launching)
+            {
+                if (now < entry.LaunchAt + LaunchSeconds) continue;
+                ResetClaim(entry);
+            }
+            if (now >= entry.Call.ExpiresAt) expiredCalls.Add(pair.Key);
+            else if (entry.Status == Status.Reserved && now >= entry.Claim.ReservationExpiresAt) ResetClaim(entry);
+        }
+        for (int i = 0; i < expiredCalls.Count; i++)
+        {
+            Entry entry = calls[expiredCalls[i]];
+            if (entry.VerifiedWork)
+                for (int j = 0; j < entry.Call.ShareCount; j++)
+                { EffortShare share = entry.Call.ShareAt(j); Adjust(share.Player, share.Effort * .5f); }
+            calls.Remove(expiredCalls[i]);
+        }
+        expiredCalls.Clear();
+        if (workOwner == null) return;
+        expiredWork.Clear();
+        foreach (var pair in consumed)
+            if (now >= pair.Value.ExpiresAt || (now >= pair.Value.SpentAt &&
+                (!workOwner.TryProvenance(pair.Key.Id, now, out SpaceMarkProvenance current) ||
+                 current.ObservationGeneration != pair.Key.Generation))) expiredWork.Add(pair.Key);
+        for (int i = 0; i < expiredWork.Count; i++) consumed.Remove(expiredWork[i]);
+        expiredWork.Clear();
+    }
+
+    public void Clear()
+    {
+        calls.Clear(); expiredCalls.Clear(); posted = fired = 0;
+        if (sceneGeneration == int.MaxValue) retired = true;
+        else sceneGeneration++;
+    }
+
+    private void SyncContacts()
+    {
+        if (workOwner == null || workOwner.Generation == contactsGeneration) return;
+        Clear(); consumed.Clear(); effortAdjustments.Clear(); expiredWork.Clear();
+        contactsGeneration = workOwner.Generation;
+    }
+
+    private bool CanPost(TaskedCall call, float now)
+    {
+        if (retired || nextCallGeneration == int.MaxValue || call == null || !call.ValidAtSend(now) ||
+            calls.ContainsKey(call.Id) || calls.Count >= CapacityFor(call.HumanProfile)) return false;
+        foreach (Entry existing in calls.Values)
+            if (existing.Call.Action == call.Action)
+                for (int i = 0; i < existing.Call.MarkCount; i++)
+                    for (int j = 0; j < call.MarkCount; j++)
+                        if (existing.Call.MarkAt(i).Id == call.MarkAt(j).Id) return false;
+        return true;
+    }
+
+    private void Add(TaskedCall call, bool verifiedWork)
+    {
+        calls.Add(call.Id, new Entry(call, ++nextCallGeneration, verifiedWork));
+        if (posted < int.MaxValue) posted++;
+    }
+
+    private bool TryClaim(in TaskedClaim claim, out Entry entry)
+    {
+        entry = null;
+        return !retired && ReferenceEquals(claim.Owner, this) && claim.SceneGeneration == sceneGeneration &&
+            claim.Token > 0 && calls.TryGetValue(claim.CallId, out entry) && entry.Generation == claim.CallGeneration &&
+            entry.Claim.Token == claim.Token && entry.Claim.RequestId == claim.RequestId && entry.Claim.Pilot == claim.Pilot &&
+            entry.Claim.ReservationExpiresAt == claim.ReservationExpiresAt;
+    }
+
+    private static void ResetClaim(Entry entry) { entry.Status = Status.Available; entry.Claim = default; entry.Claims.Clear(); }
+    private void Adjust(ulong player, float amount) { effortAdjustments.TryGetValue(player, out float existing); effortAdjustments[player] = existing + amount; }
+    private static bool Deadline(float now, float seconds, out float deadline) { deadline = now + seconds; return float.IsFinite(deadline) && deadline > now; }
+}
+
+internal sealed class TaskedHumanProfile
+{
+    public const float HoldSeconds = 60f;
+    public int Humans { get; private set; }
+    private int pendingCategory = -1;
+    private float pendingAt, lastObservedAt;
+
+    public TaskedHumanProfile(int initialHumans, float now)
+    {
+        Humans = initialHumans >= 0 && initialHumans <= SpaceContacts.MaxPlayers ? Math.Max(1, initialHumans) : 1;
+        lastObservedAt = SpaceRules.MissionTime(now) ? now : 0;
+    }
+
+    public int Observe(int humans, float now)
+    {
+        if (humans < 0 || humans > SpaceContacts.MaxPlayers || !SpaceRules.MissionTime(now) || now < lastObservedAt) return Humans;
+        humans = Math.Max(1, humans);
+        int category = Category(humans);
+        lastObservedAt = now;
+        if (category == Category(Humans)) { pendingCategory = -1; Humans = humans; }
+        else if (pendingCategory != category) { pendingCategory = category; pendingAt = now; }
+        else if (now - pendingAt >= HoldSeconds) { Humans = humans; pendingCategory = -1; }
+        return Humans;
+    }
+
+    private static int Category(int humans) => humans == 1 ? 0 : humans <= 4 ? 1 : humans <= 16 ? 2 : 3;
+}
+
+internal static class TaskedFees
+{
+    internal static bool ValidProfile(int humanProfile) => humanProfile > 0 && humanProfile <= SpaceContacts.MaxPlayers;
+}

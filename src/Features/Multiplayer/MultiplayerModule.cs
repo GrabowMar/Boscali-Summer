@@ -1,0 +1,96 @@
+using System;
+using UnityEngine;
+using BoscaliSummer.Features.Multiplayer.Domain;
+using BoscaliSummer.Features.Multiplayer.Patches;
+using BoscaliSummer.Features.Multiplayer.Presentation;
+using BoscaliSummer.Features.Multiplayer.Runtime;
+
+namespace BoscaliSummer.Features.Multiplayer;
+
+internal sealed class MultiplayerModule : FeatureModule
+{
+    public override string Id => "multiplayer";
+    public override string DisplayName => "Multiplayer, Comms & Compatibility";
+
+    public override ModuleMetadata[] SubSystems => new[]
+    {
+        new ModuleMetadata("session", "Multiplayer session handshake and host settings"),
+        new ModuleMetadata("comms", "Multiplayer tactical map and team comms"),
+        new ModuleMetadata("player-spawn-priority", "Player spawn priority"),
+        new ModuleMetadata("compatibility", "Compatibility"),
+    };
+
+    public override Type[] PatchTypes => new[]
+    {
+        typeof(CommsMapControlsPatch),
+        typeof(PlayerSpawnPriorityPatch),
+    };
+
+    public override void Install(ModuleContext ctx)
+    {
+        InstallSession(ctx);
+        InstallComms(ctx);
+        ctx.Logger.LogInfo("Player spawn priority=server hangar AI eviction");
+
+        if (!Application.isBatchMode)
+            InstallCompatibility(ctx);
+    }
+
+    private static void InstallSession(ModuleContext ctx)
+    {
+        SessionNet session = ctx.AddComponent<SessionNet>();
+        session.Configure(ctx.Registry, ctx.Net, ctx.Logger);
+        ctx.AddNetMessage<SessionHello>(SessionNet.WriteHello, SessionNet.ReadHello, onServer: session.ReceiveHello);
+        ctx.AddNetMessage<HostSettingsMessage>(SessionNet.WriteSettings, SessionNet.ReadSettings, onClient: session.ReceiveSettings);
+
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += session.OnPeerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= session.OnPeerAuthenticated);
+        }
+    }
+
+    private static void InstallComms(ModuleContext ctx)
+    {
+        var settings = new CommsSettings(ctx);
+        var commsNet = new CommsNet(ctx.Net);
+        CommsService comms = ctx.AddSceneService<CommsService>(70);
+        comms.Configure(settings, commsNet, ctx.Logger);
+        commsNet.Configure(comms);
+
+        ctx.AddNetMessage<CommsUpMessage>(CommsWire.WriteUp, CommsWire.ReadUp, onServer: commsNet.ReceiveUp);
+        ctx.AddNetMessage<CommsDownMessage>(CommsWire.WriteDown, CommsWire.ReadDown, onClient: commsNet.ReceiveDown);
+
+        CommsState.BoxSelectionBlocked = () => comms != null && comms.BlocksBoxSelection;
+        CommsState.QuickCalls.Bind(
+            () => comms != null && comms.CanQuickCall,
+            () => CommsCatalog.Calls.Length,
+            index => CommsCatalog.ValidCall(index) ? CommsCatalog.Calls[index].Code : string.Empty,
+            index => { if (comms != null) comms.Call(index); });
+        ctx.OnTeardown(CommsState.ClearBindings);
+
+        if (Application.isBatchMode) return;
+
+        CommsMapLayer layer = ctx.AddSceneService<CommsMapLayer>(71);
+        layer.Configure(settings, comms, ctx.Logger);
+
+        CommsCockpitMarkers markers = ctx.AddSceneService<CommsCockpitMarkers>(72);
+        markers.Configure(settings, comms);
+
+        CommsMfdPanel panel = ctx.AddMfdPage(new CommsMfdPanel(settings, comms));
+        CommsState.PlotScreen.Bind(
+            () => settings.Enabled.Value && MissionProfile.AllowsModule("comms"),
+            panel.BuildPlotPage,
+            panel.RefreshPlot,
+            () => settings.ShowOnMap.Value,
+            v => settings.ShowOnMap.Value = v);
+    }
+
+    private static void InstallCompatibility(ModuleContext ctx)
+    {
+        var compatSettings = new CompatibilitySettings(ctx);
+        CompatService service = ctx.AddSceneService<CompatService>(50);
+        service.Configure(compatSettings, ctx.ClientSettings, ctx.Logger);
+        ctx.OnTeardown(ForeignMods.ClearYields);
+    }
+}
