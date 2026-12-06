@@ -56,9 +56,15 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static readonly int EnvelopeOnId = Shader.PropertyToID("_WeatherEnvelopeOn");
     private static readonly int PhaseMaskId = Shader.PropertyToID("_CloudPhaseMask");
     private static readonly int FuzzId = Shader.PropertyToID("_CloudFuzz");
+    private static readonly int BlastCountId = Shader.PropertyToID("_CloudBlastCount");
+    private static readonly int BlastCentersId = Shader.PropertyToID("_CloudBlastA");
+    private static readonly int BlastShapesId = Shader.PropertyToID("_CloudBlastB");
 
     internal static CloudLight Light;
     internal static int LightFrame = -1;
+    private readonly Vector4[] blastCenters = new Vector4[CloudClearance.MaxSpheres];
+    private readonly Vector4[] blastShapes = new Vector4[CloudClearance.MaxSpheres];
+    private int uploadedBlastRevision = int.MinValue;
     private static byte[] sharedNoise;
     private static byte[] sharedDetailNoise;
     private static byte[] sharedSteerField;
@@ -257,6 +263,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         float heroSig = 0f;
         float[] hs = uniforms.HeroStrengths;
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
+        SyncCloudBlasts();
         if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.AltitudeBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
         else cache.Invalidate();
         displayedTape = field.Tape;
@@ -275,6 +282,27 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             HideReason = null;
             ReplaceSkyClouds(level);
             shadows.Update(level, field, camera);
+        }
+    }
+
+    private void SyncCloudBlasts()
+    {
+        int rev = CloudClearance.GpuRevision;
+        if (rev == uploadedBlastRevision) return;
+        uploadedBlastRevision = rev;
+        CloudClearanceSphere[] spheres = CloudClearance.Current;
+        int count = Mathf.Min(spheres.Length, CloudClearance.MaxSpheres);
+        for (int i = 0; i < count; i++)
+        {
+            CloudClearanceSphere s = spheres[i];
+            blastCenters[i] = new Vector4(s.X, s.Y, s.Z, s.Radius);
+            blastShapes[i] = new Vector4(s.Strength, s.Edge, 0f, 0f);
+        }
+        Shader.SetGlobalFloat(BlastCountId, count);
+        if (count > 0)
+        {
+            Shader.SetGlobalVectorArray(BlastCentersId, blastCenters);
+            Shader.SetGlobalVectorArray(BlastShapesId, blastShapes);
         }
     }
 
@@ -340,6 +368,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     {
         RainCurtainsEnabled = false;
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
+        uploadedBlastRevision = int.MinValue;
+        Shader.SetGlobalFloat(BlastCountId, 0f);
         Invalidate();
         probePass.Dispose();
         pass.Dispose();

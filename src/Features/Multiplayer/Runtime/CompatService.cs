@@ -23,8 +23,9 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     private ManualLogSource log;
     private (bool, RainOwner, bool, bool, bool, bool, OverlapOwner, bool, bool, bool, bool, bool, bool)? applied;
     private float nextTick, nextLink;
-    private bool linkWritten, apiLooked;
-    private MethodInfo apiConditions, apiBase, apiClear;
+    private bool linkWritten, fogSuppressed, apiLooked;
+    private MethodInfo apiConditions, apiBase, apiWind, apiTimeOfDay, apiSetFeature, apiClear;
+    private PropertyInfo apiFollowingHost;
 
     internal void Configure(CompatibilitySettings compat, ClientSettingsBoard keys, ManualLogSource logger)
     {
@@ -34,6 +35,7 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     }
 
     internal static bool KellyInstalled =>
+        ForeignMods.Find(ForeignMods.KellyUnified) != null ||
         ForeignMods.Find(ForeignMods.KellyKrop) != null || ForeignMods.Find(ForeignMods.KellyAirfield) != null ||
         ForeignMods.Find(ForeignMods.KellyMissileBoom) != null || ForeignMods.Find(ForeignMods.KellyControls) != null;
 
@@ -58,6 +60,7 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         ForeignMods.MuffleYielded = krop != null && Get(krop, "01 Audio filters", "First-person cockpit muffling", true);
         ForeignMods.AirfieldYielded = field != null && kellyDraws;
         ForeignMods.MissileBoomYielded = boom != null && kellyDraws;
+        ForeignMods.NvgYielded = ForeignMods.Find(ForeignMods.ShaderNightVision) != null;
 
         BaseUnityPlugin expansion = settings.Expansion2082Link.Value ? ForeignMods.Find(ForeignMods.Expansion2082) : null;
         BaseUnityPlugin uiPlus = settings.UiPlusLink.Value ? ForeignMods.Find(ForeignMods.UiPlus) : null;
@@ -120,13 +123,27 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     {
         if (Time.unscaledTime < nextLink) return;
         nextLink = Time.unscaledTime + 5f;
-        if (noAtmo != null && settings.WeatherLink.Value && FindApi(noAtmo) && TrySky(out WeatherViewSample sky) &&
+        if (noAtmo == null || !FindApi(noAtmo)) { Unlink(); return; }
+
+        // Prevent RenderSettings.fog fighting when Boscali owns rain/atmosphere (NoAtmoFX only detects Kelly's GUID).
+        bool wantFogYield = settings.Rain.Value == RainOwner.Boscali && WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot env) && env.ValidWeather;
+        if (apiSetFeature != null && wantFogYield != fogSuppressed)
+        {
+            if (CallOptional(apiSetFeature, "Fog", !wantFogYield, false)) fogSuppressed = wantFogYield;
+        }
+
+        bool followingHost = apiFollowingHost != null && ReadBool(apiFollowingHost);
+        if (!followingHost && settings.WeatherLink.Value && TrySky(out WeatherViewSample sky) &&
             Call(apiConditions, Conditions(sky.Cover, sky.Rain01)) && Call(apiBase, sky.CloudBase))
         {
+            if (apiWind != null && WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
+                CallOptional(apiWind, snap.WindWorldMps);
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            if (apiTimeOfDay != null && level != null) CallOptional(apiTimeOfDay, level.timeOfDay);
             linkWritten = true;
             return;
         }
-        Unlink();
+        UnlinkWeather();
     }
 
     private static bool TrySky(out WeatherViewSample sky)
@@ -146,7 +163,11 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         Type api = noAtmo.GetType().Assembly.GetType("NoAtmoFX.NoAtmoFXApi");
         apiConditions = Reflect.TryMethod(api, "SetConditions", new[] { typeof(float) });
         apiBase = Reflect.TryMethod(api, "SetCloudBase", new[] { typeof(float) });
+        apiWind = Reflect.TryMethod(api, "SetWind", new[] { typeof(Vector3) });
+        apiTimeOfDay = Reflect.TryMethod(api, "SetTimeOfDay", new[] { typeof(float) });
+        apiSetFeature = Reflect.TryMethod(api, "SetFeature", new[] { typeof(string), typeof(bool), typeof(bool) });
         apiClear = Reflect.TryMethod(api, "ClearWeather", Type.EmptyTypes);
+        apiFollowingHost = api != null ? api.GetProperty("FollowingHost", BindingFlags.Public | BindingFlags.Static) : null;
         if (apiConditions == null || apiBase == null || apiClear == null)
         {
             apiConditions = null;
@@ -166,11 +187,37 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         }
     }
 
-    private void Unlink()
+    private bool CallOptional(MethodInfo method, params object[] args)
+    {
+        try { method.Invoke(null, args); return true; }
+        catch (Exception e)
+        {
+            log?.LogWarning("[Compatibility] NoAtmoFX " + method.Name + " failed: " + (e.InnerException ?? e).Message);
+            return false;
+        }
+    }
+
+    private static bool ReadBool(PropertyInfo prop)
+    {
+        try { return prop.GetValue(null) is bool value && value; }
+        catch (Exception) { return false; }
+    }
+
+    private void UnlinkWeather()
     {
         if (!linkWritten) return;
         linkWritten = false;
         if (apiClear != null) Call(apiClear);
+    }
+
+    private void Unlink()
+    {
+        UnlinkWeather();
+        if (fogSuppressed && apiSetFeature != null)
+        {
+            CallOptional(apiSetFeature, "Fog", true, false);
+            fogSuppressed = false;
+        }
     }
 
     private void LogUiPlus(BaseUnityPlugin uiPlus)

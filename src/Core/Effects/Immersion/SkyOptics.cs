@@ -50,13 +50,14 @@ internal sealed class SkyOptics
         Place(dogLeft, eye, (Quaternion.AngleAxis(-spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, -1f);
         Place(dogRight, eye, (Quaternion.AngleAxis(spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, 1f);
 
+        bool drawSkyOptics = !ForeignMods.SkyYielded;
         float lowAir = Mathf.InverseLerp(12000f, 7000f, cameraAltitude);
-        float rainbow = day && elevation < 42f ? Mathf.Clamp01(rainAhead * 4f) * Mathf.InverseLerp(.9f, .55f, sky.Cover) * lowAir : 0f;
+        float rainbow = drawSkyOptics && day && elevation < 42f ? Mathf.Clamp01(rainAhead * 4f) * Mathf.InverseLerp(.9f, .55f, sky.Cover) * lowAir : 0f;
         Ease(bow, rainbow * .5f * sunlight, dt);
         Place(bow, eye, -toSun, 55f, 1f);
 
         float above = cameraAltitude - sky.CloudTop;
-        float glow = day && elevation < 60f && sky.Cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
+        float glow = drawSkyOptics && day && elevation < 60f && sky.Cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
         Ease(glory, glow * .55f * sunlight, dt);
         Place(glory, eye, -toSun, 7f, 1f);
 

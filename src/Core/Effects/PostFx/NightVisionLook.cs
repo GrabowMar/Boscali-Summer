@@ -137,10 +137,22 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
 
     private void Update()
     {
+        if (ForeignMods.NvgYielded)
+        {
+            overlay.Release();
+            Release();
+            return;
+        }
         NvgLook look = settings != null ? settings.NightVisionLook.Value : NvgLook.Vanilla;
         bool goggles = GameAccess.TryGetNightVisionState(out _, out bool on) && on;
 
-        if (look != NvgLook.Vanilla) overlay.Tick(goggles, transform);
+        CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+        Camera world = cameras != null ? cameras.mainCamera : null;
+        float radiation = goggles && world != null && Datum.origin != null
+            ? WeatherState.NuclearRadiation01(world.transform.GlobalPosition().AsVector3(), Time.time) : 0f;
+        bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+
+        if (look != NvgLook.Vanilla) overlay.Tick(goggles, transform, radiation, reducedFlashes);
         else overlay.Release();
         if (look == NvgLook.Vanilla || !goggles ||
             !GameAccess.TryGetNightVisionRig(out Volume rig, out float min, out float max))
@@ -154,9 +166,6 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
             if (!Take(rig)) return;
             gain.Start(min);
         }
-
-        CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
-        Camera world = cameras != null ? cameras.mainCamera : null;
 
         bool live = world != null && EnsurePass(world) &&
             (Time.frameCount - appliedFrame < 30 || pass.Metered && pass.ExecutedFrame >= Time.frameCount - 30);
@@ -203,7 +212,8 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
         if (vignette != null) vignette.intensity.value = 0.24f;
 
         pass.Tint = Phosphor;
-        pass.Noise = new Vector2(Mathf.Lerp(SignalGrain * 0.4f, SignalGrain, level), NoiseFloor);
+        float grainLevel = Mathf.Lerp(SignalGrain * 0.4f, SignalGrain, level) + radiation * (reducedFlashes ? 0.1f : 0.22f);
+        pass.Noise = new Vector2(grainLevel, NoiseFloor + radiation * 0.004f);
         pass.Exposure = Mathf.Pow(2f, gain.Ev);
         pass.DrawHeat = look == NvgLook.Fused && heatMaterial != null;
 

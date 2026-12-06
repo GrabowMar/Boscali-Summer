@@ -27,6 +27,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
     private readonly CockpitWarnings warnings = new CockpitWarnings();
     private readonly CockpitFoley foley = new CockpitFoley();
     private readonly CanopyFrost frost = new CanopyFrost();
+    private readonly CanopyCorona corona = new CanopyCorona();
     private readonly CockpitLights lights = new CockpitLights();
     private readonly AirframeAudio airframeAudio = new AirframeAudio();
     private readonly CanopyWindAudio windAudio = new CanopyWindAudio();
@@ -98,7 +99,9 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         physiology.Reset();
         visor.Release();
         frost.Release();
+        corona.Release();
         lights.Release();
+        ExplosionFlash.Reset();
         airframeAudio.Silence();
         windAudio.Silence();
         breathingAudio.Silence(true);
@@ -111,7 +114,11 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
 
     internal static void OnGunShot(Gun gun)
     {
-        if (Live != null) Live.shake.OnShot(gun);
+        if (Live == null) return;
+        Live.shake.OnShot(gun);
+        bool reduced = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+        if (!reduced && gun != null && gun.info != null)
+            ExplosionFlash.ReportGun(gun.transform.position, gun.info.massPerRound * gun.info.muzzleVelocity);
     }
 
     internal void OnPlayerHit(float pierce, float blast)
@@ -208,8 +215,10 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         float ambient = level != null ? level.GetAmbientLight() : 1f;
         float sunHeight = level != null && level.sun != null ? -level.sun.transform.forward.y : 1f;
         Camera eye = cam != null ? cam.mainCamera : null;
+        bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+        Vector4 stormFlash = WeatherState.StormFlash;
 
-        lights.Tick(aircraft, eye, sunHeight, cockpit, dt);
+        lights.Tick(aircraft, eye, sunHeight, cockpit, dt, stormFlash, reducedFlashes);
 
         bool weather = WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather;
         float moisture = weather ? snap.Precipitation01 : 0f;
@@ -220,6 +229,8 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         float altitude = aircraft != null ? aircraft.GlobalPosition().y : 0f;
         float soundSpeed = ImmersionMath.SpeedOfSound(altitude);
         cachedMach = soundSpeed > 1f ? airspeed / soundSpeed : 0f;
+        float slip01 = aircraft != null && aircraft.rb != null
+            ? Mathf.Clamp(Vector3.Dot(aircraft.rb.velocity, aircraft.transform.right) / Mathf.Max(airspeed, 15f) * 3f, -1f, 1f) : 0f;
 
         PilotVitalsSample sample = cockpit ? vitals.Read(aircraft) : default;
         PilotCue cues = cockpit ? physiology.Step(sample, dt) : PilotCue.None;
@@ -236,7 +247,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         }
         airframeAudio.Tick(headMotion.ForceG, dt, cockpit, 1f, settings.AirframeAudioEnabled.Value);
         windAudio.Tick(airspeed, cachedGust, cockpit, settings.WindAudioEnabled.Value, udt, moisture, altitude,
-            0f, cachedTurbulence);
+            slip01, cachedTurbulence);
         breathingAudio.Tick(cues, physiology, cockpit && settings.PilotBreathingEnabled.Value);
         foley.Tick(physiology.LoadG, dt, cockpit);
 
@@ -260,8 +271,13 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         visor.Tick(cues, physiology, sunGlare.Visibility, ambient, temp, weather,
             cockpit && settings.HelmetVisorEnabled.Value, dt, sunViewport, sunFacing,
             settings.HelmetCurvature.Value, settings.HelmetReflection.Value);
-        frost.Tick(settings.CanopyFrostEnabled.Value, cockpit, temp,
+        frost.Tick(settings.CanopyFrostEnabled.Value && !ForeignMods.FrostYielded, cockpit, temp,
             weather ? Mathf.Max(snap.Precipitation01 * (1f - snap.Snow01), snap.CloudDensity01) : 0f, ambient, dt);
+        float localStormFlash = !reducedFlashes && stormFlash.w > 0.01f && eye != null && Datum.origin != null
+            ? CockpitLights.StormBounceLevel(Vector3.Distance(new GlobalPosition(stormFlash.x, stormFlash.y, stormFlash.z).ToLocalPosition(), eye.transform.position), stormFlash.w)
+            : 0f;
+        corona.Tick(settings.CanopyFrostEnabled.Value, cockpit, reducedFlashes, airspeed,
+            cachedTurbulence, weather ? snap.CloudDensity01 : 0f, moisture, localStormFlash, ambient, dt);
     }
 
     public void DescribeFx(IDictionary<string, object> state)
@@ -286,6 +302,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         state["immersionSurfaces"] = surfaces.SurfaceCount;
         state["immersionVisorVisible"] = visor.Visible;
         state["immersionFrost"] = frost.Level;
+        state["immersionCorona"] = corona.Level;
         state["immersionCockpitLight"] = lights.Intensity;
     }
 }

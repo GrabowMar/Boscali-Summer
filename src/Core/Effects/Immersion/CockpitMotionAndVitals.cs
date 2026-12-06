@@ -116,6 +116,7 @@ internal sealed class CockpitShake
 
     private void OnTouchdown()
     {
+        WorldFx.OnTouchdown(subscribed, lastVerticalSpeed);
         if (!active || !primed || strength <= 0f) return;
         events.AddLanding(Mathf.Min(0f, lastVerticalSpeed), 1f);
         Touchdowns++;

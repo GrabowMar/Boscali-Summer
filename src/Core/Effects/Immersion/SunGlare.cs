@@ -77,7 +77,8 @@ internal sealed class SunGlare
         if (Time.unscaledTime >= nextCheck)
         {
             nextCheck = Time.unscaledTime + CheckInterval;
-            blocked = Physics.Raycast(eye, toSun, RayLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+            blocked = Physics.Raycast(eye, toSun, RayLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
+                OwnAirframeBlocks(eye, toSun);
         }
 
         float through = Mathf.Clamp01(transmission);
@@ -94,6 +95,36 @@ internal sealed class SunGlare
 
         frameIntensity = visibility * Gain * Mathf.Sqrt(0.2126f * r + 0.7152f * g + 0.0722f * b);
         flare.intensity = frameIntensity * viewFade;
+    }
+
+    private const float AirframeRay = 80f;
+    private static readonly RaycastHit[] airframeHits = new RaycastHit[24];
+
+    internal static bool OwnAirframeBlocks(Vector3 eye, Vector3 toSun)
+    {
+        if (!GameManager.GetLocalAircraft(out Aircraft own) || own == null) return false;
+        Transform root = own.transform;
+        int count = Physics.RaycastNonAlloc(eye, toSun, airframeHits, AirframeRay, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            Collider hit = airframeHits[i].collider;
+            if (hit == null || !hit.transform.IsChildOf(root) || IsGlass(hit.transform, root)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    internal static bool IsGlass(Transform part, Transform root)
+    {
+        for (Transform t = part; t != null && t != root; t = t.parent)
+        {
+            string name = t.name;
+            if (name.IndexOf("canopy", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("windscreen", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("windshield", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+        return false;
     }
 
     internal static float ViewFade(Camera camera, Vector3 toSun)

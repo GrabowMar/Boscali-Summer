@@ -349,3 +349,20 @@ internal static class ParkedNavLightPatch
         if (enabled && ParkedAircraft.IsQuiet(___aircraft)) enabled = false;
     }
 }
+
+[HarmonyPatch(typeof(Shockwave), "Start")]
+internal static class NuclearShockwavePatch
+{
+    private static void Postfix(Shockwave __instance, float ___yieldKilotons)
+    {
+        if (__instance == null || ___yieldKilotons < BoscaliSummer.Core.Math.NuclearBlastMath.MinYieldKt) return;
+        Vector3 local = __instance.transform.position;
+        Vector3 global = Datum.origin != null ? local.ToGlobalPosition().AsVector3() : local;
+        WeatherState.ReportNuclearFlash(global, ___yieldKilotons, Time.time);
+        CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+        Camera eye = cams != null ? cams.mainCamera : null;
+        if (eye != null && CockpitImmersionService.IsCockpitActive)
+            ExplosionFlash.ReportNuclear(local, eye.transform.position, ___yieldKilotons);
+        WorldFx.OnNuclearBlast(global, ___yieldKilotons);
+    }
+}

@@ -15,10 +15,18 @@ internal readonly struct CanopySurface
     internal readonly int Submesh;
     internal readonly int Score;
     internal readonly LODGroup Lod;
+    internal readonly Vector3 Centre;
+    internal readonly float Diameter;
+
     internal CanopySurface(MeshRenderer renderer, Mesh mesh, int submesh, int score)
     {
         Renderer = renderer; Mesh = mesh; Submesh = submesh; Score = score;
         Lod = renderer.GetComponentInParent<LODGroup>();
+        Bounds local = submesh < mesh.subMeshCount ? mesh.GetSubMesh(submesh).bounds : mesh.bounds;
+        if (local.size.sqrMagnitude <= 0f) local = mesh.bounds;
+        Matrix4x4 world = renderer.localToWorldMatrix;
+        Centre = world.MultiplyPoint3x4(local.center);
+        Diameter = world.MultiplyVector(local.size).magnitude;
     }
 }
 
@@ -77,11 +85,30 @@ internal static class CanopyGlassResolver
                             int score = CanopyScoring.ScoreSurface(node.name, mat.name, mat.shader.name,
                                 transparent, distance, bounds.size.magnitude);
                             if (score <= 0) continue;
+
+                            bool duplicate = false;
+                            for (int i = 0; i < surfaces.Count; i++)
+                                if (surfaces[i].Renderer == renderer && surfaces[i].Submesh == slot) { duplicate = true; break; }
+                            if (duplicate) continue;
+
+                            // Skip inner canopy shells co-located with the exterior glass so droplets are not drawn twice.
+                            var candidate = new CanopySurface(renderer, mesh, slot, score);
+                            if (!CanopyScoring.PlausibleBounds(distance, candidate.Diameter)) continue;
+                            int shell = -1;
+                            for (int i = 0; i < surfaces.Count; i++)
+                                if (CanopyScoring.SamePane(Vector3.Distance(surfaces[i].Centre, candidate.Centre), surfaces[i].Diameter, candidate.Diameter))
+                                { shell = i; break; }
+                            if (shell >= 0)
+                            {
+                                if (surfaces[shell].Score >= score) continue;
+                                surfaces.RemoveAt(shell);
+                            }
+
                             int at = 0;
                             while (at < surfaces.Count && surfaces[at].Score >= score) at++;
                             if (at >= MaxSurfaces) continue;
                             if (surfaces.Count == MaxSurfaces) surfaces.RemoveAt(MaxSurfaces - 1);
-                            surfaces.Insert(at, new CanopySurface(renderer, mesh, slot, score));
+                            surfaces.Insert(at, candidate);
                         }
                     }
                 }

@@ -49,6 +49,14 @@ internal static class RainVisualMath
         if (lifetime <= 0.01f || maxParticles <= 0) return Math.Max(0f, emissionRate);
         return Math.Min(Math.Max(0f, emissionRate), maxParticles / lifetime);
     }
+
+    // Soften foreshortened streaks that collapse into bright dots when flying directly into rain.
+    public static float HeadOnFade(float forwardDot, float apparentSpeed)
+    {
+        float align = Scalar.SmoothStep(0.84f, 0.99f, Math.Abs(forwardDot));
+        float fast = Scalar.SmoothStep(35f, 120f, apparentSpeed);
+        return 1f - 0.48f * align * fast;
+    }
 }
 
 internal static class RainSkyMath
@@ -103,7 +111,7 @@ internal static class RainSkyMath
     public static void StreakColor(float fogR, float fogG, float fogB, float lightLevel,
         out float r, out float g, out float b)
     {
-        float light = Math.Max(Scalar.Clamp01(lightLevel), 0.22f) * 0.55f;
+        float light = Math.Max(Scalar.Clamp01(lightLevel), 0.06f) * 0.48f;
         const float blend = 0.45f;
         r = (fogR + (0.80f - fogR) * blend) * light;
         g = (fogG + (0.86f - fogG) * blend) * light;
@@ -231,8 +239,17 @@ internal static class AtmosphericSurfaceMath
 
 internal static class CanopyScoring
 {
+    public const float MinPaneDiameter = 0.6f;
+
     public static bool PlausibleBounds(float eyeDistance, float diameter) =>
-        eyeDistance >= 0f && eyeDistance <= 4f && diameter >= 0.08f && diameter <= 32f;
+        eyeDistance >= 0f && eyeDistance <= 4f && diameter >= MinPaneDiameter && diameter <= 32f;
+
+    // Outer canopy and inner shell share centre and size; draw rain on only one of them.
+    public static bool SamePane(float centreDistance, float diameterA, float diameterB)
+    {
+        float larger = Math.Max(diameterA, diameterB);
+        return larger > 0f && centreDistance <= 0.06f * larger && Math.Abs(diameterA - diameterB) <= 0.06f * larger;
+    }
 
     public static int ScoreSurface(string obj, string mat, string shader, bool transparent,
         float eyeDistance, float diameter)
@@ -248,8 +265,8 @@ internal static class CanopyScoring
         string mat = (materialName ?? string.Empty).ToLowerInvariant();
         string shd = (shaderName ?? string.Empty).ToLowerInvariant();
 
-        if (ContainsAny(obj, "gunsight", "sightglass", "hud", "hmd", "mirror", "mfd", "mfdscreen")) return -500;
-        if (ContainsAny(mat, "gunsight", "hud", "hmd", "mirror", "mfd", "reticle", "sight")) return -500;
+        if (ContainsAny(obj, "gunsight", "sightglass", "hud", "hmd", "combiner", "reflector", "collimator", "mirror", "mfd", "mfdscreen")) return -500;
+        if (ContainsAny(mat, "gunsight", "hud", "hmd", "combiner", "reflector", "collimator", "mirror", "mfd", "reticle", "sight")) return -500;
         if (ContainsAny(obj, "lamp", "light", "beacon", "strobe", "tire", "wheel", "gear")) return -500;
         if (ContainsAny(mat, "lamp", "light", "beacon", "strobe", "tire", "emissive")) return -500;
 
