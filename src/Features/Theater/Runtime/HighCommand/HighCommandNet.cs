@@ -1,0 +1,286 @@
+using System;
+using Mirage;
+using Mirage.Serialization;
+using NuclearOption.Networking;
+using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Theater.Domain.HighCommand;
+
+namespace BoscaliSummer.Features.Theater.Runtime.HighCommand;
+
+[NetworkMessage]
+internal struct HighCommandQuery
+{
+    public byte Protocol;
+    public uint Scene;
+    public uint Token;
+}
+
+[NetworkMessage]
+internal struct HighCommandSnapshot
+{
+    public byte Protocol;
+    public uint Scene;
+    public uint Token;
+    public string Status;
+    public string Signal;
+    public float Cohesion;
+    public int Active;
+    public int Kia;
+    public CommanderWire[] Nodes;
+    public CommanderLogWire[] Log;
+    public CommanderLogWire[] HostileLog;
+}
+
+internal struct CommanderLogWire
+{
+    public int TargetId;
+    public byte Tone;
+    public string Text;
+    public float Age;
+}
+
+internal struct CommanderWire
+{
+    public const byte Friendly = 1;
+    public const byte Known = 2;
+    public const byte Transit = 8;
+    public const byte Disrupted = 16;
+    public const byte Alert = 32;
+    public const byte Claimed = 64;
+
+    public int Id;
+    public int ParentId;
+    public byte Tier;
+    public byte Flags;
+    public byte TraitMask;
+    public int Seed;
+    public float IntelAge;
+    public float Weight;
+    public float X;
+    public float Z;
+    public string Name;
+    public string Rank;
+    public string Role;
+    public string Location;
+    public string Site;
+    public int Bounty;
+}
+
+internal sealed class HighCommandNet : MonoBehaviour
+{
+    internal const byte ProtocolVersion = 5;
+    internal const int MaximumNodes = 32;
+
+    private HighCommandManager manager;
+    private readonly SenderThrottle nextReply = new SenderThrottle();
+    private float nextPrune, lastQuery;
+    private uint scene, token;
+    private FactionHQ requestedHq;
+    private bool pending;
+
+    public void Configure(HighCommandManager owner) => manager = owner;
+
+    public void ResetScene()
+    {
+        ResetClient();
+        nextReply.Clear();
+    }
+
+    private void ResetClient()
+    {
+        scene++; pending = false; requestedHq = null; lastQuery = -10f;
+    }
+
+    private void Update()
+    {
+        float now = Time.unscaledTime;
+        if (pending && now - lastQuery >= 6f)
+        {
+            pending = false;
+            manager.SetLocalStatus(StaffWords.NoAnswer);
+        }
+        if (now < nextPrune) return;
+        nextPrune = now + 2f;
+        nextReply.Prune(now);
+    }
+
+    public void Request()
+    {
+        if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null || player.HQ == null)
+        {
+            manager.SetLocalStatus(StaffWords.NoFaction);
+            return;
+        }
+        bool server = GameAccess.IsServer();
+        NetworkManagerNuclearOption networkManager = server ? null : GameAccess.NetworkManagerOrNull;
+        NetworkClient client = networkManager != null ? networkManager.Client : null;
+        if (!server && (client == null || !client.Active || !client.IsConnected ||
+            client.Player == null || !client.Player.IsAuthenticated))
+        {
+            manager.SetLocalStatus("Connect to a host with the chain-of-command layer enabled.");
+            return;
+        }
+        if (requestedHq != player.HQ)
+        {
+            ResetClient(); requestedHq = player.HQ;
+            manager.SetLocalStatus(StaffWords.WaitingBoard);
+        }
+        if (pending || Time.unscaledTime - lastQuery < 4f) return;
+        lastQuery = Time.unscaledTime;
+        if (server)
+        {
+            manager.Apply(manager.Snapshot(player));
+            return;
+        }
+        pending = true;
+        client.Send(new HighCommandQuery
+        {
+            Protocol = ProtocolVersion, Scene = scene, Token = ++token,
+        });
+    }
+
+    internal void ReceiveQuery(INetworkPlayer sender, HighCommandQuery query)
+    {
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("high-command") ||
+            query.Protocol != ProtocolVersion || sender == null ||
+            !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null)
+            return;
+        ulong id = PlayerIdentity.Of(player);
+        float now = Time.unscaledTime;
+        if (!nextReply.Allow(id, now, 1.5f)) return;
+        HighCommandSnapshot snapshot = manager.Snapshot(player);
+        snapshot.Scene = query.Scene;
+        snapshot.Token = query.Token;
+        sender.Send(snapshot);
+    }
+
+    internal void ReceiveSnapshot(INetworkPlayer sender, HighCommandSnapshot snapshot)
+    {
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("high-command") ||
+            !pending || snapshot.Protocol != ProtocolVersion ||
+            snapshot.Scene != scene || snapshot.Token != token ||
+            !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.HQ != requestedHq)
+            return;
+        pending = false;
+        manager.Apply(snapshot);
+    }
+
+    private void OnDestroy() => ResetScene();
+
+    internal static void WriteQuery(NetworkWriter w, HighCommandQuery v)
+    {
+        w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
+    }
+
+    internal static HighCommandQuery ReadQuery(NetworkReader r)
+    {
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new HighCommandQuery { Protocol = protocol };
+        return new HighCommandQuery
+        {
+            Protocol = protocol, Scene = r.ReadPackedUInt32(), Token = r.ReadPackedUInt32(),
+        };
+    }
+
+    internal static void WriteSnapshot(NetworkWriter w, HighCommandSnapshot v)
+    {
+        w.WriteByte(v.Protocol); w.WritePackedUInt32(v.Scene); w.WritePackedUInt32(v.Token);
+        w.WriteString(NetText.Clip(v.Status, 96)); w.WriteString(NetText.Clip(v.Signal, 96));
+        w.WriteSingle(v.Cohesion);
+        w.WritePackedInt32(v.Active); w.WritePackedInt32(v.Kia);
+        int count = Math.Min(MaximumNodes, v.Nodes?.Length ?? 0);
+        w.WriteByte((byte)count);
+        for (int i = 0; i < count; i++) WriteNode(w, v.Nodes[i]);
+        WriteLog(w, v.Log);
+        WriteLog(w, v.HostileLog);
+    }
+
+    internal static HighCommandSnapshot ReadSnapshot(NetworkReader r)
+    {
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new HighCommandSnapshot { Protocol = protocol };
+        var snapshot = new HighCommandSnapshot
+        {
+            Protocol = protocol, Scene = r.ReadPackedUInt32(), Token = r.ReadPackedUInt32(),
+            Status = NetText.Clip(r.ReadString(), 96), Signal = NetText.Clip(r.ReadString(), 96),
+            Cohesion = r.ReadSingle(),
+            Active = r.ReadPackedInt32(), Kia = r.ReadPackedInt32(),
+        };
+        if (!CommandSnapshotRules.ValidHeader(snapshot.Cohesion, snapshot.Active, snapshot.Kia))
+            return default;
+        int count = r.ReadByte();
+        if (count > CommandSnapshotRules.MaximumNodes) return default;
+        snapshot.Nodes = new CommanderWire[count];
+        for (int i = 0; i < count; i++)
+            if (!ReadNode(r, out snapshot.Nodes[i])) return default;
+        if (!ReadLog(r, out snapshot.Log) || !ReadLog(r, out snapshot.HostileLog)) return default;
+        return snapshot;
+    }
+
+    private static void WriteNode(NetworkWriter w, CommanderWire node)
+    {
+        w.WritePackedInt32(node.Id); w.WritePackedInt32(node.ParentId);
+        w.WriteByte(node.Tier); w.WriteByte(node.Flags);
+        w.WriteByte(node.TraitMask);
+        w.WritePackedInt32(node.Seed); w.WriteSingle(node.IntelAge); w.WriteSingle(node.Weight);
+        w.WriteSingle(node.X); w.WriteSingle(node.Z);
+        w.WriteString(NetText.Clip(node.Name, 24)); w.WriteString(NetText.Clip(node.Rank, 8));
+        w.WriteString(NetText.Clip(node.Role, 24)); w.WriteString(NetText.Clip(node.Location, 32));
+        w.WriteString(NetText.Clip(node.Site, 32));
+        w.WritePackedInt32(node.Bounty);
+    }
+
+    private static bool ReadNode(NetworkReader r, out CommanderWire node)
+    {
+        node = new CommanderWire
+        {
+            Id = r.ReadPackedInt32(), ParentId = r.ReadPackedInt32(),
+            Tier = r.ReadByte(), Flags = r.ReadByte(), TraitMask = r.ReadByte(),
+            Seed = r.ReadPackedInt32(), IntelAge = r.ReadSingle(), Weight = r.ReadSingle(),
+            X = r.ReadSingle(), Z = r.ReadSingle(),
+            Name = NetText.Clip(r.ReadString(), 24), Rank = NetText.Clip(r.ReadString(), 8),
+            Role = NetText.Clip(r.ReadString(), 24), Location = NetText.Clip(r.ReadString(), 32),
+            Site = NetText.Clip(r.ReadString(), 32), Bounty = r.ReadPackedInt32(),
+        };
+        return CommandSnapshotRules.ValidNode(node.Id, node.ParentId, node.Tier, node.Flags,
+                node.IntelAge, node.Weight, node.X, node.Z, node.Bounty) &&
+            (node.TraitMask & ~CommandTraits.All) == 0;
+    }
+
+    private static void WriteLog(NetworkWriter w, CommanderLogWire[] rows)
+    {
+        int count = Math.Min(CommandSnapshotRules.MaximumLogRows, rows?.Length ?? 0);
+        w.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            CommanderLogWire row = rows[i];
+            w.WritePackedInt32(row.TargetId);
+            w.WriteByte(row.Tone);
+            w.WriteString(NetText.Clip(row.Text, CommandSnapshotRules.MaximumLogText));
+            w.WriteSingle(row.Age);
+        }
+    }
+
+    private static bool ReadLog(NetworkReader r, out CommanderLogWire[] rows)
+    {
+        int count = r.ReadByte();
+        rows = null;
+        if (count > CommandSnapshotRules.MaximumLogRows) return false;
+        rows = new CommanderLogWire[count];
+        for (int i = 0; i < count; i++)
+        {
+            var row = new CommanderLogWire
+            {
+                TargetId = r.ReadPackedInt32(),
+                Tone = r.ReadByte(),
+                Text = r.ReadString() ?? "",
+                Age = r.ReadSingle(),
+            };
+            if (!CommandSnapshotRules.ValidLogRow(row.TargetId, row.Tone, row.Text, row.Age)) return false;
+            rows[i] = row;
+        }
+        return true;
+    }
+}

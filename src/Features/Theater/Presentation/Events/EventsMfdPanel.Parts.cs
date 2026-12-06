@@ -1,0 +1,159 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+
+namespace BoscaliSummer.Features.Theater.Presentation.Events;
+
+internal sealed partial class EventsMfdPanel
+{
+    private static AvHelpTip HelpOn(AvPart part, string text)
+    {
+        if (part == null || part.Rect == null) return null;
+        Image hit = AvLay.Solid(part.Rect, "Help", Color.clear);
+        AvLay.Fill(hit.rectTransform);
+        hit.raycastTarget = true;
+        return AvHelpTip.Attach(hit.gameObject, text);
+    }
+
+    private sealed class EventTimelinePart : AvPart
+    {
+        internal const int Capacity = 16;
+        private const float NodeX = 3f, TextX = 24f;
+
+        private readonly Image line;
+        private readonly Image[] nodes = new Image[Capacity];
+        private readonly TMP_Text[] names = new TMP_Text[Capacity];
+        private readonly TMP_Text[] effects = new TMP_Text[Capacity];
+        private readonly TMP_Text[] metas = new TMP_Text[Capacity];
+        private readonly AvState[] tiers = new AvState[Capacity];
+        private readonly AvState[] effectStates = new AvState[Capacity];
+        private readonly AvFrame noteFrame;
+        private readonly TMP_Text noteText;
+        private int count;
+
+        public EventTimelinePart(RectTransform parent)
+        {
+            Rect = AvLay.Child(parent, "Timeline");
+            line = AvLay.Solid(Rect, "Line", Color.clear);
+            for (int i = 0; i < Capacity; i++)
+            {
+                nodes[i] = AvLay.Solid(Rect, "Node " + i, Color.clear);
+                names[i] = AvText.Make(Rect, "Name " + i, AvTextRole.Label, "", TextAlignmentOptions.TopLeft, true);
+                effects[i] = AvText.Make(Rect, "Effect " + i, AvTextRole.DataSmall, "", TextAlignmentOptions.TopRight);
+                metas[i] = AvText.Make(Rect, "Meta " + i, AvTextRole.Micro, "", TextAlignmentOptions.TopLeft, true);
+                names[i].raycastTarget = true;
+                nodes[i].gameObject.SetActive(false);
+                names[i].gameObject.SetActive(false);
+                effects[i].gameObject.SetActive(false);
+                metas[i].gameObject.SetActive(false);
+            }
+            noteFrame = AvFrame.Add(Rect, "NoteFrame", AvChamfer.Diagonal(6f));
+            noteText = AvText.Make(Rect, "Note", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
+            Restyle();
+        }
+
+        public void SetNote(string text)
+        {
+            if (noteText.text == text) return;
+            noteText.text = text ?? "";
+            Changed();
+        }
+
+        public void SetCount(int n)
+        {
+            n = Mathf.Clamp(n, 0, Capacity);
+            if (n == count) return;
+            count = n;
+            for (int i = 0; i < Capacity; i++)
+            {
+                bool on = i < count;
+                nodes[i].gameObject.SetActive(on);
+                names[i].gameObject.SetActive(on);
+                effects[i].gameObject.SetActive(on);
+                metas[i].gameObject.SetActive(on);
+            }
+            noteFrame.gameObject.SetActive(count == 0);
+            noteText.gameObject.SetActive(count == 0);
+            Changed();
+        }
+
+        public void Set(int i, string nameText, string metaText, string effectText, AvState tier, AvState effectState)
+        {
+            if (i < 0 || i >= Capacity) return;
+
+            AvHelpTip.Attach(names[i].gameObject, metaText);
+            bool grew = names[i].text != nameText || effects[i].text != effectText;
+            if (!grew && tiers[i] == tier && effectStates[i] == effectState) return;
+            names[i].text = nameText;
+            effects[i].text = effectText;
+            tiers[i] = tier;
+            effectStates[i] = effectState;
+            RestyleEntry(i);
+            if (grew) Changed();
+        }
+
+        public override float Measure(float width) => Arrange(width, false);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            Arrange(s.W, true);
+        }
+
+        private float Arrange(float width, bool place)
+        {
+            if (count == 0)
+            {
+                float nh = 12f + AvText.Height(noteText, width - 24f) + 12f;
+                if (place)
+                {
+                    AvLay.Fill(noteFrame.rectTransform);
+                    AvLay.Place(noteText.rectTransform, 12f, 12f, width - 24f, nh - 24f);
+                    AvLay.Place(line.rectTransform, 0f, 0f, 0f, 0f);
+                }
+                return nh;
+            }
+
+            float y = 0f, firstNode = 0f, lastNode = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float effectW = effects[i].text.Length > 0 ? Mathf.Ceil(AvText.Width(effects[i])) + 6f : 0f;
+                float nameW = width - TextX - effectW;
+                float nh = Mathf.Max(16f, AvText.Height(names[i], nameW));
+                float mh = metas[i].text.Length > 0 ? AvText.Height(metas[i], width - TextX) : 0f;
+                float h = nh + (mh > 0f ? 1f + mh : 0f) + 10f;
+                if (place)
+                {
+                    AvLay.Place(nodes[i].rectTransform, NodeX, y + 4f, 7f, 7f);
+                    AvLay.Place(names[i].rectTransform, TextX, y, nameW, nh);
+                    AvLay.Place(effects[i].rectTransform, width - effectW, y, effectW, 16f);
+                    AvLay.Place(metas[i].rectTransform, TextX, y + nh + 1f, width - TextX, mh);
+                }
+                if (i == 0) firstNode = y + 7.5f;
+                lastNode = y + 7.5f;
+                y += h;
+            }
+            if (place) AvLay.Place(line.rectTransform, NodeX + 3f, firstNode, 1f, Mathf.Max(1f, lastNode - firstNode));
+            return y - 6f;
+        }
+
+        private void RestyleEntry(int i)
+        {
+            nodes[i].color = AvStyleHost.FuiColor(AvStates.Class(tiers[i]) == "inert" ? "frame" : AvStates.Class(tiers[i]), AvTheme.RailInfo);
+            names[i].color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
+            effects[i].color = effectStates[i] == AvState.Inert
+                ? AvStyleHost.FuiColor("ink-dim", AvTheme.Dim) : TextColor(effectStates[i]);
+            metas[i].color = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+        }
+
+        public override void Restyle()
+        {
+            line.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+            noteFrame.PaintCard("card inert", AvTheme.SurfaceInert, AvTheme.Hairline);
+            noteText.color = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+            for (int i = 0; i < Capacity; i++) RestyleEntry(i);
+        }
+    }
+}
