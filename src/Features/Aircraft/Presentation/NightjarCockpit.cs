@@ -1,0 +1,554 @@
+using System.Collections.Generic;
+using System.IO.Compression;
+using System.IO;
+using System;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+using UnityEngine;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Runtime;
+using Object = UnityEngine.Object;
+
+namespace BoscaliSummer.Features.Airframes.Presentation;
+
+using Cockpit = global::Cockpit;
+
+// Run after the game's cockpit camera (2) and before the seated hand/body rig (200).
+[DefaultExecutionOrder(110)]
+internal sealed class NightjarCockpit : MonoBehaviour
+{
+    internal static readonly Vector3 Station = new Vector3(0f, .900f, 5.640f);
+    [SerializeField] private Aircraft aircraft;
+    [SerializeField] private Cockpit nativeCockpit;
+    [SerializeField] internal Sprite StoresProfile;
+    private TacScreen profileScreen;
+    private Image storesOutline;
+    [SerializeField] internal Transform Deck;
+    [SerializeField] private float[] headliner;
+    [SerializeField] internal MeshRenderer MainDisplay, MainFlightDisplay, PortDisplay, StarboardDisplay;
+    [SerializeField] internal Transform VerticalSpeedNeedle, ReserveNeedle, BusNeedle;
+    [SerializeField] private Vector3 verticalAxis, reserveAxis, busAxis;
+    [SerializeField] private Renderer[] donorTrim;
+    [SerializeField] private MeshRenderer[] exteriorNose, forwardNose;
+    private List<Mesh> ownedMeshes;
+    private Material[] ownedMaterials;
+    private NightjarCockpitFinish finish;
+    private NightjarCockpitDisplays telemetry;
+    private bool telemetryBound;
+
+    internal static void Install(Aircraft aircraft)
+    {
+        var deck = aircraft.gameObject.AddComponent<NightjarCockpit>();
+        deck.aircraft = aircraft;
+        deck.Load();
+    }
+
+    private void Load()
+    {
+        Cockpit equipment = aircraft.GetComponentInChildren<Cockpit>(true);
+        if (equipment == null || equipment.tacScreenRender == null || aircraft.cockpitViewPoint == null)
+            throw new InvalidDataException("Nightjar needs the stock tactical display and pilot eye.");
+        Renderer original = equipment.tacScreenRender;
+        nativeCockpit = equipment;
+        StoresProfile = AssetStore.Sprite("BoscaliSummer.Nightjar.nightjar-screen-stores-profile.png", 100f, 256 * 1024);
+        if (StoresProfile == null)
+            throw new InvalidDataException("Missing the Nightjar stores-display profile.");
+        int layer = original.gameObject.layer;
+        Transform root = aircraft.transform;
+        Transform warnings = null;
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name == "warningLights") { warnings = t; break; }
+        if (warnings == null) throw new InvalidDataException("Nightjar missing warningLights.");
+        Transform throttleSource = equipment.throttles[0].transform;
+        var retired = new HashSet<Renderer>();
+        var trimList = new List<Renderer>();
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == original || r.name.StartsWith("cockpit_int", StringComparison.Ordinal) ||
+                (r.name.StartsWith("canopy", StringComparison.Ordinal) && r.name.Contains("_int")) ||
+                r.name == "joystick" || r.name == "throttle")
+            {
+                if (retired.Add(r)) trimList.Add(r);
+            }
+        }
+        donorTrim = trimList.ToArray();
+
+        // This parent carries both the native crew armature and the ejecting seat.
+        // Moving it on the inactive prefab preserves every rest pose and linkage.
+        Transform crew = aircraft.cockpit.transform.Find("pilot");
+        if (crew == null || !aircraft.cockpitViewPoint.IsChildOf(crew) || crew.Find("EjectionSeat") == null)
+            throw new InvalidDataException("Nightjar could not register its pilot and ejection seat.");
+        Vector3 eye = root.TransformPoint(Station);
+        Vector3 stationShift = eye - aircraft.cockpitViewPoint.position;
+        crew.position += stationShift;
+        Deck = Child("Nightjar flight deck", aircraft.cockpit.transform, layer);
+        Deck.SetPositionAndRotation(eye, root.rotation);
+        Transform stick = Child("Nightjar stick linkage", Deck, layer);
+        stick.localPosition = new Vector3(.320f, -.470f, .300f);
+        Transform throttleFrame = Child("Nightjar throttle mounting", Deck, layer);
+        throttleFrame.SetPositionAndRotation(throttleSource.position + stationShift, throttleSource.rotation);
+        Transform throttle = Child("Nightjar throttle linkage", throttleFrame, layer);
+        // These are the game's visual animation endpoints. Keeping the stock
+        // control ranges here also gives the first-person hand rig real grips.
+        equipment.joysticks[0].transform = stick;
+        equipment.throttles[0].transform = throttle;
+
+        using Stream bytes = AssetStore.Open("BoscaliSummer.Nightjar.Cockpit");
+        if (bytes == null) throw new InvalidDataException("Missing the Nightjar pressure cell.");
+        using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
+        if (reader.ReadUInt32() != 0x31434A4E) throw new InvalidDataException("Unknown Nightjar pressure cell format.");
+        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+        if (shader == null) throw new InvalidDataException("Missing lit cockpit shader.");
+        ownedMaterials = new Material[reader.ReadInt32()];
+        ownedMeshes = new List<Mesh>();
+        finish = new NightjarCockpitFinish();
+        for (int i = 0; i < ownedMaterials.Length; i++)
+        {
+            string label = reader.ReadString();
+            Color linear = new Color(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+            float metal = reader.ReadSingle(), roughness = reader.ReadSingle(), emission = reader.ReadSingle();
+            var material = new Material(shader) { name = "Nightjar cockpit " + label, color = linear.gamma };
+            ownedMaterials[i] = material;
+            material.SetFloat("_Metallic", metal);
+            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", 1f - roughness);
+            if (emission > 0f)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", linear * emission);
+            }
+            finish.Apply(material, label, 1f - roughness);
+        }
+
+        headliner = NightjarHeadroom.EmptyGrid();
+        int sections = reader.ReadInt32();
+        for (int i = 0; i < sections; i++)
+        {
+            string part = reader.ReadString();
+            Material material = ownedMaterials[reader.ReadByte()];
+            int count = reader.ReadInt32(), indexCount = reader.ReadInt32();
+            var vertices = new Vector3[count];
+            var normals = new Vector3[count];
+            var uv = new Vector2[count];
+            for (int j = 0; j < count; j++)
+            {
+                vertices[j] = Vector(reader);
+                normals[j] = Vector(reader);
+                uv[j] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+            }
+            var indices = new int[indexCount];
+            for (int j = 0; j < indexCount; j++) indices[j] = reader.ReadInt32();
+            var mesh = new Mesh { name = "Nightjar cockpit " + part, vertices = vertices, normals = normals, uv = uv, triangles = indices };
+            ownedMeshes.Add(mesh);
+            mesh.RecalculateBounds();
+            if (material.IsKeywordEnabled("_NORMALMAP")) mesh.RecalculateTangents();
+            MeshRenderer renderer = Render(part, mesh, material, layer);
+            switch (part)
+            {
+                case "Roof":
+                case "Brow":
+                case "CenterPost":
+                case "PortWindowFrame":
+                case "StarboardWindowFrame":
+                case "PortGlazing":
+                case "StarboardGlazing":
+                    // A raised or leaning pilot can meet the crown, glazing or frame.
+                    // Mesh and material boundaries divide one physical envelope.
+                    NightjarHeadroom.Include(headliner, vertices, indices);
+                    break;
+                case "MainDisplay":
+                    MainDisplay = renderer;
+                    FitMainDisplay(original, warnings, mesh, vertices, uv);
+                    break;
+                case "MainFlightDisplay":
+                    MainFlightDisplay = renderer;
+                    BindNativeGlass(renderer, mesh, uv, original.sharedMaterial,
+                        Rect.MinMaxRect(.75834f, .01757f, .99733f, .42519f));
+                    break;
+                case "PortDisplay": PortDisplay = renderer; break;
+                case "StarboardDisplay": StarboardDisplay = renderer; break;
+                case "Stick": renderer.transform.SetParent(stick, true); break;
+                case "Throttle": renderer.transform.SetParent(throttle, true); break;
+            }
+        }
+
+        VerticalSpeedNeedle = MountNeedle("StandbyNeedle", "DialVsiFace", "Nightjar VSI spindle", out verticalAxis);
+        ReserveNeedle = MountNeedle("ReserveNeedle", "DialReserveFace", "Nightjar reserve spindle", out reserveAxis);
+        BusNeedle = MountNeedle("BusNeedle", "DialBusFace", "Nightjar voltmeter spindle", out busAxis);
+        if (MainDisplay == null || MainFlightDisplay == null || PortDisplay == null || StarboardDisplay == null)
+            throw new InvalidDataException("Nightjar pressure cell has an incomplete instrument panel.");
+        for (int i = 0; i < headliner.Length; i++)
+            if (float.IsInfinity(headliner[i])) throw new InvalidDataException("Nightjar pilot reach extends beyond its roof.");
+        equipment.tacScreenRender = MainDisplay;
+        FitForwardNose(layer);
+        // The camera enables every entry in cockpitRenderers on entry. Keeping the stock
+        // warning lenses in this list latched them red even with an empty warning receiver.
+        // The deck supplies view visibility, and CockpitWarningLights drives their flash.
+        var warningLenses = new HashSet<Renderer>(warnings.GetComponentsInChildren<Renderer>(true));
+        var instruments = new List<Renderer>();
+        foreach (Renderer r in Deck.GetComponentsInChildren<Renderer>(true))
+            if (!warningLenses.Contains(r)) instruments.Add(r);
+        for (int i = 0; i < forwardNose.Length; i++) instruments.Add(forwardNose[i]);
+        var cockpitSeen = new HashSet<Renderer>();
+        var cockpitList = new List<Renderer>();
+        for (int i = 0; i < aircraft.cockpitRenderers.Length; i++)
+        {
+            Renderer r = aircraft.cockpitRenderers[i];
+            if (r != null && !retired.Contains(r) && !warningLenses.Contains(r) && cockpitSeen.Add(r))
+                cockpitList.Add(r);
+        }
+        for (int i = 0; i < instruments.Count; i++)
+        {
+            Renderer r = instruments[i];
+            if (r != null && cockpitSeen.Add(r)) cockpitList.Add(r);
+        }
+        aircraft.cockpitRenderers = cockpitList.ToArray();
+        foreach (Renderer lens in warningLenses) lens.enabled = false;
+        var extSeen = new HashSet<Renderer>();
+        var extList = new List<Renderer>();
+        for (int i = 0; i < aircraft.exteriorRenderers.Length; i++)
+        {
+            Renderer r = aircraft.exteriorRenderers[i];
+            if (r != null && !retired.Contains(r) && !r.transform.IsChildOf(Deck) && extSeen.Add(r))
+                extList.Add(r);
+        }
+        for (int i = 0; i < exteriorNose.Length; i++)
+        {
+            Renderer r = exteriorNose[i];
+            if (r != null && extSeen.Add(r)) extList.Add(r);
+        }
+        aircraft.exteriorRenderers = extList.ToArray();
+        for (int i = 0; i < instruments.Count; i++) instruments[i].enabled = false;
+        Deck.gameObject.SetActive(false);
+        HideDonorTrim();
+    }
+
+    private void FitForwardNose(int layer)
+    {
+        // Part boundaries serve damage, not visibility: the contiguous nose skin
+        // starts behind the eye. Only the section ahead of the coaming is visible
+        // from within. It still travels with the actual detachable nose part.
+        var noseList = new List<MeshRenderer>();
+        foreach (MeshRenderer r in aircraft.GetComponentsInChildren<MeshRenderer>(true))
+            if (r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null && f.sharedMesh.name == "Nightjar nose")
+                noseList.Add(r);
+        exteriorNose = noseList.ToArray();
+        var forward = new List<MeshRenderer>();
+        foreach (MeshRenderer outer in exteriorNose)
+        {
+            Mesh full = outer.GetComponent<MeshFilter>().sharedMesh;
+            Vector3[] points = full.vertices;
+            int[] all = full.triangles;
+            var ahead = new List<int>();
+            for (int i = 0; i < all.Length; i += 3)
+            {
+                if (Mathf.Min(points[all[i]].z, Mathf.Min(points[all[i+1]].z, points[all[i+2]].z)) < 6.65f) continue;
+                ahead.Add(all[i]);
+                ahead.Add(all[i+1]);
+                ahead.Add(all[i+2]);
+            }
+            if (ahead.Count == 0) continue;
+            var segment = new Mesh { name = "Nightjar forward nose", vertices = points, normals = full.normals,
+                uv = full.uv, triangles = ahead.ToArray() };
+            ownedMeshes.Add(segment);
+            Transform node = Child("Nightjar forward nose", outer.transform, layer);
+            node.gameObject.AddComponent<MeshFilter>().sharedMesh = segment;
+            MeshRenderer visible = node.gameObject.AddComponent<MeshRenderer>();
+            visible.sharedMaterials = outer.sharedMaterials;
+            visible.shadowCastingMode = ShadowCastingMode.Off;
+            forward.Add(visible);
+        }
+        forwardNose = forward.ToArray();
+    }
+
+    private void FitMainDisplay(Renderer original, Transform warnings, Mesh mesh, Vector3[] face, Vector2[] uv)
+    {
+        Vector3 Corner(Vector2 target)
+        {
+            int index = 0;
+            for (int i = 1; i < uv.Length; i++)
+                if ((uv[i] - target).sqrMagnitude < (uv[index] - target).sqrMagnitude) index = i;
+            return face[index];
+        }
+        Vector3 corner = Corner(Vector2.zero);
+        Vector3 width = Corner(Vector2.right) - corner, height = Corner(Vector2.up) - corner;
+        Vector3 forward = Vector3.Cross(width, height).normalized;
+        // This is the entire wide upper display on the Ifrit's render target.
+        // It carries the native navigation controls, radar, stores and fuel page.
+        BindNativeGlass(MainDisplay, mesh, uv, original.sharedMaterial, Rect.MinMaxRect(0f, .25f, .75f, 1f));
+
+        // The paired native missile-warning lamps sit above the active screen.
+        // Refit their physical plate to the actual bezel, keeping its live renderer.
+        warnings.SetParent(Deck, true);
+        Bounds lamps = warnings.GetComponent<MeshFilter>().sharedMesh.bounds;
+        float previousWidth = warnings.TransformVector(Vector3.right * lamps.size.x).magnitude;
+        warnings.localScale *= width.magnitude / previousWidth;
+        Vector3 rail = corner + width * .5f + height + height.normalized * .021f - forward * .002f;
+        warnings.position += Deck.TransformPoint(rail) - warnings.TransformPoint(lamps.center);
+    }
+
+    private static void BindNativeGlass(Renderer renderer, Mesh mesh, Vector2[] uv, Material feed, Rect window)
+    {
+        for (int i = 0; i < uv.Length; i++)
+            uv[i] = window.min + Vector2.Scale(uv[i], window.size);
+        mesh.uv = uv;
+        renderer.sharedMaterial = feed;
+    }
+
+    private MeshRenderer Render(string name, Mesh mesh, Material material, int layer)
+    {
+        Transform panel = Child(name, Deck, layer);
+        panel.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer result = panel.gameObject.AddComponent<MeshRenderer>();
+        result.sharedMaterial = material;
+        // The console castings cast shadows across their own switches and
+        // bezels as the aircraft banks.
+        bool housing = name == "PortConsole" || name == "StarboardConsole";
+        result.shadowCastingMode = housing && material.IsKeywordEnabled("_NORMALMAP") ?
+            ShadowCastingMode.On : ShadowCastingMode.Off;
+        return result;
+    }
+
+    private Transform MountNeedle(string needle, string dial, string name, out Vector3 axis)
+    {
+        Mesh mesh = Deck.Find(dial).GetComponent<MeshFilter>().sharedMesh;
+        axis = mesh.normals[0].normalized;
+        if (axis.z < 0f) axis = -axis;
+        Transform spindle = Child(name, Deck, Deck.gameObject.layer);
+        spindle.localPosition = mesh.bounds.center;
+        for (int i = Deck.childCount - 1; i >= 0; i--)
+        {
+            Transform node = Deck.GetChild(i);
+            if (node.name == needle) node.SetParent(spindle, true);
+        }
+        return spindle;
+    }
+
+    private static Transform Child(string name, Transform parent, int layer)
+    {
+        var child = new GameObject(name) { layer = layer };
+        child.transform.SetParent(parent, false);
+        return child.transform;
+    }
+
+    private static Vector3 Vector(BinaryReader reader) => new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+
+    private void OnEnable() => HideDonorTrim();
+
+    private void HideDonorTrim()
+    {
+        if (donorTrim == null) return;
+        foreach (Renderer obsolete in donorTrim)
+            if (obsolete != null) obsolete.forceRenderingOff = true;
+    }
+
+    private void UpdateStoresProfile(bool seated)
+    {
+        // Cockpit instantiates its own TacScreen under the occupied aircraft. Only
+        // override that instance's diagram. PylonIndicator owns all nine child
+        // marker Images, their colors, and its separate ammunition readouts.
+        TacScreen screen = seated && nativeCockpit != null ? nativeCockpit.tacScreen : null;
+        if (screen == profileScreen) return;
+        if (storesOutline != null && storesOutline.overrideSprite == StoresProfile)
+            storesOutline.overrideSprite = null;
+        storesOutline = null;
+        profileScreen = screen;
+        if (screen == null || !screen.transform.IsChildOf(nativeCockpit.transform)) return;
+        Transform diagram = screen.transform.Find("Canvas/WeaponPanel/frontProfile");
+        if (diagram == null || !diagram.TryGetComponent(out Image outline) ||
+            outline.sprite == null || outline.sprite.name != "multirole1_frontProfile" ||
+            (outline.overrideSprite != null && outline.overrideSprite != outline.sprite)) return;
+        storesOutline = outline;
+        outline.overrideSprite = StoresProfile;
+    }
+
+    private void LateUpdate()
+    {
+        if (Deck == null) return;
+        CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
+        bool seated = camera != null && camera.followingUnit == aircraft &&
+            camera.currentState == camera.cockpitState && !aircraft.HasEjected();
+        if (Deck.gameObject.activeSelf != seated)
+        {
+            Deck.gameObject.SetActive(seated);
+            foreach (MeshRenderer outer in exteriorNose) if (outer != null) outer.forceRenderingOff = seated;
+            foreach (MeshRenderer section in forwardNose) if (section != null) section.enabled = seated;
+        }
+        UpdateStoresProfile(seated);
+        if (!seated) return;
+        if (camera.mainCamera != null)
+        {
+            Vector3 opticalPoint = Deck.InverseTransformPoint(camera.mainCamera.transform.position);
+            Vector3 correction = NightjarHeadroom.Constrain(opticalPoint, headliner) - opticalPoint;
+            if (correction.sqrMagnitude > .00000001f)
+                camera.transform.position += Deck.TransformVector(correction);
+        }
+        if (VerticalSpeedNeedle != null && aircraft.rb != null)
+        {
+            float verticalSpeed = Mathf.Clamp(aircraft.rb.velocity.y, -100f, 100f);
+            VerticalSpeedNeedle.localRotation = Quaternion.AngleAxis(-1.35f * verticalSpeed, verticalAxis);
+        }
+        if (!telemetryBound)
+        {
+            NightjarCockpitDisplays.Bind(aircraft, new[] { PortDisplay, StarboardDisplay });
+            telemetry = PortDisplay.GetComponent<NightjarCockpitDisplays>();
+            telemetryBound = true;
+        }
+        if (telemetry != null)
+        {
+            if (ReserveNeedle != null)
+            {
+                float charge = Mathf.Clamp01(telemetry.ReserveSeconds / NightjarRocket.Endurance);
+                ReserveNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * charge, reserveAxis);
+            }
+            if (BusNeedle != null)
+            {
+                // This is a nominal 28 V bus on a 0–32 V instrument.
+                float bus = telemetry.Powered ? 28f / 32f : 0f;
+                BusNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * bus, busAxis);
+            }
+        }
+    }
+
+    private void OnDisable()
+    {
+        UpdateStoresProfile(false);
+        if (Deck != null) Deck.gameObject.SetActive(false);
+        if (exteriorNose != null)
+            foreach (MeshRenderer outer in exteriorNose) if (outer != null) outer.forceRenderingOff = false;
+        if (forwardNose != null)
+            foreach (MeshRenderer section in forwardNose) if (section != null) section.enabled = false;
+    }
+
+    internal void Release()
+    {
+        StoresProfile = null;
+        if (ownedMeshes != null)
+            foreach (Mesh mesh in ownedMeshes) if (mesh != null) Object.Destroy(mesh);
+        if (ownedMaterials != null)
+            foreach (Material material in ownedMaterials) if (material != null) Object.Destroy(material);
+        ownedMeshes = null;
+        ownedMaterials = null;
+        finish?.Release();
+        finish = null;
+    }
+}
+
+// One library belongs to the inactive template. Aircraft instances share the meshes,
+// mip chains and materials until the aircraft catalogue releases that template.
+internal sealed class NightjarCockpitFinish
+{
+    private readonly Dictionary<string, Texture2D> maps = new Dictionary<string, Texture2D>();
+
+    internal void Apply(Material material, string label, float smoothness)
+    {
+        if (label == "Engraved faceplate")
+        {
+            material.color = Color.white;
+            material.mainTexture = Map("faceplates");
+            material.SetFloat("_Metallic", .08f);
+            // This atlas contains the original face colors; its alpha stores the
+            // absolute smoothness of powder coat, screen-printed infill and alloy.
+            material.SetFloat("_SmoothnessTextureChannel", 1f);
+            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", .45f);
+            if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", .45f);
+            material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            Texture2D emit = Map("faceplates-emit", optional: true);
+            if (emit != null)
+            {
+                material.SetTexture("_EmissionMap", emit);
+                material.SetColor("_EmissionColor", Color.white * .18f);
+                material.EnableKeyword("_EMISSION");
+            }
+            return;
+        }
+        if (label == "Pressure glazing")
+        {
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Mode", 2f);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            material.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_Cull", (float)CullMode.Off);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.EnableKeyword("_ALPHABLEND_ON");
+            material.SetShaderPassEnabled("ShadowCaster", false);
+            material.SetShaderPassEnabled("DepthOnly", false);
+            material.SetShaderPassEnabled("DepthNormals", false);
+            material.color = Color.white;
+            material.mainTexture = Map("glazing");
+            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", .58f);
+            return;
+        }
+        string family = label switch
+        {
+            "Pressure blue" or "Canopy liner" or "Satin graphite" or "Cap carbon" or "Milled graphite" or "BDF blue" or "Hazard yellow" or "O2 olive" => "coat",
+            "Dark alloy" or "Titanium" or "Sill titanium" or "Lined edge" or "Muted brass" => "metal",
+            "Glare felt" or "Seal rubber" => "rubber",
+            "Seat fabric" or "Harness weave" or "Seat olive webbing" => "weave",
+            "Seat hide" => "hide",
+            _ => null
+        };
+        if (family == null) return;
+        // These are pigmented or machined surfaces. Keep them on the same
+        // opaque, depth-writing shader path in both the cockpit and world camera.
+        material.SetOverrideTag("RenderType", "Opaque");
+        material.renderQueue = (int)RenderQueue.Geometry;
+        material.SetFloat("_Surface", 0f);
+        material.SetFloat("_ZWrite", 1f);
+        material.SetFloat("_SrcBlend", (float)BlendMode.One);
+        material.SetFloat("_DstBlend", (float)BlendMode.Zero);
+        material.SetFloat("_Cull", (float)CullMode.Off);
+        material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.DisableKeyword("_EMISSION");
+        material.SetColor("_EmissionColor", Color.black);
+        material.mainTexture = Map(family);
+        material.SetFloat("_SmoothnessTextureChannel", 1f);
+        material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+        material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", smoothness);
+        if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", smoothness);
+        material.SetTexture("_BumpMap", Map(family + "-normal"));
+        material.SetFloat("_BumpScale", 1f);
+        material.EnableKeyword("_NORMALMAP");
+    }
+
+    private Texture2D Map(string name, bool optional = false)
+    {
+        if (maps.TryGetValue(name, out Texture2D existing)) return existing;
+        string file = "BoscaliSummer.Nightjar.nightjar-deck-" + name + ".png";
+        using Stream bytes = AssetStore.Open(file);
+        if (bytes == null)
+        {
+            if (optional) return null;
+            throw new InvalidDataException("Missing Nightjar cockpit map " + name);
+        }
+        using var png = new MemoryStream();
+        bytes.CopyTo(png);
+        bool normal = name.EndsWith("-normal", StringComparison.Ordinal);
+        var map = new Texture2D(2, 2, TextureFormat.RGBA32, true, normal)
+        {
+            name = "Nightjar deck " + name,
+            wrapMode = name == "glazing" || name.StartsWith("faceplates", StringComparison.Ordinal) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
+            filterMode = FilterMode.Trilinear,
+            anisoLevel = 4,
+        };
+        if (!map.LoadImage(png.ToArray(), true))
+        {
+            Object.Destroy(map);
+            throw new InvalidDataException("Unreadable Nightjar cockpit map " + name);
+        }
+        maps.Add(name, map);
+        return map;
+    }
+
+    internal void Release()
+    {
+        foreach (Texture2D texture in maps.Values) Object.Destroy(texture);
+        maps.Clear();
+    }
+}

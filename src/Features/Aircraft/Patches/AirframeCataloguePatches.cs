@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+using BoscaliSummer.Features.Airframes.Runtime;
+
+namespace BoscaliSummer.Features.Airframes.Patches;
+
+[HarmonyPatch(typeof(Encyclopedia), "AfterLoad", new Type[] { })]
+internal static class AirframesEncyclopediaPatch
+{
+    [HarmonyPrefix]
+    private static void Prefix(Encyclopedia __instance)
+    {
+        try
+        {
+            if (__instance == null) return;
+            ContentPack.Unlist(__instance);
+            __instance.aircraft.RemoveAll(d => d != null && d.jsonKey == SkylarkTemplate.Key);
+            __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == SkylarkWeapons.TurretKey);
+
+            __instance.aircraft.RemoveAll(d => d != null && d.jsonKey == MegaplaneTemplate.Key);
+            __instance.weaponMounts.RemoveAll(MegaplaneStores.IsSpecialMount);
+
+            // Vanilla rebuilds the network index from sorted lists. Re-append our entries after that rebuild.
+            if (NightjarTemplate.Definition != null) __instance.aircraft.Remove(NightjarTemplate.Definition);
+            __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == NightjarBooster.Key);
+            GigaflyTemplate.Unlist(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(AirframesEncyclopediaPatch) + ".Prefix", e);
+        }
+    }
+
+    // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
+    // Nightjar, Gigafly. Hardpoint options come last so the templates clone their donors first. A Blueprinter kept
+    // for other mods appends its entries after ours.
+    [HarmonyPostfix]
+    [HarmonyAfter("com.marci.boscalisummer.module.world")]
+    [HarmonyBefore("com.nikkorap.blueprinter")]
+    private static void Postfix(Encyclopedia __instance)
+    {
+        try
+        {
+            if (__instance == null) return;
+            ContentPack.Register(__instance);
+            SkylarkTemplate.Register(__instance);
+            MegaplaneTemplate.Register(__instance);
+            NightjarTemplate.Register(__instance);
+            GigaflyTemplate.Register(__instance);
+            ContentPack.ApplyHardpoints();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(AirframesEncyclopediaPatch) + ".Postfix", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class AirframesHangarAvailabilityPatch
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        if (GameRefs.TheaterAndAiRefs.HangarGetAvailableAircraft != null)
+            yield return GameRefs.TheaterAndAiRefs.HangarGetAvailableAircraft;
+        if (GameRefs.TheaterAndAiRefs.HangarCanSpawnAircraft != null)
+            yield return GameRefs.TheaterAndAiRefs.HangarCanSpawnAircraft;
+    }
+
+    [HarmonyPrepare]
+    private static bool Prepare()
+    {
+        int count = 0;
+        foreach (MethodBase _ in TargetMethods()) count++;
+        return count == 2;
+    }
+
+    [HarmonyPrefix]
+    private static void Prefix(Hangar __instance)
+    {
+        try
+        {
+            SkylarkHangars.Include(__instance);
+            MegaplaneHangars.Include(__instance);
+            NightjarTemplate.IncludeInHangar(__instance);
+            GigaflyTemplate.IncludeInHangar(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(AirframesHangarAvailabilityPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class AirframesSupplyPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.FactionHqOnMissionLoad;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(FactionHQ __instance)
+    {
+        try
+        {
+            SkylarkHangars.MatchSupply(__instance);
+            NightjarTemplate.MatchSupply(__instance);
+            GigaflyTemplate.MatchSupply(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(AirframesSupplyPatch), e);
+        }
+    }
+}
+
+// The game lists and admits lobbies on equal Application.version only. The entries appended above shift the network
+// index, so players without this exact build must not meet those with it. A Blueprinter kept for other mods adds its own after.
+[HarmonyPatch(typeof(Application), nameof(Application.version), MethodType.Getter)]
+internal static class AirframesGameVersionPatch
+{
+    internal const string Suffix = "_boscalisummer-v" + Plugin.PluginVersion;
+
+    private static void Postfix(ref string __result) => __result += Suffix;
+}

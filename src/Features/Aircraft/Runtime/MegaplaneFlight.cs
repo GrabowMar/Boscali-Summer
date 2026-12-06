@@ -1,0 +1,454 @@
+using System.Collections.Generic;
+using System;
+using UnityEngine;
+using BoscaliSummer.Features.Airframes.Presentation;
+using NuclearOption.SavedMission;
+
+namespace BoscaliSummer.Features.Airframes.Runtime;
+
+internal sealed class MegaplaneFlight : MonoBehaviour
+{
+    internal const float MinSpeed = 70f, MaxSpeed = 180f;
+
+    private const float MaxBank = 32f, MaxClimb = 22f;
+    private const float RollRate = 8f, RollAccel = 8f, ClimbRamp = 3f;
+    private const float SpeedGain = .28f, Accel = 2.4f, Decel = 1.2f;
+    private const float VertGain = .9f, VertAccel = 3f, SideGain = 1f, LateralAccel = 7f;
+    private const float AttitudeKp = 1.1f, AttitudeKd = 2.1f;
+    private const float RudderRate = 2.5f, EnergyTrade = .5f;
+    private const float CrashFade = 8f, SinkDrag = 9.81f / 3600f;
+    internal const float LiftMinSpeed = 45f, LiftClimb = 20f;
+    private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f;
+
+    private Aircraft aircraft;
+    private Rigidbody rb;
+    private AeroPart[] podOwners;
+    private bool[] portPod;
+    private MegaplaneNoseFan[] noseFans;
+    private Transform[] liftDoors, liftVanes, liftGlows;
+    private Quaternion[] doorRest, vaneRest;
+    private MegaplaneDamage damage;
+    private MegaplaneReactor reactor;
+    private bool holding;
+    private float heading, altitude, bank, rollRate, climbCmd, crash;
+
+    internal float Heading => heading;
+    internal float HoldAltitude => altitude;
+    internal float Thrust { get; private set; } = 1f;
+    internal static float PodHealth(AeroPart owner) => owner == null || owner.IsDetached() ? 0f : Mathf.Clamp01(owner.hitPoints * .01f);
+    internal float Lift { get; private set; }
+    internal int LiftBanks => liftGlows?.Length ?? 0;
+    internal float NoseAssist { get; private set; }
+    internal float ForwardSpeed { get; private set; }
+    private const float AssistPitch = 3f, AssistClimb = 3f;
+    internal MegaplaneNoseFan[] NoseFans => noseFans;
+
+    private void Awake()
+    {
+        aircraft = GetComponent<Aircraft>();
+        rb = GetComponent<Rigidbody>();
+        reactor = GetComponent<MegaplaneReactor>();
+        noseFans = GetComponentsInChildren<MegaplaneNoseFan>(true);
+        var podOwnerList = new List<AeroPart>(8);
+        var portList = new List<bool>(8);
+        var doorList = new List<Transform>(4);
+        var vaneList = new List<Transform>(4);
+        var glowList = new List<Transform>(4);
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name.StartsWith("Pod_") && !t.name.EndsWith("_Nozzle"))
+            {
+                podOwnerList.Add(t.GetComponentInParent<AeroPart>(true));
+                portList.Add(t.name.StartsWith("Pod_L"));
+            }
+            else if (t.name.StartsWith("LiftDoor_")) doorList.Add(t);
+            else if (t.name.StartsWith("LiftVane_")) vaneList.Add(t);
+            else if (t.name.StartsWith("LiftGlow_")) { glowList.Add(t); t.gameObject.SetActive(false); }
+        }
+        podOwners = podOwnerList.ToArray();
+        portPod = portList.ToArray();
+        liftDoors = doorList.ToArray();
+        liftVanes = vaneList.ToArray();
+        liftGlows = glowList.ToArray();
+        doorRest = new Quaternion[liftDoors.Length];
+        for (int i = 0; i < liftDoors.Length; i++) doorRest[i] = liftDoors[i].localRotation;
+        vaneRest = new Quaternion[liftVanes.Length];
+        for (int i = 0; i < liftVanes.Length; i++) vaneRest[i] = liftVanes[i].localRotation;
+    }
+
+    private void Update()
+    {
+        if (aircraft == null) return;
+        bool on = aircraft.NetworkgearDeployed && !aircraft.disabled && LiftBanks > 0;
+        Lift = Mathf.MoveTowards(Lift, on ? 1f : 0f, LiftSpool * Time.deltaTime);
+        float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Lift * 3f));
+        for (int i = 0; i < liftDoors.Length; i++) if (liftDoors[i] != null) liftDoors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(DoorOpen * open, Vector3.right);
+        for (int i = 0; i < liftVanes.Length; i++) if (liftVanes[i] != null) liftVanes[i].localRotation = vaneRest[i] * Quaternion.AngleAxis(VaneOpen * open, Vector3.right);
+        bool glow = Lift > .5f;
+        foreach (Transform g in liftGlows) if (g != null && g.gameObject.activeSelf != glow) g.gameObject.SetActive(glow);
+
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+        ForwardSpeed = Vector3.Dot(rb.velocity, forward);
+        ControlInputs input = aircraft.GetInputs();
+        float speedWindow = Mathf.InverseLerp(30f, 45f, ForwardSpeed) * Mathf.InverseLerp(107f, 78f, ForwardSpeed);
+        float demand = !aircraft.disabled && aircraft.NetworkgearDeployed
+            ? speedWindow * Mathf.InverseLerp(.16f, .57f, input.throttle) * Mathf.InverseLerp(.08f, .55f, -input.pitch)
+            : 0f;
+        NoseAssist = 0f;
+        foreach (MegaplaneNoseFan fan in noseFans)
+        {
+            if (fan == null) continue;
+            fan.Step(demand, Time.deltaTime);
+            NoseAssist += .5f * fan.Power;
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        if (aircraft == null || rb == null || !aircraft.LocalSim || rb.isKinematic) { holding = false; return; }
+        if (damage == null) damage = GetComponent<MegaplaneDamage>();
+
+        float airframeMass = damage != null ? damage.AirframeMass : aircraft.definition.mass;
+        if (rb.mass != airframeMass) rb.mass = airframeMass;
+        float dt = Time.fixedDeltaTime;
+        float wingL = damage != null ? damage.LiftL : 1f, wingR = damage != null ? damage.LiftR : 1f;
+        float pitchAuth = damage != null ? damage.PitchAuthority : 1f, yawAuth = damage != null ? damage.YawAuthority : 1f;
+        Vector3 v = rb.velocity;
+        float flatSpeed = Mathf.Max(new Vector2(v.x, v.z).magnitude, 30f);
+        // Native aircraft keep flying until they hit the ground; an untrimmable hull falls the same way a dead one does.
+        if (aircraft.disabled || damage != null && damage.Crippled) { Crash(dt, wingL, wingR, flatSpeed); return; }
+        crash = 0f;
+        if (!holding)
+        {
+            heading = transform.eulerAngles.y;
+            altitude = aircraft.GlobalPosition().y;
+            bank = Mathf.DeltaAngle(0f, -transform.eulerAngles.z);
+            holding = true;
+        }
+        float left = 0f, right = 0f;
+        int podsL = 0, podsR = 0;
+        for (int i = 0; i < podOwners.Length; i++)
+        {
+            if (portPod[i]) { podsL++; left += PodHealth(podOwners[i]); }
+            else { podsR++; right += PodHealth(podOwners[i]); }
+        }
+        Thrust = podOwners.Length == 0 ? 1f : (left + right) / podOwners.Length;
+        if (reactor != null) Thrust *= reactor.AvailablePower;
+        float asymThrust = (podsL > 0 ? left / podsL : 1f) - (podsR > 0 ? right / podsR : 1f);
+
+        ControlInputs input = aircraft.GetInputs();
+        float wing = (wingL + wingR) * .5f;
+        float climbAuthority = Mathf.Clamp01(Thrust * 2f - .5f) * wing * wing * (.3f + .7f * pitchAuth);
+        float lift = Lift * Thrust;
+        float maxClimb = Mathf.Lerp(MaxClimb, LiftClimb, lift);
+        float minSpeed = Mathf.Lerp(MinSpeed, LiftMinSpeed, lift) / Mathf.Sqrt(Mathf.Max(wing, .3f));
+        if (Thrust < .5f) altitude -= (.5f - Thrust) * 24f * dt;
+        if (wing < .98f) altitude -= (.98f - wing) * 45f * dt;
+
+        float noseLift = NoseAssist * climbAuthority;
+        float climbTarget = Mathf.Abs(input.pitch) > .05f ? -input.pitch * maxClimb * climbAuthority : 0f;
+        if (input.pitch < -.05f) climbTarget += noseLift * AssistClimb;
+        climbCmd = Mathf.MoveTowards(climbCmd, climbTarget, ClimbRamp * dt);
+        altitude += climbCmd * dt;
+
+        float list = damage != null ? damage.List : 0f;
+
+        float wallow = (1f - yawAuth) * 10f * Sway(31f) + (1f - yawAuth) * 3f * Mathf.Sin(Time.time * 2f * Mathf.PI * .15f);
+        float rollAuth = .4f + .6f * Mathf.Min(wingL, wingR);
+        float targetBank = Mathf.Clamp(input.roll, -1f, 1f) * MaxBank * rollAuth + list + wallow;
+        float rate = RollRate * rollAuth;
+        rollRate = Mathf.MoveTowards(rollRate, Mathf.Clamp((targetBank - bank) * 1.2f, -rate, rate), RollAccel * dt);
+        bank += rollRate * dt;
+        float turn = 9.81f * Mathf.Tan(bank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg;
+        turn += (input.yaw * RudderRate * yawAuth + asymThrust * 2.5f + (1f - yawAuth) * 2f * Sway(53f)) * Mathf.Clamp01(flatSpeed / 60f);
+        if (damage != null) turn += damage.ForebodyYaw * Mathf.Clamp01(flatSpeed * flatSpeed / 14400f);
+
+        float maxTurn = LateralAccel / flatSpeed * Mathf.Rad2Deg;
+        turn = Mathf.Clamp(turn, -maxTurn, maxTurn);
+        heading = Mathf.Repeat(heading + turn * dt, 360f);
+
+        float topSpeed = MaxSpeed * (.3f + .7f * Thrust) * (.88f + .12f * yawAuth);
+        if (damage != null) topSpeed *= 1f - damage.ForebodyDrag;
+        float climb = Mathf.Clamp(climbCmd + (altitude - aircraft.GlobalPosition().y) * .1f, -maxClimb, maxClimb * Mathf.Max(climbAuthority, .05f) + noseLift * AssistClimb);
+        // Trade height for speed in the target itself: an added acceleration would just be cancelled by the speed loop.
+        float speed = Mathf.Lerp(minSpeed, Mathf.Max(topSpeed, minSpeed), Mathf.Clamp01(input.throttle));
+        speed = Mathf.Clamp(speed - EnergyTrade * climb, minSpeed, Mathf.Max(MaxSpeed, minSpeed));
+        Vector3 flat = Quaternion.Euler(0, heading, 0) * Vector3.forward;
+        Vector3 error = flat * speed + Vector3.up * climb - v;
+
+        float along = Mathf.Clamp(Vector3.Dot(error, flat) * SpeedGain, -Decel, Accel * Mathf.Max(Thrust, .2f));
+        float up = Mathf.Clamp(error.y * VertGain, -VertAccel, VertAccel);
+        Vector3 side = error - flat * Vector3.Dot(error, flat) - Vector3.up * error.y;
+        Vector3 accel = flat * along + Vector3.up * up + Vector3.ClampMagnitude(side * SideGain, LateralAccel);
+        rb.AddForce(accel - Physics.gravity, ForceMode.Acceleration);
+
+        float slow = Mathf.InverseLerp(MaxSpeed, minSpeed, flatSpeed);
+        float porpoise = (1f - pitchAuth) * 7f * Mathf.Sin(Time.time * 2f * Mathf.PI * .07f);
+        float slip = (1f - yawAuth) * 9f * Sway(71f) + asymThrust * 4f;
+        float pitch = -Mathf.Asin(Mathf.Clamp(v.y / Mathf.Max(v.magnitude, 1f), -1f, 1f)) * Mathf.Rad2Deg - Mathf.Lerp(1f, 5f, slow) + porpoise;
+        Steer(pitch - noseLift * AssistPitch + Sway(0f) * .3f, heading + slip, bank + Sway(7f) * .6f, AttitudeKp, AttitudeKd);
+    }
+
+    private void Crash(float dt, float wingL, float wingR, float flatSpeed)
+    {
+        crash += dt;
+        float support = Mathf.Clamp01(1f - crash / CrashFade) * .85f;
+        Vector3 v = rb.velocity;
+        rb.AddForce(-Physics.gravity * support + Vector3.up * (v.y < 0f ? v.y * v.y * SinkDrag : 0f), ForceMode.Acceleration);
+        // The more lopsided the wreck, the harder it rolls into the dead wing and the steeper it noses over;
+        // the attitude hold slackens as it goes, so a long fall ends tumbling rather than gliding.
+        float asym = Mathf.Clamp01(Mathf.Abs(wingL - wingR) * 3f);
+        float side = Mathf.Abs(wingL - wingR) > .02f ? (wingL < wingR ? -1f : 1f) : (aircraft.NetId & 1) == 0 ? 1f : -1f;
+        bank = Mathf.MoveTowards(bank, side * Mathf.Min(Mathf.Lerp(55f, 135f, asym), 5f + crash * (2f + 10f * asym)), RollRate * (1f + asym) * dt);
+        float turnBank = Mathf.Clamp(bank, -80f, 80f);
+        heading = Mathf.Repeat(heading + Mathf.Clamp(9.81f * Mathf.Tan(turnBank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg, -3f, 3f) * dt, 360f);
+        float pitch = Mathf.Lerp(0f, 25f + 35f * asym, crash / Mathf.Lerp(20f, 10f, asym)) + Sway(13f) * 6f;
+        float slack = Mathf.Lerp(1f, .4f, crash / 15f);
+        Steer(pitch, heading, bank, AttitudeKp * .6f * slack, AttitudeKd * .8f * slack);
+    }
+
+    private void Steer(float pitch, float yaw, float roll, float kp, float kd)
+    {
+        Quaternion error = Quaternion.Euler(pitch, yaw, -roll) * Quaternion.Inverse(rb.rotation);
+        error.ToAngleAxis(out float angle, out Vector3 axis);
+        if (angle > 180f) angle -= 360f;
+        Vector3 torque = float.IsNaN(axis.x) ? Vector3.zero : axis * (angle * Mathf.Deg2Rad * kp);
+        rb.AddTorque(torque - rb.angularVelocity * kd, ForceMode.Acceleration);
+    }
+
+    private static float Sway(float seed) => (Mathf.PerlinNoise(Time.time * .07f + seed, seed * 3.1f) - .5f) * 2f;
+}
+
+internal sealed class MegaplaneGear : MonoBehaviour
+{
+    private const float LegRate = 1f / 9f, DoorRate = 1f / 3f;
+    private Aircraft aircraft;
+    private Transform[] legs, doors;
+    private Quaternion[] legRest, doorRest;
+    private float[] legSign, doorSign;
+    private bool initialized;
+
+    internal float Leg { get; private set; }
+    internal float Door { get; private set; }
+    internal int Legs => legs?.Length ?? 0;
+
+    private void Awake()
+    {
+        aircraft = GetComponent<Aircraft>();
+        var legList = new List<Transform>(4);
+        var doorList = new List<Transform>(4);
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name.StartsWith("Gear_")) legList.Add(t);
+            else if (t.name.StartsWith("GearDoor_") && (t.name.EndsWith("_L") || t.name.EndsWith("_R"))) doorList.Add(t);
+        }
+        legs = legList.ToArray();
+        doors = doorList.ToArray();
+        legRest = new Quaternion[legs.Length];
+        legSign = new float[legs.Length];
+        for (int i = 0; i < legs.Length; i++)
+        {
+            legRest[i] = legs[i].localRotation;
+            legSign[i] = legs[i].name.EndsWith("_Aft") ? 1f : -1f;
+        }
+        doorRest = new Quaternion[doors.Length];
+        doorSign = new float[doors.Length];
+        for (int i = 0; i < doors.Length; i++)
+        {
+            doorRest[i] = doors[i].localRotation;
+            doorSign[i] = doors[i].name.EndsWith("_L") ? -1f : 1f;
+        }
+    }
+
+    private void Update()
+    {
+        if (aircraft == null || legs.Length == 0) return;
+        bool down = aircraft.NetworkgearDeployed;
+        if (!initialized)
+        {
+            Leg = Door = down ? 1f : 0f;
+            initialized = true;
+        }
+        float dt = Time.deltaTime;
+        if (down)
+        {
+            Door = Mathf.MoveTowards(Door, 1f, DoorRate * dt);
+            if (Door >= 1f) Leg = Mathf.MoveTowards(Leg, 1f, LegRate * dt);
+        }
+        else
+        {
+            Leg = Mathf.MoveTowards(Leg, 0f, LegRate * dt);
+            if (Leg <= 0f) Door = Mathf.MoveTowards(Door, 0f, DoorRate * dt);
+        }
+        float stow = 90f * (1f - Mathf.SmoothStep(0f, 1f, Leg));
+        for (int i = 0; i < legs.Length; i++)
+            if (legs[i] != null) legs[i].localRotation = legRest[i] * Quaternion.AngleAxis(legSign[i] * stow, Vector3.right);
+        float open = 90f * Mathf.SmoothStep(0f, 1f, Door);
+        for (int i = 0; i < doors.Length; i++)
+            if (doors[i] != null) doors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(doorSign[i] * open, Vector3.forward);
+    }
+}
+
+internal sealed class MegaplaneSurfaces : MonoBehaviour
+{
+    private const float AileronMax = 12f, ElevatorMax = 10f, RudderMax = 10f, FlapInnerMax = 25f, FlapOuterMax = 20f, SpoilerMax = 45f;
+    private const float SurfaceRate = 40f;
+    private const float FlapSeconds = 9f;
+    private Aircraft aircraft;
+    private readonly Dictionary<Transform, AeroPart> actuatorOwners = new Dictionary<Transform, AeroPart>();
+    private float flap;
+    private readonly List<(Transform t, Quaternion rest, Vector3 axis, float sign)> ailerons = new List<(Transform, Quaternion, Vector3, float)>();
+    private readonly List<(Transform t, Quaternion rest, Vector3 axis, float sign)> spoilers = new List<(Transform, Quaternion, Vector3, float)>();
+    private readonly List<(Transform t, Quaternion rest, float sign)> rudders = new List<(Transform, Quaternion, float)>();
+    private readonly List<(Transform t, Quaternion rest, Vector3 axis)> flapsInner = new List<(Transform, Quaternion, Vector3)>();
+    private readonly List<(Transform t, Quaternion rest, Vector3 axis)> flapsOuter = new List<(Transform, Quaternion, Vector3)>();
+    private readonly List<(Transform t, Quaternion rest, float sign)> elevators = new List<(Transform, Quaternion, float)>();
+
+    private void Awake()
+    {
+        aircraft = GetComponent<Aircraft>();
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            string n = t.name;
+            float side = n.EndsWith("_L") ? -1f : n.EndsWith("_R") ? 1f : 0f;
+            if (n.StartsWith("Aileron_")) ailerons.Add((t, t.localRotation, Hinge(t), side));
+            else if (n.StartsWith("Spoilers_") || n.StartsWith("Spoiler_")) spoilers.Add((t, t.localRotation, Hinge(t), side));
+            else if (n.StartsWith("Rudder_")) rudders.Add((t, t.localRotation, side));
+            else if (n.StartsWith("Flap_Inner_")) flapsInner.Add((t, t.localRotation, Hinge(t)));
+            else if (n.StartsWith("Flap_Outer_")) flapsOuter.Add((t, t.localRotation, Hinge(t)));
+            else if (n == "Elevator") elevators.Add((t, t.localRotation, 1f));
+            else continue;
+            actuatorOwners.Add(t, t.GetComponentInParent<AeroPart>(true));
+        }
+    }
+
+    private static Vector3 Hinge(Transform surface)
+    {
+        Transform marker = surface.Find("Axis_" + surface.name);
+        return marker != null && marker.localPosition.sqrMagnitude > .0001f ? marker.localPosition.normalized : Vector3.right;
+    }
+
+    private void Update()
+    {
+        if (aircraft == null || aircraft.disabled) return; // hydraulics died: surfaces freeze where they were
+        ControlInputs input = aircraft.GetInputs();
+        float dt = Time.deltaTime;
+        flap = Mathf.MoveTowards(flap, aircraft.NetworkgearDeployed && !aircraft.disabled ? 1f : 0f, dt / FlapSeconds);
+        float roll = Mathf.Clamp(input.roll, -1f, 1f), pitch = Mathf.Clamp(input.pitch, -1f, 1f), yaw = Mathf.Clamp(input.yaw, -1f, 1f);
+
+        float rate = SurfaceRate * dt;
+        foreach ((Transform t, Quaternion rest, Vector3 axis, float sign) in ailerons) Deflect(t, rest, axis, AileronMax * roll * sign, rate);
+        foreach ((Transform t, Quaternion rest, Vector3 axis, float sign) in spoilers)
+        {
+            Deflect(t, rest, axis, SpoilerMax * Mathf.Max(0f, roll * sign) + 8f * flap, rate);
+        }
+        foreach ((Transform t, Quaternion rest, float _) in rudders) Deflect(t, rest, Vector3.up, -RudderMax * yaw, rate);
+        foreach ((Transform t, Quaternion rest, Vector3 axis) in flapsInner) Deflect(t, rest, axis, -FlapInnerMax * flap, rate);
+        foreach ((Transform t, Quaternion rest, Vector3 axis) in flapsOuter) Deflect(t, rest, axis, -FlapOuterMax * flap, rate);
+        foreach ((Transform t, Quaternion rest, float _) in elevators) Deflect(t, rest, Vector3.right, -ElevatorMax * pitch, rate);
+    }
+
+    private void Deflect(Transform t, Quaternion rest, Vector3 axis, float degrees, float step)
+    {
+        if (t == null || !t.IsChildOf(transform)) return;
+        AeroPart owner = actuatorOwners[t];
+        if (owner != null)
+        {
+            if (owner.IsDetached() || owner.hitPoints <= 0f) return;
+            float response = Mathf.InverseLerp(0f, 85f, owner.hitPoints);
+            degrees *= Mathf.Lerp(.25f, 1f, response);
+            step *= Mathf.Lerp(.12f, 1f, response);
+        }
+        t.localRotation = Quaternion.RotateTowards(t.localRotation, rest * Quaternion.AngleAxis(degrees, axis), step);
+    }
+}
+
+internal sealed class MegaplaneDefence : MonoBehaviour
+{
+    private const float Range = 9000f, EscortRange = 3000f, ApproachRadius = 1000f;
+    private const float ScanInterval = .25f, TrackRefreshInterval = 1f;
+    private Aircraft aircraft;
+    private float nextScan;
+    internal int Tracked { get; private set; }
+
+    private void Awake() => aircraft = GetComponent<Aircraft>();
+
+    private void Update()
+    {
+        if (aircraft == null || !aircraft.IsServer) return;
+        FactionHQ hq = aircraft.NetworkHQ;
+        if (aircraft.disabled || hq == null)
+        {
+            Tracked = 0;
+            return;
+        }
+        float now = Time.timeSinceLevelLoad;
+        if (now < nextScan) return;
+        nextScan = now + ScanInterval;
+
+        int tracked = 0;
+        Vector3 at = aircraft.transform.position;
+        Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
+        foreach (Unit unit in UnitRegistry.allUnits)
+        {
+            if (unit is not Missile missile || missile == null || missile.disabled) continue;
+            Vector3 offset = missile.transform.position - at;
+            if (offset.sqrMagnitude > Range * Range) continue;
+            FactionHQ owner = missile.NetworkHQ;
+            if (owner == null || owner == hq || owner.faction == null ||
+                FactionHelper.EmptyOrNoFactionOrNeutral(owner.faction.factionName)) continue;
+            if (!ThreatensFormation(missile, hq, at, offset, velocity)) continue;
+
+            TrackingInfo track = hq.GetTrackingData(missile.persistentID);
+            if (track == null || now - track.lastSpottedTime >= TrackRefreshInterval)
+                hq.RpcUpdateTrackingInfo(missile.persistentID);
+            tracked++;
+        }
+        Tracked = tracked;
+    }
+
+    private static bool ThreatensFormation(Missile missile, FactionHQ hq, Vector3 at, Vector3 offset, Vector3 velocity)
+    {
+        if (UnitRegistry.TryGetUnit(missile.targetID, out Unit target) && target != null && !target.disabled &&
+            target is not Missile && target.NetworkHQ == hq &&
+            (target.transform.position - at).sqrMagnitude <= EscortRange * EscortRange)
+            return true;
+
+        Vector3 missileVelocity = missile.rb != null ? missile.rb.velocity : missile.startingVelocity;
+        Vector3 relativeVelocity = missileVelocity - velocity;
+        float speedSquared = relativeVelocity.sqrMagnitude;
+        float closing = -Vector3.Dot(offset, relativeVelocity);
+        if (speedSquared < 1f || closing <= 0f) return false;
+        Vector3 closest = offset + relativeVelocity * (closing / speedSquared);
+        return closest.sqrMagnitude <= ApproachRadius * ApproachRadius;
+    }
+}
+
+internal static class MegaplaneHangars
+{
+    internal const float AirStartHeight = 1500f;
+    internal const float NearViewClip = .2f;
+
+    internal static void Include(Hangar hangar)
+    {
+        if (!MissionProfile.AllowsModule("megaplane")) return;
+        AircraftDefinition mega = MegaplaneTemplate.Definition;
+        if (hangar == null || mega == null) return;
+        MegaplaneStores.CompletePreset(mega);
+        AircraftDefinition[] aircraft = hangar.availableAircraft;
+        if (aircraft == null) return;
+        bool hasDarkreach = false;
+        for (int i = 0; i < aircraft.Length; i++)
+        {
+            if (aircraft[i] == mega) return;
+            if (IsDarkreach(aircraft[i])) hasDarkreach = true;
+        }
+        if (!hasDarkreach) return;
+        var expanded = new AircraftDefinition[aircraft.Length + 1];
+        Array.Copy(aircraft, expanded, aircraft.Length);
+        expanded[aircraft.Length] = mega;
+        hangar.availableAircraft = expanded;
+    }
+
+    private static bool IsDarkreach(AircraftDefinition d) => d != null && (d.jsonKey == "Darkreach" || d.unitName == "SFB-81 Darkreach");
+}
