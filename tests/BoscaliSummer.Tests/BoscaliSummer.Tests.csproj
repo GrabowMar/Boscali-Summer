@@ -1,0 +1,142 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>BoscaliSummer.Tests</RootNamespace>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);CS0436;CS0649;CS0169</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <RepoSrc>$(MSBuildProjectDirectory)/../../src</RepoSrc>
+    <GameDir Condition="'$(GameDir)' == '' And Exists('$(MSBuildProjectDirectory)/../../../NuclearOption/BepInEx/core/BepInEx.dll')">$(MSBuildProjectDirectory)/../../../NuclearOption</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' And Exists('$(HOME)/NuclearOption/BepInEx/core/BepInEx.dll')">$(HOME)/NuclearOption</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' And Exists('/home/antigravity/NuclearOption/BepInEx/core/BepInEx.dll')">/home/antigravity/NuclearOption</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
+    <ManagedDir>$(GameDir)/NuclearOption_Data/Managed</ManagedDir>
+    <BepInExDir>$(GameDir)/BepInEx/core</BepInExDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="UnityStubs/UnityEngineStub.csproj" />
+    <Reference Include="BepInEx"><HintPath>$(BepInExDir)/BepInEx.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(ManagedDir)/Newtonsoft.Json.dll</HintPath></Reference>
+  </ItemGroup>
+
+  <ItemGroup Label="Real Core Sources">
+    <Compile Include="$(RepoSrc)/GlobalUsings.cs" Link="Core/GlobalUsings.cs" />
+    <Compile Include="$(RepoSrc)/Core/BoscaliMod.cs" Link="Core/BoscaliMod.cs" />
+    <Compile Include="$(RepoSrc)/Core/Game/MissionProfile.cs" Link="Core/Game/MissionProfile.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/FeatureModule.cs" Link="Core/Modules/FeatureModule.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/ModuleGraph.cs" Link="Core/Modules/ModuleGraph.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/ModuleMetadata.cs" Link="Core/Modules/ModuleMetadata.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/ModuleContext.cs" Link="Core/Modules/ModuleContext.cs" />
+    <Compile Include="$(RepoSrc)/Core/Services/ServiceRegistry.cs" Link="Core/Services/ServiceRegistry.cs" />
+    <Compile Include="$(RepoSrc)/Core/Lifecycle/SceneLifecycle.cs" Link="Core/Lifecycle/SceneLifecycle.cs" />
+    <Compile Include="$(RepoSrc)/Core/Net/NetHub.cs" Link="Core/Net/NetHub.cs" />
+    <Compile Include="$(RepoSrc)/Core/Net/SenderThrottle.cs" Link="Core/Net/SenderThrottle.cs" />
+    <Compile Include="$(RepoSrc)/Core/Util/JsonHelp.cs" Link="Core/Util/JsonHelp.cs" />
+    <Compile Include="$(RepoSrc)/Core/Game/ContentManifest.cs" Link="Core/Game/ContentManifest.cs" />
+    <Compile Include="$(RepoSrc)/Core/Assets/BsaIndex.cs" Link="Core/Assets/BsaIndex.cs" />
+
+    <Compile Include="$(RepoSrc)/Core/Settings/SettingsRegistry.cs" Link="Core/Settings/SettingsRegistry.cs" />
+    <Compile Include="$(RepoSrc)/Core/Settings/SettingsSection.cs" Link="Core/Settings/SettingsSection.cs" />
+    <Compile Include="$(RepoSrc)/Core/Settings/SettingsMaintenance.cs" Link="Core/Settings/SettingsMaintenance.cs" />
+    <Compile Include="$(RepoSrc)/Core/Settings/ClientSettingsBoard.cs" Link="Core/Settings/ClientSettingsBoard.cs" />
+    <Compile Include="$(RepoSrc)/Core/Settings/HostSettingsTable.cs" Link="Core/Settings/HostSettingsTable.cs" />
+    <Compile Include="$(RepoSrc)/Core/Settings/ConfigMenu.cs" Link="Core/Settings/ConfigMenu.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/UiSettings.cs" Link="Core/Ui/UiSettings.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvThemes.cs" Link="Core/Ui/Pure/AvThemes.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvionicsTokens.cs" Link="Core/Ui/Pure/AvionicsTokens.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/ScopeBus.cs" Link="Core/Ui/ScopeBus.cs" />
+    <Compile Include="$(RepoSrc)/Core/Diagnostics/LogTag.cs" Link="Core/Diagnostics/LogTag.cs" />
+    <Compile Include="$(RepoSrc)/Core/Diagnostics/Diagnostics.cs" Link="Core/Diagnostics/Diagnostics.cs" />
+
+    <Compile Include="$(RepoSrc)/Core/Math/Scalar.cs" Link="Core/Math/Scalar.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/Vec3.cs" Link="Core/Math/Vec3.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/Filters.cs" Link="Core/Math/Filters.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/Pidf.cs" Link="Core/Math/Pidf.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Chatter/ChatterTypes.cs" Link="Core/Ai/Chatter/ChatterTypes.cs" />
+
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FlightTypes.cs" Link="Core/Ai/Flight/Control/FlightTypes.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/AirframeProfile.cs" Link="Core/Ai/Flight/Control/AirframeProfile.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/ProfileLibrary.cs" Link="Core/Ai/Flight/Control/ProfileLibrary.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/AircraftSensorCore.cs" Link="Core/Ai/Flight/Control/AircraftSensorCore.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/IFlightPipeline.cs" Link="Core/Ai/Flight/Control/IFlightPipeline.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/RateAuthority.cs" Link="Core/Ai/Flight/Control/RateAuthority.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FixedWingFlight.cs" Link="Core/Ai/Flight/Control/FixedWingFlight.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/RotaryFlight.cs" Link="Core/Ai/Flight/Control/RotaryFlight.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/TiltwingPipeline.cs" Link="Core/Ai/Flight/Control/TiltwingPipeline.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/FlightIntent.cs" Link="Core/Ai/Flight/Guidance/FlightIntent.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/TrackingGuidance.cs" Link="Core/Ai/Flight/Guidance/TrackingGuidance.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/RotaryGuidance.cs" Link="Core/Ai/Flight/Guidance/RotaryGuidance.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/AutopilotHold.cs" Link="Core/Ai/Flight/Guidance/AutopilotHold.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Limits/CollisionBias.cs" Link="Core/Ai/Flight/Limits/CollisionBias.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Limits/ConstraintChain.cs" Link="Core/Ai/Flight/Limits/ConstraintChain.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Limits/LimitsContext.cs" Link="Core/Ai/Flight/Limits/LimitsContext.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/TaxiNetwork.cs" Link="Core/Ai/Flight/Ground/TaxiNetwork.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/GroundTraffic.cs" Link="Core/Ai/Flight/Ground/GroundTraffic.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/GroundOpsMath.cs" Link="Core/Ai/Flight/Ground/GroundOpsMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/GroundOpsController.cs" Link="Core/Ai/Flight/Ground/GroundOpsController.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/ApproachLanding.cs" Link="Core/Ai/Flight/Ground/ApproachLanding.cs" />
+
+    <Compile Include="$(RepoSrc)/Core/Ai/Tactical/TargetAllocator.cs" Link="Core/Ai/Tactical/TargetAllocator.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Tactical/EngagementDoctrine.cs" Link="Core/Ai/Tactical/EngagementDoctrine.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Tactical/ThreatAssessor.cs" Link="Core/Ai/Tactical/ThreatAssessor.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Tactical/FormationCatalog.cs" Link="Core/Ai/Tactical/FormationCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Tactical/FormationSolver.cs" Link="Core/Ai/Tactical/FormationSolver.cs" />
+
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ControlFieldCore.cs" Link="Core/Ai/Strategic/ControlFieldCore.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/SectorGeometry.cs" Link="Core/Ai/Strategic/SectorGeometry.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/TacticalSectorGrid.cs" Link="Core/Ai/Strategic/TacticalSectorGrid.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/FrontlineSolver.cs" Link="Core/Ai/Strategic/FrontlineSolver.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ForceTasker.cs" Link="Core/Ai/Strategic/ForceTasker.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureModels.cs" Link="Core/Ai/Strategic/ThreatPictureModels.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureIntel.cs" Link="Core/Ai/Strategic/ThreatPictureIntel.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/TheaterState.cs" Link="Core/State/TheaterState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/SecondaryObjectivesState.cs" Link="Core/State/SecondaryObjectivesState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarState.cs" Link="Core/State/WarState.cs" />
+  </ItemGroup>
+
+  <ItemGroup Label="Real Feature Domain Sources">
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" Link="Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTypes.cs" Link="Features/Theater/Domain/War/WarTypes.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/FrontLineGeometry.cs" Link="Features/Theater/Domain/War/FrontLineGeometry.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ZoneCaptureRules.cs" Link="Features/Theater/Domain/War/ZoneCaptureRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSnapshotData.cs" Link="Features/Theater/Domain/War/WarSnapshotData.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarModel.cs" Link="Features/Theater/Domain/War/WarModel.cs" />
+
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioParser.cs" Link="Features/Mission/Domain/ScenarioParser.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioRunner.cs" Link="Features/Mission/Domain/ScenarioRunner.cs" />
+
+    <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsCatalog.cs" Link="Features/Multiplayer/Domain/CommsCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsBoard.cs" Link="Features/Multiplayer/Domain/CommsBoard.cs" />
+    <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsMessages.cs" Link="Features/Multiplayer/Domain/CommsMessages.cs" />
+    <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsAuthority.cs" Link="Features/Multiplayer/Domain/CommsAuthority.cs" />
+    <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/StrokeCodec.cs" Link="Features/Multiplayer/Domain/StrokeCodec.cs" />
+    <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/SessionPolicy.cs" Link="Features/Multiplayer/Domain/SessionPolicy.cs" />
+
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/SquadProgressionDomain.cs" Link="Features/Wing/Domain/SquadProgressionDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/PersonnelDomain.cs" Link="Features/Wing/Domain/PersonnelDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/PersonnelDecisions.cs" Link="Features/Wing/Domain/PersonnelDecisions.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingAiCore.cs" Link="Features/Wing/Domain/WingAiCore.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/OrdersAndTasks.cs" Link="Features/Wing/Domain/OrdersAndTasks.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/EconomyDomain.cs" Link="Features/Wing/Domain/EconomyDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/WmcCopy.cs" Link="Features/Wing/Domain/WmcCopy.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/WmcDomain.cs" Link="Features/Wing/Domain/WmcDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingUiPure.cs" Link="Features/Wing/Domain/WingUiPure.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingServiceDecisions.cs" Link="Features/Wing/Domain/WingServiceDecisions.cs" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test Project Sources">
+    <Compile Include="CoreRuntimeStubs.cs" />
+    <Compile Include="TestRunner.cs" />
+    <Compile Include="TestRepo.cs" />
+    <Compile Include="Suites/*.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>
