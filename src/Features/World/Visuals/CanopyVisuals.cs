@@ -1,0 +1,679 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Features.World.Domain;
+
+namespace BoscaliSummer.Features.World.Visuals;
+
+internal readonly struct CanopySurface
+{
+    internal readonly MeshRenderer Renderer;
+    internal readonly Mesh Mesh;
+    internal readonly int Submesh;
+    internal readonly int Score;
+    internal readonly LODGroup Lod;
+    internal readonly Vector3 Centre;
+    internal readonly float Diameter;
+
+    internal CanopySurface(MeshRenderer renderer, Mesh mesh, int submesh, int score)
+    {
+        Renderer = renderer; Mesh = mesh; Submesh = submesh; Score = score;
+        Lod = renderer.GetComponentInParent<LODGroup>();
+        Bounds local = submesh < mesh.subMeshCount ? mesh.GetSubMesh(submesh).bounds : mesh.bounds;
+        if (local.size.sqrMagnitude <= 0f) local = mesh.bounds;
+        Matrix4x4 world = renderer.localToWorldMatrix;
+        Centre = world.MultiplyPoint3x4(local.center);
+        Diameter = world.MultiplyVector(local.size).magnitude;
+    }
+}
+
+internal static class CanopyGlassResolver
+{
+    internal const int MaxSurfaces = 8;
+    private const int MaxNodes = 1024;
+    private static readonly List<CanopySurface> surfaces = new List<CanopySurface>(MaxSurfaces);
+    private static readonly List<Material> materials = new List<Material>(16);
+    private static readonly Stack<Transform> pending = new Stack<Transform>(MaxNodes);
+    private static int aircraftId, attempts, resolvedMask;
+    private static float retryAt;
+
+    internal static IReadOnlyList<CanopySurface> Resolve(Transform root, Vector3 eye, int layerMask = -1)
+    {
+        if (root == null) { ResetForScene(); return surfaces; }
+        if (aircraftId != root.GetInstanceID() || resolvedMask != layerMask)
+        {
+            ResetForScene();
+            aircraftId = root.GetInstanceID();
+            resolvedMask = layerMask;
+        }
+        for (int i = surfaces.Count - 1; i >= 0; i--)
+            if (surfaces[i].Renderer == null || surfaces[i].Mesh == null) surfaces.RemoveAt(i);
+        if (surfaces.Count > 0 || attempts >= 3 || Time.unscaledTime < retryAt) return surfaces;
+        attempts++;
+        retryAt = Time.unscaledTime + 2f;
+        pending.Push(root);
+        int visited = 0;
+        try
+        {
+            while (pending.Count > 0 && visited < MaxNodes)
+            {
+                Transform node = pending.Pop();
+                visited++;
+                if (node == null) continue;
+                var renderer = node.GetComponent<MeshRenderer>();
+                var filter = renderer != null ? node.GetComponent<MeshFilter>() : null;
+                Mesh mesh = filter != null ? filter.sharedMesh : null;
+                if (mesh != null && renderer.gameObject.activeInHierarchy &&
+                    (layerMask & (1 << renderer.gameObject.layer)) != 0)
+                {
+                    Bounds bounds = renderer.bounds;
+                    float distance = Vector3.Distance(bounds.ClosestPoint(eye), eye);
+                    if (CanopyScoring.PlausibleBounds(distance, bounds.size.magnitude))
+                    {
+                        renderer.GetSharedMaterials(materials);
+                        int count = Math.Min(16, Math.Min(materials.Count, mesh.subMeshCount));
+                        for (int slot = 0; slot < count; slot++)
+                        {
+                            Material mat = materials[slot];
+                            if (mat == null || mat.shader == null) continue;
+                            bool transparent = mat.renderQueue >= 2501 ||
+                                mat.GetTag("RenderType", false) == "Transparent" ||
+                                (mat.HasProperty("_Surface") && mat.GetFloat("_Surface") > 0.5f);
+                            int score = CanopyScoring.ScoreSurface(node.name, mat.name, mat.shader.name,
+                                transparent, distance, bounds.size.magnitude);
+                            if (score <= 0) continue;
+
+                            bool duplicate = false;
+                            for (int i = 0; i < surfaces.Count; i++)
+                                if (surfaces[i].Renderer == renderer && surfaces[i].Submesh == slot) { duplicate = true; break; }
+                            if (duplicate) continue;
+
+                            // Skip inner canopy shells co-located with the exterior glass so droplets are not drawn twice.
+                            var candidate = new CanopySurface(renderer, mesh, slot, score);
+                            if (!CanopyScoring.PlausibleBounds(distance, candidate.Diameter)) continue;
+                            int shell = -1;
+                            for (int i = 0; i < surfaces.Count; i++)
+                                if (CanopyScoring.SamePane(Vector3.Distance(surfaces[i].Centre, candidate.Centre), surfaces[i].Diameter, candidate.Diameter))
+                                { shell = i; break; }
+                            if (shell >= 0)
+                            {
+                                if (surfaces[shell].Score >= score) continue;
+                                surfaces.RemoveAt(shell);
+                            }
+
+                            int at = 0;
+                            while (at < surfaces.Count && surfaces[at].Score >= score) at++;
+                            if (at >= MaxSurfaces) continue;
+                            if (surfaces.Count == MaxSurfaces) surfaces.RemoveAt(MaxSurfaces - 1);
+                            surfaces.Insert(at, candidate);
+                        }
+                    }
+                }
+
+                int children = Math.Min(node.childCount, MaxNodes - visited - pending.Count);
+                for (int i = children - 1; i >= 0; i--) pending.Push(node.GetChild(i));
+            }
+        }
+        catch (MissingReferenceException ex) { ModLog.WarnOnce("CanopyGlassResolver.Resolve", ex); surfaces.Clear(); }
+        finally { pending.Clear(); materials.Clear(); }
+        return surfaces;
+    }
+
+    internal static void ResetForScene()
+    {
+        surfaces.Clear(); materials.Clear(); pending.Clear();
+        aircraftId = attempts = 0; retryAt = 0f;
+    }
+}
+
+internal static class CanopyGlassView
+{
+    public static int Resolve(Transform cockpit, Vector3 eye, int layerMask, CanopyPane[] output)
+    {
+        if (output == null) return 0;
+        var surfaces = CanopyGlassResolver.Resolve(cockpit, eye, layerMask);
+        int count = Mathf.Min(output.Length, surfaces.Count);
+        for (int i = 0; i < count; i++)
+        {
+            CanopySurface surface = surfaces[i];
+            output[i] = new CanopyPane(surface.Renderer, surface.Mesh, surface.Submesh, surface.Lod);
+        }
+        for (int i = count; i < output.Length; i++) output[i] = default;
+        return count;
+    }
+}
+
+internal sealed class CanopyDropletEmitter : MonoBehaviour
+{
+    internal const int MaxDroplets = 256;
+    private const float MaxEmission = 140f;
+
+    private ParticleSystem ps;
+    private ParticleSystemRenderer psRenderer;
+    private Material dropMaterial;
+    private Texture2D streakTexture;
+
+    public void Initialize()
+    {
+        streakTexture = RainStreakMaterial.CreateTexture();
+        dropMaterial = RainStreakMaterial.CreateMaterial(streakTexture, cameraFade: false);
+        if (dropMaterial == null) return;
+
+        ps = gameObject.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        psRenderer = gameObject.GetComponent<ParticleSystemRenderer>();
+        psRenderer.renderMode = ParticleSystemRenderMode.Stretch;
+        psRenderer.cameraVelocityScale = 0.0f;
+        psRenderer.velocityScale = 0.01f;
+        psRenderer.lengthScale = 1.0f;
+        psRenderer.sharedMaterial = dropMaterial;
+        psRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        psRenderer.receiveShadows = false;
+        psRenderer.maxParticleSize = 0.05f;
+
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.maxParticles = MaxDroplets;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        main.startSize = 0.02f;
+        main.startColor = new Color(0.78f, 0.86f, 0.95f, 0.30f);
+        main.gravityModifier = 0f;
+
+        var drift = ps.velocityOverLifetime;
+        drift.enabled = true;
+        drift.space = ParticleSystemSimulationSpace.Local;
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(1.1f, 0.7f, 0.05f);
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(1f, 0.2f),
+                new GradientAlphaKey(1f, 0.7f),
+                new GradientAlphaKey(0f, 1f)
+            }
+        );
+        col.color = grad;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+    }
+
+    public void UpdateDrops(CanopySurface surface, float rainIntensity)
+    {
+        if (ps == null) return;
+        Renderer glass = surface.Renderer;
+        if (glass != null) gameObject.layer = glass.gameObject.layer;
+
+        if (glass == null || !glass.enabled || (surface.Lod != null && !glass.isVisible) ||
+            surface.Mesh == null || !surface.Mesh.isReadable || rainIntensity <= 0.02f)
+        {
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return;
+        }
+
+        if (!ps.isPlaying) ps.Play();
+        transform.SetPositionAndRotation(glass.transform.position, glass.transform.rotation);
+        transform.localScale = glass.transform.lossyScale;
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Mesh;
+        shape.mesh = surface.Mesh;
+        shape.meshShapeType = ParticleSystemMeshShapeType.Triangle;
+        shape.useMeshMaterialIndex = true;
+        shape.meshMaterialIndex = surface.Submesh;
+
+        var main = ps.main;
+        main.startSpeed = 0f;
+        main.startLifetime = 1.6f;
+        var drift = ps.velocityOverLifetime;
+        drift.enabled = false;
+        float alpha = RainVisualMath.StreakAlpha(rainIntensity) * 0.9f;
+        main.startColor = new Color(0.78f, 0.86f, 0.95f, alpha);
+
+        var emission = ps.emission;
+        emission.rateOverTime = Mathf.Min(MaxEmission, MaxEmission * rainIntensity);
+    }
+
+    private void OnDestroy()
+    {
+        if (dropMaterial != null) Destroy(dropMaterial);
+        if (streakTexture != null) Destroy(streakTexture);
+    }
+}
+
+internal sealed class CanopyDropletSim
+{
+    internal const int MaxPanes = 8;
+    internal const int StateSize = 256;
+    private const float StepSeconds = 1f / 30f;
+    private const float MaxFlowTiles = 1.5f;
+    private const float MaxTexelsPerBlit = 2f;
+    private const int MaxSubsteps = 8;
+
+    private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+    private static readonly int FlowTilesId = Shader.PropertyToID("_FlowTiles");
+    private static readonly int RainId = Shader.PropertyToID("_Rain");
+    private static readonly int SpeedId = Shader.PropertyToID("_SpeedN");
+    private static readonly int CondensationId = Shader.PropertyToID("_Condensation");
+    private static readonly int EvaporationId = Shader.PropertyToID("_Evaporation");
+    private static readonly int DtId = Shader.PropertyToID("_Dt");
+    private static readonly int SimTimeId = Shader.PropertyToID("_SimTime");
+    private static readonly int SnowId = Shader.PropertyToID("_Snow");
+    private static readonly int MeltId = Shader.PropertyToID("_Melt");
+
+    private sealed class Pane
+    {
+        public RenderTexture Read;
+        public RenderTexture Write;
+        public Vector2 Salt;
+        public bool Disabled;
+    }
+
+    private readonly Dictionary<int, Pane> panes = new Dictionary<int, Pane>(MaxPanes);
+    private float simTime;
+    private float pendingTime;
+
+    internal static int KeyFor(int rendererId, int submesh) => rendererId * 31 + submesh;
+
+    internal bool Update(Material updateMaterial, IReadOnlyList<CanopySurface> surfaces,
+        Vector2[] flowsTiles, float rain, float speedNorm, float dt,
+        float condensation = 0f, float evaporation = 1f, float snow = 0f, float melt = 0f)
+    {
+        if (updateMaterial == null || surfaces == null) return false;
+        updateMaterial.SetFloat(SnowId, Mathf.Clamp01(snow));
+        updateMaterial.SetFloat(MeltId, Mathf.Max(0f, melt));
+
+        pendingTime = Mathf.Min(pendingTime + Mathf.Max(0f, dt), 0.1f);
+        if (pendingTime + 0.000001f < StepSeconds) return false;
+        float step = Mathf.Min(pendingTime, 0.05f);
+        pendingTime -= step;
+
+        float fastest = 0f;
+        for (int i = 0; i < surfaces.Count && i < flowsTiles.Length; i++)
+            fastest = Mathf.Max(fastest, Mathf.Min(flowsTiles[i].magnitude, MaxFlowTiles));
+        int subs = Mathf.Clamp(Mathf.CeilToInt(fastest * step * StateSize / MaxTexelsPerBlit), 1, MaxSubsteps);
+        if (speedNorm > 0.6f) subs = Mathf.Min(subs, 3);
+        float sub = step / subs;
+        bool stepped = false;
+        for (int s = 0; s < subs; s++)
+        {
+            simTime += sub;
+            stepped |= StepPanes(updateMaterial, surfaces, flowsTiles, rain, speedNorm, sub, condensation, evaporation);
+        }
+        return stepped;
+    }
+
+    private bool StepPanes(Material updateMaterial, IReadOnlyList<CanopySurface> surfaces,
+        Vector2[] flowsTiles, float rain, float speedNorm, float step, float condensation, float evaporation)
+    {
+        bool stepped = false;
+        for (int i = 0; i < surfaces.Count && i < flowsTiles.Length; i++)
+        {
+            CanopySurface surface = surfaces[i];
+            if (surface.Renderer == null || surface.Mesh == null) continue;
+            int key = KeyFor(surface.Renderer.GetInstanceID(), surface.Submesh);
+            if (!panes.TryGetValue(key, out Pane pane))
+            {
+                if (panes.Count >= MaxPanes) continue;
+                pane = new Pane { Salt = SaltFor(key) };
+                panes[key] = pane;
+            }
+            if (pane.Disabled) continue;
+            EnsureTargets(pane);
+            if (pane.Read == null || pane.Write == null)
+            {
+                ReleaseTargets(pane);
+                pane.Disabled = true;
+                continue;
+            }
+            updateMaterial.SetTexture(MainTexId, pane.Read);
+            updateMaterial.SetVector(FlowTilesId, new Vector4(flowsTiles[i].x, flowsTiles[i].y, 0f, 0f));
+            updateMaterial.SetFloat(RainId, Mathf.Clamp01(rain));
+            updateMaterial.SetFloat(SpeedId, Mathf.Clamp01(speedNorm));
+            updateMaterial.SetFloat(CondensationId, Mathf.Clamp01(condensation));
+            updateMaterial.SetFloat(EvaporationId, Mathf.Clamp(evaporation, 0.2f, 1.4f));
+            updateMaterial.SetFloat(DtId, step);
+            updateMaterial.SetFloat(SimTimeId, simTime);
+            Graphics.Blit(pane.Read, pane.Write, updateMaterial);
+            RenderTexture tmp = pane.Read;
+            pane.Read = pane.Write;
+            pane.Write = tmp;
+            stepped = true;
+        }
+        return stepped;
+    }
+
+    internal RenderTexture StateFor(int key) => panes.TryGetValue(key, out Pane pane) ? pane.Read : null;
+
+    internal Vector2 SaltFor(int key)
+    {
+        if (panes.TryGetValue(key, out Pane pane)) return pane.Salt;
+        uint h = (uint)key * 2654435761u;
+        return new Vector2(((h >> 8) & 1023) / 1023f * 8f, (h & 1023) / 1023f * 8f);
+    }
+
+    internal int PaneCount => panes.Count;
+
+    internal void Release()
+    {
+        foreach (KeyValuePair<int, Pane> pair in panes) ReleaseTargets(pair.Value);
+        panes.Clear();
+        simTime = 0f;
+        pendingTime = 0f;
+    }
+
+    private static void ReleaseTargets(Pane pane)
+    {
+        if (pane.Read != null) { FxRtPool.Disown(pane.Read); UnityEngine.Object.Destroy(pane.Read); pane.Read = null; }
+        if (pane.Write != null) { FxRtPool.Disown(pane.Write); UnityEngine.Object.Destroy(pane.Write); pane.Write = null; }
+    }
+
+    private static void EnsureTargets(Pane pane)
+    {
+        if (pane.Read == null) pane.Read = AllocTarget();
+        if (pane.Write == null) pane.Write = AllocTarget();
+    }
+
+    private static RenderTexture AllocTarget()
+    {
+        var target = new RenderTexture(StateSize, StateSize, 0,
+            RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Repeat,
+            useMipMap = false,
+            autoGenerateMips = false,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        if (!target.Create()) { UnityEngine.Object.Destroy(target); return null; }
+        if (!FxRtPool.Own(target)) { UnityEngine.Object.Destroy(target); return null; }
+        Graphics.SetRenderTarget(target);
+        GL.Clear(false, true, Color.clear);
+        Graphics.SetRenderTarget(null);
+        return target;
+    }
+}
+
+internal sealed class CanopySceneCopy : ScriptableRenderPass, IDisposable
+{
+    private RenderTexture target;
+    private Camera camera;
+    private bool hooked;
+    private int executedFrame = -1;
+    private float parkedAt = -1f;
+
+    internal CanopySceneCopy() { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques; }
+    internal RenderTexture Texture => target;
+    internal bool Ready(Camera glass) => glass == camera && target != null && executedFrame >= Time.frameCount - 1;
+
+    internal void Arm(Camera glass)
+    {
+        camera = glass;
+        if (!hooked)
+        {
+            RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+            hooked = true;
+        }
+    }
+
+    private void OnBeginCamera(ScriptableRenderContext context, Camera rendering)
+    {
+        if (rendering == null || rendering != camera) return;
+        UniversalAdditionalCameraData data = rendering.GetUniversalAdditionalCameraData();
+        if (data == null || data.renderType != CameraRenderType.Overlay || data.scriptableRenderer == null) return;
+        data.scriptableRenderer.EnqueuePass(this);
+    }
+
+    public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+    {
+        if (renderingData.cameraData.camera != camera) return;
+        RenderTextureDescriptor screen = renderingData.cameraData.cameraTargetDescriptor;
+        if (!Ensure(Mathf.Max(1, screen.width / 2), Mathf.Max(1, screen.height / 2))) return;
+        CommandBuffer cmd = CommandBufferPool.Get("Boscali Canopy Scene");
+        try
+        {
+            ScriptableRenderer renderer = renderingData.cameraData.renderer;
+            cmd.Blit(renderer.cameraColorTargetHandle, target);
+            cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
+            context.ExecuteCommandBuffer(cmd);
+            executedFrame = Time.frameCount;
+            parkedAt = -1f;
+        }
+        finally { CommandBufferPool.Release(cmd); }
+    }
+
+    private bool Ensure(int width, int height)
+    {
+        if (target != null && target.width == width && target.height == height) return true;
+        Release();
+        RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
+            ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGBHalf;
+        var created = new RenderTexture(width, height, 0, format)
+        {
+            name = "BoscaliCanopyScene",
+            useMipMap = true,
+            autoGenerateMips = true,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Trilinear,
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+        if (!FxRtPool.Own(created)) { UnityEngine.Object.Destroy(created); return false; }
+        target = created;
+        return true;
+    }
+
+    private void Release()
+    {
+        if (target == null) return;
+        FxRtPool.Disown(target);
+        UnityEngine.Object.Destroy(target);
+        target = null;
+    }
+
+    internal void Park()
+    {
+        if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+        hooked = false;
+        if (target == null) return;
+        if (parkedAt < 0f) parkedAt = Time.unscaledTime;
+        else if (Time.unscaledTime - parkedAt > 5f) Dispose();
+    }
+
+    public void Dispose()
+    {
+        if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+        hooked = false;
+        camera = null;
+        executedFrame = -1;
+        parkedAt = -1f;
+        Release();
+    }
+}
+
+internal sealed class CanopyShaderDressing : IClientEffect
+{
+    private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+    private static readonly int DropTexId = Shader.PropertyToID("_DropTex");
+    private static readonly int SaltId = Shader.PropertyToID("_Salt");
+    private static readonly int MapAxisId = Shader.PropertyToID("_MapAxis");
+    private static readonly int LightId = Shader.PropertyToID("_LightLevel");
+    private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+    private static readonly int SunColorId = Shader.PropertyToID("_SunColor");
+    private static readonly int FogColorId = Shader.PropertyToID("_FogColor");
+    private static readonly int RefractId = Shader.PropertyToID("_Refract");
+    private static readonly int FrostId = Shader.PropertyToID("_Frost");
+    private static readonly int PaneBoundsId = Shader.PropertyToID("_PaneBounds");
+    private static readonly int SceneTexId = Shader.PropertyToID("_SceneTex");
+    private static readonly int SnowId = Shader.PropertyToID("_Snow");
+
+    private const float PatternDensity = 3f;
+    private const float GravityTiles = 0.08f;
+
+    private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+    private readonly CanopyDropletSim sim = new CanopyDropletSim();
+    private readonly Vector2[] flowsTiles = new Vector2[CanopyDropletSim.MaxPanes];
+    private Material material;
+    private Material updateMaterial;
+    private Vector3 sunDirection = Vector3.zero;
+    private Color sunColor = Color.black;
+    private Color fogColor = new Color(0.55f, 0.6f, 0.68f, 1f);
+    private bool refract;
+    private Texture scene;
+    private float recentLiquid, frost, snowfall, snowCover, melt;
+
+    public string EffectId => "canopy";
+
+    public void ReleaseFx()
+    {
+        Detach();
+        sim.Release();
+    }
+
+    public void DescribeFx(IDictionary<string, object> state)
+    {
+        state["fx.canopy.panes"] = sim.PaneCount;
+        state["fx.canopy.materials"] = (material != null ? 1 : 0) + (updateMaterial != null ? 1 : 0);
+        state["fx.canopy.frost"] = frost;
+    }
+
+    internal void SetLighting(Vector3 sunDirWorld, Color sun, Color fog, bool sceneRefraction)
+    {
+        sunDirection = sunDirWorld;
+        sunColor = sun;
+        fogColor = fog;
+        refract = sceneRefraction;
+    }
+
+    internal void SetScene(Texture sceneTexture) => scene = sceneTexture;
+
+    internal void SetColdMoisture(float temperatureC, float deposition, float dt, float snowfall = 0f)
+    {
+        float step = Mathf.Clamp(dt, 0f, 0.1f);
+        recentLiquid = Mathf.Max(Mathf.Clamp01(deposition), Mathf.MoveTowards(recentLiquid, 0f, step / 90f));
+        float snowFrost = Mathf.Lerp(0.35f, 0.6f, Mathf.Clamp01(-temperatureC / 5f));
+        float target = Mathf.Max(AtmosphericSurfaceMath.ColdTarget(temperatureC, recentLiquid), snowFrost * Mathf.Clamp01(snowfall * 2.5f));
+        frost = Mathf.MoveTowards(frost, target, step / (target > frost ? 45f : 90f));
+        this.snowfall = Mathf.Clamp01(snowfall);
+        snowCover = Mathf.MoveTowards(snowCover, this.snowfall, step / (this.snowfall > snowCover ? 2f : 20f));
+        melt = CanopyShaderParams.SnowMelt(temperatureC);
+    }
+
+    internal float SnowCover => snowCover;
+
+    internal void UpdateSim(IReadOnlyList<CanopySurface> surfaces, float rain,
+        float speedNorm, Vector3 slipWorld, float dt, float condensation = 0f, float evaporation = 1f)
+    {
+        if (surfaces == null || surfaces.Count == 0 ||
+            (rain <= 0.001f && condensation <= 0.001f && snowfall <= 0.001f && sim.PaneCount == 0)) return;
+        if (updateMaterial == null)
+        {
+            Shader updateShader = CanopyShaderBundle.GetUpdateShader();
+            if (updateShader == null || !updateShader.isSupported) return;
+            updateMaterial = new Material(updateShader) { name = "BoscaliCanopyDroplets", hideFlags = HideFlags.HideAndDontSave };
+        }
+        int count = Mathf.Min(surfaces.Count, flowsTiles.Length);
+        for (int i = 0; i < count; i++)
+        {
+            CanopySurface surface = surfaces[i];
+            if (surface.Renderer == null || surface.Mesh == null) { flowsTiles[i] = Vector2.zero; continue; }
+            Transform glass = surface.Renderer.transform;
+            Vector3 gravityObj = glass.InverseTransformDirection(Vector3.down) * GravityTiles;
+            Vector3 slipObj = glass.InverseTransformDirection(slipWorld) * PatternDensity;
+            Vector3 flowObj = gravityObj + slipObj;
+            flowsTiles[i] = ProjectFlow(flowObj, MapAxis(surface.Mesh));
+        }
+        using (FxBus.Time("canopy"))
+        {
+            sim.Update(updateMaterial, surfaces, flowsTiles,
+                rain, speedNorm, dt, condensation, evaporation, snowfall, melt);
+        }
+    }
+
+    internal bool Draw(IReadOnlyList<CanopySurface> surfaces, Camera camera, float wetness, float lightLevel)
+    {
+        if (camera == null || surfaces == null || surfaces.Count == 0) return false;
+        if (wetness <= 0.001f && frost <= 0.001f && snowCover <= 0.001f) { sim.Release(); return false; }
+        if (material == null)
+        {
+            Shader shader = CanopyShaderBundle.GetShader();
+            if (shader == null || !shader.isSupported) return false;
+            material = new Material(shader) { name = "BoscaliCanopyRain", hideFlags = HideFlags.HideAndDontSave };
+        }
+        properties.SetFloat(IntensityId, wetness);
+        properties.SetFloat(LightId, Mathf.Clamp(lightLevel, 0.04f, 1f));
+        properties.SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
+        properties.SetColor(SunColorId, sunColor);
+        properties.SetColor(FogColorId, fogColor);
+        bool refracting = refract && scene != null;
+        properties.SetFloat(RefractId, refracting ? 1f : 0f);
+        if (refracting) properties.SetTexture(SceneTexId, scene);
+        properties.SetFloat(FrostId, frost);
+        properties.SetFloat(SnowId, snowCover);
+        bool drawn = false;
+        for (int i = 0; i < surfaces.Count; i++)
+        {
+            CanopySurface surface = surfaces[i];
+            MeshRenderer renderer = surface.Renderer;
+            if (renderer == null || surface.Mesh == null || !renderer.enabled ||
+                !renderer.gameObject.activeInHierarchy || renderer.forceRenderingOff ||
+                (surface.Lod != null && !renderer.isVisible) ||
+                (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0) continue;
+            int key = CanopyDropletSim.KeyFor(renderer.GetInstanceID(), surface.Submesh);
+            RenderTexture state = sim.StateFor(key);
+            if (state == null && frost <= 0.001f) continue;
+            Vector2 salt = sim.SaltFor(key);
+            properties.SetTexture(DropTexId, state != null ? (Texture)state : Texture2D.blackTexture);
+            properties.SetVector(SaltId, new Vector4(salt.x, salt.y, 0f, 0f));
+            int axis = MapAxis(surface.Mesh);
+            properties.SetFloat(MapAxisId, axis);
+            Bounds b = surface.Mesh.bounds;
+            properties.SetVector(PaneBoundsId, axis == 0 ? new Vector4(b.min.x, b.min.y, b.max.x, b.max.y) :
+                axis == 1 ? new Vector4(b.min.z, b.min.y, b.max.z, b.max.y) : new Vector4(b.min.x, b.min.z, b.max.x, b.max.z));
+            Graphics.DrawMesh(surface.Mesh, renderer.localToWorldMatrix, material,
+                renderer.gameObject.layer, camera, surface.Submesh, properties,
+                ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
+            drawn = true;
+        }
+        return drawn;
+    }
+
+    private static int MapAxis(Mesh mesh)
+    {
+        Vector3 size = mesh.bounds.size;
+        if (size.z <= size.x && size.z <= size.y) return 0;
+        return size.x <= size.y ? 1 : 2;
+    }
+
+    private static Vector2 ProjectFlow(Vector3 flowObj, int axis)
+    {
+        if (axis == 1) return new Vector2(flowObj.z, flowObj.y);
+        if (axis == 2) return new Vector2(flowObj.x, flowObj.z);
+        return (Vector2)flowObj;
+    }
+
+    internal void Detach()
+    {
+        sim.Release();
+        if (material != null) UnityEngine.Object.Destroy(material);
+        material = null;
+        if (updateMaterial != null) UnityEngine.Object.Destroy(updateMaterial);
+        updateMaterial = null;
+        recentLiquid = frost = snowfall = snowCover = melt = 0f;
+    }
+
+    internal void ClearWater() => sim.Release();
+}

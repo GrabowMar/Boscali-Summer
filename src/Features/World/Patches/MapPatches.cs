@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using NuclearOption.BuildScripts;
+using NuclearOption.Effects;
+using NuclearOption.MissionEditorScripts;
+using NuclearOption.SavedMission;
+using NuclearOption.SceneLoading;
+using UnityEngine;
+using BoscaliSummer.Features.World.Runtime;
+
+namespace BoscaliSummer.Features.World.Patches;
+
+using Mission = NuclearOption.SavedMission.Mission;
+
+[HarmonyPatch(typeof(MapLoader))]
+internal static class MapLoaderListPatch
+{
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(MapLoader.CanLoad))]
+    [HarmonyPatch(nameof(MapLoader.TryGetMapName))]
+    [HarmonyPatch(nameof(MapLoader.TryResolveKey))]
+    private static void Prefix(MapLoader __instance) => EnsureListed(__instance);
+
+    internal static void EnsureListed(MapLoader loader)
+    {
+        try { MapCatalog.EnsureListed(loader); }
+        catch (Exception e) { PatchGuard.Report("Maps.List", e); }
+    }
+}
+
+[HarmonyPatch(typeof(MapSettingsManager), nameof(MapSettingsManager.EnableMap))]
+internal static class MapEnablePatch
+{
+    private static void Prefix(MapSettingsManager __instance, string mapName)
+    {
+        try { MapCatalog.EnsureEnabled(__instance, mapName); }
+        catch (Exception e) { PatchGuard.Report("Maps.Enable", e); }
+    }
+}
+
+[HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
+internal static class MapGridPatch
+{
+    private static void Prefix(LevelInfo __instance, MapSettings mapSettings)
+    {
+        try
+        {
+            float had = BattlefieldGrid.mapSize, want = mapSettings.MapSize.x;
+            if (Mathf.Abs(had - want) < 1f || want <= 0f || __instance.hashGridSize <= 0f) return;
+            int units = BattlefieldGrid.gridLookup?.Sum(q => q.units.Count) ?? -1;
+            int obstacles = BattlefieldGrid.gridLookup?.Sum(q => q.obstacles.Count) ?? -1;
+            BattlefieldGrid.GenerateGrid(want, __instance.hashGridSize);
+            MapCatalog.Log?.LogInfo("[Maps] Battlefield grid rebuilt for " + want + " m (it was " + had + " m, cells of " + __instance.hashGridSize +
+                " m; it held " + units + " units and " + obstacles + " obstacles).");
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.Grid", e); }
+    }
+}
+
+[HarmonyPatch(typeof(MapSettingsManager), nameof(MapSettingsManager.LoadMap))]
+internal static class MapLoadTimePatch
+{
+    private static void Prefix(out System.Diagnostics.Stopwatch __state) => __state = System.Diagnostics.Stopwatch.StartNew();
+
+    private static void Postfix(System.Diagnostics.Stopwatch __state, MapSettings __result)
+    {
+        if (__result == null || __state == null) return;
+        MapCatalog.Log?.LogInfo("[Maps] " + __result.name + " put in the scene in " + __state.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
+            " s; working set " + MapCatalog.WorkingSetMiB() + " MiB.");
+    }
+}
+
+[HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
+internal static class MapGroundPatch
+{
+    private static void Postfix(MapSettings mapSettings)
+    {
+        try { MapGround.Attach(mapSettings); }
+        catch (Exception e) { PatchGuard.Report("Maps.Ground", e); }
+    }
+}
+
+[HarmonyPatch(typeof(MissionEditorNewMenuV2), "Awake")]
+internal static class NewMissionTilesPatch
+{
+    private static void Prefix(MapLoader ___mapLoader, ref NewMissionMapButton[] ___mapButtons, NewMissionMapButton ___mapButtonPrefab, RectTransform ___mapListParent)
+    {
+        try
+        {
+            MapLoader loader = ___mapLoader;
+            NewMissionMapButton[] buttons = ___mapButtons;
+            MapCatalog.EnsureListed(loader);
+            if (loader == null || buttons == null || buttons.Length == 0) return;
+            NewMissionMapButton source = ___mapButtonPrefab != null ? ___mapButtonPrefab : buttons[0];
+            Transform parent = ___mapListParent != null ? ___mapListParent : buttons[0].transform.parent;
+            var tiles = buttons.ToList();
+            for (int i = tiles.Count; i < loader.Maps.Length; i++)
+            {
+                NewMissionMapButton tile = UnityEngine.Object.Instantiate(source, parent);
+                tile.name = "MapTile_" + loader.Maps[i].PrefabName;
+                tile.SetMap(loader.Maps[i]);
+                tiles.Add(tile);
+            }
+            ___mapButtons = tiles.ToArray();
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.NewMissionTiles", e); }
+    }
+}
+
+[HarmonyPatch(typeof(Mission), "SetupAirbase")]
+internal static class MapForeignAirbasePatch
+{
+    private static void Prefix(Mission __instance)
+    {
+        try
+        {
+            if (__instance?.airbases == null || MapCatalog.Loaded() == null) return;
+            var lookup = FactionRegistry.airbaseLookup;
+            __instance.airbases.RemoveAll(a => a != null && a.IsOverride && !a.IsAttached() && !lookup.ContainsKey(a.UniqueName));
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.ForeignAirbases", e); }
+    }
+}
+
+[HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.LoadMission))]
+internal static class MapLaunchPatch
+{
+    internal static Func<string, Mission> Resolve;
+
+    [HarmonyAfter("com.marci.boscalisummer.module.mission", "com.marci.boscalisummer.module.scenario", "com.marci.boscalisummer.module.gamemodes")]
+    private static bool Prefix(string missionName, ref Mission __result)
+    {
+        if (Resolve == null || string.IsNullOrEmpty(missionName)) return true;
+        try
+        {
+            Mission mission = Resolve(missionName);
+            if (mission == null) return true;
+            __result = mission;
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.Launch", e);
+            return true;
+        }
+    }
+}
+
+// Revetment spawn points sit ~1.5 m under the building base, and the baked terrain can rise above pad height, so on
+// our maps each building hangar gets a "bs_spawn_ground" point on the ground under its spawn point (the original
+// transform and its children, e.g. doors, stay put). Every peer computes it from the same static terrain: the server
+// in Hangar.OnStartServer, clients in Hangar.OnStartClient, because a remote client places its own copy of a hangar-spawned
+// aircraft at spawningHangar.GetSpawnTransform(). Clients finish MapLoader.Load before SceneReadyMessage, so the
+// terrain colliders exist before any building spawns there. Ships/carriers are skipped (only Building hangars).
+[HarmonyPatch]
+internal static class MapAirfieldGroundPatch
+{
+    private const string GroundName = "bs_spawn_ground";
+    private const float CastAbove = 30f;
+    private const float CastLength = 40f;
+    private const float MinLift = 0.02f;
+    private const float MaxLift = 6f;
+
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.HangarOnStartServer;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(Hangar __instance)
+    {
+        try
+        {
+            if (__instance != null) LiftBuilding(__instance.GetComponentInParent<Building>());
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.AirfieldGround", e); }
+    }
+
+    // Idempotent: a building whose hangars were already lifted (host runs both hooks) lifts and logs nothing.
+    internal static void LiftBuilding(Building building)
+    {
+        if (building == null || MapCatalog.Loaded() == null) return;
+        Hangar[] hangars = building.GetComponentsInChildren<Hangar>(true);
+        if (hangars.Length == 0) return;
+        // A client instantiates at the server's local (floating-origin) position; Building.OnStartClient snaps it to
+        // startPosition, but its listener may fire after the Hangar's. Do the same snap first so we probe the right column.
+        building.transform.position = building.startPosition.ToLocalPosition();
+        Physics.SyncTransforms();
+        float lifted = 0f;
+        foreach (Hangar hangar in hangars) lifted = Mathf.Max(lifted, Lift(hangar, building.transform));
+        if (lifted > 0f)
+            MapCatalog.Log?.LogInfo("[Maps] " + building.name + ": hangar spawn raised " + lifted.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " m to the ground");
+    }
+
+    private static float Lift(Hangar hangar, Transform root)
+    {
+        Transform spawn = hangar.spawnTransform;
+        if (spawn == null || spawn == root || spawn.parent == null || spawn.name == GroundName) return 0f;
+        Vector3 at = spawn.position;
+        float ground = float.NegativeInfinity;
+        foreach (RaycastHit hit in Physics.RaycastAll(at + Vector3.up * CastAbove, Vector3.down, CastLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+            if (!hit.collider.transform.IsChildOf(root) && hit.point.y > ground) ground = hit.point.y;
+        float lift = ground - at.y;
+        if (lift <= MinLift || lift >= MaxLift) return 0f;
+        Transform point = new GameObject(GroundName).transform;
+        point.SetParent(spawn.parent, false);
+        point.SetPositionAndRotation(new Vector3(at.x, ground, at.z), spawn.rotation);
+        hangar.spawnTransform = point;
+        return lift;
+    }
+}
+
+[HarmonyPatch]
+internal static class MapAirfieldGroundClientPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.HangarOnStartClient;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(Hangar __instance)
+    {
+        try
+        {
+            if (__instance == null) return;
+            MapAirfieldGroundPatch.LiftBuilding(__instance.GetComponentInParent<Building>());
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.AirfieldGround", e); }
+    }
+}
+
+// AIPilotTaxiState.EjectCheck (every 5 s) abandons a taxiing aircraft the moment its wings are banked past 2.87°. It is
+// meant for an aircraft tipped over on the ground, but our baked airfields have small steps (hangar sills, apron and
+// terrain seams) that roll a taxiing aircraft 3-5° for under a second, and the AI then gives up on a healthy plane.
+// On our maps it bails only when the bank is past 5.7° on two checks in a row; vanilla maps keep the game's check.
+[HarmonyPatch]
+internal static class MapTaxiTiltPatch
+{
+    private const float TippedDot = 0.1f; // |dot(right, up)| = sin(bank): 5.7°
+    private static readonly ConditionalWeakTable<AIPilotTaxiState, StrongBox<int>> Strikes = new ConditionalWeakTable<AIPilotTaxiState, StrongBox<int>>();
+
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotTaxiEjectCheck;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(AIPilotTaxiState __instance)
+    {
+        try
+        {
+            if (MapCatalog.Loaded() == null) return true;
+            Aircraft aircraft = __instance.aircraft;
+            if (aircraft == null || aircraft.cockpit == null || aircraft.cockpit.xform == null) return true;
+            StrongBox<int> strikes = Strikes.GetValue(__instance, _ => new StrongBox<int>());
+            bool tipped = Mathf.Abs(Vector3.Dot(aircraft.cockpit.xform.right, Vector3.up)) > TippedDot;
+            strikes.Value = tipped ? strikes.Value + 1 : 0;
+            if (strikes.Value >= 2) __instance.disembarking = true;
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.TaxiTilt", e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class MapTaxiRunwayExitPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotTaxiSearchForAirbase;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(AIPilotTaxiState __instance)
+    {
+        try
+        {
+            Airbase airbase = __instance.airbase;
+            Transform exit = __instance.exitTaxiPoint;
+            if (airbase == null || exit == null || __instance.pathfinder == null || MapCatalog.Loaded() == null) return;
+            Transform pad = airbase.transform.parent;
+            if (pad == null || !pad.name.StartsWith("strip_", StringComparison.Ordinal)) return;
+            // The initial rollout is along the runway to the selected exit. The game switches to taxi-network
+            // routing there. Its call with a null network clears the path without setting a direct waypoint.
+            __instance.pathfinder.Shortcut(exit.GlobalPosition());
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.TaxiRunwayExit", e); }
+    }
+}
+
+[HarmonyPatch(typeof(TerrainHeightMap), nameof(TerrainHeightMap.BakeWindow))]
+internal static class MapTerrainHeightBakePatch
+{
+    private static void Prefix(TerrainHeightMap __instance, Vector2Int windowIndex)
+    {
+        try { MapTerrainHeightBake.Bake(__instance, windowIndex); }
+        catch (Exception e) { PatchGuard.Report("Maps.TerrainHeight", e); }
+    }
+}

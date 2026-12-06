@@ -1,0 +1,122 @@
+using System;
+using System.Linq;
+using BepInEx.Configuration;
+using BoscaliSummer.Features.World.Domain;
+using BoscaliSummer.Features.World.Patches;
+using BoscaliSummer.Features.World.Presentation;
+using BoscaliSummer.Features.World.Runtime;
+using BoscaliSummer.Features.World.Visuals;
+
+namespace BoscaliSummer.Features.World;
+
+internal sealed class WorldModule : FeatureModule
+{
+    private const int MapLayoutVersion = 2;
+
+    public override string Id => "world";
+    public override string DisplayName => "Maps, Weather & Sea Structures";
+
+    public override ModuleMetadata[] SubSystems => new[]
+    {
+        new ModuleMetadata("maps", "Custom maps"),
+        new ModuleMetadata("sea-content", "Sea structure templates"),
+        new ModuleMetadata("sea", "Sea structures"),
+        new ModuleMetadata("weather", "Weather"),
+    };
+
+    public override Type[] PatchTypes => new[]
+    {
+        typeof(MapLoaderListPatch),
+        typeof(MapEnablePatch),
+        typeof(NewMissionTilesPatch),
+        typeof(MapLaunchPatch),
+        typeof(MapGroundPatch),
+        typeof(MapForeignAirbasePatch),
+        typeof(MapAirfieldGroundPatch),
+        typeof(MapAirfieldGroundClientPatch),
+        typeof(MapTaxiTiltPatch),
+        typeof(MapTaxiRunwayExitPatch),
+        typeof(MapGridPatch),
+        typeof(MapLoadTimePatch),
+        typeof(MapTerrainHeightBakePatch),
+        typeof(SeaEncyclopediaPatch),
+        typeof(SeaPrefabPatch),
+        typeof(SeaFacilityCategoryPatch),
+        typeof(CloudSeekerPatch),
+        typeof(RainRadarPatch),
+    };
+
+    private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash + "." + MapLayoutVersion;
+
+    public override void Install(ModuleContext ctx)
+    {
+        // Maps
+        var missions = new MapMissions();
+        MapLoadPatch.BeforeLoad += MapLoaderListPatch.EnsureListed;
+        BoscaliMission.ExtraGroups += missions.Groups;
+        BoscaliMission.Labels += missions.Label;
+        MapLaunchPatch.Resolve = missions.Launch;
+        MapBuilds.Catalog = () => string.Join(",", MapCatalog.All.Select(Entry));
+        MapBuilds.Hosted = () =>
+        {
+            var network = GameAccess.NetworkManagerOrNull;
+            var key = network != null ? network.MapKey : null;
+            MapEntry entry = key.HasValue ? MapCatalog.Find(key.Value.Path) : null;
+            return entry != null ? Entry(entry) : "";
+        };
+        MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
+        MapScenery.Configure(ctx.Logger);
+        MapCatalog.Log = ctx.Logger;
+        MapTerrain.BindMode(ctx.Settings("Maps").Entry("Terrain", "auto",
+            "How the ground of the mod's maps is drawn: auto (the GPU terrain when this machine runs it), gpu (always; an error " +
+            "is logged when it cannot), mesh (the coarse fallback mesh, for bug reports). Collision is the same in every mode.",
+            new AcceptableValueList<string>("auto", "gpu", "mesh")));
+
+        // Sea structures
+        var seaSettings = new SeaStructureSettings(ctx.Settings("SeaStructures"));
+        SeaStructureService seaService = ctx.AddSceneService<SeaStructureService>(20);
+        seaService.Configure(seaSettings);
+        ctx.AddService(seaService);
+
+        // Weather
+        var weatherSettings = new WeatherSettings(ctx.Settings("Weather"));
+        ctx.AddKey("WEATHER CONSOLE", "Open or close the host weather desk and front radar.", weatherSettings.ConsoleKey);
+
+        WeatherNet weatherNet = ctx.AddComponent<WeatherNet>();
+        WeatherManager weather = ctx.AddSceneService<WeatherManager>(10);
+        weather.Configure(weatherSettings, weatherNet, ctx.Logger, ctx.Net);
+        weather.RegisterClientEffects(ctx);
+
+        OceanDressing ocean = ctx.AddSceneService<OceanDressing>(20);
+        ocean.Configure(weatherSettings, weather, ctx.Logger);
+        ctx.AddService(weather);
+
+        ctx.AddNetMessage<WeatherSyncMessage>(WeatherNet.Write, WeatherNet.Read, onClient: weatherNet.ReceiveWeatherSync);
+        ctx.AddMfdPage(new WeatherMfdPanel(weatherSettings, weather));
+
+        WeatherState.BindEnvironment(weather.TryGet);
+        WeatherState.BindSampler(weather.TrySampleView);
+        WeatherState.BindCanopyGlass(CanopyGlassView.Resolve);
+        WeatherState.CloudVolume.Bind(CloudVolumeView.GetNoise, CloudVolumeView.HasResolved, CloudVolumeView.TryGetLight);
+        WeatherState.Director.Bind(weather.Hold, weather.Resume, weather.OpenConsole);
+        WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value;
+
+        ctx.OnTeardown(() =>
+        {
+            WeatherState.ClearBindings();
+            CanopyGlassResolver.ResetForScene();
+            HighAltitudeSky.Clear();
+            WeatherClimate.Local = null;
+            MapLoadPatch.BeforeLoad -= MapLoaderListPatch.EnsureListed;
+            BoscaliMission.ExtraGroups -= missions.Groups;
+            BoscaliMission.Labels -= missions.Label;
+            MapLaunchPatch.Resolve = null;
+            MapBuilds.Catalog = MapBuilds.Hosted = () => "";
+            MapClimate.Current = () => null;
+            MapTerrain.BindMode(null);
+            MapScenery.Configure(null);
+            MapCatalog.Log = null;
+            MapKitCatalog.Close();
+        });
+    }
+}
