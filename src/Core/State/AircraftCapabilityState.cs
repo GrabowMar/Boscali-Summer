@@ -3,14 +3,32 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.State;
 
-internal enum CarrierBayAction { Launch, Recall, WaveOff }
+internal enum CarrierBayAction { Launch, LaunchBoth, Recall, WaveOff, TaskTargets }
 
 internal struct CarrierBayStatus
 {
     internal string Slots;
     internal string LaunchBlocked;
+    internal string LaunchBothBlocked;
     internal string RecallBlocked;
     internal string WaveOffBlocked;
+    internal string TaskBlocked;
+}
+
+internal enum GrozaFireMode : byte { AllThreats = 0, SelectedOnly = 1, HoldFire = 2 }
+
+internal enum GrozaRailMode : byte { Auto = 0, Deploy = 1, Stow = 2 }
+
+internal struct GrozaControlStatus
+{
+    internal GrozaFireMode FireMode;
+    internal bool HasTrident;
+    internal GrozaRailMode RailMode;
+    internal string RailState;
+    internal bool HasCargo;
+    internal int CargoRemaining;
+    internal int CargoQueued;
+    internal bool RampHeld;
 }
 
 internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy }
@@ -284,6 +302,80 @@ internal static class AircraftCapabilityState
         public static void Unbind() => handler = null;
     }
 
+    internal static class Groza
+    {
+        public delegate bool StatusReader(out GrozaControlStatus status);
+
+        private static StatusReader reader;
+        private static Action cycleFireMode;
+        private static Action cycleRailMode;
+        private static Action toggleRampHold;
+        private static Action toggleCargoDropAll;
+
+        public static bool Available => reader != null;
+
+        public static bool TryRead(out GrozaControlStatus status)
+        {
+            if (reader != null) return reader(out status);
+            status = default;
+            return false;
+        }
+
+        public static void CycleFireMode() => cycleFireMode?.Invoke();
+        public static void CycleRailMode() => cycleRailMode?.Invoke();
+        public static void ToggleRampHold() => toggleRampHold?.Invoke();
+        public static void ToggleCargoDropAll() => toggleCargoDropAll?.Invoke();
+
+        public static void Bind(
+            StatusReader onRead,
+            Action onCycleFireMode,
+            Action onCycleRailMode,
+            Action onToggleRampHold,
+            Action onToggleCargoDropAll)
+        {
+            reader = onRead;
+            cycleFireMode = onCycleFireMode;
+            cycleRailMode = onCycleRailMode;
+            toggleRampHold = onToggleRampHold;
+            toggleCargoDropAll = onToggleCargoDropAll;
+        }
+
+        public static void Unbind()
+        {
+            reader = null;
+            cycleFireMode = null;
+            cycleRailMode = null;
+            toggleRampHold = null;
+            toggleCargoDropAll = null;
+        }
+    }
+
+    internal static class TargetCycle
+    {
+        private static Func<bool> getEnabled;
+        private static Action toggleEnabled;
+        private static Action cycleNow;
+
+        public static bool Available => getEnabled != null;
+        public static bool Enabled => getEnabled != null && getEnabled();
+        public static void Toggle() => toggleEnabled?.Invoke();
+        public static void Next() => cycleNow?.Invoke();
+
+        public static void Bind(Func<bool> onGetEnabled, Action onToggle, Action onNext)
+        {
+            getEnabled = onGetEnabled;
+            toggleEnabled = onToggle;
+            cycleNow = onNext;
+        }
+
+        public static void Unbind()
+        {
+            getEnabled = null;
+            toggleEnabled = null;
+            cycleNow = null;
+        }
+    }
+
     public static void ResetForScene()
     {
     }
@@ -296,6 +388,8 @@ internal static class AircraftCapabilityState
         Skylark.Unbind();
         Skywell.Unbind();
         CarrierBay.Unbind();
+        Groza.Unbind();
+        TargetCycle.Unbind();
         Drones.Unbind();
     }
 }

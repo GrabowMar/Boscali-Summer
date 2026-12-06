@@ -106,7 +106,18 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
 
         public bool HasBayDoors, BayDoorsOpen;
         public bool HasFighterBay;
-        public string FighterBaySlots, LaunchFighterBlocked, RecallFightersBlocked, WaveOffBlocked;
+        public string FighterBaySlots, LaunchFighterBlocked, LaunchBothBlocked, RecallFightersBlocked, WaveOffBlocked, TaskFightersBlocked;
+
+        public bool HasGrozaControl;
+        public int GrozaFireMode;
+        public bool GrozaHasTrident;
+        public int GrozaRailMode;
+        public string GrozaRailState = "";
+        public bool GrozaHasCargo;
+        public int GrozaCargoRemaining, GrozaCargoQueued;
+        public bool GrozaRampHeld;
+
+        public bool HasTargetCycle, TargetCycleOn;
 
         public bool CargoZoneAvailable, CargoZoneSet, CargoZoneCapable, CargoFixAvailable;
         public string CargoZoneLeg = "", CargoFixName = "";

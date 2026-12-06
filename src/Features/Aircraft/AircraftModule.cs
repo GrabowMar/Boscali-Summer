@@ -55,15 +55,29 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneSelfHitPatch),
                 typeof(MegaplaneTurretPatch),
                 typeof(MegaplaneCargoReleasePatch),
+                typeof(MegaplaneCargoDestroyPatch),
+                typeof(MegaplaneCargoRearmPatch),
+                typeof(MegaplaneCargoSpawnCorridorPatch),
                 typeof(MegaplaneLoadoutPatch),
                 typeof(MegaplaneAiLoadoutPatch),
                 typeof(MegaplaneSavedLoadoutPatch),
                 typeof(MegaplaneCargoStationPatch),
+                typeof(MegaplanePresetMenuPatch),
+                typeof(MegaplanePresetDropdownPatch),
                 typeof(MegaplaneBatteryFirePatch),
                 typeof(MegaplaneBatterySafetyPatch),
                 typeof(MegaplaneBatteryBulletPatch),
                 typeof(MegaplaneBatteryVolleyPatch),
                 typeof(MegaplaneBatteryAimPatch),
+                typeof(MegaplaneGunInterlockPatch),
+                typeof(MegaplaneTurretSearchPatch),
+                typeof(MegaplaneTurretPriorityPatch),
+                typeof(MegaplaneTurretScopePatch),
+                typeof(MegaplaneTurretRpcPatch),
+                typeof(MegaplaneActiveStationPatch),
+                typeof(MegaplaneAutoControlPatch),
+                typeof(MegaplaneTargetCycleLaunchPatch),
+                typeof(MegaplaneTargetCycleGunPatch),
                 typeof(MegaplaneSiloSelectPatch),
                 typeof(MegaplaneSiloFirePatch),
                 typeof(MegaplanePreviewPatch),
@@ -156,6 +170,16 @@ internal sealed class AircraftModule : FeatureModule
         // KY-44 Groza
         MapLoadPatch.WrapResult = MegaplaneClientMapReady.WaitIfNeeded;
         AircraftCapabilityState.CarrierBay.Bind(MegaplaneBayControls.TryRead, MegaplaneBayControls.Request);
+        AircraftCapabilityState.Groza.Bind(
+            MegaplaneControls.TryRead,
+            MegaplaneControls.CycleFireMode,
+            MegaplaneControls.CycleRailMode,
+            MegaplaneControls.ToggleRampHold,
+            MegaplaneControls.ToggleCargoDropAll);
+        AircraftCapabilityState.TargetCycle.Bind(
+            () => MegaplaneTargetCycle.Enabled,
+            MegaplaneTargetCycle.Toggle,
+            MegaplaneTargetCycle.CycleNowManual);
         ctx.AddSceneService<MegaplaneNet>(55);
         ctx.AddNetMessage<MegaplaneStateMessage>(MegaplaneWire.WriteState, MegaplaneWire.ReadState, onClient: MegaplaneNet.ReceiveState);
         ctx.AddNetMessage<MegaplaneAskMessage>(MegaplaneWire.WriteAsk, MegaplaneWire.ReadAsk, onServer: MegaplaneNet.ReceiveAsk);
@@ -202,6 +226,9 @@ internal sealed class AircraftModule : FeatureModule
             }
             MapLoadPatch.WrapResult = null;
             AircraftCapabilityState.CarrierBay.Unbind();
+            AircraftCapabilityState.Groza.Unbind();
+            AircraftCapabilityState.TargetCycle.Unbind();
+            MegaplaneTargetCycle.ClearPending();
             if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
             if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;

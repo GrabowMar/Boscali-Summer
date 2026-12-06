@@ -116,8 +116,22 @@ internal static partial class MenuGame
             w.HasFighterBay = true;
             w.FighterBaySlots = status.Slots;
             w.LaunchFighterBlocked = status.LaunchBlocked;
+            w.LaunchBothBlocked = status.LaunchBothBlocked;
             w.RecallFightersBlocked = status.RecallBlocked;
             w.WaveOffBlocked = status.WaveOffBlocked;
+            w.TaskFightersBlocked = status.TaskBlocked;
+        }
+        if (AircraftCapabilityState.Groza.Available && AircraftCapabilityState.Groza.TryRead(out GrozaControlStatus groza))
+        {
+            w.HasGrozaControl = true;
+            w.GrozaFireMode = (int)groza.FireMode;
+            w.GrozaHasTrident = groza.HasTrident;
+            w.GrozaRailMode = (int)groza.RailMode;
+            w.GrozaRailState = MenuText.Upper(groza.RailState, 16);
+            w.GrozaHasCargo = groza.HasCargo;
+            w.GrozaCargoRemaining = groza.CargoRemaining;
+            w.GrozaCargoQueued = groza.CargoQueued;
+            w.GrozaRampHeld = groza.RampHeld;
         }
         w.CargoZoneAvailable = LandingZoneState.Available;
         if (LandingZoneState.Available && LandingZoneState.TryGetLocal(out GlobalPosition point))
@@ -232,6 +246,8 @@ internal static partial class MenuGame
         CombatHUD hud = CombatHUD.i;
         w.HudReady = hud != null;
         if (hud == null) return;
+        w.HasTargetCycle = AircraftCapabilityState.TargetCycle.Available;
+        w.TargetCycleOn = w.HasTargetCycle && AircraftCapabilityState.TargetCycle.Enabled;
         if (TryAircraft(out Aircraft own))
         {
             w.Threats = NearestThreat(own, out _, out float metres);
@@ -276,7 +292,14 @@ internal static partial class MenuGame
             case "defence/radar": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.Radar, a)) a.CmdToggleRadar(); });
             case "defence/chaff": return () => { if (ChaffDispenser.Instance != null) ChaffDispenser.Instance.Pop(); };
             case "weapons/bay": return With(ToggleBayDoors);
+            case "weapons/groza/firemode": return AircraftCapabilityState.Groza.CycleFireMode;
+            case "weapons/groza/cyclefire": return AircraftCapabilityState.TargetCycle.Toggle;
+            case "weapons/groza/railmode": return AircraftCapabilityState.Groza.CycleRailMode;
+            case "weapons/groza/ramphold": return AircraftCapabilityState.Groza.ToggleRampHold;
+            case "weapons/groza/dropall": return AircraftCapabilityState.Groza.ToggleCargoDropAll;
             case "weapons/fighters/launch": return () => AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.Launch);
+            case "weapons/fighters/launchboth": return () => AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.LaunchBoth);
+            case "weapons/fighters/task": return () => AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.TaskTargets);
             case "weapons/fighters/recall": return () => AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.Recall);
             case "weapons/fighters/waveoff": return () => AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.WaveOff);
             case "weapons/cargo/setzone": return SetCargoZone;
@@ -284,6 +307,8 @@ internal static partial class MenuGame
             case "weapons/cargo/map": return () => { OpenMap(); AvConsole.Open("MAP", "TOOLS"); };
             case "targets/threat": return With(LockNearestThreat);
             case "targets/inbound": return With(TargetInbound);
+            case "targets/cyclefire": return AircraftCapabilityState.TargetCycle.Toggle;
+            case "targets/next": return AircraftCapabilityState.TargetCycle.Next;
             case "targets/keep": return With(KeepNearest);
             case "targets/droplast": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectLast(); };
             case "targets/clear": return () => { if (CombatHUD.i != null) CombatHUD.i.DeselectAll(true); };

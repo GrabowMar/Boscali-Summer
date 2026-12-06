@@ -181,11 +181,10 @@ internal static class MegaplaneTemplate
         if (!GameManager.IsHeadless) MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes, cockpitFittings);
         MegaplaneLod.Install(nodes, cockpitFittings);
         definition.description = $"A fission-powered heavy aircraft with a {definition.width:0} m span and eight engine pods. " +
-            "The cargo / invasion fit carries vehicles, paratroops and a Skywell tender. The drone / fighter carrier equips the wing racks and six protected launch cells " +
-            "and carries two parasite fighters. Choose Revokers or Vortices and hold course and speed to recover them. " +
-            "The destroyer trades its fighter pair for the retractable RG-240 Trident and equips both dorsal missile batteries and fixed wing guns. " +
-            "The belly bay can also take two twelve-round ALM-C450 cruise missile pallets. " +
-            "Each forward and aft rack pair can be fitted separately. All three roles retain the coil batteries, flank rail howitzers and 480 flares. " +
+            "Pick one of three presets in the loadout menu — Cargo Groza, Carrier Groza, or Destroyer Groza — with focused role customisation on top. " +
+            "Cargo Groza carries vehicles, paratroops, a Skywell tender and forward VLS. Carrier Groza operates two recoverable parasite fighters (Vortex or Revoker with selectable Standard / CAP / Strike fits), wing drones and aft VLS. " +
+            "Destroyer Groza pairs the retractable RG-240 Trident or 24-round ALM-C450 cruise bank with twin VLS batteries and heavy strike racks. " +
+            "All three roles retain coordinated CR-30 Coil batteries, flank rail howitzers, 480 flares, and radial-menu fire control with target cycling on fire. " +
             "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
         MegaplaneGuns.Graft(encyclopedia, aircraft, nodes);
         MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
@@ -193,6 +192,7 @@ internal static class MegaplaneTemplate
         go.AddComponent<MegaplaneOutfit>();
         MegaplaneStores.Build(encyclopedia, aircraft, p, nodes);
         go.AddComponent<MegaplaneDefence>();
+        go.AddComponent<MegaplaneFireControl>();
         definition.mass = Mass;
         go.GetComponent<Rigidbody>().mass = Mass;
         go.AddComponent<MegaplaneDamage>();

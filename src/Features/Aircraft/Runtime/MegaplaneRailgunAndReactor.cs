@@ -30,6 +30,7 @@ internal sealed class MegaplaneRailgun : MonoBehaviour
     private Player remotePilot;
     private readonly List<(Transform Door, Quaternion BaseRotation, float Sign, bool Front)> doors = new();
     private Aircraft aircraft;
+    private MegaplaneFireControl fireControl;
     private AeroPart carrierPart;
     private MeshRenderer coil;
     private MaterialPropertyBlock glow;
@@ -37,6 +38,7 @@ internal sealed class MegaplaneRailgun : MonoBehaviour
     private int glowSlot = -1;
     private float glowStrength = -1f;
     private float shotAt = float.NegativeInfinity;
+    private bool gearStowNotified;
 
     internal RailgunPhase Phase { get; private set; }
     internal float Door { get; private set; }
@@ -89,6 +91,7 @@ internal sealed class MegaplaneRailgun : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
+        fireControl = GetComponent<MegaplaneFireControl>();
         carrierPart = elevator.GetComponentInParent<AeroPart>(true);
         yawRest = yaw.localRotation;
         pitchRest = pitch.localRotation;
@@ -131,7 +134,7 @@ internal sealed class MegaplaneRailgun : MonoBehaviour
         if (elevator == null) return;
         Phase = RailgunPhase.Stowed;
         Door = Lower = Recoil = 0f;
-        lastWant = remoteWant = false;
+        lastWant = remoteWant = gearStowNotified = false;
         elevator.localPosition = restLocal;
         if (turret != null) turret.SetStowed(true);
         foreach ((Transform door, Quaternion rest, float _, bool _) in doors) if (door != null) door.localRotation = rest;
@@ -171,19 +174,47 @@ internal sealed class MegaplaneRailgun : MonoBehaviour
     private void Update()
     {
         if (aircraft == null || elevator == null) return;
+        GrozaRailMode railMode = fireControl != null ? fireControl.RailMode : GrozaRailMode.Auto;
         bool want = remoteWant;
         if (aircraft.IsServer)
         {
-            WeaponStation station = turret != null ? turret.GetWeaponStation() : null;
-            Unit target = turret != null ? turret.GetTarget() : null;
+            if (railMode == GrozaRailMode.Stow)
+            {
+                want = false;
+            }
+            else if (railMode == GrozaRailMode.Deploy)
+            {
+                want = true;
+            }
+            else
+            {
+                WeaponStation station = turret != null ? turret.GetWeaponStation() : null;
+                Unit target = turret != null ? turret.GetTarget() : null;
 
-            bool remoteSelected = RemoteSelected;
-            if (!remoteSelected) remotePilot = null;
-            bool pilotSelected = remoteSelected || (aircraft.Player != null && aircraft.Player.IsLocalPlayer && Selected);
-            bool deploy = pilotSelected || (target != null && !target.disabled);
-            want = deploy && (station == null || station.Ammo > 0 || pilotSelected);
+                bool remoteSelected = RemoteSelected;
+                if (!remoteSelected) remotePilot = null;
+                bool pilotSelected = remoteSelected || (aircraft.Player != null && aircraft.Player.IsLocalPlayer && Selected);
+                bool deploy = pilotSelected || (target != null && !target.disabled);
+                want = deploy && (station == null || station.Ammo > 0 || pilotSelected);
+            }
         }
         else ReportSelection();
+
+        // Landing-gear safety interlock (Courier retractable battery pattern): keep ventral railgun stowed while gear is down.
+        if (aircraft.NetworkgearDeployed)
+        {
+            want = false;
+            if (railMode == GrozaRailMode.Deploy && !gearStowNotified && GameManager.IsLocalAircraft(aircraft))
+            {
+                gearStowNotified = true;
+                HudBus.Notice("sys", HudTone.Caution, "TRIDENT STOWED — LANDING GEAR DOWN");
+            }
+        }
+        else
+        {
+            gearStowNotified = false;
+        }
+
         want &= Healthy;
         if (aircraft.IsServer && want != lastWant)
         {

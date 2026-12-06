@@ -764,11 +764,15 @@ internal struct MegaplaneAskMessage
 
 internal static class MegaplaneWire
 {
-    public const byte ProtocolVersion = 8;
+    public const byte ProtocolVersion = 9;
 
     internal const byte DropVerb = 0, RecallVerb = 1, InitialDamageVerb = 2, WaveOffVerb = 3;
     internal const byte SelectRailVerb = 4, DeselectRailVerb = 5;
+    internal const byte LaunchBothVerb = 6, TaskFightersVerb = 7;
+    internal const byte FireModeAllVerb = 8, FireModeSelectedVerb = 9, FireModeHoldVerb = 10;
+    internal const byte RailAutoVerb = 11, RailDeployVerb = 12, RailStowVerb = 13;
     internal const byte RailgunIndex = 2, ReactorIndex = 3, OperationsIndex = 4, OperationsLastIndex = 5;
+    internal const byte FireModeIndex = 6, RailModeIndex = 7;
 
     public static void WriteState(NetworkWriter w, MegaplaneStateMessage v)
     {
@@ -790,9 +794,11 @@ internal static class MegaplaneWire
             ReactorIndex => MegaplaneReactor.Spent,
             RailgunIndex => 1,
             OperationsIndex or OperationsLastIndex => (int)FighterBayPhase.Stowing,
+            FireModeIndex => (int)GrozaFireMode.HoldFire,
+            RailModeIndex => (int)GrozaRailMode.Stow,
             _ => 4,
         };
-        if (m.Index > OperationsLastIndex || m.Value > max) m.Protocol = 0;
+        if (m.Index > RailModeIndex || m.Value > max) m.Protocol = 0;
         return m;
     }
 
@@ -809,7 +815,7 @@ internal static class MegaplaneWire
         if (m.Protocol != ProtocolVersion) return m;
         m.Unit = r.ReadPackedUInt32();
         m.Verb = r.ReadByte();
-        if (m.Verb > DeselectRailVerb) m.Protocol = 0;
+        if (m.Verb > RailStowVerb) m.Protocol = 0;
         return m;
     }
 }
@@ -821,6 +827,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
     private static readonly List<MegaplaneBay> bays = new List<MegaplaneBay>();
     private static readonly List<MegaplaneRailgun> railguns = new List<MegaplaneRailgun>();
     private static readonly List<MegaplaneReactor> reactors = new List<MegaplaneReactor>();
+    private static readonly List<MegaplaneFireControl> fireControls = new List<MegaplaneFireControl>();
 
     private readonly SenderThrottle throttle = new SenderThrottle();
     private float nextPoll, nextRefresh;
@@ -841,6 +848,13 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
 
     internal static void Register(MegaplaneReactor reactor) => reactors.Add(reactor);
     internal static void Unregister(MegaplaneReactor reactor) => reactors.Remove(reactor);
+
+    internal static void Register(MegaplaneFireControl fc)
+    {
+        if (!fireControls.Contains(fc)) fireControls.Add(fc);
+    }
+
+    internal static void Unregister(MegaplaneFireControl fc) => fireControls.Remove(fc);
 
     private void Awake() => Instance = this;
 
@@ -877,8 +891,13 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         {
             if (carrier.TryGetComponent<MegaplaneReactor>(out var reactor)) reactor.RemoteState(message.Value);
         }
-        else if (message.Index >= MegaplaneWire.OperationsIndex && carrier.TryGetComponent(out MegaplaneBayOperations operations))
+        else if (message.Index >= MegaplaneWire.OperationsIndex && message.Index <= MegaplaneWire.OperationsLastIndex &&
+            carrier.TryGetComponent(out MegaplaneBayOperations operations))
             operations.Remote(message.Index - MegaplaneWire.OperationsIndex, message.Value);
+        else if (message.Index == MegaplaneWire.FireModeIndex && carrier.TryGetComponent(out MegaplaneFireControl fcFire))
+            fcFire.RemoteFireMode(message.Value);
+        else if (message.Index == MegaplaneWire.RailModeIndex && carrier.TryGetComponent(out MegaplaneFireControl fcRail))
+            fcRail.RemoteRailMode(message.Value);
     }
 
     internal static void ReceiveDamage(INetworkPlayer _, MegaplaneDamageSeed message)
@@ -916,12 +935,36 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
                 rail.SetRemoteSelection(player, message.Verb == MegaplaneWire.SelectRailVerb);
             return;
         }
+        if (message.Verb is MegaplaneWire.FireModeAllVerb or MegaplaneWire.FireModeSelectedVerb or MegaplaneWire.FireModeHoldVerb)
+        {
+            if (carrier.TryGetComponent(out MegaplaneFireControl fc))
+                fc.SetFireMode(message.Verb switch
+                {
+                    MegaplaneWire.FireModeSelectedVerb => GrozaFireMode.SelectedOnly,
+                    MegaplaneWire.FireModeHoldVerb => GrozaFireMode.HoldFire,
+                    _ => GrozaFireMode.AllThreats,
+                });
+            return;
+        }
+        if (message.Verb is MegaplaneWire.RailAutoVerb or MegaplaneWire.RailDeployVerb or MegaplaneWire.RailStowVerb)
+        {
+            if (carrier.TryGetComponent(out MegaplaneFireControl fc))
+                fc.SetRailMode(message.Verb switch
+                {
+                    MegaplaneWire.RailDeployVerb => GrozaRailMode.Deploy,
+                    MegaplaneWire.RailStowVerb => GrozaRailMode.Stow,
+                    _ => GrozaRailMode.Auto,
+                });
+            return;
+        }
         if (!carrier.TryGetComponent<MegaplaneBay>(out var bay)) return;
         switch (message.Verb)
         {
             case MegaplaneWire.DropVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.Launch); break;
+            case MegaplaneWire.LaunchBothVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.LaunchBoth); break;
             case MegaplaneWire.RecallVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.Recall); break;
             case MegaplaneWire.WaveOffVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.WaveOff); break;
+            case MegaplaneWire.TaskFightersVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.TaskTargets); break;
         }
     }
 
@@ -950,6 +993,13 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         {
             MegaplaneReactor reactor = reactors[i];
             if (reactor != null && reactor.State != 0) SendTo(player, reactor.UnitId, MegaplaneWire.ReactorIndex, reactor.State);
+        }
+        for (int i = 0; i < fireControls.Count; i++)
+        {
+            MegaplaneFireControl fc = fireControls[i];
+            if (fc == null || fc.UnitId == 0) continue;
+            if (fc.FireMode != GrozaFireMode.AllThreats) SendTo(player, fc.UnitId, MegaplaneWire.FireModeIndex, (byte)fc.FireMode);
+            if (fc.RailMode != GrozaRailMode.Auto) SendTo(player, fc.UnitId, MegaplaneWire.RailModeIndex, (byte)fc.RailMode);
         }
     }
 
@@ -998,6 +1048,12 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             if (rail != null && rail.Wanted) Broadcast(rail.UnitId, MegaplaneWire.RailgunIndex, 1);
         foreach (MegaplaneReactor reactor in reactors)
             if (reactor != null && reactor.State != 0) Broadcast(reactor.UnitId, MegaplaneWire.ReactorIndex, reactor.State);
+        foreach (MegaplaneFireControl fc in fireControls)
+        {
+            if (fc == null || fc.UnitId == 0) continue;
+            if (fc.FireMode != GrozaFireMode.AllThreats) Broadcast(fc.UnitId, MegaplaneWire.FireModeIndex, (byte)fc.FireMode);
+            if (fc.RailMode != GrozaRailMode.Auto) Broadcast(fc.UnitId, MegaplaneWire.RailModeIndex, (byte)fc.RailMode);
+        }
     }
 }
 

@@ -271,9 +271,10 @@ internal static class MegaplaneGuns
                 sector.SetPositionAndRotation(position, Quaternion.LookRotation(aircraft.transform.TransformDirection(new Vector3(.35f * outward, down ? -.94f : .94f, .01f))));
                 var cone = new FiringCone();
                 cone.transform = sector;
-                cone.coneAngle = 90f;
+                cone.coneAngle = 96f;
                 turret.firingCones = new[] { cone };
                 turret.traverseRange = 360f;
+                turret.minElevation = -6f;
                 turret.maxElevation = 88f;
             }
             else
@@ -689,7 +690,8 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
 
     internal bool AimsAt(Unit target) => turret.manual || (target != null && turret.GetTarget() == target);
 
-    private static readonly RaycastHit[] Hits = new RaycastHit[32];
+    private const float InterlockRadius = .12f;
+    private static readonly RaycastHit[] Hits = new RaycastHit[64];
     // Weak keys: turrets die with their Groza, nothing to clear on rollback. Empty array = not a Groza battery turret.
     private static readonly ConditionalWeakTable<Turret, Weapon[]> Barrels = new ConditionalWeakTable<Turret, Weapon[]>();
 
@@ -700,19 +702,40 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
     internal static Weapon AimWeapon(Turret turret, Weapon[] barrels) =>
         turret.aimSafetyWeapon != null ? turret.aimSafetyWeapon : barrels.Length > 0 ? barrels[0] : null;
 
-    // True when the barrel line runs into our own hull within 230 m.
-    internal static bool HullMasked(Unit owner, Weapon aim)
+    // True when the barrel sweep runs into our own hull within 230 m (CourierFireInterlock thin sphere sweep),
+    // or hits terrain/friendly obstruction short of the target when obstacleCheckDistance > 1 m (BOTE TurretPatches).
+    internal static bool HullMasked(Unit owner, Weapon aim, float obstacleCheckDistance = 0f)
     {
         if (!(aim is Gun gun) || gun.muzzles == null) return false;
+        Turret ownTurret = gun.GetComponentInParent<Turret>();
+        Transform ownRoot = ownTurret != null ? ownTurret.transform : gun.transform;
+        float range = Mathf.Max(230f, Mathf.Min(obstacleCheckDistance, 500f));
         foreach (Transform muzzle in gun.muzzles)
         {
             if (muzzle == null) continue;
-            int hitCount = Physics.RaycastNonAlloc(muzzle.position, muzzle.forward, Hits, 230f,
+            int hitCount = Physics.SphereCastNonAlloc(muzzle.position, InterlockRadius, muzzle.forward, Hits, range,
                 ~(int)PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hitCount; i++)
             {
-                MegaplaneHitbox hull = Hits[i].collider.GetComponent<MegaplaneHitbox>();
-                if (hull != null && hull.Owner != null && hull.Owner.parentUnit == owner) return true;
+                Collider col = Hits[i].collider;
+                float dist = Hits[i].distance;
+                if (col == null || dist <= 0f || col.transform.IsChildOf(ownRoot)) continue;
+
+                if (dist <= 230f)
+                {
+                    MegaplaneHitbox hull = col.GetComponent<MegaplaneHitbox>();
+                    if (hull != null && hull.Owner != null && hull.Owner.parentUnit == owner) return true;
+                    UnitPart part = col.GetComponentInParent<UnitPart>();
+                    if (part != null && part.parentUnit == owner) return true;
+                }
+
+                if (obstacleCheckDistance > 1f && dist > 2f && dist < obstacleCheckDistance)
+                {
+                    if (col.gameObject.layer == PhysicsLayers.Statics) return true;
+                    Unit hitUnit = col.GetComponentInParent<Unit>();
+                    if (hitUnit != null && hitUnit != owner && owner.NetworkHQ != null && hitUnit.NetworkHQ == owner.NetworkHQ)
+                        return true;
+                }
             }
         }
         return false;
@@ -720,27 +743,28 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
 }
 
 internal static class MegaplaneSiloBattery
+{
+    internal static bool IsSilo(WeaponStation station) => station != null && station.Weapons.Count > 0 && station.Weapons[0] is MissileLauncher;
+
+    internal static bool CanLaunch(Aircraft aircraft, Unit target, WeaponStation station, bool replay)
     {
-
-        internal static bool IsSilo(WeaponStation station) => station != null && station.Weapons.Count > 0 && station.Weapons[0] is MissileLauncher;
-
-        internal static bool CanLaunch(Aircraft aircraft, Unit target, WeaponStation station, bool replay)
-        {
-            // The pilot's own trigger on the selected silo station fires without a lock and at any range; the turrets' automatic fire keeps both checks.
-            bool manual = aircraft.Player != null && aircraft.weaponManager != null && aircraft.weaponManager.currentWeaponStation == station;
-            if (aircraft.disabled || station.SafetyIsOn(aircraft) || (target == null ? !manual : target.disabled || target.NetworkHQ == aircraft.NetworkHQ)) return false;
-            if (replay) return true;
-            if (manual) return station.Ready();
-            float distance = Vector3.Distance(target.transform.position, aircraft.transform.position);
-            TargetRequirements range = station.WeaponInfo.targetRequirements;
-            return distance >= range.minRange && distance <= range.maxRange && station.Ready();
-        }
-
-        internal static bool CanUse(Aircraft aircraft, Unit target, WeaponStation station, MissileLauncher launcher)
-        {
-            if (launcher.ammo <= 0 || Time.timeSinceLevelLoad - launcher.lastFired < launcher.fireInterval) return false;
-            MegaplaneBatteryMount mount = launcher.GetComponentInParent<MegaplaneBatteryMount>();
-
-            return mount != null && mount.Available && (!aircraft.LocalSim || mount.AimsAt(target) || aircraft.weaponManager.currentWeaponStation == station);
-        }
+        // The pilot's own trigger on the selected silo station fires without a lock and at any range; the turrets' automatic fire keeps both checks.
+        bool manual = aircraft.Player != null && aircraft.weaponManager != null && aircraft.weaponManager.currentWeaponStation == station;
+        if (aircraft.disabled || station.SafetyIsOn(aircraft) || (target == null ? !manual : target.disabled || target.NetworkHQ == aircraft.NetworkHQ)) return false;
+        if (replay) return true;
+        if (manual) return station.Ready();
+        if (aircraft.TryGetComponent(out MegaplaneFireControl fc) && !fc.AllowsAutoEngagement(station.Turrets.Count > 0 ? station.Turrets[0] : null, target))
+            return false;
+        float distance = Vector3.Distance(target.transform.position, aircraft.transform.position);
+        TargetRequirements range = station.WeaponInfo.targetRequirements;
+        return distance >= range.minRange && distance <= range.maxRange && station.Ready();
     }
+
+    internal static bool CanUse(Aircraft aircraft, Unit target, WeaponStation station, MissileLauncher launcher)
+    {
+        if (launcher.ammo <= 0 || Time.timeSinceLevelLoad - launcher.lastFired < launcher.fireInterval) return false;
+        MegaplaneBatteryMount mount = launcher.GetComponentInParent<MegaplaneBatteryMount>();
+
+        return mount != null && mount.Available && (!aircraft.LocalSim || mount.AimsAt(target) || aircraft.weaponManager.currentWeaponStation == station);
+    }
+}

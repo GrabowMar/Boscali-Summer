@@ -16,7 +16,7 @@ internal static class MegaplaneStores
     internal const string GrozaTenderMount = "VG_Skywell_Groza", WingRemoraMount = "VG_Remora_GrozaWingBay";
     private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double", GunPod = "gunpod_20mm";
     // Rows 0-5 keep their old meaning (saved loadouts and mission files list mounts by row); 6+ were appended.
-    private const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
+    internal const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
         BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, SlotCount = 11;
     internal static string Summary { get; private set; } = "not built";
     internal const float DoorSeconds = 8f;
@@ -105,6 +105,7 @@ internal static class MegaplaneStores
                 m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null)
                 cargo.Add(m);
         }
+        cargo.Sort((a, b) => string.Compare(a.mountName ?? a.jsonKey, b.mountName ?? b.jsonKey, StringComparison.OrdinalIgnoreCase));
 
         Transform exit = value;
         foreach (string side in new[] { "L", "R" })
@@ -162,15 +163,15 @@ internal static class MegaplaneStores
             (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, "AAM3_double", Scythe }), (VlsAftSlot, vlsAft));
         Loadout destroyer = Fit(manager,
             (BaySlot, new[] { trident }), (Inboard, new[] { "AGM_heavy_triple", "AGM_heavy_single" }),
-            (InboardAft, new[] { "bomb_500_glide_single", "AGM_heavy_single" }), (Outboard, new[] { "AAM4_double", Scythe }),
+            (InboardAft, new[] { "AGM_heavy_triple", "bomb_500_glide_single", "AGM_heavy_single" }), (Outboard, new[] { "AAM4_double", Scythe }),
             (OutboardAft, new[] { GunPod, "RocketPod1_single" }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
             (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
         parameters.loadouts = new List<Loadout> { Copy(invasion), invasion };
         parameters.StandardLoadouts = new[]
         {
-            new StandardLoadout { Name = "CARGO / INVASION", loadout = Copy(invasion), FuelRatio = 1f },
-            new StandardLoadout { Name = "DRONE / FIGHTER CARRIER", loadout = carrier, FuelRatio = 1f },
-            new StandardLoadout { Name = "DESTROYER", loadout = destroyer, FuelRatio = 1f },
+            new StandardLoadout { Name = "CARGO GROZA", loadout = Copy(invasion), FuelRatio = 1f },
+            new StandardLoadout { Name = "CARRIER GROZA", loadout = carrier, FuelRatio = 1f },
+            new StandardLoadout { Name = "DESTROYER GROZA", loadout = destroyer, FuelRatio = 1f },
         };
         aircraft.gameObject.AddComponent<MegaplaneRamp>();
         var sb = new StringBuilder();
@@ -202,12 +203,12 @@ internal static class MegaplaneStores
 
     private static List<WeaponMount> Mounted(WeaponMount mount) => mount != null ? new List<WeaponMount> { mount } : new List<WeaponMount>();
 
-    private static string BayKey(string kind) => MegaplaneOutfits.KeyPrefix + "Bay_" + kind;
+    internal static string BayKey(string kind) => MegaplaneOutfits.KeyPrefix + "Bay_" + kind;
     private static string VlsKey(string group, int kind) => kind < MegaplaneGuns.SiloKinds.Count
         ? MegaplaneOutfits.KeyPrefix + group + "_" + MegaplaneGuns.SiloKinds[kind].Kind : null;
     private static string[] Vls(int kind) => new[] { VlsKey(MegaplaneOutfit.VlsForward, kind), VlsKey(MegaplaneOutfit.VlsAft, kind) };
 
-    private static List<WeaponMount> Outfits(string group)
+    internal static List<WeaponMount> Outfits(string group)
     {
         var list = new List<WeaponMount>();
         for (int i = 0; i < outfits.Count; i++)
@@ -449,15 +450,40 @@ internal static class MegaplaneStores
 internal sealed class MegaplaneRamp : MonoBehaviour
 {
     internal const float RampOpen = -23.6f, PetalOpen = 95f, BayDoorOpen = 60f;
+    private static readonly MethodInfo NativePartDetached = AccessTools.Method(typeof(MountedCargo), "MountedCargo_OnPartDetached");
+    private Aircraft aircraft;
     private BayDoor door;
     private WeaponManager manager;
     private float aisleFreeAt;
+    private float nextQueuedDrop;
+    private int queuedDrops;
+    private bool holdOpen;
     private readonly List<(Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end)> parts =
         new List<(Transform, Quaternion, Vector3, float, float, float)>();
+
     internal float Open => door != null ? door.openAmount : 0f;
+    internal bool HoldOpen => holdOpen;
+    internal int QueuedDrops => queuedDrops;
+    internal bool HasCargo => RemainingCargo > 0 || queuedDrops > 0;
+
+    internal int RemainingCargo
+    {
+        get
+        {
+            if (aircraft == null || aircraft.weaponStations == null) return 0;
+            int total = 0;
+            for (int i = 0; i < aircraft.weaponStations.Count; i++)
+            {
+                WeaponStation s = aircraft.weaponStations[i];
+                if (s != null && s.Cargo && s.Ammo > 0) total += s.Ammo;
+            }
+            return total;
+        }
+    }
 
     private void Awake()
     {
+        aircraft = GetComponent<Aircraft>();
         foreach (Transform t in GetComponentsInChildren<Transform>(true))
         {
             if (t.name == "BS_HoldDoor") door = t.GetComponent<BayDoor>();
@@ -467,7 +493,7 @@ internal sealed class MegaplaneRamp : MonoBehaviour
             else if (t.name == "BayDoor_L") parts.Add((t, t.localRotation, Vector3.forward, -BayDoorOpen, 0f, 1f));
             else if (t.name == "BayDoor_R") parts.Add((t, t.localRotation, Vector3.forward, BayDoorOpen, 0f, 1f));
         }
-        manager = GetComponent<Aircraft>().weaponManager;
+        manager = aircraft != null ? aircraft.weaponManager : null;
         if (manager != null) manager.OnWeaponsLoaded += FitCargo;
     }
 
@@ -476,8 +502,32 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         if (manager != null) manager.OnWeaponsLoaded -= FitCargo;
     }
 
-    private void FitCargo()
+    internal void ToggleHoldOpen()
     {
+        holdOpen = !holdOpen;
+        if (door != null)
+            door.OpenDoor(holdOpen ? 3f : 0f);
+    }
+
+    internal void ToggleDropAll()
+    {
+        if (queuedDrops > 0)
+        {
+            queuedDrops = 0;
+            return;
+        }
+        int remaining = RemainingCargo;
+        if (remaining <= 0) return;
+        queuedDrops = remaining;
+        nextQueuedDrop = 0f;
+        if (door != null && Open < .98f) door.OpenDoor(MegaplaneStores.DoorSeconds + 3f);
+    }
+
+    internal void CancelDropQueue() => queuedDrops = 0;
+
+    internal void FitCargo()
+    {
+        if (manager == null) return;
         HardpointSet row = null;
         for (int i = 0; i < manager.hardpointSets.Length; i++)
             if (manager.hardpointSets[i].name == "CARGO HOLD") { row = manager.hardpointSets[i]; break; }
@@ -525,15 +575,82 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         Vector3 railVelocity = cargo.transform.parent.TransformVector(cargo.railVector * cargo.railSpeed);
         float speed = -Vector3.Dot(railVelocity, forward);
         if (speed <= 0f) return;
-        float distance = Mathf.Max(0f, Vector3.Dot(cargo.transform.position - door.transform.position, forward));
-        float start = Mathf.Max(Time.time + cargo.railDelay, aisleFreeAt);
-        cargo.railDelay = start - Time.time;
-        aisleFreeAt = start + distance / speed + .35f;
+        // Wait only for the remaining door travel instead of a full cycle when the ramp is already open.
+        float remainingDoor = Open >= .98f ? .15f : Mathf.Max(.2f, (1f - Open) * MegaplaneStores.DoorSeconds + .25f);
+        float vehicleLength = cargo.cargo != null ? Mathf.Max(cargo.cargo.length, 4f) : 6f;
+        float distance = Mathf.Max(0f, Vector3.Dot(cargo.transform.position - door.transform.position, forward)) + vehicleLength * .75f;
+        float start = Mathf.Max(Time.time + remainingDoor, aisleFreeAt);
+        cargo.railDelay = Mathf.Max(.05f, start - Time.time);
+        aisleFreeAt = start + distance / speed + .45f;
+        if (door.openTimer < (aisleFreeAt - Time.time) + 1.5f) door.OpenDoor((aisleFreeAt - Time.time) + 2f);
+    }
+
+    // Courier CargoRelease: Groza's cargo berths sit on core fuselage parts that do not detach on destruction,
+    // so native MountedCargo keeps vehicles trapped in the wreck unless released explicitly when disabled.
+    internal static void ReleaseCargoOnDestruction(Aircraft carrier)
+    {
+        if (carrier == null || carrier.unitState == Unit.UnitState.Returned || NativePartDetached == null) return;
+        var seen = new HashSet<MountedCargo>();
+        foreach (MountedCargo item in carrier.GetComponentsInChildren<MountedCargo>(true))
+            if (item != null) seen.Add(item);
+        if (carrier.partLookup != null)
+        {
+            for (int i = 0; i < carrier.partLookup.Count; i++)
+            {
+                UnitPart part = carrier.partLookup[i];
+                if (part == null) continue;
+                foreach (MountedCargo item in part.GetComponentsInChildren<MountedCargo>(true))
+                    if (item != null) seen.Add(item);
+            }
+        }
+        foreach (MountedCargo item in seen)
+        {
+            if (item == null || !item.gameObject.activeSelf || item.fired || item.detached) continue;
+            UnitPart host = item.attachedPart;
+            if (host == null || host.rb == null) continue;
+            NativePartDetached.Invoke(item, new object[] { host });
+        }
+    }
+
+    internal static void BeginExitCorridor(Aircraft carrier, Unit spawned)
+    {
+        if (carrier == null || spawned == null || spawned.gameObject.GetComponent<MegaplaneCargoCorridor>() != null) return;
+        if (spawned is not GroundVehicle && spawned is not Container) return;
+        if ((spawned.transform.position - carrier.transform.position).sqrMagnitude > 140f * 140f) return;
+        spawned.gameObject.AddComponent<MegaplaneCargoCorridor>().Bind(carrier);
     }
 
     private void Update()
     {
-        if (door != null && Time.time < aisleFreeAt && door.openTimer < 1f) door.OpenDoor(2f);
+        if (aircraft == null || aircraft.disabled)
+        {
+            queuedDrops = 0;
+            holdOpen = false;
+        }
+        if (door != null && (holdOpen || Time.time < aisleFreeAt || queuedDrops > 0) && door.openTimer < 1.5f)
+            door.OpenDoor(2.5f);
+
+        if (queuedDrops > 0 && aircraft != null && !aircraft.disabled && aircraft.LocalSim && Time.time >= nextQueuedDrop && Time.time >= aisleFreeAt - .15f)
+        {
+            nextQueuedDrop = Time.time + .25f;
+            WeaponStation cargoStation = FindLoadedCargoStation();
+            if (cargoStation == null)
+            {
+                queuedDrops = 0;
+            }
+            else if (cargoStation.SafetyIsOn(aircraft))
+            {
+                queuedDrops = 0;
+                HudBus.Notice("sys", HudTone.Caution, "CARGO DROP STOPPED", "STATION SAFETY ACTIVE");
+            }
+            else if (cargoStation.Ready() && !cargoStation.SalvoInProgress)
+            {
+                int before = cargoStation.Ammo;
+                cargoStation.LaunchMount(aircraft, null, default(GlobalPosition));
+                if (cargoStation.Ammo < before) queuedDrops = Mathf.Max(0, queuedDrops - 1);
+            }
+        }
+
         float open = Open;
 
         foreach ((Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end) in parts)
@@ -542,6 +659,75 @@ internal sealed class MegaplaneRamp : MonoBehaviour
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, open));
                 t.localRotation = rest * Quaternion.AngleAxis(angle * k, axis);
             }
+    }
+
+    private WeaponStation FindLoadedCargoStation()
+    {
+        if (aircraft == null || aircraft.weaponStations == null) return null;
+        for (int i = 0; i < aircraft.weaponStations.Count; i++)
+        {
+            WeaponStation s = aircraft.weaponStations[i];
+            if (s != null && s.Cargo && s.Ammo > 0) return s;
+        }
+        return null;
+    }
+}
+
+// Brief collision exclusion between a freshly released cargo vehicle/container and the Groza's aft hull
+// so loads rolling off the ramp never snag or detonate against the ramp lip or tail cone.
+internal sealed class MegaplaneCargoCorridor : MonoBehaviour
+{
+    private const float Duration = 2.6f, ClearDistance = 42f;
+    private Aircraft carrier;
+    private List<Collider> ours, theirs;
+    private float expiresAt;
+
+    internal void Bind(Aircraft host)
+    {
+        carrier = host;
+        expiresAt = Time.time + Duration;
+        theirs = GatherColliders(gameObject, null, 0f);
+        ours = GatherColliders(host.gameObject, transform, ClearDistance);
+        SetIgnore(true);
+    }
+
+    private void FixedUpdate()
+    {
+        if (carrier == null || Time.time >= expiresAt ||
+            (transform.position - carrier.transform.position).sqrMagnitude > ClearDistance * ClearDistance)
+        {
+            SetIgnore(false);
+            Destroy(this);
+        }
+    }
+
+    private void OnDestroy() => SetIgnore(false);
+
+    private void SetIgnore(bool ignore)
+    {
+        if (ours == null || theirs == null) return;
+        for (int i = 0; i < ours.Count; i++)
+        {
+            Collider a = ours[i];
+            if (a == null) continue;
+            for (int j = 0; j < theirs.Count; j++)
+            {
+                Collider b = theirs[j];
+                if (b != null) Physics.IgnoreCollision(a, b, ignore);
+            }
+        }
+    }
+
+    private static List<Collider> GatherColliders(GameObject root, Transform near, float radius)
+    {
+        var set = new HashSet<Collider>();
+        foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
+        {
+            if (c == null || c.isTrigger) continue;
+            if (near != null && c.bounds.SqrDistance(near.position) > radius * radius) continue;
+            set.Add(c);
+        }
+        return new List<Collider>(set);
     }
 }
 

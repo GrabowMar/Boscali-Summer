@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using NuclearOption.SavedMission;
+using TMPro;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -190,15 +191,23 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 if (mount == null) return true;
                 if (firingUnit.disabled || !mount.Available) return false;
 
-                // Hull masking now sets Safety in MegaplaneBatterySafetyPatch, which the game's Gun.Fire already honours.
+                // During an auto-turret tick, restrict fire strictly to the turret requesting the shot and enforce Groza ROE.
+                if (MegaplaneAutoAim.AutoFiringTurret != null)
+                {
+                    if (MegaplaneAutoAim.AutoFiringTurret != mount.Turret) return false;
+                    if (firingUnit.TryGetComponent(out MegaplaneFireControl fc) && !fc.AllowsAutoEngagement(mount.Turret, target))
+                        return false;
+                }
+
+                // Hull masking sets Safety in MegaplaneBatterySafetyPatch, which the game's Gun.Fire already honours.
                 return !(weaponStation.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target)));
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryGunFire", e); return false; }
         }
     }
 
-    // BOTE TurretPatches.AimTurret: after each aim tick, every barrel on the turret shares one safety state, closed
-    // while off target (vanilla only gates aimSafetyWeapon) or while the barrel points into our own hull.
+    // BOTE TurretPatches.AimTurret + CourierFireInterlock: after each aim tick, every barrel on the turret shares
+    // one safety state, closed while off target or while the barrel points into our own hull, terrain, or friendlies.
     [HarmonyPatch]
     internal static class MegaplaneBatterySafetyPatch
     {
@@ -224,8 +233,11 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             {
                 Weapon[] barrels = MegaplaneBatteryMount.BarrelsOf(__instance);
                 if (barrels.Length == 0) return;
+                float obstacleCheck = __instance.target != null && __instance.targetRange > 0f
+                    ? Mathf.Max(0f, __instance.targetRange - (__instance.target.maxRadius + 50f))
+                    : 0f;
                 bool safe = (__instance.aimSafetyWeapon != null && !__instance.onTarget) ||
-                            MegaplaneBatteryMount.HullMasked(owner, MegaplaneBatteryMount.AimWeapon(__instance, barrels));
+                            MegaplaneBatteryMount.HullMasked(owner, MegaplaneBatteryMount.AimWeapon(__instance, barrels), obstacleCheck);
                 foreach (Weapon w in barrels) if (w != null) w.Safety = safe;
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatterySafety", e); }
@@ -288,11 +300,15 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     [HarmonyPatch]
     internal static class MegaplaneBatteryAimPatch
     {
-
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), nameof(Turret.SetTarget));
         private static bool Prepare() => TargetMethod() != null;
 
-        private static void Postfix(Turret __instance)
+        private static void Prefix(AimSolver ___aimSolver, out Unit __state)
+        {
+            __state = ___aimSolver != null ? ___aimSolver.currentTarget : null;
+        }
+
+        private static void Postfix(Turret __instance, AimSolver ___aimSolver, bool ___manual, ref float ___timeOnTarget, Unit __state)
         {
             Unit owner = __instance.GetAttachedUnit();
             if (!MegaplaneTemplate.Is(owner) || owner.disabled) return;
@@ -302,10 +318,16 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 if (barrels.Length == 0) return;
                 Weapon aim = MegaplaneBatteryMount.AimWeapon(__instance, barrels);
                 if (aim == null) return;
-                // BOTE TurretPatches.SetTarget: every barrel gets the target, and the solver leads from the gun itself.
+                // BOTE TurretPatches.SetTarget + Courier TurretTargetPatch: every barrel gets the target,
+                // the solver leads from the gun itself, and switching targets in auto mode resets timeOnTarget + Safety.
                 Unit target = __instance.GetTarget();
                 foreach (Weapon w in barrels) if (w != null) w.SetTarget(target);
-                __instance.aimSolver.SetTarget(owner, target, aim.transform, aim.info);
+                if (___aimSolver != null) ___aimSolver.SetTarget(owner, target, aim.transform, aim.info);
+                if (!___manual && target != __state)
+                {
+                    ___timeOnTarget = 0f;
+                    foreach (Weapon w in barrels) if (w != null) w.Safety = true;
+                }
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryAim", e); }
         }
@@ -335,6 +357,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                     if (!(__instance.Weapons[index] is MissileLauncher launcher) || launcher == null ||
                         !MegaplaneSiloBattery.CanUse(aircraft, target, __instance, launcher)) continue;
                     launcher.Fire(aircraft, target, aircraft.rb.velocity, __instance, aimpoint);
+                    if (MegaplaneAutoAim.AutoFiringTurret == null)
+                        MegaplaneTargetCycle.OnStoreLaunched(aircraft, __instance);
                     break;
                 }
             }
@@ -526,5 +550,288 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 damaged = true;
             }
             if (damaged) __instance.DisplayDamage();
+        }
+    }
+
+    // Selectable Cargo / Carrier / Destroyer Groza preset strip inside the native LoadoutSelector.
+    [HarmonyPatch]
+    internal static class MegaplanePresetMenuPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(LoadoutSelector), nameof(LoadoutSelector.AssignAircraft));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(LoadoutSelector __instance, Aircraft ___aircraft, Transform ___backgroundTransform,
+            List<WeaponSelector> ___weaponSelectors, TMP_Dropdown ___liveryDropdown)
+        {
+            try
+            {
+                MegaplanePresets.AttachToLoadoutSelector(__instance, ___aircraft, ___backgroundTransform,
+                    ___weaponSelectors, ___liveryDropdown);
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.PresetMenu", e); }
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class MegaplanePresetDropdownPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponSelector), nameof(WeaponSelector.DropdownChanged), new[] { typeof(int) });
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(WeaponSelector __instance, Aircraft ___aircraft)
+        {
+            try
+            {
+                MegaplanePresets.OnWeaponDropdownChanged(__instance, ___aircraft);
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.PresetDropdown", e); }
+        }
+    }
+
+    // CourierFireInterlock: last-line firing cut-out before Gun.FixedUpdate queues bullets while a barrel points into the Groza hull.
+    [HarmonyPatch]
+    internal static class MegaplaneGunInterlockPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Gun), "FixedUpdate");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(Gun __instance, ref int ___ticksSinceTriggerPull, ref float ___queuedBullets)
+        {
+            if (___ticksSinceTriggerPull > 2 && ___queuedBullets <= 0f) return;
+            Unit owner = __instance.attachedUnit;
+            if (!MegaplaneTemplate.Is(owner) || !owner.LocalSim) return;
+            try
+            {
+                if (MegaplaneBatteryMount.HullMasked(owner, __instance))
+                {
+                    ___ticksSinceTriggerPull = int.MaxValue / 2;
+                    ___queuedBullets = 0f;
+                }
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.GunInterlock", e); }
+        }
+    }
+
+    // CourierDefenseCoverage: widen Coil horizon overlap and directly cue MWR missiles + player-selected targets into potentialTargets.
+    [HarmonyPatch]
+    internal static class MegaplaneTurretSearchPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), "DatalinkTargetSearch");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(Turret __instance)
+        {
+            if (!MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            try { MegaplaneAutoAim.EnsureCoilCoverage(__instance); }
+            catch (Exception e) { PatchGuard.Report("Megaplane.TurretCoverage", e); }
+        }
+
+        private static void Postfix(Turret __instance, List<Unit> ___potentialTargets)
+        {
+            if (!MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            try { MegaplaneAutoAim.InjectPriorityTargets(__instance, ___potentialTargets); }
+            catch (Exception e) { PatchGuard.Report("Megaplane.TurretSearch", e); }
+        }
+    }
+
+    // Coordinated multi-turret target spreading and priority ranking across Groza auto-aiming turrets.
+    [HarmonyPatch]
+    internal static class MegaplaneTurretPriorityPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), "AssessTargetPriority");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(Turret __instance, Unit __0, ref float __1, Unit ___target, bool ___manual, out float __state)
+        {
+            __state = 0f;
+            if (___manual || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return true;
+            try
+            {
+                if (!MegaplaneAutoAim.EvaluatePriority(__instance, __0, ___target, out bool outranksCurrent))
+                    return false;
+                if (outranksCurrent)
+                {
+                    __state = __1;
+                    __1 = 0f;
+                }
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.TurretPriority", e); }
+            return true;
+        }
+
+        private static void Postfix(ref float __1, float __state)
+        {
+            if (__state > 0f && __1 == 0f) __1 = __state;
+        }
+    }
+
+    // Track which Groza turret is requesting automatic fire so grouped stations only fire that turret and obey ROE.
+    [HarmonyPatch]
+    internal static class MegaplaneTurretScopePatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Turret), "FixedUpdate");
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(Turret __instance, bool ___manual, out Turret __state)
+        {
+            __state = MegaplaneAutoAim.AutoFiringTurret;
+            MegaplaneAutoAim.AutoFiringTurret = !___manual && MegaplaneTemplate.Is(__instance.GetAttachedUnit())
+                ? __instance
+                : null;
+        }
+
+        private static void Finalizer(Turret __state)
+        {
+            MegaplaneAutoAim.AutoFiringTurret = __state;
+        }
+    }
+
+    // BOTE AircraftPatches.SetTurretVector: deduplicate per-turret manual aim RPCs on multi-turret Groza stations.
+    [HarmonyPatch]
+    internal static class MegaplaneTurretRpcPatch
+    {
+        private sealed class RpcState
+        {
+            public readonly Dictionary<byte, float> LastFixedTime = new Dictionary<byte, float>(8);
+        }
+
+        private static readonly ConditionalWeakTable<Aircraft, RpcState> States = new ConditionalWeakTable<Aircraft, RpcState>();
+
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Aircraft), nameof(Aircraft.SetTurretVector));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(Aircraft __instance, byte weaponStationIndex)
+        {
+            if (__instance.IsServer || !__instance.HasAuthority || !MegaplaneTemplate.Is(__instance)) return true;
+            RpcState state = States.GetOrCreateValue(__instance);
+            float now = Time.fixedTime;
+            if (state.LastFixedTime.TryGetValue(weaponStationIndex, out float last) && last == now)
+                return false;
+            state.LastFixedTime[weaponStationIndex] = now;
+            return true;
+        }
+    }
+
+    // BOTE WeaponManagerPatches.SetActiveStation: keep every turret on the active Groza station synchronized with manual/auto mode.
+    [HarmonyPatch]
+    internal static class MegaplaneActiveStationPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponManager), nameof(WeaponManager.SetActiveStation));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(WeaponManager __instance)
+        {
+            if (__instance != null && MegaplaneTemplate.Is(__instance.aircraft))
+                MegaplaneFireControl.SyncStationTurrets(__instance.aircraft);
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class MegaplaneAutoControlPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(CombatHUD), nameof(CombatHUD.ToggleAutoControl));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(CombatHUD __instance)
+        {
+            if (__instance != null && MegaplaneTemplate.Is(__instance.aircraft))
+                MegaplaneFireControl.SyncStationTurrets(__instance.aircraft);
+        }
+    }
+
+    // Cycle selected HUD targets after firing stores (missiles, bombs, AGMs, rockets) when enabled in the radial menu.
+    [HarmonyPatch]
+    internal static class MegaplaneTargetCycleLaunchPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.LaunchMount));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(WeaponStation __instance, Unit owner, out (int Ammo, float LastFired)? __state)
+        {
+            __state = null;
+            if (!MegaplaneTargetCycle.Enabled || MegaplaneAutoAim.AutoFiringTurret != null ||
+                __instance == null || __instance.Cargo || !(owner is Aircraft aircraft) || !GameManager.IsLocalAircraft(aircraft))
+                return;
+            __state = (__instance.Ammo, __instance.LastFiredTime);
+        }
+
+        private static void Postfix(WeaponStation __instance, Unit owner, (int Ammo, float LastFired)? __state)
+        {
+            if (!__state.HasValue || __instance == null || !(owner is Aircraft aircraft)) return;
+            try
+            {
+                if (__instance.Ammo < __state.Value.Ammo || __instance.LastFiredTime > __state.Value.LastFired)
+                    MegaplaneTargetCycle.OnStoreLaunched(aircraft, __instance);
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.TargetCycleLaunch", e); }
+        }
+    }
+
+    // Cycle selected HUD targets after firing active gun / railgun / turret stations when enabled in the radial menu.
+    [HarmonyPatch]
+    internal static class MegaplaneTargetCycleGunPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(WeaponStation), nameof(WeaponStation.UpdateLastFired));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(WeaponStation __instance, int roundsFired)
+        {
+            if (!MegaplaneTargetCycle.Enabled || MegaplaneAutoAim.AutoFiringTurret != null ||
+                roundsFired <= 0 || __instance == null || __instance.Cargo ||
+                __instance.WeaponInfo == null || !__instance.WeaponInfo.gun)
+                return;
+            if (!GameManager.GetLocalAircraft(out Aircraft local) || local == null || local.disabled) return;
+            if (local.weaponManager == null || local.weaponManager.currentWeaponStation != __instance) return;
+            try { MegaplaneTargetCycle.OnGunShot(local, __instance, roundsFired); }
+            catch (Exception e) { PatchGuard.Report("Megaplane.TargetCycleGun", e); }
+        }
+    }
+
+    // CourierCargoRelease: detach remaining unfired cargo when a Groza is destroyed (never on hangar return).
+    [HarmonyPatch]
+    internal static class MegaplaneCargoDestroyPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Aircraft), "UnitDisabled", new[] { typeof(bool), typeof(bool) });
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(Aircraft __instance, bool __1)
+        {
+            if (!__1 || !MegaplaneTemplate.Is(__instance)) return;
+            try { MegaplaneRamp.ReleaseCargoOnDestruction(__instance); }
+            catch (Exception e) { PatchGuard.Report("Megaplane.CargoDestroy", e); }
+        }
+    }
+
+    // Refit cargo hold berths whenever cargo rearms on the Groza.
+    [HarmonyPatch]
+    internal static class MegaplaneCargoRearmPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(MountedCargo), nameof(MountedCargo.Rearm));
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(MountedCargo __instance)
+        {
+            if (__instance == null || !(__instance.attachedUnit is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft)) return;
+            try
+            {
+                if (aircraft.TryGetComponent(out MegaplaneRamp ramp)) ramp.FitCargo();
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.CargoRearm", e); }
+        }
+    }
+
+    // Brief aft-hull collision corridor so dropped vehicles/containers clear the Groza cargo ramp smoothly.
+    [HarmonyPatch]
+    internal static class MegaplaneCargoSpawnCorridorPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Spawner), nameof(Spawner.SpawnUnit),
+            new[] { typeof(UnitDefinition), typeof(Vector3), typeof(Quaternion), typeof(Vector3), typeof(Unit), typeof(NuclearOption.Networking.Player) });
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix(Unit __result, Unit owner)
+        {
+            if (__result == null || !(owner is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft)) return;
+            try { MegaplaneRamp.BeginExitCorridor(aircraft, __result); }
+            catch (Exception e) { PatchGuard.Report("Megaplane.CargoCorridor", e); }
         }
     }

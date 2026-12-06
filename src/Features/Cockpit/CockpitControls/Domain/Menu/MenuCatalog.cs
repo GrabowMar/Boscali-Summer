@@ -162,7 +162,7 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
             foreach (WorldStation station in w.Stations) if (station.Cargo != CargoKind.None) hasCargo = true;
             bool showDropZone = hasCargo && w.CargoZoneAvailable && w.CargoZoneCapable;
             bool hasSystems = w.HasMultipleGuns || w.HasTurrets || w.HasBayDoors;
-            string stationGroup = (hasSystems || w.HasFighterBay || showDropZone) && n > 0 ? "LOADOUT" : null;
+            string stationGroup = (hasSystems || w.HasGrozaControl || w.HasFighterBay || showDropZone) && n > 0 ? "LOADOUT" : null;
 
             int active = n > 0 ? Math.Max(0, Math.Min(n - 1, w.ActiveStation)) : 0;
             for (int i = 0; i < n && i < 8; i++)
@@ -193,12 +193,65 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
                     F("CLOSE BAY DOORS", "BAY DOORS: HELD OPEN", "LET BAY WORK AUTOMATICALLY", "BAY DOORS CLOSING", MenuTone.Active), checkbox: false),
                     w.BayDoorsOpen ? "OPEN" : "AUTO")));
 
+            if (w.HasGrozaControl)
+            {
+                string[] roeModes = { "ALL THREATS", "SELECTED ONLY", "HOLD FIRE" };
+                string[] roePills = { "ALL", "SEL", "HOLD" };
+                int roe = Math.Clamp(w.GrozaFireMode, 0, 2);
+                MenuRow roeRow = MenuRow.Cycle("weapons/groza/firemode", "turret-auto", "AUTO-AIM ROE:", "ROE: ", roeModes, roe, "AUTO-AIM ROE: ");
+                roeRow.Group = "GROZA FIRE CTRL";
+                roeRow.Pill = roePills[roe];
+                c.Rows.Add(b.Reg(roeRow));
+
+                if (w.HasTargetCycle)
+                    c.Rows.Add(b.Reg(In("GROZA FIRE CTRL", MenuRow.Toggle("weapons/groza/cyclefire", "track-next", w.TargetCycleOn,
+                        F("CYCLE ON FIRE", "AUTO-CYCLE: OFF", "ROTATE SELECTED TARGETS AFTER FIRING", "CYCLE ON FIRE: ON"),
+                        F("CYCLE ON FIRE", "AUTO-CYCLE: ON", "ROTATES SELECTED TARGETS AFTER EACH SHOT", "CYCLE ON FIRE: OFF", MenuTone.Active)),
+                        w.TargetCycleOn ? "ON" : "OFF")));
+
+                if (w.GrozaHasTrident)
+                {
+                    string[] railModes = { "AUTO", "DEPLOY", "STOW" };
+                    string[] railPills = { "AUTO", "DEP", "STOW" };
+                    int rail = Math.Clamp(w.GrozaRailMode, 0, 2);
+                    string statePrefix = w.GrozaRailState.Length > 0 ? w.GrozaRailState + D : "TRIDENT: ";
+                    MenuRow railRow = MenuRow.Cycle("weapons/groza/railmode", "gun", "TRIDENT:", statePrefix, railModes, rail, "TRIDENT: ");
+                    railRow.Group = "GROZA FIRE CTRL";
+                    railRow.Pill = railPills[rail];
+                    c.Rows.Add(b.Reg(railRow));
+                }
+
+                if (w.GrozaHasCargo || w.GrozaRampHeld || w.GrozaCargoQueued > 0)
+                {
+                    c.Rows.Add(b.Reg(In("CARGO HOLD", MenuRow.Toggle("weapons/groza/ramphold", "bay-doors", w.GrozaRampHeld,
+                        F("HOLD CARGO RAMP", "RAMP: AUTO", "OPEN AND HOLD AFT RAMP FOR FAST DROPS", "CARGO RAMP OPEN"),
+                        F("CLOSE CARGO RAMP", "RAMP: HELD OPEN", "RETURN AFT RAMP TO AUTO OPERATION", "CARGO RAMP AUTO", MenuTone.Active), checkbox: false),
+                        w.GrozaRampHeld ? "OPEN" : "AUTO")));
+
+                    MenuRow dropAll = MenuRow.Toggle("weapons/groza/dropall", "drop-zone", w.GrozaCargoQueued > 0,
+                        F("DROP ALL CARGO", "LOADS READY: " + w.GrozaCargoRemaining, "SEQUENTIALLY RELEASE EVERY CARGO LOAD", "CARGO DROP QUEUED"),
+                        F("CANCEL DROP QUEUE", "QUEUED: " + w.GrozaCargoQueued, "STOP SEQUENTIAL CARGO RELEASE", "DROP QUEUE CANCELLED", MenuTone.Caution), checkbox: false);
+                    if (w.GrozaCargoRemaining <= 0 && w.GrozaCargoQueued <= 0) dropAll.Blocked = "CARGO HOLD EMPTY";
+                    c.Rows.Add(b.Reg(In("CARGO HOLD", dropAll, w.GrozaCargoQueued > 0 ? "Q" + w.GrozaCargoQueued : X + w.GrozaCargoRemaining)));
+                }
+            }
+
             if (w.HasFighterBay)
             {
                 MenuRow launch = MenuRow.Action("weapons/fighters/launch", "fighter-launch", "LAUNCH FIGHTER", w.FighterBaySlots,
                     "LOWER NEXT SERVICED FIGHTER", "LAUNCH REQUESTED");
                 launch.Blocked = w.LaunchFighterBlocked;
                 c.Rows.Add(b.Reg(In("FIGHTER BAY", launch)));
+
+                MenuRow launchBoth = MenuRow.Action("weapons/fighters/launchboth", "fighter-launch", "SCRAMBLE BOTH", w.FighterBaySlots,
+                    "LAUNCH BOTH FIGHTERS IN SEQUENCE", "SCRAMBLE REQUESTED");
+                launchBoth.Blocked = w.LaunchBothBlocked;
+                c.Rows.Add(b.Reg(In("FIGHTER BAY", launchBoth, "X2")));
+
+                MenuRow task = MenuRow.Action("weapons/fighters/task", "engage", "TASK TO TARGETS", w.FighterBaySlots,
+                    "SEND SELECTED HOSTILE TARGETS TO AIRBORNE FIGHTERS", "FIGHTERS TASKED");
+                task.Blocked = w.TaskFightersBlocked;
+                c.Rows.Add(b.Reg(In("FIGHTER BAY", task)));
 
                 MenuRow recall = MenuRow.Action("weapons/fighters/recall", "fighter-recall", "RECALL FIGHTERS", w.FighterBaySlots,
                     "CALL FIGHTERS TO APPROACH GATE", "RECOVERY REQUESTED");
@@ -255,7 +308,7 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
             if (!w.HudReady) return c;
 
             string selected = "SELECTED: " + w.Targets;
-            string grp = w.Filters.Count > 0 ? "TRACK" : null;
+            string grp = (w.Filters.Count > 0 || w.HasTargetCycle) ? "TRACK" : null;
 
             MenuRow threat = MenuRow.Action("targets/threat", "threat-lock", "LOCK NEAREST THREAT",
                 w.Threats > 0 && w.ThreatKm >= 0f ? "HOSTILE AIR: " + w.Threats + D + MenuText.Distance(w.ThreatKm) : "HOSTILE AIR: NONE",
@@ -268,6 +321,19 @@ namespace BoscaliSummer.Features.Cockpit.CockpitControls.Domain.Menu;
                 w.Inbound > 0 ? MenuTone.Caution : MenuTone.Normal);
             if (w.Inbound == 0) inbound.Blocked = "NO MISSILE INBOUND";
             c.Rows.Add(b.Reg(In(grp, inbound, w.Inbound > 0 ? w.Inbound + " INB" : null)));
+
+            if (w.HasTargetCycle)
+            {
+                c.Rows.Add(b.Reg(In(grp, MenuRow.Toggle("targets/cyclefire", "track-next", w.TargetCycleOn,
+                    F("CYCLE ON FIRE", "AUTO-CYCLE: OFF", "ROTATE SELECTED TARGETS AFTER FIRING", "CYCLE ON FIRE: ON"),
+                    F("CYCLE ON FIRE", "AUTO-CYCLE: ON", "ROTATES SELECTED TARGETS AFTER EACH SHOT", "CYCLE ON FIRE: OFF", MenuTone.Active)),
+                    w.TargetCycleOn ? "ON" : "OFF")));
+
+                MenuRow nextTgt = MenuRow.Action("targets/next", "track-next", "NEXT SELECTED TGT", selected,
+                    "ROTATE NEXT SELECTED TARGET TO PRIMARY", "TARGET CYCLED");
+                if (w.Targets < 2) nextTgt.Blocked = w.Targets == 0 ? "NO TARGETS" : "ONLY ONE TARGET";
+                c.Rows.Add(b.Reg(In(grp, nextTgt)));
+            }
 
             MenuRow keep = MenuRow.Action("targets/keep", "target-keep", "KEEP NEAREST TARGET",
                 w.Targets > 0 && w.NearestKm >= 0f ? selected + D + MenuText.Distance(w.NearestKm) : selected,

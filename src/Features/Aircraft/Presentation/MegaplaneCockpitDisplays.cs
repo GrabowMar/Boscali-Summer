@@ -800,6 +800,15 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
         progress = 0f;
         tone = HudTone.Info;
         if (!GameManager.GetLocalAircraft(out Aircraft carrier) || carrier == null || carrier.disabled) return false;
+        MegaplaneTargetCycle.Tick(carrier);
+        if (carrier.TryGetComponent(out MegaplaneRamp ramp) && ramp.QueuedDrops > 0)
+        {
+            text = "CARGO DROP QUEUE";
+            detail = ramp.QueuedDrops + " REMAINING";
+            progress = ramp.Open;
+            tone = HudTone.Ready;
+            return true;
+        }
         if (carrier.TryGetComponent(out MegaplaneRailgun rail) && rail.enabled) return Trident(rail);
         if (!MegaplaneBayControls.TryBay(carrier, out var bay, out var operations)) return false;
         FighterBayPhase front = operations.Phase(bay, 0), aft = operations.Phase(bay, 1);

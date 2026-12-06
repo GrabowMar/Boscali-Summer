@@ -228,12 +228,14 @@ internal static class MegaplaneBayTemplate
         internal readonly int[] State = new int[2];
         internal readonly float[] ReadyAt = new float[2];
         internal const float RearmSeconds = 90f;
+        private bool launchBothPending;
         internal Aircraft Carrier => carrier;
         internal float Door { get; private set; }
         internal Aircraft[] Released { get; } = new Aircraft[2];
         internal string DeckHoldReason => UnsafeDeckReason ?? (deckSteadyTime < DeckHoldTime ? "HOLD COURSE AND SPEED" : null);
         internal bool DeckReady => DeckHoldReason == null;
         internal bool CanDrop => DeckReady && BayClearForLaunch && (LaunchReady(0) || LaunchReady(1));
+        internal bool CanDropBoth => DeckReady && BayClearForLaunch && LaunchReady(0) && LaunchReady(1);
 
         private string UnsafeDeckReason
         {
@@ -242,13 +244,13 @@ internal static class MegaplaneBayTemplate
                 if (carrier == null || carrier.disabled || carrier.rb == null || carrier.NetworkHQ == null)
                     return "BAY UNAVAILABLE";
                 if (carrier.gearState != LandingGear.GearState.LockedRetracted) return "RAISE LANDING GEAR";
-                if (carrier.radarAlt < 250f) return "CLIMB ABOVE 250 M AGL";
+                if (carrier.radarAlt < 200f) return "CLIMB ABOVE 200 M AGL";
                 Vector3 velocity = carrier.rb.velocity;
                 float forward = Vector3.Dot(velocity, transform.forward);
-                if (!(forward >= 95f && forward <= 175f)) return "HOLD 95–175 M/S";
-                bool steady = Mathf.Abs(velocity.y) < 7f &&
-                    Vector3.Angle(transform.up, Vector3.up) < 13f &&
-                    DeckTurnRate.sqrMagnitude < .07f * .07f;
+                if (!(forward >= 85f && forward <= 185f)) return "HOLD 85–185 M/S";
+                bool steady = Mathf.Abs(velocity.y) < 9f &&
+                    Vector3.Angle(transform.up, Vector3.up) < 16f &&
+                    DeckTurnRate.sqrMagnitude < .09f * .09f;
                 return steady ? null : "HOLD COURSE AND SPEED";
             }
         }
@@ -459,8 +461,52 @@ internal static class MegaplaneBayTemplate
             return true;
         }
 
+        internal bool DropBoth()
+        {
+            if (carrier == null || !carrier.IsServer || !CanDrop) return false;
+            if (!Drop(LaunchReady(0) ? 0 : 1)) return false;
+            launchBothPending = LaunchReady(0) || LaunchReady(1);
+            return true;
+        }
+
+        internal int TaskToTargets()
+        {
+            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.weaponManager == null) return 0;
+            List<Unit> source = carrier.weaponManager.GetTargetList();
+            if (source == null || source.Count == 0) return 0;
+
+            int tasked = 0;
+            for (int i = 0; i < Released.Length; i++)
+            {
+                Aircraft fighter = Released[i];
+                if (fighter == null || fighter.disabled || fighter.NetworkHQ != carrier.NetworkHQ || fighter.weaponManager == null) continue;
+                if (AssignHostileTargets(fighter, source, carrier.NetworkHQ) > 0) tasked++;
+            }
+            return tasked;
+        }
+
+        internal static int AssignHostileTargets(Aircraft fighter, List<Unit> source, FactionHQ hq)
+        {
+            if (fighter == null || fighter.weaponManager == null || source == null || source.Count == 0) return 0;
+            List<Unit> dest = fighter.weaponManager.GetTargetList();
+            if (dest == null) return 0;
+            int added = 0;
+            for (int i = 0; i < source.Count; i++)
+            {
+                Unit t = source[i];
+                if (t == null || t.disabled || t == fighter || (hq != null && t.NetworkHQ == hq)) continue;
+                if (!dest.Contains(t))
+                {
+                    dest.Add(t);
+                    added++;
+                }
+            }
+            return added;
+        }
+
         internal int Recall()
         {
+            launchBothPending = false;
             int n = 0;
             for (int i = 0; i < 2; i++)
             {
@@ -473,6 +519,7 @@ internal static class MegaplaneBayTemplate
 
         internal int WaveOff()
         {
+            launchBothPending = false;
             if (carrier == null || !carrier.IsServer || carrier.disabled) return 0;
             int n = 0;
             for (int i = 0; i < State.Length; i++)
@@ -534,12 +581,35 @@ internal static class MegaplaneBayTemplate
             if (mine && recall.MainKey != KeyCode.None && recall.IsDown())
                 MegaplaneBayControls.Request(carrier, CarrierBayAction.Recall);
             if (carrier.IsServer)
+            {
+                if (carrier.disabled)
+                {
+                    launchBothPending = false;
+                    for (int i = 0; i < Released.Length; i++)
+                        if (Released[i] != null && Released[i].TryGetComponent(out MegaplaneCapture approach))
+                            approach.Cancel();
+                }
                 for (int i = 0; i < State.Length; i++)
                 {
                     if (State[i] == 3 && (Released[i] == null || Released[i].disabled || !HasMount(i))) CancelCapture(i);
-                    if (State[i] == 1 && (carrier.disabled || !HasMount(i) || Time.time > launchDeadline)) SetSlot(i, 0);
+                    if (State[i] == 1 && (carrier.disabled || !HasMount(i) || Time.time > launchDeadline))
+                    {
+                        launchBothPending = false;
+                        SetSlot(i, 0);
+                    }
                 }
-            bool busy = State[0] == 1 || State[1] == 1 || State[0] >= 3 || State[1] >= 3 || Arm[0] > 0.5f || Arm[1] > 0.5f;
+                if (launchBothPending && CanDrop)
+                {
+                    int next = LaunchReady(0) ? 0 : LaunchReady(1) ? 1 : -1;
+                    if (next < 0) launchBothPending = false;
+                    else if (LaunchLaneClear(next))
+                    {
+                        launchBothPending = false;
+                        Drop(next);
+                    }
+                }
+            }
+            bool busy = launchBothPending || State[0] == 1 || State[1] == 1 || State[0] >= 3 || State[1] >= 3 || Arm[0] > 0.5f || Arm[1] > 0.5f;
             Door = Mathf.MoveTowards(Door, busy ? DoorOpen : 0f, DoorRate * dt);
             foreach ((Transform t, Quaternion rest, float sign) in doors) t.localRotation = rest * Quaternion.AngleAxis(sign * Door, Vector3.forward);
             for (int i = 0; i < 2; i++)
@@ -580,20 +650,128 @@ internal static class MegaplaneBayTemplate
                 SetSlot(i, 0);
                 return;
             }
-            Loadout loadout = null;
-            float fuel = 1f;
-            foreach (StandardLoadout option in (def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null) ?? System.Array.Empty<StandardLoadout>())
-                if (option != null && !option.disabled && option.loadout != null) { loadout = option.loadout; fuel = option.FuelRatio > 0f ? option.FuelRatio : 1f; break; }
-            Aircraft fighter = spawner.SpawnAircraft(null, def.unitPrefab, loadout, fuel, default, position.ToGlobalPosition(), rotation,
-                DeckVelocity(position) - up * 7f, null, carrier.NetworkHQ, null, 0.8f, 0.8f);
+            Loadout loadout = SelectFighterLoadout(def, carrier.NetworkHQ, out float fuel);
+            LiveryKey livery = SelectFighterLivery(def, carrier.NetworkHQ);
+            Aircraft fighter = spawner.SpawnAircraft(null, def.unitPrefab, loadout, fuel, livery, position.ToGlobalPosition(), rotation,
+                DeckVelocity(position) - up * 7f, null, carrier.NetworkHQ, null, 0.85f, 0.85f);
             if (fighter == null)
             {
                 SetSlot(i, 0);
                 return;
             }
+            try
+            {
+                fighter.SetGear(LandingGear.GearState.LockedRetracted);
+                if (!fighter.Ignition) fighter.CmdToggleIgnition();
+            }
+            catch (Exception) { }
             Released[i] = fighter;
             SetSlot(i, 2);
             fighter.gameObject.AddComponent<MegaplaneCapture>().Begin(this, i, true);
+        }
+
+        // Courier-inspired parasite fighter loadout selection: honours the Carrier Groza's selected Fighter Fit
+        // (Standard / CAP / Strike) and falls back cleanly to hardpoint defaults when a fighter lacks StandardLoadouts.
+        private static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, out float fuel)
+        {
+            fuel = 1f;
+            MegaplaneFighterKit kit = MegaplanePresets.CurrentFighterKit;
+            StandardLoadout[] options = def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null;
+            if (options != null && options.Length > 0)
+            {
+                StandardLoadout best = null;
+                float bestScore = float.NegativeInfinity;
+                for (int i = 0; i < options.Length; i++)
+                {
+                    StandardLoadout opt = options[i];
+                    if (opt == null || opt.disabled || opt.loadout == null) continue;
+                    if (kit == MegaplaneFighterKit.Standard)
+                    {
+                        fuel = opt.FuelRatio > 0f ? opt.FuelRatio : 1f;
+                        return opt.loadout;
+                    }
+                    float score = ScoreLoadoutForKit(opt.loadout, kit, hq);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        best = opt;
+                    }
+                }
+                if (best != null)
+                {
+                    fuel = best.FuelRatio > 0f ? best.FuelRatio : 1f;
+                    return best.loadout;
+                }
+            }
+            return BuildFallbackFighterLoadout(def, kit, hq);
+        }
+
+        private static float ScoreLoadoutForKit(Loadout loadout, MegaplaneFighterKit kit, FactionHQ hq)
+        {
+            if (loadout == null || loadout.weapons == null) return -1000f;
+            float score = 0f;
+            for (int i = 0; i < loadout.weapons.Count; i++)
+            {
+                WeaponMount m = loadout.weapons[i];
+                if (m == null || m.info == null) continue;
+                if (hq != null && !WeaponChecker.MountAllowedHQ(m, hq)) return -1000f;
+                if (m.info.nuclear) score -= 50f;
+                if (kit == MegaplaneFighterKit.Cap)
+                    score += m.info.effectiveness.antiAir * 3f - m.info.effectiveness.antiSurface * .5f;
+                else if (kit == MegaplaneFighterKit.Strike)
+                    score += m.info.effectiveness.antiSurface * 3f + (m.info.bomb ? 2f : 0f);
+            }
+            return score;
+        }
+
+        private static Loadout BuildFallbackFighterLoadout(AircraftDefinition def, MegaplaneFighterKit kit, FactionHQ hq)
+        {
+            if (def.unitPrefab == null) return null;
+            Aircraft template = def.unitPrefab.GetComponent<Aircraft>();
+            if (template == null || template.weaponManager == null || template.weaponManager.hardpointSets == null) return null;
+            HardpointSet[] sets = template.weaponManager.hardpointSets;
+            var result = new Loadout { weapons = new List<WeaponMount>(sets.Length) };
+            for (int i = 0; i < sets.Length; i++)
+            {
+                WeaponMount pick = null;
+                List<WeaponMount> opts = sets[i] != null ? sets[i].weaponOptions : null;
+                if (opts != null)
+                {
+                    int nonNullCount = 0;
+                    WeaponMount sole = null;
+                    float bestScore = float.NegativeInfinity;
+                    for (int j = 0; j < opts.Count; j++)
+                    {
+                        WeaponMount m = opts[j];
+                        if (m == null || m.info == null || m.info.nuclear) continue;
+                        if (hq != null && !WeaponChecker.MountAllowedHQ(m, hq)) continue;
+                        nonNullCount++;
+                        sole = m;
+                        float s = 0f;
+                        if (m.info.gun) s = 10f;
+                        else if (kit == MegaplaneFighterKit.Cap) s = m.info.effectiveness.antiAir * 4f - m.info.effectiveness.antiSurface;
+                        else if (kit == MegaplaneFighterKit.Strike) s = m.info.effectiveness.antiSurface * 4f + (m.info.bomb ? 2f : 0f);
+                        else s = m.info.effectiveness.antiAir * 2f + m.info.effectiveness.antiSurface;
+                        if (s > bestScore) { bestScore = s; pick = m; }
+                    }
+                    if (nonNullCount == 1) pick = sole;
+                }
+                result.weapons.Add(pick);
+            }
+            return result;
+        }
+
+        private static LiveryKey SelectFighterLivery(AircraftDefinition def, FactionHQ hq)
+        {
+            if (def == null || hq == null || hq.faction == null) return default;
+            try
+            {
+                var list = new List<(LiveryKey key, string name)>();
+                LoadoutSelector.GetLiveryOptions(list, def, hq.faction.factionName, true);
+                if (list.Count > 0) return list[0].key;
+            }
+            catch (Exception) { }
+            return default;
         }
     }
 [DefaultExecutionOrder(200)]
@@ -602,16 +780,17 @@ internal static class MegaplaneBayTemplate
     {
         private const int Marshal = 0, Lineup = 1, Rise = 2, Settle = 3, Clear = 4;
         private const float GateBack = 340f, GateBelow = 82f, Under = 29f;
-        private const float MaxRecoveryTime = 175f;
+        private const float MaxRecoveryTime = 175f, DeckGraceTime = .85f;
         private MegaplaneBay bay;
         private int slot;
         private Aircraft self;
         private Pilot pilot;
         private DatalinkPilot datalink;
         private PilotBaseState previous;
-        private bool guiding, wasComplex, launch, departed, wavedOff, latched, finished, hasDriveSample;
+        private bool guiding, wasComplex, launch, departed, wavedOff, latched, finished, hasDriveSample, corridorActive;
         private Vector3 launchPoint, relativeVelocity, lastDriveVelocity, velocityDisturbance;
-        private float started, phaseStarted, settled;
+        private float started, phaseStarted, settled, deckUnsteadyTime;
+        private readonly List<(Collider Fighter, Collider Carrier)> ignoredColliders = new List<(Collider, Collider)>();
         internal int Phase { get; private set; }
         internal bool Departing => launch && !finished;
         internal bool BelowLaunchLane => departed;
@@ -637,6 +816,7 @@ internal static class MegaplaneBayTemplate
             launch = departing;
             started = phaseStarted = Time.time;
             launchPoint = bay.transform.InverseTransformPoint(bay.HookPoint(slot));
+            if (launch) SetBayCollisionIgnored(true);
             return true;
         }
 
@@ -696,10 +876,18 @@ internal static class MegaplaneBayTemplate
                 Cancel();
                 return;
             }
-            if (Phase >= Lineup && Phase <= Settle &&
-                (!bay.DeckReady || Time.time - phaseStarted > 45f ||
-                    (Phase >= Rise && new Vector2(actual.x - hook.x, actual.z - hook.z).sqrMagnitude > 7f * 7f)))
-                ChangePhase(Clear);
+            if (Phase >= Lineup && Phase <= Settle)
+            {
+                deckUnsteadyTime = bay.DeckReady ? 0f : deckUnsteadyTime + Time.fixedDeltaTime;
+                if (deckUnsteadyTime > DeckGraceTime || Time.time - phaseStarted > 45f ||
+                    (Phase >= Rise && new Vector2(actual.x - hook.x, actual.z - hook.z).sqrMagnitude > 7f * 7f))
+                    ChangePhase(Clear);
+            }
+            else deckUnsteadyTime = 0f;
+
+            // Keep bay/keel collisions suppressed during final rise, capture, and immediate wave-off exit.
+            bool needCorridor = Phase == Rise || Phase == Settle || (Phase == Clear && actual.y > hook.y - 25f);
+            SetBayCollisionIgnored(needCorridor);
 
             Vector3 gate = new Vector3(slot == 0 ? -84f : 84f, hook.y - GateBelow, -GateBack);
             switch (Phase)
@@ -761,10 +949,53 @@ internal static class MegaplaneBayTemplate
         private void Depart(Rigidbody body, Vector3 actual)
         {
             departed |= actual.y <= launchPoint.y - 22f;
+            SetBayCollisionIgnored(!departed);
             float outboard = slot == 0 ? -60f : 60f;
             Vector3 aim = launchPoint + (departed ? new Vector3(outboard, -42f, 195f) : new Vector3(0f, -30f, 12f));
             Guide(body, aim - actual, .45f, departed ? 39f : 12f, 9f, false);
-            if (departed && (actual.z > launchPoint.z + 150f || Time.time - started > 16f)) Cancel();
+            if (departed && (actual.z > launchPoint.z + 150f || Time.time - started > 16f))
+            {
+                if (bay != null && bay.Carrier != null && bay.Carrier.weaponManager != null)
+                    MegaplaneBay.AssignHostileTargets(self, bay.Carrier.weaponManager.GetTargetList(), bay.Carrier.NetworkHQ);
+                Cancel();
+            }
+        }
+
+        private void SetBayCollisionIgnored(bool ignore)
+        {
+            if (ignore == corridorActive) return;
+            if (ignore)
+            {
+                if (self == null || bay == null || bay.Carrier == null) return;
+                corridorActive = true;
+                Collider[] fighterColliders = self.GetComponentsInChildren<Collider>(true);
+                Collider[] carrierColliders = bay.Carrier.GetComponentsInChildren<Collider>(true);
+                Transform carrierRoot = bay.Carrier.transform;
+                for (int c = 0; c < carrierColliders.Length; c++)
+                {
+                    Collider cc = carrierColliders[c];
+                    if (cc == null || !cc.enabled || cc.isTrigger) continue;
+                    Vector3 local = carrierRoot.InverseTransformPoint(cc.bounds.center);
+                    if (Mathf.Abs(local.x) > 42f || local.y > 10f || Mathf.Abs(local.z) > 75f) continue;
+                    for (int f = 0; f < fighterColliders.Length; f++)
+                    {
+                        Collider fc = fighterColliders[f];
+                        if (fc == null || !fc.enabled || fc.isTrigger) continue;
+                        Physics.IgnoreCollision(fc, cc, true);
+                        ignoredColliders.Add((fc, cc));
+                    }
+                }
+            }
+            else
+            {
+                corridorActive = false;
+                for (int i = 0; i < ignoredColliders.Count; i++)
+                {
+                    (Collider fc, Collider cc) = ignoredColliders[i];
+                    if (fc != null && cc != null) Physics.IgnoreCollision(fc, cc, false);
+                }
+                ignoredColliders.Clear();
+            }
         }
 
         private void Guide(Rigidbody body, Vector3 error,
@@ -801,6 +1032,7 @@ internal static class MegaplaneBayTemplate
             Phase = next;
             phaseStarted = Time.time;
             settled = 0f;
+            deckUnsteadyTime = 0f;
         }
 
         private bool TakePilot(Rigidbody body)
@@ -828,6 +1060,7 @@ internal static class MegaplaneBayTemplate
 
         private void RestorePilot()
         {
+            SetBayCollisionIgnored(false);
             if (!guiding) return;
             guiding = false;
             if (latched || !CanGuide(self)) return;
@@ -951,7 +1184,9 @@ internal static class MegaplaneBayControls
         string blocked = action switch
         {
             CarrierBayAction.Launch => status.LaunchBlocked,
+            CarrierBayAction.LaunchBoth => status.LaunchBothBlocked,
             CarrierBayAction.Recall => status.RecallBlocked,
+            CarrierBayAction.TaskTargets => status.TaskBlocked,
             _ => status.WaveOffBlocked,
         };
         if (blocked != null)
@@ -963,10 +1198,14 @@ internal static class MegaplaneBayControls
         bool sent = carrier.IsServer ? Execute(bay, action) : MegaplaneNet.Ask(carrier, action switch
         {
             CarrierBayAction.Launch => MegaplaneWire.DropVerb,
+            CarrierBayAction.LaunchBoth => MegaplaneWire.LaunchBothVerb,
             CarrierBayAction.Recall => MegaplaneWire.RecallVerb,
+            CarrierBayAction.TaskTargets => MegaplaneWire.TaskFightersVerb,
             _ => MegaplaneWire.WaveOffVerb,
         });
         if (!sent) Notice(HudTone.Caution, "BAY COMMAND UNAVAILABLE");
+        else if (action == CarrierBayAction.LaunchBoth) Notice(HudTone.Ready, "SCRAMBLING BOTH FIGHTERS");
+        else if (action == CarrierBayAction.TaskTargets) Notice(HudTone.Info, "FIGHTERS TASKED TO TARGETS");
         else if (action == CarrierBayAction.WaveOff) Notice(HudTone.Info, "WAVE OFF REQUESTED");
         return sent;
     }
@@ -974,8 +1213,10 @@ internal static class MegaplaneBayControls
     internal static bool Execute(MegaplaneBay bay, CarrierBayAction action) => action switch
     {
         CarrierBayAction.Launch => bay.Drop(),
+        CarrierBayAction.LaunchBoth => bay.DropBoth(),
         CarrierBayAction.Recall => bay.Recall() > 0,
         CarrierBayAction.WaveOff => bay.WaveOff() > 0,
+        CarrierBayAction.TaskTargets => bay.TaskToTargets() > 0,
         _ => false,
     };
 
@@ -994,16 +1235,45 @@ internal static class MegaplaneBayControls
         bool cycle = launching ||
             front == FighterBayPhase.Stowing || aft == FighterBayPhase.Stowing;
         bool ready = front == FighterBayPhase.Ready || aft == FighterBayPhase.Ready;
+        bool bothReady = front == FighterBayPhase.Ready && aft == FighterBayPhase.Ready;
+        bool anyAirborne = front == FighterBayPhase.Airborne || aft == FighterBayPhase.Airborne;
         string launchBlocked = cycle || approaching ? "BAY CYCLE IN PROGRESS" : bay.DeckHoldReason;
+        bool hasHostileTarget = HasHostileTarget(bay.Carrier);
         return new CarrierBayStatus
         {
-            Slots = "FWD " + Label(front) + " / AFT " + Label(aft),
+            Slots = "FWD " + SlotLabel(bay, 0, front) + " / AFT " + SlotLabel(bay, 1, aft),
             LaunchBlocked = ready ? launchBlocked : "NO SERVICED FIGHTER",
+            LaunchBothBlocked = bothReady ? launchBlocked : ready ? "ONLY ONE FIGHTER READY" : "NO SERVICED FIGHTER",
             RecallBlocked = launching ? "FIGHTER CLEARING BAY" :
-                (front != FighterBayPhase.Airborne && aft != FighterBayPhase.Airborne) ||
+                !anyAirborne ||
                 (bay.Carrier.IsServer && !bay.CanRecall(0) && !bay.CanRecall(1)) ? "NO FIGHTERS TO RECALL" : null,
             WaveOffBlocked = approaching ? null : "NO ACTIVE APPROACH",
+            TaskBlocked = !anyAirborne ? "NO AIRBORNE FIGHTER" : !hasHostileTarget ? "NO HOSTILE TARGET" : null,
         };
+    }
+
+    private static bool HasHostileTarget(Aircraft carrier)
+    {
+        if (carrier == null || carrier.weaponManager == null) return false;
+        List<Unit> list = carrier.weaponManager.GetTargetList();
+        if (list == null || list.Count == 0) return false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            Unit t = list[i];
+            if (t != null && !t.disabled && t != carrier && (carrier.NetworkHQ == null || t.NetworkHQ != carrier.NetworkHQ))
+                return true;
+        }
+        return false;
+    }
+
+    private static string SlotLabel(MegaplaneBay bay, int slot, FighterBayPhase phase)
+    {
+        if (phase == FighterBayPhase.Airborne && bay.Carrier != null && bay.Released[slot] != null && !bay.Released[slot].disabled)
+        {
+            float km = Vector3.Distance(bay.Carrier.transform.position, bay.Released[slot].transform.position) * .001f;
+            return "AWAY " + km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "K";
+        }
+        return Label(phase);
     }
 
     internal static bool Approaching(FighterBayPhase phase) => phase >= FighterBayPhase.Marshal && phase <= FighterBayPhase.Clearing;
