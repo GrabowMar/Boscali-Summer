@@ -1,0 +1,89 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+using BoscaliSummer.Features.Radio.Runtime;
+
+namespace BoscaliSummer.Features.Radio.Patches;
+
+#pragma warning disable IDE0051
+
+[HarmonyPatch(typeof(MusicManager), nameof(MusicManager.PlayMusic))]
+internal static class VanillaPlayMusicPatch
+{
+    private static bool Prefix(AudioClip audioClip, bool repeat) =>
+        !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, repeat, 0f, false);
+}
+
+[HarmonyPatch(typeof(MusicManager), nameof(MusicManager.CrossFadeMusic))]
+internal static class VanillaCrossFadeMusicPatch
+{
+    private static bool Prefix(AudioClip audioClip, bool repeat, float priority) =>
+        !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, repeat, priority, true);
+}
+
+[HarmonyPatch(typeof(MusicManager), nameof(MusicManager.QueueMusicClip))]
+internal static class VanillaQueueMusicPatch
+{
+    private static bool Prefix(AudioClip audioClip, float clipPriority) =>
+        !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, false, clipPriority, true);
+}
+
+[HarmonyPatch]
+internal static class ChatterKillPatch
+{
+    private static MethodBase TargetMethod() => NativeRpc.KillMessage();
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(PersistentID killerID, PersistentID killedID)
+    {
+        if (!MissionProfile.AllowsModule("chatter")) return;
+        try
+        {
+            ChatterService host = ChatterService.Instance;
+            if (host != null && host.Active) host.Flight?.OnKill(killerID, killedID);
+        }
+        catch (Exception error) { PatchGuard.Report("Chatter.Kill", error); }
+    }
+}
+
+[HarmonyPatch]
+internal static class ChatterShipPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.ShipUnitDisabled;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(Ship __instance, bool oldState, bool newState)
+    {
+        if (oldState || !newState || !MissionProfile.AllowsModule("chatter")) return;
+        try
+        {
+            ChatterService host = ChatterService.Instance;
+            if (host != null && host.Active) host.Flight?.OnShipDisabled(__instance);
+        }
+        catch (Exception error) { PatchGuard.Report("Chatter.Ship", error); }
+    }
+}
+
+[HarmonyPatch]
+internal static class ChatterNoticePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.AircraftActionsReportText;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(string report)
+    {
+        if (!MissionProfile.AllowsModule("chatter")) return true;
+        try
+        {
+            ChatterService host = ChatterService.Instance;
+            return host == null || !host.Active || !(host.Flight?.TakeNotice(report) ?? false);
+        }
+        catch (Exception error) { PatchGuard.Report("Chatter.Notice", error); return true; }
+    }
+}
+
+#pragma warning restore IDE0051
