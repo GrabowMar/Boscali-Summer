@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Multiplayer.Runtime;
+
+internal sealed class CompatService : MonoBehaviour, ISceneService
+{
+    private static readonly string[] ExpansionTargetingKeys = { "OneShotPerMissile", "MindYourOwn", "ShellsArentMissiles" };
+    private static readonly (string Section, string Key)[] NoAtmoMoveKeyTargets =
+    {
+        ("General", "ToggleKey"),
+        ("General", "MenuKey"),
+        ("Nuclear", "TestBlastKey"),
+    };
+
+    private CompatibilitySettings settings;
+    private ClientSettingsBoard board;
+    private ManualLogSource log;
+    private (bool, RainOwner, bool, bool, bool, bool, OverlapOwner, bool, bool, bool, bool, bool, bool)? applied;
+    private float nextTick, nextLink;
+    private bool linkWritten, fogSuppressed, apiLooked;
+    private MethodInfo apiConditions, apiBase, apiWind, apiTimeOfDay, apiSetFeature, apiClear;
+    private PropertyInfo apiFollowingHost;
+
+    internal void Configure(CompatibilitySettings compat, ClientSettingsBoard keys, ManualLogSource logger)
+    {
+        settings = compat;
+        board = keys;
+        log = logger;
+    }
+
+    internal static bool KellyInstalled =>
+        ForeignMods.Find(ForeignMods.KellyUnified) != null ||
+        ForeignMods.Find(ForeignMods.KellyKrop) != null || ForeignMods.Find(ForeignMods.KellyAirfield) != null ||
+        ForeignMods.Find(ForeignMods.KellyMissileBoom) != null || ForeignMods.Find(ForeignMods.KellyControls) != null;
+
+    internal static float Conditions(float cover01, float rain01) => Mathf.Clamp01(cover01 * .72f + rain01 * .4f);
+
+    private void Update()
+    {
+        if (settings == null || Time.unscaledTime < nextTick) return;
+        nextTick = Time.unscaledTime + .5f;
+
+        BaseUnityPlugin noAtmo = settings.NoAtmoFxLink.Value ? ForeignMods.Find(ForeignMods.NoAtmoFx) : null;
+        bool kelly = settings.KellyLink.Value;
+        BaseUnityPlugin krop = kelly ? ForeignMods.Find(ForeignMods.KellyKrop) : null;
+        BaseUnityPlugin field = kelly ? ForeignMods.Find(ForeignMods.KellyAirfield) : null;
+        BaseUnityPlugin boom = kelly ? ForeignMods.Find(ForeignMods.KellyMissileBoom) : null;
+        bool kellyDraws = settings.Overlaps.Value == OverlapOwner.Kelly;
+
+        ForeignMods.SkyYielded = noAtmo != null && settings.NoAtmoFxSky.Value && Get(noAtmo, "General", "Enabled", true);
+        ForeignMods.RainYielded = noAtmo != null && settings.Rain.Value == RainOwner.NoAtmoFx;
+        ForeignMods.WorldFxYielded = krop != null && kellyDraws;
+        ForeignMods.MuffleYielded = krop != null && Get(krop, "01 Audio filters", "First-person cockpit muffling", true);
+        ForeignMods.AirfieldYielded = field != null && kellyDraws;
+        ForeignMods.MissileBoomYielded = boom != null && kellyDraws;
+        ForeignMods.NvgYielded = ForeignMods.Find(ForeignMods.ShaderNightVision) != null;
+
+        BaseUnityPlugin expansion = settings.Expansion2082Link.Value ? ForeignMods.Find(ForeignMods.Expansion2082) : null;
+        BaseUnityPlugin uiPlus = settings.UiPlusLink.Value ? ForeignMods.Find(ForeignMods.UiPlus) : null;
+        ForeignMods.HudYielded = uiPlus != null && settings.UiPlusHud.Value;
+        ForeignMods.HudOverlaysYielded = uiPlus != null && settings.UiPlusExtraOverlays.Value;
+
+        var picture = (noAtmo != null, settings.Rain.Value, settings.MoveKeys.Value, krop != null, field != null, boom != null, settings.Overlaps.Value,
+            expansion != null, settings.ShipHaze.Value, settings.ShipAaRules.Value, uiPlus != null, settings.UiPlusHud.Value, settings.UiPlusExtraOverlays.Value);
+        if (picture != applied)
+        {
+            applied = picture;
+            Push(noAtmo, krop, field, boom, kellyDraws);
+            Set(expansion, "Haze", "Sweat", settings.ShipHaze.Value);
+            for (int i = 0; i < ExpansionTargetingKeys.Length; i++)
+                Set(expansion, "Targeting", ExpansionTargetingKeys[i], settings.ShipAaRules.Value);
+            if (uiPlus != null) LogUiPlus(uiPlus);
+        }
+        Link(noAtmo);
+    }
+
+    private void Push(BaseUnityPlugin noAtmo, BaseUnityPlugin krop, BaseUnityPlugin field, BaseUnityPlugin boom, bool kellyDraws)
+    {
+        if (noAtmo != null)
+        {
+            int rain = settings.Rain.Value == RainOwner.Boscali ? 2 : 0;
+            Set(noAtmo, "Atmosphere", "NearRain", rain);
+            Set(noAtmo, "Glass", "RainSource", rain);
+            if (settings.MoveKeys.Value) MoveKeys(noAtmo);
+        }
+        Set(krop, "05 Contrails", "Aircraft contrails", kellyDraws);
+        Set(krop, "04 Low-flight wake", "Air wake effects", kellyDraws);
+        Set(krop, "02 Bullet near misses", "Bullet cracks", kellyDraws);
+        Set(field, "Airfield lighting", "Enabled", kellyDraws);
+        Set(boom, "Audio", "Missile sonic boom", kellyDraws);
+    }
+
+    private void MoveKeys(BaseUnityPlugin plugin)
+    {
+        var ours = new HashSet<KeyCode>();
+        if (board != null) foreach (ClientKeySetting k in board.Keys) ours.Add(k.Entry.Value);
+        for (int i = 0; i < NoAtmoMoveKeyTargets.Length; i++)
+        {
+            (string section, string key) = NoAtmoMoveKeyTargets[i];
+            if (!plugin.Config.TryGetEntry(section, key, out ConfigEntry<KeyboardShortcut> entry)) continue;
+            KeyboardShortcut shortcut = entry.Value;
+            if (shortcut.MainKey == KeyCode.None || HasModifiers(shortcut) || !ours.Contains(shortcut.MainKey)) continue;
+            KeyCode modifier = shortcut.MainKey == KeyCode.F8 ? KeyCode.LeftAlt : KeyCode.LeftControl;
+            entry.Value = new KeyboardShortcut(shortcut.MainKey, modifier);
+            log?.LogInfo("[Compatibility] NoAtmoFX " + key + " clashed with a Boscali key; moved to " + entry.Value + ".");
+        }
+    }
+
+    private static bool HasModifiers(KeyboardShortcut shortcut)
+    {
+        foreach (KeyCode _ in shortcut.Modifiers) return true;
+        return false;
+    }
+
+    private void Link(BaseUnityPlugin noAtmo)
+    {
+        if (Time.unscaledTime < nextLink) return;
+        nextLink = Time.unscaledTime + 5f;
+        if (noAtmo == null || !FindApi(noAtmo)) { Unlink(); return; }
+
+        // Prevent RenderSettings.fog fighting when Boscali owns rain/atmosphere (NoAtmoFX only detects Kelly's GUID).
+        bool wantFogYield = settings.Rain.Value == RainOwner.Boscali && WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot env) && env.ValidWeather;
+        if (apiSetFeature != null && wantFogYield != fogSuppressed)
+        {
+            if (CallOptional(apiSetFeature, "Fog", !wantFogYield, false)) fogSuppressed = wantFogYield;
+        }
+
+        bool followingHost = apiFollowingHost != null && ReadBool(apiFollowingHost);
+        if (!followingHost && settings.WeatherLink.Value && TrySky(out WeatherViewSample sky) &&
+            Call(apiConditions, Conditions(sky.Cover, sky.Rain01)) && Call(apiBase, sky.CloudBase))
+        {
+            if (apiWind != null && WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
+                CallOptional(apiWind, snap.WindWorldMps);
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            if (apiTimeOfDay != null && level != null) CallOptional(apiTimeOfDay, level.timeOfDay);
+            linkWritten = true;
+            return;
+        }
+        UnlinkWeather();
+    }
+
+    private static bool TrySky(out WeatherViewSample sky)
+    {
+        sky = default;
+        CameraStateManager camState = SceneSingleton<CameraStateManager>.i;
+        Camera cam = camState != null ? camState.mainCamera : null;
+        if (cam == null) return false;
+        GlobalPosition at = cam.transform.position.ToGlobalPosition();
+        return WeatherState.TrySample(at.x, at.z, out sky);
+    }
+
+    private bool FindApi(BaseUnityPlugin noAtmo)
+    {
+        if (apiLooked) return apiConditions != null;
+        apiLooked = true;
+        Type api = noAtmo.GetType().Assembly.GetType("NoAtmoFX.NoAtmoFXApi");
+        apiConditions = Reflect.TryMethod(api, "SetConditions", new[] { typeof(float) });
+        apiBase = Reflect.TryMethod(api, "SetCloudBase", new[] { typeof(float) });
+        apiWind = Reflect.TryMethod(api, "SetWind", new[] { typeof(Vector3) });
+        apiTimeOfDay = Reflect.TryMethod(api, "SetTimeOfDay", new[] { typeof(float) });
+        apiSetFeature = Reflect.TryMethod(api, "SetFeature", new[] { typeof(string), typeof(bool), typeof(bool) });
+        apiClear = Reflect.TryMethod(api, "ClearWeather", Type.EmptyTypes);
+        apiFollowingHost = api != null ? api.GetProperty("FollowingHost", BindingFlags.Public | BindingFlags.Static) : null;
+        if (apiConditions == null || apiBase == null || apiClear == null)
+        {
+            apiConditions = null;
+            log?.LogInfo("[Compatibility] NoAtmoFX has no integration API (older than 1.3.0); weather link off.");
+        }
+        return apiConditions != null;
+    }
+
+    private bool Call(MethodInfo method, params object[] args)
+    {
+        try { method.Invoke(null, args); return true; }
+        catch (Exception e)
+        {
+            log?.LogWarning("[Compatibility] NoAtmoFX " + method.Name + " failed; weather link off: " + (e.InnerException ?? e).Message);
+            apiConditions = null;
+            return false;
+        }
+    }
+
+    private bool CallOptional(MethodInfo method, params object[] args)
+    {
+        try { method.Invoke(null, args); return true; }
+        catch (Exception e)
+        {
+            log?.LogWarning("[Compatibility] NoAtmoFX " + method.Name + " failed: " + (e.InnerException ?? e).Message);
+            return false;
+        }
+    }
+
+    private static bool ReadBool(PropertyInfo prop)
+    {
+        try { return prop.GetValue(null) is bool value && value; }
+        catch (Exception ex) { ModLog.WarnOnce("CompatService.FollowingHost", ex); return false; }
+    }
+
+    private void UnlinkWeather()
+    {
+        if (!linkWritten) return;
+        linkWritten = false;
+        if (apiClear != null) Call(apiClear);
+    }
+
+    private void Unlink()
+    {
+        UnlinkWeather();
+        if (fogSuppressed && apiSetFeature != null)
+        {
+            CallOptional(apiSetFeature, "Fog", true, false);
+            fogSuppressed = false;
+        }
+    }
+
+    private void LogUiPlus(BaseUnityPlugin uiPlus)
+    {
+        var def = new ConfigDefinition("HUD Layout", "HudStyle");
+        string style = uiPlus.Config.ContainsKey(def) ? uiPlus.Config[def].BoxedValue?.ToString() ?? "Unknown" : "Unknown";
+        log?.LogInfo("[Compatibility] UIPlus v" + uiPlus.Info.Metadata.Version + " detected (HudStyle=" + style +
+            "); HudYielded=" + ForeignMods.HudYielded + ", HudOverlaysYielded=" + ForeignMods.HudOverlaysYielded + ".");
+    }
+
+    private static bool Get(BaseUnityPlugin plugin, string section, string key, bool fallback) =>
+        plugin != null && plugin.Config.TryGetEntry(section, key, out ConfigEntry<bool> e) ? e.Value : fallback;
+
+    private void Set<T>(BaseUnityPlugin plugin, string section, string key, T value)
+    {
+        if (plugin == null) return;
+        if (!plugin.Config.TryGetEntry(section, key, out ConfigEntry<T> entry))
+        {
+            log?.LogInfo("[Compatibility] " + plugin.Info.Metadata.GUID + " has no " + section + "/" + key + "; left alone.");
+            return;
+        }
+        if (EqualityComparer<T>.Default.Equals(entry.Value, value)) return;
+        entry.Value = value;
+        log?.LogInfo("[Compatibility] " + plugin.Info.Metadata.GUID + " " + section + "/" + key + " = " + value + ".");
+    }
+
+    public void ResetForScene() => nextTick = nextLink = 0f;
+
+    private void OnApplicationQuit() => Unlink();
+
+    private void OnDestroy()
+    {
+        Unlink();
+        ForeignMods.ClearYields();
+        applied = null;
+        settings = null;
+        board = null;
+        log = null;
+    }
+}
