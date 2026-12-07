@@ -29,6 +29,22 @@ internal static class ArchitectureGuardTests
         @"\bBoscaliSummer\.Features\b|(?<![A-Za-z0-9_.])Features\.[A-Za-z0-9_]+",
         RegexOptions.Compiled);
 
+    private static readonly Regex UiHotLayoutRebuildRegex = new(
+        @"\b(?:Canvas\.ForceUpdateCanvases|LayoutRebuilder\.ForceRebuildLayoutImmediate)\s*\(",
+        RegexOptions.Compiled);
+
+    private static readonly Regex UsingSystemLinqRegex = new(
+        @"(?m)^\s*(?:global\s+)?using\s+System\.Linq\s*;",
+        RegexOptions.Compiled);
+
+    private static readonly Regex LinqHotAllocRegex = new(
+        @"\.(?:ToArray|ToList|OrderBy|OrderByDescending|Where|Select)\s*\(",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ForbiddenUiLayoutComponentRegex = new(
+        @"\bAddComponent\s*<\s*(?:UnityEngine\.UI\.)?(?:(?:Horizontal|Vertical|Grid)LayoutGroup|ContentSizeFitter)\s*>|\btypeof\s*\(\s*(?:UnityEngine\.UI\.)?(?:(?:Horizontal|Vertical|Grid)LayoutGroup|ContentSizeFitter)\s*\)",
+        RegexOptions.Compiled);
+
     private sealed class ParsedPatchClass
     {
         public string FullName;
@@ -302,6 +318,91 @@ internal static class ArchitectureGuardTests
                 $"shortcut: comment(s) missing upgrade trigger/condition:\n  {string.Join("\n  ", invalid)}");
         });
 
+        TestRunner.Run("Invariant 7: UI Perf Guard A — Zero ForceUpdateCanvases/ForceRebuildLayoutImmediate in UI hot loops", () =>
+        {
+            int uiHotMethodsSeen = 0;
+            var violations = new List<string>();
+
+            foreach (string file in allCsFiles)
+            {
+                if (!IsUiPresentationFile(srcRoot, file)) continue;
+                string rel = Rel(srcRoot, file);
+                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                foreach (var (methodName, line, body) in ExtractUnityHotLoopMethods(stripped, includeUiRenderCallbacks: true))
+                {
+                    uiHotMethodsSeen++;
+                    Match m = UiHotLayoutRebuildRegex.Match(body);
+                    if (m.Success)
+                        violations.Add($"{rel}:{line} ({methodName}): calls {m.Value.TrimEnd('(')}");
+                }
+            }
+
+            TestRunner.Assert(uiHotMethodsSeen >= 10,
+                $"expected >= 10 UI hot-loop methods across Core/Ui and Features/*/Presentation, found {uiHotMethodsSeen}");
+            TestRunner.AssertEqual(0, violations.Count,
+                $"UI hot-loop forced layout rebuild(s):\n  {string.Join("\n  ", violations)}");
+        });
+
+        TestRunner.Run("Invariant 8: UI Perf Guard B — Zero Find* and System.Linq allocations in UI Update/LateUpdate/FixedUpdate", () =>
+        {
+            int uiUpdateMethodsSeen = 0;
+            var violations = new List<string>();
+
+            foreach (string file in allCsFiles)
+            {
+                if (!IsUiPresentationFile(srcRoot, file)) continue;
+                string rel = Rel(srcRoot, file);
+                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                bool hasLinq = UsingSystemLinqRegex.IsMatch(stripped);
+
+                foreach (var (methodName, line, body) in ExtractUnityHotLoopMethods(stripped))
+                {
+                    uiUpdateMethodsSeen++;
+                    Match findMatch = FindCallRegex.Match(body);
+                    if (findMatch.Success)
+                        violations.Add($"{rel}:{line} ({methodName}): calls {findMatch.Value}");
+
+                    if (hasLinq)
+                    {
+                        Match linqMatch = LinqHotAllocRegex.Match(body);
+                        if (linqMatch.Success)
+                            violations.Add($"{rel}:{line} ({methodName}): LINQ hot allocation {linqMatch.Value.TrimEnd('(')}");
+                    }
+                }
+            }
+
+            TestRunner.Assert(uiUpdateMethodsSeen >= 10,
+                $"expected >= 10 UI Update/LateUpdate/FixedUpdate methods, found {uiUpdateMethodsSeen}");
+            TestRunner.AssertEqual(0, violations.Count,
+                $"UI hot-loop Find*/LINQ violation(s):\n  {string.Join("\n  ", violations)}");
+        });
+
+        TestRunner.Run("Invariant 9: UI Perf Guard C — Zero AddComponent/typeof for LayoutGroup or ContentSizeFitter in UI", () =>
+        {
+            int uiFilesScanned = 0;
+            var violations = new List<string>();
+
+            foreach (string file in allCsFiles)
+            {
+                if (!IsUiPresentationFile(srcRoot, file)) continue;
+                uiFilesScanned++;
+                string rel = Rel(srcRoot, file);
+                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string[] lines = stripped.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Match m = ForbiddenUiLayoutComponentRegex.Match(lines[i]);
+                    if (m.Success)
+                        violations.Add($"{rel}:{i + 1}: {m.Value}");
+                }
+            }
+
+            TestRunner.Assert(uiFilesScanned >= 20,
+                $"expected >= 20 UI presentation files scanned, found {uiFilesScanned}");
+            TestRunner.AssertEqual(0, violations.Count,
+                $"Forbidden Unity layout component usage in UI:\n  {string.Join("\n  ", violations)}");
+        });
+
         TestRunner.EndSuite();
     }
 
@@ -321,6 +422,18 @@ internal static class ArchitectureGuardTests
         string fullDir = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         return fullPath.StartsWith(fullDir, StringComparison.Ordinal);
+    }
+
+    private static bool IsUiPresentationFile(string srcRoot, string file)
+    {
+        string rel = Rel(srcRoot, file);
+        if (rel.StartsWith("Core/Ui/", StringComparison.Ordinal))
+            return true;
+        if (!rel.StartsWith("Features/", StringComparison.Ordinal))
+            return false;
+        int slash = rel.IndexOf('/', "Features/".Length);
+        if (slash < 0) return false;
+        return rel.Substring(slash + 1).StartsWith("Presentation/", StringComparison.Ordinal);
     }
 
     private static string Rel(string root, string path) =>
@@ -723,12 +836,14 @@ internal static class ArchitectureGuardTests
         return m.Success ? m.Groups[1].Value : null;
     }
 
-    private static List<(string Name, int Line, string Body)> ExtractUnityHotLoopMethods(string clean)
+    private static List<(string Name, int Line, string Body)> ExtractUnityHotLoopMethods(
+        string clean, bool includeUiRenderCallbacks = false)
     {
         var results = new List<(string, int, string)>();
-        var hotMethodRegex = new Regex(
-            @"(?:^|\s)(?:public|internal|private|protected|virtual|override|sealed|new|static|\s)+\s*(?:void|IEnumerator)\s+(Update|LateUpdate|FixedUpdate)\s*\(\s*\)\s*(?:=>)?\s*$",
-            RegexOptions.Singleline);
+        string pattern = includeUiRenderCallbacks
+            ? @"(?:^|\s)(?:public|internal|private|protected|virtual|override|sealed|new|static|\s)+\s*(?:void|IEnumerator)\s+(?:(Update|LateUpdate|FixedUpdate|OnLate)\s*\(\s*\)|(OnBeginCamera)\s*\([^)]*\))\s*(?:=>)?\s*$"
+            : @"(?:^|\s)(?:public|internal|private|protected|virtual|override|sealed|new|static|\s)+\s*(?:void|IEnumerator)\s+(Update|LateUpdate|FixedUpdate)\s*\(\s*\)\s*(?:=>)?\s*$";
+        var hotMethodRegex = new Regex(pattern, RegexOptions.Singleline);
 
         int paren = 0;
         int stmtStart = 0;
@@ -747,8 +862,9 @@ internal static class ArchitectureGuardTests
                     Match m = hotMethodRegex.Match(head);
                     if (m.Success)
                     {
+                        string name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
                         int line = CountLinesUpTo(clean, stmtStart);
-                        results.Add((m.Groups[1].Value, line, stmt.Substring(arrow + 2)));
+                        results.Add((name, line, stmt.Substring(arrow + 2)));
                     }
                 }
                 stmtStart = i + 1;
@@ -762,8 +878,9 @@ internal static class ArchitectureGuardTests
                     int close = FindMatchingBrace(clean, i);
                     if (close > i)
                     {
+                        string name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
                         int line = CountLinesUpTo(clean, i);
-                        results.Add((m.Groups[1].Value, line, clean.Substring(i + 1, close - i - 1)));
+                        results.Add((name, line, clean.Substring(i + 1, close - i - 1)));
                         i = close;
                     }
                 }

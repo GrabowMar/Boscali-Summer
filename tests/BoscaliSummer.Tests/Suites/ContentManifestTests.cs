@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -90,7 +93,115 @@ internal static class ContentManifestTests
             }
         });
 
+        TestRunner.Run("BsaIndex.MountOverlay mounts appended 16-aligned v1 container, ignores plain files, and rejects corrupt trailers", () =>
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "BoscaliOverlayTest_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string plainPath = Path.Combine(tempDir, "plain.dll");
+                File.WriteAllBytes(plainPath, new byte[128]);
+                var warnings = new List<string>();
+                var plainIndex = new BsaIndex();
+                TestRunner.Assert(!plainIndex.MountOverlay(plainPath, warnings.Add), "plain file without BSAPACK1 returns false");
+                TestRunner.AssertEqual(0, plainIndex.Containers, "plain file mounts zero containers");
+                TestRunner.AssertEqual(0, warnings.Count, "plain file produces zero warnings");
+
+                byte[] payloadA = Encoding.UTF8.GetBytes("UnityFS\0fake-bundle");
+                byte[] payloadB = Encoding.UTF8.GetBytes("hello-boscali");
+                byte[] bsaBytes = BuildTestBsa(
+                    ("Test.Alpha", 1, payloadA),
+                    ("Test.Beta", 0, payloadB));
+
+                const int prefixLen = 73; // deliberately not 16-byte aligned
+                const int bsaOffset = 80; // next 16-byte boundary >= 64
+                string overlayPath = Path.Combine(tempDir, "BoscaliSummer.dll");
+                using (var ms = new MemoryStream())
+                {
+                    ms.Write(new byte[prefixLen], 0, prefixLen);
+                    ms.Write(new byte[bsaOffset - prefixLen], 0, bsaOffset - prefixLen);
+                    ms.Write(bsaBytes, 0, bsaBytes.Length);
+                    ms.Write(BitConverter.GetBytes((ulong)bsaOffset), 0, 8);
+                    ms.Write(BitConverter.GetBytes((ulong)bsaBytes.Length), 0, 8);
+                    ms.Write(Encoding.ASCII.GetBytes("BSAPACK1"), 0, 8);
+                    File.WriteAllBytes(overlayPath, ms.ToArray());
+                }
+
+                var overlayIndex = new BsaIndex();
+                warnings.Clear();
+                TestRunner.Assert(overlayIndex.MountOverlay(overlayPath, warnings.Add), "valid BSAPACK1 overlay mounts");
+                TestRunner.AssertEqual(1, overlayIndex.Containers, "overlay counts as 1 container");
+                TestRunner.AssertEqual(0, warnings.Count, "valid overlay emits no warnings");
+                TestRunner.Assert(!string.IsNullOrEmpty(overlayIndex.Stamp), "overlay populates Stamp");
+
+                TestRunner.Assert(overlayIndex.TryGet("Test.Alpha", out BsaIndex.Entry entryA), "Test.Alpha indexed");
+                TestRunner.AssertEqual((byte)1, entryA.Kind, "Test.Alpha preserves bundle kind");
+                TestRunner.Assert(entryA.Offset >= bsaOffset + 32 && (entryA.Offset & 15L) == 0, "Test.Alpha offset is >= base+32 and 16-aligned");
+                TestRunner.AssertEqual(Convert.ToBase64String(payloadA), Convert.ToBase64String(overlayIndex.ReadBytes("Test.Alpha", 1024)), "Test.Alpha bytes match");
+
+                TestRunner.Assert(overlayIndex.TryGet("Test.Beta", out BsaIndex.Entry entryB), "Test.Beta indexed");
+                TestRunner.Assert(entryB.Offset >= bsaOffset + 32 && (entryB.Offset & 15L) == 0, "Test.Beta offset is >= base+32 and 16-aligned");
+                TestRunner.AssertEqual(Convert.ToBase64String(payloadB), Convert.ToBase64String(overlayIndex.ReadBytes("Test.Beta", 1024)), "Test.Beta bytes match");
+
+                string corruptPath = Path.Combine(tempDir, "corrupt.dll");
+                using (var ms = new MemoryStream())
+                {
+                    ms.Write(new byte[80], 0, 80);
+                    ms.Write(bsaBytes, 0, bsaBytes.Length);
+                    ms.Write(BitConverter.GetBytes((ulong)77), 0, 8); // misaligned offset
+                    ms.Write(BitConverter.GetBytes((ulong)bsaBytes.Length), 0, 8);
+                    ms.Write(Encoding.ASCII.GetBytes("BSAPACK1"), 0, 8);
+                    File.WriteAllBytes(corruptPath, ms.ToArray());
+                }
+
+                var corruptIndex = new BsaIndex();
+                warnings.Clear();
+                TestRunner.Assert(!corruptIndex.MountOverlay(corruptPath, warnings.Add), "corrupt trailer returns false");
+                TestRunner.AssertEqual(0, corruptIndex.Containers, "corrupt trailer mounts zero containers");
+                TestRunner.AssertEqual(1, warnings.Count, "corrupt trailer logs one warning");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        });
+
         TestRunner.EndSuite();
+    }
+
+    private static byte[] BuildTestBsa(params (string Name, byte Kind, byte[] Payload)[] items)
+    {
+        using var data = new MemoryStream();
+        data.Write(new byte[32], 0, 32);
+        using var toc = new MemoryStream();
+        foreach ((string name, byte kind, byte[] payload) in items)
+        {
+            while ((data.Position & 15L) != 0) data.WriteByte(0);
+            long offset = data.Position;
+            data.Write(payload, 0, payload.Length);
+            byte[] nameBytes = Encoding.UTF8.GetBytes(name);
+            int recordLen = 52 + nameBytes.Length;
+            toc.Write(BitConverter.GetBytes((ushort)recordLen), 0, 2);
+            toc.WriteByte(kind);
+            toc.WriteByte(0);
+            toc.Write(BitConverter.GetBytes((ulong)offset), 0, 8);
+            toc.Write(BitConverter.GetBytes((ulong)payload.Length), 0, 8);
+            toc.Write(new byte[32], 0, 32);
+            toc.Write(BitConverter.GetBytes((ushort)nameBytes.Length), 0, 2);
+            toc.Write(nameBytes, 0, nameBytes.Length);
+        }
+        while ((data.Position & 15L) != 0) data.WriteByte(0);
+        long tocOffset = data.Position;
+        byte[] tocBytes = toc.ToArray();
+        data.Write(tocBytes, 0, tocBytes.Length);
+        byte[] full = data.ToArray();
+        full[0] = 0x42; full[1] = 0x53; full[2] = 0x41; full[3] = 0;
+        BitConverter.GetBytes((ushort)1).CopyTo(full, 4);
+        BitConverter.GetBytes((ushort)0).CopyTo(full, 6);
+        BitConverter.GetBytes((ulong)tocOffset).CopyTo(full, 8);
+        BitConverter.GetBytes((uint)tocBytes.Length).CopyTo(full, 16);
+        BitConverter.GetBytes((uint)items.Length).CopyTo(full, 20);
+        return full;
     }
 
     private static string Show(string path)

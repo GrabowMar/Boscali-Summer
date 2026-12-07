@@ -48,8 +48,20 @@
     <Compile Include="$(RepoSrc)/Core/Settings/HostSettingsTable.cs" Link="Core/Settings/HostSettingsTable.cs" />
     <Compile Include="$(RepoSrc)/Core/Settings/ConfigMenu.cs" Link="Core/Settings/ConfigMenu.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/UiSettings.cs" Link="Core/Ui/UiSettings.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvBindMath.cs" Link="Core/Ui/Pure/AvBindMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvGeomMath.cs" Link="Core/Ui/Pure/AvGeomMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvIconTable.cs" Link="Core/Ui/Pure/AvIconTable.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvLayoutMath.cs" Link="Core/Ui/Pure/AvLayoutMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvNum.cs" Link="Core/Ui/Pure/AvNum.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvPalette.cs" Link="Core/Ui/Pure/AvPalette.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvStrokes.cs" Link="Core/Ui/Pure/AvStrokes.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvStyleSheet.cs" Link="Core/Ui/Pure/AvStyleSheet.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvThemes.cs" Link="Core/Ui/Pure/AvThemes.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvTypeScale.cs" Link="Core/Ui/Pure/AvTypeScale.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvVirtualWindow.cs" Link="Core/Ui/Pure/AvVirtualWindow.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvionicsTokens.cs" Link="Core/Ui/Pure/AvionicsTokens.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/BezelRegistry.cs" Link="Core/Ui/Pure/BezelRegistry.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/MapPicker.cs" Link="Core/Ui/Pure/MapPicker.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/ScopeBus.cs" Link="Core/Ui/ScopeBus.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/LogTag.cs" Link="Core/Diagnostics/LogTag.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/Diagnostics.cs" Link="Core/Diagnostics/Diagnostics.cs" />
@@ -108,6 +120,10 @@
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ZoneCaptureRules.cs" Link="Features/Theater/Domain/War/ZoneCaptureRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSnapshotData.cs" Link="Features/Theater/Domain/War/WarSnapshotData.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarModel.cs" Link="Features/Theater/Domain/War/WarModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralAi.cs" Link="Features/Theater/Domain/War/WarGeneralAi.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarOrders.cs" Link="Features/Theater/Domain/War/WarOrders.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSupplyLogic.cs" Link="Features/Theater/Domain/War/WarSupplyLogic.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTheaterRules.cs" Link="Features/Theater/Domain/War/WarTheaterRules.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioParser.cs" Link="Features/Mission/Domain/ScenarioParser.cs" />
@@ -130,6 +146,8 @@
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WmcDomain.cs" Link="Features/Wing/Domain/WmcDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingUiPure.cs" Link="Features/Wing/Domain/WingUiPure.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingServiceDecisions.cs" Link="Features/Wing/Domain/WingServiceDecisions.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDefinitions.cs" Link="Features/Support/Domain/OpsDefinitions.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsPlanner.cs" Link="Features/Support/Domain/OpsPlanner.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Test Project Sources">
