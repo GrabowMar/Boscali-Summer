@@ -39,17 +39,25 @@ internal sealed class SpookConsole
     private float lineUntil;
     private int messagePage;
     private int menuPage = -1;
+    private bool tickerAdded;
 
     public SpookConsole(AvConsole console)
     {
         this.console = console;
-        console.Ticker.Add(-1, AvTickRate.Slow, Tick);
     }
 
     public void RegisterMessage(int page, AvFlow flow, bool menu = false)
     {
         messages[page] = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
-        if (menu) menuPage = page;
+        if (menu)
+        {
+            menuPage = page;
+            if (!tickerAdded)
+            {
+                tickerAdded = true;
+                console.Ticker.Add(page, AvTickRate.Slow, Tick);
+            }
+        }
         Tick();
     }
 

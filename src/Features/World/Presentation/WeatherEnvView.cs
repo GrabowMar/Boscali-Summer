@@ -60,11 +60,16 @@ internal sealed class WeatherEnvView
     private EnvMoonCard moon;
     private EnvWindCard wind;
 
-    private string briefStory, briefRole, briefMarker, tileNext;
-    private bool briefHeld;
+    private const string OutlookAtPosHelp =
+        "NEXT 60 MIN, AT POSITION: the sky over where you are now, at +5, +10, +15, +30 and +60 minutes. The bar under each icon is the chance of rain; amber or red marks rain or a storm.";
+    private const string OutlookMovingHelp =
+        "NEXT 60 MIN: the sky over where you are now, at +5 to +60 minutes. You are moving fast, so you will not be here then. The bar is the chance of rain.";
+
+    private string briefStory, briefRole, briefMarker, tileNext, stateHelp;
+    private bool briefHeld, outlookAtPos, outlookHelpSet;
     private long viewKey = long.MinValue, tileKey = long.MinValue;
-    private int cardKey, profileKey, sunKey, moonKey, windKey;
-    private bool cardSeen, profileSeen, sunSeen, moonSeen, windSeen;
+    private int cardKey, profileKey, sunKey, moonKey, windKey, stormKey, outlookKey;
+    private bool cardSeen, profileSeen, sunSeen, moonSeen, windSeen, stormSeen, outlookSeen;
     private bool empty;
 
     private static bool Moved(ref int last, ref bool seen, int now)
@@ -100,6 +105,7 @@ internal sealed class WeatherEnvView
         nextGauge.Help = "NEXT: distance to the next front ahead, with the ladder full at 150 km. HELD means the tape is not moving, so nothing is coming.";
         p.Row(Track(visGauge), Track(rainGauge), Track(nextGauge));
         stateRow = Track(p.Add(new EnvStateRow(p.Content)));
+        stateRow.SetHelp("");
         viewAirRow = Track(p.Add(new AvRow(p.Content)));
         viewAirRow.Help = "VIEW AIR: conditions at the current camera. Cloud density follows visible cloud bodies, including clear gaps. Rain is falling precipitation; cloud moisture can wet the glass without rain. Temperature is the local weather estimate at altitude.";
 
@@ -110,7 +116,9 @@ internal sealed class WeatherEnvView
         briefRow = Track(p.Add(new AvRow(p.Content)));
         briefRow.Help = "The weather system overhead, its movement and the next front.";
         outlook = Track(p.Add(new EnvOutlookStrip(p.Content, WeatherForecast.DefaultOffsetsMinutes.Length)));
-        outlook.SetHelp("NEXT 60 MIN: the expected sky now and at +5, +10, +15, +30 and +60 minutes. The bar under each icon is the chance of rain; amber or red marks rain or a storm.");
+        outlook.SetHelp(OutlookMovingHelp);
+        outlookAtPos = false;
+        outlookHelpSet = true;
         Track(p.Section(AvIcon.Wind, "SUN · MOON · WIND"));
         sun = Track(p.Add(new EnvSunCard(p.Content)));
         sun.SetHelp("SUN: the strip spans midnight to midnight. Bright hourly blocks indicate daylight; the vertical cursor is the current time. Elevation, bearing and sunrise/sunset are listed beside it. Below about -6 degrees expect poor visual range.");
@@ -140,9 +148,10 @@ internal sealed class WeatherEnvView
     {
         if (value == empty) return;
         empty = value;
-        cardSeen = profileSeen = sunSeen = moonSeen = windSeen = false;
+        cardSeen = profileSeen = sunSeen = moonSeen = windSeen = stormSeen = outlookSeen = false;
         viewKey = tileKey = long.MinValue;
         briefStory = null;
+        stateHelp = null;
         foreach (AvPart part in parts) part.SetShown(!value);
         emptyRow.SetShown(value);
     }
@@ -180,7 +189,11 @@ internal sealed class WeatherEnvView
         if (d.VisibilityKm >= 0f && d.VisibilityKm < 5f) lit |= EnvStateRow.Mist;
         stateRow.SetSnow(d.Snow);
         stateRow.Set(lit, RegimeState(d.Regime));
-        stateRow.SetHelp(d.Briefing);
+        if (!string.Equals(stateHelp, d.Briefing, StringComparison.Ordinal))
+        {
+            stateHelp = d.Briefing;
+            stateRow.SetHelp(d.Briefing);
+        }
         briefRow.SetShown(d.Story.Length > 0);
         if (d.Story.Length > 0 && (briefStory != d.Story || briefRole != d.Role || briefMarker != d.NextMarker || briefHeld != d.ForecastHeld))
         {
@@ -215,17 +228,21 @@ internal sealed class WeatherEnvView
         if (rows != null)
             for (int i = 0; i < rows.Length; i++)
                 if (rows[i].Regime == WeatherRegimeType.Storm) { stormAt = rows[i].OffsetMinutes; break; }
-        if (d.Regime == WeatherRegimeType.Storm)
+        int stormKeyVal = d.Regime == WeatherRegimeType.Storm ? -2 : stormAt;
+        if (Moved(ref stormKey, ref stormSeen, stormKeyVal))
         {
-            stormBar.SetShown(true);
-            stormBar.Set(1f, "ACTIVE", AvState.Danger);
+            if (d.Regime == WeatherRegimeType.Storm)
+            {
+                stormBar.SetShown(true);
+                stormBar.Set(1f, "ACTIVE", AvState.Danger);
+            }
+            else if (stormAt >= 0)
+            {
+                stormBar.SetShown(true);
+                stormBar.Set(Mathf.Clamp01(1f - stormAt / 90f), "+" + stormAt + " MIN", AvState.Caution);
+            }
+            else stormBar.SetShown(false);
         }
-        else if (stormAt >= 0)
-        {
-            stormBar.SetShown(true);
-            stormBar.Set(Mathf.Clamp01(1f - stormAt / 90f), "+" + stormAt + " MIN", AvState.Caution);
-        }
-        else stormBar.SetShown(false);
 
         string status; AvState statusState;
         if (!d.HasCamera) { status = "CAMERA UNAVAILABLE"; statusState = AvState.Inert; }
@@ -242,16 +259,44 @@ internal sealed class WeatherEnvView
         bool hasForecast = rows != null && rows.Length > 0;
         outlook.SetShown(hasForecast);
         if (!hasForecast) return;
-        outlook.SetHelp(d.AtPosition
-            ? "NEXT 60 MIN, AT POSITION: the sky over where you are now, at +5, +10, +15, +30 and +60 minutes. The bar under each icon is the chance of rain; amber or red marks rain or a storm."
-            : "NEXT 60 MIN: the sky over where you are now, at +5 to +60 minutes. You are moving fast, so you will not be here then. The bar is the chance of rain.");
+        if (!outlookHelpSet || outlookAtPos != d.AtPosition)
+        {
+            outlookAtPos = d.AtPosition;
+            outlookHelpSet = true;
+            outlook.SetHelp(d.AtPosition ? OutlookAtPosHelp : OutlookMovingHelp);
+        }
+        int nextOutlookKey = HashCode.Combine(rows.Length, d.Snow);
         for (int i = 0; i < rows.Length; i++)
         {
             EnvForecastRow r = rows[i];
             AvState st = r.Regime == WeatherRegimeType.Storm ? AvState.Danger
                 : r.Rain > 0.2f ? AvState.Caution : RegimeState(r.Regime);
-            outlook.Set(i, i == 0 ? "NOW" : "+" + r.OffsetMinutes, i == 0, r.Regime, r.Code, r.Rain, st, true, d.Snow);
+            nextOutlookKey = HashCode.Combine(nextOutlookKey, r.OffsetMinutes, (int)r.Regime, r.Code, AvBindMath.QuantizeStep(r.Rain, 0.01f), (int)st);
         }
+        if (Moved(ref outlookKey, ref outlookSeen, nextOutlookKey))
+        {
+            for (int i = 0; i < rows.Length; i++)
+            {
+                EnvForecastRow r = rows[i];
+                AvState st = r.Regime == WeatherRegimeType.Storm ? AvState.Danger
+                    : r.Rain > 0.2f ? AvState.Caution : RegimeState(r.Regime);
+                outlook.Set(i, OffsetLabel(i, r.OffsetMinutes), i == 0, r.Regime, r.Code, r.Rain, st, true, d.Snow);
+            }
+        }
+    }
+
+    private static string OffsetLabel(int index, int minutes)
+    {
+        if (index == 0) return "NOW";
+        return minutes switch
+        {
+            5 => "+5",
+            10 => "+10",
+            15 => "+15",
+            30 => "+30",
+            60 => "+60",
+            _ => "+" + minutes,
+        };
     }
 
     private void ApplySky(EnvData d)

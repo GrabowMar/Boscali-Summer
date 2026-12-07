@@ -36,39 +36,63 @@ internal sealed partial class CommsMfdPanel
         "Ruler: right-drag for range and true bearing. Only you see it.",
     };
 
+    private static readonly string[] InkKeys = BuildInkKeys();
+    private static readonly string[] LineKeys = BuildLineKeys();
+    private static readonly string[] PingCaptions = BuildPingCaptions();
+
     private AvSection plotSection;
     private AvControl[] toolButtons;
     private AvControl[] pingButtons;
     private InkDeck penRow;
     private AvField labelField;
     private AvControl clearAllButton;
+    private CommsTool shownTool = (CommsTool)255;
+    private int shownPingKind = -1;
+    private int shownPenInk = -1;
+    private int shownPenWidth = -1;
+
+    private static string[] BuildInkKeys()
+    {
+        var keys = new string[CommsCatalog.Pens.Length];
+        for (int i = 0; i < keys.Length; i++) keys[i] = "INK · " + CommsCatalog.Pens[i].Name;
+        return keys;
+    }
+
+    private static string[] BuildLineKeys()
+    {
+        var keys = new string[CommsCatalog.PenWidthNames.Length];
+        for (int i = 0; i < keys.Length; i++) keys[i] = "LINE · " + CommsCatalog.PenWidthNames[i];
+        return keys;
+    }
+
+    private static string[] BuildPingCaptions()
+    {
+        var captions = new string[CommsCatalog.Pings.Length];
+        for (int i = 0; i < captions.Length; i++) captions[i] = "ARMED · PING · " + CommsCatalog.Pings[i].Code;
+        return captions;
+    }
 
     private AvPart[] BuildMapPage(AvFlow p)
     {
+        shownTool = (CommsTool)255;
+        shownPingKind = shownPenInk = shownPenWidth = -1;
         plotSection = p.Section(AvIcon.Pencil, "PLOT", "MAP FREE");
-        var toolSpecs = new AvControl.Spec[ToolRow.Length + 2];
-        var toolHelps = new string[toolSpecs.Length];
+        var deck = p.Add(new AvButtonGrid(p.Content, 6));
+        toolButtons = new AvControl[ToolRow.Length + 2];
         for (int i = 0; i < ToolRow.Length; i++)
         {
             CommsTool tool = ToolRow[i];
-            toolSpecs[i] = new AvControl.Spec(ToolLabel(tool), () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]);
-            toolHelps[i] = ToolTips[i];
+            toolButtons[i] = deck.Add(new AvControl.Spec(ToolLabel(tool), () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]));
+            toolButtons[i].Help = ToolTips[i];
         }
-        toolSpecs[ToolRow.Length] = new AvControl.Spec("UNDO", () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp);
-        toolHelps[ToolRow.Length] = "Undo: take back your most recent mark.";
-        toolSpecs[ToolRow.Length + 1] = new AvControl.Spec("TOOL OFF", () =>
+        toolButtons[ToolRow.Length] = deck.Add(new AvControl.Spec("UNDO", () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
+        toolButtons[ToolRow.Length].Help = "Undo: take back your most recent mark.";
+        toolButtons[ToolRow.Length + 1] = deck.Add(new AvControl.Spec("TOOL OFF", () =>
         {
             comms.SetTool(CommsTool.None);
             comms.ClearMeasure();
-        }, AvButtonStyle.Quiet, AvIcon.X);
-        toolHelps[ToolRow.Length + 1] = "Tool off: give the map back its normal clicks. ESC does the same.";
-
-        var spans = new int[toolSpecs.Length];
-        for (int i = 0; i < spans.Length; i++) spans[i] = 1;
-        spans[spans.Length - 1] = 2;
-        KeyGrid deck = p.Add(new KeyGrid(p.Content, 6, toolSpecs, spans));
-        toolButtons = deck.Controls;
-        for (int i = 0; i < toolButtons.Length; i++) toolButtons[i].Help = toolHelps[i];
+        }, AvButtonStyle.Quiet, AvIcon.X), span: 2);
+        toolButtons[ToolRow.Length + 1].Help = "Tool off: give the map back its normal clicks. ESC does the same.";
 
         var inks = new Color[CommsCatalog.Pens.Length];
         for (int i = 0; i < inks.Length; i++) inks[i] = CommsMesh.Ink(i);
@@ -123,18 +147,52 @@ internal sealed partial class CommsMfdPanel
     private void RefreshMap()
     {
         if (toolButtons == null || comms == null) return;
-        for (int i = 0; i < ToolRow.Length; i++) toolButtons[i].Latched = comms.Tool == ToolRow[i];
+        CommsTool tool = comms.Tool;
+        int pingKind = comms.PingKind;
+        int penInk = comms.PenInk;
+        int penWidth = comms.PenWidth;
+
+        for (int i = 0; i < ToolRow.Length; i++) toolButtons[i].Latched = tool == ToolRow[i];
         for (int i = 0; i < pingButtons.Length; i++)
-            pingButtons[i].Latched = comms.PingKind == i && comms.Tool == CommsTool.Ping;
-        for (int i = 0; i < penRow.Swatches.Length; i++) penRow.Swatches[i].Selected = comms.PenInk == i;
-        for (int i = 0; i < penRow.Widths.Length; i++) penRow.Widths[i].Latched = comms.PenWidth == i;
-        plotSection.SetCaption(comms.Tool == CommsTool.None ? "MAP FREE"
-            : "ARMED · " + ToolName(comms.Tool) +
-              (comms.Tool == CommsTool.Ping && CommsCatalog.ValidPing(comms.PingKind) ? " · " + CommsCatalog.Pings[comms.PingKind].Code : ""));
-        penRow.SetKeys(
-            "INK · " + (CommsCatalog.ValidPen(comms.PenInk) ? CommsCatalog.Pens[comms.PenInk].Name : "—"),
-            "LINE · " + (CommsCatalog.ValidWidth(comms.PenWidth) ? CommsCatalog.PenWidthNames[comms.PenWidth] : "—"));
+            pingButtons[i].Latched = pingKind == i && tool == CommsTool.Ping;
+        for (int i = 0; i < penRow.Swatches.Length; i++) penRow.Swatches[i].Selected = penInk == i;
+        for (int i = 0; i < penRow.Widths.Length; i++) penRow.Widths[i].Latched = penWidth == i;
+
+        if (tool != shownTool || (tool == CommsTool.Ping && pingKind != shownPingKind))
+        {
+            shownTool = tool;
+            shownPingKind = pingKind;
+            plotSection.SetCaption(ToolCaption(tool, pingKind));
+        }
+
+        if (penInk != shownPenInk || penWidth != shownPenWidth)
+        {
+            shownPenInk = penInk;
+            shownPenWidth = penWidth;
+            penRow.SetKeys(
+                CommsCatalog.ValidPen(penInk) ? InkKeys[penInk] : "INK · —",
+                CommsCatalog.ValidWidth(penWidth) ? LineKeys[penWidth] : "LINE · —");
+        }
+
         clearAllButton.Interactable = comms.IsHost;
+    }
+
+    private static string ToolCaption(CommsTool tool, int pingKind)
+    {
+        switch (tool)
+        {
+            case CommsTool.None: return "MAP FREE";
+            case CommsTool.Ping: return CommsCatalog.ValidPing(pingKind) ? PingCaptions[pingKind] : "ARMED · PING";
+            case CommsTool.Pen: return "ARMED · PEN";
+            case CommsTool.Line: return "ARMED · LINE";
+            case CommsTool.Arrow: return "ARMED · ARROW";
+            case CommsTool.Circle: return "ARMED · CIRCLE";
+            case CommsTool.Box: return "ARMED · BOX";
+            case CommsTool.Label: return "ARMED · TEXT";
+            case CommsTool.Eraser: return "ARMED · ERASER";
+            case CommsTool.Measure: return "ARMED · MEASURE";
+            default: return "MAP FREE";
+        }
     }
 
     private static AvButtonStyle ToneStyle(CommsTone tone) => tone == CommsTone.Danger ? AvButtonStyle.Danger : AvButtonStyle.Default;
@@ -150,10 +208,16 @@ internal sealed partial class CommsMfdPanel
     {
         switch (tool)
         {
+            case CommsTool.Ping: return "PING";
+            case CommsTool.Pen: return "PEN";
+            case CommsTool.Line: return "LINE";
+            case CommsTool.Arrow: return "ARROW";
+            case CommsTool.Circle: return "CIRCLE";
+            case CommsTool.Box: return "BOX";
             case CommsTool.Label: return "TEXT";
             case CommsTool.Eraser: return "ERASE";
             case CommsTool.Measure: return "RULER";
-            default: return tool.ToString().ToUpperInvariant();
+            default: return string.Empty;
         }
     }
 }

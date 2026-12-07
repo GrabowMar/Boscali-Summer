@@ -185,13 +185,19 @@ internal sealed class CommsGlyphGraphic : MaskableGraphic
     private float thickness = 1.1f;
     private bool under;
 
+    protected override void Awake()
+    {
+        base.Awake();
+        raycastTarget = false;
+    }
+
     public void Set(string glyph, Color tint, float stroke = 1.1f, bool underStroke = false)
     {
         bool dirty = glyph != key || !Mathf.Approximately(stroke, thickness) || under != underStroke;
         key = glyph;
         thickness = stroke;
         under = underStroke;
-        if (color != tint) color = tint;
+        AvBind.Color(this, tint);
         if (dirty) SetVerticesDirty();
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -45,12 +46,15 @@ internal sealed class ChatterStrip
     private const float PromptHeight = 34f;
     private bool promptOn;
     private float promptFill;
+    private bool promptKeyValid, lastPromptOpen;
+    private string lastYesKey, lastNoKey, lastEcho, lastInkHi, lastInkDim, lastInk;
     private readonly StringBuilder sb = new StringBuilder(320);
     private int used;
     private TMP_FontAsset face;
     private Material faceMaterial;
     private readonly Transform parent;
     private float paintedTop = LeftHudStack.CommsTop;
+    private static readonly Dictionary<int, string> hexCache = new Dictionary<int, string>(16);
 
     public ChatterStrip(Transform parent)
     {
@@ -64,7 +68,7 @@ internal sealed class ChatterStrip
 
     private void Build()
     {
-        used = 0; paintedChannel = -1; face = null; faceMaterial = null; dirty = true;
+        used = 0; paintedChannel = -1; face = null; faceMaterial = null; dirty = true; promptKeyValid = false;
         shelf = Label("Shelf", LeftHudStack.HeaderSize);
         shelf.fontStyle = FontStyles.Bold;
         shelf.text = "COMMS";
@@ -72,11 +76,11 @@ internal sealed class ChatterStrip
         channel = Label("Channel", LeftHudStack.HeaderSize);
         channel.alignment = TextAlignmentOptions.TopRight;
         channel.color = VanillaHudStyle.InkDim;
-        shelfLine = Bar("ShelfLine");
-        for (int i = 0; i < Rows; i++) ticks[i] = Bar("Tick" + i);
+        shelfLine = AvLay.Solid(StaticRoot, "ShelfLine", Color.clear);
+        for (int i = 0; i < Rows; i++) ticks[i] = AvLay.Solid(StaticRoot, "Tick" + i, Color.clear);
         prompt = Label("Prompt", LeftHudStack.BodySize);
-        promptTrack = Bar("PromptTrack");
-        promptBar = Bar("PromptBar");
+        promptTrack = AvLay.Solid(StaticRoot, "PromptTrack", Color.clear);
+        promptBar = AvLay.Solid(StaticRoot, "PromptBar", Color.clear);
         for (int i = 0; i < Rows; i++)
         {
             TextMeshProUGUI text = Label("Row" + i, LeftHudStack.BodySize);
@@ -101,7 +105,7 @@ internal sealed class ChatterStrip
         set
         {
             CanvasGroup g = host != null ? host.Group : holderGroup;
-            if (g != null && g.alpha != value) g.alpha = value;
+            AvBind.Alpha(g, value);
         }
     }
 
@@ -198,29 +202,14 @@ internal sealed class ChatterStrip
 
     private TextMeshProUGUI Label(string name, float size)
     {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(DataRoot, false);
-        var text = go.AddComponent<TextMeshProUGUI>();
-        AvType.Apply(text, AvTextRole.DataStrong);
+        TextMeshProUGUI text = AvText.Make(DataRoot, name, AvTextRole.DataStrong, "", TextAlignmentOptions.TopLeft);
+        text.isTextObjectScaleStatic = false;
         text.characterSpacing = HudType.Tracking(HudType.StepOf(size));
         text.fontSize = size;
         text.fontStyle = FontStyles.Normal;
-        text.raycastTarget = false;
         text.enableKerning = false;
         text.richText = true;
-        text.alignment = TextAlignmentOptions.TopLeft;
-        text.enableWordWrapping = false;
-        text.text = "";
         return text;
-    }
-
-    private Image Bar(string name)
-    {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(StaticRoot, false);
-        var image = go.AddComponent<Image>();
-        image.raycastTarget = false;
-        return image;
     }
 
     public void Show(in ChatterAired line)
@@ -269,21 +258,43 @@ internal sealed class ChatterStrip
         bool on = open || !string.IsNullOrEmpty(echo);
         if (on != promptOn) dirty = true;
         promptOn = on;
-        if (!promptOn) { if (prompt != null) prompt.text = ""; return; }
+        if (!promptOn)
+        {
+            AvBind.Text(prompt, "");
+            promptKeyValid = false;
+            return;
+        }
         Mount();
         if (!HasWidgets()) return;
         promptFill = open && window > 0f ? Mathf.Clamp01(left / window) : 0f;
         while (used > 1 && Height() > MaxHeight) DropOldest();
-        sb.Clear();
-        if (open)
+
+        string inkHi = Hex(VanillaHudStyle.InkHi);
+        string inkDim = Hex(VanillaHudStyle.InkDim);
+        string ink = Hex(VanillaHudStyle.Ink);
+        if (!promptKeyValid || lastPromptOpen != open || lastYesKey != yesKey || lastNoKey != noKey || lastEcho != echo ||
+            lastInkHi != inkHi || lastInkDim != inkDim || lastInk != ink)
         {
-            sb.Append("<color=#").Append(Hex(VanillaHudStyle.InkHi)).Append(">YES</color> <color=#").Append(Hex(VanillaHudStyle.InkDim)).Append("><size=86%>[").Append(Plain(yesKey)).Append("]</size></color>     ")
-              .Append("<color=#").Append(Hex(VanillaHudStyle.Ink)).Append(">NO</color> <color=#").Append(Hex(VanillaHudStyle.InkDim)).Append("><size=86%>[").Append(Plain(noKey)).Append("]</size></color>");
+            promptKeyValid = true;
+            lastPromptOpen = open;
+            lastYesKey = yesKey;
+            lastNoKey = noKey;
+            lastEcho = echo;
+            lastInkHi = inkHi;
+            lastInkDim = inkDim;
+            lastInk = ink;
+
+            sb.Clear();
+            if (open)
+            {
+                sb.Append("<color=#").Append(inkHi).Append(">YES</color> <color=#").Append(inkDim).Append("><size=86%>[").Append(Plain(yesKey)).Append("]</size></color>     ")
+                  .Append("<color=#").Append(ink).Append(">NO</color> <color=#").Append(inkDim).Append("><size=86%>[").Append(Plain(noKey)).Append("]</size></color>");
+            }
+            else
+                sb.Append("<color=#").Append(inkDim).Append("><size=86%>ANSWER</size></color>  <color=#")
+                  .Append(echo == "YES" ? inkHi : echo == "NO" ? ink : inkDim).Append('>').Append(echo).Append("</color>");
+            AvBind.Text(prompt, sb.ToString());
         }
-        else
-            sb.Append("<color=#").Append(Hex(VanillaHudStyle.InkDim)).Append("><size=86%>ANSWER</size></color>  <color=#")
-              .Append(Hex(echo == "YES" ? VanillaHudStyle.InkHi : echo == "NO" ? VanillaHudStyle.Ink : VanillaHudStyle.InkDim)).Append('>').Append(echo).Append("</color>");
-        prompt.text = sb.ToString();
     }
 
     private float Height()
@@ -333,9 +344,12 @@ internal sealed class ChatterStrip
         else
         {
             ownScale = Mathf.Max(0.1f, fit * step);
-            holder.localScale = Vector3.one * (ownScale / Mathf.Max(0.01f, view.Scale));
-            holder.sizeDelta = new Vector2(Screen.width / ownScale, Screen.height / ownScale);
-            holder.anchoredPosition = new Vector2(LeftHudStack.ShiftX, LeftHudStack.ShiftY);
+            Vector3 targetScale = Vector3.one * (ownScale / Mathf.Max(0.01f, view.Scale));
+            if (holder.localScale != targetScale) holder.localScale = targetScale;
+            Vector2 targetSize = new Vector2(Screen.width / ownScale, Screen.height / ownScale);
+            if (holder.sizeDelta != targetSize) holder.sizeDelta = targetSize;
+            Vector2 targetPos = new Vector2(LeftHudStack.ShiftX, LeftHudStack.ShiftY);
+            if (holder.anchoredPosition != targetPos) holder.anchoredPosition = targetPos;
         }
 
         float column = HudZones.ColumnWidth(Screen.width / (float)Mathf.Max(1, Screen.height) * 1080f);
@@ -362,6 +376,7 @@ internal sealed class ChatterStrip
     {
         float top = Top();
         float y = canvasHeight - top;
+        bool geometryDirty = dirty || canvasHeight != paintedHeight || top != paintedTop;
         Color frame = VanillaHudStyle.Ink;
         frame.a = HudInk.LineMid;
 
@@ -369,37 +384,52 @@ internal sealed class ChatterStrip
         if ((int)live != paintedChannel)
         {
             paintedChannel = (int)live;
-            channel.text = Tag(live) + " " + Frequency(live);
+            AvBind.Text(channel, Tag(live) + " " + Frequency(live));
         }
 
-        AvHudHost.Place(shelf.rectTransform, Left, y - 16f, 60f, 20f);
-        AvHudHost.Place(channel.rectTransform, Left + Width - 148f, y - 16f, 148f, 20f);
-        SetBar(shelfLine, Left, y - 15f, Width, 1f, frame);
+        if (geometryDirty)
+        {
+            PlaceHud(shelf.rectTransform, Left, y - 16f, 60f, 20f);
+            PlaceHud(channel.rectTransform, Left + Width - 148f, y - 16f, 148f, 20f);
+            SetBar(shelfLine, Left, y - 15f, Width, 1f, frame);
+        }
 
         float cursor = y - ShelfHeight - 4f;
         for (int i = 0; i < used; i++)
         {
             ref Row row = ref rows[i];
             cursor -= row.Height;
-            AvHudHost.Place(row.Text.rectTransform, Left + Indent, cursor, Width - Indent - 8f, row.Height);
+            if (geometryDirty) PlaceHud(row.Text.rectTransform, Left + Indent, cursor, Width - Indent - 8f, row.Height);
             cursor -= RowGap;
+
             float now = Clock(row);
-            row.Text.maxVisibleCharacters = row.Head + (int)((now - row.Shown) * CharsPerSecond);
-            float alpha = now <= row.Until ? 1f : Mathf.Clamp01(1f - (now - row.Until) / FadeSeconds);
-            row.Text.alpha = alpha;
+            bool revealing = row.Text.maxVisibleCharacters < row.Length;
+            bool fading = now > row.Until;
+            if (!geometryDirty && !revealing && !fading) continue;
+
+            int vis = Mathf.Min(row.Length, row.Head + (int)((now - row.Shown) * CharsPerSecond));
+            if (row.Text.maxVisibleCharacters != vis) row.Text.maxVisibleCharacters = vis;
+            float alpha = fading ? Mathf.Clamp01(1f - (now - row.Until) / FadeSeconds) : 1f;
+            if (!Mathf.Approximately(row.Text.alpha, alpha)) row.Text.alpha = alpha;
 
             Color tick = row.Channel == ChatterChannel.Enemy || row.Priority == ChatterPriority.Emergency ? VanillaHudStyle.Caution : i == used - 1 ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim;
             tick.a *= alpha;
-            SetBar(ticks[i], Left + 3f, cursor + RowGap + row.Height - 13f, 3f, 12f, tick);
+            if (geometryDirty) SetBar(ticks[i], Left + 3f, cursor + RowGap + row.Height - 13f, 3f, 12f, tick);
+            else AvBind.Color(ticks[i], tick);
         }
-        for (int i = used; i < Rows; i++) SetBar(ticks[i], 0f, 0f, 0f, 0f, Color.clear);
+        if (geometryDirty)
+            for (int i = used; i < Rows; i++) SetBar(ticks[i], 0f, 0f, 0f, 0f, Color.clear);
+
         if (promptOn)
         {
             float barWidth = Width - Indent - 8f;
             cursor -= PromptHeight - RowGap;
-            AvHudHost.Place(prompt.rectTransform, Left + Indent, cursor + 6f, barWidth, PromptHeight - 8f);
-            prompt.maxVisibleCharacters = 99999;
-            prompt.alpha = 1f;
+            if (geometryDirty)
+            {
+                PlaceHud(prompt.rectTransform, Left + Indent, cursor + 6f, barWidth, PromptHeight - 8f);
+                if (prompt.maxVisibleCharacters != 99999) prompt.maxVisibleCharacters = 99999;
+                if (!Mathf.Approximately(prompt.alpha, 1f)) prompt.alpha = 1f;
+            }
             Color track = frame;
             track.a = promptFill > 0f ? HudInk.LineLow : 0f;
             SetBar(promptTrack, Left + Indent, cursor + 2f, barWidth, 2f, track);
@@ -407,12 +437,12 @@ internal sealed class ChatterStrip
             fill.a = promptFill > 0f ? 0.9f : 0f;
             SetBar(promptBar, Left + Indent, cursor + 2f, barWidth * promptFill, 2f, fill);
         }
-        else
+        else if (geometryDirty)
         {
             SetBar(promptTrack, 0f, 0f, 0f, 0f, Color.clear);
             SetBar(promptBar, 0f, 0f, 0f, 0f, Color.clear);
         }
-        LeftHudStack.CommsBottom = top + Height();
+        if (geometryDirty) LeftHudStack.CommsBottom = top + Height();
         paintedTop = top;
         paintedHeight = canvasHeight;
         dirty = false;
@@ -438,10 +468,19 @@ internal sealed class ChatterStrip
         rows[--used] = new Row { Text = recycled };
     }
 
+    private static void PlaceHud(RectTransform rt, float x, float y, float width, float height)
+    {
+        if (rt.anchorMin == Vector2.zero && rt.anchorMax == Vector2.zero && rt.pivot == Vector2.zero &&
+            Mathf.Approximately(rt.anchoredPosition.x, x) && Mathf.Approximately(rt.anchoredPosition.y, y) &&
+            Mathf.Approximately(rt.sizeDelta.x, width) && Mathf.Approximately(rt.sizeDelta.y, height))
+            return;
+        AvHudHost.Place(rt, x, y, width, height);
+    }
+
     private static void SetBar(Image image, float x, float y, float width, float height, Color colour)
     {
-        AvHudHost.Place(image.rectTransform, x, y, width, height);
-        image.color = colour;
+        PlaceHud(image.rectTransform, x, y, width, height);
+        AvBind.Color(image, colour);
     }
 
     private void RefreshFace()
@@ -454,9 +493,8 @@ internal sealed class ChatterStrip
         dirty = true;
         shelf.font = channel.font = prompt.font = face;
         shelf.fontSharedMaterial = channel.fontSharedMaterial = prompt.fontSharedMaterial = material != null ? material : face.material;
-        shelf.fontSize = 100f;
-        float advance = shelf.GetPreferredValues("MMMMMMMM", 0f, 0f).x / 8f / 100f;
-        float scale = 0.65f / Mathf.Max(0.1f, advance);
+        float advance = AvLabelPool.MeasureFont(face).Advance;
+        float scale = 0.65f / Mathf.Clamp(advance, 0.25f, 1.5f);
         shelf.fontSize = channel.fontSize = LeftHudStack.HeaderSize * scale;
         prompt.fontSize = LeftHudStack.BodySize * scale;
         for (int i = 0; i < Rows; i++)
@@ -471,10 +509,11 @@ internal sealed class ChatterStrip
 
     public void Clear()
     {
-        for (int i = 0; i < Rows; i++) if (rows[i].Text != null) rows[i].Text.text = "";
+        for (int i = 0; i < Rows; i++) if (rows[i].Text != null) AvBind.Text(rows[i].Text, "");
         used = 0;
         promptOn = false;
-        if (prompt != null) prompt.text = "";
+        promptKeyValid = false;
+        AvBind.Text(prompt, "");
         LeftHudStack.CommsBottom = 0f;
         shown = false;
         dirty = true;
@@ -529,5 +568,14 @@ internal sealed class ChatterStrip
         }
     }
 
-    private static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+    private static string Hex(Color c)
+    {
+        Color32 c32 = c;
+        int key = (c32.r << 16) | (c32.g << 8) | c32.b;
+        if (hexCache.TryGetValue(key, out string hex)) return hex;
+        if (hexCache.Count >= 64) hexCache.Clear();
+        hex = ColorUtility.ToHtmlStringRGB(c);
+        hexCache[key] = hex;
+        return hex;
+    }
 }

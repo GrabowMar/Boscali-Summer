@@ -261,7 +261,11 @@ internal sealed partial class SqdMfdPanel
     {
         PerkView[] perks = progression != null ? progression.GetPerks() : Array.Empty<PerkView>();
         if (perks.Length == 0)
-        { p.Add(new SqdEmptyCard(p.Content, AvIcon.Lock, "NO SKILL CATALOG", "This host has not configured an OPS skill catalog, so there is nothing to unlock.")); return; }
+        {
+            AvRow empty = p.Add(new AvRow(p.Content));
+            empty.Set("NO SKILL CATALOG", "This host has not configured an OPS skill catalog, so there is nothing to unlock.", "", AvState.Inert);
+            return;
+        }
         var lanes = new List<SkillLane>(4);
         for (int i = 0; i < perks.Length; i++) LaneOf(lanes, perks[i].Branch).Nodes.Add(perks[i]);
         skillBoard = p.Add(new SkillBoard(p.Content, Console.Ticker, lanes, SelectSkill), 1f);
@@ -388,7 +392,7 @@ internal sealed partial class SqdMfdPanel
     {
         private const float HeaderName = 18f, BarY = 21f, StatusY = 27f;
         private readonly TMP_Text name, count, status;
-        private readonly SqdBar bar;
+        private readonly AvGaugeGraphic bar;
         private AvState state = AvState.Info;
         private float fraction;
         public readonly List<byte> Ids = new List<byte>(PerkCatalog.MaximumDepth);
@@ -398,28 +402,28 @@ internal sealed partial class SqdMfdPanel
             name = AvText.Make(parent, "Lane " + laneName, AvTextRole.Head, laneName); AvText.Fit(name, false);
             count = AvText.Make(parent, "LaneCount " + laneName, AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight); AvText.Fit(count, false);
             status = AvText.Make(parent, "LaneState " + laneName, AvTextRole.Micro, ""); AvText.Fit(status, false);
-            bar = new SqdBar(parent, "Lane " + laneName);
+            bar = SqdTone.MakeBar(parent, "Lane " + laneName);
         }
 
         public void Place(float x, float y, float width)
         {
-            AvLay.Place(name.rectTransform, x, y, width, HeaderName); bar.Place(x, y + BarY, width, 3f);
-            AvLay.Place(status.rectTransform, x, y + StatusY, Mathf.Max(0f, width - 34f), 14f);
-            AvLay.Place(count.rectTransform, x + width - 34f, y + StatusY, 34f, 14f);
+            AvBind.Place(name.rectTransform, x, y, width, HeaderName); AvBind.Place(bar.rectTransform, x, y + BarY, width, 3f);
+            AvBind.Place(status.rectTransform, x, y + StatusY, Mathf.Max(0f, width - 34f), 14f);
+            AvBind.Place(count.rectTransform, x + width - 34f, y + StatusY, 34f, 14f);
         }
 
         public void Paint(int taken, int total, string word, AvState next)
         {
-            count.text = AvNum.Thousands(taken) + "/" + AvNum.Thousands(total);
-            status.text = word; state = next; fraction = total <= 0 ? 0f : taken / (float)total; Restyle();
+            AvBind.Text(count, AvNum.Thousands(taken) + "/" + AvNum.Thousands(total));
+            AvBind.Text(status, word); state = next; fraction = total <= 0 ? 0f : taken / (float)total; Restyle();
         }
 
         public void Restyle()
         {
             bool closed = state == AvState.Inert;
-            name.color = closed ? AvTheme.Disabled : AvInk.Ink; count.color = closed ? AvTheme.Disabled : AvInk.Ink;
-            status.color = closed ? AvTheme.Disabled : SqdTone.Text(state);
-            bar.Restyle(); bar.Set(fraction, closed ? AvTheme.RailInert : SqdTone.Rail(state));
+            AvBind.Color(name, closed ? AvTheme.Disabled : AvInk.Ink); AvBind.Color(count, closed ? AvTheme.Disabled : AvInk.Ink);
+            AvBind.Color(status, closed ? AvTheme.Disabled : SqdTone.Text(state));
+            SqdTone.SetBar(bar, fraction, closed ? AvTheme.RailInert : SqdTone.Rail(state));
         }
     }
 
@@ -453,13 +457,13 @@ internal sealed partial class SqdMfdPanel
             Restyle();
         }
 
-        public void SetEffect(string text) { string t = text ?? ""; if (effect.text != t) effect.text = t; }
+        public void SetEffect(string text) => AvBind.Text(effect, text);
 
         public void Paint(string name, SkillNodeState next, string help)
         {
-            if (next == state && glyph.text.Length > 0 && label.text == (name ?? "") && help == lastHelp) return;
-            label.text = name ?? "";
-            if (help != lastHelp) { lastHelp = help; AvHelpTip.Attach(frame.gameObject, help); }
+            if (next == state && glyph.text.Length > 0 && string.Equals(label.text, name ?? "", StringComparison.Ordinal) && string.Equals(help, lastHelp, StringComparison.Ordinal)) return;
+            AvBind.Text(label, name);
+            if (!string.Equals(help, lastHelp, StringComparison.Ordinal)) { lastHelp = help; AvHelpTip.Attach(frame.gameObject, help); }
             if (next == state && glyph.text.Length > 0) { Restyle(); return; }
             state = next; AvIcons.Set(glyph, GlyphFor(next), AvGridTokens.IconInline); Restyle();
         }
@@ -475,13 +479,13 @@ internal sealed partial class SqdMfdPanel
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            AvLay.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
-            AvLay.Place(icon.rectTransform, 8f, 4f, 16f, 16f);
-            AvLay.Place(glyph.rectTransform, s.W - 19f, 5f, 14f, 14f);
+            AvBind.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
+            AvBind.Place(icon.rectTransform, 8f, 4f, 16f, 16f);
+            AvBind.Place(glyph.rectTransform, s.W - 19f, 5f, 14f, 14f);
             bool tall = s.H >= EffectHeight && effect.text.Length > 0 && AvText.Width(effect) <= s.W - 11f;
-            AvLay.Place(label.rectTransform, 8f, 21f, s.W - 11f, tall ? 32f : s.H - 24f);
-            effect.gameObject.SetActive(tall);
-            AvLay.Place(effect.rectTransform, 8f, s.H - 17f, s.W - 11f, 14f);
+            AvBind.Place(label.rectTransform, 8f, 21f, s.W - 11f, tall ? 32f : s.H - 24f);
+            AvBind.Active(effect, tall);
+            AvBind.Place(effect.rectTransform, 8f, s.H - 17f, s.W - 11f, 14f);
         }
 
         public override void Restyle()
@@ -572,10 +576,15 @@ internal sealed partial class SqdMfdPanel
             }
         }
 
+        private static Color LegendTone(int index) =>
+            index == 0 ? AvInk.State(AvState.Ready)
+            : index == 1 ? AvTheme.RailInfo
+            : index == 2 ? SqdTone.Select
+            : AvTheme.Disabled;
+
         public override void Restyle()
         {
-            Color[] tones = { AvInk.State(AvState.Ready), AvTheme.RailInfo, SqdTone.Select, AvTheme.Disabled };
-            for (int i = 0; i < legendWords.Length; i++) { legendIcons[i].color = tones[i]; legendWords[i].color = AvInk.Dim; }
+            for (int i = 0; i < legendWords.Length; i++) { legendIcons[i].color = LegendTone(i); legendWords[i].color = AvInk.Dim; }
             foreach (TMP_Text tier in tierLabels) tier.color = AvInk.Muted;
             foreach (SkillBranchRow branch in Branches) branch.Restyle();
         }

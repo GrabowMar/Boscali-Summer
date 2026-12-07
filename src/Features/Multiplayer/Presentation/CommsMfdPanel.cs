@@ -50,6 +50,8 @@ internal sealed partial class CommsMfdPanel : MfdPage
         if (viewOpen) AvInput.Deselect();
         viewOpen = false;
         if (comms != null) comms.PanelOpen = false;
+        shownTool = (CommsTool)255;
+        shownPingKind = shownPenInk = shownPenWidth = -1;
         ResetLog();
     }
 
@@ -127,16 +129,6 @@ internal sealed partial class CommsMfdPanel : MfdPage
             "Change audience on any COM page. TEAM reaches your side; ALL reaches both sides for one post, then returns to TEAM. The host can disable ALL.");
     }
 
-    private static string ToolName(CommsTool tool)
-    {
-        switch (tool)
-        {
-            case CommsTool.None: return "MAP FREE";
-            case CommsTool.Label: return "TEXT";
-            default: return tool.ToString().ToUpperInvariant();
-        }
-    }
-
     private static string KeyName(KeyCode key)
     {
         switch (key)
@@ -154,19 +146,12 @@ internal sealed partial class CommsMfdPanel : MfdPage
 
     private static AvControl[] ButtonGrid(AvFlow page, AvControl.Spec[] specs, int columns, string[] helps = null)
     {
+        AvButtonGrid grid = page.Add(new AvButtonGrid(page.Content, columns));
         var built = new AvControl[specs.Length];
-        for (int row = 0; row * columns < specs.Length; row++)
+        for (int i = 0; i < specs.Length; i++)
         {
-            int count = Mathf.Min(columns, specs.Length - row * columns);
-            var rowSpecs = new AvControl.Spec[count];
-            Array.Copy(specs, row * columns, rowSpecs, 0, count);
-            AvButtons line = page.Buttons(rowSpecs);
-            for (int c = 0; c < count; c++)
-            {
-                int index = row * columns + c;
-                built[index] = line.Controls[c];
-                if (helps != null && index < helps.Length) built[index].Help = helps[index];
-            }
+            built[i] = grid.Add(specs[i]);
+            if (helps != null && i < helps.Length) built[i].Help = helps[i];
         }
         return built;
     }

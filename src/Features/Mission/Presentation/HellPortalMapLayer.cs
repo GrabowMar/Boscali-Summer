@@ -12,6 +12,7 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
 {
     private const int MaxSigns = 4;
     private const int MaxZones = 32, ZoneSegments = 32;
+    private const float PollInterval = 0.25f, BreathInterval = 0.1f;
     private static readonly Rgba Hole = new Rgba(0f, 0f, 0f, .92f);
     private static readonly Rgba Outer = new Rgba(.82f, .32f, 1f, .9f);
     private static readonly Rgba TerritoryFill = new Rgba(.48f, .02f, .68f, .18f);
@@ -24,6 +25,11 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
     private readonly List<TMP_Text> portalLabels = new List<TMP_Text>();
     private readonly List<TMP_Text> zoneLabels = new List<TMP_Text>();
     private AvVector territory;
+    private float nextPoll, nextBreath, nextZoomRebuildAt;
+    private float lastFactor = -1f, lastScreenScale = -1f;
+    private ulong lastTerritoryHash;
+    private int lastProjRev = -1;
+    private bool wasVisible, polledDirty, pendingZoomSettle, lastProjected;
 
     public void ResetForScene()
     {
@@ -34,6 +40,11 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
         portalLabels.Clear();
         zoneLabels.Clear();
         territory = null;
+        nextPoll = nextBreath = nextZoomRebuildAt = 0f;
+        lastFactor = lastScreenScale = -1f;
+        lastTerritoryHash = 0UL;
+        lastProjRev = -1;
+        wasVisible = polledDirty = pendingZoomSettle = lastProjected = false;
     }
 
     private void OnDestroy() => ResetForScene();
@@ -43,30 +54,80 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if ((HellPortal.Count == 0 && HellTerritory.Zones.Count == 0) || map == null || map.mapImage == null || !DynamicMap.mapMaximized)
         {
-            Show(0);
-            if (rootRect != null) rootRect.gameObject.SetActive(false);
+            HideLayer();
             return;
         }
-        if (rootRect == null) Build();
-        rootRect.gameObject.SetActive(true);
+        if (rootRect == null) Build(map.mapImage.transform);
+        AvBind.Active(rootRect, true);
         if (rootRect.parent != map.mapImage.transform)
         {
             rootRect.SetParent(map.mapImage.transform, false);
             rootRect.anchorMin = rootRect.anchorMax = rootRect.pivot = new Vector2(.5f, .5f);
+            rootRect.sizeDelta = Vector2.zero;
             rootRect.anchoredPosition = Vector2.zero;
         }
-        rootRect.SetAsLastSibling();
+        AvBind.SiblingLast(rootRect);
         float factor = map.mapDisplayFactor;
         float screenScale = Mathf.Abs(rootRect.lossyScale.x);
         if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(screenScale) || screenScale < .001f)
         {
-            rootRect.gameObject.SetActive(false);
+            HideLayer();
             return;
         }
-        float inverse = 1.4f / screenScale;
+        float now = Time.unscaledTime;
         bool projected = CommandOverlayState.MapProjection.IsActive;
-        DrawTerritory(factor, screenScale, projected);
-        float t = Time.unscaledTime;
+        int projRev = projected ? CommandOverlayState.MapProjection.Revision : 0;
+
+        if (!wasVisible || now >= nextPoll)
+        {
+            nextPoll = now + PollInterval;
+            ulong hash = ComputeTerritoryHash();
+            if (hash != lastTerritoryHash)
+            {
+                lastTerritoryHash = hash;
+                polledDirty = true;
+            }
+        }
+
+        bool scaleChanged = lastScreenScale < 0f || Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.002f, lastScreenScale * 0.04f);
+        bool factorChanged = lastFactor < 0f || Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.04f);
+        bool zoomDrifted = !scaleChanged && !factorChanged &&
+            (Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.0005f, lastScreenScale * 0.008f) ||
+             Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.008f));
+
+        bool dataDirty = !wasVisible || polledDirty || projected != lastProjected || projRev != lastProjRev;
+        polledDirty = false;
+
+        bool zoomDirty = false;
+        if (scaleChanged || factorChanged)
+        {
+            if (!wasVisible || now >= nextZoomRebuildAt)
+            {
+                zoomDirty = true;
+                nextZoomRebuildAt = now + 0.12f;
+                pendingZoomSettle = true;
+            }
+        }
+        else if (pendingZoomSettle && now >= nextZoomRebuildAt)
+        {
+            pendingZoomSettle = false;
+            if (zoomDrifted) zoomDirty = true;
+        }
+
+        if (dataDirty || zoomDirty)
+        {
+            if (dataDirty) pendingZoomSettle = false;
+            wasVisible = true;
+            lastProjected = projected;
+            lastProjRev = projRev;
+            lastFactor = factor;
+            lastScreenScale = screenScale;
+            DrawTerritory(factor, screenScale, projected);
+        }
+
+        float inverse = 1.4f / screenScale;
+        bool breathTick = now >= nextBreath;
+        if (breathTick) nextBreath = now + BreathInterval;
         int shown = 0;
         foreach (HellPortal portal in HellPortal.All)
         {
@@ -74,31 +135,47 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
             GlobalPosition at = portal.Root.transform.position.ToGlobalPosition();
             if (!Project(at.x, at.z, factor, projected, out float x, out float y)) continue;
             RectTransform sign = signs[shown];
-            sign.anchoredPosition = new Vector2(x, y);
-            sign.localScale = new Vector3(inverse, inverse, 1f);
+            bool newlyShown = !sign.gameObject.activeSelf;
+            Vector2 pos = new Vector2(x, y);
+            if (sign.anchoredPosition != pos) sign.anchoredPosition = pos;
+            Vector3 scale = new Vector3(inverse, inverse, 1f);
+            if (sign.localScale != scale) sign.localScale = scale;
             TMP_Text label = portalLabels[shown];
             string name = portal.IsDimensionExit ? "RETURN RIFT" : "HELLGATE";
-            if (label.text != name) label.text = name;
-            Draw(strokes[shown].Buffer, t + shown * 1.7f);
-            strokes[shown].Commit();
+            AvBind.Text(label, name);
+            if (breathTick || newlyShown)
+            {
+                Draw(strokes[shown].Buffer, now + shown * 1.7f);
+                strokes[shown].Commit();
+            }
             shown++;
         }
         Show(shown);
     }
 
+    private void HideLayer()
+    {
+        wasVisible = false;
+        Show(0);
+        AvBind.Active(rootRect, false);
+    }
+
     private void Show(int count)
     {
         for (int i = 0; i < signs.Count; i++)
-            if (signs[i].gameObject.activeSelf != i < count) signs[i].gameObject.SetActive(i < count);
+            AvBind.Active(signs[i], i < count);
     }
 
-    private void Build()
+    private void Build(Transform mapImageTransform)
     {
         var root = new GameObject("Boscali Hellgate Map Layer", typeof(RectTransform));
         rootRect = (RectTransform)root.transform;
 
         rootRect.sizeDelta = Vector2.zero;
-        rootRect.SetParent(transform, false);
+        rootRect.SetParent(mapImageTransform, false);
+        rootRect.anchorMin = rootRect.anchorMax = rootRect.pivot = new Vector2(.5f, .5f);
+        rootRect.anchoredPosition = Vector2.zero;
+        AvLay.Nest(rootRect, false);
         CanvasGroup group = root.AddComponent<CanvasGroup>();
         group.blocksRaycasts = false;
         group.interactable = false;
@@ -115,9 +192,12 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
             label.gameObject.SetActive(false);
             zoneLabels.Add(label);
         }
+        RectTransform signsRoot = AvLay.Child(rootRect, "HellgatePortals");
+        AvLay.Fill(signsRoot);
+        AvLay.Nest(signsRoot, false);
         for (int i = 0; i < MaxSigns; i++)
         {
-            RectTransform sign = AvLay.Child(rootRect, "Hellgate " + i);
+            RectTransform sign = AvLay.Child(signsRoot, "Hellgate " + i);
             sign.anchorMin = sign.anchorMax = sign.pivot = new Vector2(.5f, .5f);
             sign.sizeDelta = Vector2.zero;
             strokes.Add(AvVector.Create(sign, "Sigil", 256));
@@ -137,13 +217,48 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
         }
     }
 
+    private static ulong ComputeTerritoryHash()
+    {
+        ulong h = 14695981039346656037UL;
+        h = MixHash(h, HellDimension.Inside ? 1UL : 0UL);
+        IReadOnlyList<HellTerritory.Zone> zones = HellTerritory.Zones;
+        h = MixHash(h, (ulong)(uint)zones.Count);
+        if (HellDimension.Inside) return h;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            HellTerritory.Zone zone = zones[i];
+            bool visible = zone.Controlled || zone.Progress > .01f;
+            h = MixHash(h, visible ? 1UL : 0UL);
+            if (!visible) continue;
+            h = MixHash(h, zone.Controlled ? 1UL : 0UL);
+            h = MixHash(h, (ulong)(uint)Mathf.RoundToInt(zone.Progress * 100f));
+            h = MixHash(h, (ulong)(uint)Mathf.RoundToInt(zone.Center.x * 10f));
+            h = MixHash(h, (ulong)(uint)Mathf.RoundToInt(zone.Center.z * 10f));
+            h = MixHash(h, (ulong)(uint)Mathf.RoundToInt(zone.Radius * 10f));
+            bool hasBase = zone.Base != null;
+            h = MixHash(h, hasBase ? 1UL : 0UL);
+            if (hasBase && zone.Label != null)
+            {
+                string s = zone.Label;
+                for (int c = 0; c < s.Length; c++) h = MixHash(h, s[c]);
+            }
+        }
+        return h;
+    }
+
+    private static ulong MixHash(ulong h, ulong v)
+    {
+        h ^= v;
+        return h * 1099511628211UL;
+    }
+
     private void DrawTerritory(float factor, float screenScale, bool projected)
     {
         AvQuadBuffer b = territory.Buffer;
         b.Clear();
         if (HellDimension.Inside)
         {
-            foreach (TMP_Text label in zoneLabels) label.gameObject.SetActive(false);
+            for (int i = 0; i < zoneLabels.Count; i++) AvBind.Active(zoneLabels[i], false);
             territory.Commit();
             return;
         }
@@ -173,17 +288,17 @@ internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
             TMP_Text label = zoneLabels[shown];
 
             bool showLabel = zone.Base != null;
-            label.gameObject.SetActive(showLabel);
+            AvBind.Active(label, showLabel);
             if (showLabel)
             {
                 string text = zone.Controlled ? "HELL · " + zone.Label : "CORRUPTING · " + Mathf.RoundToInt(zone.Progress * 100f) + "%";
-                if (label.text != text) label.text = text;
+                AvBind.Text(label, text);
                 label.rectTransform.anchoredPosition = new Vector2(cx, cy - 18f / screenScale);
                 label.rectTransform.localScale = Vector3.one / screenScale;
             }
             shown++;
         }
-        for (int i = shown; i < zoneLabels.Count; i++) zoneLabels[i].gameObject.SetActive(false);
+        for (int i = shown; i < zoneLabels.Count; i++) AvBind.Active(zoneLabels[i], false);
         territory.Commit();
     }
 

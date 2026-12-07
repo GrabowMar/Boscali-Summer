@@ -122,7 +122,7 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
         if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 16000f,
             (int)PhysicsLayers.StaticsMask | (int)PhysicsLayers.ShipsMask))
             return (float)hit.point.ToGlobalPosition().y;
-        return float.NaN;
+        return 0f;
     }
 
     private void Render(Camera camera, HudView view)
@@ -321,12 +321,13 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
 
         public void Show(Vector2 at, Vector2 captionOffset, string kind, string code, string who, float range, bool metric, Color colour, bool clamped, float bearing, float minimumFontSize)
         {
-            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-            root.anchoredPosition = at;
-            captionBack.rectTransform.anchoredPosition = captionOffset;
-            label.rectTransform.anchoredPosition = captionOffset + new Vector2(0f, -2f);
+            AvBind.Active(root, true);
+            if (root.anchoredPosition != at) root.anchoredPosition = at;
+            if (captionBack.rectTransform.anchoredPosition != captionOffset) captionBack.rectTransform.anchoredPosition = captionOffset;
+            Vector2 labelPos = captionOffset + new Vector2(0f, -2f);
+            if (label.rectTransform.anchoredPosition != labelPos) label.rectTransform.anchoredPosition = labelPos;
             bool moved = (captionOffset - new Vector2(0f, -24f)).sqrMagnitude > 4f;
-            leader.enabled = moved;
+            if (leader.enabled != moved) leader.enabled = moved;
             if (moved)
             {
                 Vector2 start = new Vector2(0f, captionOffset.y > 0f ? 15f : -15f);
@@ -335,16 +336,18 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
                 leader.rectTransform.anchoredPosition = at + (start + end) * .5f;
                 leader.rectTransform.sizeDelta = new Vector2(line.magnitude, 1f);
                 leader.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(line.y, line.x) * Mathf.Rad2Deg);
-                Color ink = colour; ink.a *= .65f; leader.color = ink;
+                Color ink = colour; ink.a *= .65f;
+                AvBind.Color(leader, ink);
             }
             glyph.Set(kind, colour, 1.4f, underStroke: true);
-            if (arrow.gameObject.activeSelf != clamped) arrow.gameObject.SetActive(clamped);
+            AvBind.Active(arrow, clamped);
             if (clamped)
             {
                 arrow.Set("arrow", colour, 1.4f, underStroke: true);
                 arrow.SetRotation(bearing - 45f);
                 Vector2 outward = new Vector2(Mathf.Cos(bearing * Mathf.Deg2Rad), Mathf.Sin(bearing * Mathf.Deg2Rad));
-                arrow.rectTransform.anchoredPosition = outward * 26f;
+                Vector2 arrowPos = outward * 26f;
+                if (arrow.rectTransform.anchoredPosition != arrowPos) arrow.rectTransform.anchoredPosition = arrowPos;
             }
             long step = DistanceStep(range, metric);
             if (text == null || step != textStep || metric != textMetric || textCode != code || textWho != who)
@@ -354,16 +357,17 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
                 textCode = code;
                 textWho = who;
                 text = code + " · " + CommsText.Distance(range, metric) + "\n" + who;
-                label.text = text;
+                AvBind.Text(label, text);
             }
-            label.color = colour;
-            label.fontSize = Mathf.Max(fontSize, minimumFontSize);
+            AvBind.Color(label, colour);
+            float targetSize = Mathf.Max(fontSize, minimumFontSize);
+            if (!Mathf.Approximately(label.fontSize, targetSize)) label.fontSize = targetSize;
         }
 
         public void SetVisible(bool visible)
         {
-            if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
-            if (!visible) leader.enabled = false;
+            AvBind.Active(root, visible);
+            if (!visible && leader.enabled) leader.enabled = false;
         }
 
         private static CommsGlyphGraphic Glyph(RectTransform parent, string name, float size)

@@ -71,6 +71,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
     public void Tick(float dt)
     {
         WingMarkers.Tick(WingService.Instance);
+        WingMarkerBadge.Tick();
         WmcNameField.TickAll();
         bool visible = Visible;
         if (wasVisible && !visible) { WmcNameField.BlurAny(); form?.CloseShapes(); shownPage = -1; }
@@ -117,13 +118,6 @@ internal sealed class WmcPanel : MfdPage, IWingService
         var items = new (AvIcon icon, string label)[WmcTabs.Labels.Length];
         for (int i = 0; i < items.Length; i++) items[i] = (TabIcons[i], WmcTabs.Labels[i]);
         return items;
-    }
-
-    protected override RectTransform Build(RectTransform host, float height)
-    {
-        base.Build(host, height);
-        AvDisplayGlass.Attach(host);
-        return null;
     }
 
     protected override void Compose(AvConsole console)
@@ -392,137 +386,9 @@ internal static class WmcMotion
     }
 }
 
-internal sealed class WmcCollapsible : AvPart
-{
-    private readonly AvPart inner;
-    public WmcCollapsible(AvPart part) { inner = part; Rect = part.Rect; }
-    public bool Set(bool on) { if (on == Shown) return false; Rect.gameObject.SetActive(on); return true; }
-    public override float Measure(float width) => Shown ? inner.Measure(width) : 0f;
-    public override void Place(AvSlot slot) { if (Shown) inner.Place(slot); }
-    public override void Restyle() => inner.Restyle();
-}
-
+// shortcut: 2-method WmcDraw shim kept for Wing/Runtime/WingPersonnelRuntime.cs; remove when WingPersonnelRuntime switches to AvLay/AvFrame
 internal static class WmcDraw
 {
     public static void Place(RectTransform t, Rect r) => AvLay.Place(t, r.x, -r.y, r.width, r.height);
-    public static AvFrame FillFrame(RectTransform parent, AvChamfer chamfer = default) { AvFrame f = AvFrame.Add(parent, "Frame", chamfer); AvLay.Fill(f.rectTransform); return f; }
-    public static AvFrame Panel(RectTransform parent, Rect r, Color fill) { AvFrame f = AvFrame.Add(parent, "Panel", default); Place(f.rectTransform, r); f.Paint(fill, Color.clear); f.raycastTarget = false; return f; }
     public static AvFrame Outline(RectTransform parent, Rect r, Color color) { AvFrame f = AvFrame.Add(parent, "Outline", default); Place(f.rectTransform, r); f.Fill = false; f.Paint(Color.clear, color); f.raycastTarget = false; return f; }
-
-    public static void PaintCard(AvFrame frame, string classes, Color fill, bool brackets = false)
-    {
-        AvStyle c = AvStyleHost.FuiStyle(classes);
-        frame.Paint(AvStyleHost.Resolve(c.Background, fill), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-        if (!brackets) return;
-        frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-        frame.SetVerticesDirty();
-    }
-
-    public static void PaintRow(AvFrame frame, AvStyle row) =>
-        frame.Paint(AvStyleHost.Resolve(row.Background, AvTheme.SurfaceInert), row.Border.HasValue ? AvStyleHost.Resolve(row.Border, Color.clear) : Color.clear);
-
-    public static TMP_Text Label(RectTransform parent, Rect r, string text, AvTextRole role, string classes, Color fallback,
-        TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft)
-    {
-        TMP_Text t = AvText.Make(parent, "Label", role, text ?? "", align);
-        t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow;
-        Place(t.rectTransform, r);
-        t.color = AvStyleHost.FuiInk(classes, fallback);
-        return t;
-    }
-
-    public static Color RailColor(string railClass) =>
-        railClass == "ready" || railClass == "live" ? AvInk.State(AvState.Ready)
-        : railClass == "caution" || railClass == "armed" || railClass == "warn" ? AvInk.State(AvState.Caution)
-        : railClass == "danger" ? AvInk.State(AvState.Danger)
-        : railClass == "info" ? AvInk.State(AvState.Info) : AvStyleHost.FuiColor("hairline", AvTheme.RailInert);
-}
-
-internal static class WmcKit
-{
-    public static TMP_Text Text(RectTransform parent, Rect r, string classes, TextAlignmentOptions? align = null) =>
-        WmcDraw.Label(parent, r, "", RoleFor(classes), classes, ColorFor(classes), align ?? TextAlignmentOptions.MidlineLeft);
-
-    internal static AvTextRole RoleFor(string classes) =>
-        classes == "section-title" || classes == "section-title-note" || classes == "metric-key" || classes == "kv-key" || classes == "row-name" ? AvTextRole.Label
-        : classes == "kv-value" ? AvTextRole.DataStrong : AvTextRole.ProseSmall;
-
-    internal static Color ColorFor(string classes) =>
-        classes == "section-title" || classes == "section-title-note" ? AvTheme.RailInfo
-        : classes == "row-name" || classes == "kv-value" ? AvTheme.TextPrimary : AvTheme.Dim;
-
-    public static Rect RectIn(RectTransform root, RectTransform target)
-    {
-        var corners = new Vector3[4];
-        target.GetWorldCorners(corners);
-        Vector3 tl = root.InverseTransformPoint(corners[1]);
-        Rect r = root.rect;
-        return new Rect(tl.x - r.xMin, tl.y - r.yMax, target.rect.width, target.rect.height);
-    }
-}
-
-internal sealed class WmcPortrait
-{
-    private Image image;
-    private WingPilot shown;
-    private int look = int.MinValue, faction = int.MinValue;
-    private bool set;
-
-    public static WmcPortrait Build(RectTransform p, Rect r)
-    {
-        AvFrame frame = WmcDraw.Panel(p, r, AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert));
-        WmcDraw.Outline(p, r, AvStyleHost.FuiColor("frame", AvTheme.Frame));
-        RectTransform go = AvLay.Child(frame.rectTransform, "Portrait");
-        AvLay.Fill(go, 1f);
-        var img = go.gameObject.AddComponent<Image>(); img.color = Color.white;
-        var w = new WmcPortrait { image = img };
-        w.image.preserveAspect = true; w.image.raycastTarget = false;
-        return w;
-    }
-
-    public void Set(WingPilot pilot)
-    {
-        int currentFaction = pilot != null && pilot.PortraitFaction >= 0 ? pilot.PortraitFaction : PortraitFactions.Local;
-        if (set && ReferenceEquals(pilot, shown) && look == WingPilotRoster.LookVersion && faction == currentFaction) return;
-        set = true; shown = pilot; look = WingPilotRoster.LookVersion; faction = currentFaction;
-        image.sprite = PilotPortrait.For(pilot);
-        image.enabled = image.sprite != null;
-        image.color = pilot != null ? Color.white : Color.white.WithAlpha(0.3f);
-    }
-}
-
-internal static class WmcSheet
-{
-    public const float RowH = 26f, RowGap = 2f, CtlH = 22f;
-
-    public static TextMeshProUGUI Text(RectTransform parent, string name, AvTextRole role,
-        TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, string text = "")
-    {
-        TextMeshProUGUI t = AvText.Make(parent, name, role, text, align);
-        AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
-        return t;
-    }
-
-    public static Color Level(string level) =>
-        level == "ok" ? WmcState.Color("ready") : level == "bad" ? WmcState.Color("danger") : level == "warn" ? WmcState.Color("caution")
-        : level == "info" ? WmcState.Color("info") : level == "inert" ? AvInk.Dim : WmcState.Color(level);
-
-    public static float ChipW(string label) => Mathf.Max(44f, (label ?? "").Length * 7.2f + 14f);
-
-    public static void PaintRow(AvFrame frame, Image rail, AvState state, string interaction)
-    {
-        AvStyle r = AvStyleHost.FuiStyle("row " + AvStates.Class(state), interaction);
-        WmcDraw.PaintRow(frame, r);
-        if (rail != null) rail.color = AvStyleHost.Resolve(r.Rail, AvTheme.RailInfo);
-    }
-
-    public static AvControl Chevron(RectTransform parent, Action click, bool left, string help) =>
-        Make(parent, new AvControl.Spec("", click, AvButtonStyle.Quiet, left ? AvIcon.ChevronLeft : AvIcon.ChevronRight), help);
-
-    public static AvControl Make(RectTransform parent, AvControl.Spec spec, string help)
-    {
-        AvControl c = AvControl.Make(parent, spec);
-        if (help != null) c.Help = help;
-        return c;
-    }
 }

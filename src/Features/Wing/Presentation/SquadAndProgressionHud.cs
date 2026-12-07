@@ -232,15 +232,15 @@ internal sealed class PlaneNativeDamageView
             if (parts != null)
                 for (int j = 0, count = Mathf.Min(parts.Count, 128); j < count; j++)
                     if (parts[j] != null && parts[j].gameObject.name == overlay.partImage.gameObject.name) { match = parts[j]; break; }
-            if (match == null) { overlay.partImage.color = Color.clear; continue; }
-            if (match.IsDetached()) { overlay.partImage.color = new Color(.7f, 0f, .25f, 1f); continue; }
+            if (match == null) { AvBind.Color(overlay.partImage, Color.clear); continue; }
+            if (match.IsDetached()) { AvBind.Color(overlay.partImage, new Color(.7f, 0f, .25f, 1f)); continue; }
             float denominator = Mathf.Max(1f, 100f - overlay.redStatusThreshold);
             float condition = Mathf.Max((match.hitPoints - overlay.redStatusThreshold) / denominator, 0f);
             if (float.IsNaN(condition) || float.IsInfinity(condition)) condition = 1f;
             Color ink = originalInk[i];
             ink.g = Mathf.Min(condition * 2f, 1f);
             ink.a = 1f - Mathf.Clamp01(condition);
-            overlay.partImage.color = ink;
+            AvBind.Color(overlay.partImage, ink);
         }
     }
 
@@ -302,10 +302,10 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     private Image portrait;
     private AvVector cardLines, markerLines, introLines, stampLines;
     private AudioSource sfx;
-    private float headerW, callsignW, skillW, lineW, stickyContent, lastK, aceMetres, screenWidth, introducedAt, nextRefresh, introAt = -99f, stampAt = -99f;
+    private float headerW, callsignW, skillW, lineW, introBannerHalf, stampHeadHalf, stampWingHalf, stickyContent, lastK, aceMetres, screenWidth, introducedAt, nextRefresh, introAt = -99f, stampAt = -99f;
     private bool aceHave, shown, inLayer, huntUp, stampCued;
     private int lineKey = int.MinValue, shownHuntId = -1, distanceKey = int.MinValue, markerKey = int.MinValue, introHunt = -1, introCues;
-    private string portraitKey, flight = "", aceHandle, distance = "", huntWing, stampWingName;
+    private string portraitKey, flight = "", aceHandle, distance = "", huntWing, stampWingName, lastStampStatus;
     private Aircraft aceUnit;
     private Color markerBase = Color.white;
     private EnemyWingView shownWing;
@@ -343,7 +343,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         {
             if (!blocked) WatchForKill(now);
             bool stampUp = !blocked && now - stampAt < StampS;
-            if (root != null) { root.gameObject.SetActive(stampUp); card.gameObject.SetActive(false); marker.gameObject.SetActive(false); }
+            AvBind.Active(root, stampUp); AvBind.Active(card, false); AvBind.Active(marker, false);
             shown = false;
             TopCentre.CardUp = false;
             return;
@@ -357,7 +357,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
             introducedAt = Mathf.Max(now, introAt + IntroS);
             stickyContent = 0f;
         }
-        root.gameObject.SetActive(true);
+        AvBind.Active(root, true);
         Recolor();
         if (shown && SameWing(shownWing, wing)) return;
         shown = true; shownWing = wing;
@@ -365,8 +365,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         int separator = ace.IndexOf(" / ", StringComparison.Ordinal);
         string name = separator < 0 ? ace : ace.Substring(0, separator);
         string handle = separator < 0 ? "UNIDENTIFIED" : ace.Substring(separator + 3);
-        callsign.text = handle.ToUpperInvariant();
-        skillText.text = (wing.Skill ?? "").ToUpperInvariant();
+        AvBind.Text(callsign, handle.ToUpperInvariant());
+        AvBind.Text(skillText, (wing.Skill ?? "").ToUpperInvariant());
         callsignW = callsign.GetPreferredValues(callsign.text).x;
         skillW = skillText.text.Length > 0 ? skillText.GetPreferredValues(skillText.text).x : 0f;
         flight = AceHuntHudCopy.Flight(wing.WingName, wing.MembersAlive, wing.MemberCount);
@@ -430,7 +430,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         stampGroup = stamp.gameObject.AddComponent<CanvasGroup>(); stampGroup.blocksRaycasts = false;
         stampLines = AvVector.Create(Holder(stamp, "Lines", 0f, 0f, 0f, 0f), "Lines", 16, HudGlow.Stroke, HudGlow.Alpha);
         stampHead = Centred(stamp, HudType.Hero, HudStep.Hero, Tone.Warning, 0f);
-        stampHead.text = "ACE DOWN";
+        AvBind.Text(stampHead, "ACE DOWN");
+        stampHeadHalf = stampHead.GetPreferredValues(stampHead.text).x * 0.5f + 24f;
         stampWing = Centred(stamp, HudType.Emphasis, HudStep.Emphasis, Tone.Ink, StrikeY);
         stampFate = Centred(stamp, HudType.Label, HudStep.Label, Tone.Caution, -78f);
         stamp.gameObject.SetActive(false);
@@ -445,17 +446,18 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         int separator = ace.IndexOf(" / ", StringComparison.Ordinal);
         string name = separator < 0 ? ace : ace.Substring(0, separator);
         string handle = separator < 0 ? "" : ace.Substring(separator + 3);
-        introBanner.text = AceHuntHudCopy.Banner(wing.Returns);
-        introTitle.text = AceHuntHudCopy.Title(wing.Symbol, wing.WingName);
-        introLead.text = AceHuntHudCopy.Lead(name, handle);
-        introTier.text = AceHuntHudCopy.Tier(wing.Tier, wing.Skill, wing.MemberCount, wing.Returns);
+        AvBind.Text(introBanner, AceHuntHudCopy.Banner(wing.Returns));
+        introBannerHalf = introBanner.GetPreferredValues(introBanner.text).x * 0.5f + 18f;
+        AvBind.Text(introTitle, AceHuntHudCopy.Title(wing.Symbol, wing.WingName));
+        AvBind.Text(introLead, AceHuntHudCopy.Lead(name, handle));
+        AvBind.Text(introTier, AceHuntHudCopy.Tier(wing.Tier, wing.Skill, wing.MemberCount, wing.Returns));
     }
 
     private void AnimateIntro(float now)
     {
         float t = now - introAt;
         bool up = t >= 0f && t < IntroS && huntUp;
-        if (intro.gameObject.activeSelf != up) intro.gameObject.SetActive(up);
+        AvBind.Active(intro, up);
         if (!up) return;
         bool calm = AvFxDriver.ReducedMotion;
         if (introCues == 0) { introCues = 1; Cue("master-caution", 0.9f); }
@@ -479,11 +481,10 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         b.Clear();
         Rgba alert = VanillaHudStyle.Colours.Alert.ToRgba().WithAlpha(text);
         Rgba faint = alert.WithAlpha(text * HudInk.LineMid);
-        float bannerHalf = introBanner.GetPreferredValues(introBanner.text).x * 0.5f + 18f;
-        float reach = Mathf.Max(0f, screenWidth * 0.5f - bannerHalf - 40f) * (calm ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.6f)));
+        float reach = Mathf.Max(0f, screenWidth * 0.5f - introBannerHalf - 40f) * (calm ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.6f)));
         for (int side = -1; side <= 1; side += 2)
         {
-            float x0 = side * bannerHalf, left = side < 0 ? x0 - reach : x0;
+            float x0 = side * introBannerHalf, left = side < 0 ? x0 - reach : x0;
             AvStrokes.Fill(b, left, BannerY + 5f, reach, 2f, alert);
             AvStrokes.Fill(b, left, BannerY - 7f, reach, 1f, faint);
             for (float c = 16f; c < reach && c < 400f; c += 26f) AvStrokes.Chevron(b, x0 + side * c, BannerY - 1f, 5f, side < 0 ? 180f : 0f, 1.5f, faint);
@@ -510,10 +511,15 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         {
             huntWing = null;
             if (!down) return;
-            stampWingName = watch; stampAt = now; stampCued = false;
-            stampWing.text = (watch ?? "").ToUpperInvariant();
+            stampWingName = watch; stampAt = now; stampCued = false; lastStampStatus = null;
+            AvBind.Text(stampWing, (watch ?? "").ToUpperInvariant());
+            stampWingHalf = stampWing.GetPreferredValues(stampWing.text).x * 0.5f + 6f;
         }
-        if (down) stampFate.text = AceHuntHudCopy.Fate(status);
+        if (down && !string.Equals(lastStampStatus, status, StringComparison.Ordinal))
+        {
+            lastStampStatus = status;
+            AvBind.Text(stampFate, AceHuntHudCopy.Fate(status));
+        }
         if (now - stampAt >= StampS) stampWingName = null;
     }
 
@@ -521,7 +527,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     {
         float t = now - stampAt;
         bool up = t >= 0f && t < StampS && !huntUp;
-        if (stamp.gameObject.activeSelf != up) stamp.gameObject.SetActive(up);
+        AvBind.Active(stamp, up);
         if (!up) return;
         bool calm = AvFxDriver.ReducedMotion;
         if (!stampCued) { stampCued = true; Cue("hull-thud", 1f); }
@@ -536,11 +542,9 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         AvQuadBuffer b = stampLines.Buffer;
         b.Clear();
         Rgba alert = VanillaHudStyle.Colours.Alert.ToRgba();
-        float headHalf = stampHead.GetPreferredValues(stampHead.text).x * 0.5f + 24f;
-        AvStrokes.Bracket(b, -headHalf, -30f, headHalf * 2f, 60f, 14f, 2f, alert.WithAlpha(rest));
-        float wingHalf = stampWing.GetPreferredValues(stampWing.text).x * 0.5f + 6f;
+        AvStrokes.Bracket(b, -stampHeadHalf, -30f, stampHeadHalf * 2f, 60f, 14f, 2f, alert.WithAlpha(rest));
         float strike = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.6f) / 0.3f));
-        AvStrokes.Fill(b, -wingHalf, StrikeY - 1f, wingHalf * 2f * strike, 3f, alert);
+        AvStrokes.Fill(b, -stampWingHalf, StrikeY - 1f, stampWingHalf * 2f * strike, 3f, alert);
         stampLines.Commit();
     }
 
@@ -591,7 +595,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         float enter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / TopCentre.EnterS));
         float exit = Mathf.Clamp01((t - CardS) / TopCentre.ExitS);
         bool cardUp = t >= 0f && exit < 1f && !TopCentre.LineUp;
-        if (card.gameObject.activeSelf != cardUp) card.gameObject.SetActive(cardUp);
+        AvBind.Active(card, cardUp);
         TopCentre.CardUp = cardUp;
         if (!cardUp) return;
         cardGroup.alpha = enter * (1f - exit);
@@ -638,7 +642,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         Aircraft ace = null, me = null; string handle = null;
         bool have = cam != null && squad != null && squad.TryAce(out ace, out handle) && GameManager.GetLocalAircraft(out me) && me != null;
         aceHave = have;
-        if (!have) { if (marker.gameObject.activeSelf) marker.gameObject.SetActive(false); WriteLine(false); return; }
+        if (!have) { AvBind.Active(marker, false); WriteLine(false); return; }
         float metres = Vector3.Distance(ace.transform.position, me.transform.position);
         AvUnits units = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric ? AvUnits.Metric : AvUnits.Imperial;
         int key = (int)(metres / 100f) * 2 + (units == AvUnits.Imperial ? 1 : 0);
@@ -664,7 +668,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         if (key == lineKey) return;
         lineKey = key;
         string text = AceHuntHudCopy.Line(flight, known ? distance : null);
-        lineText.text = text;
+        AvBind.Text(lineText, text);
         lineW = text.Length > 0 ? lineText.GetPreferredValues(text).x : 0f;
     }
 
@@ -685,13 +689,13 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
             x = (s.x - Screen.width * 0.5f) * k; y = (s.y - Screen.height * 0.5f) * k;
         }
         bool onScreen = front && Mathf.Abs(x) < hw - margin && Mathf.Abs(y) < hh - margin;
-        if (marker.gameObject.activeSelf != onScreen) marker.gameObject.SetActive(onScreen);
+        AvBind.Active(marker, onScreen);
         if (!onScreen) return;
         var white = new Rgba(1f, 1f, 1f, 1f);
         Rgba ranged = HudInk.Range(markerBase.ToRgba(), aceMetres);
         Color ink = AvTheme.Unity(ranged);
-        if (markerLines.color != ink) markerLines.color = ink;
-        if (markerLabel.color != ink) markerLabel.color = ink;
+        AvBind.Color(markerLines, ink);
+        AvBind.Color(markerLabel, ink);
         AvQuadBuffer b = markerLines.Buffer;
         b.Clear();
         float r = AvFxDriver.ReducedMotion ? 16f : 16f * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 2f * Mathf.PI));
@@ -709,7 +713,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         int key = distanceKey + shownHuntId * 7919;
         if (key == markerKey) return;
         markerKey = key;
-        markerLabel.text = "ACE  " + (handle ?? "").ToUpperInvariant() + "  " + distance;
+        AvBind.Text(markerLabel, "ACE  " + (handle ?? "").ToUpperInvariant() + "  " + distance);
     }
 
     private static RectTransform Holder(RectTransform parent, string name, float x, float y, float w, float h)
@@ -787,7 +791,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     {
         if (root != null) Destroy(root.gameObject);
         root = card = marker = intro = barTop = barBottom = stamp = null;
-        huntUp = false; huntWing = stampWingName = null; stampAt = introAt = -99f;
+        huntUp = false; huntWing = stampWingName = lastStampStatus = null; stampAt = introAt = -99f;
+        introBannerHalf = stampHeadHalf = stampWingHalf = 0f;
         canvasRoot = null; tinted.Clear(); portraitKey = null; shownHuntId = -1;
         distanceKey = markerKey = lineKey = int.MinValue;
         TopCentre.CardUp = false; aceHave = false; aceUnit = null; shown = false;
@@ -851,17 +856,18 @@ internal sealed class PlaneDossier
     private AvSection planeSection, planeStoresSection, planeFaultSection;
     private const int PlaneFaultRows = 4, PlaneStoreRows = 4;
     private const int SystemGear = 0, SystemAssist = 1, SystemCountermeasure = 2, SystemWarning = 3;
-    private readonly AvStatTile[] planeFlight = new AvStatTile[6];
-    private readonly SqdRosterRow[] planeStores = new SqdRosterRow[PlaneStoreRows], planeFaults = new SqdRosterRow[PlaneFaultRows];
-    private readonly UnitPart[] planeWorstParts = new UnitPart[PlaneFaultRows];
+    private AvStatRow planeFlightTop, planeFlightBottom, planeSystems;
+    private readonly AvRow[] planeStores = new AvRow[PlaneStoreRows];
+    private readonly AvKeyValueRow[] planeFaults = new AvKeyValueRow[PlaneFaultRows];
+    private readonly UnitPart[] planeWorstParts = new UnitPart[PlaneFaultRows], cachedFaultParts = new UnitPart[PlaneFaultRows];
+    private readonly int[] cachedFaultPct = new int[PlaneFaultRows];
     private readonly List<AvPart> planeLiveParts = new List<AvPart>(32);
-    private SqdStatGrid planeSystems;
     private PlaneHero planeIdentity;
-    private SqdEmptyCard planeEmpty;
+    private AvRow planeEmpty, planeSelected;
     private AvButtons planeStorePager;
-    private SqdRosterRow planeSelected;
     private AvControl planePreviousStores, planeNextStores, planeApplyTune;
-    private int planeStorePage, planeTuneMode = -1;
+    private int planeStorePage, planeTuneMode = -1, lastPlaneHeading = -1, lastPlaneG = int.MinValue;
+    private string planeHeadingText, planeGText;
     private PlaneDamagePart planeDamage;
     private AvNote planeTuneName, planeTuneState;
     private AvSegmented planeTuneSegmented;
@@ -871,13 +877,17 @@ internal sealed class PlaneDossier
 
     private void ResetPlanePage()
     {
-        planeIdentity = null; planeSelected = null; planeEmpty = null; planeSystems = null;
+        planeIdentity = null; planeSelected = null; planeEmpty = null;
+        planeFlightTop = planeFlightBottom = planeSystems = null;
         planeStoresSection = planeFaultSection = null; planeStorePager = null; planeDamage = null;
         planeTuneName = null; planeTuneSegmented = null; planeTuneState = null; planeApplyTune = null;
         planeTuneAircraft = null; planeTuneMode = -1; planeLive = false;
+        lastPlaneHeading = -1; lastPlaneG = int.MinValue; planeHeadingText = planeGText = null;
         planePreviousStores = planeNextStores = null; planeStorePage = 0; planeLiveParts.Clear();
-        Array.Clear(planeFlight, 0, planeFlight.Length); Array.Clear(planeStores, 0, planeStores.Length);
+        Array.Clear(planeStores, 0, planeStores.Length);
         Array.Clear(planeFaults, 0, planeFaults.Length); Array.Clear(planeWorstParts, 0, planeWorstParts.Length);
+        Array.Clear(cachedFaultParts, 0, cachedFaultParts.Length);
+        for (int i = 0; i < cachedFaultPct.Length; i++) cachedFaultPct[i] = int.MinValue;
     }
 
     private T Live<T>(T part) where T : AvPart { planeLiveParts.Add(part); return part; }
@@ -892,8 +902,8 @@ internal sealed class PlaneDossier
 
     private void BuildPlanePage(AvFlow p)
     {
-        planeEmpty = p.Add(new SqdEmptyCard(p.Content, AvIcon.Plane, "NO AIRCRAFT ASSIGNED",
-            "Take an aircraft and this card opens its status: damage, engine map, flight data and stores."));
+        planeEmpty = p.Add(new AvRow(p.Content));
+        planeEmpty.Set("NO AIRCRAFT ASSIGNED", "Take an aircraft and this card opens its status: damage, engine map, flight data and stores.", "", AvState.Inert);
         planeIdentity = p.Add(Live(new PlaneHero(p.Content)));
         planeDamage = Live(new PlaneDamagePart(p.Content));
         float half = AvFlowMath.ColumnWidth(p.Inner, 2, AvGridTokens.Gap);
@@ -911,20 +921,17 @@ internal sealed class PlaneDossier
         planeTuneState.Set("Enter an aircraft to select an engine map.");
         p.Row(planeDamage, engineCard);
 
-        string[] flightKeys = { "TRUE AIRSPEED", "GROUND SPEED", "ALTITUDE MSL", "VERTICAL SPEED", "HEADING", "G LOAD" };
-        for (int i = 0; i < planeFlight.Length; i++) planeFlight[i] = Live(new AvStatTile(p.Content, flightKeys[i]));
-        p.Row(planeFlight[0], planeFlight[1], planeFlight[2]);
-        p.Row(planeFlight[3], planeFlight[4], planeFlight[5]);
+        planeFlightTop = Live(AvStatRow.AddTo(p, "TRUE AIRSPEED", "GROUND SPEED", "ALTITUDE MSL"));
+        planeFlightBottom = Live(AvStatRow.AddTo(p, "VERTICAL SPEED", "HEADING", "G LOAD"));
 
-        planeSystems = p.Add(Live(new SqdStatGrid(p.Content, 4)));
-        planeSystems.Add("GEAR"); planeSystems.Add("ASSIST"); planeSystems.Add("CMS"); planeSystems.Add("WARNING");
-        planeSystems.Help = "SYSTEMS: GEAR is the landing gear, ASSIST the flight-assist mode, CMS the active countermeasure and its stock, WARNING the missiles the warning receiver is tracking.";
+        planeSystems = p.Add(Live(new AvStatRow(p.Content, "GEAR", "ASSIST", "CMS", "WARNING")));
+        planeSystems.SetHelp(0, "SYSTEMS: GEAR is the landing gear, ASSIST the flight-assist mode, CMS the active countermeasure and its stock, WARNING the missiles the warning receiver is tracking.");
 
         planeStoresSection = Live(p.Section(AvIcon.Stack2, "STORES LIST", null));
-        planeSelected = p.Add(Live(new SqdRosterRow(p.Content)));
-        planeSelected.Set("NO STATION SELECTED", null, null, null, AvState.Inert);
+        planeSelected = p.Add(Live(new AvRow(p.Content)));
+        planeSelected.Set("NO STATION SELECTED", "", "", AvState.Inert);
         planeSelected.Help = "The weapon station your trigger is armed on, with its ammunition.";
-        for (int i = 0; i < PlaneStoreRows; i++) planeStores[i] = Live(new SqdRosterRow(p.Content));
+        for (int i = 0; i < PlaneStoreRows; i++) planeStores[i] = Live(new AvRow(p.Content));
         p.Row(planeStores[0], planeStores[1]);
         p.Row(planeStores[2], planeStores[3]);
         planeStorePager = p.Add(Live(new AvButtons(p.Content, new[]
@@ -936,7 +943,7 @@ internal sealed class PlaneDossier
         planePreviousStores.Help = "Show earlier weapon stations."; planeNextStores.Help = "Show later weapon stations.";
 
         planeFaultSection = Live(p.Section(AvIcon.AlertTriangle, "DISCREPANCIES", null));
-        for (int i = 0; i < PlaneFaultRows; i++) planeFaults[i] = Live(new SqdRosterRow(p.Content));
+        for (int i = 0; i < PlaneFaultRows; i++) planeFaults[i] = Live(new AvKeyValueRow(p.Content, "", withMeter: true, height: 28f));
         p.Row(planeFaults[0], planeFaults[1]); p.Row(planeFaults[2], planeFaults[3]);
         planeLive = true; SetPlaneLive(false);
     }
@@ -979,26 +986,31 @@ internal sealed class PlaneDossier
         RefreshPlaneTune(aircraft);
 
         Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero, airVelocity = velocity - aircraft.GetWindVelocity();
-        planeFlight[0].Set(aircraft.rb != null ? UnitConverter.SpeedReading(airVelocity.magnitude) : null);
-        planeFlight[1].Set(aircraft.rb != null ? UnitConverter.SpeedReading(new Vector2(velocity.x, velocity.z).magnitude) : null);
-        planeFlight[2].Set(UnitConverter.AltitudeReading((float)aircraft.transform.GlobalPosition().y));
-        planeFlight[3].Set(aircraft.rb != null ? UnitConverter.ClimbRateReading(velocity.y) : null);
-        planeFlight[4].Set(AvNum.Thousands(Mathf.RoundToInt(Mathf.Repeat(aircraft.transform.eulerAngles.y, 360f))) + "°");
-        planeFlight[5].Set(AvNum.Fixed(AircraftReadout.LoadFactor(aircraft), 1) + " G");
+        planeFlightTop.Set(0, aircraft.rb != null ? UnitConverter.SpeedReading(airVelocity.magnitude) : "—", state: AvState.Inert);
+        planeFlightTop.Set(1, aircraft.rb != null ? UnitConverter.SpeedReading(new Vector2(velocity.x, velocity.z).magnitude) : "—", state: AvState.Inert);
+        planeFlightTop.Set(2, UnitConverter.AltitudeReading((float)aircraft.transform.GlobalPosition().y), state: AvState.Inert);
+        planeFlightBottom.Set(0, aircraft.rb != null ? UnitConverter.ClimbRateReading(velocity.y) : "—", state: AvState.Inert);
+        int heading = Mathf.RoundToInt(Mathf.Repeat(aircraft.transform.eulerAngles.y, 360f));
+        if (heading != lastPlaneHeading || planeHeadingText == null) { lastPlaneHeading = heading; planeHeadingText = AvNum.Thousands(heading) + "°"; }
+        planeFlightBottom.Set(1, planeHeadingText, state: AvState.Inert);
+        float load = AircraftReadout.LoadFactor(aircraft);
+        int loadTenths = Mathf.RoundToInt(load * 10f);
+        if (loadTenths != lastPlaneG || planeGText == null) { lastPlaneG = loadTenths; planeGText = AvNum.Fixed(load, 1) + " G"; }
+        planeFlightBottom.Set(2, planeGText, state: AvState.Inert);
 
-        planeSystems.Set(SystemGear, aircraft.gearDeployed ? "DOWN" : "UP");
-        planeSystems.Set(SystemAssist, aircraft.flightAssist ? "ON" : "OFF");
+        planeSystems.Set(SystemGear, aircraft.gearDeployed ? "DOWN" : "UP", state: AvState.Inert);
+        planeSystems.Set(SystemAssist, aircraft.flightAssist ? "ON" : "OFF", state: AvState.Inert);
         Countermeasure countermeasure = AircraftReadout.ActiveCountermeasure(aircraft);
-        planeSystems.Set(SystemCountermeasure, countermeasure != null ? AvNum.Thousands(countermeasure.ammo) + " READY" : "NONE");
+        planeSystems.Set(SystemCountermeasure, countermeasure != null ? AvNum.Thousands(countermeasure.ammo) + " READY" : "NONE", state: AvState.Inert);
         MissileWarning warning = aircraft.GetMissileWarningSystem();
         int inbound = warning != null && warning.knownMissiles != null ? warning.knownMissiles.Count : 0;
-        planeSystems.Set(SystemWarning, inbound > 0 ? AvNum.Thousands(inbound) + " TRACKED" : "CLEAR", inbound > 0 ? AvState.Danger : AvState.Ready);
+        planeSystems.Set(SystemWarning, inbound > 0 ? AvNum.Thousands(inbound) + " TRACKED" : "CLEAR", state: inbound > 0 ? AvState.Danger : AvState.Ready);
 
         WeaponManager manager = aircraft.weaponManager;
         WeaponStation selected = manager != null ? manager.currentWeaponStation : null;
         WeaponInfo selectedInfo = selected != null ? selected.WeaponInfo : null;
         planeSelected.Set(selectedInfo != null ? "SELECTED · " + (string.IsNullOrEmpty(selectedInfo.shortName) ? selectedInfo.weaponName : selectedInfo.shortName) : "NO STATION SELECTED",
-            null, selectedInfo != null ? selected.GetAmmoReadout() : null, null, selectedInfo != null ? AvState.Info : AvState.Inert);
+            "", selectedInfo != null ? selected.GetAmmoReadout() : "", selectedInfo != null ? AvState.Info : AvState.Inert);
         List<WeaponStation> stations = aircraft.weaponStations;
         int count = stations != null ? stations.Count : 0;
         planeStorePage = Mathf.Clamp(planeStorePage, 0, count == 0 ? 0 : (count - 1) / PlaneStoreRows);
@@ -1011,8 +1023,8 @@ internal sealed class PlaneDossier
             string name = info != null ? (string.IsNullOrEmpty(info.shortName) ? info.weaponName : info.shortName) : "EMPTY";
             planeStores[i].SetShown(index < count);
             if (index < count)
-                planeStores[i].Set(AvNum.Thousands(index + 1) + "  " + name, null, station.GetAmmoReadout(),
-                    station == selected ? "SELECTED" : null, station == selected ? AvState.Info : AvState.Inert);
+                planeStores[i].Set(AvNum.Thousands(index + 1) + "  " + name, station == selected ? "SELECTED" : "", station.GetAmmoReadout(),
+                    station == selected ? AvState.Info : AvState.Inert);
         }
         planeStoresSection.SetCaption(count == 0 ? "NO STATIONS" : AvNum.Thousands(first + 1) + "–" + AvNum.Thousands(Mathf.Min(first + PlaneStoreRows, count)) + " OF " + AvNum.Thousands(count));
         planeStorePager.SetShown(count > PlaneStoreRows);
@@ -1052,16 +1064,19 @@ internal sealed class PlaneDossier
     private void PaintPlanePart(int row, UnitPart part)
     {
         planeFaults[row].SetShown(part != null);
-        if (part == null) return;
+        if (part == null) { cachedFaultParts[row] = null; cachedFaultPct[row] = int.MinValue; return; }
         float condition = PartCondition(part);
+        bool detached = part.IsDetached();
+        int pctKey = detached ? -1 : Mathf.RoundToInt(condition * 100f);
+        if (cachedFaultParts[row] == part && cachedFaultPct[row] == pctKey) return;
+        cachedFaultParts[row] = part; cachedFaultPct[row] = pctKey;
         string name = part.gameObject.name.Replace('_', ' ').Replace('-', ' ').ToUpperInvariant();
         if (name.Length > 18) name = name.Substring(0, 18);
-        bool detached = part.IsDetached();
         AvState state = detached || condition < .25f ? AvState.Danger : condition < .995f ? AvState.Caution : AvState.Ready;
-        planeFaults[row].Set(name, null, detached ? "LOST" : AvNum.Percent(condition), null, state);
-        planeFaults[row].SetMeter(condition, SqdTone.Rail(state));
+        string pct = detached ? "LOST" : AvNum.Percent(condition);
+        planeFaults[row].Set(name, pct, state, condition);
         planeFaults[row].Help = part.gameObject.name.Replace('_', ' ').Replace('-', ' ') + ": " +
-            (detached ? "torn off the airframe." : AvNum.Percent(condition) + " condition. The four lowest parts are listed; the damage art above shows where.");
+            (detached ? "torn off the airframe." : pct + " condition. The four lowest parts are listed; the damage art above shows where.");
     }
 
     internal static float PartCondition(UnitPart part)
@@ -1108,9 +1123,11 @@ internal sealed class PlaneDossier
         private const float CardH = 100f, Pad = 12f;
         private readonly AvFrame frame;
         private readonly TMP_Text tag, name, fuelKey, fuelValue, throttleKey, throttleValue;
-        private readonly SqdBar fuelBar, throttleBar;
+        private readonly AvGaugeGraphic fuelBar, throttleBar;
         private readonly AvChip stateChip;
         private float fuel, throttle;
+        private int lastFuelPct = int.MinValue, lastThrottlePct = int.MinValue;
+        private bool lastFuelLow;
 
         public PlaneHero(RectTransform parent)
         {
@@ -1124,16 +1141,23 @@ internal sealed class PlaneDossier
             fuelValue = AvText.Make(Rect, "FuelValue", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight); AvText.Fit(fuelValue, false);
             throttleKey = AvText.Make(Rect, "ThrottleKey", AvTextRole.Micro, "THROTTLE");
             throttleValue = AvText.Make(Rect, "ThrottleValue", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight); AvText.Fit(throttleValue, false);
-            fuelBar = new SqdBar(Rect, "Fuel"); throttleBar = new SqdBar(Rect, "Throttle");
+            fuelBar = SqdTone.MakeBar(Rect, "Fuel"); throttleBar = SqdTone.MakeBar(Rect, "Throttle");
             Restyle();
         }
 
         public void Set(string airframe, string stateWord, AvState st, float fuelFraction, float? throttleFraction)
         {
-            name.text = airframe ?? ""; stateChip.Set(stateWord, st);
+            AvBind.Text(name, airframe);
+            stateChip.Set(stateWord, st);
             fuel = fuelFraction; throttle = throttleFraction ?? 0f;
-            fuelValue.text = AvNum.Percent(fuelFraction); throttleValue.text = throttleFraction.HasValue ? AvNum.Percent(throttleFraction.Value) : "—";
-            Restyle();
+            int fuelPct = Mathf.RoundToInt(Mathf.Clamp01(fuelFraction) * 100f);
+            if (fuelPct != lastFuelPct) { lastFuelPct = fuelPct; AvBind.Text(fuelValue, AvNum.Percent(fuelFraction)); }
+            int throttlePct = throttleFraction.HasValue ? Mathf.RoundToInt(Mathf.Clamp01(throttleFraction.Value) * 100f) : -1;
+            if (throttlePct != lastThrottlePct) { lastThrottlePct = throttlePct; AvBind.Text(throttleValue, throttleFraction.HasValue ? AvNum.Percent(throttleFraction.Value) : "—"); }
+            bool fuelLow = fuel <= .15f;
+            if (fuelLow != lastFuelLow) { lastFuelLow = fuelLow; SqdTone.SetBar(fuelBar, fuel, SqdTone.Rail(fuelLow ? AvState.Caution : AvState.Info)); }
+            else fuelBar.Value = fuel;
+            throttleBar.Value = throttle;
         }
 
         public override float Measure(float width) => CardH;
@@ -1141,25 +1165,28 @@ internal sealed class PlaneDossier
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            AvLay.Place(tag.rectTransform, Pad, 6f, s.W - 2f * Pad, 14f);
-            AvLay.Place(name.rectTransform, Pad, 20f, s.W - 2f * Pad - 118f, 26f);
+            AvBind.Place(tag.rectTransform, Pad, 6f, s.W - 2f * Pad, 14f);
+            AvBind.Place(name.rectTransform, Pad, 20f, s.W - 2f * Pad - 118f, 26f);
             stateChip.Place(new AvSlot(s.W - Pad - 108f, 24f, 108f, AvGridTokens.ChipStrip));
             const float keyW = 88f, valueW = 56f;
             float barX = Pad + keyW, barW = s.W - 2f * Pad - keyW - valueW - 8f;
-            AvLay.Place(fuelKey.rectTransform, Pad, 52f, keyW, 16f); fuelBar.Place(barX, 58f, barW, 5f); AvLay.Place(fuelValue.rectTransform, s.W - Pad - valueW, 50f, valueW, 20f);
-            AvLay.Place(throttleKey.rectTransform, Pad, 74f, keyW, 16f); throttleBar.Place(barX, 80f, barW, 5f); AvLay.Place(throttleValue.rectTransform, s.W - Pad - valueW, 72f, valueW, 20f);
+            AvBind.Place(fuelKey.rectTransform, Pad, 52f, keyW, 16f); AvBind.Place(fuelBar.rectTransform, barX, 58f, barW, 5f); AvBind.Place(fuelValue.rectTransform, s.W - Pad - valueW, 50f, valueW, 20f);
+            AvBind.Place(throttleKey.rectTransform, Pad, 74f, keyW, 16f); AvBind.Place(throttleBar.rectTransform, barX, 80f, barW, 5f); AvBind.Place(throttleValue.rectTransform, s.W - Pad - valueW, 72f, valueW, 20f);
         }
 
         public override void Restyle()
         {
             frame.PaintCard("card raised", AvTheme.SurfaceRaised, AvTheme.Frame);
             frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-            name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
-            tag.color = fuelKey.color = throttleKey.color = AvInk.Muted;
-            fuelValue.color = throttleValue.color = AvInk.Ink;
-            stateChip.Restyle(); fuelBar.Restyle(); throttleBar.Restyle();
-            fuelBar.Set(fuel, SqdTone.Rail(fuel <= .15f ? AvState.Caution : AvState.Info));
-            throttleBar.Set(throttle, SqdTone.Rail(AvState.Info));
+            AvBind.Color(name, AvStyleHost.FuiInk("title", AvTheme.TextPrimary));
+            Color muted = AvInk.Muted;
+            AvBind.Color(tag, muted); AvBind.Color(fuelKey, muted); AvBind.Color(throttleKey, muted);
+            Color ink = AvInk.Ink;
+            AvBind.Color(fuelValue, ink); AvBind.Color(throttleValue, ink);
+            stateChip.Restyle();
+            lastFuelLow = fuel <= .15f;
+            SqdTone.SetBar(fuelBar, fuel, SqdTone.Rail(lastFuelLow ? AvState.Caution : AvState.Info));
+            SqdTone.SetBar(throttleBar, throttle, SqdTone.Rail(AvState.Info));
         }
     }
 
@@ -1184,11 +1211,11 @@ internal sealed class PlaneDossier
         {
             if (view == null) return;
             view.Refresh(aircraft);
-            state.text = view.Available ? "DAMAGE DIAGRAM · LIVE" : "DIAGRAM UNAVAILABLE";
+            AvBind.Text(state, view.Available ? "DAMAGE DIAGRAM · LIVE" : "DIAGRAM UNAVAILABLE");
             if (view.Available != lastAvailable) { lastAvailable = view.Available; PlaceState(); }
         }
 
-        public void Clear() { view?.Clear(); state.text = "NO AIRCRAFT"; if (lastAvailable) { lastAvailable = false; PlaceState(); } }
+        public void Clear() { view?.Clear(); AvBind.Text(state, "NO AIRCRAFT"); if (lastAvailable) { lastAvailable = false; PlaceState(); } }
         public override float Measure(float width) => 170f;
 
         public override void Place(AvSlot s)

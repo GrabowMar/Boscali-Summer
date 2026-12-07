@@ -23,6 +23,8 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
 
     private DynamicMap map;
     private GameObject root;
+    private Canvas parentCanvas;
+    private MapOverlayHost pulseHost;
     private CommsInkGraphic ink;
     private CommsPulseGraphic pulse;
     private readonly List<CommsMapTag> tags = new List<CommsMapTag>(MaxTags);
@@ -30,14 +32,24 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
     private readonly Rect[] captionBounds = new Rect[MaxTags];
     private int usedTags;
 
+    private const float PulseRefreshSeconds = 1f / 15f;
+
     private int lastRevision = -1;
     private int lastBoardRevision = -1;
     private float lastZoom = -1f;
     private float nextTags;
+    private float nextPulse;
     private bool lastProjectionActive;
     private int lastProjectionRevision;
     private bool lastZoned;
     private float lastZoneX, lastZoneZ;
+    private bool lastHasMeasure;
+    private float lastMeasureAX, lastMeasureAZ, lastMeasureBX, lastMeasureBZ;
+    private bool lastPreviewActive;
+    private Vector2 lastPan;
+    private Vector2 lastViewportSize;
+    private bool tagsDirty = true;
+    private bool wasOpen;
 
     public void Configure(CommsSettings config, CommsService owner, ManualLogSource log)
     {
@@ -48,8 +60,11 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        pulseHost?.Destroy();
+        pulseHost = null;
         if (root != null) Destroy(root);
         root = null;
+        parentCanvas = null;
         ink = null;
         pulse = null;
         map = null;
@@ -59,9 +74,17 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
         lastRevision = lastBoardRevision = -1;
         lastZoom = -1f;
         nextTags = 0f;
+        nextPulse = 0f;
         lastProjectionActive = false;
         lastProjectionRevision = 0;
         lastZoned = false;
+        lastHasMeasure = false;
+        lastMeasureAX = lastMeasureAZ = lastMeasureBX = lastMeasureBZ = 0f;
+        lastPreviewActive = false;
+        lastPan = Vector2.zero;
+        lastViewportSize = Vector2.zero;
+        tagsDirty = true;
+        wasOpen = false;
     }
 
     private void OnDestroy() => ResetForScene();
@@ -89,12 +112,25 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
         if (root == null && !TryBuild()) return;
         bool open = DynamicMap.mapMaximized && map != null && map.mapImage != null;
         if (root.activeSelf != open) root.SetActive(open);
-        if (!open) return;
+        if (!open)
+        {
+            wasOpen = false;
+            return;
+        }
+        bool opened = !wasOpen;
+        wasOpen = true;
 
-        float zoom = Mathf.Abs(map.mapImage.transform.localScale.x);
+        var mapRt = (RectTransform)map.mapImage.transform;
+        float zoom = Mathf.Abs(mapRt.localScale.x);
         float factor = map.mapDisplayFactor;
         if (!(zoom > 1e-4f) || !(factor > 1e-6f)) return;
         bool zoomed = Mathf.Abs(zoom - lastZoom) > Mathf.Max(0.0005f, lastZoom * 0.01f);
+
+        Vector2 pan = mapRt.anchoredPosition;
+        RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : mapRt.parent as RectTransform;
+        Vector2 viewSize = viewport != null ? viewport.rect.size : Vector2.zero;
+        bool panned = (pan - lastPan).sqrMagnitude > 0.25f || (viewSize - lastViewportSize).sqrMagnitude > 0.25f;
+
         bool projected = CommandOverlayState.MapProjection.IsActive;
         int projectionRevision = projected ? CommandOverlayState.MapProjection.Revision : 0;
         if (projected != lastProjectionActive || projectionRevision != lastProjectionRevision)
@@ -113,23 +149,68 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
             zoomed = true;
         }
 
+        bool hasMeasure = manager.HasMeasure;
+        bool measureChanged = hasMeasure != lastHasMeasure ||
+            (hasMeasure && (manager.MeasureAX != lastMeasureAX || manager.MeasureAZ != lastMeasureAZ ||
+                            manager.MeasureBX != lastMeasureBX || manager.MeasureBZ != lastMeasureBZ));
+        if (measureChanged)
+        {
+            lastHasMeasure = hasMeasure;
+            lastMeasureAX = manager.MeasureAX;
+            lastMeasureAZ = manager.MeasureAZ;
+            lastMeasureBX = manager.MeasureBX;
+            lastMeasureBZ = manager.MeasureBZ;
+        }
+
+        bool previewChanged = manager.PreviewActive != lastPreviewActive;
+        lastPreviewActive = manager.PreviewActive;
+
         CommsClientState state = manager.State;
-        if (zoomed || state.Revision != lastRevision || state.Board.Revision != lastBoardRevision)
+        float now = Time.unscaledTime;
+        bool boardDirty = zoomed || state.Revision != lastRevision || state.Board.Revision != lastBoardRevision;
+        if (boardDirty)
         {
             lastRevision = state.Revision;
             lastBoardRevision = state.Board.Revision;
             lastZoom = zoom;
             ink.SetVerticesDirty();
-            pulse.SetVerticesDirty();
-            nextTags = 0f;
         }
-        if (pulse.Animating(Time.unscaledTime)) pulse.SetVerticesDirty();
-
-        if (Time.unscaledTime >= nextTags)
+        if (boardDirty || measureChanged || previewChanged)
         {
-            nextTags = Time.unscaledTime + TagRefreshSeconds;
+            pulse.SetVerticesDirty();
+            pulse.Animating(now);
+            nextPulse = now + PulseRefreshSeconds;
+        }
+        else if (now >= nextPulse && pulse.Animating(now))
+        {
+            nextPulse = now + PulseRefreshSeconds;
+            pulse.SetVerticesDirty();
+        }
+
+        if (opened || boardDirty || panned || measureChanged)
+        {
+            lastPan = pan;
+            lastViewportSize = viewSize;
+            tagsDirty = true;
+        }
+        if (tagsDirty || (now >= nextTags && TagsAnimating(state, now)))
+        {
+            tagsDirty = false;
+            nextTags = now + TagRefreshSeconds;
             LayoutTags(state, factor, zoom);
         }
+    }
+
+    private static bool TagsAnimating(CommsClientState state, float now)
+    {
+        IReadOnlyList<CommsItem> items = state.Board.Items;
+        for (int i = 0; i < items.Count; i++)
+        {
+            CommsItem item = items[i];
+            if (item.Kind != CommsItemKind.Ping || item.Expires <= now || state.IsMuted(item.Author)) continue;
+            if (item.IsCall || item.Expires - now < 5f) return true;
+        }
+        return false;
     }
 
     private bool TryBuild()
@@ -149,8 +230,10 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
 
         ink = Layer<CommsInkGraphic>(rect, "Ink");
         ink.Bind(manager, map);
-        pulse = Layer<CommsPulseGraphic>(rect, "Pulse");
+        pulseHost = MapOverlayHost.Create(rect, "PulseHost", interactive: false);
+        pulse = Layer<CommsPulseGraphic>(pulseHost.Root, "Pulse");
         pulse.Bind(manager, map);
+        parentCanvas = root.GetComponentInParent<Canvas>();
 
         root.transform.SetAsLastSibling();
         root.SetActive(DynamicMap.mapMaximized);
@@ -223,7 +306,8 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
 
     private void PlaceTags(CommsClientState state, float factor)
     {
-        Canvas canvas = root.GetComponentInParent<Canvas>();
+        if (parentCanvas == null) parentCanvas = root.GetComponentInParent<Canvas>();
+        Canvas canvas = parentCanvas;
         Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
         RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : map.mapImage.transform.parent as RectTransform;
         if (viewport == null) return;
@@ -333,21 +417,23 @@ internal sealed class CommsMapTag
 
     public void Show(Vector2 at, float inverse, string value, Color colour, Vector2 offset, float size, bool bold)
     {
-        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        AvBind.Active(root, true);
         anchor = at;
         leader.enabled = false;
-        root.localScale = new Vector3(inverse, inverse, 1f);
-        root.anchoredPosition = at + offset * inverse;
+        Vector3 scale = new Vector3(inverse, inverse, 1f);
+        if (root.localScale != scale) root.localScale = scale;
+        Vector2 pos = at + offset * inverse;
+        if (root.anchoredPosition != pos) root.anchoredPosition = pos;
         if (text != value)
         {
             text = value;
             AvTextRole role = bold ? AvTextRole.DataStrong : size >= 12.5f ? AvTextRole.Prose : AvTextRole.ProseSmall;
             AvType.Apply(label, role);
-            label.text = value;
+            AvBind.Text(label, value);
             float width = Mathf.Min(Width, Mathf.Ceil(label.GetPreferredValues(value).x) + 10f);
             plate.rectTransform.sizeDelta = new Vector2(width, AvTypeScale.Of(role).Size + 5f);
         }
-        label.color = colour;
+        AvBind.Color(label, colour);
         if (plate.BracketColor != colour)
         {
             plate.BracketColor = colour;
@@ -357,7 +443,7 @@ internal sealed class CommsMapTag
 
     public void SetVisible(bool visible)
     {
-        if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+        AvBind.Active(root, visible);
         if (!visible) leader.enabled = false;
     }
 
@@ -502,8 +588,7 @@ internal sealed class CommsPulseGraphic : MaskableGraphic
     public bool Animating(float now)
     {
         if (manager == null) return false;
-        bool active = manager.PreviewActive || manager.HasMeasure || manager.HighlightUntil > now ||
-                      AnimatingPing(now);
+        bool active = manager.PreviewActive || manager.HighlightUntil > now || AnimatingPing(now);
         bool rebuild = active || drewLastFrame;
         drewLastFrame = active;
         return rebuild;
@@ -515,7 +600,7 @@ internal sealed class CommsPulseGraphic : MaskableGraphic
         for (int i = 0; i < items.Count; i++)
         {
             CommsItem item = items[i];
-            if (item.Kind != CommsItemKind.Ping || manager.State.IsMuted(item.Author)) continue;
+            if (item.Kind != CommsItemKind.Ping || item.Expires <= now || manager.State.IsMuted(item.Author)) continue;
             if (item.IsCall || now - item.Created < PulseSeconds || item.Expires - now < FadeSeconds) return true;
         }
         return false;

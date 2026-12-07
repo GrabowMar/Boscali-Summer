@@ -8,51 +8,6 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
 internal sealed partial class CommsMfdPanel
 {
-    private sealed class KeyGrid : AvPart
-    {
-        private readonly int columns;
-        private readonly int[] spans;
-        private readonly int rows;
-        public readonly AvControl[] Controls;
-
-        public KeyGrid(RectTransform parent, int columns, AvControl.Spec[] specs, int[] spans)
-        {
-            Rect = AvLay.Child(parent, "Key Grid");
-            this.columns = columns;
-            this.spans = spans;
-            Controls = new AvControl[specs.Length];
-            int col = 0, row = 0;
-            for (int i = 0; i < specs.Length; i++)
-            {
-                Controls[i] = AvControl.Make(Rect, specs[i]);
-                if (col + spans[i] > columns) { row++; col = 0; }
-                col += spans[i];
-            }
-            rows = row + 1;
-        }
-
-        public override float Measure(float width) => rows * AvGridTokens.Row + (rows - 1) * AvGridTokens.Gap;
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            float cell = AvFlowMath.ColumnWidth(s.W, columns, AvGridTokens.Gap);
-            int col = 0, row = 0;
-            for (int i = 0; i < Controls.Length; i++)
-            {
-                if (col + spans[i] > columns) { row++; col = 0; }
-                float w = cell * spans[i] + AvGridTokens.Gap * (spans[i] - 1);
-                AvLay.Place(Controls[i].Rect, col * (cell + AvGridTokens.Gap), row * (AvGridTokens.Row + AvGridTokens.Gap), w, AvGridTokens.Row);
-                col += spans[i];
-            }
-        }
-
-        public override void Restyle()
-        {
-            foreach (AvControl c in Controls) c.Restyle();
-        }
-    }
-
     private sealed class InkDeck : AvPart
     {
         private const float SwatchW = 34f, Gap = 4f, Between = 14f, KeyH = 15f;
@@ -155,12 +110,14 @@ internal sealed partial class CommsMfdPanel
             Color stroke = selected
                 ? AvStyleHost.FuiColor("select", AvTheme.Accent)
                 : AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-            frame.Stroke = selected ? 2.25f : 0.65f;
+            float nextStroke = selected ? 2.25f : 0.65f;
+            bool strokeChanged = !Mathf.Approximately(frame.Stroke, nextStroke);
+            frame.Stroke = nextStroke;
             frame.Paint(ink, stroke);
-            frame.SetVerticesDirty();
+            if (strokeChanged) frame.SetVerticesDirty();
 
-            tick.color = AvStyleHost.FuiColor("ground", AvTheme.Ground);
-            tick.enabled = selected;
+            AvBind.Color(tick, AvStyleHost.FuiColor("ground", AvTheme.Ground));
+            if (tick.enabled != selected) tick.enabled = selected;
         }
     }
 }

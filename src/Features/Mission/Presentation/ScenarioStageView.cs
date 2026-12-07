@@ -34,6 +34,8 @@ internal sealed class ScenarioStageView : MonoBehaviour
     private Image clockPlate;
     private TextMeshProUGUI clockLabel, clockDigits;
     private float clockEnds = -1f;
+    private int lastClockTenths = -1;
+    private readonly char[] clockChars = new char[8];
 
     private RectTransform replyBox;
     private Image replyPlate, replyPeacemakerBar, replyProfiteerBar, replyTimer;
@@ -199,8 +201,9 @@ internal sealed class ScenarioStageView : MonoBehaviour
             videoImage.raycastTarget = false;
             videoImage.texture = videoTexture;
             AvLay.Fill(videoImage.rectTransform);
-            holder.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            holder.GetComponent<AspectRatioFitter>().aspectRatio = 16f / 9f;
+            AspectRatioFitter fitter = holder.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fitter.aspectRatio = 16f / 9f;
             videoSkip = AvText.Make(root, "VideoSkip", AvTextRole.Label, "SPACE  SKIP", TextAlignmentOptions.Right, false);
             AvText.Size(videoSkip, 14f);
             videoSkip.raycastTarget = false;
@@ -220,6 +223,12 @@ internal sealed class ScenarioStageView : MonoBehaviour
             video.loopPointReached += _ => StopVideo();
             video.errorReceived += (_, why) => { failed?.Invoke(why); StopVideo(); };
         }
+        if (videoTexture == null)
+        {
+            videoTexture = new RenderTexture(1920, 1080, 0) { name = "ScenarioVideo" };
+            videoImage.texture = videoTexture;
+            video.targetTexture = videoTexture;
+        }
         RenderTexture was = RenderTexture.active;
         RenderTexture.active = videoTexture;
         GL.Clear(false, true, Color.black);
@@ -235,8 +244,19 @@ internal sealed class ScenarioStageView : MonoBehaviour
     {
         if (!VideoPlaying) return;
         VideoPlaying = false;
-        video.Stop();
+        if (video != null) video.Stop();
+        ReleaseVideoTexture();
         Dip();
+    }
+
+    private void ReleaseVideoTexture()
+    {
+        if (video != null) video.targetTexture = null;
+        if (videoImage != null) videoImage.texture = null;
+        if (videoTexture == null) return;
+        videoTexture.Release();
+        Destroy(videoTexture);
+        videoTexture = null;
     }
 
     internal void Dip() => flash = Time.unscaledTime;
@@ -256,22 +276,26 @@ internal sealed class ScenarioStageView : MonoBehaviour
         if (canvas.enabled != any) canvas.enabled = any;
         if (!any) return;
 
-        fade.color = new Color(0f, 0f, 0f, dip);
+        AvBind.Color(fade, new Color(0f, 0f, 0f, dip));
 
-        band.color = Color.black.WithAlpha(0.62f * cardAlpha);
-        cardTitle.color = Color.white.WithAlpha(cardAlpha);
-        cardText.color = AvTheme.TextPrimary.WithAlpha(cardAlpha);
+        AvBind.Color(band, Color.black.WithAlpha(0.62f * cardAlpha));
+        AvBind.Color(cardTitle, Color.white.WithAlpha(cardAlpha));
+        AvBind.Color(cardText, AvTheme.TextPrimary.WithAlpha(cardAlpha));
 
-        plate.color = AvTheme.Ground.WithAlpha(0.86f * lineAlpha);
-        plateAccent.color = plateAccent.color.WithAlpha(lineAlpha);
-        callsign.color = callsign.color.WithAlpha(lineAlpha);
-        role.color = AvTheme.Dim.WithAlpha(lineAlpha);
-        line.color = AvTheme.TextPrimary.WithAlpha(lineAlpha);
-        if (lineAlpha > 0f) line.maxVisibleCharacters = (int)((game - lineFrom) * TypeCharsPerSecond);
+        AvBind.Color(plate, AvTheme.Ground.WithAlpha(0.86f * lineAlpha));
+        AvBind.Alpha(plateAccent, lineAlpha);
+        AvBind.Alpha(callsign, lineAlpha);
+        AvBind.Color(role, AvTheme.Dim.WithAlpha(lineAlpha));
+        AvBind.Color(line, AvTheme.TextPrimary.WithAlpha(lineAlpha));
+        if (lineAlpha > 0f)
+        {
+            int visible = (int)((game - lineFrom) * TypeCharsPerSecond);
+            if (line.maxVisibleCharacters != visible) line.maxVisibleCharacters = visible;
+        }
 
-        hintPlate.color = AvTheme.Ground.WithAlpha(0.8f * hintAlpha);
-        hintAccent.color = AvTheme.Warning.WithAlpha(hintAlpha);
-        hint.color = AvTheme.TextPrimary.WithAlpha(hintAlpha);
+        AvBind.Color(hintPlate, AvTheme.Ground.WithAlpha(0.8f * hintAlpha));
+        AvBind.Color(hintAccent, AvTheme.Warning.WithAlpha(hintAlpha));
+        AvBind.Color(hint, AvTheme.TextPrimary.WithAlpha(hintAlpha));
         PaintCombat(game, real);
         PaintReply(game);
     }
@@ -298,13 +322,38 @@ internal sealed class ScenarioStageView : MonoBehaviour
         Color tone = left < 30f ? AvTheme.Hostile : AvTheme.Warning;
 
         float blink = left < 10f && Mathf.Repeat(real * 2f, 1f) > 0.6f ? 0.35f : 1f;
-        clockPlate.color = AvTheme.Ground.WithAlpha(0.72f * clockAlpha);
-        clockLabel.color = AvTheme.Dim.WithAlpha(clockAlpha);
-        clockDigits.color = tone.WithAlpha(clockAlpha * blink);
+        AvBind.Color(clockPlate, AvTheme.Ground.WithAlpha(0.72f * clockAlpha));
+        AvBind.Color(clockLabel, AvTheme.Dim.WithAlpha(clockAlpha));
+        AvBind.Color(clockDigits, tone.WithAlpha(clockAlpha * blink));
         if (clockAlpha > 0f)
         {
-            int tenths = Mathf.FloorToInt(left * 10f);
-            clockDigits.text = (tenths / 600).ToString("00") + ":" + (tenths / 10 % 60).ToString("00") + "." + (tenths % 10);
+            int tenths = Mathf.Max(0, AvBindMath.QuantizeTenths(left));
+            if (tenths != lastClockTenths)
+            {
+                lastClockTenths = tenths;
+                int mins = tenths / 600;
+                int secs = (tenths / 10) % 60;
+                int rem = tenths % 10;
+                if (mins < 100)
+                {
+                    clockChars[0] = (char)('0' + mins / 10);
+                    clockChars[1] = (char)('0' + mins % 10);
+                    clockChars[2] = ':';
+                    clockChars[3] = (char)('0' + secs / 10);
+                    clockChars[4] = (char)('0' + secs % 10);
+                    clockChars[5] = '.';
+                    clockChars[6] = (char)('0' + rem);
+                    clockDigits.SetCharArray(clockChars, 0, 7);
+                }
+                else
+                {
+                    clockDigits.text = mins.ToString("00") + ":" + secs.ToString("00") + "." + rem;
+                }
+            }
+        }
+        else
+        {
+            lastClockTenths = -1;
         }
     }
 
@@ -328,24 +377,20 @@ internal sealed class ScenarioStageView : MonoBehaviour
     {
         if (replyBox == null) return;
         float alpha = ReplyShown ? 1f : 0f;
-        replyPlate.color = AvTheme.Ground.WithAlpha(0.88f * alpha);
-        replyPrompt.color = AvTheme.Dim.WithAlpha(alpha);
-        replyPeacemaker.color = PeacemakerTone.WithAlpha(alpha);
-        replyPeacemakerBar.color = PeacemakerTone.WithAlpha(alpha);
-        replyProfiteer.color = AvTheme.Hostile.WithAlpha(alpha);
-        replyProfiteerBar.color = AvTheme.Hostile.WithAlpha(alpha);
-        replyTimer.color = AvTheme.Dim.WithAlpha(0.5f * alpha);
+        AvBind.Color(replyPlate, AvTheme.Ground.WithAlpha(0.88f * alpha));
+        AvBind.Color(replyPrompt, AvTheme.Dim.WithAlpha(alpha));
+        AvBind.Color(replyPeacemaker, PeacemakerTone.WithAlpha(alpha));
+        AvBind.Color(replyPeacemakerBar, PeacemakerTone.WithAlpha(alpha));
+        AvBind.Color(replyProfiteer, AvTheme.Hostile.WithAlpha(alpha));
+        AvBind.Color(replyProfiteerBar, AvTheme.Hostile.WithAlpha(alpha));
+        AvBind.Color(replyTimer, AvTheme.Dim.WithAlpha(0.5f * alpha));
         if (!ReplyShown) return;
         float share = Mathf.Clamp01((replyUntil - game) / Mathf.Max(0.01f, replyUntil - replyFrom));
-        replyTimer.rectTransform.sizeDelta = new Vector2((ReplyWidth - 2f * ReplyPad) * share, 3f);
+        Vector2 size = new Vector2((ReplyWidth - 2f * ReplyPad) * share, 3f);
+        if (replyTimer.rectTransform.sizeDelta != size) replyTimer.rectTransform.sizeDelta = size;
     }
 
-    private void OnDestroy()
-    {
-        if (videoTexture == null) return;
-        videoTexture.Release();
-        Destroy(videoTexture);
-    }
+    private void OnDestroy() => ReleaseVideoTexture();
 
     private static float Window(float now, float from, float until, float edge)
     {

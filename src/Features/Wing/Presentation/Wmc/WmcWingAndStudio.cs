@@ -394,7 +394,7 @@ internal sealed class WmcStudio
     private WmcNameField callsignField, nameField, bioField;
     private AvSection bioSection, lookSection;
     private AvStepper radioStepper;
-    private WmcLines noteLines, serviceLines;
+    private AvNote noteLines, serviceLines;
     private AvAlert problemAlert;
     private AvControl saveButton, revertButton, cloneButton, deleteButton, recruitButton, meButton, clearPngButton;
     private readonly string[] layerText = { WmcText.Unknown, WmcText.Unknown, WmcText.Unknown, WmcText.Unknown, WmcText.Unknown, WmcText.Unknown };
@@ -621,14 +621,14 @@ internal sealed class WmcStudio
         file[3].Help = "Add pilots from the Pilots folder: new callsigns only, the files are left as they are.";
         file[4].Help = "Write every saved pilot to Pilots/exported_pilots.json."; file[5].Help = "Open the Pilots folder.";
 
-        idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new WmcLines(f.Content, 1));
+        idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
         AvControl[] verbs = f.Buttons(new AvControl.Spec("SAVE", Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec("REVERT", Revert, AvButtonStyle.Default, AvIcon.ArrowBackUp),
             new AvControl.Spec("RECRUIT", RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
             new AvControl.Spec("FLY AS", ToggleMe, AvButtonStyle.Default, AvIcon.User)).Controls;
         saveButton = verbs[0]; revertButton = verbs[1]; recruitButton = verbs[2]; meButton = verbs[3];
         saveButton.Help = "Keep this pilot for every mission: identity, look and bio."; revertButton.Help = "Drop the edits since the last save or pick.";
-        recruitButton.Help = StudioWords.RecruitTip; serviceLines = f.Add(new WmcLines(f.Content, 1));
+        recruitButton.Help = StudioWords.RecruitTip; serviceLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
 
         lookSection = f.Section(AvIcon.MoodSmile, "LOOK", "STEPS THE PORTRAIT");
         look = f.Add(new LookPart(f.Content, layerText, StepLook));
@@ -727,7 +727,7 @@ internal sealed class WmcStudio
         saveButton.Help = !has ? StudioWords.NoPilot : state == DraftState.Saved ? "Saved: nothing to save." : "Keep this pilot for every mission: identity, look and bio.";
         Enable(revertButton, has && (state == DraftState.Edited || (draftNew && touched)));
         if (problem != null) problemAlert.Show(AvIcon.AlertTriangle, "PROBLEM", problem, AvState.Caution); else problemAlert.Hide();
-        noteLines.Set(0, problem != null ? "" : !has ? StudioWords.NoPilot : state == DraftState.Edited ? "EDITED · SAVE keeps it, REVERT drops it" : "");
+        noteLines.Set(problem != null ? "" : !has ? StudioWords.NoPilot : state == DraftState.Edited ? "EDITED · SAVE keeps it, REVERT drops it" : "");
     }
 
     private void RefreshCard(bool has, Sprite portrait)
@@ -765,7 +765,7 @@ internal sealed class WmcStudio
             : live == null && stored == null ? "Save the pilot first: RECRUIT adds a saved pilot to this mission." : live != null ? StudioWords.DischargeWhy(s) : null;
         recruitButton.Label = StudioWords.RecruitLabel(live != null, asking); recruitButton.Latched = asking; Enable(recruitButton, recruitReason == null);
         recruitButton.Help = recruitReason ?? (live != null ? StudioWords.DischargeTip : StudioWords.RecruitTip);
-        serviceLines.Set(0, stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
+        serviceLines.Set(stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
             : draft == null ? "" : live != null ? SquadronWords.Row(s, ReferenceEquals(live, WingPilotRoster.Upcoming), n) + " · " + StudioWords.NotSaved : StudioWords.NotSaved);
     }
 
@@ -826,16 +826,30 @@ internal readonly struct WingInk
 
     public void Insignia(float x, float y, float w, float h, Color edge, Color accent)
     {
-        float[] px = { x, x + w, x + w, x + w * 0.5f, x }, py = { y, y, y + h * 0.58f, y + h, y + h * 0.58f };
-        Poly(px, py, 5, true, 1.4f, edge); float cx = x + w * 0.5f;
+        Xs[0] = x; Xs[1] = x + w; Xs[2] = x + w; Xs[3] = x + w * 0.5f; Xs[4] = x;
+        Ys[0] = height - y; Ys[1] = height - y; Ys[2] = height - (y + h * 0.58f); Ys[3] = height - (y + h); Ys[4] = height - (y + h * 0.58f);
+        AvStrokes.Polyline(buffer, Xs, Ys, 5, true, 1.4f, edge.ToRgba());
+        float cx = x + w * 0.5f;
         Line(x + w * 0.2f, y + h * 0.62f, cx, y + h * 0.38f, 1.6f, accent); Line(cx, y + h * 0.38f, x + w * 0.8f, y + h * 0.62f, 1.6f, accent);
         Line(x + w * 0.2f, y + h * 0.76f, cx, y + h * 0.52f, 1.6f, accent); Line(cx, y + h * 0.52f, x + w * 0.8f, y + h * 0.76f, 1.6f, accent);
         Diamond(cx, y + h * 0.2f, w * 0.12f, 1.2f, accent);
     }
 
-    public void Clip(float x, float y, Color c) => Poly(new[] { x, x, x + 9f, x + 9f, x + 3f, x + 3f, x + 6f }, new[] { y + 14f, y + 2f, y + 2f, y + 18f, y + 18f, y + 6f, y + 6f }, 7, false, 1.2f, c);
+    public void Clip(float x, float y, Color c)
+    {
+        Xs[0] = x; Xs[1] = x; Xs[2] = x + 9f; Xs[3] = x + 9f; Xs[4] = x + 3f; Xs[5] = x + 3f; Xs[6] = x + 6f;
+        Ys[0] = height - (y + 14f); Ys[1] = height - (y + 2f); Ys[2] = height - (y + 2f); Ys[3] = height - (y + 18f);
+        Ys[4] = height - (y + 18f); Ys[5] = height - (y + 6f); Ys[6] = height - (y + 6f);
+        AvStrokes.Polyline(buffer, Xs, Ys, 7, false, 1.2f, c.ToRgba());
+    }
     public void Ribbon(float x, float y, float w, float h, Color field, Color stripe) { Rect(x, y, w, h, field); Rect(x + w * 0.3f, y, w * 0.12f, h, stripe); Rect(x + w * 0.58f, y, w * 0.12f, h, stripe); }
     public float Barcode(float x, float y, float h, int[] widths, int n, float unit, Color c) { float cx = x; for (int i = 0; i < n; i++) { Rect(cx, y, widths[i] * unit, h, c); cx += (widths[i] + 1) * unit; } return cx - x; }
+    public static TextMeshProUGUI Label(RectTransform parent, string name, AvTextRole role, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, string text = "")
+    {
+        TextMeshProUGUI t = AvText.Make(parent, name, role, text, align);
+        AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
+        return t;
+    }
 }
 
 internal sealed class WingInsigniaImage
@@ -846,27 +860,6 @@ internal sealed class WingInsigniaImage
     public bool Show() { Sprite sprite = SquadronInsignia.Instance?.Current; if (image.sprite != sprite) image.sprite = sprite; image.enabled = sprite != null; return sprite != null; }
 }
 
-internal sealed class WingStamp
-{
-    private readonly RectTransform root; private readonly Image wash; private readonly AvFrame outer, inner; private readonly TMP_Text text;
-    private string word, rail = "inert";
-
-    public WingStamp(RectTransform parent, float degrees)
-    {
-        root = AvLay.Child(parent, "Stamp"); wash = AvLay.Solid(root, "Wash", Color.clear); AvLay.Fill(wash.rectTransform);
-        outer = AvFrame.Add(root, "Outer", default(AvChamfer)); outer.Fill = false; AvLay.Fill(outer.rectTransform);
-        inner = AvFrame.Add(root, "Inner", default(AvChamfer)); inner.Fill = false; AvLay.Fill(inner.rectTransform, 3f);
-        text = WmcSheet.Text(root, "Word", AvTextRole.Label, TextAlignmentOptions.Center); AvLay.Fill(text.rectTransform, 4f);
-        root.localRotation = Quaternion.Euler(0f, 0f, degrees); Paint();
-    }
-
-    public void Place(float x, float y, float w, float h) { AvLay.Place(root, x, y, w, h); root.pivot = new Vector2(0.5f, 0.5f); root.anchoredPosition = new Vector2(x + w * 0.5f, -(y + h * 0.5f)); }
-    public void Set(string newWord, string railClass) { if (newWord == word && railClass == rail) return; word = newWord; rail = railClass ?? "inert"; text.text = newWord ?? ""; Paint(); }
-    public void Restyle() => Paint();
-    public void SetShown(bool on) { if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on); }
-    private void Paint() { Color c = WmcState.Color(rail); text.color = c; wash.color = c.WithAlpha(0.1f); outer.Paint(Color.clear, c.WithAlpha(0.9f)); inner.Paint(Color.clear, c.WithAlpha(0.45f)); }
-}
-
 internal sealed class WingSquadronHead : AvPart
 {
     private const float InsigniaW = 34f, InsigniaH = 40f, MinH = 46f;
@@ -875,24 +868,24 @@ internal sealed class WingSquadronHead : AvPart
     public WingSquadronHead(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "SquadronHead"); art = AvVector.Create(Rect, "Insignia", 48); mark = new WingInsigniaImage(Rect);
-        title = WmcSheet.Text(Rect, "Title", AvTextRole.Head, text: SquadronWords.SquadronTitle);
+        title = WingInk.Label(Rect, "Title", AvTextRole.Head, text: SquadronWords.SquadronTitle);
         counts = AvText.Make(Rect, "Counts", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         rule = AvLay.Solid(Rect, "Rule", Color.clear); Restyle();
     }
 
-    public void SetCounts(string line) { if (counts.text == line) return; counts.text = line ?? ""; Changed(); }
+    public void SetCounts(string line) { if (string.Equals(counts.text, line, StringComparison.Ordinal)) return; AvBind.Text(counts, line); Changed(); }
     private float TextW(float w) => w - InsigniaW - 12f;
     public override float Measure(float width) => Mathf.Max(MinH, 22f + AvText.Height(counts, TextW(width)) + 4f);
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); AvLay.Place(title.rectTransform, InsigniaW + 12f, 0f, TextW(s.W), 22f);
-        AvLay.Place(counts.rectTransform, InsigniaW + 12f, 22f, TextW(s.W), Mathf.Max(16f, AvText.Height(counts, TextW(s.W))));
-        AvLay.Place(rule.rectTransform, 0f, s.H - 1f, s.W, 1f); mark.Place(1f, 2f, InsigniaW, InsigniaH); Draw(s.H);
+        base.Place(s); AvBind.Place(title.rectTransform, InsigniaW + 12f, 0f, TextW(s.W), 22f);
+        AvBind.Place(counts.rectTransform, InsigniaW + 12f, 22f, TextW(s.W), Mathf.Max(16f, AvText.Height(counts, TextW(s.W))));
+        AvBind.Place(rule.rectTransform, 0f, s.H - 1f, s.W, 1f); mark.Place(1f, 2f, InsigniaW, InsigniaH); Draw(s.H);
     }
 
     private void Draw(float h) { art.Buffer.Clear(); if (!mark.Show()) new WingInk(art.Buffer, h).Insignia(1f, 2f, InsigniaW, InsigniaH, AvStyleHost.FuiColor("frame", AvTheme.Frame), WmcState.Color("warn")); art.Commit(); }
-    public override void Restyle() { title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary); counts.color = AvInk.Dim; rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.6f); }
+    public override void Restyle() { AvBind.Color(title, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)); AvBind.Color(counts, AvInk.Dim); AvBind.Color(rule, AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.6f)); }
 }
 
 internal sealed class FileFace
@@ -906,23 +899,23 @@ internal sealed class WingFileTop : AvPart
     public const float H = 164f;
     private const float PortraitW = 72f, PortraitH = 96f, TextX = 84f, StampW = 104f, StampH = 24f, TabH = 16f;
     private static readonly string[] LadderLetters = { "R", "W", "V", "A", "L" };
-    private readonly Image portrait, track, fill, ribbonHit; private readonly AvFrame portraitBox; private readonly Image[] ticks = new Image[4];
+    private readonly Image portrait, ribbonHit; private readonly AvGaugeGraphic xpBar; private readonly AvFrame portraitBox; private readonly Image[] ticks = new Image[4];
     private readonly AvVector art; private readonly TMP_Text tab, callsign, name, rankLine, stats, radio, ribbonCaption; private readonly TMP_Text[] letters = new TMP_Text[5];
-    private readonly WingStamp stamp; private readonly FileFace face = new FileFace();
+    private readonly WingBadge stamp; private readonly FileFace face = new FileFace();
     private WingPilot shown; private int look = int.MinValue, faction = int.MinValue; private bool portraitSet; private float width = 300f;
 
     public WingFileTop(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "FileTop"); tab = WmcSheet.Text(Rect, "Tab", AvTextRole.Micro);
+        Rect = AvLay.Child(parent, "FileTop"); tab = WingInk.Label(Rect, "Tab", AvTextRole.Micro);
         portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
-        art = AvVector.Create(Rect, "Art", 160); callsign = WmcSheet.Text(Rect, "Callsign", AvTextRole.Head); name = WmcSheet.Text(Rect, "Name", AvTextRole.ProseSmall);
-        rankLine = WmcSheet.Text(Rect, "RankLine", AvTextRole.ProseSmall); track = AvLay.Solid(Rect, "XpTrack", Color.clear); fill = AvLay.Solid(Rect, "XpFill", Color.clear);
+        art = AvVector.Create(Rect, "Art", 160); callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Head); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
+        rankLine = WingInk.Label(Rect, "RankLine", AvTextRole.ProseSmall); xpBar = SqdTone.MakeBar(Rect, "XpBar");
         for (int i = 0; i < ticks.Length; i++) ticks[i] = AvLay.Solid(Rect, "Tick" + i, Color.clear);
-        for (int i = 0; i < letters.Length; i++) letters[i] = WmcSheet.Text(Rect, "Rank" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, LadderLetters[i]);
-        stats = WmcSheet.Text(Rect, "Stats", AvTextRole.DataSmall); radio = WmcSheet.Text(Rect, "Radio", AvTextRole.ProseSmall);
-        ribbonCaption = WmcSheet.Text(Rect, "RibbonCaption", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
+        for (int i = 0; i < letters.Length; i++) letters[i] = WingInk.Label(Rect, "Rank" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, LadderLetters[i]);
+        stats = WingInk.Label(Rect, "Stats", AvTextRole.DataSmall); radio = WingInk.Label(Rect, "Radio", AvTextRole.ProseSmall);
+        ribbonCaption = WingInk.Label(Rect, "RibbonCaption", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
         ribbonHit = AvLay.Solid(Rect, "RibbonHit", Color.clear); ribbonHit.raycastTarget = true; AvHelpTip.Attach(ribbonHit.gameObject, "");
-        stamp = new WingStamp(Rect, 6f); Restyle();
+        stamp = new WingBadge(Rect, 6f, true); Restyle();
     }
 
     public void SetPilot(WingPilot pilot)
@@ -930,7 +923,7 @@ internal sealed class WingFileTop : AvPart
         int currentFaction = pilot != null && pilot.PortraitFaction >= 0 ? pilot.PortraitFaction : PortraitFactions.Local;
         if (portraitSet && ReferenceEquals(pilot, shown) && look == WingPilotRoster.LookVersion && faction == currentFaction) return;
         portraitSet = true; shown = pilot; look = WingPilotRoster.LookVersion; faction = currentFaction;
-        portrait.sprite = PilotPortrait.For(pilot); portrait.enabled = portrait.sprite != null; portrait.color = pilot != null ? Color.white : Color.white.WithAlpha(0.3f);
+        portrait.sprite = PilotPortrait.For(pilot); portrait.enabled = portrait.sprite != null; AvBind.Color(portrait, pilot != null ? Color.white : Color.white.WithAlpha(0.3f));
     }
 
     public void Show(FileFace f)
@@ -938,10 +931,10 @@ internal sealed class WingFileTop : AvPart
         face.Tab = f.Tab; face.Callsign = f.Callsign; face.Name = f.Name; face.RankLine = f.RankLine; face.Stats = f.Stats; face.Radio = f.Radio;
         face.Stamp = f.Stamp; face.Rail = f.Rail; face.RibbonHelp = f.RibbonHelp; face.Rank = f.Rank; face.Xp = f.Xp; face.Dim = f.Dim; face.RibbonCount = f.RibbonCount;
         Array.Copy(f.Rack, face.Rack, f.Rack.Length);
-        AvText.Set(tab, f.Tab); AvText.Set(callsign, f.Callsign); AvText.Set(name, f.Name); AvText.Set(rankLine, f.RankLine); AvText.Set(stats, f.Stats); AvText.Set(radio, f.Radio);
-        AvText.Set(ribbonCaption, f.RibbonCount > 0 ? AvNum.Fixed(f.RibbonCount, 0) + (f.RibbonCount == 1 ? " RIBBON" : " RIBBONS") : "NO RIBBONS");
+        AvBind.Text(tab, f.Tab); AvBind.Text(callsign, f.Callsign); AvBind.Text(name, f.Name); AvBind.Text(rankLine, f.RankLine); AvBind.Text(stats, f.Stats); AvBind.Text(radio, f.Radio);
+        AvBind.Text(ribbonCaption, f.RibbonCount > 0 ? AvNum.Fixed(f.RibbonCount, 0) + (f.RibbonCount == 1 ? " RIBBON" : " RIBBONS") : "NO RIBBONS");
         AvHelpTip.Attach(ribbonHit.gameObject, f.RibbonHelp); stamp.Set(f.Stamp, f.Rail); stamp.SetShown(f.Stamp != WmcText.Unknown);
-        PlaceFill(); Restyle(); Draw();
+        Restyle(); Draw();
     }
 
     public override float Measure(float w) => H;
@@ -949,18 +942,16 @@ internal sealed class WingFileTop : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; float rightW = s.W - TextX;
-        AvLay.Place(tab.rectTransform, 0f, 0f, s.W, TabH); AvLay.Place(portraitBox.rectTransform, 0f, 22f, PortraitW, PortraitH); AvLay.Place(portrait.rectTransform, 1f, 23f, PortraitW - 2f, PortraitH - 2f);
-        AvLay.Place(callsign.rectTransform, TextX, 20f, rightW - StampW - 8f, 20f); AvLay.Place(name.rectTransform, TextX, 40f, rightW - StampW - 8f, 16f);
-        stamp.Place(s.W - StampW, 24f, StampW, StampH); AvLay.Place(rankLine.rectTransform, TextX + 22f, 58f, rightW - 22f, 16f); AvLay.Place(track.rectTransform, TextX, 80f, rightW, 6f);
-        for (int i = 0; i < ticks.Length; i++) AvLay.Place(ticks[i].rectTransform, TextX + rightW * PilotXp.Tick(i + 1), 78f, 1f, 10f);
+        AvBind.Place(tab.rectTransform, 0f, 0f, s.W, TabH); AvBind.Place(portraitBox.rectTransform, 0f, 22f, PortraitW, PortraitH); AvBind.Place(portrait.rectTransform, 1f, 23f, PortraitW - 2f, PortraitH - 2f);
+        AvBind.Place(callsign.rectTransform, TextX, 20f, rightW - StampW - 8f, 20f); AvBind.Place(name.rectTransform, TextX, 40f, rightW - StampW - 8f, 16f);
+        stamp.Place(s.W - StampW, 24f, StampW, StampH); AvBind.Place(rankLine.rectTransform, TextX + 22f, 58f, rightW - 22f, 16f); AvBind.Place(xpBar.rectTransform, TextX, 80f, rightW, 6f);
+        for (int i = 0; i < ticks.Length; i++) AvBind.Place(ticks[i].rectTransform, TextX + rightW * PilotXp.Tick(i + 1), 78f, 1f, 10f);
         float cell = rightW / letters.Length;
-        for (int i = 0; i < letters.Length; i++) AvLay.Place(letters[i].rectTransform, TextX + i * cell + 18f, 90f, cell - 18f, 16f);
-        AvLay.Place(stats.rectTransform, TextX, 108f, rightW, 16f); AvLay.Place(radio.rectTransform, TextX, 124f, rightW, 16f);
-        AvLay.Place(ribbonCaption.rectTransform, 0f, 124f, TextX - 6f, 16f); AvLay.Place(ribbonHit.rectTransform, 0f, 142f, s.W, H - 142f);
-        PlaceFill(); Draw();
+        for (int i = 0; i < letters.Length; i++) AvBind.Place(letters[i].rectTransform, TextX + i * cell + 18f, 90f, cell - 18f, 16f);
+        AvBind.Place(stats.rectTransform, TextX, 108f, rightW, 16f); AvBind.Place(radio.rectTransform, TextX, 124f, rightW, 16f);
+        AvBind.Place(ribbonCaption.rectTransform, 0f, 124f, TextX - 6f, 16f); AvBind.Place(ribbonHit.rectTransform, 0f, 142f, s.W, H - 142f);
+        Draw();
     }
-
-    private void PlaceFill() { float rightW = Mathf.Max(0f, width - TextX); AvLay.Place(fill.rectTransform, TextX + 1f, 81f, Mathf.Max(0f, (rightW - 2f) * Mathf.Clamp01(float.IsNaN(face.Xp) ? 0f : face.Xp)), 4f); }
 
     private void Draw()
     {
@@ -992,11 +983,11 @@ internal sealed class WingFileTop : AvPart
 
     public override void Restyle()
     {
-        tab.color = WmcState.Color("info"); portraitBox.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvStyleHost.FuiColor("frame", AvTheme.Frame));
-        callsign.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary); name.color = AvInk.Dim; rankLine.color = AvInk.Dim; stats.color = AvInk.Ink; radio.color = AvInk.Dim; ribbonCaption.color = AvInk.Dim;
-        track.color = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert); fill.color = face.Dim ? AvInk.Dim : AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-        Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline); foreach (Image t in ticks) t.color = hairline;
-        for (int i = 0; i < letters.Length; i++) letters[i].color = i == (int)face.Rank ? WingRankColor.Of((WingRank)i) : AvInk.Dim;
+        AvBind.Color(tab, WmcState.Color("info")); portraitBox.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvStyleHost.FuiColor("frame", AvTheme.Frame));
+        AvBind.Color(callsign, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)); AvBind.Color(name, AvInk.Dim); AvBind.Color(rankLine, AvInk.Dim); AvBind.Color(stats, AvInk.Ink); AvBind.Color(radio, AvInk.Dim); AvBind.Color(ribbonCaption, AvInk.Dim);
+        SqdTone.SetBar(xpBar, float.IsNaN(face.Xp) ? 0f : face.Xp, face.Dim ? AvInk.Dim : AvStyleHost.FuiColor("friendly", AvTheme.Friendly), AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert));
+        Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline); foreach (Image t in ticks) AvBind.Color(t, hairline);
+        for (int i = 0; i < letters.Length; i++) AvBind.Color(letters[i], i == (int)face.Rank ? WingRankColor.Of((WingRank)i) : AvInk.Dim);
         stamp.Restyle();
     }
 }
@@ -1013,22 +1004,23 @@ internal sealed class WingIdCard : AvPart
 
     public WingIdCard(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "IdCard"); frame = WmcDraw.FillFrame(Rect, AvChamfer.Diagonal(8f)); art = AvVector.Create(Rect, "Art", 200); mark = new WingInsigniaImage(Rect);
-        title = WmcSheet.Text(Rect, "Title", AvTextRole.Label, text: SquadronWords.SquadronTitle);
-        subtitle = WmcSheet.Text(Rect, "Subtitle", AvTextRole.Micro, text: "AIRCREW IDENTIFICATION · NOT TRANSFERABLE");
-        number = WmcSheet.Text(Rect, "Number", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
+        Rect = AvLay.Child(parent, "IdCard"); frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f)); AvLay.Fill(frame.rectTransform);
+        art = AvVector.Create(Rect, "Art", 200); mark = new WingInsigniaImage(Rect);
+        title = WingInk.Label(Rect, "Title", AvTextRole.Label, text: SquadronWords.SquadronTitle);
+        subtitle = WingInk.Label(Rect, "Subtitle", AvTextRole.Micro, text: "AIRCREW IDENTIFICATION · NOT TRANSFERABLE");
+        number = WingInk.Label(Rect, "Number", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
         portraitBox = AvFrame.Add(Rect, "PortraitBox", default(AvChamfer)); portrait = AvLay.Solid(Rect, "Portrait", Color.white); portrait.preserveAspect = true;
-        for (int i = 0; i < 4; i++) { key[i] = WmcSheet.Text(Rect, "Key" + Keys[i], AvTextRole.Micro, text: Keys[i]); value[i] = WmcSheet.Text(Rect, "Value" + Keys[i], AvTextRole.Label); }
+        for (int i = 0; i < 4; i++) { key[i] = WingInk.Label(Rect, "Key" + Keys[i], AvTextRole.Micro, text: Keys[i]); value[i] = WingInk.Label(Rect, "Value" + Keys[i], AvTextRole.Label); }
         bio = AvText.Make(Rect, "Bio", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true); Restyle();
     }
 
     public void Show(IdCardFace f)
     {
-        bool bioMoved = bio.text != f.Bio;
+        bool bioMoved = !string.Equals(bio.text, f.Bio, StringComparison.Ordinal);
         face.Callsign = f.Callsign; face.Name = f.Name; face.Rank = f.Rank; face.RankWord = f.RankWord; face.Radio = f.Radio; face.Number = f.Number; face.Bio = f.Bio; face.Portrait = f.Portrait;
-        AvText.Set(number, f.Number); AvText.Set(value[0], f.Callsign.Length > 0 ? "\"" + f.Callsign + "\"" : WmcText.Unknown);
-        AvText.Set(value[1], f.Name.Length > 0 ? f.Name.ToUpperInvariant() : WmcText.Unknown);
-        AvText.Set(value[2], f.RankWord); AvText.Set(value[3], f.Radio); AvText.Set(bio, f.Bio);
+        AvBind.Text(number, f.Number); AvBind.Text(value[0], f.Callsign.Length > 0 ? "\"" + f.Callsign + "\"" : WmcText.Unknown);
+        AvBind.Text(value[1], f.Name.Length > 0 ? f.Name.ToUpperInvariant() : WmcText.Unknown);
+        AvBind.Text(value[2], f.RankWord); AvBind.Text(value[3], f.Radio); AvBind.Text(bio, f.Bio);
         portrait.sprite = f.Portrait; portrait.enabled = f.Portrait != null;
         PersonnelFile.Pattern(f.Callsign, f.Name, bars); Draw(); if (bioMoved) Changed();
     }
@@ -1040,12 +1032,12 @@ internal sealed class WingIdCard : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W;
-        AvLay.Place(title.rectTransform, PadX + 40f, 6f, s.W - PadX - 40f - 96f, 16f); AvLay.Place(subtitle.rectTransform, PadX + 40f, 22f, s.W - PadX - 40f - 10f, 16f);
-        AvLay.Place(number.rectTransform, s.W - PadX - 90f, 6f, 90f, 16f); mark.Place(PadX, 4f, InsigniaW, InsigniaH);
-        float py = HeadH + 4f; AvLay.Place(portraitBox.rectTransform, PadX, py, PortraitW, PortraitH); AvLay.Place(portrait.rectTransform, PadX + 1f, py + 1f, PortraitW - 2f, PortraitH - 2f);
+        AvBind.Place(title.rectTransform, PadX + 40f, 6f, s.W - PadX - 40f - 96f, 16f); AvBind.Place(subtitle.rectTransform, PadX + 40f, 22f, s.W - PadX - 40f - 10f, 16f);
+        AvBind.Place(number.rectTransform, s.W - PadX - 90f, 6f, 90f, 16f); mark.Place(PadX, 4f, InsigniaW, InsigniaH);
+        float py = HeadH + 4f; AvBind.Place(portraitBox.rectTransform, PadX, py, PortraitW, PortraitH); AvBind.Place(portrait.rectTransform, PadX + 1f, py + 1f, PortraitW - 2f, PortraitH - 2f);
         float vw = s.W - FieldsX - PadX - KeyW;
-        for (int i = 0; i < 4; i++) { float y = py + i * Pitch; AvLay.Place(key[i].rectTransform, FieldsX, y, KeyW, RowH); float dx = i == 2 ? 22f : 0f; AvLay.Place(value[i].rectTransform, FieldsX + KeyW + dx, y, vw - dx, RowH); }
-        float by = py + PortraitH + 6f; AvLay.Place(bio.rectTransform, PadX, by, BioW(s.W), BioHeight(s.W) > 0f ? BioHeight(s.W) - 4f : 0f); Draw();
+        for (int i = 0; i < 4; i++) { float y = py + i * Pitch; AvBind.Place(key[i].rectTransform, FieldsX, y, KeyW, RowH); float dx = i == 2 ? 22f : 0f; AvBind.Place(value[i].rectTransform, FieldsX + KeyW + dx, y, vw - dx, RowH); }
+        float by = py + PortraitH + 6f; AvBind.Place(bio.rectTransform, PadX, by, BioW(s.W), BioHeight(s.W) > 0f ? BioHeight(s.W) - 4f : 0f); Draw();
     }
 
     private void Draw()
@@ -1059,22 +1051,50 @@ internal sealed class WingIdCard : AvPart
 
     public override void Restyle()
     {
-        WmcDraw.PaintCard(frame, "card", AvTheme.Surface);
+        frame.PaintCard("card", AvTheme.Surface, AvTheme.Hairline);
         portraitBox.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvStyleHost.FuiColor("frame", AvTheme.Frame));
-        title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary); subtitle.color = number.color = bio.color = AvInk.Dim;
-        for (int i = 0; i < 4; i++) { key[i].color = AvInk.Dim; value[i].color = AvInk.Ink; }
+        AvBind.Color(title, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary));
+        Color dim = AvInk.Dim; AvBind.Color(subtitle, dim); AvBind.Color(number, dim); AvBind.Color(bio, dim);
+        for (int i = 0; i < 4; i++) { AvBind.Color(key[i], dim); AvBind.Color(value[i], AvInk.Ink); }
         Draw();
     }
 }
 
 internal sealed class WingBadge
 {
-    private readonly Image wash; private readonly AvFrame edge; private readonly TMP_Text text; private string word, rail = "inert";
-    public WingBadge(RectTransform parent) { wash = AvLay.Solid(parent, "BadgeWash", Color.clear); edge = AvFrame.Add(parent, "BadgeEdge", default(AvChamfer)); edge.Fill = false; text = WmcSheet.Text(parent, "Badge", AvTextRole.Micro, TextAlignmentOptions.Center); Paint(); }
-    public void Place(float x, float y, float w, float h) { AvLay.Place(wash.rectTransform, x, y, w, h); AvLay.Place(edge.rectTransform, x, y, w, h); AvLay.Place(text.rectTransform, x + 2f, y, w - 4f, h); }
-    public void Set(string newWord, string railClass) { if (newWord == word && railClass == rail) return; word = newWord; rail = railClass ?? "inert"; text.text = newWord ?? ""; Paint(); }
+    private readonly RectTransform root; private readonly Image wash; private readonly AvFrame edge, inner; private readonly TMP_Text text;
+    private readonly bool stampStyle;
+    private string word, rail = "inert";
+
+    public WingBadge(RectTransform parent, float degrees = 0f, bool innerBorder = false)
+    {
+        stampStyle = innerBorder;
+        root = AvLay.Child(parent, innerBorder ? "Stamp" : "Badge");
+        wash = AvLay.Solid(root, "Wash", Color.clear); AvLay.Fill(wash.rectTransform);
+        edge = AvFrame.Add(root, "Edge", default(AvChamfer)); edge.Fill = false; AvLay.Fill(edge.rectTransform);
+        if (innerBorder) { inner = AvFrame.Add(root, "Inner", default(AvChamfer)); inner.Fill = false; AvLay.Fill(inner.rectTransform, 3f); }
+        text = WingInk.Label(root, "Word", innerBorder ? AvTextRole.Label : AvTextRole.Micro, TextAlignmentOptions.Center);
+        AvLay.Fill(text.rectTransform, innerBorder ? 4f : 2f);
+        if (degrees != 0f) root.localRotation = Quaternion.Euler(0f, 0f, degrees);
+        Paint();
+    }
+
+    public void Place(float x, float y, float w, float h)
+    {
+        AvLay.Place(root, x, y, w, h);
+        if (stampStyle) { root.pivot = new Vector2(0.5f, 0.5f); root.anchoredPosition = new Vector2(x + w * 0.5f, -(y + h * 0.5f)); }
+    }
+
+    public void Set(string newWord, string railClass) { if (string.Equals(newWord, word, StringComparison.Ordinal) && string.Equals(railClass, rail, StringComparison.Ordinal)) return; word = newWord; rail = railClass ?? "inert"; AvBind.Text(text, newWord); Paint(); }
+    public void SetShown(bool on) => AvBind.Active(root, on);
     public void Restyle() => Paint();
-    private void Paint() { Color c = WmcState.Color(rail); text.color = c; wash.color = c.WithAlpha(0.08f); edge.Paint(Color.clear, c.WithAlpha(0.7f)); }
+
+    private void Paint()
+    {
+        Color c = WmcState.Color(rail); AvBind.Color(text, c); AvBind.Color(wash, c.WithAlpha(stampStyle ? 0.1f : 0.08f));
+        edge.Paint(Color.clear, c.WithAlpha(stampStyle ? 0.9f : 0.7f));
+        if (inner != null) inner.Paint(Color.clear, c.WithAlpha(0.45f));
+    }
 }
 
 internal static class WingRankColor
@@ -1085,22 +1105,22 @@ internal static class WingRankColor
 internal sealed class WingPilotRow : AvPart
 {
     public const float H = 28f; private const float PadX = 8f, TagW = 118f;
-    private readonly AvFrame frame; private readonly Image rail; private readonly AvVector insignia; private readonly TMP_Text callsign, name, kills, sorties; private readonly WingBadge state;
+    private readonly AvRowChrome chrome; private readonly AvVector insignia; private readonly TMP_Text callsign, name, kills, sorties; private readonly WingBadge state;
     private bool hover, selected; private string railClass = "inert"; private WingRank rank; private float height = H;
     public WingPilot Pilot;
 
     public WingPilotRow(RectTransform parent, int index, Action<int> click)
     {
-        Rect = AvLay.Child(parent, "PilotRow" + index); frame = WmcDraw.FillFrame(Rect);
-        AvHit hit = AvHit.On(frame); hit.Hover = h => { hover = h; Restyle(); }; hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) click(index); };
-        AvHelpTip.Attach(frame.gameObject, SquadronWords.RowTip); rail = AvLay.Solid(Rect, "Rail", Color.clear); insignia = AvVector.Create(Rect, "Rank", 16);
-        callsign = WmcSheet.Text(Rect, "Callsign", AvTextRole.Label); name = WmcSheet.Text(Rect, "Name", AvTextRole.ProseSmall);
-        kills = WmcSheet.Text(Rect, "Kills", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight); sorties = WmcSheet.Text(Rect, "Sorties", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
+        Rect = AvLay.Child(parent, "PilotRow" + index); chrome = new AvRowChrome(Rect);
+        AvHit hit = AvHit.On(chrome.Frame); hit.Hover = h => { hover = h; Restyle(); }; hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) click(index); };
+        AvHelpTip.Attach(chrome.Frame.gameObject, SquadronWords.RowTip); insignia = AvVector.Create(Rect, "Rank", 16);
+        callsign = WingInk.Label(Rect, "Callsign", AvTextRole.Label); name = WingInk.Label(Rect, "Name", AvTextRole.ProseSmall);
+        kills = WingInk.Label(Rect, "Kills", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight); sorties = WingInk.Label(Rect, "Sorties", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
         state = new WingBadge(Rect); Restyle();
     }
 
     public void SetIdentity(WingRank r, string callsignText, string nameText, int killCount, int sortieCount)
-    { rank = r; AvText.Set(callsign, callsignText); AvText.Set(name, nameText); AvText.Set(kills, AvNum.Fixed(killCount, 0)); AvText.Set(sorties, AvNum.Fixed(sortieCount, 0)); DrawRank(); }
+    { rank = r; AvBind.Text(callsign, callsignText); AvBind.Text(name, nameText); AvBind.Text(kills, AvNum.Fixed(killCount, 0)); AvBind.Text(sorties, AvNum.Fixed(sortieCount, 0)); DrawRank(); }
 
     public void SetState(string word, string railClassName) { state.Set(word, railClassName); if (railClass != railClassName) { railClass = railClassName; Restyle(); } }
     public void SetSelected(bool on) { if (selected != on) { selected = on; Restyle(); } }
@@ -1108,9 +1128,9 @@ internal sealed class WingPilotRow : AvPart
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); height = s.H; AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
-        AvLay.Place(callsign.rectTransform, PadX + 30f, 0f, 108f, s.H); AvLay.Place(name.rectTransform, PadX + 142f, 0f, 118f, s.H);
-        AvLay.Place(kills.rectTransform, PadX + 262f, 0f, 24f, s.H); AvLay.Place(sorties.rectTransform, PadX + 290f, 0f, 24f, s.H);
+        base.Place(s); height = s.H; chrome.Place(s.H, railWidth: 3f);
+        AvBind.Place(callsign.rectTransform, PadX + 30f, 0f, 108f, s.H); AvBind.Place(name.rectTransform, PadX + 142f, 0f, 118f, s.H);
+        AvBind.Place(kills.rectTransform, PadX + 262f, 0f, 24f, s.H); AvBind.Place(sorties.rectTransform, PadX + 290f, 0f, 24f, s.H);
         state.Place(s.W - TagW - 6f, (s.H - 18f) * 0.5f, TagW, 18f); DrawRank();
     }
 
@@ -1118,9 +1138,9 @@ internal sealed class WingPilotRow : AvPart
 
     public override void Restyle()
     {
-        WmcDraw.PaintRow(frame, AvStyleHost.FuiStyle("row " + AvStates.Class(WmcState.Of(railClass)), selected ? "armed" : hover ? "hover" : null));
-        rail.color = WmcState.Color(railClass); callsign.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
-        name.color = sorties.color = AvInk.Dim; kills.color = AvInk.Ink; state.Restyle(); DrawRank();
+        chrome.Paint(WmcState.Of(railClass), selected ? "armed" : hover ? "hover" : null, activeRail: true);
+        AvBind.Color(callsign, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary));
+        AvBind.Color(name, AvInk.Dim); AvBind.Color(sorties, AvInk.Dim); AvBind.Color(kills, AvInk.Ink); state.Restyle(); DrawRank();
     }
 }
 
@@ -1133,7 +1153,7 @@ internal sealed class WingPilotList : AvPart
     public WingPilotList(RectTransform parent, int perPage, Action<int> click)
     {
         Rect = AvLay.Child(parent, "PilotList"); string[] labels = { "CALLSIGN", "NAME", "K", "SRT", "STATUS" };
-        for (int i = 0; i < heads.Length; i++) heads[i] = WmcSheet.Text(Rect, "Head" + labels[i], AvTextRole.Micro, i == 2 || i == 3 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, labels[i]);
+        for (int i = 0; i < heads.Length; i++) heads[i] = WingInk.Label(Rect, "Head" + labels[i], AvTextRole.Micro, i == 2 || i == 3 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, labels[i]);
         rows = new WingPilotRow[perPage]; for (int i = 0; i < perPage; i++) { rows[i] = new WingPilotRow(Rect, i, click); rows[i].Rect.gameObject.SetActive(false); }
         empty = new AvRow(Rect); empty.Set("", "", "", AvState.Inert); empty.Rect.gameObject.SetActive(false); Restyle();
     }
@@ -1144,9 +1164,9 @@ internal sealed class WingPilotList : AvPart
     public bool Show(int n, bool emptyCard, string text)
     {
         bool changed = n != shown || emptyCard != none; shown = emptyCard ? 0 : Mathf.Clamp(n, 0, rows.Length); none = emptyCard;
-        for (int i = 0; i < rows.Length; i++) { bool on = i < shown; if (rows[i].Rect.gameObject.activeSelf != on) rows[i].Rect.gameObject.SetActive(on); if (!on) rows[i].Pilot = null; }
-        foreach (TMP_Text h in heads) if (h.gameObject.activeSelf == none) h.gameObject.SetActive(!none);
-        if (empty.Rect.gameObject.activeSelf != none) empty.Rect.gameObject.SetActive(none);
+        for (int i = 0; i < rows.Length; i++) { bool on = i < shown; AvBind.Active(rows[i].Rect, on); if (!on) rows[i].Pilot = null; }
+        foreach (TMP_Text h in heads) AvBind.Active(h, !none);
+        AvBind.Active(empty.Rect, none);
         if (none) empty.Set(text, "", "", AvState.Inert); return changed;
     }
 
@@ -1199,23 +1219,24 @@ internal sealed class WingRosterFoot : AvPart
 internal sealed class WingPerkCard : AvPart
 {
     private const float PadX = 8f, PadY = 6f, MinH = 46f, IconW = 20f;
-    private readonly AvFrame frame; private readonly Image rail; private readonly TMP_Text badge, title, line, mark;
+    private readonly AvRowChrome chrome; private readonly TMP_Text badge, title, line, mark;
     private bool locked, off; private string railClass = "inert";
 
     public WingPerkCard(RectTransform parent, int index)
     {
-        Rect = AvLay.Child(parent, "Perk" + index); frame = WmcDraw.FillFrame(Rect); frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, "");
-        rail = AvLay.Solid(Rect, "Rail", Color.clear); badge = AvIcons.Make(Rect, AvIcon.Lock, 14f, AvInk.Dim);
-        title = WmcSheet.Text(Rect, "Title", AvTextRole.Label); line = AvText.Make(Rect, "Line", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft, true);
-        mark = WmcSheet.Text(Rect, "Mark", AvTextRole.Micro); Restyle();
+        Rect = AvLay.Child(parent, "Perk" + index); chrome = new AvRowChrome(Rect);
+        chrome.Frame.raycastTarget = true; AvHelpTip.Attach(chrome.Frame.gameObject, "");
+        badge = AvIcons.Make(Rect, AvIcon.Lock, 14f, AvInk.Dim);
+        title = WingInk.Label(Rect, "Title", AvTextRole.Label); line = AvText.Make(Rect, "Line", AvTextRole.Micro, "", TextAlignmentOptions.TopLeft, true);
+        mark = WingInk.Label(Rect, "Mark", AvTextRole.Micro); Restyle();
     }
 
     public bool Set(PerkCard card, bool off)
     {
-        bool grew = line.text != card.Line; AvText.Set(title, card.Title); AvText.Set(line, PerkCards.Badge(card.Line, 46));
-        AvText.Set(mark, off && card.Owned ? "PROGRESSION OFF" : ""); AvIcons.Set(badge, card.Locked ? AvIcon.Lock : AvIcon.Star, 14f);
+        bool grew = !string.Equals(line.text, card.Line, StringComparison.Ordinal); AvBind.Text(title, card.Title); AvBind.Text(line, PerkCards.Badge(card.Line, 46));
+        AvBind.Text(mark, off && card.Owned ? "PROGRESSION OFF" : ""); AvIcons.Set(badge, card.Locked ? AvIcon.Lock : AvIcon.Star, 14f);
         locked = card.Locked; this.off = off; railClass = card.Locked ? "inert" : off ? "warn" : "live";
-        AvHelpTip.Attach(frame.gameObject, card.Tip); Restyle(); return grew;
+        AvHelpTip.Attach(chrome.Frame.gameObject, card.Tip); Restyle(); return grew;
     }
 
     private float TextW(float width) => width - PadX - IconW - 6f;
@@ -1225,17 +1246,17 @@ internal sealed class WingPerkCard : AvPart
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); float w = TextW(s.W), y = PadY - 2f; AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
-        AvLay.Place(badge.rectTransform, PadX, PadY - 1f, 16f, 16f); AvLay.Place(title.rectTransform, PadX + IconW, y, w, 16f); y += 16f;
-        if (line.text.Length > 0) { float lh = AvText.Height(line, w); AvLay.Place(line.rectTransform, PadX + IconW, y, w, lh); y += lh + 1f; }
-        AvLay.Place(mark.rectTransform, PadX + IconW, y, w, 16f);
+        base.Place(s); float w = TextW(s.W), y = PadY - 2f; chrome.Place(s.H, railWidth: 3f);
+        AvBind.Place(badge.rectTransform, PadX, PadY - 1f, 16f, 16f); AvBind.Place(title.rectTransform, PadX + IconW, y, w, 16f); y += 16f;
+        if (line.text.Length > 0) { float lh = AvText.Height(line, w); AvBind.Place(line.rectTransform, PadX + IconW, y, w, lh); y += lh + 1f; }
+        AvBind.Place(mark.rectTransform, PadX + IconW, y, w, 16f);
     }
 
     public override void Restyle()
     {
-        WmcDraw.PaintRow(frame, AvStyleHost.FuiStyle("row")); rail.color = WmcState.Color(railClass);
-        badge.color = locked ? AvInk.Dim : off ? WmcState.Color("warn") : WmcState.Color("live");
-        title.color = locked ? AvInk.Dim : AvInk.Ink; line.color = AvInk.Dim; mark.color = WmcState.Color("warn");
+        chrome.Paint(AvState.Inert); AvBind.Color(chrome.Rail, WmcState.Color(railClass));
+        AvBind.Color(badge, locked ? AvInk.Dim : off ? WmcState.Color("warn") : WmcState.Color("live"));
+        AvBind.Color(title, locked ? AvInk.Dim : AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(mark, WmcState.Color("warn"));
     }
 }
 
@@ -1246,24 +1267,25 @@ internal sealed class WingAssignLine : AvPart
 
     public WingAssignLine(RectTransform parent)
     {
-        Rect = AvLay.Child(parent, "AssignLine"); frame = WmcDraw.FillFrame(Rect); rail = AvLay.Solid(Rect, "Rail", Color.clear);
+        Rect = AvLay.Child(parent, "AssignLine"); frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); AvLay.Fill(frame.rectTransform);
+        rail = AvLay.Solid(Rect, "Rail", Color.clear);
         icon = AvLay.Solid(Rect, "Icon", Color.white); icon.preserveAspect = true; icon.enabled = false;
-        key = WmcSheet.Text(Rect, "Key", AvTextRole.Micro, text: "ASSIGNED"); name = WmcSheet.Text(Rect, "Name", AvTextRole.Label);
+        key = WingInk.Label(Rect, "Key", AvTextRole.Micro, text: "ASSIGNED"); name = WingInk.Label(Rect, "Name", AvTextRole.Label);
         slot = AvText.Make(Rect, "Slot", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true); Restyle();
     }
 
-    public bool SetText(string nameText, string slotText) { bool grew = slot.text != slotText; AvText.Set(name, nameText); AvText.Set(slot, slotText); return grew; }
-    public void SetRail(string railClassName) { if (railClass != railClassName) { railClass = railClassName; rail.color = WmcState.Color(railClass); } }
+    public bool SetText(string nameText, string slotText) { bool grew = !string.Equals(slot.text, slotText, StringComparison.Ordinal); AvBind.Text(name, nameText); AvBind.Text(slot, slotText); return grew; }
+    public void SetRail(string railClassName) { if (railClass != railClassName) { railClass = railClassName; AvBind.Color(rail, WmcState.Color(railClass)); } }
     public void SetIcon(Sprite sprite) { icon.sprite = sprite; icon.enabled = sprite != null; }
     private float TextW(float width) => width - PadX - KeyW - 6f;
     public override float Measure(float width) => Mathf.Max(MinH, 6f + 15f + AvText.Height(slot, TextW(width)) + 6f);
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); float w = TextW(s.W); AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
-        AvLay.Place(key.rectTransform, PadX, 5f, KeyW, 16f); AvLay.Place(icon.rectTransform, PadX, 20f, 22f, 22f);
-        AvLay.Place(name.rectTransform, PadX + KeyW, 4f, w, 16f); AvLay.Place(slot.rectTransform, PadX + KeyW, 20f, w, AvText.Height(slot, w));
+        base.Place(s); float w = TextW(s.W); AvBind.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+        AvBind.Place(key.rectTransform, PadX, 5f, KeyW, 16f); AvBind.Place(icon.rectTransform, PadX, 20f, 22f, 22f);
+        AvBind.Place(name.rectTransform, PadX + KeyW, 4f, w, 16f); AvBind.Place(slot.rectTransform, PadX + KeyW, 20f, w, AvText.Height(slot, w));
     }
 
-    public override void Restyle() { WmcDraw.PaintCard(frame, "card", AvTheme.Surface); rail.color = WmcState.Color(railClass); key.color = WmcState.Color("info"); name.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary); slot.color = AvInk.Dim; }
+    public override void Restyle() { frame.PaintCard("card", AvTheme.Surface, AvTheme.Hairline); AvBind.Color(rail, WmcState.Color(railClass)); AvBind.Color(key, WmcState.Color("info")); AvBind.Color(name, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)); AvBind.Color(slot, AvInk.Dim); }
 }

@@ -220,7 +220,7 @@ internal sealed class WmcForm : IWmcPage
     {
         private readonly AvWindow window;
         private readonly Action<string> apply;
-        private readonly WmcButtonGrid familyTabs;
+        private readonly AvButtonGrid familyTabs;
         private readonly WmcShapeCells cards;
         private readonly AvSection title;
         private readonly AvControl applyButton;
@@ -233,7 +233,8 @@ internal sealed class WmcForm : IWmcPage
         {
             apply = applied; window = AvWindow.Build(root, "wmc-shapes", "FORMATION · ALL SHAPES", 440f, 620f, 220);
             AvFlow body = window.Body; title = body.Section(AvIcon.LayersSubtract, "FAMILY", "");
-            familyTabs = body.Add(new WmcButtonGrid(body.Content, MaxFamilies, MaxFamilies, i => new AvControl.Spec("", () => PickFamilyTab(i))));
+            familyTabs = body.Add(new AvButtonGrid(body.Content, MaxFamilies));
+            for (int i = 0; i < MaxFamilies; i++) { int k = i; familyTabs.Add(new AvControl.Spec("", () => PickFamilyTab(k))); }
             body.Section(AvIcon.LayersSubtract, "SHAPES", "TAP A CARD");
             cards = body.Add(new WmcShapeCells(body.Content, 3, MaxShapes, 84f, i => () => PickCard(i)));
             AvControl[] buttons = body.Buttons(new AvControl.Spec("APPLY", Apply, AvButtonStyle.Primary, AvIcon.CircleCheck), new AvControl.Spec("CLOSE", window.Hide, AvButtonStyle.Quiet)).Controls;
@@ -257,8 +258,14 @@ internal sealed class WmcForm : IWmcPage
 
         private void Paint()
         {
-            int fam = Mathf.Min(familyNames.Count, MaxFamilies); familyTabs.SetShownCount(fam);
-            for (int i = 0; i < fam; i++) { familyTabs[i].Label = familyNames[i].ToUpperInvariant(); familyTabs[i].Latched = familyNames[i] == family; }
+            int fam = Mathf.Min(familyNames.Count, MaxFamilies);
+            for (int i = 0; i < MaxFamilies; i++)
+            {
+                bool on = i < fam;
+                AvBind.Active(familyTabs[i], on);
+                if (on) { familyTabs[i].Label = familyNames[i].ToUpperInvariant(); familyTabs[i].Latched = familyNames[i] == family; }
+            }
+            familyTabs.Changed();
             inFamily.Clear(); foreach (FormationDefinition d in all) if (d.Family == family && inFamily.Count < MaxShapes) inFamily.Add(d);
             cards.SetShown(inFamily.Count);
             for (int i = 0; i < inFamily.Count; i++)
@@ -418,7 +425,7 @@ internal sealed class WmcRoute : IWmcPage
         if ((int)d.Loop != loopValue) { loopValue = (int)d.Loop; loopRow.Refresh(); }
     }
 
-    private static void Gate(AvControl b, bool on, string why, string tip) { b.Interactable = on; string help = on ? tip : why; if (!ReferenceEquals(b.Help, help)) b.Help = help; }
+    private static void Gate(AvControl b, bool on, string why, string tip) { b.Interactable = on; string help = on ? tip : why; if (!string.Equals(b.Help, help, StringComparison.Ordinal)) b.Help = help; }
 
     private void RefreshAutopilot()
     {
@@ -467,12 +474,15 @@ internal static class ShapeGlyph
 internal sealed class WmcPlanCard : AvPart
 {
     private const float CardH = 248f, EmptyH = 44f, SlotBox = 11f, Ring = 16f;
+    private static readonly float[] GridSteps = { 20f, 40f, 80f, 160f, 320f, 640f };
     private readonly AvFrame card;
     private readonly AvVector vector;
     private readonly TMP_Text caption, scaleWord, leaderWord, empty;
     private readonly TMP_Text[] slotWords = new TMP_Text[StationData.Max], liveWords = new TMP_Text[StationData.Max];
     private float width = AvTokens.PanelWidth - 16f;
     private StationData data;
+    private int lastHdg = int.MinValue;
+    private float lastStepM = -1f, lastBarM = -1f;
 
     public WmcPlanCard(RectTransform parent)
     {
@@ -488,19 +498,25 @@ internal sealed class WmcPlanCard : AvPart
         Restyle();
     }
 
-    private TMP_Text Word(string name, TextAlignmentOptions align) => WmcSheet.Text(Rect, name, AvTextRole.Micro, align);
+    private TMP_Text Word(string name, TextAlignmentOptions align)
+    {
+        TextMeshProUGUI t = AvText.Make(Rect, name, AvTextRole.Micro, "", align);
+        AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
+        return t;
+    }
+
     private bool Blank => data == null || data.Shape == null;
     public override float Measure(float w) => Blank ? EmptyH : CardH;
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); width = s.W; AvLay.Place(card.rectTransform, 0f, 0f, s.W, s.H);
-        AvLay.Place(caption.rectTransform, 8f, 3f, s.W - 16f, 18f); AvLay.Place(scaleWord.rectTransform, s.W - 86f, s.H - 21f, 78f, 18f);
-        AvLay.Place(empty.rectTransform, 12f, s.H * 0.5f - 10f, s.W - 24f, 20f);
+        base.Place(s); width = s.W; AvBind.Place(card.rectTransform, 0f, 0f, s.W, s.H);
+        AvBind.Place(caption.rectTransform, 8f, 3f, s.W - 16f, 18f); AvBind.Place(scaleWord.rectTransform, s.W - 86f, s.H - 21f, 78f, 18f);
+        AvBind.Place(empty.rectTransform, 12f, s.H * 0.5f - 10f, s.W - 24f, 20f);
         if (data != null) Draw();
     }
 
-    public void Show(StationData d, string note) { bool was = Blank; data = d; AvText.Set(empty, Blank ? note ?? "" : ""); if (was != Blank) Changed(); Draw(); }
+    public void Show(StationData d, string note) { bool was = Blank; data = d; AvBind.Text(empty, Blank ? note ?? "" : ""); if (was != Blank) Changed(); Draw(); }
     private static Rgba Rg(Color c) => c.ToRgba();
 
     private void Draw()
@@ -509,21 +525,33 @@ internal sealed class WmcPlanCard : AvPart
         Color hair = AvStyleHost.FuiColor("hairline", AvTheme.Hairline), frame = AvStyleHost.FuiColor("frame", AvTheme.Frame);
         Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), caution = AvStyleHost.FuiColor("caution", AvTheme.RailCaution);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary), dim = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-        for (int i = 0; i < StationData.Max; i++) { slotWords[i].gameObject.SetActive(false); liveWords[i].gameObject.SetActive(false); }
-        if (d == null || d.Shape == null) { leaderWord.gameObject.SetActive(false); AvText.Set(caption, ""); AvText.Set(scaleWord, ""); vector.Commit(); return; }
+        if (d == null || d.Shape == null)
+        {
+            for (int i = 0; i < StationData.Max; i++) { AvBind.Active(slotWords[i], false); AvBind.Active(liveWords[i], false); }
+            AvBind.Active(leaderWord, false); AvBind.Text(caption, ""); AvBind.Text(scaleWord, "");
+            lastHdg = int.MinValue; lastStepM = lastBarM = -1f;
+            vector.Commit(); return;
+        }
         const float mx = 46f, mt = 34f, mb = 30f;
         float up = h * 0.3f - mt, down = h * 0.7f - mb, half = w * 0.5f - mx, mRight = 1f, mAft = 1f, mAhead = 0f;
         foreach (SlotDef s in d.Shape.Slots) { mRight = Math.Max(mRight, Math.Abs(s.Right * d.Spacing)); if (s.Aft >= 0f) mAft = Math.Max(mAft, s.Aft * d.Spacing); else mAhead = Math.Max(mAhead, -s.Aft * d.Spacing); }
         float mpp = Math.Max(Math.Max(mRight / half, mAft / down), Math.Max(mAhead / up, d.Spacing / 70f)); if (!(mpp > 0f)) mpp = 1f;
         float cx = w * 0.5f, cy = h * 0.3f, stepM = 20f;
-        foreach (float s in new[] { 20f, 40f, 80f, 160f, 320f, 640f }) { stepM = s; if (s / mpp >= 28f) break; }
+        for (int i = 0; i < GridSteps.Length; i++) { stepM = GridSteps[i]; if (stepM / mpp >= 28f) break; }
         float step = stepM / mpp; Rgba gridC = Rg(hair).WithAlpha(0.4f);
         for (float x = cx % step; x < w; x += step) AvStrokes.Line(b, x, 0f, x, h, 0.7f, gridC);
         for (float y = (h - cy) % step; y < h; y += step) AvStrokes.Line(b, 0f, y, w, y, 0.7f, gridC);
-        AvText.Set(caption, "HDG " + AvNum.Fixed(Mathf.Repeat(d.HeadingDeg, 360f), 0).PadLeft(3, '0') + "   GRID " + AvNum.Fixed(stepM, 0) + " M");
+        int hdg = Mathf.RoundToInt(Mathf.Repeat(d.HeadingDeg, 360f));
+        if (hdg != lastHdg || stepM != lastStepM)
+        {
+            lastHdg = hdg; lastStepM = stepM;
+            AvBind.Text(caption, "HDG " + AvNum.Fixed(hdg, 0).PadLeft(3, '0') + "   GRID " + AvNum.Fixed(stepM, 0) + " M");
+        }
         float bar = Math.Max(d.Spacing, stepM); AvStrokes.Line(b, w - 10f - bar / mpp, 22f, w - 10f, 22f, 1.2f, Rg(dim));
-        AvText.Set(scaleWord, AvNum.Fixed(bar, 0) + " m"); scaleWord.rectTransform.anchoredPosition = new Vector2(w - 10f - 78f, -(h - 21f - 8f));
-        int slots = d.Shape.Slots.Length;
+        if (bar != lastBarM) { lastBarM = bar; AvBind.Text(scaleWord, AvNum.Fixed(bar, 0) + " m"); }
+        Vector2 scalePos = new Vector2(w - 10f - 78f, -(h - 21f - 8f));
+        if (scaleWord.rectTransform.anchoredPosition != scalePos) scaleWord.rectTransform.anchoredPosition = scalePos;
+        int slots = Math.Min(d.Shape.Slots.Length, StationData.Max);
         for (int i = 0; i < slots; i++)
         {
             SlotDef s = d.Shape.Slots[i]; float sx = cx + s.Right * d.Spacing / mpp, sy = cy + s.Aft * d.Spacing / mpp;
@@ -533,31 +561,42 @@ internal sealed class WmcPlanCard : AvPart
             Dashed(b, sx + SlotBox, h - (sy + SlotBox), sx - SlotBox, h - (sy + SlotBox), boxC);
             Dashed(b, sx - SlotBox, h - (sy + SlotBox), sx - SlotBox, h - (sy - SlotBox), boxC);
             if (mi >= 0) AvStrokes.Ring(b, sx, h - sy, Ring, 28, 0.9f, Rg(out_ ? caution : key).WithAlpha(0.55f));
-            TMP_Text sw = slotWords[i]; sw.gameObject.SetActive(true); AvText.Set(sw, "S" + (i + 1)); sw.color = dim;
-            AvLay.Place(sw.rectTransform, Mathf.Min(sx + 15f, w - 34f), Mathf.Max(0f, sy - 22f), 30f, 18f);
+            TMP_Text sw = slotWords[i]; AvBind.Active(sw, true); AvBind.Text(sw, "S" + (i + 1)); AvBind.Color(sw, dim);
+            AvBind.Place(sw.rectTransform, Mathf.Min(sx + 15f, w - 34f), Mathf.Max(0f, sy - 22f), 30f, 18f);
         }
-        if (d.HavePos)
-            for (int m = 0; m < d.Count; m++)
-            {
-                float lx = Mathf.Clamp(cx + d.Right[m] / mpp, 8f, w - 8f), ly = Mathf.Clamp(cy + d.Aft[m] / mpp, 8f, h - 8f);
-                bool outSlot = d.Phase[m] != (byte)StationPhase.InSlot;
-                Color c = d.Picked[m] ? AvStyleHost.FuiColor("select", AvTheme.Accent) : outSlot ? caution : key;
-                int si = d.Slot[m];
-                if (outSlot && si >= 0 && si < slots)
-                { SlotDef s = d.Shape.Slots[si]; AvStrokes.DashedLine(b, lx, h - ly, cx + s.Right * d.Spacing / mpp, h - (cy + s.Aft * d.Spacing / mpp), 4f, 3f, 1.1f, Rg(caution)); }
-                AvStrokes.Chevron(b, lx, h - ly, 12f, 90f, 1.6f, Rg(c));
-                TMP_Text lw = liveWords[m]; lw.gameObject.SetActive(true);
-                AvText.Set(lw, d.Who[m] + (outSlot ? " " + StationBoard.ErrorText(d.ErrorM[m]) : "")); lw.color = outSlot ? caution : ink;
-                AvLay.Place(lw.rectTransform, Mathf.Clamp(lx + 9f, 0f, w - 112f), Mathf.Clamp(ly + 4f, 0f, h - 18f), 110f, 18f);
-            }
+        for (int i = slots; i < StationData.Max; i++) AvBind.Active(slotWords[i], false);
+        int liveShown = d.HavePos ? Math.Min(d.Count, StationData.Max) : 0;
+        for (int m = 0; m < liveShown; m++)
+        {
+            float lx = Mathf.Clamp(cx + d.Right[m] / mpp, 8f, w - 8f), ly = Mathf.Clamp(cy + d.Aft[m] / mpp, 8f, h - 8f);
+            bool outSlot = d.Phase[m] != (byte)StationPhase.InSlot;
+            Color c = d.Picked[m] ? AvStyleHost.FuiColor("select", AvTheme.Accent) : outSlot ? caution : key;
+            int si = d.Slot[m];
+            if (outSlot && si >= 0 && si < slots)
+            { SlotDef s = d.Shape.Slots[si]; AvStrokes.DashedLine(b, lx, h - ly, cx + s.Right * d.Spacing / mpp, h - (cy + s.Aft * d.Spacing / mpp), 4f, 3f, 1.1f, Rg(caution)); }
+            AvStrokes.Chevron(b, lx, h - ly, 12f, 90f, 1.6f, Rg(c));
+            TMP_Text lw = liveWords[m]; AvBind.Active(lw, true);
+            AvBind.Text(lw, outSlot ? d.Who[m] + " " + StationBoard.ErrorText(d.ErrorM[m]) : d.Who[m]); AvBind.Color(lw, outSlot ? caution : ink);
+            AvBind.Place(lw.rectTransform, Mathf.Clamp(lx + 9f, 0f, w - 112f), Mathf.Clamp(ly + 4f, 0f, h - 18f), 110f, 18f);
+        }
+        for (int m = liveShown; m < StationData.Max; m++) AvBind.Active(liveWords[m], false);
         AvStrokes.Fill(b, cx - 4f, h - cy - 4f, 8f, 8f, Rg(ink));
-        leaderWord.gameObject.SetActive(true); AvText.Set(leaderWord, d.LeadIsYou ? "YOU" : "LEAD"); leaderWord.color = ink;
-        AvLay.Place(leaderWord.rectTransform, cx + 8f, cy - 20f, 40f, 18f); vector.Commit();
+        AvBind.Active(leaderWord, true); AvBind.Text(leaderWord, d.LeadIsYou ? "YOU" : "LEAD"); AvBind.Color(leaderWord, ink);
+        AvBind.Place(leaderWord.rectTransform, cx + 8f, cy - 20f, 40f, 18f); vector.Commit();
     }
 
     private static int Member(StationData d, int slot) { if (!d.HaveLive) return -1; for (int m = 0; m < d.Count; m++) if (d.Slot[m] == slot) return m; return -1; }
     private static void Dashed(AvQuadBuffer b, float x0, float y0, float x1, float y1, Rgba c) => AvStrokes.DashedLine(b, x0, y0, x1, y1, 3f, 2f, 0.9f, c);
-    public override void Restyle() { WmcDraw.PaintCard(card, "card", AvTheme.Surface, true); caption.color = scaleWord.color = empty.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim); if (data != null) Draw(); }
+
+    public override void Restyle()
+    {
+        card.PaintCard("card", AvTheme.Surface, AvTheme.Hairline);
+        Color bc = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+        if (card.BracketColor != bc) { card.BracketColor = bc; card.SetVerticesDirty(); }
+        Color subInk = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+        AvBind.Color(caption, subInk); AvBind.Color(scaleWord, subInk); AvBind.Color(empty, subInk);
+        if (data != null) Draw();
+    }
 }
 
 internal sealed class WmcStationRows : AvPart
@@ -581,13 +620,17 @@ internal sealed class WmcStationRows : AvPart
         Restyle();
     }
 
-    private TMP_Text T(string name, AvTextRole role, TextAlignmentOptions align) => WmcSheet.Text(Rect, name, role, align);
+    private TMP_Text T(string name, AvTextRole role, TextAlignmentOptions align)
+    {
+        TextMeshProUGUI t = AvText.Make(Rect, name, role, "", align);
+        AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
+        return t;
+    }
 
     private static void SetShown(Row r, bool on)
     {
-        if (r.Frame.gameObject.activeSelf == on) return;
-        r.Frame.gameObject.SetActive(on); r.Rail.gameObject.SetActive(on);
-        r.Who.gameObject.SetActive(on); r.Slot.gameObject.SetActive(on); r.Err.gameObject.SetActive(on); r.Word.gameObject.SetActive(on);
+        AvBind.Active(r.Frame, on); AvBind.Active(r.Rail, on);
+        AvBind.Active(r.Who, on); AvBind.Active(r.Slot, on); AvBind.Active(r.Err, on); AvBind.Active(r.Word, on);
     }
 
     public override float Measure(float width) => shown == 0 ? 0f : shown * (RowH + Gap) - Gap;
@@ -646,7 +689,8 @@ internal sealed class WmcShapeCells : AvPart
         {
             int k = i; cells[i] = AvControl.Make(Rect, new AvControl.Spec("", () => press(k)()));
             glyphs[i] = AvVector.Create(cells[i].Rect, "Glyph", 24);
-            names[i] = WmcSheet.Text(cells[i].Rect, "Name", AvTextRole.Micro, TextAlignmentOptions.Bottom);
+            names[i] = AvText.Make(cells[i].Rect, "Name", AvTextRole.Micro, "", TextAlignmentOptions.Bottom);
+            AvText.Fit(names[i], false); names[i].overflowMode = TextOverflowModes.Ellipsis;
             cells[i].gameObject.SetActive(false);
         }
         Restyle();
@@ -658,7 +702,7 @@ internal sealed class WmcShapeCells : AvPart
     public void SetShown(int n)
     {
         n = Mathf.Clamp(n, 0, cells.Length);
-        for (int i = 0; i < cells.Length; i++) if (cells[i].gameObject.activeSelf != (i < n)) cells[i].gameObject.SetActive(i < n);
+        for (int i = 0; i < cells.Length; i++) AvBind.Active(cells[i], i < n);
         if (n == shown) return; shown = n; Changed();
     }
 
@@ -711,8 +755,14 @@ internal sealed class WmcSpacingRow : AvPart
         plus = AvControl.Make(Rect, new AvControl.Spec("", onPlus, AvButtonStyle.Quiet, AvIcon.Plus));
         track = AvFrame.Add(Rect, "Track", default(AvChamfer)); track.raycastTarget = false;
         thumb = AvLay.Solid(Rect, "Thumb", Color.clear);
-        for (int i = 0; i < ticks.Length; i++) { ticks[i] = AvLay.Solid(Rect, "Tick" + i, Color.clear); words[i] = WmcSheet.Text(Rect, "Word" + i, AvTextRole.Micro, TextAlignmentOptions.Top); }
-        value = WmcSheet.Text(Rect, "Value", AvTextRole.DataStrong, TextAlignmentOptions.Center); Restyle();
+        for (int i = 0; i < ticks.Length; i++)
+        {
+            ticks[i] = AvLay.Solid(Rect, "Tick" + i, Color.clear);
+            TextMeshProUGUI w = AvText.Make(Rect, "Word" + i, AvTextRole.Micro, "", TextAlignmentOptions.Top);
+            AvText.Fit(w, false); w.overflowMode = TextOverflowModes.Ellipsis; words[i] = w;
+        }
+        TextMeshProUGUI val = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
+        AvText.Fit(val, false); val.overflowMode = TextOverflowModes.Ellipsis; value = val; Restyle();
     }
 
     private bool Worded => valid[0] || valid[1] || valid[2] || valid[3];
@@ -733,7 +783,7 @@ internal sealed class WmcSpacingRow : AvPart
         AvLay.Place(track.rectTransform, x0, TrackY, w, TrackH);
         for (int i = 0; i < 4; i++)
         {
-            bool on = valid[i]; ticks[i].gameObject.SetActive(on); words[i].gameObject.SetActive(on); if (!on) continue;
+            bool on = valid[i]; AvBind.Active(ticks[i], on); AvBind.Active(words[i], on); if (!on) continue;
             float x = x0 + w * Mathf.Clamp01((metres[i] - min) / (max - min));
             AvLay.Place(ticks[i].rectTransform, x - 0.5f, TrackY + 6f, 1f, TrackH - 12f); AvText.Set(words[i], AvNum.Fixed(metres[i], 0));
             AvLay.Place(words[i].rectTransform, Mathf.Clamp(x - 20f, x0 - 8f, x1 - 32f), TrackY + TrackH + 1f, 40f, 18f);
@@ -777,7 +827,7 @@ internal sealed class WmcLegTable : AvPart
     {
         Rect = AvLay.Child(parent, "LegTable"); picked = pick;
         string[] words = { "#", "ALT", "SPD", "AT POINT" };
-        for (int i = 0; i < heads.Length; i++) heads[i] = WmcSheet.Text(Rect, "Head" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, words[i]);
+        for (int i = 0; i < heads.Length; i++) heads[i] = T("Head" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, words[i]);
         for (int i = 0; i < rows.Length; i++)
         {
             int k = i; var r = new Row { Frame = AvFrame.Add(Rect, "Row" + i, default(AvChamfer)) };
@@ -791,10 +841,18 @@ internal sealed class WmcLegTable : AvPart
         Restyle();
     }
 
-    private TMP_Text T(string name, AvTextRole role, TextAlignmentOptions align) => WmcSheet.Text(Rect, name, role, align);
+    private TMP_Text T(string name, AvTextRole role, TextAlignmentOptions align, string text = "")
+    {
+        TextMeshProUGUI t = AvText.Make(Rect, name, role, text, align);
+        AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
+        return t;
+    }
 
     private static void SetShown(Row r, bool on)
-    { if (r.Frame.gameObject.activeSelf != on) foreach (Component c in new Component[] { r.Frame, r.Rail, r.No, r.Alt, r.Spd, r.At }) c.gameObject.SetActive(on); }
+    {
+        AvBind.Active(r.Frame, on); AvBind.Active(r.Rail, on);
+        AvBind.Active(r.No, on); AvBind.Active(r.Alt, on); AvBind.Active(r.Spd, on); AvBind.Active(r.At, on);
+    }
 
     public override float Measure(float width) => shown == 0 ? 0f : HeadH + Gap + shown * (RowH + Gap) - Gap;
 
@@ -802,14 +860,20 @@ internal sealed class WmcLegTable : AvPart
     {
         base.Place(s);
         float altX = Pad + NumW + 4f, spdX = altX + AltW + 4f, atX = spdX + SpdW + 4f;
-        float[] xs = { Pad, altX, spdX, atX }, ws = { NumW, AltW, SpdW, Math.Max(40f, s.W - atX - Pad) };
-        for (int i = 0; i < heads.Length; i++) { heads[i].gameObject.SetActive(shown > 0); AvLay.Place(heads[i].rectTransform, xs[i], 0f, ws[i], HeadH); }
+        float wAt = Math.Max(40f, s.W - atX - Pad);
+        for (int i = 0; i < heads.Length; i++)
+        {
+            AvBind.Active(heads[i], shown > 0);
+            float hx = i == 0 ? Pad : i == 1 ? altX : i == 2 ? spdX : atX;
+            float hw = i == 0 ? NumW : i == 1 ? AltW : i == 2 ? SpdW : wAt;
+            AvBind.Place(heads[i].rectTransform, hx, 0f, hw, HeadH);
+        }
         for (int i = 0; i < shown; i++)
         {
             Row r = rows[i]; float y = HeadH + Gap + i * (RowH + Gap);
-            AvLay.Place(r.Frame.rectTransform, 0f, y, s.W, RowH); AvLay.Place(r.Rail.rectTransform, 0f, y, 2f, RowH);
-            AvLay.Place(r.No.rectTransform, xs[0], y, ws[0], RowH); AvLay.Place(r.Alt.rectTransform, xs[1], y, ws[1], RowH);
-            AvLay.Place(r.Spd.rectTransform, xs[2], y, ws[2], RowH); AvLay.Place(r.At.rectTransform, xs[3], y, ws[3], RowH);
+            AvBind.Place(r.Frame.rectTransform, 0f, y, s.W, RowH); AvBind.Place(r.Rail.rectTransform, 0f, y, 2f, RowH);
+            AvBind.Place(r.No.rectTransform, Pad, y, NumW, RowH); AvBind.Place(r.Alt.rectTransform, altX, y, AltW, RowH);
+            AvBind.Place(r.Spd.rectTransform, spdX, y, SpdW, RowH); AvBind.Place(r.At.rectTransform, atX, y, wAt, RowH);
         }
     }
 
@@ -819,7 +883,7 @@ internal sealed class WmcLegTable : AvPart
         for (int i = 0; i < rows.Length; i++)
         {
             SetShown(rows[i], i < n); if (i >= n) continue;
-            Row r = rows[i]; AvText.Set(r.No, (i + 1).ToString()); AvText.Set(r.Alt, d.Alt[i]); AvText.Set(r.Spd, d.Spd[i]); AvText.Set(r.At, d.At[i]);
+            Row r = rows[i]; AvBind.Text(r.No, (i + 1).ToString()); AvBind.Text(r.Alt, d.Alt[i]); AvBind.Text(r.Spd, d.Spd[i]); AvBind.Text(r.At, d.At[i]);
             r.State = i == d.Selected ? 3 : d.Current >= 0 && i == d.Current ? 2 : d.Current >= 0 && i < d.Current ? 1 : 0; Paint(r);
         }
         if (n != shown) { shown = n; Changed(); }
@@ -831,10 +895,10 @@ internal sealed class WmcLegTable : AvPart
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary), hair = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
         Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), dim = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
         r.Frame.Paint(r.State == 3 ? Color.Lerp(inert, select, 0.18f) : r.Hover ? Color.Lerp(inert, Color.white, 0.07f) : inert, Color.clear);
-        r.Rail.color = r.State == 3 ? select : r.State == 2 ? ink : hair;
+        AvBind.Color(r.Rail, r.State == 3 ? select : r.State == 2 ? ink : hair);
         Color text = r.State == 1 ? AvStyleHost.FuiColor("muted", AvTheme.Disabled) : ink;
-        foreach (TMP_Text t in new[] { r.No, r.Alt, r.Spd }) t.color = text;
-        r.At.color = r.State == 1 ? text : key; r.No.color = r.State == 1 ? text : dim;
+        AvBind.Color(r.Alt, text); AvBind.Color(r.Spd, text);
+        AvBind.Color(r.At, r.State == 1 ? text : key); AvBind.Color(r.No, r.State == 1 ? text : dim);
     }
 
     public override void Restyle() { Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo); foreach (TMP_Text h in heads) h.color = key; foreach (Row r in rows) Paint(r); }

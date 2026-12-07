@@ -296,17 +296,15 @@ internal sealed class WmcMapOverlay
     private readonly List<RouteRing> rings = new List<RouteRing>();
     private readonly List<Color> legColors = new List<Color>(), ringColors = new List<Color>(), tetherColors = new List<Color>();
     private readonly List<Unit> tetherFrom = new List<Unit>(), tetherTo = new List<Unit>();
-    private readonly List<Image> lines = new List<Image>(), nodes = new List<Image>(), ringImages = new List<Image>();
     private readonly List<TMP_Text> labels = new List<TMP_Text>();
     private readonly List<long> labelKeys = new List<long>();
     private Transform layer;
-    private Image ping, ghost;
+    private MapOverlayHost host, animHost;
     private TMP_Text ghostLabel;
     private float ghostRadius = -1f, pingStart = -1f, nextRefresh, drawnInverse = -1f;
     private GlobalPosition pingAt;
     private int drawnRevision;
     private bool dirty, shown;
-    private static Sprite disc, ring;
 
     public static Color ElementColor(int e) => Elements[e >= 0 && e < Elements.Length ? e : 0];
     public void Dirty() => dirty = true;
@@ -316,41 +314,78 @@ internal sealed class WmcMapOverlay
     {
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map == null || !DynamicMap.mapMaximized || map.iconLayer == null) { Hide(); return; }
-        if (layer != map.iconLayer.transform) Rebind(map);
+        if (layer != map.iconLayer.transform || host == null || host.Root == null) Rebind(map);
+        if (host == null) return;
         if (Time.unscaledTime >= nextRefresh) { nextRefresh = Time.unscaledTime + 0.2f; Collect(c, wmcVisible); Draw(map); }
         else if ((dirty && !Mathf.Approximately(Inverse(map), drawnInverse)) || WmcMapProjection.Revision != drawnRevision) Draw(map);
-        dirty = false; AnimatePing(map); DrawGhost(map, c.Map);
+        dirty = false;
+        DrawAnim(map, c.Map);
     }
 
     public void LateTick()
     {
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (!shown || map == null || map.iconLayer == null || layer != map.iconLayer.transform || !DynamicMap.mapMaximized) return;
-        if (WmcMapProjection.Revision != drawnRevision) Draw(map);
+        if (WmcMapProjection.Revision != drawnRevision)
+        {
+            Draw(map);
+            WingMarkerBadge.Tick(force: true);
+        }
     }
 
-    private void DrawGhost(DynamicMap map, WmcMapInput input)
+    private void DrawAnim(DynamicMap map, WmcMapInput input)
     {
-        if (!input.Dragging) { HideObject(ghost); HideObject(ghostLabel); return; }
-        if (ghost == null) ghost = MakeImage("WmcAreaGhost", Ring());
-        if (ghostLabel == null)
-        {
-            ghostLabel = WmcKit.Text((RectTransform)layer, new Rect(0f, 0f, LabelWidth, LabelHeight), "row-sub");
-            ghostLabel.isTextObjectScaleStatic = false;
-            RectTransform lt = ghostLabel.rectTransform; lt.anchorMin = lt.anchorMax = new Vector2(0.5f, 0.5f); lt.pivot = Vector2.zero;
-            ghostLabel.raycastTarget = false; ghostLabel.enableWordWrapping = false; ghostLabel.overflowMode = TextOverflowModes.Overflow;
-        }
+        if (animHost == null || animHost.Vector == null) return;
         float inverse = Inverse(map);
-        Vector3 at = At(map, input.DragX, input.DragZ);
-        float radius = Mathf.Max((At(map, input.DragX + input.DragRadius, input.DragZ) - at).magnitude, (At(map, input.DragX, input.DragZ + input.DragRadius) - at).magnitude);
-        ghost.rectTransform.localPosition = at;
-        ghost.rectTransform.sizeDelta = Vector2.one * Mathf.Max(2f * radius, NodeSize * 2f * inverse);
-        ghost.color = new Color(1f, 1f, 1f, 0.9f);
-        ghostLabel.rectTransform.localPosition = at + new Vector3(7f, 3f, 0f) * inverse;
-        ghostLabel.rectTransform.localScale = Vector3.one * inverse;
-        if (!Mathf.Approximately(ghostRadius, input.DragRadius))
-        { ghostRadius = input.DragRadius; ghostLabel.text = "R " + (input.DragRadius / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM"; }
-        Show(ghost.gameObject); Show(ghostLabel.gameObject);
+        bool hasPing = pingStart >= 0f;
+        bool hasGhost = input.Dragging;
+        if (!hasPing && !hasGhost)
+        {
+            AvBind.Active(ghostLabel, false);
+            animHost.SetVisible(false);
+            return;
+        }
+
+        AvQuadBuffer ab = animHost.Vector.Buffer;
+        ab.Clear();
+        bool drawn = false;
+
+        if (hasPing)
+        {
+            float t = (Time.unscaledTime - pingStart) / PingSeconds;
+            if (t >= 1f) pingStart = -1f;
+            else
+            {
+                Vector3 at = WmcMapProjection.At(map, animHost.Vector.rectTransform, pingAt.x, pingAt.z);
+                float r = inverse * Mathf.Lerp(12f, 48f, t);
+                AvStrokes.Ring(ab, at.x, at.y, r, RingSegments, 2f * inverse, new Rgba(1f, 1f, 1f, 1f - t));
+                drawn = true;
+            }
+        }
+
+        if (hasGhost)
+        {
+            Vector3 at = WmcMapProjection.At(map, animHost.Vector.rectTransform, input.DragX, input.DragZ);
+            float dx = (WmcMapProjection.At(map, animHost.Vector.rectTransform, input.DragX + input.DragRadius, input.DragZ) - at).magnitude;
+            float dz = (WmcMapProjection.At(map, animHost.Vector.rectTransform, input.DragX, input.DragZ + input.DragRadius) - at).magnitude;
+            float r = Mathf.Max(Mathf.Max(dx, dz), NodeSize * inverse);
+            AvStrokes.Ring(ab, at.x, at.y, r, RingSegments, 2f * inverse, new Rgba(1f, 1f, 1f, 0.9f));
+            drawn = true;
+
+            if (ghostLabel == null) ghostLabel = MakeMapLabel(animHost.Root);
+            AvBind.Active(ghostLabel, true);
+            SetLocalPos(ghostLabel.rectTransform, at + new Vector3(7f, 3f, 0f) * inverse);
+            SetLocalScale(ghostLabel.rectTransform, Vector3.one * inverse);
+            if (!Mathf.Approximately(ghostRadius, input.DragRadius))
+            {
+                ghostRadius = input.DragRadius;
+                AvBind.Text(ghostLabel, "R " + (input.DragRadius / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM");
+            }
+        }
+        else AvBind.Active(ghostLabel, false);
+
+        animHost.SetVisible(drawn);
+        if (drawn) animHost.Vector.Commit();
     }
 
     private void Collect(WmcContext c, bool wmcVisible)
@@ -438,41 +473,50 @@ internal sealed class WmcMapOverlay
     }
 
     private static float Inverse(DynamicMap map) => 1f / Mathf.Max(0.01f, map.mapImage.transform.localScale.x);
-    private Vector3 At(DynamicMap map, float x, float z) => WmcMapProjection.At(map, layer, x, z);
+    private Vector3 At(DynamicMap map, float x, float z) => WmcMapProjection.At(map, host.Vector.rectTransform, x, z);
 
     private void Draw(DynamicMap map)
     {
+        if (host == null || host.Vector == null) return;
         float inverse = Inverse(map); bool relief = WmcMapProjection.Relief;
         drawnInverse = inverse; drawnRevision = WmcMapProjection.Revision;
-        int node = 0, line = 0;
+        AvQuadBuffer b = host.Vector.Buffer;
+        b.Clear();
+
+        int node = 0;
         for (int i = 0; i < legs.Count; i++)
         {
             RouteLeg l = legs[i]; Color color = legColors[i];
             if (l.Closing) color.a *= 0.5f;
+            Vector3 from = At(map, l.FromX, l.FromZ);
             Vector3 to = At(map, l.ToX, l.ToZ);
-            Segment(line++, At(map, l.FromX, l.FromZ), to, (l.Wide ? 1.5f * LineWidth : LineWidth) * inverse, color);
+            float lineW = (l.Wide ? 1.5f * LineWidth : LineWidth) * inverse;
+            AvStrokes.Line(b, from.x, from.y, to.x, to.y, lineW, color.ToRgba());
             if (l.Number <= 0) continue;
-            Image n = Node(node); n.rectTransform.localPosition = to; n.rectTransform.sizeDelta = inverse * NodeSize * Vector2.one;
-            if (n.color != color) n.color = color;
-            Show(n.gameObject);
+
+            float nodeR = NodeSize * 0.5f * inverse;
+            AvStrokes.Ring(b, to.x, to.y, nodeR * 0.5f, 12, nodeR, color.ToRgba());
+
             TMP_Text label = Label(node);
-            label.rectTransform.localPosition = to + new Vector3(7f, 3f, 0f) * inverse;
-            label.rectTransform.localScale = Vector3.one * inverse;
+            SetLocalPos(label.rectTransform, to + new Vector3(7f, 3f, 0f) * inverse);
+            SetLocalScale(label.rectTransform, Vector3.one * inverse);
             long key = Key(l);
             if (labelKeys[node] != key)
             {
                 labelKeys[node] = key;
-                label.text = l.Text != null ? l.Text
+                AvBind.Text(label, l.Text != null ? l.Text
                     : l.Action == ArrivalAction.None || l.Action == ArrivalAction.Orbit ? RouteView.Label(l)
-                    : RouteView.Label(l) + " · " + (l.Action == ArrivalAction.Land ? "LAND" : "CARGO");
+                    : RouteView.Label(l) + " · " + (l.Action == ArrivalAction.Land ? "LAND" : "CARGO"));
             }
-            if (label.color != color) label.color = color;
-            Show(label.gameObject); node++;
+            AvBind.Color(label, color);
+            AvBind.Active(label, true);
+            node++;
         }
-        int ringShown = 0;
+
         for (int i = 0; i < rings.Count; i++)
         {
             Color color = ringColors[i]; color.a *= 0.8f; RouteRing g = rings[i];
+            Rgba rgba = color.ToRgba();
             if (relief)
             {
                 Vector3 prev = At(map, g.X + g.Radius, g.Z);
@@ -480,24 +524,31 @@ internal sealed class WmcMapOverlay
                 {
                     float a = k * 2f * Mathf.PI / RingSegments;
                     Vector3 next = At(map, g.X + Mathf.Cos(a) * g.Radius, g.Z + Mathf.Sin(a) * g.Radius);
-                    Segment(line++, prev, next, LineWidth * inverse, color); prev = next;
+                    AvStrokes.Line(b, prev.x, prev.y, next.x, next.y, LineWidth * inverse, rgba);
+                    prev = next;
                 }
                 continue;
             }
-            Image r = RingImage(ringShown++);
-            r.rectTransform.localPosition = At(map, g.X, g.Z);
-            r.rectTransform.sizeDelta = Vector2.one * Mathf.Max(2f * g.Radius * map.mapDisplayFactor, NodeSize * 2f * inverse);
-            if (r.color != color) r.color = color;
-            Show(r.gameObject);
+            Vector3 center = At(map, g.X, g.Z);
+            float radius = Mathf.Max(g.Radius * map.mapDisplayFactor, NodeSize * inverse);
+            AvStrokes.Ring(b, center.x, center.y, radius, RingSegments, LineWidth * inverse, rgba);
         }
+
         for (int i = 0; i < tetherFrom.Count; i++)
         {
             if (!IconAt(tetherFrom[i], out Vector3 from) || !IconAt(tetherTo[i], out Vector3 to)) continue;
-            Color color = tetherColors[i]; color.a = 0.55f; Segment(line++, from, to, inverse, color);
+            Color color = tetherColors[i]; color.a = 0.55f;
+            AvStrokes.Line(b, from.x, from.y, to.x, to.y, inverse, color.ToRgba());
         }
-        for (int i = line; i < lines.Count; i++) HideObject(lines[i]);
-        for (int i = node; i < nodes.Count; i++) { HideObject(nodes[i]); HideObject(labels[i]); }
-        for (int i = ringShown; i < ringImages.Count; i++) HideObject(ringImages[i]);
+
+        for (int i = node; i < labels.Count; i++) AvBind.Active(labels[i], false);
+        bool anyStatic = b.Count > 0 || node > 0;
+        host.SetVisible(anyStatic);
+        if (anyStatic)
+        {
+            host.ToFirst();
+            host.Vector.Commit();
+        }
         shown = true;
     }
 
@@ -506,16 +557,9 @@ internal sealed class WmcMapOverlay
         at = default;
         if (unit == null || !DynamicMap.TryGetMapIcon(unit, out UnitMapIcon icon) || icon == null || icon.iconImage == null ||
             !icon.iconImage.gameObject.activeInHierarchy) return false;
-        at = layer.InverseTransformPoint(icon.iconImage.transform.position); at.z = 0f; return true;
-    }
-
-    private void Segment(int i, Vector3 from, Vector3 to, float width, Color color)
-    {
-        Vector3 d = to - from; Image img = Line(i); RectTransform rt = img.rectTransform;
-        rt.localPosition = from; rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-        rt.sizeDelta = new Vector2(d.magnitude, width);
-        if (img.color != color) img.color = color;
-        Show(img.gameObject);
+        at = host.Vector.rectTransform.InverseTransformPoint(icon.iconImage.transform.position);
+        at.z = 0f;
+        return true;
     }
 
     private static long Key(in RouteLeg l)
@@ -524,97 +568,78 @@ internal sealed class WmcMapOverlay
         return (((long)l.Number << 44) | (km << 24) | (eta << 4) | (long)l.Action) ^ ((long)(l.Text?.GetHashCode() ?? 0) << 12);
     }
 
-    private void AnimatePing(DynamicMap map)
-    {
-        if (pingStart < 0f) return;
-        float t = (Time.unscaledTime - pingStart) / PingSeconds;
-        if (ping == null) ping = MakeImage("WmcPing", Ring());
-        if (t >= 1f) { pingStart = -1f; HideObject(ping); return; }
-        float inverse = Inverse(map);
-        ping.rectTransform.localPosition = At(map, pingAt.x, pingAt.z);
-        ping.rectTransform.sizeDelta = inverse * Mathf.Lerp(24f, 96f, t) * Vector2.one;
-        ping.color = new Color(1f, 1f, 1f, 1f - t);
-        Show(ping.gameObject);
-    }
-
     public void Hide()
     {
         if (!shown && pingStart < 0f) return;
-        foreach (Image i in lines) HideObject(i); foreach (Image i in nodes) HideObject(i);
-        foreach (TMP_Text t in labels) HideObject(t); foreach (Image i in ringImages) HideObject(i);
-        HideObject(ping); HideObject(ghost); HideObject(ghostLabel);
-        pingStart = -1f; shown = false;
+        for (int i = 0; i < labels.Count; i++) AvBind.Active(labels[i], false);
+        AvBind.Active(ghostLabel, false);
+        host?.SetVisible(false);
+        animHost?.SetVisible(false);
+        pingStart = -1f;
+        shown = false;
     }
 
     public void Destroy()
     {
-        foreach (Image i in lines) if (i != null) UnityEngine.Object.Destroy(i.gameObject);
-        foreach (Image i in nodes) if (i != null) UnityEngine.Object.Destroy(i.gameObject);
-        foreach (TMP_Text t in labels) if (t != null) UnityEngine.Object.Destroy(t.gameObject);
-        foreach (Image i in ringImages) if (i != null) UnityEngine.Object.Destroy(i.gameObject);
-        if (ping != null) UnityEngine.Object.Destroy(ping.gameObject);
-        if (ghost != null) UnityEngine.Object.Destroy(ghost.gameObject);
-        if (ghostLabel != null) UnityEngine.Object.Destroy(ghostLabel.gameObject);
-        ghost = null; ghostLabel = null; ghostRadius = -1f;
-        lines.Clear(); nodes.Clear(); labels.Clear(); labelKeys.Clear(); ringImages.Clear();
-        ping = null; layer = null; pingStart = -1f; shown = false;
+        host?.Destroy();
+        host = null;
+        animHost = null;
+        labels.Clear();
+        labelKeys.Clear();
+        ghostLabel = null;
+        ghostRadius = -1f;
+        layer = null;
+        pingStart = -1f;
+        shown = false;
     }
 
-    private void Rebind(DynamicMap map) { Destroy(); layer = map.iconLayer.transform; }
-
-    private Image Line(int i)
+    private void Rebind(DynamicMap map)
     {
-        while (lines.Count <= i) { Image img = MakeImage("WmcRouteLine", null); img.rectTransform.pivot = new Vector2(0f, 0.5f); img.rectTransform.SetAsFirstSibling(); lines.Add(img); }
-        return lines[i];
+        Destroy();
+        layer = map.iconLayer.transform;
+        host = MapOverlayHost.Create((RectTransform)layer, "WmcMapOverlay", interactive: false, vectorCapacity: 2048, firstSibling: true);
+        if (host == null) return;
+        AvLay.Fill(host.Vector.rectTransform);
+        animHost = MapOverlayHost.Create(host.Root, "WmcMapAnim", interactive: false, vectorCapacity: 256);
+        if (animHost != null && animHost.Vector != null) AvLay.Fill(animHost.Vector.rectTransform);
+        host.SetVisible(false);
+        animHost?.SetVisible(false);
     }
-
-    private Image Node(int i) { while (nodes.Count <= i) nodes.Add(MakeImage("WmcRoutePoint", Disc())); return nodes[i]; }
 
     private TMP_Text Label(int i)
     {
         while (labels.Count <= i)
         {
-            TMP_Text t = WmcKit.Text((RectTransform)layer, new Rect(0f, 0f, LabelWidth, LabelHeight), "row-sub");
-            t.isTextObjectScaleStatic = false;
-            RectTransform rt = t.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.pivot = Vector2.zero;
-            t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow;
-            labels.Add(t); labelKeys.Add(-1L);
+            labels.Add(MakeMapLabel(host.Root));
+            labelKeys.Add(-1L);
         }
         return labels[i];
     }
 
-    private Image RingImage(int i)
+    private static TMP_Text MakeMapLabel(RectTransform parent)
     {
-        while (ringImages.Count <= i) { Image img = MakeImage("WmcOrbitRing", Ring()); img.rectTransform.SetAsFirstSibling(); ringImages.Add(img); }
-        return ringImages[i];
+        TMP_Text t = AvText.Make(parent, "Label", AvTextRole.ProseSmall, "");
+        t.color = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
+        t.isTextObjectScaleStatic = false;
+        t.raycastTarget = false;
+        t.enableWordWrapping = false;
+        t.overflowMode = TextOverflowModes.Overflow;
+        RectTransform rt = t.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = Vector2.zero;
+        rt.sizeDelta = new Vector2(LabelWidth, LabelHeight);
+        AvBind.Active(t, false);
+        return t;
     }
 
-    private Image MakeImage(string name, Sprite sprite)
+    private static void SetLocalPos(RectTransform rt, Vector3 pos)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-        var rt = (RectTransform)go.transform;
-        rt.SetParent(layer, false); rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.localScale = Vector3.one;
-        Image img = go.GetComponent<Image>(); img.sprite = sprite; img.raycastTarget = false; img.preserveAspect = sprite != null;
-        go.SetActive(false); return img;
+        if ((rt.localPosition - pos).sqrMagnitude > 1e-4f) rt.localPosition = pos;
     }
 
-    private static void Show(GameObject go) { if (!go.activeSelf) go.SetActive(true); }
-    private static void HideObject(Component c) { if (c != null && c.gameObject.activeSelf) c.gameObject.SetActive(false); }
-    internal static Sprite Disc() => disc != null ? disc : disc = Circle("WmcDisc", 16, 0f);
-    internal static Sprite Ring() => ring != null ? ring : ring = Circle("WmcRing", 64, 2f);
-
-    private static Sprite Circle(string name, int size, float stroke)
+    private static void SetLocalScale(RectTransform rt, Vector3 scale)
     {
-        float c = size * 0.5f, outer = c - 1f;
-        Texture2D tex = TextureBake.Make(name, size, size, (x, y) =>
-        {
-            float d = Mathf.Sqrt((x + 0.5f - c) * (x + 0.5f - c) + (y + 0.5f - c) * (y + 0.5f - c));
-            float a = Mathf.Clamp01(outer - d + 0.5f);
-            if (stroke > 0f) a *= Mathf.Clamp01(d - (outer - stroke) + 0.5f);
-            return new Color(1f, 1f, 1f, a);
-        });
-        Sprite s = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
-        s.name = name; s.hideFlags = HideFlags.HideAndDontSave; return s;
+        if ((rt.localScale - scale).sqrMagnitude > 1e-6f) rt.localScale = scale;
     }
 }
 

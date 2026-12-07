@@ -50,6 +50,19 @@ internal static class SpookMenuPage
     {
         AvSection section = flow.Section(AvIcon.Skull, "INCIDENT FILES", Captions[0]);
         AvNote briefing = flow.Add(new AvNote(flow.Content, AvTextRole.Prose, emphasize: true));
+        AvCellGrid switches = flow.Grid(1);
+        AvCell gigaflyHangar = switches.Toggle(
+            "GIGAFLY IN HANGARS",
+            "Make the Gigafly flyable from airbase hangars",
+            () => AircraftCapabilityState.Gigafly.HangarAvailable,
+            on =>
+            {
+                if (!GameAccess.IsServer() || !gigaflyAvailable() || !AircraftCapabilityState.Gigafly.Available) return;
+                SpookAudio.Play(SpookAudio.Stamp, .6f);
+                AircraftCapabilityState.Gigafly.SetHangarAvailable(on);
+                console.Say(on ? "GIGAFLY AVAILABLE IN HANGARS" : "GIGAFLY REMOVED FROM HANGARS", 3f);
+            },
+            AvIcon.Plane);
         var cards = new EvidenceCard[Monsters.Length];
         for (int i = 0; i < Monsters.Length; i++)
         {
@@ -96,6 +109,14 @@ internal static class SpookMenuPage
             briefing.Set(host
                 ? "Summon ahead of your aircraft. One encounter at a time; a new summon replaces the last."
                 : "Only the host can summon or banish. Your encounter defeats still count.");
+            bool gigaReady = gigaflyAvailable() && AircraftCapabilityState.Gigafly.Available;
+            gigaflyHangar.Interactable = host && gigaReady;
+            gigaflyHangar.Help = !host
+                ? "Only the host can change Gigafly hangar availability."
+                : !gigaReady
+                    ? "Enable the Gigafly airframe module to offer it in hangars."
+                    : "Switch ON to make the Gigafly selectable at airbase hangars; OFF hides it from hangars.";
+            gigaflyHangar.Refresh();
             for (int i = 0; i < Monsters.Length; i++)
             {
                 Theme theme = Monsters[i];
@@ -131,11 +152,18 @@ internal static class SpookMenuPage
         private readonly Image actionBack;
         private readonly TMP_Text status, record, feedback, unavailable;
         private readonly AvControl spawn, send;
+        private readonly string statusOut, statusOffline, statusIdle;
         private float feedbackUntil;
+        private bool refreshed;
+        private SpookBoss? shownActive;
+        private bool shownBeaten, shownAvailable, shownHost, shownKaijuBodyOut;
 
         public EvidenceCard(RectTransform parent, Theme theme, Action summon, Action banish)
         {
             this.theme = theme;
+            statusOut = theme.Name + " · " + theme.Out;
+            statusOffline = theme.Name + " · MODULE OFFLINE";
+            statusIdle = theme.Name + " · " + theme.Idle;
             Rect = AvLay.Child(parent, "Evidence " + theme.Name);
             Texture2D image = Dossier(theme.Boss);
             if (image != null)
@@ -223,11 +251,19 @@ internal static class SpookMenuPage
         public void Refresh(SpookBoss? active, bool beaten, bool available, bool host, bool kaijuBodyOut)
         {
             if (SpookConsole.Clock() >= feedbackUntil && AvText.Set(feedback, "")) Changed();
+            if (refreshed && active == shownActive && beaten == shownBeaten && available == shownAvailable &&
+                host == shownHost && kaijuBodyOut == shownKaijuBodyOut) return;
+            refreshed = true;
+            shownActive = active;
+            shownBeaten = beaten;
+            shownAvailable = available;
+            shownHost = host;
+            shownKaijuBodyOut = kaijuBodyOut;
             bool out_ = active == theme.Boss;
-            AvText.Set(status, theme.Name + " · " + (out_ ? theme.Out : !available ? "MODULE OFFLINE" : theme.Idle));
-            status.color = out_ ? new Color32(255, 195, 143, 255) : available ? theme.Accent : Muted;
-            AvText.Set(record, beaten ? "DEFEAT ON FILE" : "NO DEFEAT RECORDED");
-            record.color = beaten ? new Color32(149, 218, 174, 255) : Muted;
+            AvBind.Text(status, out_ ? statusOut : !available ? statusOffline : statusIdle);
+            AvBind.Color(status, out_ ? new Color32(255, 195, 143, 255) : available ? theme.Accent : Muted);
+            AvBind.Text(record, beaten ? "DEFEAT ON FILE" : "NO DEFEAT RECORDED");
+            AvBind.Color(record, beaten ? new Color32(149, 218, 174, 255) : Muted);
             spawn.Label = !host ? "HOST ONLY" : !available ? "MODULE OFFLINE" : out_ ? "SUMMON AGAIN" : active.HasValue ? "REPLACE ACTIVE" : "SUMMON";
             spawn.Interactable = host && available;
             spawn.Help = !host ? "Only the host can summon."

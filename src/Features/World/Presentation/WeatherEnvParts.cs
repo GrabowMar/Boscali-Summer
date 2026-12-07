@@ -9,146 +9,85 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Presentation;
 
-internal static class EnvInk
+internal readonly struct EnvDraw
 {
-    public static Color Role(string role) => AvStyleHost.FuiColor(role, Color.white);
-    public static Color State(AvState s) => Role(AvStates.Class(s));
-    public static Color Alpha(Color c, float a) { c.a = a; return c; }
-    public static Color Track() => AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
-}
+    private readonly AvQuadBuffer b;
+    private readonly float h;
 
-internal readonly struct EnvCanvas
-{
-    private readonly VertexHelper vh;
-    private readonly Rect r;
-    public EnvCanvas(VertexHelper vh, Rect r) { this.vh = vh; this.r = r; }
-
-    private Vector3 P(float x, float y) => new Vector3(r.xMin + x, r.yMax - y, 0f);
-
-    public void Quad(float x, float y, float w, float h, Color c) => QuadV(x, y, w, h, c, c);
-
-    public void QuadV(float x, float y, float w, float h, Color top, Color bottom)
+    public EnvDraw(AvQuadBuffer buffer, float height)
     {
-        if (w <= 0f || h <= 0f) return;
-        AvQuadGraphic.Emit(vh, r, x, y, w, h, top, top, bottom, bottom);
+        b = buffer;
+        h = height;
     }
 
-    public void Line(float x0, float y0, float x1, float y1, float width, Color c)
+    public AvQuadBuffer Buffer => b;
+    public float Height => h;
+
+    public void Quad(float x, float y, float w, float height, Color c)
     {
-        Vector2 a = new Vector2(x0, y0), b = new Vector2(x1, y1), d = b - a;
-        if (d.sqrMagnitude < 0.0001f) return;
-        d.Normalize();
-        Vector2 n = new Vector2(-d.y, d.x) * (width * 0.5f);
-        int i = vh.currentVertCount;
-        vh.AddVert(P(a.x - n.x, a.y - n.y), c, Vector4.zero);
-        vh.AddVert(P(a.x + n.x, a.y + n.y), c, Vector4.zero);
-        vh.AddVert(P(b.x + n.x, b.y + n.y), c, Vector4.zero);
-        vh.AddVert(P(b.x - n.x, b.y - n.y), c, Vector4.zero);
-        vh.AddTriangle(i, i + 1, i + 2);
-        vh.AddTriangle(i, i + 2, i + 3);
+        if (w <= 0f || height <= 0f) return;
+        AvStrokes.Fill(b, x, h - (y + height), w, height, c.ToRgba());
     }
 
-    public void Dashed(float x0, float y0, float x1, float y1, float width, float dash, float gap, Color c)
+    public void QuadV(float x, float y, float w, float height, Color top, Color bottom)
     {
-        float len = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-        if (len < 0.5f) return;
-        float step = dash + gap;
-        for (float t = 0f; t < len; t += step)
-        {
-            float e = Mathf.Min(t + dash, len);
-            Line(Mathf.Lerp(x0, x1, t / len), Mathf.Lerp(y0, y1, t / len),
-                Mathf.Lerp(x0, x1, e / len), Mathf.Lerp(y0, y1, e / len), width, c);
-        }
+        if (w <= 0f || height <= 0f) return;
+        Rgba t = top.ToRgba(), bt = bottom.ToRgba();
+        float yTop = h - y, yBot = yTop - height;
+        b.Add(x, yTop, x + w, yTop, x + w, yBot, x, yBot, t, t, bt, bt);
     }
 
-    public void Arc(float cx, float cy, float rx, float ry, float fromDeg, float toDeg, float width, Color c, int skip = 0)
-    {
-        int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(toDeg - fromDeg) / 4f), 4, 96);
-        float px = 0f, py = 0f;
-        for (int i = 0; i <= steps; i++)
-        {
-            float a = Mathf.Lerp(fromDeg, toDeg, i / (float)steps) * Mathf.Deg2Rad;
-            float x = cx + Mathf.Cos(a) * rx, y = cy - Mathf.Sin(a) * ry;
-            if (i > 0 && (skip <= 0 || i % (skip + 1) != 0)) Line(px, py, x, y, width, c);
-            px = x; py = y;
-        }
-    }
+    public void Line(float x0, float y0, float x1, float y1, float width, Color c) =>
+        AvStrokes.Line(b, x0, h - y0, x1, h - y1, width, c.ToRgba());
 
-    public void Ring(float cx, float cy, float rad, float width, Color c) => Arc(cx, cy, rad, rad, 0f, 360f, width, c);
+    public void Dashed(float x0, float y0, float x1, float y1, float width, float dash, float gap, Color c) =>
+        AvStrokes.DashedLine(b, x0, h - y0, x1, h - y1, dash, gap, width, c.ToRgba());
 
-    public void Disc(float cx, float cy, float rad, Color c, int segments = 24)
-    {
-        int center = vh.currentVertCount;
-        vh.AddVert(P(cx, cy), c, Vector4.zero);
-        for (int i = 0; i <= segments; i++)
-        {
-            float a = i * Mathf.PI * 2f / segments;
-            vh.AddVert(P(cx + Mathf.Cos(a) * rad, cy - Mathf.Sin(a) * rad), c, Vector4.zero);
-            if (i > 0) vh.AddTriangle(center, center + i, center + i + 1);
-        }
-    }
+    public void Arc(float cx, float cy, float radius, float fromDeg, float toDeg, int segments, float width, Color c) =>
+        AvStrokes.Arc(b, cx, h - cy, radius, fromDeg, toDeg, segments, width, c.ToRgba());
 
     public void Tri(float x0, float y0, float x1, float y1, float x2, float y2, Color c)
     {
-        int i = vh.currentVertCount;
-        vh.AddVert(P(x0, y0), c, Vector4.zero);
-        vh.AddVert(P(x1, y1), c, Vector4.zero);
-        vh.AddVert(P(x2, y2), c, Vector4.zero);
-        vh.AddTriangle(i, i + 1, i + 2);
+        Rgba col = c.ToRgba();
+        b.Add(x0, h - y0, x1, h - y1, x2, h - y2, x2, h - y2, col, col, col, col);
     }
 
-    public void Bar(float x, float y, float w, float h, float fill01, Color track, Color fill, float mark01, Color markColor)
+    public void Bar(float x, float y, float w, float height, float fill01, Color track, Color fill)
     {
-        Quad(x, y, w, h, track);
-        Quad(x, y, w * Mathf.Clamp01(fill01), h, fill);
-        if (mark01 >= 0f) Quad(x + w * Mathf.Clamp01(mark01) - 1f, y - 3f, 2f, h + 6f, markColor);
-    }
-}
-
-internal sealed class EnvGraphic : MaskableGraphic
-{
-    public Action<EnvCanvas> Draw;
-
-    public static EnvGraphic Create(RectTransform parent, string name)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(EnvGraphic));
-        go.transform.SetParent(parent, false);
-        var g = go.GetComponent<EnvGraphic>();
-        g.raycastTarget = false;
-        return g;
+        Quad(x, y, w, height, track);
+        Quad(x, y, w * Mathf.Clamp01(fill01), height, fill);
     }
 
-    protected override void OnPopulateMesh(VertexHelper vh)
-    {
-        vh.Clear();
-        Draw?.Invoke(new EnvCanvas(vh, GetPixelAdjustedRect()));
-    }
+    public static Color Track() => AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
+
+    public static Color StateColor(AvState s) => AvInk.State(s == AvState.Info ? AvState.Ready : s);
 }
 
 internal abstract class EnvPart : AvPart
 {
     protected const float Pad = 12f;
     private readonly AvFrame frame;
-    private readonly string variant;
+    private readonly string cardClass;
     private readonly List<KeyValuePair<TMP_Text, string>> tints = new List<KeyValuePair<TMP_Text, string>>(16);
-    protected EnvGraphic Art;
+    private Action<EnvDraw> drawArt;
+    private AvHelpTip helpTip;
+    protected AvVector Art;
     protected float PlacedW, PlacedH;
 
     protected EnvPart(RectTransform parent, string name, string cardVariant = "inert", bool hasBrackets = false)
     {
         Rect = AvLay.Child(parent, name);
-        variant = cardVariant;
         if (cardVariant == null) return;
+        cardClass = "card " + cardVariant;
         frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f));
         AvLay.Fill(frame.rectTransform);
         frame.Bracket = hasBrackets ? 8f : 0f;
     }
 
-    protected EnvGraphic MakeArt(Action<EnvCanvas> draw)
+    protected AvVector MakeArt(Action<EnvDraw> draw, int capacity = 64)
     {
-        Art = EnvGraphic.Create(Rect, "Art");
-        AvLay.Fill(Art.rectTransform);
-        Art.Draw = draw;
+        drawArt = draw;
+        Art = AvVector.Create(Rect, "Art", capacity);
         return Art;
     }
 
@@ -161,20 +100,32 @@ internal abstract class EnvPart : AvPart
         return t;
     }
 
-    protected void Redraw() { if (Art != null) Art.SetVerticesDirty(); }
+    protected void Redraw()
+    {
+        if (Art == null || drawArt == null || PlacedW <= 0f || PlacedH <= 0f) return;
+        Art.Buffer.Clear();
+        drawArt(new EnvDraw(Art.Buffer, PlacedH));
+        Art.Commit();
+    }
 
     public void SetHelp(string text)
     {
         if (Art == null) return;
-        Art.raycastTarget = !string.IsNullOrEmpty(text);
-        AvHelpTip.Attach(Art.gameObject, text);
+        string next = text ?? "";
+        if (helpTip != null && string.Equals(helpTip.Text, next, StringComparison.Ordinal)) return;
+        bool hasHelp = next.Length > 0;
+        if (Art.raycastTarget != hasHelp) Art.raycastTarget = hasHelp;
+        if (helpTip == null) helpTip = AvHelpTip.Attach(Art.gameObject, next);
+        else helpTip.Text = next;
     }
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
+        bool resized = !Mathf.Approximately(PlacedW, s.W) || !Mathf.Approximately(PlacedH, s.H);
         PlacedW = s.W; PlacedH = s.H;
         Layout(s.W, s.H);
+        if (resized) Redraw();
     }
 
     protected abstract void Layout(float w, float h);
@@ -184,13 +135,16 @@ internal abstract class EnvPart : AvPart
     {
         if (frame != null)
         {
-            AvStyle c = AvStyleHost.FuiStyle("card " + variant);
-            frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.Surface), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-            frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-            frame.SetVerticesDirty();
+            frame.PaintCard(cardClass, AvTheme.Surface, AvTheme.Hairline);
+            Color bracket = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+            if (frame.BracketColor != bracket)
+            {
+                frame.BracketColor = bracket;
+                frame.SetVerticesDirty();
+            }
         }
         for (int i = 0; i < tints.Count; i++)
-            if (tints[i].Value.Length > 0) tints[i].Key.color = EnvInk.Role(tints[i].Value);
+            if (tints[i].Value.Length > 0) tints[i].Key.color = AvStyleHost.FuiColor(tints[i].Value, AvInk.Ink);
         OnRestyle();
         Redraw();
     }
@@ -215,7 +169,7 @@ internal sealed class EnvConditionCard : EnvPart
 
     public EnvConditionCard(RectTransform parent) : base(parent, "Condition card", "raised", true)
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 8);
         rail = AvLay.Solid(Rect, "Rail", Color.clear);
         divider = AvLay.Solid(Rect, "Divider", Color.clear);
         code = Txt("Code", AvTextRole.Display, TextAlignmentOptions.MidlineLeft, "ink");
@@ -246,7 +200,7 @@ internal sealed class EnvConditionCard : EnvPart
     protected override void Layout(float w, float h)
     {
         AvLay.Place(rail.rectTransform, 0f, 0f, 3f, h);
-        AvLay.Place(glyph.rectTransform, Pad + 4f, 12f, 44f, 44f);
+        AvLay.Place(glyph.Rect, Pad + 4f, 12f, 44f, 44f);
         AvLay.Place(code, Pad + 58f, 12f, Mathf.Max(1f, 64f), 44f);
         float wx = Pad + 128f, catW = 84f, ww = w - wx - catW - Pad;
         AvLay.Place(word, wx, 12f, Mathf.Max(1f, ww), 26f);
@@ -256,24 +210,25 @@ internal sealed class EnvConditionCard : EnvPart
         AvLay.Place(divider.rectTransform, Pad, 66f, w - 2f * Pad, 1f);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float wx = Pad + 128f, catW = 84f, bw = PlacedW - wx - catW - Pad;
         if (bw <= 0f) return;
-        c.Bar(wx, 58f, bw, 4f, coverFrac, EnvInk.Track(), EnvInk.State(state == AvState.Info ? AvState.Ready : state), -1f, Color.clear);
+        c.Bar(wx, 58f, bw, 4f, coverFrac, EnvDraw.Track(), EnvDraw.StateColor(state));
     }
 
     private void Tint()
     {
         bool alarm = state == AvState.Caution || state == AvState.Danger;
-        Color s = EnvInk.State(state);
+        Color s = AvInk.State(state);
         rail.color = s;
-        glyph.color = alarm ? s : EnvInk.Role("ink");
-        word.color = alarm ? s : EnvInk.Role("ink");
-        code.color = alarm ? s : EnvInk.Role("ink");
+        Color ink = alarm ? s : AvInk.Ink;
+        glyph.SetColor(ink);
+        word.color = ink;
+        code.color = ink;
         bool catAlarm = catState == AvState.Caution || catState == AvState.Danger;
-        catValue.color = catAlarm ? EnvInk.State(catState) : EnvInk.Role("ink");
-        divider.color = EnvInk.Alpha(EnvInk.Role("hairline"), 0.9f);
+        catValue.color = catAlarm ? AvInk.State(catState) : AvInk.Ink;
+        divider.color = AvInk.Hairline.WithAlpha(0.9f);
     }
 
     protected override void OnRestyle() => Tint();
@@ -301,7 +256,7 @@ internal sealed class EnvProfile : EnvPart
 
     public EnvProfile(RectTransform parent) : base(parent, "Vertical profile")
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 128);
         for (int i = 0; i < MaxTicks; i++)
             ticks[i] = Txt("Tick" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight, "ink-muted");
         topLabel = Txt("Top", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
@@ -333,7 +288,7 @@ internal sealed class EnvProfile : EnvPart
         for (int i = 0; i < MaxTicks; i++)
         {
             AvText.Set(ticks[i], i < tickCount ? AvNum.Fixed(tickAlt[i], 0) : "");
-            ticks[i].gameObject.SetActive(i < tickCount);
+            AvBind.Active(ticks[i], i < tickCount);
         }
         Tint();
         Redraw();
@@ -366,45 +321,45 @@ internal sealed class EnvProfile : EnvPart
             AvLay.Place(who[i], x, y, Mathf.Max(1f, lw), 16f);
             last = y;
         }
-        camLabel.gameObject.SetActive(d.HasCamera);
+        AvBind.Active(camLabel, d.HasCamera);
         AvLay.Place(empty, PlotX + 8f, plotBottom - 22f, Mathf.Max(1f, w - PlotX - LabelW - 16f), 15f);
-        empty.gameObject.SetActive(!d.HasCamera);
+        AvBind.Active(empty, !d.HasCamera);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float w = PlacedW;
         if (w <= 0f) return;
         float x0 = PlotX, x1 = w - LabelW;
-        Color grid = EnvInk.Alpha(EnvInk.Role("hairline"), 0.8f);
+        Color grid = AvInk.Hairline.WithAlpha(0.8f);
         for (int i = 0; i < tickCount; i++) c.Line(x0, Y(tickAlt[i]), x1, Y(tickAlt[i]), 1f, grid);
-        c.Line(x0, PlotTop - 4f, x0, plotBottom + 4f, 1f, EnvInk.Role("frame"));
+        c.Line(x0, PlotTop - 4f, x0, plotBottom + 4f, 1f, AvInk.Frame);
 
         float yTop = Y(d.Top), yBase = Y(d.Base);
-        Color cloud = EnvInk.Role("ink-dim");
-        c.QuadV(x0 + 1f, yTop, x1 - x0 - 1f, Mathf.Max(2f, yBase - yTop), EnvInk.Alpha(cloud, 0.10f), EnvInk.Alpha(cloud, 0.34f));
+        Color cloud = AvInk.Dim;
+        c.QuadV(x0 + 1f, yTop, x1 - x0 - 1f, Mathf.Max(2f, yBase - yTop), cloud.WithAlpha(0.10f), cloud.WithAlpha(0.34f));
         for (float x = x0 + 8f; x < x1 - 2f; x += 12f)
-            c.Line(x, yTop + 3f, x, Mathf.Max(yTop + 3f, yBase - 3f), 1f, EnvInk.Alpha(cloud, 0.10f));
-        c.Line(x0, yTop, x1, yTop, 1.5f, EnvInk.Alpha(cloud, 0.85f));
-        c.Line(x0, yBase, x1, yBase, 1.5f, EnvInk.Alpha(cloud, 0.85f));
+            c.Line(x, yTop + 3f, x, Mathf.Max(yTop + 3f, yBase - 3f), 1f, cloud.WithAlpha(0.10f));
+        c.Line(x0, yTop, x1, yTop, 1.5f, cloud.WithAlpha(0.85f));
+        c.Line(x0, yBase, x1, yBase, 1.5f, cloud.WithAlpha(0.85f));
 
-        c.Line(x1, yTop, x1 + 6f, yTop, 1f, EnvInk.Alpha(cloud, 0.6f));
-        c.Line(x1, yBase, x1 + 6f, yBase, 1f, EnvInk.Alpha(cloud, 0.6f));
+        c.Line(x1, yTop, x1 + 6f, yTop, 1f, cloud.WithAlpha(0.6f));
+        c.Line(x1, yBase, x1 + 6f, yBase, 1f, cloud.WithAlpha(0.6f));
 
         if (!d.HasCamera) return;
-        Color s = EnvInk.State(d.State == AvState.Info ? AvState.Ready : d.State);
+        Color s = EnvDraw.StateColor(d.State);
         float yc = Y(d.CameraAlt);
         c.Dashed(x0, yc, x1 - 16f, yc, 1.5f, 5f, 4f, s);
         float mx = x1 - 8f;
         c.Tri(mx - 8f, yc, mx + 6f, yc - 6f, mx + 6f, yc + 6f, s);
-        c.Line(x1, yc, x1 + 6f, yc, 1f, EnvInk.Alpha(s, 0.8f));
+        c.Line(x1, yc, x1 + 6f, yc, 1f, s.WithAlpha(0.8f));
     }
 
     private void Tint()
     {
-        Color s = EnvInk.State(d.State == AvState.Info ? AvState.Ready : d.State);
+        Color s = EnvDraw.StateColor(d.State);
         camLabel.color = s;
-        status.color = d.State == AvState.Caution || d.State == AvState.Danger ? s : EnvInk.Role("ink-dim");
+        status.color = d.State == AvState.Caution || d.State == AvState.Danger ? s : AvInk.Dim;
     }
 
     protected override void OnRestyle() => Tint();
@@ -426,7 +381,7 @@ internal sealed class EnvSunCard : EnvPart
 
     public EnvSunCard(RectTransform parent) : base(parent, "Sun card")
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 64);
         elevKey = Txt("ElevKey", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "key");
         elevKey.text = "SUN ELEVATION";
         elev = Txt("Elev", AvTextRole.Display, TextAlignmentOptions.MidlineLeft, "ink", false, true);
@@ -458,7 +413,7 @@ internal sealed class EnvSunCard : EnvPart
         bool evChanged = evt.text != (data.Event ?? "");
         AvText.Set(evt, data.Event);
         light.color = data.LightState == AvState.Caution || data.LightState == AvState.Danger
-            ? EnvInk.State(data.LightState) : EnvInk.Role("ink");
+            ? AvInk.State(data.LightState) : AvInk.Ink;
         Redraw();
         if (evChanged) Changed();
         if (PlacedW > 0f) Layout(PlacedW, Measure(PlacedW));
@@ -483,24 +438,26 @@ internal sealed class EnvSunCard : EnvPart
         AvLay.Place(setText, Pad + ArcW - 118f, 84f, Mathf.Max(1f, 118f), 16f);
         float e = EventH(w);
         if (e > 0f) AvLay.Place(evt, Pad, DiagramH + 2f, Mathf.Max(1f, w - 2f * Pad), e);
-        evt.gameObject.SetActive(e > 0f);
+        AvBind.Active(evt, e > 0f);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
-        Color dim = EnvInk.Alpha(EnvInk.Role("ink-muted"), 0.9f);
+        Color dim = AvInk.Muted.WithAlpha(0.9f);
+        Color track = EnvDraw.Track();
+        Color day = AvInk.Key.WithAlpha(0.65f);
+        Color ink = AvInk.Ink;
         float t = ((d.TimeOfDay % 24f) + 24f) % 24f;
         float cell = ArcW / 24f;
         for (int hour = 0; hour < 24; hour++)
         {
             bool daylight = d.PolarDay || (!d.PolarNight && hour + .5f >= d.Sunrise && hour + .5f < d.Sunset);
-            c.Quad(Pad + hour * cell, 26f, cell - 2f, 32f,
-                daylight ? EnvInk.Alpha(EnvInk.Role("key"), .65f) : EnvInk.Track());
+            c.Quad(Pad + hour * cell, 26f, cell - 2f, 32f, daylight ? day : track);
             c.Line(Pad + hour * cell, 62f, Pad + hour * cell, hour % 6 == 0 ? 72f : 67f, 1f, dim);
         }
         float cursor = Pad + t / 24f * ArcW;
-        c.Line(cursor, 20f, cursor, 75f, 2f, EnvInk.Role("ink"));
-        c.Quad(cursor - 3f, 17f, 6f, 4f, EnvInk.Role("ink"));
+        c.Line(cursor, 20f, cursor, 75f, 2f, ink);
+        c.Quad(cursor - 3f, 17f, 6f, 4f, ink);
     }
 }
 
@@ -519,7 +476,7 @@ internal sealed class EnvMoonCard : EnvPart
 
     public EnvMoonCard(RectTransform parent) : base(parent, "Moon card")
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 8);
         key = Txt("Key", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "key");
         key.text = "PHASE";
         phase = Txt("Phase", AvTextRole.Title, TextAlignmentOptions.MidlineLeft, "ink", false, true);
@@ -559,13 +516,13 @@ internal sealed class EnvMoonCard : EnvPart
         AvLay.Place(glow, x, 48f, Mathf.Max(1f, rw - 96f), 18f);
         float g = GuideH(w);
         if (g > 0f) AvLay.Place(guidance, Pad, DiagramH + 2f, Mathf.Max(1f, w - 2f * Pad), g);
-        guidance.gameObject.SetActive(g > 0f);
+        AvBind.Active(guidance, g > 0f);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float bw = PlacedW - 2f * Pad;
-        if (bw > 0f) c.Bar(Pad, 71f, bw, 3f, d.Lit, EnvInk.Track(), EnvInk.Role("ink-dim"), -1f, Color.clear);
+        if (bw > 0f) c.Bar(Pad, 71f, bw, 3f, d.Lit, EnvDraw.Track(), AvInk.Dim);
     }
 }
 
@@ -585,7 +542,7 @@ internal sealed class EnvWindCard : EnvPart
 
     public EnvWindCard(RectTransform parent) : base(parent, "Wind card")
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 32);
         north = Txt("North", AvTextRole.Micro, TextAlignmentOptions.Center, "key");
         north.text = "N  E  S  W  N";
         speedKey = Txt("SpeedKey", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "key");
@@ -605,15 +562,14 @@ internal sealed class EnvWindCard : EnvPart
         AvText.Set(speed, AvNum.Fixed(data.Kts, 0) + " KT");
         AvText.Set(bearings, "FROM " + AvNum.Fixed(data.From, 0).PadLeft(3, '0') + "° " + data.Cardinal + "   TO " + AvNum.Fixed(data.To, 0).PadLeft(3, '0') + "°");
         AvText.Set(turbValue, AvStates.Glyph(data.TurbState) + data.TurbWord + "  " + AvNum.Fixed(data.Turbulence, 2));
-        bool changed = advisory.text != AdvisoryText();
-        AvText.Set(advisory, AdvisoryText());
+        bool changed = advisory.text != "";
+        AvText.Set(advisory, "");
         Tint();
         Redraw();
         if (changed) Changed();
         if (PlacedW > 0f) Layout(PlacedW, Measure(PlacedW));
     }
 
-    private string AdvisoryText() => "";
     private float AdvH(float width) => advisory.text.Length == 0 ? 0f : AvText.Height(advisory, width - 2f * Pad);
 
     public override float Measure(float width)
@@ -633,14 +589,14 @@ internal sealed class EnvWindCard : EnvPart
         AvLay.Place(turbValue, x + rw * 0.45f, 78f, Mathf.Max(1f, rw * 0.55f), 18f);
         float a = AdvH(w);
         if (a > 0f) AvLay.Place(advisory, Pad, DiagramH + 2f, Mathf.Max(1f, w - 2f * Pad), a);
-        advisory.gameObject.SetActive(a > 0f);
+        AvBind.Active(advisory, a > 0f);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
-        Color ink = EnvInk.Role("ink"), dim = EnvInk.Alpha(EnvInk.Role("ink-muted"), 0.9f);
+        Color ink = AvInk.Ink, dim = AvInk.Muted.WithAlpha(0.9f), track = EnvDraw.Track();
         float tapeW = 2f * DialR + 8f;
-        c.Quad(Pad, 30f, tapeW, 34f, EnvInk.Track());
+        c.Quad(Pad, 30f, tapeW, 34f, track);
         for (int i = 0; i <= 16; i++)
         {
             float at = Pad + i * tapeW / 16f;
@@ -648,27 +604,148 @@ internal sealed class EnvWindCard : EnvPart
         }
         if (d.Kts >= 0.5f)
         {
-            Color s = d.State == AvState.Caution || d.State == AvState.Danger ? EnvInk.State(d.State) : ink;
+            Color s = d.State == AvState.Caution || d.State == AvState.Danger ? AvInk.State(d.State) : ink;
             float at = Pad + Mathf.Repeat(d.From, 360f) / 360f * tapeW;
             c.Line(at, 27f, at, 70f, 2f, s);
             c.Quad(at - 3f, 68f, 6f, 4f, s);
         }
         float x = Pad + 2f * DialR + 24f, rw = PlacedW - x - Pad;
         if (rw > 0f)
-            c.Bar(x, 98f, rw, 6f, Mathf.Clamp01(d.Turbulence / 0.8f), EnvInk.Track(),
-                EnvInk.State(d.TurbState == AvState.Info ? AvState.Ready : d.TurbState), -1f, Color.clear);
+            c.Bar(x, 98f, rw, 6f, Mathf.Clamp01(d.Turbulence / 0.8f), track, EnvDraw.StateColor(d.TurbState));
     }
 
     private void Tint()
     {
         bool alarm = d.State == AvState.Caution || d.State == AvState.Danger;
-        advisory.color = alarm ? EnvInk.State(d.State) : EnvInk.Role("ink-dim");
+        Color ink = AvInk.Ink;
+        advisory.color = alarm ? AvInk.State(d.State) : AvInk.Dim;
         bool ta = d.TurbState == AvState.Caution || d.TurbState == AvState.Danger;
-        turbValue.color = ta ? EnvInk.State(d.TurbState) : EnvInk.Role("ink");
-        speed.color = alarm ? EnvInk.State(d.State) : EnvInk.Role("ink");
+        turbValue.color = ta ? AvInk.State(d.TurbState) : ink;
+        speed.color = alarm ? AvInk.State(d.State) : ink;
     }
 
     protected override void OnRestyle() => Tint();
+}
+
+internal static class EnvWeatherArt
+{
+    private static readonly float[] CloudOutline =
+    {
+        .13f,.34f, .15f,.46f, .24f,.51f, .31f,.49f,
+        .36f,.64f, .49f,.69f, .60f,.61f, .67f,.62f,
+        .79f,.55f, .83f,.42f, .79f,.32f, .13f,.32f
+    };
+
+    public static void Sun(AvQuadBuffer b, float cx, float cy, float radius, float rayInner, float rayOuter, float width, Rgba col)
+    {
+        AvStrokes.Ring(b, cx, cy, radius, 16, width, col);
+        for (int k = 0; k < 8; k++)
+        {
+            float a = k * Mathf.PI / 4f;
+            float cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+            AvStrokes.Line(b, cx + cos * rayInner, cy + sin * rayInner, cx + cos * rayOuter, cy + sin * rayOuter, width, col);
+        }
+    }
+
+    public static void Drops(AvQuadBuffer b, float cx, float cy, float spacing, float dx0, float dy0, float dx1, float dy1, float width, Rgba col)
+    {
+        for (int k = -1; k <= 1; k++)
+            AvStrokes.Line(b, cx + k * spacing + dx0, cy + dy0, cx + k * spacing + dx1, cy + dy1, width, col);
+    }
+
+    public static void Bolt(AvQuadBuffer b, float cx, float cy, float sx, float sy, float width, Rgba col)
+    {
+        float x0 = cx + 2f * sx, y0 = cy - 2f * sy;
+        float x1 = cx - 2f * sx, y1 = cy - 7f * sy;
+        float x2 = cx + 3f * sx, y2 = cy - 7f * sy;
+        float x3 = cx - 1f * sx, y3 = cy - 13f * sy;
+        AvStrokes.Line(b, x0, y0, x1, y1, width, col);
+        AvStrokes.Line(b, x1, y1, x2, y2, width, col);
+        AvStrokes.Line(b, x2, y2, x3, y3, width, col);
+    }
+
+    public static void Flake(AvQuadBuffer b, float cx, float cy, float r, float width, Rgba col)
+    {
+        float x = r * 0.866f, y = r * 0.5f;
+        AvStrokes.Line(b, cx, cy - r, cx, cy + r, width, col);
+        AvStrokes.Line(b, cx - x, cy - y, cx + x, cy + y, width, col);
+        AvStrokes.Line(b, cx - x, cy + y, cx + x, cy - y, width, col);
+    }
+
+    public static void Mist(AvQuadBuffer b, float cx, float cy, float width, Rgba col)
+    {
+        AvStrokes.Line(b, cx - 11f, cy + 6f, cx + 9f, cy + 6f, width, col);
+        AvStrokes.Line(b, cx - 8f, cy, cx + 12f, cy, width, col);
+        AvStrokes.Line(b, cx - 11f, cy - 6f, cx + 9f, cy - 6f, width, col);
+    }
+
+    public static void Disc(AvQuadBuffer b, float cx, float cy, float rad, Rgba col, int segments = 16)
+    {
+        int pairs = segments / 2;
+        if (pairs < 1) pairs = 1;
+        float step = Mathf.PI * 2f / (pairs * 2);
+        for (int i = 0; i < pairs; i++)
+        {
+            float a0 = i * 2 * step, a1 = a0 + step, a2 = a1 + step;
+            b.Add(
+                cx, cy,
+                cx + Mathf.Cos(a0) * rad, cy + Mathf.Sin(a0) * rad,
+                cx + Mathf.Cos(a1) * rad, cy + Mathf.Sin(a1) * rad,
+                cx + Mathf.Cos(a2) * rad, cy + Mathf.Sin(a2) * rad,
+                col, col, col, col);
+        }
+    }
+
+    public static void CloudFilled(AvQuadBuffer b, float cx, float cy, Rgba col)
+    {
+        Disc(b, cx - 7f, cy - 1f, 5f, col, 16);
+        Disc(b, cx, cy + 3f, 7f, col, 16);
+        Disc(b, cx + 8f, cy - 1f, 5f, col, 16);
+        AvStrokes.Fill(b, cx - 7f, cy - 6f, 15f, 5f, col);
+    }
+
+    public static void DrawRegime(AvQuadBuffer b, float w, float h, WeatherRegimeType kind, bool snow, Rgba col)
+    {
+        float stroke = Mathf.Clamp(Mathf.Min(w, h) * 0.07f, 1.4f, 3.8f);
+        if (kind == WeatherRegimeType.Clear)
+        {
+            float rad = 0.22f * w;
+            Sun(b, 0.5f * w, 0.5f * h, rad, rad * 1.35f, rad * 1.8f, stroke, col);
+            return;
+        }
+
+        if (kind == WeatherRegimeType.Fair || kind == WeatherRegimeType.Scattered)
+        {
+            float rad = (kind == WeatherRegimeType.Fair ? 0.18f : 0.14f) * w;
+            Sun(b, 0.34f * w, 0.62f * h, rad, rad * 1.35f, rad * 1.8f, stroke, col);
+        }
+
+        for (int i = 2; i < CloudOutline.Length; i += 2)
+            AvStrokes.Line(b, CloudOutline[i - 2] * w, CloudOutline[i - 1] * h, CloudOutline[i] * w, CloudOutline[i + 1] * h, stroke, col);
+
+        if (kind == WeatherRegimeType.Broken)
+            AvStrokes.Line(b, 0.3f * w, 0.12f * h, 0.73f * w, 0.12f * h, stroke, col);
+        else if (kind == WeatherRegimeType.Overcast)
+        {
+            AvStrokes.Line(b, 0.18f * w, 0.14f * h, 0.82f * w, 0.14f * h, stroke, col);
+            AvStrokes.Line(b, 0.29f * w, 0.06f * h, 0.71f * w, 0.06f * h, stroke, col);
+        }
+        else if (kind == WeatherRegimeType.RainSquall && snow)
+        {
+            float r = 0.08f * Mathf.Min(w, h);
+            Flake(b, 0.3f * w, 0.14f * h, r, stroke, col);
+            Flake(b, 0.5f * w, 0.14f * h, r, stroke, col);
+            Flake(b, 0.7f * w, 0.14f * h, r, stroke, col);
+        }
+        else if (kind == WeatherRegimeType.RainSquall)
+        {
+            Drops(b, 0.53f * w, 0.24f * h, 0.21f * w, 0f, 0f, -0.07f * w, -0.20f * h, stroke, col);
+        }
+        else if (kind == WeatherRegimeType.Storm)
+        {
+            Bolt(b, 0.49f * w, 0.34f * h, 0.025f * w, 0.025f * h, stroke, col);
+        }
+    }
 }
 
 internal sealed class EnvStateRow : EnvPart
@@ -679,10 +756,11 @@ internal sealed class EnvStateRow : EnvPart
     private readonly TMP_Text[] labels = new TMP_Text[5];
     private int mask;
     private AvState state = AvState.Info;
+    private bool snow;
 
     public EnvStateRow(RectTransform parent) : base(parent, "State row")
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 160);
         for (int i = 0; i < labels.Length; i++)
         {
             labels[i] = Txt("Label" + i, AvTextRole.Micro, TextAlignmentOptions.Center, "ink-dim", false, true);
@@ -700,7 +778,12 @@ internal sealed class EnvStateRow : EnvPart
         _ => Cloud,
     };
 
-    public void SetSnow(bool snow) => AvText.Set(labels[2], snow ? "SNOW" : "RAIN");
+    public void SetSnow(bool value)
+    {
+        if (snow == value) return;
+        snow = value;
+        AvText.Set(labels[2], value ? "SNOW" : "RAIN");
+    }
 
     public void Set(int litMask, AvState s)
     {
@@ -712,11 +795,14 @@ internal sealed class EnvStateRow : EnvPart
     private void Apply()
     {
         bool alarm = state == AvState.Caution || state == AvState.Danger;
+        Color onCol = alarm ? AvInk.State(state) : AvInk.Ink;
+        Color offCol = AvInk.Dim;
         for (int i = 0; i < labels.Length; i++)
         {
             bool on = (mask & (1 << i)) != 0;
-            AvText.Set(labels[i], (on && alarm && i == 3 ? AvStates.Glyph(state) : "") + Names[i]);
-            labels[i].color = on ? (alarm ? EnvInk.State(state) : EnvInk.Role("ink")) : EnvInk.Role("ink-dim");
+            string word = i == 2 && snow ? "SNOW" : Names[i];
+            AvText.Set(labels[i], (on && alarm && i == 3 ? AvStates.Glyph(state) : "") + word);
+            labels[i].color = on ? onCol : offCol;
         }
         Redraw();
     }
@@ -735,71 +821,42 @@ internal sealed class EnvStateRow : EnvPart
         Apply();
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float w = PlacedW;
         if (w <= 0f) return;
         float cw = w / labels.Length;
         bool alarm = state == AvState.Caution || state == AvState.Danger;
-        Color lit = EnvInk.State(state == AvState.Info ? AvState.Ready : state);
-        Color ink = EnvInk.Role("ink");
+        Color lit = EnvDraw.StateColor(state);
+        Color ink = AvInk.Ink;
+        Color dim = AvInk.Dim.WithAlpha(0.6f);
+        AvQuadBuffer b = c.Buffer;
+        float h = c.Height;
         for (int i = 0; i < labels.Length; i++)
         {
             bool on = (mask & (1 << i)) != 0;
             float x = i * cw, cx = x + cw * 0.5f;
-            Color col = on ? (alarm ? lit : ink) : EnvInk.Alpha(EnvInk.Role("ink-dim"), 0.6f);
+            Rgba col = (on ? (alarm ? lit : ink) : dim).ToRgba();
             if (on)
             {
-                c.Quad(x + 3f, 3f, cw - 6f, H - 6f, EnvInk.Alpha(lit, 0.14f));
+                c.Quad(x + 3f, 3f, cw - 6f, H - 6f, lit.WithAlpha(0.14f));
                 c.Quad(x + 3f, 3f, cw - 6f, 2f, lit);
             }
             switch (i)
             {
-                case 0: DrawSun(c, cx, 22f, col); break;
-                case 1: DrawCloud(c, cx, 22f, col); break;
-                case 2: DrawCloud(c, cx, 17f, col); DrawDrops(c, cx, 22f, col); break;
-                case 3: DrawCloud(c, cx, 17f, col); DrawBolt(c, cx, 22f, col); break;
-                default: DrawMist(c, cx, 22f, col); break;
+                case 0: EnvWeatherArt.Sun(b, cx, h - 22f, 6f, 9f, 13f, 1.6f, col); break;
+                case 1: EnvWeatherArt.CloudFilled(b, cx, h - 22f, col); break;
+                case 2:
+                    EnvWeatherArt.CloudFilled(b, cx, h - 17f, col);
+                    EnvWeatherArt.Drops(b, cx, h - 22f, 6f, 1.5f, -3f, -1.5f, -10f, 1.6f, col);
+                    break;
+                case 3:
+                    EnvWeatherArt.CloudFilled(b, cx, h - 17f, col);
+                    EnvWeatherArt.Bolt(b, cx, h - 22f, 1f, 1f, 1.8f, col);
+                    break;
+                default: EnvWeatherArt.Mist(b, cx, h - 22f, 1.8f, col); break;
             }
         }
-    }
-
-    private static void DrawSun(EnvCanvas c, float cx, float cy, Color col)
-    {
-        c.Ring(cx, cy, 6f, 1.6f, col);
-        for (int k = 0; k < 8; k++)
-        {
-            float a = k * Mathf.PI / 4f;
-            c.Line(cx + Mathf.Cos(a) * 9f, cy + Mathf.Sin(a) * 9f, cx + Mathf.Cos(a) * 13f, cy + Mathf.Sin(a) * 13f, 1.6f, col);
-        }
-    }
-
-    private static void DrawCloud(EnvCanvas c, float cx, float cy, Color col)
-    {
-        c.Disc(cx - 7f, cy + 1f, 5f, col, 16);
-        c.Disc(cx, cy - 3f, 7f, col, 16);
-        c.Disc(cx + 8f, cy + 1f, 5f, col, 16);
-        c.Quad(cx - 7f, cy + 1f, 15f, 5f, col);
-    }
-
-    private static void DrawDrops(EnvCanvas c, float cx, float cy, Color col)
-    {
-        for (int k = -1; k <= 1; k++)
-            c.Line(cx + k * 6f + 1.5f, cy + 3f, cx + k * 6f - 1.5f, cy + 10f, 1.6f, col);
-    }
-
-    private static void DrawBolt(EnvCanvas c, float cx, float cy, Color col)
-    {
-        c.Line(cx + 2f, cy + 2f, cx - 2f, cy + 7f, 1.8f, col);
-        c.Line(cx - 2f, cy + 7f, cx + 3f, cy + 7f, 1.8f, col);
-        c.Line(cx + 3f, cy + 7f, cx - 1f, cy + 13f, 1.8f, col);
-    }
-
-    private static void DrawMist(EnvCanvas c, float cx, float cy, Color col)
-    {
-        c.Line(cx - 11f, cy - 6f, cx + 9f, cy - 6f, 1.8f, col);
-        c.Line(cx - 8f, cy, cx + 12f, cy, 1.8f, col);
-        c.Line(cx - 11f, cy + 6f, cx + 9f, cy + 6f, 1.8f, col);
     }
 }
 
@@ -811,6 +868,10 @@ internal sealed class EnvOutlookStrip : EnvPart
     private readonly WeatherGlyph[] glyph;
     private readonly float[] rain;
     private readonly AvState[] state;
+    private readonly bool[] cellSeen, lastNow, lastShowGlyph, lastSnow;
+    private readonly WeatherRegimeType[] lastRegime;
+    private readonly string[] lastTime, lastCode;
+    private readonly int[] lastRainQ;
     private int nowIndex;
 
     public EnvOutlookStrip(RectTransform parent, int cells) : base(parent, "Outlook strip")
@@ -818,7 +879,10 @@ internal sealed class EnvOutlookStrip : EnvPart
         count = cells;
         time = new TMP_Text[cells]; code = new TMP_Text[cells];
         glyph = new WeatherGlyph[cells]; rain = new float[cells]; state = new AvState[cells];
-        MakeArt(Paint);
+        cellSeen = new bool[cells]; lastNow = new bool[cells]; lastShowGlyph = new bool[cells]; lastSnow = new bool[cells];
+        lastRegime = new WeatherRegimeType[cells]; lastTime = new string[cells]; lastCode = new string[cells];
+        lastRainQ = new int[cells];
+        MakeArt(Paint, 32);
         for (int i = 0; i < cells; i++)
         {
             time[i] = Txt("Time" + i, AvTextRole.Micro, TextAlignmentOptions.Center, "ink-dim", false, true);
@@ -832,12 +896,31 @@ internal sealed class EnvOutlookStrip : EnvPart
     public void Set(int i, string timeText, bool isNow, WeatherRegimeType regime, string codeText, float rainProbability, AvState s, bool showGlyph = true, bool snow = false)
     {
         if (i < 0 || i >= count) return;
-        AvText.Set(time[i], timeText);
+        float clampedRain = Mathf.Clamp01(rainProbability);
+        int rainQ = AvBindMath.QuantizeStep(clampedRain, 0.01f);
+        string nextTime = timeText ?? "";
+        string nextCode = codeText ?? "";
+        if (cellSeen[i] && lastNow[i] == isNow && lastRegime[i] == regime && lastRainQ[i] == rainQ &&
+            state[i] == s && lastShowGlyph[i] == showGlyph && lastSnow[i] == snow &&
+            string.Equals(lastTime[i], nextTime, StringComparison.Ordinal) &&
+            string.Equals(lastCode[i], nextCode, StringComparison.Ordinal))
+            return;
+
+        cellSeen[i] = true;
+        lastNow[i] = isNow;
+        lastRegime[i] = regime;
+        lastRainQ[i] = rainQ;
+        lastShowGlyph[i] = showGlyph;
+        lastSnow[i] = snow;
+        lastTime[i] = nextTime;
+        lastCode[i] = nextCode;
+
+        AvText.Set(time[i], nextTime);
         bool alarm = s == AvState.Caution || s == AvState.Danger;
-        AvText.Set(code[i], (alarm ? AvStates.Glyph(s) : "") + (codeText ?? ""));
-        glyph[i].gameObject.SetActive(showGlyph);
+        AvText.Set(code[i], (alarm ? AvStates.Glyph(s) : "") + nextCode);
+        AvBind.Active(glyph[i].Rect, showGlyph);
         glyph[i].SetKind(regime, snow);
-        rain[i] = Mathf.Clamp01(rainProbability);
+        rain[i] = clampedRain;
         state[i] = s;
         if (isNow) nowIndex = i;
         Tint(i);
@@ -847,9 +930,9 @@ internal sealed class EnvOutlookStrip : EnvPart
     private void Tint(int i)
     {
         bool alarm = state[i] == AvState.Caution || state[i] == AvState.Danger;
-        Color c = alarm ? EnvInk.State(state[i]) : EnvInk.Role(state[i] == AvState.Inert ? "ink-dim" : "ink");
-        glyph[i].color = c; code[i].color = c;
-        glyph[i].SetVerticesDirty();
+        Color c = alarm ? AvInk.State(state[i]) : (state[i] == AvState.Inert ? AvInk.Dim : AvInk.Ink);
+        glyph[i].SetColor(c);
+        code[i].color = c;
     }
 
     public override float Measure(float width) => H;
@@ -861,7 +944,7 @@ internal sealed class EnvOutlookStrip : EnvPart
         {
             float x = 4f + i * cw;
             AvLay.Place(time[i], x, 5f, Mathf.Max(1f, cw), 16f);
-            AvLay.Place(glyph[i].rectTransform, x + (cw - 26f) * 0.5f, 23f, 26f, 26f);
+            AvLay.Place(glyph[i].Rect, x + (cw - 26f) * 0.5f, 23f, 26f, 26f);
             AvLay.Place(code[i], x, 51f, Mathf.Max(1f, cw), 16f);
         }
     }
@@ -872,142 +955,66 @@ internal sealed class EnvOutlookStrip : EnvPart
         for (int i = 0; i < count; i++) Tint(i);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float w = PlacedW;
         if (w <= 0f) return;
         float cw = (w - 8f) / count;
+        Color track = EnvDraw.Track(), nowBg = AvInk.Ink.WithAlpha(0.08f), dim = AvInk.Dim;
         for (int i = 0; i < count; i++)
         {
             float x = 4f + i * cw;
             bool alarm = state[i] == AvState.Caution || state[i] == AvState.Danger;
-            Color s = EnvInk.State(state[i] == AvState.Info ? AvState.Ready : state[i]);
-            if (i == nowIndex) c.Quad(x + 1f, 2f, cw - 2f, H - 4f, EnvInk.Alpha(EnvInk.Role("ink"), 0.08f));
-            c.Bar(x + 6f, H - 8f, cw - 12f, 3f, rain[i], EnvInk.Track(), alarm ? s : EnvInk.Role("ink-dim"), -1f, Color.clear);
+            Color s = EnvDraw.StateColor(state[i]);
+            if (i == nowIndex) c.Quad(x + 1f, 2f, cw - 2f, H - 4f, nowBg);
+            c.Bar(x + 6f, H - 8f, cw - 12f, 3f, rain[i], track, alarm ? s : dim);
         }
     }
 }
 
-internal sealed class WeatherGlyph : MaskableGraphic
+internal sealed class WeatherGlyph
 {
-    private static readonly float[] CloudOutline =
-    {
-        .13f,.34f, .15f,.46f, .24f,.51f, .31f,.49f,
-        .36f,.64f, .49f,.69f, .60f,.61f, .67f,.62f,
-        .79f,.55f, .83f,.42f, .79f,.32f, .13f,.32f
-    };
+    private readonly AvVector vector;
     private WeatherRegimeType kind = WeatherRegimeType.Clear;
-    private bool snow;
+    private bool snow, drawn;
 
-    protected override void Awake()
+    public RectTransform Rect { get; }
+
+    private WeatherGlyph(RectTransform rect, AvVector vector)
     {
-        base.Awake();
-        raycastTarget = false;
+        Rect = rect;
+        this.vector = vector;
     }
 
     public static WeatherGlyph Create(RectTransform parent, Rect area)
     {
-        var obj = new GameObject("WeatherGlyph", typeof(RectTransform), typeof(CanvasRenderer), typeof(WeatherGlyph));
-        var glyph = obj.GetComponent<WeatherGlyph>();
-        glyph.transform.SetParent(parent, false);
-        AvLay.Place((RectTransform)glyph.transform, area.x, area.y, area.width, area.height);
+        RectTransform rect = AvLay.Child(parent, "WeatherGlyph");
+        AvLay.Place(rect, area.x, area.y, area.width, area.height);
+        AvVector vec = AvVector.Create(rect, "Vector", 64);
+        var glyph = new WeatherGlyph(rect, vec);
+        glyph.Redraw(area.width, area.height);
         return glyph;
     }
 
+    public void SetColor(Color color) => AvBind.Color(vector, color);
+
     public void SetKind(WeatherRegimeType value, bool snowing = false)
     {
-        if (kind == value && snow == snowing) return;
+        if (drawn && kind == value && snow == snowing) return;
         kind = value;
         snow = snowing;
-        SetVerticesDirty();
+        Rect r = Rect.rect;
+        float w = r.width > 0f ? r.width : Rect.sizeDelta.x;
+        float h = r.height > 0f ? r.height : Rect.sizeDelta.y;
+        Redraw(w, h);
     }
 
-    protected override void OnPopulateMesh(VertexHelper mesh)
+    private void Redraw(float w, float h)
     {
-        mesh.Clear();
-        if (kind == WeatherRegimeType.Clear)
-        {
-            Sun(mesh, .5f, .5f, .22f);
-            return;
-        }
-
-        if (kind == WeatherRegimeType.Fair || kind == WeatherRegimeType.Scattered)
-            Sun(mesh, .34f, .62f, kind == WeatherRegimeType.Fair ? .18f : .14f);
-
-        Cloud(mesh);
-        if (kind == WeatherRegimeType.Broken)
-            Line(mesh, .3f, .12f, .73f, .12f);
-        if (kind == WeatherRegimeType.Overcast)
-        {
-            Line(mesh, .18f, .14f, .82f, .14f);
-            Line(mesh, .29f, .06f, .71f, .06f);
-        }
-        if (kind == WeatherRegimeType.RainSquall && snow)
-        {
-            Flake(mesh, .3f, .14f);
-            Flake(mesh, .5f, .14f);
-            Flake(mesh, .7f, .14f);
-        }
-        else if (kind == WeatherRegimeType.RainSquall)
-        {
-            Line(mesh, .32f, .24f, .25f, .04f);
-            Line(mesh, .53f, .24f, .46f, .04f);
-            Line(mesh, .74f, .24f, .67f, .04f);
-        }
-        if (kind == WeatherRegimeType.Storm)
-        {
-            Line(mesh, .54f, .28f, .43f, .12f);
-            Line(mesh, .43f, .12f, .55f, .12f);
-            Line(mesh, .55f, .12f, .46f, .01f);
-        }
-    }
-
-    private void Flake(VertexHelper mesh, float cx, float cy)
-    {
-        const float R = .08f, X = R * .866f, Y = R * .5f;
-        Line(mesh, cx, cy - R, cx, cy + R);
-        Line(mesh, cx - X, cy - Y, cx + X, cy + Y);
-        Line(mesh, cx - X, cy + Y, cx + X, cy - Y);
-    }
-
-    private void Sun(VertexHelper mesh, float cx, float cy, float radius)
-    {
-        for (int i = 0; i < 16; i++)
-        {
-            float a = i * Mathf.PI / 8f;
-            float b = (i + 1) * Mathf.PI / 8f;
-            Line(mesh, cx + Mathf.Cos(a) * radius, cy + Mathf.Sin(a) * radius,
-                cx + Mathf.Cos(b) * radius, cy + Mathf.Sin(b) * radius);
-        }
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * Mathf.PI / 4f;
-            Line(mesh, cx + Mathf.Cos(a) * radius * 1.35f, cy + Mathf.Sin(a) * radius * 1.35f,
-                cx + Mathf.Cos(a) * radius * 1.8f, cy + Mathf.Sin(a) * radius * 1.8f);
-        }
-    }
-
-    private void Cloud(VertexHelper mesh)
-    {
-        for (int i = 2; i < CloudOutline.Length; i += 2)
-            Line(mesh, CloudOutline[i - 2], CloudOutline[i - 1], CloudOutline[i], CloudOutline[i + 1]);
-    }
-
-    private void Line(VertexHelper mesh, float x1, float y1, float x2, float y2)
-    {
-        Rect r = rectTransform.rect;
-        Vector2 a = new Vector2(r.x + x1 * r.width, r.y + y1 * r.height);
-        Vector2 b = new Vector2(r.x + x2 * r.width, r.y + y2 * r.height);
-        Vector2 delta = b - a;
-        if (delta.sqrMagnitude < .001f) return;
-        Vector2 n = new Vector2(-delta.y, delta.x).normalized *
-            Mathf.Clamp(Mathf.Min(r.width, r.height) * .035f, .7f, 1.9f);
-        int start = mesh.currentVertCount;
-        mesh.AddVert(a - n, color, Vector2.zero);
-        mesh.AddVert(a + n, color, Vector2.zero);
-        mesh.AddVert(b + n, color, Vector2.zero);
-        mesh.AddVert(b - n, color, Vector2.zero);
-        mesh.AddTriangle(start, start + 1, start + 2);
-        mesh.AddTriangle(start, start + 2, start + 3);
+        if (w <= 0f || h <= 0f) return;
+        drawn = true;
+        vector.Buffer.Clear();
+        EnvWeatherArt.DrawRegime(vector.Buffer, w, h, kind, snow, new Rgba(1f, 1f, 1f, 1f));
+        vector.Commit();
     }
 }

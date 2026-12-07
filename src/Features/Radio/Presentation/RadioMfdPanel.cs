@@ -47,7 +47,9 @@ internal sealed class RadioMfdPanel : MfdPage
     private AvSegmented density;
     private bool deckHadFolders = true;
     private int presetShown = PresetRows, stationPage, iconRevision = -1;
+    private float cachedPresetViewport = -1f, cachedPresetWidth = -1f;
     private int cachedDeckFolder = -1, cachedDeckCount = -1, cachedDeckRevision = -1, cachedDeckActive = -2, cachedDeckPercent = -2;
+    private AvConsole subscribedConsole;
     private readonly long[] stationKey = new long[PresetRows];
 
     public RadioMfdPanel(RadioManager radio)
@@ -63,6 +65,11 @@ internal sealed class RadioMfdPanel : MfdPage
 
     protected override void Clear()
     {
+        if (subscribedConsole != null)
+        {
+            subscribedConsole.PageChanged -= RefreshPage;
+            subscribedConsole = null;
+        }
         RadioStationIconCache.Clear();
         onAirPart = null;
         dialStrip = deckStrip = militaryStrip = null;
@@ -80,6 +87,7 @@ internal sealed class RadioMfdPanel : MfdPage
         presetShown = PresetRows;
         stationPage = 0;
         iconRevision = -1;
+        cachedPresetViewport = cachedPresetWidth = -1f;
         cachedDeckFolder = cachedDeckCount = cachedDeckRevision = -1;
         cachedDeckActive = cachedDeckPercent = -2;
     }
@@ -96,7 +104,9 @@ internal sealed class RadioMfdPanel : MfdPage
         BuildReceiver(Console.Page(TabReceiver));
         BuildDeck(Console.Page(TabDeck));
         BuildChannels(Console.Page(TabChannels));
-        Console.PageChanged += RefreshPage;
+        if (subscribedConsole != null) subscribedConsole.PageChanged -= RefreshPage;
+        subscribedConsole = console;
+        if (subscribedConsole != null) subscribedConsole.PageChanged += RefreshPage;
     }
 
     private void RefreshPage(int page)
@@ -221,12 +231,17 @@ internal sealed class RadioMfdPanel : MfdPage
     private void FitPresetRows()
     {
         AvFlow p = Console.Page(TabReceiver);
+        float vh = p.ViewportHeight;
         float width = p.Inner;
+        if (Mathf.Approximately(vh, cachedPresetViewport) && Mathf.Approximately(width, cachedPresetWidth))
+            return;
+        cachedPresetViewport = vh;
+        cachedPresetWidth = width;
         float fixedHeight = 2f * AvGridTokens.Pad + 7f * AvGridTokens.Gap + onAirPart.Measure(width) + dialStrip.Measure(width) +
             receiverStats.Measure(width) + volumeHeader.Measure(width) + militaryStrip.Measure(width) + presetHeader.Measure(width);
         float rowHeight = ListRowHeight;
         foreach (AvRow row in stationRows) if (row != null) rowHeight = Mathf.Max(rowHeight, row.Measure(width) + AvGridTokens.Gap);
-        int shown = p.ViewportHeight <= 0f ? PresetRows : Mathf.Clamp(Mathf.FloorToInt((p.ViewportHeight - fixedHeight) / rowHeight), 1, PresetRows);
+        int shown = vh <= 0f ? PresetRows : Mathf.Clamp(Mathf.FloorToInt((vh - fixedHeight) / rowHeight), 1, PresetRows);
         if (shown == presetShown) return;
         int first = stationPage * presetShown;
         presetShown = shown;
@@ -286,7 +301,7 @@ internal sealed class RadioMfdPanel : MfdPage
         trackTable.EmptyText = string.Empty;
         trackTable.RowClicked += (_, row) => { if (manager != null) manager.DeckPlay(row.Index); };
 
-        p.Ticker.Add(TabDeck, AvTickRate.Fast, RefreshDeck);
+        p.Ticker.Add(TabDeck, AvTickRate.Slow, RefreshDeck);
         Console.Orders(TabDeck, "Click a track to play it; the deck then steps through its folder in order.");
     }
 
@@ -353,15 +368,17 @@ internal sealed class RadioMfdPanel : MfdPage
 
         trackTable.SetShown(loaded);
         int current = manager.DeckTrackIndex;
+        int nextActive = playing ? current : -1;
         int percent = playing && current >= 0 ? Mathf.RoundToInt(progress * 100f) : -1;
         bool listChanged = cachedDeckFolder != folder || cachedDeckCount != trackCount || cachedDeckRevision != manager.StationRevision;
-        bool activeChanged = cachedDeckActive != (playing ? current : -1);
+        bool activeChanged = cachedDeckActive != nextActive;
         if (listChanged || activeChanged || cachedDeckPercent != percent)
         {
+            int prevActive = cachedDeckActive;
             cachedDeckFolder = folder;
             cachedDeckCount = trackCount;
             cachedDeckRevision = manager.StationRevision;
-            cachedDeckActive = playing ? current : -1;
+            cachedDeckActive = nextActive;
             cachedDeckPercent = percent;
 
             if (listChanged)
@@ -383,17 +400,23 @@ internal sealed class RadioMfdPanel : MfdPage
             }
             else
             {
-                for (int i = 0; i < deckRowBuffer.Count; i++)
+                if (prevActive >= 0 && prevActive < deckRowBuffer.Count && prevActive != nextActive)
                 {
-                    DeckTrackRow row = deckRowBuffer[i];
-                    bool active = row.Index == current && playing;
-                    row.Active = active;
-                    row.Number = active ? ">" : AvNum.Fixed(row.Index + 1, 0);
-                    row.Progress = active ? progress : 0f;
+                    DeckTrackRow prev = deckRowBuffer[prevActive];
+                    prev.Active = false;
+                    prev.Number = AvNum.Fixed(prev.Index + 1, 0);
+                    prev.Progress = 0f;
+                }
+                if (nextActive >= 0 && nextActive < deckRowBuffer.Count)
+                {
+                    DeckTrackRow curr = deckRowBuffer[nextActive];
+                    curr.Active = true;
+                    curr.Number = ">";
+                    curr.Progress = progress;
                 }
                 trackTable.Refresh();
             }
-            trackTable.SelectedIndex = playing ? current : -1;
+            trackTable.SelectedIndex = nextActive;
         }
 
         if (hasFolders != deckHadFolders)

@@ -184,12 +184,11 @@ internal sealed class WmcBehaviour : IWmcPage
     private readonly ConfirmGate gate = new ConfirmGate();
     private AvFlow flow, tuning;
     private AvSection nowSection, tuneSection, overrideSection;
-    private WmcLines says;
+    private AvNote says;
     private WmcStanceSlots plates;
     private AvControl saveButton, updateButton, deleteButton;
     private WmcTuneRow keyRow;
     private WmcNameField nameField;
-    private WmcCollapsible nameGate;
     private OverrideView overrides;
     private WmcContext last;
     private int serial = 1, version = 1, nearMask;
@@ -206,15 +205,15 @@ internal sealed class WmcBehaviour : IWmcPage
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {
-        flow = pageFlow; nowSection = flow.Section(AvIcon.Activity, "WING PROFILE", ""); says = flow.Add(new WmcLines(flow.Content, 1));
+        flow = pageFlow; nowSection = flow.Section(AvIcon.Activity, "WING PROFILE", ""); says = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
         AvFlow profiles = flow; tuning = flow;
         profiles.Section(AvIcon.Bookmark, "SAVED PROFILES", "WING KEY + 1–6");
         plates = profiles.Add(new WmcStanceSlots(profiles.Content, PickPreset, null, StanceBook.MaxStances, true));
         AvControl[] bar = profiles.Buttons(new AvControl.Spec("SAVE NEW", SaveNew, AvButtonStyle.Default, AvIcon.Bookmark),
             new AvControl.Spec("UPDATE", Update, AvButtonStyle.Default, AvIcon.Refresh), new AvControl.Spec("DELETE", Delete, AvButtonStyle.Danger, AvIcon.X)).Controls;
         saveButton = bar[0]; updateButton = bar[1]; deleteButton = bar[2];
-        nameField = new WmcNameField(profiles.Content, "NAME", MaxNameChars, CommitName, "The profile's name: Enter keeps it (16 characters at most).");
-        nameGate = profiles.Add(new WmcCollapsible(nameField));
+        nameField = profiles.Add(new WmcNameField(profiles.Content, "NAME", MaxNameChars, CommitName, "The profile's name: Enter keeps it (16 characters at most)."));
+        nameField.SetShown(false);
         var keys = new[] { "W+1", "W+2", "W+3", "W+4", "W+5", "W+6" };
         keyRow = profiles.Add(new WmcTuneRow(profiles.Content, "WING KEY", keys, PickKey));
         for (int i = 0; i < keys.Length; i++) keyRow.Options[i].Help = "Wing key + " + (i + 1) + " flies the lit profile.";
@@ -250,7 +249,7 @@ internal sealed class WmcBehaviour : IWmcPage
             : !host ? (c.Client ? "The host tunes the wing." : "Wing Command is not ready.")
             : live == null ? "The aircraft in scope fly different settings: tap a profile or a TUNE setting to line them up."
             : StanceWords.Says(live, FallBackIndex(cfg), cfg != null ? (int)cfg.AfterWinchester.Value : -1, cfg != null ? (int)cfg.AfterBingo.Value : -1);
-        if (now != saysShown) { saysShown = now; says.Set(0, now); changed = true; }
+        if (!string.Equals(now, saysShown, StringComparison.Ordinal)) { saysShown = now; says.Set(now); changed = true; }
         int diff = StanceDiff.Count(nearMask);
         nowSection.SetCaption(c.Count == 0 ? "UNASSIGNED" : !host ? "" : live == null ? c.ScopeLabel + " · MIXED"
             : lit != null ? c.ScopeLabel + " · " + lit.Name
@@ -282,7 +281,9 @@ internal sealed class WmcBehaviour : IWmcPage
         WmcCtrl.SetControl(updateButton, canUpdate, "Tune one of your profiles, then UPDATE writes the changes into it (built-ins stay as they are).", "Write what the scope flies now into " + (nearest?.Name ?? "") + ".");
         deleteButton.Label = own && gate.IsArmed("del" + lit.Id, Time.unscaledTime) ? "DELETE?" : "DELETE";
         WmcCtrl.SetControl(deleteButton, own, "Fly one of your profiles to delete it (built-ins stay).", "Delete the lit profile (asks first).");
-        changed |= nameGate.Set(own);
+        bool wasNameShown = nameField.Shown;
+        nameField.SetShown(own);
+        changed |= wasNameShown != own;
         if (own) { nameField.EditingId = lit.Id; nameField.SetText(lit.Name); nameField.SetInteractable(true); }
         keyRow.Show(SlotOf(lit), -1, false);
         foreach (AvControl o in keyRow.Options) if (o.Interactable != (lit != null)) o.Interactable = lit != null;
@@ -477,14 +478,21 @@ internal sealed class WmcStanceSlots : AvPart
             var s = new Slot
             {
                 Root = root, Chrome = chrome,
-                Hint = WmcSheet.Text(root, "Hint", AvTextRole.DataSmall, TextAlignmentOptions.TopLeft, "W+" + (i + 1)),
-                Name = WmcSheet.Text(root, "Name", AvTextRole.Label, TextAlignmentOptions.TopLeft),
-                Detail = WmcSheet.Text(root, "Detail", AvTextRole.ProseSmall, TextAlignmentOptions.TopLeft),
+                Hint = MakeLabel(root, "Hint", AvTextRole.DataSmall, TextAlignmentOptions.TopLeft, "W+" + (i + 1)),
+                Name = MakeLabel(root, "Name", AvTextRole.Label, TextAlignmentOptions.TopLeft),
+                Detail = MakeLabel(root, "Detail", AvTextRole.ProseSmall, TextAlignmentOptions.TopLeft),
             };
             AvHit hit = AvHit.On(chrome.Frame); hit.Hover = h => { s.Hover = h; Style(s); }; hit.Click = e => pick(k); bind?.Invoke(k, hit);
             slots[i] = s;
         }
         Restyle();
+    }
+
+    private static TextMeshProUGUI MakeLabel(RectTransform parent, string name, AvTextRole role, TextAlignmentOptions align, string text = "")
+    {
+        TextMeshProUGUI t = AvText.Make(parent, name, role, text, align);
+        AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis;
+        return t;
     }
 
     public void SetHelp(int i, string tip) => AvHelpTip.Attach(slots[i].Chrome.Frame.gameObject, tip);
@@ -546,7 +554,8 @@ internal sealed class WmcTuneRow : AvPart
     public WmcTuneRow(RectTransform parent, string labelText, string[] choices, Action<int> set)
     {
         Rect = AvLay.Child(parent, "Tune " + labelText); name = labelText;
-        label = WmcSheet.Text(Rect, "Label", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, labelText);
+        label = AvText.Make(Rect, "Label", AvTextRole.Micro, labelText, TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(label, false); label.overflowMode = TextOverflowModes.Ellipsis;
         options = new AvControl[choices.Length];
         for (int i = 0; i < choices.Length; i++) { int k = i; options[i] = AvControl.Make(Rect, new AvControl.Spec(choices[i], () => set(k))); options[i].SingleLine(); }
         Restyle();
@@ -598,14 +607,14 @@ internal sealed class WmcSupply : IWmcPage
     private AvControl requisition, adoptButton, editButton;
     private WingPilot pinPilot;
     private WmcAirGrid tiles;
-    private WmcHeadBar airHead, baseHead, fitHead, pilotHead;
+    private AvSection airHead, baseHead, fitHead, pilotHead;
     private readonly AircraftDefinition[] tileDef = new AircraftDefinition[WmcAirGrid.Capacity];
     private readonly InboundRow[] inbound = new InboundRow[8];
     private WmcStripBlock inboundBlock, adoptBlock, baseList;
     private readonly List<Aircraft> recruits = new List<Aircraft>();
     private ConfirmGate adoptGate = new ConfirmGate();
     private WmcTuneRow modeRow, fitRow, fuelRow;
-    private WmcLines baseEmpty;
+    private AvNote baseEmpty;
     private readonly Airbase[] baseDef = new Airbase[BezelLayout.BaseRows];
     private readonly string[] fitIds = new string[3];
     private WmcPilotCard pilotCard;
@@ -707,7 +716,7 @@ internal sealed class WmcSupply : IWmcPage
         });
     }
 
-    private void BuildAirframe(AvFlow f) { airHead = f.Add(new WmcHeadBar(f.Content, AvIcon.Plane, "AVAILABLE AIRCRAFT")); tiles = f.Add(new WmcAirGrid(f.Content, PickTile)); }
+    private void BuildAirframe(AvFlow f) { airHead = f.Section(AvIcon.Plane, "AVAILABLE AIRCRAFT"); tiles = f.Add(new WmcAirGrid(f.Content, PickTile)); }
 
     private void RefreshAirframe()
     {
@@ -736,7 +745,7 @@ internal sealed class WmcSupply : IWmcPage
 
     private void BuildFit(AvFlow f)
     {
-        fitHead = f.Add(new WmcHeadBar(f.Content, AvIcon.Settings, SupplyWords.FitTitle));
+        fitHead = f.Section(AvIcon.Settings, SupplyWords.FitTitle);
         fitRow = f.Add(new WmcTuneRow(f.Content, "STORES", new[] { "AUTO", "YOUR LOADOUT", "CUSTOM" }, PickFit));
         var fuel = new string[SupplyWords.FuelSteps.Length]; for (int i = 0; i < fuel.Length; i++) fuel[i] = SupplyWords.FuelSteps[i] + " %";
         fuelRow = f.Add(new WmcTuneRow(f.Content, "FUEL", fuel, SetFuel));
@@ -770,10 +779,10 @@ internal sealed class WmcSupply : IWmcPage
 
     private void BuildBase(AvFlow f)
     {
-        baseHead = f.Add(new WmcHeadBar(f.Content, AvIcon.BuildingBank, SupplyWords.BaseTitle));
+        baseHead = f.Section(AvIcon.BuildingBank, SupplyWords.BaseTitle);
         modeRow = f.Add(new WmcTuneRow(f.Content, "LAUNCH FROM", new[] { "NEAREST", "ANY FIELD" }, i => SetMode(i == 0 ? LaunchMode.Nearest : LaunchMode.Any)));
         baseList = f.Add(new WmcStripBlock(f.Content, "Fields", BezelLayout.BaseRows, TurnBases, (row, k) => ToggleBase(row), new AvControl.Spec("ON", null, AvButtonStyle.Default)));
-        baseEmpty = f.Add(new WmcLines(f.Content, 1));
+        baseEmpty = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
     }
 
     private void RefreshBase()
@@ -804,7 +813,7 @@ internal sealed class WmcSupply : IWmcPage
         if (chip != baseChipKey)
         {
             baseChipKey = chip; baseHead.SetCaption(StepCaption(SupplyWords.BaseChip(on, fields.Count), on > 0 ? "live" : "warn"));
-            baseEmpty.Set(0, fields.Count == 0 ? (caller == null ? SupplyWords.NotFlyingBases : SupplyWords.NoField) : ""); relayout = true;
+            baseEmpty.Set(fields.Count == 0 ? (caller == null ? SupplyWords.NotFlyingBases : SupplyWords.NoField) : ""); relayout = true;
         }
         if (key == baseKey) return;
         baseKey = key; int first = basePage * per;
@@ -922,16 +931,16 @@ internal sealed class WmcSupply : IWmcPage
         });
     }
 
-    private void BuildPilot(AvFlow f) { pilotHead = f.Add(new WmcHeadBar(f.Content, AvIcon.User, SupplyWords.PilotTitle)); pilotCard = f.Add(new WmcPilotCard(f.Content, StepPilot)); SetStepper(true, PilotTip); }
+    private void BuildPilot(AvFlow f) { pilotHead = f.Section(AvIcon.User, SupplyWords.PilotTitle); pilotCard = f.Add(new WmcPilotCard(f.Content, StepPilot)); SetStepper(true, PilotTip); }
 
     private void RefreshPilot()
     {
         int v = WingPilotRoster.Version; if (v == pilotVersion && client == pilotClient) return;
         pilotVersion = v; pilotClient = client; relayout = true;
-        if (client) { pilotCard.Set(WmcText.Unknown, "THE HOST KEEPS THE ROSTER", "", AvState.Inert); pilotCard.Portrait.Set(null); pilotHead.SetCaption(StepCaption(WmcText.Unknown, "inert")); SetStepper(false, ClientWhy); return; }
+        if (client) { pilotCard.Set(WmcText.Unknown, "THE HOST KEEPS THE ROSTER", "", AvState.Inert); pilotCard.Portrait.SetPilot(null); pilotHead.SetCaption(StepCaption(WmcText.Unknown, "inert")); SetStepper(false, ClientWhy); return; }
         WingPilotRoster.FreePilots(free); WingPilot up = WingPilotRoster.Upcoming; int i = PilotPick.Index(free.IndexOf(up), free.Count);
         pilotCard.Set(PilotPick.NameLine(up?.Callsign, up?.Name), PilotPick.RankLine(up != null ? WingPilotRoster.RankName(up.Rank) : null, up != null ? up.Xp : 0), PilotPick.Status(up != null), up != null ? AvState.Info : AvState.Inert);
-        pilotCard.Portrait.Set(up); pilotHead.SetCaption(StepCaption(SupplyWords.PilotCaption(i, free.Count), free.Count > 0 ? "live" : "info"));
+        pilotCard.Portrait.SetPilot(up); pilotHead.SetCaption(StepCaption(SupplyWords.PilotCaption(i, free.Count), free.Count > 0 ? "live" : "info"));
         SetStepper(free.Count > 1, free.Count == 1 ? "Only one pilot is free." : "Nobody is free: a new pilot is drafted at launch.");
     }
 
@@ -975,7 +984,7 @@ internal sealed class WmcLoadout
     private AvFlow flow;
     private bool relayout, client, open, resolvedTactical, resolvedStrategic;
     public bool IsOpen => open;
-    private readonly List<WmcCollapsible> folds = new List<WmcCollapsible>(8);
+    private readonly List<AvPart> folds = new List<AvPart>(8);
     private AircraftDefinition airframe, resolvedAirframe, liveryFor;
     private StationLayout layout;
     private LoadoutTemplateRecord current;
@@ -987,13 +996,13 @@ internal sealed class WmcLoadout
     private WingLoadoutCatalog.StoreOption[] setOptions = Array.Empty<WingLoadoutCatalog.StoreOption>();
     private bool[] fittedSets = Array.Empty<bool>(), clearedSets = Array.Empty<bool>();
     private int pageKey = int.MinValue, resolvedRevision = -1, resolvedRank = -1, selStation = -1, pickerPage, splitVersion;
-    private string alert;
+    private string alert, liveryValue = "";
     private WmcBuildCard card;
-    private WmcPickRow liveryRow;
+    private AvStepper liveryRow;
     private readonly List<WingLoadoutTemplates.LiveryOption> liveries = new List<WingLoadoutTemplates.LiveryOption>();
     private Faction liveryFaction;
-    private WmcHeadBar hpHead;
-    private WmcLines hpEmpty;
+    private AvSection hpHead;
+    private AvNote hpEmpty;
     private WmcStationBoard hpBoard;
     private WmcStorePicker picker;
     private readonly List<WingLoadoutCatalog.StoreOption> stores = new List<WingLoadoutCatalog.StoreOption>();
@@ -1005,7 +1014,7 @@ internal sealed class WmcLoadout
 
     public string Alert => open ? alert : null;
 
-    private T Fold<T>(AvFlow f, T part) where T : AvPart { var fold = f.Add(new WmcCollapsible(part)); fold.Set(false); folds.Add(fold); return part; }
+    private T Fold<T>(AvFlow f, T part) where T : AvPart { f.Add(part); part.SetShown(false); folds.Add(part); return part; }
 
     public void BuildEditor(AvFlow pageFlow) { flow = pageFlow; BuildCard(flow); BuildHardpoints(flow); BuildLivery(flow); }
 
@@ -1015,7 +1024,7 @@ internal sealed class WmcLoadout
     public bool SetOpen(bool on)
     {
         if (on == open) return false; open = on;
-        foreach (WmcCollapsible fold in folds) fold.Set(on);
+        foreach (AvPart fold in folds) fold.SetShown(on);
         if (on) { liveryFor = null; pageKey = int.MinValue; }
         flow.RequestRelayout(); return true;
     }
@@ -1083,7 +1092,8 @@ internal sealed class WmcLoadout
         card.Set(airframe != null ? LoadoutWords.Title(code, current != null) : "NO AIRFRAME", chain, word, state, state, icon, summary.Stations > 0 ? (float)summary.Fitted / summary.Stations : 0f);
     }
 
-    private void BuildLivery(AvFlow f) => liveryRow = Fold(f, new WmcPickRow(f.Content, "LIVERY", false, StepLivery));
+    private void BuildLivery(AvFlow f) =>
+        liveryRow = Fold(f, new AvStepper(f.Content, "LIVERY", () => liveryValue, () => StepLivery(-1), () => StepLivery(1)) { ValueMax = 160f });
 
     private void RefreshLivery()
     {
@@ -1094,9 +1104,13 @@ internal sealed class WmcLoadout
             liveryTokens.Clear(); foreach (WingLoadoutTemplates.LiveryOption o in liveries) liveryTokens.Add(o.Token);
         }
         int i = LiveryChoice.IndexOf(liveryTokens, WingLoadoutTemplates.LiveryTokenOf(airframe)); bool offered = airframe != null && liveries.Count > 1;
-        liveryRow.Set(LoadoutWords.Livery(liveries.Count > 0 ? liveries[i].Label : LoadoutWords.Standard), liveries.Count > 0 ? "· " + (i + 1) + " / " + liveries.Count : "", null);
-        liveryRow.SetEnabled(offered && !client, client ? LoadoutWords.ClientWhy : offered ? "The livery this airframe's wingmen wear (STANDARD: the faction's own)."
-            : airframe == null ? "Pick an airframe first." : "This faction offers no other livery for it.");
+        string name = LoadoutWords.Livery(liveries.Count > 0 ? liveries[i].Label : LoadoutWords.Standard);
+        liveryValue = liveries.Count > 0 ? name + " · " + (i + 1) + "/" + liveries.Count : name;
+        liveryRow.Refresh();
+        string tip = client ? LoadoutWords.ClientWhy : offered ? "The livery this airframe's wingmen wear (STANDARD: the faction's own)."
+            : airframe == null ? "Pick an airframe first." : "This faction offers no other livery for it.";
+        WmcCtrl.SetControl(liveryRow.Minus, offered && !client, tip, tip);
+        WmcCtrl.SetControl(liveryRow.Plus, offered && !client, tip, tip);
     }
 
     private void StepLivery(int dir)
@@ -1108,8 +1122,8 @@ internal sealed class WmcLoadout
 
     private void BuildHardpoints(AvFlow f)
     {
-        hpHead = Fold(f, new WmcHeadBar(f.Content, AvIcon.Stack2, "HARDPOINTS"));
-        hpEmpty = Fold(f, new WmcLines(f.Content, 1));
+        hpHead = Fold(f, new AvSection(f.Content, AvIcon.Stack2, "HARDPOINTS"));
+        hpEmpty = Fold(f, new AvNote(f.Content) { CollapseEmpty = true });
         hpBoard = Fold(f, new WmcStationBoard(f.Content, SelectStation, ClearStation, TurnStations, ToggleLink));
         picker = Fold(f, new WmcStorePicker(f.Content, PickStore, TurnStores));
     }
@@ -1121,7 +1135,7 @@ internal sealed class WmcLoadout
         if (layout != null && summary.Blocked > 0) note += " · " + AvNum.Fixed(summary.Blocked, 0) + " BLOCKED";
         hpHead.SetCaption(note);
         string empty = airframe == null ? LoadoutWords.NoAirframe : layout == null ? LoadoutWords.Unreadable : null;
-        hpEmpty.Set(0, empty ?? ""); int n = empty == null ? stations : 0;
+        hpEmpty.Set(empty ?? ""); int n = empty == null ? stations : 0;
         pylonCounts.Clear(); mirroredStations.Clear();
         for (int st = 0; st < n; st++) { pylonCounts.Add(layout.PylonsAt(st)); mirroredStations.Add(layout.MirrorsPrevious(st)); }
         hpBoard.SetStations(n, pylonCounts, mirroredStations);
@@ -1218,7 +1232,8 @@ internal sealed class WmcBuildCard : AvPart
 {
     private const float Pad = 8f, ChipW = 96f, TopH = 22f, TapeH = 6f;
     private readonly AvRowChrome chrome;
-    private readonly Image icon, track, fill;
+    private readonly Image icon;
+    private readonly AvGaugeGraphic tapeBar;
     private readonly AvChip chip;
     private readonly TMP_Text title, chain;
     private AvState state = AvState.Inert;
@@ -1230,19 +1245,20 @@ internal sealed class WmcBuildCard : AvPart
         Rect = AvLay.Child(parent, "BuildCard");
         chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(6f));
         icon = WmcCtrl.MakeIcon(Rect);
-        chip = new AvChip(Rect); title = WmcSheet.Text(Rect, "Title", AvTextRole.Label);
+        chip = new AvChip(Rect);
+        TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Label, ""); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
         chain = AvText.Make(Rect, "Chain", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
-        track = AvLay.Solid(Rect, "TapeTrack", Color.clear); fill = AvLay.Solid(Rect, "TapeFill", Color.clear); Restyle();
+        tapeBar = SqdTone.MakeBar(Rect, "Tape"); Restyle();
     }
 
     public string Title => title.text;
 
     public void Set(string titleText, string chainText, string word, string stateClass, string railClass, Sprite sprite, float tapeFraction)
     {
-        AvText.Set(title, titleText); AvText.Set(chain, chainText);
+        AvBind.Text(title, titleText); AvBind.Text(chain, chainText);
         chip.Set(word, WmcState.Of(stateClass)); icon.sprite = sprite; icon.enabled = sprite != null;
         tape = Mathf.Clamp01(tapeFraction); state = WmcState.Of(stateClass); tapeState = stateClass; railState = railClass;
-        Restyle(); PlaceTape();
+        Restyle();
     }
 
     private float TextX => icon.enabled ? Pad + 44f : Pad + 4f;
@@ -1251,22 +1267,21 @@ internal sealed class WmcBuildCard : AvPart
 
     public override void Place(AvSlot s)
     {
-        base.Place(s); chrome.Place(s.H, railWidth: 3f); AvLay.Place(icon.rectTransform, Pad + 2f, Pad, 36f, 26f);
+        base.Place(s); chrome.Place(s.H, railWidth: 3f); AvBind.Place(icon.rectTransform, Pad + 2f, Pad, 36f, 26f);
         chip.Place(new AvSlot(s.W - Pad - ChipW, Pad, ChipW, AvGridTokens.ChipStrip));
-        AvLay.Place(title.rectTransform, TextX, Pad, Mathf.Max(0f, s.W - TextX - ChipW - 2f * Pad), TopH);
+        AvBind.Place(title.rectTransform, TextX, Pad, Mathf.Max(0f, s.W - TextX - ChipW - 2f * Pad), TopH);
         float ch = Mathf.Max(AvText.Height(chain, ChainW(s.W)), 15f);
-        AvLay.Place(chain.rectTransform, TextX, Pad + TopH + 2f, ChainW(s.W), ch);
-        AvLay.Place(track.rectTransform, TextX, Pad + TopH + 2f + ch + 6f, ChainW(s.W), TapeH); PlaceTape();
+        AvBind.Place(chain.rectTransform, TextX, Pad + TopH + 2f, ChainW(s.W), ch);
+        AvBind.Place(tapeBar.rectTransform, TextX, Pad + TopH + 2f + ch + 6f, ChainW(s.W), TapeH);
     }
-
-    private void PlaceTape() { Vector2 p = track.rectTransform.anchoredPosition, sz = track.rectTransform.sizeDelta; AvLay.Place(fill.rectTransform, p.x, -p.y, sz.x * tape, sz.y); }
 
     public override void Restyle()
     {
-        WmcDraw.PaintCard(chrome.Frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
-        chrome.Rail.color = WmcState.Color(railState); title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
-        chain.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim); track.color = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        fill.color = WmcState.Color(tapeState); icon.color = AvTheme.Friendly; chip.Restyle();
+        chrome.Frame.PaintCard("card " + AvStates.Class(state), AvTheme.SurfaceInert, AvTheme.Hairline);
+        AvBind.Color(chrome.Rail, WmcState.Color(railState)); AvBind.Color(title, AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary));
+        AvBind.Color(chain, AvStyleHost.FuiInk("row-sub", AvTheme.Dim));
+        SqdTone.SetBar(tapeBar, tape, WmcState.Color(tapeState), AvStyleHost.FuiFill("metric-track", AvTheme.Hairline));
+        AvBind.Color(icon, AvTheme.Friendly); chip.Restyle();
     }
 }
 
@@ -1288,12 +1303,17 @@ internal sealed class WmcAirGrid : AvPart
         AvLay.Show(emptyText, false); Restyle();
     }
 
+    private static TextMeshProUGUI Label(RectTransform root, string name, AvTextRole role, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft)
+    {
+        TextMeshProUGUI t = AvText.Make(root, name, role, "", align); AvText.Fit(t, false); t.overflowMode = TextOverflowModes.Ellipsis; return t;
+    }
+
     private Tile Build(int slot, Action<int> pick)
     {
         RectTransform root = AvLay.Child(Rect, "Tile" + slot);
         var t = new Tile { Root = root, Chrome = new AvRowChrome(root, AvChamfer.Diagonal(5f)), Icon = WmcCtrl.MakeIcon(root) };
-        t.Code = WmcSheet.Text(root, "Code", AvTextRole.Label); t.Name = WmcSheet.Text(root, "Name", AvTextRole.ProseSmall);
-        t.Foot = WmcSheet.Text(root, "Foot", AvTextRole.DataSmall); t.Status = WmcSheet.Text(root, "Status", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
+        t.Code = Label(root, "Code", AvTextRole.Label); t.Name = Label(root, "Name", AvTextRole.ProseSmall);
+        t.Foot = Label(root, "Foot", AvTextRole.DataSmall); t.Status = Label(root, "Status", AvTextRole.DataSmall, TextAlignmentOptions.MidlineRight);
         AvHit hit = AvHit.On(t.Chrome.Frame); hit.Hover = h => { t.Hover = h; Paint(t); }; hit.Click = e => pick(slot);
         AvLay.Show(root, false); return t;
     }
@@ -1316,7 +1336,7 @@ internal sealed class WmcAirGrid : AvPart
     private static int Columns(float width) => Mathf.Clamp(Mathf.FloorToInt((width + Gap) / (180f + Gap)), 1, 3);
 
     public override float Measure(float w)
-    { if (empty) return Mathf.Max(WmcSheet.RowH, AvText.Height(emptyText, w - 16f) + 10f); int columns = Columns(w), rows = (ShownCount() + columns - 1) / columns; return rows == 0 ? 0f : rows * (TileH + Gap) - Gap; }
+    { if (empty) return Mathf.Max(26f, AvText.Height(emptyText, w - 16f) + 10f); int columns = Columns(w), rows = (ShownCount() + columns - 1) / columns; return rows == 0 ? 0f : rows * (TileH + Gap) - Gap; }
 
     public override void Place(AvSlot s)
     {
@@ -1341,10 +1361,15 @@ internal sealed class WmcAirGrid : AvPart
     private void Paint(Tile t)
     {
         t.Chrome.Paint(t.State, !t.Enabled ? "disabled" : t.Selected ? "armed" : t.Hover ? "hover" : null, activeRail: true);
-        t.Chrome.Frame.Bracket = t.Selected ? 6f : 0f; t.Chrome.Frame.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent); t.Chrome.Frame.SetVerticesDirty();
-        t.Code.color = !t.Enabled ? AvTheme.Disabled : AvInk.Ink; t.Name.color = AvInk.Dim; t.Foot.color = AvInk.Ink;
-        t.Status.color = t.Level.Length == 0 ? AvInk.Dim : WmcSheet.Level(t.Level);
-        t.Icon.color = t.Selected ? Color.white : t.Enabled ? AvTheme.Friendly : AvTheme.Dim;
+        float bracket = t.Selected ? 6f : 0f;
+        Color bracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        if (t.Chrome.Frame.Bracket != bracket || t.Chrome.Frame.BracketColor != bracketColor)
+        {
+            t.Chrome.Frame.Bracket = bracket; t.Chrome.Frame.BracketColor = bracketColor; t.Chrome.Frame.SetVerticesDirty();
+        }
+        AvBind.Color(t.Code, !t.Enabled ? AvTheme.Disabled : AvInk.Ink); AvBind.Color(t.Name, AvInk.Dim); AvBind.Color(t.Foot, AvInk.Ink);
+        AvBind.Color(t.Status, t.Level.Length == 0 ? AvInk.Dim : WmcUi.LevelColor(t.Level));
+        AvBind.Color(t.Icon, t.Selected ? Color.white : t.Enabled ? AvTheme.Friendly : AvTheme.Dim);
     }
 
     public override void Restyle() { foreach (Tile t in tiles) if (t != null) Paint(t); if (emptyText != null) emptyText.color = AvInk.Dim; }
@@ -1358,16 +1383,18 @@ internal sealed class WmcPilotCard : AvPart
     private string nameFull = "", infoFull = "";
     private float width;
     private AvState state = AvState.Inert;
-    public WmcPortrait Portrait { get; }
+    public AvPortrait Portrait { get; }
     public AvControl Prev { get; }
     public AvControl Next { get; }
 
     public WmcPilotCard(RectTransform parent, Action<int> step)
     {
         Rect = AvLay.Child(parent, "PilotCard"); chrome = new AvRowChrome(Rect);
-        Portrait = WmcPortrait.Build(Rect, new Rect(8f, -3f, 30f, 34f));
-        nameText = WmcSheet.Text(Rect, "Name", AvTextRole.Label); infoText = WmcSheet.Text(Rect, "Info", AvTextRole.ProseSmall);
-        Prev = WmcSheet.Chevron(Rect, () => step(-1), true, null); Next = WmcSheet.Chevron(Rect, () => step(1), false, null);
+        Portrait = new AvPortrait(Rect, "Pilot", "", 34f);
+        TextMeshProUGUI nt = AvText.Make(Rect, "Name", AvTextRole.Label, ""); AvText.Fit(nt, false); nt.overflowMode = TextOverflowModes.Ellipsis; nameText = nt;
+        TextMeshProUGUI it = AvText.Make(Rect, "Info", AvTextRole.ProseSmall, ""); AvText.Fit(it, false); it.overflowMode = TextOverflowModes.Ellipsis; infoText = it;
+        Prev = AvControl.Make(Rect, new AvControl.Spec("", () => step(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+        Next = AvControl.Make(Rect, new AvControl.Spec("", () => step(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
         Restyle();
     }
 
@@ -1382,19 +1409,21 @@ internal sealed class WmcPilotCard : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; chrome.Place(s.H, railWidth: 3f);
-        AvLay.Place(Next.Rect, s.W - 6f - ArrowW, 6f, ArrowW, 28f); AvLay.Place(Prev.Rect, s.W - 8f - 2f * ArrowW, 6f, ArrowW, 28f); Fit();
+        Portrait.Place(new AvSlot(8f, 3f, 30f, 34f));
+        AvBind.Place(Next.Rect, s.W - 6f - ArrowW, 6f, ArrowW, 28f); AvBind.Place(Prev.Rect, s.W - 8f - 2f * ArrowW, 6f, ArrowW, 28f); Fit();
     }
 
     private void Fit()
     {
         float w = Mathf.Max(0f, (width > 0f ? width : 400f) - 46f - 2f * ArrowW - 18f);
-        AvText.Set(nameText, nameFull); AvText.Set(infoText, infoFull);
-        AvLay.Place(nameText.rectTransform, 46f, 3f, w, 18f); AvLay.Place(infoText.rectTransform, 46f, 21f, w, 16f);
+        AvBind.Text(nameText, nameFull); AvBind.Text(infoText, infoFull);
+        AvBind.Place(nameText.rectTransform, 46f, 3f, w, 18f); AvBind.Place(infoText.rectTransform, 46f, 21f, w, 16f);
     }
 
     public override void Restyle()
     {
-        chrome.Paint(state, activeRail: true); nameText.color = AvInk.Ink; infoText.color = AvInk.Dim;
+        chrome.Paint(state, activeRail: true); AvBind.Color(nameText, AvInk.Ink); AvBind.Color(infoText, AvInk.Dim);
+        Portrait?.Restyle();
         if (Prev != null) Prev.Restyle();
         if (Next != null) Next.Restyle();
     }
@@ -1415,24 +1444,26 @@ internal sealed class WmcDispatchCard : AvPart
     public WmcDispatchCard(RectTransform parent, string requisitionLabel, Action requisition)
     {
         Rect = AvLay.Child(parent, "DispatchCard"); chrome = new AvRowChrome(Rect, AvChamfer.Diagonal(6f));
-        chip = new AvChip(Rect); title = WmcSheet.Text(Rect, "Title", AvTextRole.Label); icon = WmcCtrl.MakeIcon(Rect);
+        chip = new AvChip(Rect);
+        TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Label, ""); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
+        icon = WmcCtrl.MakeIcon(Rect);
         line = AvText.Make(Rect, "Line", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         meta = AvText.Make(Rect, "Meta", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
         blocker = AvText.Make(Rect, "Blocker", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         Button = AvControl.Make(Rect, new AvControl.Spec(requisitionLabel, requisition, AvButtonStyle.Primary)); Restyle();
     }
 
-    public void SetMeta(string text) { AvText.Set(meta, text); Changed(); }
+    public void SetMeta(string text) { AvBind.Text(meta, text); Changed(); }
 
     public void Set(string word, AvState s, string titleText, Sprite sprite, string lineText, string blockerText, string level)
     {
         chip.Set(word, s); titleFull = titleText ?? ""; icon.sprite = sprite; icon.enabled = sprite != null;
-        AvText.Set(line, lineText); AvText.Set(blocker, blockerText); blockerLevel = level ?? ""; state = s;
+        AvBind.Text(line, lineText); AvBind.Text(blocker, blockerText); blockerLevel = level ?? ""; state = s;
         Restyle(); Fit(); Changed();
     }
 
     private float LineW(float w) => Mathf.Max(1f, w - 2f * Pad - 4f);
-    private float ButtonW(float w) => Mathf.Min(w * 0.5f, Mathf.Max(150f, WmcSheet.ChipW(Button.Label) + 8f));
+    private float ButtonW(float w) => Mathf.Min(w * 0.5f, Mathf.Max(150f, Mathf.Max(44f, (Button.Label ?? "").Length * 7.2f + 14f) + 8f));
     private float MetaW(float w) => Mathf.Max(1f, LineW(w) - ButtonW(w) - 8f);
     private float RowC(float w) => Mathf.Max(ButtonH, AvText.Height(meta, MetaW(w)));
 
@@ -1442,20 +1473,20 @@ internal sealed class WmcDispatchCard : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; chrome.Place(s.H, railWidth: 3f);
-        chip.Place(new AvSlot(Pad, Pad + 1f, ChipW, AvGridTokens.ChipStrip)); AvLay.Place(icon.rectTransform, s.W - Pad - 20f, Pad, 20f, 20f); Fit();
-        float y = Pad + TopH + 4f, lh = AvText.Height(line, LineW(s.W)); AvLay.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), lh); y += lh + 4f;
-        float rc = RowC(s.W), bw = ButtonW(s.W); AvLay.Place(meta.rectTransform, Pad + 4f, y, MetaW(s.W), rc);
-        AvLay.Place(Button.Rect, s.W - Pad - bw, y + (rc - ButtonH) * 0.5f, bw, ButtonH); y += rc;
-        AvLay.Place(blocker.rectTransform, Pad + 4f, y + 2f, LineW(s.W), AvText.Height(blocker, LineW(s.W)));
+        chip.Place(new AvSlot(Pad, Pad + 1f, ChipW, AvGridTokens.ChipStrip)); AvBind.Place(icon.rectTransform, s.W - Pad - 20f, Pad, 20f, 20f); Fit();
+        float y = Pad + TopH + 4f, lh = AvText.Height(line, LineW(s.W)); AvBind.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), lh); y += lh + 4f;
+        float rc = RowC(s.W), bw = ButtonW(s.W); AvBind.Place(meta.rectTransform, Pad + 4f, y, MetaW(s.W), rc);
+        AvBind.Place(Button.Rect, s.W - Pad - bw, y + (rc - ButtonH) * 0.5f, bw, ButtonH); y += rc;
+        AvBind.Place(blocker.rectTransform, Pad + 4f, y + 2f, LineW(s.W), AvText.Height(blocker, LineW(s.W)));
     }
 
-    private void Fit() { float w = width > 0f ? width : 400f; AvText.Set(title, titleFull); AvLay.Place(title.rectTransform, Pad + ChipW + 8f, Pad, Mathf.Max(0f, w - Pad - ChipW - 8f - Pad - (icon.enabled ? 26f : 0f)), TopH); }
+    private void Fit() { float w = width > 0f ? width : 400f; AvBind.Text(title, titleFull); AvBind.Place(title.rectTransform, Pad + ChipW + 8f, Pad, Mathf.Max(0f, w - Pad - ChipW - 8f - Pad - (icon.enabled ? 26f : 0f)), TopH); }
 
     public override void Restyle()
     {
-        WmcDraw.PaintCard(chrome.Frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
-        chrome.Rail.color = WmcState.Color(AvStates.Class(state)); title.color = AvInk.Ink; line.color = AvInk.Dim; meta.color = AvInk.Dim;
-        blocker.color = blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo) : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color;
+        chrome.Frame.PaintCard("card " + AvStates.Class(state), AvTheme.SurfaceInert, AvTheme.Hairline);
+        AvBind.Color(chrome.Rail, WmcState.Color(AvStates.Class(state))); AvBind.Color(title, AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(meta, AvInk.Dim);
+        AvBind.Color(blocker, blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo) : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color);
         chip.Restyle(); if (Button != null) Button.Restyle();
     }
 }

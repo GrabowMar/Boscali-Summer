@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
@@ -24,9 +26,40 @@ internal sealed class AresTabs : IMiscTab
 
     private readonly AresHost host;
     private readonly SettingsRegistry settings;
+    private readonly ConditionalWeakTable<AvConsole, PickGroup> pickGroups = new ConditionalWeakTable<AvConsole, PickGroup>();
 
     private string resultSeen;
     private int resultPage;
+
+    private sealed class PickGroup
+    {
+        public readonly List<(int Page, AvControl Control, string Pick, string Idle)> Entries = new List<(int, AvControl, string, string)>(5);
+        public bool Registered;
+        private bool initialized;
+        private bool wasArmed;
+        private string wasPick;
+        private int lastPage = -1;
+
+        public void Tick(AresHost host, AvConsole console)
+        {
+            int page = console.CurrentPage;
+            bool armed = host.Armed;
+            string pick = armed ? host.PickLabel : null;
+            if (initialized && page == lastPage && armed == wasArmed && pick == wasPick) return;
+            initialized = true;
+            lastPage = page;
+            wasArmed = armed;
+            wasPick = pick;
+            for (int i = 0; i < Entries.Count; i++)
+            {
+                var entry = Entries[i];
+                if (entry.Page != page) continue;
+                bool on = armed && pick == entry.Pick;
+                entry.Control.Armed = on;
+                entry.Control.Label = on ? "ARMED · CLICK MAP" : entry.Idle;
+            }
+        }
+    }
 
     public AresTabs(AresHost host, SettingsRegistry settings)
     {
@@ -64,16 +97,16 @@ internal sealed class AresTabs : IMiscTab
     private static AvControl.Spec Button(string label, Action press, AvIcon icon, AvButtonStyle style = AvButtonStyle.Default) =>
         new AvControl.Spec(label, press, style, icon);
 
-    private void PickButton(AvFlow flow, int page, AvControl control, string pick)
+    private void PickButton(AvConsole console, AvFlow flow, int page, AvControl control, string pick)
     {
         control.Help = "Then right-click the map. Esc cancels.";
-        string idle = control.Label;
-        flow.Ticker.Add(page, AvTickRate.Fast, () =>
+        PickGroup group = pickGroups.GetOrCreateValue(console);
+        group.Entries.Add((page, control, pick, control.Label));
+        if (!group.Registered)
         {
-            bool on = host.Armed && host.PickLabel == pick;
-            control.Armed = on;
-            control.Label = on ? "ARMED · CLICK MAP" : idle;
-        });
+            group.Registered = true;
+            flow.Ticker.Add(-1, AvTickRate.Fast, () => group.Tick(host, console));
+        }
     }
 
     private Action Pick(string pick, Func<string> arm) => () =>
@@ -155,7 +188,7 @@ internal sealed class AresTabs : IMiscTab
         flow.Add(munition);
         AvSegmented pattern = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Patterns, () => host.Pattern, v => host.Pattern = v));
         AvButtons strike = flow.Buttons(Button("STRIKE", Pick("STRIKE", host.ArmStrike), AvIcon.Target));
-        PickButton(flow, page, strike.Controls[0], "STRIKE");
+        PickButton(console, flow, page, strike.Controls[0], "STRIKE");
         strike.Controls[0].Help = "Arms the map: the next click is the target. Press again or Esc to cancel.";
         AvNote brief = flow.Add(new AvNote(flow.Content, AvTextRole.Micro) { MinHeight = 12f });
         flow.Ticker.Add(page, AvTickRate.Fast, () =>
@@ -174,15 +207,15 @@ internal sealed class AresTabs : IMiscTab
         flow.Section(AvIcon.CallDown, "OPS", "FREE CAST");
         AvSegmented ops = flow.Add(AvSegmented.Strip(flow.Content, AresHost.OpsNames, () => host.OpsAction, v => host.OpsAction = v));
         AvButtons cast = flow.Buttons(Button("CAST", Pick("CAST", host.ArmCast), AvIcon.CallDown));
-        PickButton(flow, page, cast.Controls[0], "CAST");
+        PickButton(console, flow, page, cast.Controls[0], "CAST");
         cast.Controls[0].Help = "The OPS action at a map click, as your side. Switches BYPASS REQS and NO OPS COOLDOWN on.";
 
         flow.Section(AvIcon.Flame, "GROUND", "AT A CLICK");
         AvButtons ground = flow.Buttons(
             Button("FIRE", Pick("FIRE", host.ArmFire), AvIcon.Flame),
             Button("LEVEL 200 M", Pick("LEVEL", host.ArmLevel), AvIcon.Building));
-        PickButton(flow, page, ground.Controls[0], "FIRE");
-        PickButton(flow, page, ground.Controls[1], "LEVEL");
+        PickButton(console, flow, page, ground.Controls[0], "FIRE");
+        PickButton(console, flow, page, ground.Controls[1], "LEVEL");
 
         void Refresh()
         {
@@ -231,7 +264,7 @@ internal sealed class AresTabs : IMiscTab
             Button("FIX ME", () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary),
             Button("TELEPORT ME", Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight),
             Button("+1000 CREDIT", () => host.AddCredit(), AvIcon.Coins));
-        PickButton(flow, page, quick.Controls[1], "TELEPORT ME");
+        PickButton(console, flow, page, quick.Controls[1], "TELEPORT ME");
         quick.Controls[0].Help = "Repairs, rearms and refuels your aircraft now.";
 
         BuildHuntingWing(page, flow);

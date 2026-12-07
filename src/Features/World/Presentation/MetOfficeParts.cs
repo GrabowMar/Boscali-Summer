@@ -1,145 +1,11 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Presentation;
-
-internal sealed class MetControlGrid : AvPart
-{
-    private readonly int columns;
-    private readonly float rowHeight;
-    public AvControl[] Controls { get; }
-
-    public MetControlGrid(RectTransform parent, AvControl.Spec[] specs, int columns, float rowHeight)
-    {
-        Rect = AvLay.Child(parent, "ControlGrid");
-        this.columns = Mathf.Max(1, columns);
-        this.rowHeight = rowHeight;
-        Controls = new AvControl[specs.Length];
-        for (int i = 0; i < specs.Length; i++) Controls[i] = AvControl.Make(Rect, specs[i]);
-    }
-
-    private int Rows => (Controls.Length + columns - 1) / columns;
-
-    public override float Measure(float width) => Rows * rowHeight + (Rows - 1) * MetOfficeLayout.CellGap;
-
-    public override void Place(AvSlot s)
-    {
-        base.Place(s);
-        float cw = AvFlowMath.ColumnWidth(s.W, columns, MetOfficeLayout.CellGap);
-        for (int i = 0; i < Controls.Length; i++)
-            AvLay.Place(Controls[i].Rect, (i % columns) * (cw + MetOfficeLayout.CellGap), (i / columns) * (rowHeight + MetOfficeLayout.CellGap), cw, rowHeight);
-    }
-
-    public override void Restyle() { foreach (AvControl c in Controls) c.Restyle(); }
-}
-
-internal sealed class MetCard : AvPart
-{
-    private const float PadX = 10f, TitleTop = 6f, TitleH = 14f, BodyTop = 24f, BottomPad = 6f;
-    private readonly AvFrame frame;
-    private readonly Image rail;
-    private readonly TMP_Text title, caption;
-    private readonly List<AvPart> parts = new List<AvPart>(4);
-    private readonly List<float> heights = new List<float>(4), gaps = new List<float>(4);
-    private readonly AvTicker ticker;
-    private AvControl headerControl;
-    private float headerControlW;
-    private AvState railState;
-    private bool hasRail;
-    private AvSlot lastSlot;
-    private bool placed;
-
-    public RectTransform Content => Rect;
-
-    public MetCard(RectTransform parent, AvTicker ticker, string titleText)
-    {
-        this.ticker = ticker;
-        Rect = AvLay.Child(parent, "Card " + titleText);
-        frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f));
-        AvLay.Fill(frame.rectTransform);
-        frame.Bracket = 8f;
-        rail = AvLay.Solid(Rect, "HeroRail", Color.clear);
-        rail.gameObject.SetActive(false);
-        title = AvText.Make(Rect, "Title", AvTextRole.Label, titleText, TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(title, false);
-        caption = AvText.Make(Rect, "Caption", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
-        AvText.Fit(caption, false);
-        Restyle();
-    }
-
-    public T Add<T>(T part, float height, float gapBefore = MetOfficeLayout.Gap) where T : AvPart
-    {
-        parts.Add(part); heights.Add(height); gaps.Add(parts.Count == 1 ? 0f : gapBefore);
-        part.Parent = this;
-        if (ticker != null) ticker.Register(part);
-        Changed();
-        return part;
-    }
-
-    public void SetCaption(string text) { if (AvText.Set(caption, text) && placed) Place(lastSlot); }
-
-    public AvControl SetHeaderControl(AvControl.Spec spec, float width)
-    {
-        headerControl = AvControl.Make(Rect, spec);
-        headerControlW = width;
-        return headerControl;
-    }
-
-    public void SetRail(AvState state)
-    {
-        if (hasRail && railState == state) return;
-        hasRail = true; railState = state; rail.gameObject.SetActive(true); Restyle();
-    }
-
-    public override float Measure(float width)
-    {
-        float h = BodyTop;
-        for (int i = 0; i < parts.Count; i++) h += gaps[i] + heights[i];
-        return h + BottomPad;
-    }
-
-    public override void Place(AvSlot s)
-    {
-        base.Place(s);
-        lastSlot = s; placed = true;
-        float right = s.W - PadX;
-        if (headerControl != null)
-        {
-            AvLay.Place(headerControl.Rect, right - headerControlW, 4f, headerControlW, 18f);
-            right -= headerControlW + 6f;
-        }
-        float titleW = Mathf.Ceil(AvText.Width(title)) + 4f;
-        AvLay.Place(title.rectTransform, PadX, TitleTop, titleW, TitleH);
-        float capX = PadX + titleW + 6f;
-        AvLay.Place(caption.rectTransform, capX, TitleTop, Mathf.Max(1f, right - capX), TitleH);
-        AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
-        float y = BodyTop;
-        for (int i = 0; i < parts.Count; i++)
-        {
-            y += gaps[i];
-            parts[i].Place(new AvSlot(PadX, y, s.W - PadX - 9f, heights[i]));
-            y += heights[i];
-        }
-    }
-
-    public override void Restyle()
-    {
-        AvStyle c = AvStyleHost.FuiStyle("card inert");
-        frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.Surface), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-        frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-        frame.SetVerticesDirty();
-        title.color = EnvInk.Role("key");
-        caption.color = EnvInk.Role("ink-muted");
-        if (hasRail) rail.color = EnvInk.State(railState == AvState.Info ? AvState.Ready : railState);
-        if (headerControl != null) headerControl.Restyle();
-    }
-}
 
 internal static class MetSkyFacts
 {
@@ -162,20 +28,24 @@ internal static class MetSkyFacts
         return "SKC";
     }
 
-    public static Color Tint(WeatherRegimeType cls)
-    {
-        AvState s = WeatherEnvView.RegimeState(cls);
-        return EnvInk.State(s == AvState.Info ? AvState.Ready : s);
-    }
+    public static Color Tint(WeatherRegimeType cls) =>
+        EnvDraw.StateColor(WeatherEnvView.RegimeState(cls));
 }
 
 internal sealed class MetSkyGallery : AvPart
 {
     public const int Columns = 4, TileCount = 7;
-    private readonly EnvGraphic[] art = new EnvGraphic[TileCount];
+    private readonly RectTransform[] artHost = new RectTransform[TileCount];
+    private readonly AvVector[] art = new AvVector[TileCount];
     private readonly AvControl[] tile = new AvControl[TileCount];
     private readonly int[] sky = new int[TileCount];
     private int pinned = -1;
+    private int count;
+    private float placedTileW;
+    private bool showValid, artValid, lastEnabled;
+    private WeatherRegimeType lastCls, artCls;
+    private int lastPinned, lastOverhead, artPinned;
+    private string lastHelp;
 
     public AvControl Auto { get; }
 
@@ -186,8 +56,8 @@ internal sealed class MetSkyGallery : AvPart
         {
             int slot = i;
             sky[i] = -1;
-            art[i] = EnvGraphic.Create(Rect, "TileArt" + i);
-            art[i].Draw = c => Paint(c, slot);
+            artHost[i] = AvLay.Child(Rect, "TileArtHost" + i);
+            art[i] = AvVector.Create(artHost[i], "TileArt" + i, 16);
             tile[i] = AvControl.Make(Rect, new AvControl.Spec("", () => { if (sky[slot] >= 0) pin(sky[slot]); }));
         }
         Auto = AvControl.Make(Rect, autoSpec);
@@ -195,27 +65,64 @@ internal sealed class MetSkyGallery : AvPart
 
     public void Show(WeatherRegimeType cls, int pinnedSky, int overheadSky, bool enabled, string help)
     {
-        pinned = pinnedSky;
-        int n = 0;
-        for (int i = 0; i < SkyLibrary.Count && n < TileCount; i++)
+        bool dataChanged = !showValid || lastCls != cls || lastPinned != pinnedSky || lastOverhead != overheadSky || lastEnabled != enabled;
+        bool helpChanged = !string.Equals(lastHelp, help, StringComparison.Ordinal);
+        if (!dataChanged && !helpChanged) return;
+
+        if (dataChanged)
         {
-            if (SkyLibrary.ClassOf(i) != cls) continue;
-            SkyDef d = SkyLibrary.Get(i);
-            sky[n] = i;
-            string flag = i == pinnedSky ? " · SET" : i == overheadSky ? " · OVERHEAD" : "";
-            string label = TwoLines(d.Name) + "\n#" + d.Number + " · " + MetSkyFacts.Code(d) + flag;
-            if (tile[n].Label != label) tile[n].Label = label;
-            tile[n].Latched = i == pinnedSky;
-            tile[n].Interactable = enabled;
-            tile[n].Help = help;
-            n++;
+            bool labelsDirty = !showValid || lastCls != cls || lastPinned != pinnedSky || lastOverhead != overheadSky;
+            bool artDirty = !artValid || artCls != cls || artPinned != pinnedSky;
+            showValid = true;
+            lastCls = cls;
+            lastPinned = pinnedSky;
+            lastOverhead = overheadSky;
+            lastEnabled = enabled;
+            pinned = pinnedSky;
+
+            if (labelsDirty)
+            {
+                int n = 0;
+                for (int i = 0; i < SkyLibrary.Count && n < TileCount; i++)
+                {
+                    if (SkyLibrary.ClassOf(i) != cls) continue;
+                    SkyDef d = SkyLibrary.Get(i);
+                    sky[n] = i;
+                    string flag = i == pinnedSky ? " · SET" : i == overheadSky ? " · OVERHEAD" : "";
+                    string label = TwoLines(d.Name) + "\n#" + d.Number + " · " + MetSkyFacts.Code(d) + flag;
+                    if (!string.Equals(tile[n].Label, label, StringComparison.Ordinal)) tile[n].Label = label;
+                    tile[n].Latched = i == pinnedSky;
+                    tile[n].Interactable = enabled;
+                    n++;
+                }
+                count = n;
+                for (int i = 0; i < TileCount; i++)
+                {
+                    bool active = i < count;
+                    if (!active) sky[i] = -1;
+                    AvBind.Active(tile[i], active);
+                    AvBind.Active(artHost[i], active);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < count; i++) tile[i].Interactable = enabled;
+            }
+
+            if (artDirty)
+            {
+                artValid = true;
+                artCls = cls;
+                artPinned = pinnedSky;
+                PaintAll();
+            }
         }
-        for (int i = 0; i < TileCount; i++)
+
+        if (helpChanged || dataChanged)
         {
-            if (i >= n) sky[i] = -1;
-            tile[i].gameObject.SetActive(i < n);
-            art[i].gameObject.SetActive(i < n);
-            art[i].SetVerticesDirty();
+            lastHelp = help;
+            for (int i = 0; i < count; i++)
+                if (!string.Equals(tile[i].Help, help, StringComparison.Ordinal)) tile[i].Help = help;
         }
     }
 
@@ -234,36 +141,52 @@ internal sealed class MetSkyGallery : AvPart
     {
         base.Place(s);
         float cw = AvFlowMath.ColumnWidth(s.W, Columns, MetOfficeLayout.CellGap);
+        bool widthChanged = !Mathf.Approximately(placedTileW, cw);
+        placedTileW = cw;
         for (int i = 0; i <= TileCount; i++)
         {
             float x = (i % Columns) * (cw + MetOfficeLayout.CellGap), y = (i / Columns) * (MetOfficeLayout.Tile + MetOfficeLayout.CellGap);
-            if (i == TileCount) { AvLay.Place(Auto.Rect, x, y, cw, MetOfficeLayout.Tile); break; }
-            AvLay.Place(art[i].rectTransform, x, y, cw, MetOfficeLayout.TileArt);
-            AvLay.Place(tile[i].Rect, x, y + MetOfficeLayout.TileArt, cw, MetOfficeLayout.TileButton);
+            if (i == TileCount) { AvBind.Place(Auto.Rect, x, y, cw, MetOfficeLayout.Tile); break; }
+            AvBind.Place(artHost[i], x, y, cw, MetOfficeLayout.TileArt);
+            AvBind.Place(tile[i].Rect, x, y + MetOfficeLayout.TileArt, cw, MetOfficeLayout.TileButton);
         }
+        if (widthChanged) PaintAll();
     }
 
-    private void Paint(EnvCanvas c, int slot)
+    private void PaintAll()
     {
-        if (sky[slot] < 0) return;
-        float w = art[slot].rectTransform.rect.width, h = MetOfficeLayout.TileArt;
-        if (w <= 0f) return;
+        if (placedTileW <= 0f) return;
+        for (int i = 0; i < count; i++) PaintSlot(i);
+    }
+
+    private void PaintSlot(int slot)
+    {
+        if (sky[slot] < 0 || placedTileW <= 0f) return;
+        float w = placedTileW, h = MetOfficeLayout.TileArt;
+        AvQuadBuffer buf = art[slot].Buffer;
+        buf.Clear();
+        var c = new EnvDraw(buf, h);
         SkyDef d = SkyLibrary.Get(sky[slot]);
-        Color tint = MetSkyFacts.Tint(d.Class), hair = EnvInk.Role("hairline");
-        c.Quad(0f, 0f, w, h, EnvInk.Role("surface-sunken"));
+        Color tint = MetSkyFacts.Tint(d.Class), hair = AvInk.Hairline;
+        Color sunken = AvTheme.Unity(AvStyleHost.Palette.SurfaceSunken);
+        c.Quad(0f, 0f, w, h, sunken);
         for (int layer = 0; layer < 3; layer++)
         {
             float y = 10f + layer * 18f, cover = MetSkyFacts.Cover(d, layer);
-            c.Quad(6f, y, w - 12f, 10f, EnvInk.Alpha(hair, 0.5f));
-            if (cover > 0.01f) c.Quad(6f, y, (w - 12f) * cover, 10f, EnvInk.Alpha(tint, 0.35f + 0.55f * cover));
+            c.Quad(6f, y, w - 12f, 10f, hair.WithAlpha(0.5f));
+            if (cover > 0.01f) c.Quad(6f, y, (w - 12f) * cover, 10f, tint.WithAlpha(0.35f + 0.55f * cover));
         }
-        Color edge = sky[slot] == pinned ? EnvInk.Role("key") : hair;
-        c.Quad(0f, 0f, w, 1f, edge); c.Quad(0f, 0f, 1f, h, edge); c.Quad(w - 1f, 0f, 1f, h, edge);
+        Color edge = sky[slot] == pinned ? AvInk.Key : hair;
+        c.Quad(0f, 0f, w, 1f, edge);
+        c.Quad(0f, 0f, 1f, h, edge);
+        c.Quad(w - 1f, 0f, 1f, h, edge);
+        art[slot].Commit();
     }
 
     public override void Restyle()
     {
-        for (int i = 0; i < TileCount; i++) { tile[i].Restyle(); art[i].SetVerticesDirty(); }
+        for (int i = 0; i < TileCount; i++) tile[i].Restyle();
+        PaintAll();
         Auto.Restyle();
     }
 }
@@ -277,10 +200,13 @@ internal sealed class MetSkyBody : EnvPart
     private readonly WeatherGlyph glyph;
     private static readonly string[] LayerNames = { "HIGH", "MID", "LOW" };
     private AvState state = AvState.Info;
+    private DirtyKey skyKey;
+    private string lastSkyName, lastMetar;
+    private readonly string[] lastLayerLabel = new string[3];
 
     public MetSkyBody(RectTransform parent) : base(parent, "Sky now", null)
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 32);
         glyph = WeatherGlyph.Create(Rect, new Rect(0f, 0f, 40f, 40f));
         code = Txt("Code", AvTextRole.Display, TextAlignmentOptions.MidlineLeft, "ink");
         word = Txt("Word", AvTextRole.Title, TextAlignmentOptions.MidlineLeft, "ink", false, true);
@@ -305,6 +231,19 @@ internal sealed class MetSkyBody : EnvPart
 
     public void Set(MetOfficeModel m)
     {
+        int h = HashCode.Combine(m.Captured, (int)m.Class, m.PinnedSky >= 0, m.SkyNumber, AvBindMath.QuantizeStep(m.Cover, 0.01f));
+        bool strDiff = !string.Equals(lastSkyName, m.SkyName, StringComparison.Ordinal) ||
+                       !string.Equals(lastMetar, m.Metar, StringComparison.Ordinal);
+        for (int i = 0; i < 3; i++)
+        {
+            MetLayer l = m.Layers[i];
+            h = HashCode.Combine(h, l.Present, AvBindMath.QuantizeStep(l.Cover, 0.01f), AvBindMath.QuantizeStep(l.BaseMetres, 10f));
+            if (!string.Equals(lastLayerLabel[i], l.Label, StringComparison.Ordinal)) strDiff = true;
+        }
+        if (!skyKey.Changed(h) && !strDiff) return;
+
+        lastSkyName = m.SkyName;
+        lastMetar = m.Metar;
         RegimeSnapshot regime = RegimeSnapshot.FromType(m.Class);
         state = m.Captured ? WeatherEnvView.RegimeState(m.Class) : AvState.Inert;
         AvText.Set(code, m.Captured ? AvStates.Glyph(state) + regime.Code : "—");
@@ -316,6 +255,7 @@ internal sealed class MetSkyBody : EnvPart
         for (int i = 0; i < 3; i++)
         {
             MetLayer l = m.Layers[i];
+            lastLayerLabel[i] = l.Label;
             layerCover[i] = l.Present ? Mathf.Clamp01(l.Cover) : 0f;
             AvText.Set(layerKey[i], string.IsNullOrEmpty(l.Label) ? LayerNames[i] : l.Label);
             AvText.Set(layerBase[i], l.Present ? MetOfficeText.BaseKm(l.BaseMetres) : "—");
@@ -328,7 +268,7 @@ internal sealed class MetSkyBody : EnvPart
 
     protected override void Layout(float w, float h)
     {
-        AvLay.Place(glyph.rectTransform, 0f, 0f, 40f, 40f);
+        AvLay.Place(glyph.Rect, 0f, 0f, 40f, 40f);
         AvLay.Place(code, 46f, 0f, 84f, 40f);
         AvLay.Place(word, 132f, 0f, Mathf.Max(1f, w - 132f - 58f), 40f);
         AvLay.Place(cover, w - 56f, 2f, 56f, 18f);
@@ -349,22 +289,22 @@ internal sealed class MetSkyBody : EnvPart
     private void Tint()
     {
         bool alarm = state == AvState.Caution || state == AvState.Danger;
-        Color s = EnvInk.State(state);
-        glyph.color = alarm ? s : EnvInk.Role("ink");
-        word.color = alarm ? s : EnvInk.Role("ink");
-        code.color = alarm ? s : EnvInk.Role("ink");
-        glyph.SetVerticesDirty();
+        Color ink = alarm ? AvInk.State(state) : AvInk.Ink;
+        glyph.SetColor(ink);
+        word.color = ink;
+        code.color = ink;
     }
 
     protected override void OnRestyle() { if (glyph != null) Tint(); }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float w = PlacedW;
         if (w <= 0f) return;
-        Color sunken = EnvInk.Role("surface-sunken"), hair = EnvInk.Role("hairline");
+        Color sunken = AvTheme.Unity(AvStyleHost.Palette.SurfaceSunken), hair = AvInk.Hairline, track = EnvDraw.Track();
+        Color info = AvInk.State(AvState.Info), caution = AvInk.State(AvState.Caution);
         c.Quad(0f, MetarY, w, 19f, sunken);
-        c.Quad(0f, MetarY, 2f, 19f, EnvInk.Role("info"));
+        c.Quad(0f, MetarY, 2f, 19f, info);
         float tw = (w - 2f * TileGap) / 3f;
         for (int i = 0; i < 3; i++)
         {
@@ -372,7 +312,7 @@ internal sealed class MetSkyBody : EnvPart
             c.Quad(x, TileY, tw, TileH, sunken);
             c.Quad(x, TileY, tw, 1f, hair); c.Quad(x, TileY + TileH - 1f, tw, 1f, hair);
             c.Quad(x, TileY, 1f, TileH, hair); c.Quad(x + tw - 1f, TileY, 1f, TileH, hair);
-            c.Bar(x + 5f, TileY + TileH - 5f, tw - 10f, 3f, layerCover[i], EnvInk.Track(), EnvInk.Role(i == 0 ? "info" : "caution"), -1f, Color.clear);
+            c.Bar(x + 5f, TileY + TileH - 5f, tw - 10f, 3f, layerCover[i], track, i == 0 ? info : caution);
         }
     }
 }
@@ -386,10 +326,13 @@ internal sealed class MetFrontsBody : EnvPart
     private readonly bool[] used = new bool[Rows];
     private readonly int[] order = new int[MetOfficeModel.MaxFronts];
     private readonly float[] dist = new float[MetOfficeModel.MaxFronts];
+    private readonly float[] rowDist = new float[Rows];
+    private readonly string[] rowCardinal = new string[Rows];
+    private DirtyKey frontsKey;
 
     public MetFrontsBody(RectTransform parent) : base(parent, "Next fronts", null)
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 192);
         for (int r = 0; r < Rows; r++)
         {
             string ink = r == 0 ? "ink" : "ink-dim";
@@ -399,24 +342,41 @@ internal sealed class MetFrontsBody : EnvPart
         Restyle();
     }
 
-    public override float Measure(float width) => MetOfficeLayout.FrontsBody;
+    public override float Measure(float width) => Rows * RowH;
 
     public void Set(MetOfficeModel m)
     {
         int n = MetChartMath.NextFronts(m, order, dist);
+        int h = HashCode.Combine(m.Captured, n);
+        bool cardChanged = false;
+        for (int r = 0; r < n; r++)
+        {
+            MetFront f = m.Fronts[order[r]];
+            MetChartMath.Nearest(m.CamX, m.CamZ, f, out float d, out float bearing);
+            rowDist[r] = d;
+            string card = WeatherWords.Cardinal(bearing);
+            if (!string.Equals(rowCardinal[r], card, StringComparison.Ordinal))
+            {
+                rowCardinal[r] = card;
+                cardChanged = true;
+            }
+            h = HashCode.Combine(h, (int)f.Kind, AvBindMath.QuantizeInt(d));
+        }
+        if (!frontsKey.Changed(h) && !cardChanged) return;
+
         for (int r = 0; r < Rows; r++)
         {
             used[r] = r < n;
             if (r < n)
             {
                 MetFront f = m.Fronts[order[r]];
-                MetChartMath.Nearest(m.CamX, m.CamZ, f, out float d, out float bearing);
                 kind[r] = f.Kind;
                 AvText.Set(word[r], MetOfficeText.FrontWord(f.Kind));
-                AvText.Set(where[r], MetOfficeText.Where(d, bearing));
+                AvText.Set(where[r], AvNum.Fixed(rowDist[r], 0) + " KM " + rowCardinal[r]);
             }
             else
             {
+                rowCardinal[r] = null;
                 AvText.Set(word[r], r == 0 && m.Captured ? "NO FRONT NEAR" : "");
                 AvText.Set(where[r], "");
             }
@@ -434,7 +394,7 @@ internal sealed class MetFrontsBody : EnvPart
         }
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         for (int r = 0; r < Rows; r++)
             if (used[r]) MetFrontGlyph.Draw(c, kind[r], 0f, r * RowH - 1f);
@@ -443,39 +403,49 @@ internal sealed class MetFrontsBody : EnvPart
 
 internal static class MetFrontGlyph
 {
-    public static Color Ink(MetFrontKind kind) => EnvInk.Role(kind switch
+    public static Color Ink(MetFrontKind kind) => kind switch
     {
-        MetFrontKind.Warm => "caution",
-        MetFrontKind.Squall => "danger",
-        MetFrontKind.Occluded => "ink-dim",
-        _ => "info",
-    });
+        MetFrontKind.Warm => AvInk.State(AvState.Caution),
+        MetFrontKind.Squall => AvInk.State(AvState.Danger),
+        MetFrontKind.Occluded => AvInk.Dim,
+        _ => AvInk.State(AvState.Info),
+    };
 
-    public static void Draw(EnvCanvas c, MetFrontKind kind, float x, float y)
+    public static void Draw(EnvDraw c, MetFrontKind kind, float x, float y)
     {
         Color col = Ink(kind);
         float b = y + 13f;
         if (kind == MetFrontKind.Squall) { c.Dashed(x + 1f, y + 8f, x + 27f, y + 8f, 1.4f, 6f, 3f, col); return; }
         c.Line(x + 1f, b, x + 27f, b, 1.5f, col);
         if (kind == MetFrontKind.Warm || kind == MetFrontKind.Occluded)
-            for (float cx = x + 7f; cx < x + 26f; cx += 12f) c.Arc(cx, b, 4f, 4f, 0f, 180f, 1.6f, kind == MetFrontKind.Occluded ? EnvInk.Role("caution") : col);
+        {
+            Color arcCol = kind == MetFrontKind.Occluded ? AvInk.State(AvState.Caution) : col;
+            for (float cx = x + 7f; cx < x + 26f; cx += 12f) c.Arc(cx, b, 4f, 0f, 180f, 12, 1.6f, arcCol);
+        }
         if (kind == MetFrontKind.Cold)
             for (float cx = x + 7f; cx < x + 26f; cx += 12f) c.Tri(cx - 4f, b, cx + 4f, b, cx, b - 7f, col);
-        if (kind == MetFrontKind.Occluded) c.Tri(x + 15f, b, x + 23f, b, x + 19f, b - 7f, EnvInk.Role("info"));
+        if (kind == MetFrontKind.Occluded) c.Tri(x + 15f, b, x + 23f, b, x + 19f, b - 7f, AvInk.State(AvState.Info));
     }
 }
 
 internal sealed class MetStripBody : EnvPart
 {
-    private const float Range = MetOfficeTapeFill.ReachKm, LabelTop = MetOfficeLayout.StripTop, BlockY = LabelTop + 15f, BlockH = 20f, AxisY = BlockY + BlockH + 5f, NamedBlock = 120f;
+    private const float Range = MetOfficeTapeFill.ReachKm, LabelTop = 0f, BlockY = 15f, BlockH = 20f, AxisY = 40f, MetaY = 59f, NamedBlock = 120f;
     private static readonly int[] AxisAt = { -150, -100, -50, 0, 50, 100, 150 };
     private readonly TMP_Text[] blockLabel = new TMP_Text[MetOfficeModel.MaxBlocks], markLabel = new TMP_Text[MetOfficeModel.MaxMarks], axisLabel = new TMP_Text[AxisAt.Length];
     private readonly TMP_Text meta;
-    private MetOfficeModel model;
+    private readonly MetBlock[] blocks = new MetBlock[MetOfficeModel.MaxBlocks];
+    private readonly MetMark[] marks = new MetMark[MetOfficeModel.MaxMarks];
+    private int blockCount, markCount;
+    private DirtyKey stripKey;
+    private string lastStoryName;
+    private readonly string[] lastBlockCode = new string[MetOfficeModel.MaxBlocks];
+    private readonly string[] lastBlockName = new string[MetOfficeModel.MaxBlocks];
+    private readonly string[] lastMarkLabel = new string[MetOfficeModel.MaxMarks];
 
     public MetStripBody(RectTransform parent) : base(parent, "Wind strip", null)
     {
-        MakeArt(Paint);
+        MakeArt(Paint, 64);
         for (int i = 0; i < blockLabel.Length; i++) blockLabel[i] = Txt("Block" + i, AvTextRole.DataSmall, TextAlignmentOptions.Center, "ink", false, true);
         for (int i = 0; i < markLabel.Length; i++) markLabel[i] = Txt("Mark" + i, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "caution", false, true);
         for (int i = 0; i < axisLabel.Length; i++)
@@ -489,19 +459,59 @@ internal sealed class MetStripBody : EnvPart
         Restyle();
     }
 
-    public override float Measure(float width) => MetOfficeLayout.StripBody;
+    public override float Measure(float width) => 75f;
     private static float X(float km, float w) => (Mathf.Clamp(km, -Range, Range) + Range) / (2f * Range) * w;
 
     public void Set(MetOfficeModel m)
     {
-        model = m;
-        for (int i = 0; i < markLabel.Length; i++) AvText.Set(markLabel[i], i < m.MarkCount ? m.Marks[i].Label ?? "" : "");
+        int h = HashCode.Combine(m.Captured, m.PinnedSky >= 0, m.BlockCount, m.MarkCount);
+        bool strDiff = !string.Equals(lastStoryName, m.StoryName, StringComparison.Ordinal);
+        for (int i = 0; i < m.BlockCount; i++)
+        {
+            MetBlock b = m.Blocks[i];
+            h = HashCode.Combine(h, AvBindMath.QuantizeStep(b.FromKm, 0.25f), AvBindMath.QuantizeStep(b.ToKm, 0.25f), (int)b.Class);
+            if (!string.Equals(lastBlockCode[i], b.Code, StringComparison.Ordinal) ||
+                !string.Equals(lastBlockName[i], b.Name, StringComparison.Ordinal)) strDiff = true;
+        }
+        for (int i = 0; i < m.MarkCount; i++)
+        {
+            MetMark mk = m.Marks[i];
+            h = HashCode.Combine(h, AvBindMath.QuantizeStep(mk.AtKm, 0.25f), (int)mk.Kind);
+            if (!string.Equals(lastMarkLabel[i], mk.Label, StringComparison.Ordinal)) strDiff = true;
+        }
+        if (!stripKey.Changed(h) && !strDiff) return;
+
+        lastStoryName = m.StoryName;
+        blockCount = m.BlockCount;
+        for (int i = 0; i < blockCount; i++)
+        {
+            blocks[i] = m.Blocks[i];
+            lastBlockCode[i] = blocks[i].Code;
+            lastBlockName[i] = blocks[i].Name;
+        }
+        markCount = m.MarkCount;
+        for (int i = 0; i < markCount; i++)
+        {
+            marks[i] = m.Marks[i];
+            lastMarkLabel[i] = marks[i].Label;
+        }
+        for (int i = 0; i < markLabel.Length; i++)
+            AvText.Set(markLabel[i], i < markCount ? marks[i].Label ?? "" : "");
         AvText.Set(meta, !m.Captured ? "" : m.PinnedSky >= 0 ? "SKY SET BY THE HOST · ONE SKY EVERYWHERE, NO FRONTS" : "PATTERN · " + m.StoryName.ToUpperInvariant());
         Arrange();
         Redraw();
     }
 
-    protected override void Layout(float w, float h) => Arrange();
+    protected override void Layout(float w, float h)
+    {
+        for (int i = 0; i < axisLabel.Length; i++)
+        {
+            float lw = i == 0 || i == AxisAt.Length - 1 ? 110f : 50f;
+            AvBind.Place(axisLabel[i].rectTransform, i == 0 ? 0f : i == AxisAt.Length - 1 ? w - lw : X(AxisAt[i], w) - lw * 0.5f, AxisY + 3f, lw, 14f);
+        }
+        AvBind.Place(meta.rectTransform, 0f, MetaY, w, 15f);
+        Arrange();
+    }
 
     private void Arrange()
     {
@@ -509,56 +519,48 @@ internal sealed class MetStripBody : EnvPart
         if (w <= 0f) return;
         for (int i = 0; i < blockLabel.Length; i++)
         {
-            MetBlock b = model != null && i < model.BlockCount ? model.Blocks[i] : default;
+            MetBlock b = i < blockCount ? blocks[i] : default;
             float x0 = X(b.FromKm, w), bw = X(b.ToKm, w) - x0;
-            bool on = model != null && i < model.BlockCount && bw >= 30f;
-            blockLabel[i].gameObject.SetActive(on);
+            bool on = i < blockCount && bw >= 30f;
+            AvBind.Active(blockLabel[i], on);
             if (!on) continue;
             AvText.Set(blockLabel[i], bw >= NamedBlock && !string.IsNullOrEmpty(b.Name) ? b.Name + " · " + b.Code : b.Code ?? "");
-            AvLay.Place(blockLabel[i], x0, BlockY, bw, BlockH);
+            AvBind.Place(blockLabel[i].rectTransform, x0, BlockY, bw, BlockH);
         }
         for (int i = 0; i < markLabel.Length; i++)
         {
-            bool on = model != null && i < model.MarkCount;
-            markLabel[i].gameObject.SetActive(on);
-            if (on) AvLay.Place(markLabel[i], Mathf.Min(X(model.Marks[i].AtKm, w) + 6f, w - 60f), LabelTop - 2f, 60f, 16f);
+            bool on = i < markCount;
+            AvBind.Active(markLabel[i], on);
+            if (on) AvBind.Place(markLabel[i].rectTransform, Mathf.Min(X(marks[i].AtKm, w) + 6f, w - 60f), LabelTop, 60f, 15f);
         }
-        for (int i = 0; i < axisLabel.Length; i++)
-        {
-            float lw = i == 0 || i == AxisAt.Length - 1 ? 110f : 50f;
-            AvLay.Place(axisLabel[i], i == 0 ? 0f : i == AxisAt.Length - 1 ? w - lw : X(AxisAt[i], w) - lw * 0.5f, AxisY + 4f, lw, 15f);
-        }
-        AvLay.Place(meta, 0f, MetOfficeLayout.StripTop + MetOfficeLayout.StripArt, w, MetOfficeLayout.StripMeta);
     }
 
-    private void Paint(EnvCanvas c)
+    private void Paint(EnvDraw c)
     {
         float w = PlacedW;
         if (w <= 0f) return;
-        Color hair = EnvInk.Role("hairline"), key = EnvInk.Role("key");
-        c.Quad(0f, BlockY, w, BlockH, EnvInk.Alpha(hair, 0.35f));
-        if (model != null)
+        Color hair = AvInk.Hairline, key = AvInk.Key, ground = AvInk.Ground;
+        c.Quad(0f, BlockY, w, BlockH, hair.WithAlpha(0.35f));
+        for (int i = 0; i < blockCount; i++)
         {
-            for (int i = 0; i < model.BlockCount; i++)
-            {
-                MetBlock b = model.Blocks[i];
-                float x0 = X(b.FromKm, w), x1 = X(b.ToKm, w);
-                c.Quad(x0, BlockY, Mathf.Max(0f, x1 - x0), BlockH, EnvInk.Alpha(MetSkyFacts.Tint(b.Class), 0.45f));
-                c.Quad(x1 - 1f, BlockY, 1f, BlockH, EnvInk.Role("ground"));
-            }
-            for (int i = 0; i < model.MarkCount; i++)
-            {
-                MetMark mk = model.Marks[i];
-                float x = X(mk.AtKm, w);
-                Color col = MetFrontGlyph.Ink(mk.Kind);
-                c.Quad(x - 0.65f, LabelTop + 1f, 1.3f, BlockH + 14f, col);
-                c.Tri(x - 4f, LabelTop + 1f, x + 4f, LabelTop + 1f, x, LabelTop + 7f, col);
-            }
+            MetBlock b = blocks[i];
+            float x0 = X(b.FromKm, w), x1 = X(b.ToKm, w);
+            c.Quad(x0, BlockY, Mathf.Max(0f, x1 - x0), BlockH, MetSkyFacts.Tint(b.Class).WithAlpha(0.45f));
+            c.Quad(x1 - 1f, BlockY, 1f, BlockH, ground);
+        }
+        for (int i = 0; i < markCount; i++)
+        {
+            MetMark mk = marks[i];
+            float x = X(mk.AtKm, w);
+            Color col = MetFrontGlyph.Ink(mk.Kind);
+            c.Quad(x - 0.65f, LabelTop + 1f, 1.3f, BlockH + 14f, col);
+            c.Tri(x - 4f, LabelTop + 1f, x + 4f, LabelTop + 1f, x, LabelTop + 7f, col);
         }
         float nx = X(0f, w);
         c.Quad(nx - 0.8f, LabelTop + 1f, 1.6f, BlockH + 18f, key);
-        c.Tri(nx - 4f, LabelTop - 3f, nx + 4f, LabelTop - 3f, nx, LabelTop + 3f, key);
+        c.Tri(nx - 4f, LabelTop, nx + 4f, LabelTop, nx, LabelTop + 6f, key);
         c.Quad(0f, AxisY, w, 1f, hair);
-        for (int i = 0; i < AxisAt.Length; i++) c.Quad(X(AxisAt[i], w) - 0.4f, AxisY, 0.8f, 4f, EnvInk.Role("ink-muted"));
+        Color muted = AvInk.Muted;
+        for (int i = 0; i < AxisAt.Length; i++) c.Quad(X(AxisAt[i], w) - 0.4f, AxisY, 0.8f, 4f, muted);
     }
 }
