@@ -505,6 +505,8 @@ internal sealed class MegaplaneFragment : MonoBehaviour { }
 internal sealed class MegaplaneDebris : MonoBehaviour
 {
     // Flat-plate faces (Cd ~1), the pressure centre a fifth of the box toward the leading faces; the cap keeps light trim stable.
+    // shortcut: one bounding box per piece, so an L-shaped one (a wing root with its boom) falls slower than its shape
+    // would; give each joined section its own box if such pieces visibly float.
     private const float Lead = .2f, MaxDecel = 30f, JoinWindow = .5f;
     internal AeroPart Host;
     internal float Mass { get; private set; }
