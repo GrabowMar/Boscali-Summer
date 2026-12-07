@@ -48,15 +48,18 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     }
 
 // UnitPart.ModifyMass (guns, fuel, stores) writes the part's own mass into the shared body: right for native parts
-    // with their own rigidbody, but it turns the 6500 t Groza into a ~26 t one until the next physics step.
+    // with their own rigidbody, but it turns the 6500 t Groza into a ~26 t one until the next physics step, and a
+    // falling wing into the weight of its leaking tank.
     [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.ModifyMass))]
     internal static class MegaplaneMassPatch
     {
         private static void Postfix(UnitPart __instance)
         {
             Unit unit = __instance.parentUnit;
-            if (unit == null || __instance.rb == null || __instance.rb != unit.rb || !MegaplaneTemplate.Is(unit)) return;
-            if (unit.TryGetComponent(out MegaplaneDamage damage)) __instance.rb.mass = damage.AirframeMass;
+            Rigidbody body = __instance.rb;
+            if (unit == null || body == null || !MegaplaneTemplate.Is(unit)) return;
+            if (body == unit.rb) { if (unit.TryGetComponent(out MegaplaneDamage damage)) body.mass = damage.AirframeMass; }
+            else if (body.TryGetComponent(out MegaplaneDebris piece) && piece.Mass > 0f) body.mass = piece.Mass;
         }
     }
 
