@@ -12,7 +12,7 @@ internal sealed class MissionTaskActions : AvPart
     private readonly TMP_Text feedback;
     private readonly Action refresh;
     private SecondaryObjectiveView entry;
-    private bool fresh, pending, confirm;
+    private bool fresh, pending, confirm, lastAlertTone;
     private string result="";
 
     internal MissionTaskActions(RectTransform parent,Action refresh)
@@ -35,8 +35,16 @@ internal sealed class MissionTaskActions : AvPart
         close.Label=entry?.IsActive==true?confirm?"CONFIRM ABORT":"ABORT":"RELEASE";
         close.Interactable=fresh&&!pending&&hasBriefing&&(entry.IsOffered||entry.IsActive);
         close.Armed=confirm;
-        feedback.text=!fresh?"Host report unavailable. Job actions are disabled.":entry!=null&&!hasBriefing?"Host briefing unavailable. Refresh the job board.":pending?"WAITING FOR HOST ACKNOWLEDGMENT":confirm?AbortMessage():!string.IsNullOrWhiteSpace(result)?"HOST RESPONSE / "+JobCard.Clean(result):entry?.IsActive==true?"Acceptance is shared. HUD selection belongs to this pilot.":"Paid when the host confirms completion.";
-        Changed();Restyle();
+        string msg = !fresh ? "Host report unavailable. Job actions are disabled."
+            : entry != null && !hasBriefing ? "Host briefing unavailable. Refresh the job board."
+            : pending ? "WAITING FOR HOST ACKNOWLEDGMENT"
+            : confirm ? AbortMessage()
+            : !string.IsNullOrWhiteSpace(result) ? "HOST RESPONSE / " + JobCard.Clean(result)
+            : entry?.IsActive == true ? "Acceptance is shared. HUD selection belongs to this pilot."
+            : "Paid when the host confirms completion.";
+        if (AvBind.Text(feedback, msg)) Changed();
+        bool alertTone = confirm || pending;
+        if (alertTone != lastAlertTone) { lastAlertTone = alertTone; Restyle(); }
     }
 
     internal bool CancelConfirmation()

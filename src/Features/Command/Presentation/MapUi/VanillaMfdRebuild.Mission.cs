@@ -304,7 +304,7 @@ internal static partial class VanillaMfdRebuild
             page.Section(AvIcon.Clipboard, "BRIEFING");
             briefText = page.Add(new AvNote(page.Content, AvTextRole.Prose, emphasize: true));
 
-            ladderSection = page.Section(MfdChromeIcon.For("CHART"), "ESCALATION");
+            ladderSection = page.Section(AvIcon.ChartLine, "ESCALATION");
             ladder = page.Add(new EscalationLadderPart(page.Content));
         }
 

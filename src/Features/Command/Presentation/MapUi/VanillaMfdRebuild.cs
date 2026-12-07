@@ -30,9 +30,8 @@ internal static partial class VanillaMfdRebuild
             parked.Remove(screen);
             if (old.View != null)
             {
-                var again = new Binding(screen, old.View.transform);
-                again.Attach(old.View, old.Presenter);
-                bindings.Add(screen, again);
+                old.Reapply();
+                bindings.Add(screen, old);
                 old.Presenter.Refresh(force: true);
                 return true;
             }
@@ -195,6 +194,31 @@ internal static partial class VanillaMfdRebuild
             CaptureAndMuteExternalChrome(screen);
         }
 
+        public void Reapply()
+        {
+            if (Screen == null) return;
+            if (originalDisplay != null) originalDisplay.SetActive(true);
+            if (originalGroup != null)
+            {
+                originalGroup.alpha = 0f;
+                originalGroup.interactable = false;
+                originalGroup.blocksRaycasts = false;
+            }
+            if (rootImage != null)
+            {
+                rootImage.color = Color.clear;
+                rootImage.raycastTarget = false;
+            }
+            for (int i = 0; i < layoutDrivers.Count; i++) layoutDrivers[i].Disable();
+            for (int i = 0; i < externalGraphics.Count; i++) externalGraphics[i].Mute();
+            for (int i = 0; i < externalSelectables.Count; i++) externalSelectables[i].Mute();
+            if (View != null)
+            {
+                Screen.displayPanel = View;
+                AvBind.Active(View, Screen.isActive);
+            }
+        }
+
         public void Attach(GameObject view, Presenter presenter)
         {
             View = view;
@@ -302,6 +326,11 @@ internal static partial class VanillaMfdRebuild
             enabled = behaviour.enabled;
         }
 
+        public void Disable()
+        {
+            if (behaviour != null) behaviour.enabled = false;
+        }
+
         public void Restore()
         {
             if (behaviour != null) behaviour.enabled = enabled;
@@ -321,6 +350,13 @@ internal static partial class VanillaMfdRebuild
             raycastTarget = graphic.raycastTarget;
         }
 
+        public void Mute()
+        {
+            if (graphic == null) return;
+            graphic.color = Color.clear;
+            graphic.raycastTarget = false;
+        }
+
         public void Restore()
         {
             if (graphic == null) return;
@@ -338,6 +374,11 @@ internal static partial class VanillaMfdRebuild
         {
             this.selectable = selectable;
             interactable = selectable.interactable;
+        }
+
+        public void Mute()
+        {
+            if (selectable != null) selectable.interactable = false;
         }
 
         public void Restore()

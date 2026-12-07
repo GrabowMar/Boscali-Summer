@@ -51,8 +51,19 @@ internal static class MfdMapDeck
             Color tint = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(opacity);
             if (backdropFrost != null)
             {
-                backdropFrost.SetBackdrop(backdropBaseImage, tint);
-                backdropFrost.Bleed = 1f - opacity;
+                bool useFrost = opacity < 0.999f;
+                AvBind.Active(backdropFrost.gameObject, useFrost);
+                if (useFrost)
+                {
+                    backdropFrost.SetBackdrop(backdropBaseImage, tint);
+                    backdropFrost.Bleed = 1f - opacity;
+                }
+                else
+                {
+                    backdropFrost.Bleed = 0f;
+                    backdropFrost.enabled = false;
+                    backdropBaseImage.color = tint;
+                }
             }
             else backdropBaseImage.color = tint;
         }
@@ -108,6 +119,8 @@ internal static class MfdMapDeck
         RectTransform trayRect = EnsureCanvasRoot(ref tray, TrayName, canvas);
         if (backdropRect == null || trayRect == null) return;
 
+        AvBind.Active(backdrop, true);
+        AvBind.Active(tray, true);
         ConfigureBackdrop(backdropRect);
         ConfigureTray(trayRect, columns);
         ApplyAppearance();
@@ -115,14 +128,22 @@ internal static class MfdMapDeck
         trayRect.SetAsFirstSibling();
     }
 
-    public static void Restore()
+    public static void Restore(bool park = false)
     {
-        MfdTerrainRelief.Restore();
-        DestroyOwned(ref backdrop);
-        DestroyOwned(ref tray);
-        backdropBaseImage = null;
-        backdropFrost = null;
-        trayBaseImage = null;
+        MfdTerrainRelief.Restore(park: park);
+        if (park)
+        {
+            AvBind.Active(backdrop, false);
+            AvBind.Active(tray, false);
+        }
+        else
+        {
+            DestroyOwned(ref backdrop);
+            DestroyOwned(ref tray);
+            backdropBaseImage = null;
+            backdropFrost = null;
+            trayBaseImage = null;
+        }
 
         if (terrainImage != null)
         {
@@ -136,7 +157,7 @@ internal static class MfdMapDeck
 
     public static void Reset()
     {
-        Restore();
+        Restore(park: false);
     }
 
     private static RectTransform EnsureBackdrop(Canvas source)

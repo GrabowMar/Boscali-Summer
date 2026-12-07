@@ -285,7 +285,7 @@ internal static class MfdMapFooter
         }
     }
 
-    public static void Restore()
+    public static void Restore(bool park = false)
     {
         unitDebug?.Restore();
         spectator?.Restore();
@@ -297,24 +297,31 @@ internal static class MfdMapFooter
         airbase = null;
         instruments = null;
 
-        if (footer != null)
+        if (park)
         {
-            footer.gameObject.SetActive(false);
-            footer.name = FooterName + ".Retired";
-            Object.Destroy(footer.gameObject);
+            AvBind.Active(footer, false);
         }
-        footer = null;
-        chrome = null;
-        instrumentsSlot = null;
-        contextSlot = null;
-        chromeSize = Vector2.zero;
+        else
+        {
+            if (footer != null)
+            {
+                footer.gameObject.SetActive(false);
+                footer.name = FooterName + ".Retired";
+                Object.Destroy(footer.gameObject);
+            }
+            footer = null;
+            chrome = null;
+            instrumentsSlot = null;
+            contextSlot = null;
+            chromeSize = Vector2.zero;
+        }
         nextUnitProbe = 0f;
         unitProbeInterval = UnitProbeInitialSeconds;
     }
 
     public static void Reset()
     {
-        Restore();
+        Restore(park: false);
         gameplayUi = null;
         unitDebugUi = null;
     }
@@ -354,7 +361,9 @@ internal static class MfdMapFooter
             var go = new GameObject(FooterName, typeof(RectTransform));
             footer = go.GetComponent<RectTransform>();
             footer.SetParent(canvas.transform, worldPositionStays: false);
+            AvLay.Nest(footer, true);
         }
+        AvBind.Active(footer, true);
 
         if (footer.TryGetComponent<Image>(out var legacy)) Object.DestroyImmediate(legacy);
         if (!footer.TryGetComponent<AvFrame>(out var background))

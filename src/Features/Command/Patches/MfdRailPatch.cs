@@ -132,7 +132,8 @@ internal static class MfdRailPatch
     {
         if (!DynamicMap.mapMaximized)
         {
-            MfdScreenFinish.Restore();
+            if (MfdPresentation.Expanded) MfdScreenFinish.Park();
+            else MfdScreenFinish.Restore();
             return;
         }
         if (DynamicMap.mapMaximized && applied != MfdPresentation.Expanded)
@@ -307,6 +308,7 @@ internal static class MfdRailPatch
         }
         else
         {
+            AvBind.Active(mapFrame, true);
             for (int i = mapFrame.transform.childCount - 1; i >= 0; i--)
                 Object.Destroy(mapFrame.transform.GetChild(i).gameObject);
         }
@@ -498,32 +500,45 @@ internal static class MfdRailPatch
 
         if (!applied)
         {
-            MfdMapDeck.Restore();
-            MfdScreenFinish.Restore();
+            if (onMinimize)
+            {
+                MfdMapDeck.Restore(park: true);
+                MfdScreenFinish.Park();
+            }
+            else
+            {
+                MfdMapDeck.Restore(park: false);
+                MfdScreenFinish.Restore();
+            }
             return;
         }
 
-        if (mapFrame != null)
-        {
-            mapFrame.SetActive(false);
-            mapFrame.name = MapFrameName + ".Retired";
-            Object.Destroy(mapFrame);
-            mapFrame = null;
-        }
-        MfdColumnFold.Hide();
-        MfdNewsTicker.Restore();
-        MfdMapFooter.Restore();
-        MfdMapDeck.Restore();
-        MfdScreenFinish.Restore();
-
-        MfdPanelDock.Restore();
-
         if (onMinimize)
         {
+            AvBind.Active(mapFrame, false);
+            MfdColumnFold.Hide();
+            MfdNewsTicker.Park();
+            MfdMapFooter.Restore(park: true);
+            MfdMapDeck.Restore(park: true);
+            MfdScreenFinish.Park();
+            MfdPanelDock.Restore(park: true);
             if (map != null) map.RestoreFraming(dynamicMap);
         }
         else
         {
+            if (mapFrame != null)
+            {
+                mapFrame.SetActive(false);
+                mapFrame.name = MapFrameName + ".Retired";
+                Object.Destroy(mapFrame);
+                mapFrame = null;
+            }
+            MfdColumnFold.Hide();
+            MfdNewsTicker.Restore(park: false);
+            MfdMapFooter.Restore(park: false);
+            MfdMapDeck.Restore(park: false);
+            MfdScreenFinish.Restore();
+            MfdPanelDock.Restore(park: false);
             if (map != null) map.Restore();
         }
         map = null;

@@ -42,10 +42,9 @@ internal static partial class VanillaMfdRebuild
 
         public void SetRung(int rung, string threshold, string word, AvState state)
         {
-            AvText.Set(thresholds[rung], threshold ?? "—");
-            AvText.Set(words[rung], word ?? "—");
+            AvBind.Text(thresholds[rung], threshold ?? "—");
+            AvBind.Text(words[rung], word ?? "—");
             if (states[rung] != state) { states[rung] = state; Restyle(); }
-            Changed();
         }
 
         public void SetFill(float value)

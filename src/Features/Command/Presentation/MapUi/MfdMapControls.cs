@@ -1,9 +1,15 @@
+using System.Collections.Generic;
+using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Patches;
+using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -19,11 +25,12 @@ internal static class MfdMapControls
     private static AvTicker ticker;
     private static AvFrame frame;
     private static Image header, rule;
-    private static TMP_Text title, status;
-    private static AvControl collapse;
+    private static TMP_Text title, status, theaterLine;
+    private static AvControl collapse, strToggle, frontsToggle, operationToggle, sortiesToggle;
     private static Vector2 laidSize;
     private static bool laidFolded, layoutPending;
     private static float nextRead;
+    private static string lastTheaterLine;
 
     internal static RectTransform Root => root;
     internal static RectTransform SelectionSlot { get; private set; }
@@ -95,6 +102,7 @@ internal static class MfdMapControls
         SelectionSlot = AvLay.Child(viewScroll.Content, "SelectionSlot");
         ViewSlot = AvLay.Child(viewScroll.Content, "ViewSlot");
         TheaterSlot = AvLay.Child(viewScroll.Content, "TheaterSlot");
+        BuildTheaterStrip();
         Footer = new AvFooter(viewScroll.Content);
         root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
         ticker.Register(Footer);
@@ -127,6 +135,7 @@ internal static class MfdMapControls
         AvLay.Place(SelectionSlot, 0f, 0f, selectionWidth, RowPitch + RowHeight);
         AvLay.Place(ViewSlot, viewX, 0f, contentWidth - viewX, RowPitch + RowHeight);
         AvLay.Place(TheaterSlot, 0f, RowPitch * 2f, selectionWidth, RowHeight);
+        LayoutTheaterStrip(selectionWidth);
         Footer.Place(new AvSlot(viewX, RowPitch * 2f + 2f, contentWidth - viewX, RowHeight - 4f));
         float offset = viewScroll.Content.anchoredPosition.x;
         AvLay.Place(viewScroll.Content, 0f, 0f, contentWidth, ContentHeight);
@@ -163,12 +172,148 @@ internal static class MfdMapControls
         string viewStatus = !Folded ? MapSelectionDeck.StatusLine : null;
         if (!Folded)
         {
+            RefreshTheaterStrip();
             string ambient = MfdTerrainRelief.IsDrawing
                 ? "LMB: SELECT/PAN · WHEEL: ZOOM · RMB-DRAG / ALT-DRAG: ORBIT · RMB: MENU"
                 : "LMB: SELECT/PAN · WHEEL: ZOOM · DBL-CLICK: ZOOM · RMB: MENU";
             Footer.Set(!string.IsNullOrEmpty(prompt) ? prompt : !string.IsNullOrEmpty(viewStatus) ? viewStatus : MfdMapInteractions.Feedback ??
                 ambient, MapPicker.IsBusy ? AvState.Caution : AvState.Inert);
         }
+    }
+
+    private static void BuildTheaterStrip()
+    {
+        strToggle = MakeTheaterButton("STR", ToggleStrMaster,
+            "STR strategic overlay master switch. Lit = shown.");
+        frontsToggle = MakeTheaterButton("FRONTS", ToggleFrontsLayer,
+            "STR layer: unified frontline, trenches, zones and front HQs. Lit = shown.");
+        operationToggle = MakeTheaterButton("OPERATION", ToggleOperationLayer,
+            "STR layer: supply links, active offensives, regiments and order preview. Lit = shown.");
+        sortiesToggle = MakeTheaterButton("SORTIES", ToggleSortiesLayer,
+            "STR layer: OPS sites, cyber/SOF halos and battle flares. Lit = shown.");
+        theaterLine = AvText.Make(TheaterSlot, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(theaterLine, false);
+        theaterLine.overflowMode = TextOverflowModes.Ellipsis;
+        theaterLine.raycastTarget = false;
+        lastTheaterLine = null;
+    }
+
+    private static AvControl MakeTheaterButton(string text, System.Action onClick, string help)
+    {
+        AvControl control = AvControl.Make(TheaterSlot, new AvControl.Spec(text, onClick, AvButtonStyle.Quiet));
+        control.Bracket = 0f;
+        control.Help = help;
+        return control;
+    }
+
+    private static void ToggleStrMaster()
+    {
+        CommandOverlayState.SetWarLayerEnabled(!CommandOverlayState.WarLayerEnabled);
+        RefreshTheaterStrip();
+    }
+
+    private static void ToggleFrontsLayer() => ToggleLayer(StrLayers.Fronts);
+    private static void ToggleOperationLayer() => ToggleLayer(StrLayers.Operation);
+    private static void ToggleSortiesLayer() => ToggleLayer(StrLayers.Sorties);
+
+    private static void ToggleLayer(StrLayers layer)
+    {
+        StrViewHub hub = StrViewHub.Active;
+        bool next;
+        if (WarState.Available || hub == null)
+        {
+            next = layer == StrLayers.Fronts ? !CommandOverlayState.WarLayerFronts
+                 : layer == StrLayers.Operation ? !CommandOverlayState.WarLayerOperation
+                 : !CommandOverlayState.WarLayerSorties;
+            if (next && !CommandOverlayState.WarLayerEnabled)
+                CommandOverlayState.SetWarLayerEnabled(true);
+        }
+        else
+        {
+            StrUiState ui = hub.Ui;
+            bool on = layer == StrLayers.Fronts ? ui.ShowFronts : layer == StrLayers.Operation ? ui.ShowOperation : ui.ShowSorties;
+            next = !on;
+        }
+        if (layer == StrLayers.Fronts) CommandOverlayState.SetWarLayerFronts(next);
+        else if (layer == StrLayers.Operation) CommandOverlayState.SetWarLayerOperation(next);
+        else CommandOverlayState.SetWarLayerSorties(next);
+        if (hub != null) hub.SetLayer(layer, next);
+        RefreshTheaterStrip();
+    }
+
+    private static void LayoutTheaterStrip(float width)
+    {
+        if (strToggle == null || theaterLine == null) return;
+        float total = strToggle.PreferredWidth + frontsToggle.PreferredWidth +
+                      operationToggle.PreferredWidth + sortiesToggle.PreferredWidth + 44f;
+        float maxButtons = Mathf.Max(180f, width - 160f);
+        float scale = Mathf.Min(1f, maxButtons / total), x = 0f;
+        x = PlaceTheaterButton(strToggle, x, scale);
+        x = PlaceTheaterButton(frontsToggle, x, scale);
+        x = PlaceTheaterButton(operationToggle, x, scale);
+        x = PlaceTheaterButton(sortiesToggle, x, scale);
+        AvLay.Place(theaterLine.rectTransform, x + 6f, 0f, Mathf.Max(1f, width - x - 6f), RowHeight);
+    }
+
+    private static float PlaceTheaterButton(AvControl control, float x, float scale)
+    {
+        float w = (control.PreferredWidth + 8f) * scale;
+        AvLay.Place(control.Rect, x, 0f, w, RowHeight);
+        return x + w + 4f * scale;
+    }
+
+    private static void RefreshTheaterStrip()
+    {
+        if (strToggle == null || theaterLine == null) return;
+        bool masterOn = CommandOverlayState.WarLayerEnabled;
+        StrViewHub hub = StrViewHub.Active;
+        StrUiState ui = hub != null ? hub.Ui : default;
+        bool frontsOn = masterOn && (WarState.Available || hub == null ? CommandOverlayState.WarLayerFronts : ui.ShowFronts);
+        bool opOn = masterOn && (WarState.Available || hub == null ? CommandOverlayState.WarLayerOperation : ui.ShowOperation);
+        bool sortiesOn = masterOn && (WarState.Available || hub == null ? CommandOverlayState.WarLayerSorties : ui.ShowSorties);
+
+        strToggle.Latched = masterOn;
+        frontsToggle.Latched = frontsOn;
+        operationToggle.Latched = opOn;
+        sortiesToggle.Latched = sortiesOn;
+
+        string text = BuildTheaterLine(hub != null ? hub.Current : null);
+        if (text != lastTheaterLine)
+        {
+            lastTheaterLine = text;
+            AvText.Set(theaterLine, text);
+        }
+        theaterLine.color = masterOn ? AvInk.Dim : AvInk.Muted;
+    }
+
+    private static string BuildTheaterLine(StrViewModel vm)
+    {
+        string faction = vm != null && !string.IsNullOrEmpty(vm.FactionCode) ? vm.FactionCode : ResolveLocalFactionTag();
+        if (WarState.Available)
+        {
+            byte side = WarState.LocalSide;
+            WarSeatView seat = side != 0 ? WarState.GetSeat(side) : default;
+            IReadOnlyList<WarFrontView> list = WarState.Snapshot.Fronts;
+            int frontCount = 0;
+            for (int i = 0; i < list.Count; i++)
+                if (side == 0 || list[i].Side == side) frontCount++;
+            string modeText = !CommandOverlayState.WarLayerEnabled ? "STR HIDDEN"
+                : seat.HasPlayerSeat ? "CMD SEATED" : "AI COMMAND";
+            string facPart = string.IsNullOrEmpty(faction) ? "" : " · " + faction;
+            return modeText + facPart + " · " + frontCount.ToString(CultureInfo.InvariantCulture) + (frontCount == 1 ? " FRONT" : " FRONTS");
+        }
+        if (TheaterState.War != null && vm != null)
+            return StrPanelText.LayerLine(vm);
+        return string.IsNullOrEmpty(faction) ? "THEATER STANDBY" : "THEATER STANDBY · " + faction;
+    }
+
+    private static string ResolveLocalFactionTag()
+    {
+        if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null) return "";
+        string tag = hq.faction.factionTag;
+        if (!string.IsNullOrWhiteSpace(tag)) return tag.Trim().ToUpperInvariant();
+        string name = hq.faction.factionName;
+        return string.IsNullOrWhiteSpace(name) ? "" : name.Trim().ToUpperInvariant();
     }
 
     internal static void RequestRefresh() { nextRead = 0f; layoutPending = true; }
@@ -225,8 +370,9 @@ internal static class MfdMapControls
         ticker = null;
         frame = null;
         header = rule = null;
-        title = status = null;
-        collapse = null;
+        title = status = theaterLine = null;
+        collapse = strToggle = frontsToggle = operationToggle = sortiesToggle = null;
+        lastTheaterLine = null;
         laidSize = Vector2.zero;
     }
 }

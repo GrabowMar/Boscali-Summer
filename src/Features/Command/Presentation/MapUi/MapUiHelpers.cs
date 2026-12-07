@@ -81,7 +81,6 @@ internal static class MapUiPointer
         if (MfdMapOrbitControls.Contains(screenPoint)) return true;
         if (MfdMapInteractions.ContainsMenu(screenPoint)) return true;
 
-        if (StrMapOverlay.Active != null && StrMapOverlay.Active.ContainsTag(screenPoint)) return true;
         return MfdRail.TryGetRail(out RectTransform rail) && Contains(rail, screenPoint);
     }
 

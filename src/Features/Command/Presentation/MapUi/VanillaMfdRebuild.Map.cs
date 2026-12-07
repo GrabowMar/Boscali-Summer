@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -73,9 +74,34 @@ internal static partial class VanillaMfdRebuild
         private MfdPagingGrid layers, overlays, hover, sizes;
         private AvControl presetAll, presetNone, presetDefaults, plotInk;
         private AvMetric[] metrics;
+        private bool cachedAvailable;
+        private readonly Func<int, string> layerLabelFn, layerDetailFn, overlayLabelFn, overlayDetailFn, hoverLabelFn, hoverDetailFn, sizeLabelFn, sizeDetailFn;
+        private readonly Func<int, bool> layerSelectedFn, availableFn, overlaySelectedFn, overlayReadyFn, hoverSelectedFn, sizeSelectedFn;
+        private readonly Action<int> layerClickFn, overlayClickFn, hoverClickFn, sizeClickFn;
 
         public MapPresenter(MFDScreen screen, MapOptions options)
-            : base(screen, VanillaMfdPanelId.Map) { this.options = options; }
+            : base(screen, VanillaMfdPanelId.Map)
+        {
+            this.options = options;
+            availableFn = _ => cachedAvailable;
+            layerLabelFn = i => LayerSpecs[i].Name;
+            layerSelectedFn = i => cachedAvailable && NativeLayer(i);
+            layerClickFn = i => { if (ToggleReady()) ToggleNativeLayer(i); RequestRefresh(); };
+            layerDetailFn = i => cachedAvailable ? LayerSpecs[i].Name + ": " + LayerSpecs[i].Sub.ToLowerInvariant() + " on the map. Tap to show or hide." : "Map options are not available yet.";
+            overlayLabelFn = i => OverlaySpecs[i].Name;
+            overlaySelectedFn = i => OverlayReady(i) && OverlayLayer(i);
+            overlayClickFn = i => { if (ToggleReady() && OverlayReady(i)) SetOverlayLayer(i, !OverlayLayer(i)); RequestRefresh(); };
+            overlayReadyFn = OverlayReady;
+            overlayDetailFn = i => OverlayReady(i) ? OverlaySpecs[i].Name + ": " + OverlaySpecs[i].Sub.ToLowerInvariant() + " drawn over the map. Tap to show or hide." : "Waiting for the map and a faction headquarters.";
+            hoverLabelFn = i => HoverSpecs[i].Name;
+            hoverSelectedFn = i => cachedAvailable && this.options.tooltipType == HoverSpecs[i].Mode;
+            hoverClickFn = i => { if (ToggleReady()) this.options.SetToolTipType((int)HoverSpecs[i].Mode); RequestRefresh(); };
+            hoverDetailFn = i => cachedAvailable ? "Hover a map unit: " + HoverSpecs[i].Note.ToLowerInvariant() + ". Tap to make it the tooltip." : "Map options are not available yet.";
+            sizeLabelFn = i => SizeSpecs[i].Name + " " + AvNum.Percent((60 + 20 * i) / 100f, 0);
+            sizeSelectedFn = i => cachedAvailable && Mathf.Approximately(this.options.iconSize, .6f + .2f * i);
+            sizeClickFn = i => { if (ToggleReady()) this.options.SetIconSize(i); RequestRefresh(); };
+            sizeDetailFn = i => cachedAvailable ? "Draw map symbols at " + AvNum.Percent((60 + 20 * i) / 100f, 0) + " (" + SizeSpecs[i].Sub.ToLowerInvariant() + ")." : "Map options are not available yet.";
+        }
 
         protected override (AvIcon Icon, string Label)[] TabItems => new[]
         {
@@ -325,23 +351,7 @@ internal static partial class VanillaMfdRebuild
             return image;
         }
 
-        private abstract class CardPartBase : AvPart
-        {
-            protected readonly AvFrame Frame;
-
-            protected CardPartBase(RectTransform parent, string name)
-            {
-                Rect = AvLay.Child(parent, name);
-                Frame = AvLay.Framed(Rect, "Frame", AvChamfer.Diagonal(6f), AvTheme.SurfaceInert, AvTheme.Hairline);
-                AvLay.Fill(Frame.rectTransform);
-            }
-
-            protected void PaintCard() =>
-                Frame.Paint(AvStyleHost.FuiFill("card", AvTheme.SurfaceInert),
-                            AvStyleHost.FuiBorder("card", AvTheme.Hairline));
-        }
-
-        private sealed class SymbolKey : CardPartBase
+        private sealed class SymbolKey : AvPart
         {
             private const int Columns = 6;
             private const float Pitch = 62f, Inset = 12f, Size = 32f;
@@ -354,12 +364,16 @@ internal static partial class VanillaMfdRebuild
                 ("ANTI-AIR", MapSide.Friendly, MapGlyph.AntiAir), ("SAM", MapSide.Friendly, MapGlyph.Sam),
                 ("RADAR", MapSide.Friendly, MapGlyph.Radar), ("SHIP", MapSide.Friendly, MapGlyph.Hull),
             };
+            private readonly AvFrame frame;
             private readonly Image[] plates = new Image[Entries.Length];
             private readonly Image[] marks = new Image[Entries.Length];
             private readonly TMP_Text[] labels = new TMP_Text[Entries.Length];
 
-            public SymbolKey(RectTransform parent) : base(parent, "Symbol Key")
+            public SymbolKey(RectTransform parent)
             {
+                Rect = AvLay.Child(parent, "Symbol Key");
+                frame = AvLay.Framed(Rect, "Frame", AvChamfer.Diagonal(6f), AvTheme.SurfaceInert, AvTheme.Hairline);
+                AvLay.Fill(frame.rectTransform);
                 for (int i = 0; i < Entries.Length; i++)
                 {
                     plates[i] = NewSymbolImage(Rect, "Plate", null, Color.clear);
@@ -392,7 +406,8 @@ internal static partial class VanillaMfdRebuild
 
             public override void Restyle()
             {
-                PaintCard();
+                frame.Paint(AvStyleHost.FuiFill("card", AvTheme.SurfaceInert),
+                            AvStyleHost.FuiBorder("card", AvTheme.Hairline));
                 Color ink = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
                 for (int i = 0; i < Entries.Length; i++)
                 {
@@ -402,14 +417,18 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        private sealed class LegendCard : CardPartBase
+        private sealed class LegendCard : AvPart
         {
             private const float Pitch = 24f, BlockW = 10f, BlockH = 12f, Inset = 12f;
+            private readonly AvFrame frame;
             private readonly Image[] left = new Image[LegendLabels.Length], right = new Image[LegendLabels.Length];
             private readonly TMP_Text[] labels = new TMP_Text[LegendLabels.Length];
 
-            public LegendCard(RectTransform parent) : base(parent, "Legend")
+            public LegendCard(RectTransform parent)
             {
+                Rect = AvLay.Child(parent, "Legend");
+                frame = AvLay.Framed(Rect, "Frame", AvChamfer.Diagonal(6f), AvTheme.SurfaceInert, AvTheme.Hairline);
+                AvLay.Fill(frame.rectTransform);
                 for (int i = 0; i < LegendLabels.Length; i++)
                 {
                     left[i] = AvLay.Solid(Rect, "Swatch " + i + "a", Color.white);
@@ -455,7 +474,8 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 Paint();
-                PaintCard();
+                frame.Paint(AvStyleHost.FuiFill("card", AvTheme.SurfaceInert),
+                            AvStyleHost.FuiBorder("card", AvTheme.Hairline));
                 Color ink = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
                 foreach (TMP_Text t in labels) t.color = ink;
             }
@@ -463,56 +483,42 @@ internal static partial class VanillaMfdRebuild
 
         protected override void RefreshContent()
         {
-            bool available = Available;
+            bool available = cachedAvailable = Available;
             ComMapOverlay source = Overlay;
             LogisticsMapOverlay logisticsSource = Logistics;
             bool overlaysReady = available && source != null && source.LayersAvailable;
             bool logisticsReady = available && logisticsSource != null && logisticsSource.Available &&
                 (logisticsSource.IndustryVisible || logisticsSource.SupplyVisible);
 
-            visibleLayers = 0;
-            for (int i = 0; i < NativeLayerCount; i++)
-                if (available && NativeLayer(i)) visibleLayers++;
-            for (int i = 0; i < OverlayLayerCount; i++)
-                if (OverlayReady(i) && OverlayLayer(i)) visibleLayers++;
+            if (selectedPage == LayersPage)
+            {
+                visibleLayers = 0;
+                for (int i = 0; i < NativeLayerCount; i++)
+                    if (available && NativeLayer(i)) visibleLayers++;
+                for (int i = 0; i < OverlayLayerCount; i++)
+                    if (OverlayReady(i) && OverlayLayer(i)) visibleLayers++;
 
-            layers.SetData(NativeLayerCount, i => LayerSpecs[i].Name, i => available && NativeLayer(i),
-                i => { if (ToggleReady()) ToggleNativeLayer(i); RequestRefresh(); }, _ => available,
-                details: i => available ? LayerSpecs[i].Name + ": " + LayerSpecs[i].Sub.ToLowerInvariant() + " on the map. Tap to show or hide." :
-                    "Map options are not available yet.");
-            overlays.SetData(OverlayLayerCount, i => OverlaySpecs[i].Name, i => OverlayReady(i) && OverlayLayer(i),
-                i => { if (ToggleReady() && OverlayReady(i)) SetOverlayLayer(i, !OverlayLayer(i)); RequestRefresh(); },
-                OverlayReady,
-                details: i => OverlayReady(i) ? OverlaySpecs[i].Name + ": " + OverlaySpecs[i].Sub.ToLowerInvariant() + " drawn over the map. Tap to show or hide." :
-                    "Waiting for the map and a faction headquarters.");
+                layers.SetData(NativeLayerCount, layerLabelFn, layerSelectedFn, layerClickFn, availableFn, details: layerDetailFn);
+                overlays.SetData(OverlayLayerCount, overlayLabelFn, overlaySelectedFn, overlayClickFn, overlayReadyFn, details: overlayDetailFn);
+                hover.SetData(HoverSpecs.Length, hoverLabelFn, hoverSelectedFn, hoverClickFn, availableFn, details: hoverDetailFn);
+                sizes.SetData(SizeSpecs.Length, sizeLabelFn, sizeSelectedFn, sizeClickFn, availableFn, details: sizeDetailFn);
 
-            hover.SetData(HoverSpecs.Length, i => HoverSpecs[i].Name,
-                i => available && options.tooltipType == HoverSpecs[i].Mode,
-                i => { if (ToggleReady()) options.SetToolTipType((int)HoverSpecs[i].Mode); RequestRefresh(); },
-                _ => available,
-                details: i => available ? "Hover a map unit: " + HoverSpecs[i].Note.ToLowerInvariant() + ". Tap to make it the tooltip." :
-                    "Map options are not available yet.");
-            sizes.SetData(SizeSpecs.Length, i => SizeSpecs[i].Name + " " + AvNum.Percent((60 + 20 * i) / 100f, 0),
-                i => available && Mathf.Approximately(options.iconSize, .6f + .2f * i),
-                i => { if (ToggleReady()) options.SetIconSize(i); RequestRefresh(); }, _ => available,
-                details: i => available ? "Draw map symbols at " + AvNum.Percent((60 + 20 * i) / 100f, 0) +
-                    " (" + SizeSpecs[i].Sub.ToLowerInvariant() + ")." : "Map options are not available yet.");
+                bool anyLayer = available && visibleLayers > 0;
+                bool everyLayer = available && visibleLayers == ShownLayerTarget();
+                presetAll.Interactable = available && !everyLayer;
+                presetNone.Interactable = anyLayer;
+                presetAll.Help = !available ? "Map is not available yet." : everyLayer
+                    ? "Every layer is already shown." : "Show every game layer and every Boscali overlay.";
+                presetNone.Help = !available ? "Map is not available yet." : !anyLayer
+                    ? "Every layer is already hidden." : "Hide every map layer. Panels and symbols stay as they are.";
+                presetDefaults.Help = available
+                    ? "Restore the game's defaults: every layer on, unit tooltips and full-size symbols."
+                    : "Map is not available yet.";
 
-            bool anyLayer = available && visibleLayers > 0;
-            bool everyLayer = available && visibleLayers == ShownLayerTarget();
-            presetAll.Interactable = available && !everyLayer;
-            presetNone.Interactable = anyLayer;
-            presetAll.Help = !available ? "Map is not available yet." : everyLayer
-                ? "Every layer is already shown." : "Show every game layer and every Boscali overlay.";
-            presetNone.Help = !available ? "Map is not available yet." : !anyLayer
-                ? "Every layer is already hidden." : "Hide every map layer. Panels and symbols stay as they are.";
-            presetDefaults.Help = available
-                ? "Restore the game's defaults: every layer on, unit tooltips and full-size symbols."
-                : "Map is not available yet.";
-
-            bool plotActive = CommsState.PlotScreen.Available && CommsState.PlotScreen.On;
-            plotInk.Interactable = plotActive;
-            plotInk.Latched = plotActive && CommsState.PlotScreen.ShowOnMap;
+                bool plotActive = CommsState.PlotScreen.Available && CommsState.PlotScreen.On;
+                plotInk.Interactable = plotActive;
+                plotInk.Latched = plotActive && CommsState.PlotScreen.ShowOnMap;
+            }
 
             metrics[0].Set(overlaysReady ? AvNum.Fixed(source.CellMetres, 0) : "—", "M",
                 overlaysReady ? 1f : 0f, overlaysReady ? AvState.Ready : AvState.Inert);

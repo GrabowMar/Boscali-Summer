@@ -56,7 +56,7 @@ internal static class DroneMapTracks
             }
         }
         for (int i = shown; i < markers.Count; i++)
-            if (markers[i].Text != null) markers[i].Text.gameObject.SetActive(false);
+            AvBind.Active(markers[i].Text, false);
     }
 
     private static void Mark(RectTransform viewport, int index, Vector3 world, AvIcon glyph, bool selected)
@@ -67,6 +67,7 @@ internal static class DroneMapTracks
             markers.Clear();
             layer = AvLay.Child(viewport, "NOAvionics.DroneTracks");
             AvLay.Fill(layer);
+            AvLay.Nest(layer, false);
         }
         float size = glyph == AvIcon.Focus2 ? 32f : 20f;
         TMP_Text marker;
@@ -88,7 +89,7 @@ internal static class DroneMapTracks
         marker.color = selected ? AvStyleHost.FuiColor("select", AvTheme.Accent)
             : AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
         marker.rectTransform.position = world;
-        marker.gameObject.SetActive(true);
+        AvBind.Active(marker, true);
     }
 
     internal static Unit At(Vector2 point, float radius, out float distance)
@@ -109,7 +110,7 @@ internal static class DroneMapTracks
     {
         contacts.Clear();
         foreach (var marker in markers)
-            if (marker.Text != null) marker.Text.gameObject.SetActive(false);
+            AvBind.Active(marker.Text, false);
     }
 
     internal static void Reset()

@@ -29,6 +29,8 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private bool initialized;
 
     private const float BakeMinInterval = 3f;
+    private const float WarActiveGridRefreshFloor = 6f;
+    private const float WarActiveBakeInterval = 12f;
     private float lastBakeTime = -999f;
     private ulong lastBakeDisplayHash;
     private bool lastBakeShowSectors;
@@ -165,7 +167,12 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private void SetOverlayVisible(bool visible)
     {
         if (overlayObj != null) overlayObj.SetActive(visible);
-        if (frontlineGraphic != null) frontlineGraphic.gameObject.SetActive(visible);
+        if (frontlineGraphic != null)
+        {
+            bool showFront = visible && !WarState.Available;
+            frontlineGraphic.gameObject.SetActive(showFront);
+            if (!showFront) frontlineGraphic.SetSource(null);
+        }
     }
 
     private void Update()
@@ -190,6 +197,13 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         {
             SetOverlayVisible(showOverlay);
         }
+        else if (frontlineGraphic != null)
+        {
+            bool showFront = showOverlay && !WarState.Available;
+            if (frontlineGraphic.gameObject.activeSelf != showFront)
+                frontlineGraphic.gameObject.SetActive(showFront);
+            if (!showFront) frontlineGraphic.SetSource(null);
+        }
         if (overlayImage != null)
         {
             Color tint = Color.white;
@@ -213,8 +227,11 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
 
         if (now >= nextGridUpdate)
         {
-            nextGridUpdate = now + Math.Max(0.2f, settings.GridRefreshInterval.Value);
-            UpdateSectorGrid(showOverlay && initialized);
+            float baseInterval = Math.Max(0.2f, settings.GridRefreshInterval.Value);
+            bool warActive = WarState.Available;
+            nextGridUpdate = now + (warActive ? Math.Max(baseInterval, WarActiveGridRefreshFloor) : baseInterval);
+            if (!warActive || (showOverlay && initialized))
+                UpdateSectorGrid(showOverlay && initialized);
         }
     }
 
@@ -319,7 +336,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         overlayImage = overlayObj.GetComponent<RawImage>();
         overlayImage.enabled = false;
         overlayImage.raycastTarget = false;
-        EnsureFrontlineGraphic(mapImageRect);
+        if (!WarState.Available) EnsureFrontlineGraphic(mapImageRect);
         SetOverlayVisible(DynamicMap.mapMaximized);
 
         overlayObj.transform.SetAsFirstSibling();
@@ -397,8 +414,9 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
                 overlayImage.enabled = localHq != null && showSectors;
             }
 
+            float minBakeInterval = WarState.Available ? WarActiveBakeInterval : BakeMinInterval;
             bool bakeDirty = !hasBakedTexture
-                || (lastBakeDisplayHash != sectorGrid.DisplayHash && Time.unscaledTime - lastBakeTime >= BakeMinInterval)
+                || (lastBakeDisplayHash != sectorGrid.DisplayHash && Time.unscaledTime - lastBakeTime >= minBakeInterval)
                 || lastBakeShowSectors != showSectors
                 || !Mathf.Approximately(lastBakeOverlayAlpha, overlayAlpha)
                 || lastBakeTexW != texW
@@ -430,12 +448,17 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
                 lastBakeTime = Time.unscaledTime;
             }
 
+            bool allowFrontGraphic = showFrontlines && !WarState.Available;
+            if (allowFrontGraphic && frontlineGraphic == null && dynamicMap != null && dynamicMap.mapImage != null)
+                EnsureFrontlineGraphic(dynamicMap.mapImage.transform as RectTransform);
             if (frontlineGraphic != null)
             {
+                if (frontlineGraphic.gameObject.activeSelf != (allowFrontGraphic && overlayObj != null && overlayObj.activeSelf))
+                    frontlineGraphic.gameObject.SetActive(allowFrontGraphic && overlayObj != null && overlayObj.activeSelf);
                 Transform parent = frontlineGraphic.transform.parent;
-                if (parent != null && frontlineGraphic.transform.GetSiblingIndex() != parent.childCount - 1)
+                if (allowFrontGraphic && parent != null && frontlineGraphic.transform.GetSiblingIndex() != parent.childCount - 1)
                     frontlineGraphic.transform.SetAsLastSibling();
-                frontlineGraphic.SetSource(showFrontlines ? sectorGrid : null);
+                frontlineGraphic.SetSource(allowFrontGraphic ? sectorGrid : null);
             }
         }
         catch (Exception ex)

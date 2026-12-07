@@ -138,21 +138,21 @@ internal sealed class MissionTaskPlot : AvPart
         vectors.Buffer.Clear();
         HasPlottedContact = HasBearing = false;
         ownshipPlate.enabled = contactPlate.enabled = false;
-        ownshipLabel.gameObject.SetActive(false);
-        contactLabel.gameObject.SetActive(false);
-        bearingLabel.gameObject.SetActive(false);
+        AvBind.Active(ownshipLabel, false);
+        AvBind.Active(contactLabel, false);
+        AvBind.Active(bearingLabel, false);
         terrain.sprite = chart;
         bool available = chart != null && ValidSpan(worldX) && ValidSpan(worldZ);
         ChartAvailable = available;
         terrain.enabled = available;
         wash.enabled = available;
-        north.gameObject.SetActive(available);
+        AvBind.Active(north, available);
         if (!available)
         {
-            notice.text = "NATIVE CHART UNAVAILABLE\nTask position is not plotted.";
-            notice.gameObject.SetActive(true);
+            AvBind.Text(notice, "NATIVE CHART UNAVAILABLE\nTask position is not plotted.");
+            AvBind.Active(notice, true);
             AvLay.Place(notice.rectTransform, 12f, 4f, w-24f, h-8f);
-            caption.text = !fresh ? "HOST REPORT STALE / POSITION WITHHELD" : "CHART FRAME UNAVAILABLE";
+            AvBind.Text(caption, !fresh ? "HOST REPORT STALE / POSITION WITHHELD" : "CHART FRAME UNAVAILABLE");
             vectors.Commit();
             return;
         }
@@ -225,20 +225,20 @@ internal sealed class MissionTaskPlot : AvPart
                 Rect label = LabelBox((self.x+contact.x)*.5f-33f, h-(self.y+contact.y)*.5f+6f, 66f, w, h);
                 if (!label.Overlaps(shipBox) && !label.Overlaps(targetBox))
                 {
-                    bearingLabel.gameObject.SetActive(true);
+                    AvBind.Active(bearingLabel, true);
                     AvLay.Place(bearingLabel.rectTransform, label.x, label.y, label.width, 18f);
                 }
             }
         }
 
-        notice.gameObject.SetActive(!plotted);
+        AvBind.Active(notice, !plotted);
         if (!plotted)
         {
-            notice.text = !fresh ? "HOST REPORT STALE\nTask position is withheld." : entry == null ? "SELECT A TASK" :
-                entry.IsOffered ? "OFFER / POSITION NOT REPORTED" : !entry.IsActive ? "TASK CLOSED / NO ACTIVE FIX" : "CONTACT LOST / NO CURRENT FIX";
+            AvBind.Text(notice, !fresh ? "HOST REPORT STALE\nTask position is withheld." : entry == null ? "SELECT A TASK" :
+                entry.IsOffered ? "OFFER / POSITION NOT REPORTED" : !entry.IsActive ? "TASK CLOSED / NO ACTIVE FIX" : "CONTACT LOST / NO CURRENT FIX");
             AvLay.Place(notice.rectTransform, 12f, Mathf.Max(0f, h*.5f-22f), w-24f, 44f);
         }
-        caption.text = PlotCaption(plotted, ownship, lastKnown);
+        AvBind.Text(caption, PlotCaption(plotted, ownship, lastKnown));
         caption.color = !fresh || lastKnown ? MissionTaskGraphics.Amber : MissionTaskGraphics.Dim;
         vectors.Commit();
     }
@@ -398,10 +398,10 @@ internal sealed class MissionTaskPlot : AvPart
 
     private static void PlacePlate(Image plate, TMP_Text label, string text, Rect box)
     {
-        label.text = text;
+        AvBind.Text(label, text);
         AvLay.Place(plate.rectTransform, box.x, box.y, box.width, box.height);
         AvLay.Place(label.rectTransform, 4f, 1f, box.width-8f, 18f);
         plate.enabled = true;
-        label.gameObject.SetActive(true);
+        AvBind.Active(label, true);
     }
 }

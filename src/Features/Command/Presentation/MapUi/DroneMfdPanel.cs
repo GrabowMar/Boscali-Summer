@@ -230,7 +230,7 @@ internal sealed class DroneMfdPanel : MfdPage
         {
             if (picture.texture != texture) picture.texture = texture;
             picture.enabled = texture != null;
-            idle.gameObject.SetActive(texture == null);
+            AvBind.Active(idle, texture == null);
         }
 
         public override float Measure(float width) => Mathf.Round(width * 9f / 16f);

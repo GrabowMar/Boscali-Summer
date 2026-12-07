@@ -39,12 +39,70 @@ internal static partial class VanillaMfdRebuild
         private string cameraArmed, activePreset = MfdTargetPresets.Names[0], selectedPreset = "";
         private string echo, confirmDelete, activeCached = TargetPresetLibrary.CustomProfile, sentence = "";
         private EditMode editorMode = EditMode.None;
+        private readonly Func<int, bool> alwaysTrueFn;
+        private readonly Func<int, string> heldLabelFn, heldDetailFn, heldSubFn, candLabelFn, candDetailFn, candSubFn;
+        private readonly Func<int, string> presetLabelFn, presetSubFn, presetDetailFn, factionLabelFn, factionDetailFn, unitLabelFn, unitDetailFn, vehicleLabelFn, vehicleDetailFn;
+        private readonly Func<int, bool> candSelectedFn, presetSelectedFn, factionSelectedFn, unitSelectedFn, vehicleSelectedFn;
+        private readonly Func<int, Sprite> heldIconFn, candIconFn, vehicleIconFn;
+        private readonly Action<int> heldClickFn, candClickFn, presetClickFn, factionClickFn, unitClickFn, vehicleClickFn;
+        private bool cachedPresetHud;
 
         private const int HeldVisible = 6, ContactsVisible = 8;
 
         public TargetPresenter(MFDScreen screen, TargetListSelector selector) : base(screen, VanillaMfdPanelId.Tgt)
         {
             this.selector = selector;
+            alwaysTrueFn = _ => true;
+            heldLabelFn = i => TargetUnitLabel(selectedUnits[i]);
+            heldClickFn = DropHeld;
+            heldIconFn = i => selectedUnits[i].definition == null ? null : selectedUnits[i].definition.mapIcon;
+            heldDetailFn = i => TargetUnitLabel(selectedUnits[i]) + ". Click to drop it from your targets.";
+            heldSubFn = i => TrackSub(selectedUnits[i]);
+            candLabelFn = i => TargetUnitLabel(candidates[i].Unit);
+            candSelectedFn = i => selectedUnits.Contains(candidates[i].Unit);
+            candClickFn = ToggleCandidate;
+            candIconFn = i => candidates[i].Unit.definition == null ? null : candidates[i].Unit.definition.mapIcon;
+            candDetailFn = i => TargetUnitLabel(candidates[i].Unit) +
+                (selectedUnits.Contains(candidates[i].Unit) ? ". Held. Click to drop it." : ". Click to add it to your targets.");
+            candSubFn = i => AvNum.Fixed(candidates[i].DistanceKm, 1) + " KM · BRG " + candidates[i].BearingDeg.ToString("000") +
+                " · " + candidates[i].Side + " · " + ClassWord(candidates[i].Unit);
+            presetLabelFn = i => i == 0 ? "FOLLOW HUD" : LibraryLabel(i - 1);
+            presetSelectedFn = i => i == 0 ? cachedPresetHud : !cachedPresetHud && catalog[i - 1] != null && catalog[i - 1].Name == activePreset;
+            presetClickFn = i => { if (i == 0) ToggleFollowHud(); else ApplyCatalog(i - 1); };
+            presetSubFn = i => i == 0 ? "" : LibrarySub(i - 1);
+            presetDetailFn = i =>
+            {
+                if (i == 0) return "Follow HUD: the target list lists whatever the HUD mode shows. Click again to set the filter yourself.";
+                TargetPresetSnapshot preset = catalog[i - 1];
+                if (preset == null) return null;
+                return preset.Name + " — " + (TargetPresetRuntime.IsBuiltIn(i - 1)
+                    ? MfdTargetPresets.Descriptions[i - 1] : TargetPresetRules.Summary(preset)) + "  ·  Click to apply.";
+            };
+            factionLabelFn = i => NativeTargetLabel(this.selector.toggleFactionItems[i]);
+            factionSelectedFn = i => EntryStatus(this.selector.toggleFactionItems, i);
+            factionClickFn = i => Switch(this.selector.toggleFactionItems, i, false);
+            factionDetailFn = i => EntryDetail(this.selector.toggleFactionItems, i);
+            unitLabelFn = i => NativeTargetLabel(this.selector.toggleUnitTypesItems[i]);
+            unitSelectedFn = i => EntryStatus(this.selector.toggleUnitTypesItems, i);
+            unitClickFn = i => Switch(this.selector.toggleUnitTypesItems, i, false);
+            unitDetailFn = i => EntryDetail(this.selector.toggleUnitTypesItems, i);
+            vehicleLabelFn = i => NativeTargetLabel(this.selector.toggleVehicleTypesItems[i]);
+            vehicleSelectedFn = i => EntryStatus(this.selector.toggleVehicleTypesItems, i);
+            vehicleClickFn = i => Switch(this.selector.toggleVehicleTypesItems, i, false);
+            vehicleIconFn = i => EntryIcon(this.selector.toggleVehicleTypesItems, i);
+            vehicleDetailFn = i => EntryDetail(this.selector.toggleVehicleTypesItems, i);
+        }
+
+        private static bool EntryStatus(List<TargetListSelector_ToggleButton> entries, int i) =>
+            entries != null && i >= 0 && i < entries.Count && entries[i] != null && entries[i].status;
+
+        private static Sprite EntryIcon(List<TargetListSelector_ToggleButton> entries, int i) =>
+            entries != null && i >= 0 && i < entries.Count && entries[i] != null && entries[i].image != null ? entries[i].image.sprite : null;
+
+        private static string EntryDetail(List<TargetListSelector_ToggleButton> entries, int i)
+        {
+            string label = entries != null && i >= 0 && i < entries.Count ? NativeTargetLabel(entries[i]) : "FILTER";
+            return (FilterNote(label) ?? label) + ". Click to list or unlist it; right click lists only this one.";
         }
 
         protected override (AvIcon Icon, string Label)[] TabItems => Pages;
@@ -208,12 +266,12 @@ internal static partial class VanillaMfdRebuild
                 }
             }
 
-            bool onPage = Console.CurrentPage == 0;
-            selectedGrid.SetData(selectedUnits.Count,
-                i => TargetUnitLabel(selectedUnits[i]), _ => true, DropHeld,
-                icons: i => selectedUnits[i].definition == null ? null : selectedUnits[i].definition.mapIcon,
-                details: i => TargetUnitLabel(selectedUnits[i]) + ". Click to drop it from your targets.",
-                subs: onPage ? (Func<int, string>)(i => TrackSub(selectedUnits[i])) : null);
+            if (Console.CurrentPage == 0)
+            {
+                selectedGrid.SetData(selectedUnits.Count,
+                    heldLabelFn, alwaysTrueFn, heldClickFn,
+                    icons: heldIconFn, details: heldDetailFn, subs: heldSubFn);
+            }
             selectedSection.SetCaption(selectedUnits.Count > 0 ? selectedUnits.Count + " HELD · CLICK TO DROP" : "NONE HELD");
 
             bool any = selectedUnits.Count > 0;
@@ -248,14 +306,8 @@ internal static partial class VanillaMfdRebuild
                 nextCandidateScan = Time.unscaledTime + 0.5f;
             }
             candidateGrid.SetData(candidates.Count,
-                i => TargetUnitLabel(candidates[i].Unit),
-                i => selectedUnits.Contains(candidates[i].Unit),
-                ToggleCandidate,
-                icons: i => candidates[i].Unit.definition == null ? null : candidates[i].Unit.definition.mapIcon,
-                details: i => TargetUnitLabel(candidates[i].Unit) +
-                              (selectedUnits.Contains(candidates[i].Unit) ? ". Held. Click to drop it." : ". Click to add it to your targets."),
-                subs: i => AvNum.Fixed(candidates[i].DistanceKm, 1) + " KM · BRG " + candidates[i].BearingDeg.ToString("000") +
-                           " · " + candidates[i].Side + " · " + ClassWord(candidates[i].Unit));
+                candLabelFn, candSelectedFn, candClickFn,
+                icons: candIconFn, details: candDetailFn, subs: candSubFn);
             contactsSection.SetCaption(flying ? candidates.Count + " · NEAREST FIRST · CLICK TO ADD" : "NO AIRCRAFT");
         }
 
@@ -454,22 +506,12 @@ internal static partial class VanillaMfdRebuild
 
         private void RefreshFilter()
         {
-            bool hud = selector.toggleFollowHUD.status;
+            bool hud = cachedPresetHud = selector.toggleFollowHUD.status;
             presetSection.SetCaption(SavedNote());
 
             presetGrid.SetData(catalog.Count + 1,
-                i => i == 0 ? "FOLLOW HUD" : LibraryLabel(i - 1),
-                i => i == 0 ? hud : !hud && catalog[i - 1] != null && catalog[i - 1].Name == activePreset,
-                i => { if (i == 0) ToggleFollowHud(); else ApplyCatalog(i - 1); },
-                subs: i => i == 0 ? "" : LibrarySub(i - 1),
-                details: i =>
-                {
-                    if (i == 0) return "Follow HUD: the target list lists whatever the HUD mode shows. Click again to set the filter yourself.";
-                    TargetPresetSnapshot preset = catalog[i - 1];
-                    if (preset == null) return null;
-                    return preset.Name + " — " + (TargetPresetRuntime.IsBuiltIn(i - 1)
-                        ? MfdTargetPresets.Descriptions[i - 1] : TargetPresetRules.Summary(preset)) + "  ·  Click to apply.";
-                });
+                presetLabelFn, presetSelectedFn, presetClickFn,
+                subs: presetSubFn, details: presetDetailFn);
 
             bool inCatalog = TargetPresetRuntime.IndexOfCatalogName(selectedPreset) >= 0;
             for (int slot = 0; slot < slotKeys.Length; slot++)
@@ -484,9 +526,12 @@ internal static partial class VanillaMfdRebuild
                     : "Apply a profile first, then pick its quick key.";
             }
 
-            SetGrid(factionGrid, selector.toggleFactionItems, i => Switch(selector.toggleFactionItems, i, false), nativeIcons: false);
-            SetGrid(unitGrid, selector.toggleUnitTypesItems, i => Switch(selector.toggleUnitTypesItems, i, false), nativeIcons: false);
-            SetGrid(vehicleGrid, selector.toggleVehicleTypesItems, i => Switch(selector.toggleVehicleTypesItems, i, false));
+            factionGrid.SetData(selector.toggleFactionItems == null ? 0 : selector.toggleFactionItems.Count,
+                factionLabelFn, factionSelectedFn, factionClickFn, details: factionDetailFn);
+            unitGrid.SetData(selector.toggleUnitTypesItems == null ? 0 : selector.toggleUnitTypesItems.Count,
+                unitLabelFn, unitSelectedFn, unitClickFn, details: unitDetailFn);
+            vehicleGrid.SetData(selector.toggleVehicleTypesItems == null ? 0 : selector.toggleVehicleTypesItems.Count,
+                vehicleLabelFn, vehicleSelectedFn, vehicleClickFn, icons: vehicleIconFn, details: vehicleDetailFn);
             bool ground = GroundOpen();
             vehicleSection.SetShown(ground);
             vehicleGrid.SetShown(ground);
@@ -883,17 +928,6 @@ internal static partial class VanillaMfdRebuild
                 : !armed ? "Arm an operation on OPS PERKS first."
                 : "Deliver the armed operation onto this mark.";
             cameraClear.Help = marked ? "Clear the mark." : "No mark to clear.";
-        }
-
-        private static void SetGrid(MfdPagingGrid grid, List<TargetListSelector_ToggleButton> entries,
-            Action<int> onClick, bool nativeIcons = true)
-        {
-            grid.SetData(entries == null ? 0 : entries.Count,
-                i => NativeTargetLabel(entries[i]),
-                i => entries[i] != null && entries[i].status,
-                onClick, icons: !nativeIcons ? null : i => entries[i] == null || entries[i].image == null ? null : entries[i].image.sprite,
-                details: i => (FilterNote(NativeTargetLabel(entries[i])) ?? NativeTargetLabel(entries[i])) +
-                              ". Click to list or unlist it; right click lists only this one.");
         }
 
         private void Switch(List<TargetListSelector_ToggleButton> entries, int index, bool only)

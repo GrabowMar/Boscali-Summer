@@ -53,6 +53,7 @@ internal sealed class QuickMapOverlay
         root = (RectTransform)go.transform;
         root.SetParent(mapRoot, false);
         Stretch(root);
+        AvLay.Nest(root, false);
         group = go.GetComponent<CanvasGroup>();
         group.ignoreParentGroups = true;
         group.interactable = group.blocksRaycasts = false;

@@ -34,10 +34,34 @@ internal static partial class VanillaMfdRebuild
         private readonly AvSection modeSection, vehicleSection, buildingSection;
         private readonly MfdPagingGrid modes, gates, vehicles, buildings;
         private readonly AvControl vehAll, vehClear, bldAll, bldClear;
+        private readonly Func<int, string> modeLabelFn, modeDetailFn, gateLabelFn, gateDetailFn, vehLabelFn, vehDetailFn, bldLabelFn, bldDetailFn;
+        private readonly Func<int, bool> modeSelectedFn, gateSelectedFn, vehSelectedFn, bldSelectedFn;
+        private readonly Action<int> modeClickFn, gateClickFn, vehClickFn, bldClickFn;
+        private readonly Func<int, UnityEngine.Sprite> vehIconFn, bldIconFn;
+        private HUDOptions cachedOptions;
 
         public HudPriority(AvFlow page, Action changed)
         {
             this.changed = changed;
+            modeLabelFn = i => i < 6 ? ((HUDOptions.HUDMode)i).ToString() : LabelFor(cachedOptions.listModes[i], "MODE");
+            modeSelectedFn = i => cachedOptions.listModes[i] != null && cachedOptions.listModes[i].status;
+            modeClickFn = SelectMode;
+            modeDetailFn = i => i < ModeSpecs.Length ? ModeSpecs[i].Note : null;
+            gateLabelFn = i => NativeCategoryLabel(cachedOptions.listCategories[i], i);
+            gateSelectedFn = i => cachedOptions.listCategories[i] != null && cachedOptions.listCategories[i].maximized;
+            gateClickFn = ToggleGate;
+            gateDetailFn = i => i < CategoryNotes.Length ? CategoryNotes[i] : null;
+            vehLabelFn = i => LabelFor(cachedOptions.listVehicleTypes[i], "VEHICLE");
+            vehSelectedFn = i => cachedOptions.listVehicleTypes[i] != null && cachedOptions.listVehicleTypes[i].status;
+            vehClickFn = ToggleVehicleType;
+            vehIconFn = i => DefinitionIcon(cachedOptions.listVehicleTypes[i]);
+            vehDetailFn = i => i < VehicleSpecs.Length ? VehicleSpecs[i].HudNote : null;
+            bldLabelFn = i => LabelFor(cachedOptions.listBuildingTypes[i], "BUILDING");
+            bldSelectedFn = i => cachedOptions.listBuildingTypes[i] != null && cachedOptions.listBuildingTypes[i].status;
+            bldClickFn = ToggleBuildingType;
+            bldIconFn = i => DefinitionIcon(cachedOptions.listBuildingTypes[i]);
+            bldDetailFn = i => i < BuildingSpecs.Length ? BuildingSpecs[i].HudNote : null;
+
             modeSection = page.Section(AvIcon.Focus2, "HUD MODE", "THE SET YOU EDIT");
             modes = AddGrid(page, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false,
                 glyphs: i => i >= 0 && i < ModeSpecs.Length ? ModeSpecs[i].Glyph : AvIcon.Focus2);
@@ -93,6 +117,7 @@ internal static partial class VanillaMfdRebuild
         {
             HUDOptions o = Options;
             bool ready = Ready(o);
+            cachedOptions = o;
             modes.SetInteractable(ready);
             gates.SetInteractable(ready);
             vehicles.SetInteractable(ready);
@@ -104,28 +129,17 @@ internal static partial class VanillaMfdRebuild
             }
 
             modeSection.SetCaption(o.currentMode + " · PICKED BY YOUR WEAPON · TAP TO EDIT ANOTHER");
-            modes.SetData(o.listModes.Count,
-                i => i < 6 ? ((HUDOptions.HUDMode)i).ToString() : LabelFor(o.listModes[i], "MODE"),
-                i => o.listModes[i] != null && o.listModes[i].status, SelectMode,
-                details: i => i < ModeSpecs.Length ? ModeSpecs[i].Note : null);
-            gates.SetData(o.listCategories.Count,
-                i => NativeCategoryLabel(o.listCategories[i], i),
-                i => o.listCategories[i] != null && o.listCategories[i].maximized, ToggleGate,
-                details: i => i < CategoryNotes.Length ? CategoryNotes[i] : null);
-            vehicles.SetData(o.listVehicleTypes.Count,
-                i => LabelFor(o.listVehicleTypes[i], "VEHICLE"),
-                i => o.listVehicleTypes[i] != null && o.listVehicleTypes[i].status, i => ToggleType(false, i),
-                icons: i => DefinitionIcon(o.listVehicleTypes[i]),
-                details: i => i < VehicleSpecs.Length ? VehicleSpecs[i].HudNote : null);
-            buildings.SetData(o.listBuildingTypes.Count,
-                i => LabelFor(o.listBuildingTypes[i], "BUILDING"),
-                i => o.listBuildingTypes[i] != null && o.listBuildingTypes[i].status, i => ToggleType(true, i),
-                icons: i => DefinitionIcon(o.listBuildingTypes[i]),
-                details: i => i < BuildingSpecs.Length ? BuildingSpecs[i].HudNote : null);
+            modes.SetData(o.listModes.Count, modeLabelFn, modeSelectedFn, modeClickFn, details: modeDetailFn);
+            gates.SetData(o.listCategories.Count, gateLabelFn, gateSelectedFn, gateClickFn, details: gateDetailFn);
+            vehicles.SetData(o.listVehicleTypes.Count, vehLabelFn, vehSelectedFn, vehClickFn, icons: vehIconFn, details: vehDetailFn);
+            buildings.SetData(o.listBuildingTypes.Count, bldLabelFn, bldSelectedFn, bldClickFn, icons: bldIconFn, details: bldDetailFn);
 
             BindTypeSummary(o.listVehicleTypes, vehicleSection, o.currentMode, vehAll, vehClear);
             BindTypeSummary(o.listBuildingTypes, buildingSection, o.currentMode, bldAll, bldClear);
         }
+
+        private void ToggleVehicleType(int i) => ToggleType(false, i);
+        private void ToggleBuildingType(int i) => ToggleType(true, i);
 
         private static void BindTypeSummary(
             List<HUDOptions_ToggleButton> list, AvSection section, HUDOptions.HUDMode mode,

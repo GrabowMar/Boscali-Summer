@@ -348,7 +348,8 @@ internal static partial class MfdTerrainRelief
             bool on = CommandSettings.Current?.MapRelief3D?.Value == true &&
                 CommandSettings.Current?.MapTerrainImage?.Value == true;
             if (!on && sceneRoot != null) Release();
-            else if (view != null || nativeImage != null) Restore();
+            else if (on && ((view != null && view.gameObject.activeSelf) || nativeImage != null)) Restore(park: true);
+            else if (!on && (view != null || nativeImage != null)) Restore(park: false);
             return;
         }
 
@@ -369,7 +370,7 @@ internal static partial class MfdTerrainRelief
         bool opening = sceneRoot == null || !sceneRoot.activeSelf;
 
         if ((sceneRoot == null || tilesBuilt < TileCount) && !BuildScene()) return;
-        if (!sceneRoot.activeSelf) sceneRoot.SetActive(true);
+        AvBind.Active(sceneRoot, true);
         if (view == null || view.transform.parent != map.mapBackground.transform)
         {
             if (view != null) Object.Destroy(view.gameObject);
@@ -381,6 +382,12 @@ internal static partial class MfdTerrainRelief
             view.texture = texture;
             view.transform.SetAsFirstSibling();
         }
+        else
+        {
+            AvBind.Active(view, true);
+            view.enabled = true;
+            if (view.texture != texture) view.texture = texture;
+        }
         if (aircraftTrails == null || aircraftTrails.transform.parent != map.mapBackground.transform)
         {
             if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
@@ -389,7 +396,12 @@ internal static partial class MfdTerrainRelief
             overlay.transform.SetParent(map.mapBackground.transform, false);
             aircraftTrails = overlay.GetComponent<AircraftTrailGraphic>();
             AvLay.Fill(aircraftTrails.rectTransform);
+            AvLay.Nest(aircraftTrails.rectTransform, false);
             nextTrailSample = 0f;
+        }
+        else
+        {
+            AvBind.Active(aircraftTrails, true);
         }
 
         nativeImage = image;
@@ -401,8 +413,8 @@ internal static partial class MfdTerrainRelief
         }
         image.enabled = true;
         drawingFrame = -1;
-        view.color = Color.white.WithAlpha(
-            Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value));
+        AvBind.Color(view, Color.white.WithAlpha(
+            Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value)));
         if (view.transform.GetSiblingIndex() != 0) view.transform.SetAsFirstSibling();
 
         selectedSet.Clear();
@@ -645,9 +657,13 @@ internal static partial class MfdTerrainRelief
         return changed;
     }
 
-    internal static void Restore()
+    internal static void Restore(bool park = false)
     {
-        if (view != null) view.enabled = false;
+        if (view != null)
+        {
+            view.enabled = false;
+            if (park) AvBind.Active(view, false);
+        }
         drawingFrame = -1;
         cursorSampleValid = false;
         MfdMapOrbitControls.Restore();
@@ -694,17 +710,30 @@ internal static partial class MfdTerrainRelief
         markerFixes.Clear();
         staleMarkers.Clear();
         staleSelectedMarkers.Clear();
-        foreach (StemMark mark in stems.Values)
+        if (park)
         {
-            if (mark.Line != null) Object.Destroy(mark.Line.gameObject);
-            if (mark.Foot != null) Object.Destroy(mark.Foot.gameObject);
+            foreach (StemMark mark in stems.Values)
+            {
+                AvBind.Active(mark.Line, false);
+                AvBind.Active(mark.Foot, false);
+            }
+            foreach (KeyValuePair<AirbaseMapIcon, AirbaseMark> entry in airbaseMarks)
+                AvBind.Active(entry.Value.Image, false);
         }
-        stems.Clear();
-        foreach (KeyValuePair<AirbaseMapIcon, AirbaseMark> entry in airbaseMarks)
+        else
         {
-            if (entry.Value.Image != null) Object.Destroy(entry.Value.Image.gameObject);
+            foreach (StemMark mark in stems.Values)
+            {
+                if (mark.Line != null) Object.Destroy(mark.Line.gameObject);
+                if (mark.Foot != null) Object.Destroy(mark.Foot.gameObject);
+            }
+            stems.Clear();
+            foreach (KeyValuePair<AirbaseMapIcon, AirbaseMark> entry in airbaseMarks)
+            {
+                if (entry.Value.Image != null) Object.Destroy(entry.Value.Image.gameObject);
+            }
+            airbaseMarks.Clear();
         }
-        airbaseMarks.Clear();
         foreach (KeyValuePair<GameObject, bool> entry in nativeGrid)
             if (entry.Key != null) entry.Key.SetActive(entry.Value);
         nativeGrid.Clear();
@@ -721,10 +750,17 @@ internal static partial class MfdTerrainRelief
             nativeImage.enabled = CommandSettings.Current?.MapTerrainImage?.Value ?? true;
         }
         nativeImage = null;
-        if (view != null) Object.Destroy(view.gameObject);
-        view = null;
-        if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
-        aircraftTrails = null;
+        if (park)
+        {
+            AvBind.Active(aircraftTrails, false);
+        }
+        else
+        {
+            if (view != null) Object.Destroy(view.gameObject);
+            view = null;
+            if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
+            aircraftTrails = null;
+        }
         nextTrailSample = 0f;
         renderDirty = true;
         nextMovingRender = 0f;

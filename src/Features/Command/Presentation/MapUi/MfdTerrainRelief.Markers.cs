@@ -4,6 +4,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Ui;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -221,8 +223,9 @@ internal static partial class MfdTerrainRelief
 
     private static void SyncAirbaseMark(AirbaseMapIcon icon)
     {
-        if (!airbaseMarks.TryGetValue(icon, out AirbaseMark mark))
+        if (!airbaseMarks.TryGetValue(icon, out AirbaseMark mark) || mark == null || mark.Image == null)
         {
+            if (mark != null) airbaseMarks.Remove(icon);
             if (airbaseMarks.Count >= 64 || icon.iconImage == null) return;
             var go = new GameObject("NOAvionics.AirbaseMark", typeof(RectTransform),
                 typeof(CanvasRenderer), typeof(Image), typeof(AirbaseHitTarget));
@@ -236,7 +239,11 @@ internal static partial class MfdTerrainRelief
             mark = new AirbaseMark { Image = image };
             airbaseMarks.Add(icon, mark);
         }
-        if (mark.Image == null) return;
+        else if (icon.iconImage != null && mark.Image.transform.parent != icon.iconImage.transform.parent)
+        {
+            mark.Image.transform.SetParent(icon.iconImage.transform.parent, false);
+        }
+        AvBind.Active(mark.Image, true);
         if (mark.Image.raycastTarget != icon.iconImage.raycastTarget)
             mark.Image.raycastTarget = icon.iconImage.raycastTarget;
         Transform symbol = icon.iconImage.transform;
@@ -413,16 +420,27 @@ internal static partial class MfdTerrainRelief
         Vector3 projected, bool airborne)
     {
         bool show = airborne || icon is AirbaseMapIcon || selectedSet.Contains(icon);
-        if (!stems.TryGetValue(icon, out StemMark mark))
+        if (!stems.TryGetValue(icon, out StemMark mark) || mark == null || mark.Line == null || mark.Foot == null)
         {
+            if (mark != null)
+            {
+                if (mark.Line != null) Object.Destroy(mark.Line.gameObject);
+                if (mark.Foot != null) Object.Destroy(mark.Foot.gameObject);
+                stems.Remove(icon);
+            }
             if (!show || stems.Count >= MaximumStems) return;
             mark = new StemMark();
             mark.Line = MakeStemPart(symbol.parent, "NOAvionics.MapStem", 0);
             mark.Foot = MakeStemPart(symbol.parent, "NOAvionics.MapFoot", 1);
             stems.Add(icon, mark);
         }
-        mark.Line.gameObject.SetActive(show);
-        mark.Foot.gameObject.SetActive(show);
+        else if (show && mark.Line.transform.parent != symbol.parent)
+        {
+            mark.Line.transform.SetParent(symbol.parent, false);
+            mark.Foot.transform.SetParent(symbol.parent, false);
+        }
+        AvBind.Active(mark.Line, show);
+        AvBind.Active(mark.Foot, show);
         if (!show) return;
         float scale = Mathf.Max(.001f, Mathf.Abs(symbol.parent.lossyScale.x));
         Vector3 tip = airborne ? projected : ground + Vector3.up * (12f / scale);

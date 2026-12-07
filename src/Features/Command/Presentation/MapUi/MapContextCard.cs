@@ -134,6 +134,7 @@ internal static class MapContextCard
         var go = new GameObject("NOAvionics.MapContext", typeof(RectTransform));
         root = go.GetComponent<RectTransform>();
         root.SetParent(parent, false);
+        AvLay.Nest(root, true);
         root.anchorMin = root.anchorMax = Vector2.zero;
         root.pivot = new Vector2(0f, 1f);
         back = MfdChromeLay.Panel(root, "Back", new Rect(0f, 0f, Width, 100f),

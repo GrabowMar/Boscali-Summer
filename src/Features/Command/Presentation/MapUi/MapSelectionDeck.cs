@@ -40,9 +40,14 @@ internal static class MapSelectionDeck
     internal static RectTransform ChromeLayer(RectTransform viewport)
     {
         if (chromeLayer != null && chromeLayer.parent == viewport) return chromeLayer;
-        if (viewport.Find(ChromeName) is RectTransform found) return chromeLayer = found;
+        if (viewport.Find(ChromeName) is RectTransform found)
+        {
+            AvLay.Nest(found, true);
+            return chromeLayer = found;
+        }
         chromeLayer = AvLay.Child(viewport, ChromeName);
         AvLay.Fill(chromeLayer);
+        AvLay.Nest(chromeLayer, true);
         return chromeLayer;
     }
 

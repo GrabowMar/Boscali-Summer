@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
@@ -59,6 +60,7 @@ internal abstract class MapInkOverlay<TGraphic> : MonoBehaviour, ISceneService w
         if (dynamicMap == null || dynamicMap.mapImage == null) return;
         var root = new GameObject(RootName, typeof(RectTransform), typeof(TGraphic));
         MapUiAccess.AttachInk((RectTransform)root.transform, dynamicMap);
+        AvLay.Nest((RectTransform)root.transform, false);
         graphic = root.GetComponent<TGraphic>();
         graphic.raycastTarget = false;
         initialized = true;

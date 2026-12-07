@@ -92,7 +92,6 @@ internal sealed class CommandModule : FeatureModule
         StrViewHub hub = ctx.AddSceneService<StrViewHub>(55);
         hub.Configure(settings);
         ctx.AddMfdPage(new StrMfdPanel(settings, hub));
-        ctx.AddSceneService<StrMapOverlay>(60);
 
         CommandOverlayState.MapProjection.Bind(
             () => MfdTerrainRelief.IsDrawing,

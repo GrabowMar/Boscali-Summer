@@ -49,6 +49,7 @@ internal static class MfdScreenFinish
             CopyScaler(source.GetComponent<CanvasScaler>(), root.GetComponent<CanvasScaler>());
             AvLay.Fill(root);
         }
+        AvBind.Active(root, true);
     }
 
     internal static void CopyScaler(CanvasScaler source, CanvasScaler destination)
@@ -70,6 +71,11 @@ internal static class MfdScreenFinish
         destination.screenMatchMode = source.screenMatchMode;
         destination.matchWidthOrHeight = source.matchWidthOrHeight;
         destination.referencePixelsPerUnit = source.referencePixelsPerUnit;
+    }
+
+    public static void Park()
+    {
+        AvBind.Active(root, false);
     }
 
     public static void Restore()

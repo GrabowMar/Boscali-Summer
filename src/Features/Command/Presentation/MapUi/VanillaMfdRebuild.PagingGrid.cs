@@ -28,8 +28,12 @@ internal static partial class VanillaMfdRebuild
 
     private sealed class MfdPagingGrid : AvPart
     {
-        private readonly MfdIconCell[] cells;
+        private readonly AvCell[] cells;
         private readonly float[] placedHeights;
+        private readonly Sprite[] lastSprites;
+        private readonly bool[] hasSprite, hasGlyph;
+        private readonly AvIcon[] lastGlyphs;
+        private readonly string[] lastHelps;
         private readonly int columns, rows, perPage;
         private readonly bool readOnly, pagerEnabled, tile;
         private readonly float rowHeight;
@@ -38,6 +42,7 @@ internal static partial class VanillaMfdRebuild
 
         private int page, count, lastCount = -1, lastPage = -1, lastSizeKey = -1;
         private float placedColumn;
+        private bool interactable = true;
         private Func<int, string> label, subFn, detailFn;
         private Func<int, bool> selected, enabledFn;
         private Action<int> clicked;
@@ -58,13 +63,18 @@ internal static partial class VanillaMfdRebuild
             perPage = this.columns * this.rows;
 
             Rect = AvLay.Child(parent, "Grid");
-            cells = new MfdIconCell[perPage];
+            cells = new AvCell[perPage];
+            lastSprites = new Sprite[perPage];
+            hasSprite = new bool[perPage];
+            lastGlyphs = new AvIcon[perPage];
+            hasGlyph = new bool[perPage];
+            lastHelps = new string[perPage];
             placedHeights = new float[this.rows];
             string onWord = readOnly || !words ? "" : "ON", offWord = readOnly || !words ? "" : "OFF";
             for (int i = 0; i < perPage; i++)
             {
                 int slot = i;
-                cells[i] = MfdIconCell.Toggle(Rect, () => IsSelected(slot), _ => Click(slot), onWord, offWord, tile);
+                cells[i] = AvCell.Toggle(Rect, "", "", () => IsSelected(slot), _ => Click(slot), onWord, offWord, tile: tile);
                 AvLay.Show(cells[i].Rect, false);
             }
             empty = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "NO ENTRIES", TextAlignmentOptions.Center, true);
@@ -76,7 +86,7 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        public MfdIconCell CellAt(int slot) => slot >= 0 && slot < cells.Length ? cells[slot] : null;
+        public AvCell CellAt(int slot) => slot >= 0 && slot < cells.Length ? cells[slot] : null;
         public int CurrentIndex(int slot) => page * perPage + slot;
         private int PageCount => Mathf.Max(1, Mathf.CeilToInt(count / (float)perPage));
         private bool PagerShown => pagerEnabled && PageCount > 1;
@@ -125,6 +135,8 @@ internal static partial class VanillaMfdRebuild
 
         public void SetInteractable(bool on)
         {
+            if (interactable == on) return;
+            interactable = on;
             if (on) { Refresh(); return; }
             for (int i = 0; i < cells.Length; i++) cells[i].Interactable = false;
             if (prev != null) prev.Interactable = false;
@@ -164,17 +176,40 @@ internal static partial class VanillaMfdRebuild
             {
                 int index = CurrentIndex(i);
                 bool exists = index >= 0 && index < count;
-                MfdIconCell cell = cells[i];
+                AvCell cell = cells[i];
                 SetActive(cell.Rect, exists, ref anyChanged);
                 if (!exists) continue;
 
-                bool canUse = enabledFn == null || enabledFn(index);
+                bool canUse = interactable && (enabledFn == null || enabledFn(index));
                 string text = label != null ? label(index) : "";
                 anyChanged |= cell.SetTitle(text, subFn != null ? subFn(index) : "");
-                anyChanged |= cell.SetIcon(iconFn != null ? iconFn(index) : null);
-                if (tile) anyChanged |= cell.SetGlyph(glyphFn != null ? glyphFn(index) : AvIcon.None);
+
+                Sprite sprite = iconFn != null ? iconFn(index) : null;
+                if (!hasSprite[i] || !ReferenceEquals(lastSprites[i], sprite))
+                {
+                    hasSprite[i] = true;
+                    lastSprites[i] = sprite;
+                    cell.SetSprite(sprite);
+                    if (sprite == null && tile) hasGlyph[i] = false;
+                    anyChanged = true;
+                }
+                if (tile && sprite == null)
+                {
+                    AvIcon glyph = glyphFn != null ? glyphFn(index) : AvIcon.None;
+                    if (!hasGlyph[i] || lastGlyphs[i] != glyph)
+                    {
+                        hasGlyph[i] = true;
+                        lastGlyphs[i] = glyph;
+                        anyChanged |= cell.SetGlyph(glyph);
+                    }
+                }
                 cell.Interactable = canUse && !readOnly;
-                cell.Help = detailFn != null ? detailFn(index) : text;
+                string help = detailFn != null ? detailFn(index) : text;
+                if (!string.Equals(lastHelps[i], help, StringComparison.Ordinal))
+                {
+                    lastHelps[i] = help;
+                    cell.Help = help;
+                }
                 cell.Refresh();
             }
 
@@ -217,7 +252,7 @@ internal static partial class VanillaMfdRebuild
             float height = rowHeight;
             for (int i = row * columns; i < (row + 1) * columns; i++)
             {
-                MfdIconCell cell = cells[i];
+                AvCell cell = cells[i];
                 if (cell.Rect.gameObject.activeSelf) height = Mathf.Max(height, cell.Measure(column));
             }
             return height;
@@ -253,7 +288,7 @@ internal static partial class VanillaMfdRebuild
 
         public override void Restyle()
         {
-            foreach (MfdIconCell c in cells) c.Restyle();
+            foreach (AvCell c in cells) c.Restyle();
             empty.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
             if (prev != null) prev.Restyle();
             if (next != null) next.Restyle();

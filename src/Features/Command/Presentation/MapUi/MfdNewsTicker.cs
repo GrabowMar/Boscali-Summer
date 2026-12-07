@@ -77,7 +77,7 @@ internal static class MfdNewsTicker
             Rebuild(area.size, badgeWidth);
         }
 
-        root.gameObject.SetActive(true);
+        AvBind.Active(root, true);
         root.SetAsLastSibling();
     }
 
@@ -85,8 +85,7 @@ internal static class MfdNewsTicker
     {
         if (root == null || !DynamicMap.mapMaximized)
         {
-            if (root != null && root.gameObject.activeSelf)
-                root.gameObject.SetActive(false);
+            AvBind.Active(root, false);
             return;
         }
 
@@ -96,7 +95,7 @@ internal static class MfdNewsTicker
             return;
         }
 
-        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        AvBind.Active(root, true);
 
         float now = Time.unscaledTime;
 
@@ -122,12 +121,20 @@ internal static class MfdNewsTicker
         if (contentB != null) contentB.anchoredPosition = new Vector2(xOffset + totalCycleDistance, 0f);
     }
 
-    public static void Restore()
+    public static void Park() => Restore(park: true);
+
+    public static void Restore(bool park = false)
     {
         if (subscribedToLog)
         {
             TacticalLog.GameLine -= OnLogLineAdded;
             subscribedToLog = false;
+        }
+
+        if (park)
+        {
+            AvBind.Active(root, false);
+            return;
         }
 
         if (root != null)
@@ -191,7 +198,7 @@ internal static class MfdNewsTicker
             root.SetParent(canvas.transform, worldPositionStays: false);
         }
 
-        if (root.GetComponent<Canvas>() == null) root.gameObject.AddComponent<Canvas>();
+        AvLay.Nest(root, false);
     }
 
     private static void PlaceRoot(Rect area)
@@ -327,7 +334,7 @@ internal static class MfdNewsTicker
             alertVisualsClear = true;
             if (badgeIcon != null) badgeIcon.color = ready;
             if (alertRail != null) alertRail.color = ready.WithAlpha(0.30f);
-            if (badgeLabel != null) badgeLabel.text = "THEATER WIRE";
+            AvBind.Text(badgeLabel, "THEATER WIRE");
             return;
         }
 
@@ -344,7 +351,7 @@ internal static class MfdNewsTicker
                 .WithAlpha(0.55f + 0.45f * pulse);
         }
 
-        if (badgeLabel != null) badgeLabel.text = AvStates.Glyph(AvState.Danger) + "THEATER WIRE";
+        AvBind.Text(badgeLabel, AvStates.Glyph(AvState.Danger) + "THEATER WIRE");
     }
 
     private static void PollTheaterState()

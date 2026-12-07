@@ -72,6 +72,7 @@ internal static class MfdFieldLog
     {
         Reset();
         root = AvLay.Child(layer, "NOAvionics.FieldLog");
+        AvLay.Nest(root, true);
         root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
         root.pivot = new Vector2(0f, 1f);
         back = MfdChromeLay.Panel(root, "Back", new Rect(0f, 0f, AvTokens.PanelWidth, Height),

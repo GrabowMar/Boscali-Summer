@@ -549,7 +549,7 @@ internal static class MfdMapInteractions
         bool shown = projected && viewport.rect.Contains(local = viewport.InverseTransformPoint(sheet.TransformPoint(point)));
         if (!shown)
         {
-            if (markGlyph != null) markGlyph.gameObject.SetActive(false);
+            AvBind.Active(markGlyph, false);
             return;
         }
         if (markGlyph == null || markGlyph.parent != viewport)
@@ -560,9 +560,10 @@ internal static class MfdMapInteractions
             glyph.name = "NOAvionics.MapMark";
             glyph.raycastTarget = false;
             markGlyph = glyph.rectTransform;
+            AvLay.Nest(markGlyph, false);
             markGlyph.sizeDelta = new Vector2(26f, 26f);
         }
-        markGlyph.gameObject.SetActive(true);
+        AvBind.Active(markGlyph, true);
         markGlyph.localPosition = new Vector3(local.x, local.y, 0f);
     }
 
@@ -591,14 +592,13 @@ internal static class MfdMapInteractions
         RectTransform viewport = map.mapBackground.rectTransform;
         if (string.IsNullOrEmpty(prompt) || MfdMapControls.Shown)
         {
-            if (banner != null && banner.gameObject.activeSelf) banner.gameObject.SetActive(false);
+            AvBind.Active(banner, false);
             return;
         }
         if (banner == null || banner.parent != viewport) BuildBanner(viewport);
 
-        if (!banner.gameObject.activeSelf)
+        if (AvBind.Active(banner, true))
         {
-            banner.gameObject.SetActive(true);
             banner.SetAsLastSibling();
         }
 
@@ -614,6 +614,7 @@ internal static class MfdMapInteractions
         var go = new GameObject("NOAvionics.MapToolBanner", typeof(RectTransform));
         banner = go.GetComponent<RectTransform>();
         banner.SetParent(viewport, false);
+        AvLay.Nest(banner, false);
         banner.anchorMin = banner.anchorMax = new Vector2(0f, 0f);
         banner.pivot = new Vector2(0f, 1f);
         banner.sizeDelta = new Vector2(BannerWidth, BannerHeight);
@@ -820,10 +821,18 @@ internal static class MfdMapInteractions
                icon.iconImage.enabled && !Excluded(icon.unit);
     }
 
+    private static Canvas cachedIconCanvas;
+
     private static Vector2 IconScreen(MapIcon icon)
     {
-        Canvas canvas = icon.GetComponentInParent<Canvas>();
-        Camera camera = MapUiPointer.UiCamera(canvas);
+        if (cachedIconCanvas == null || !cachedIconCanvas.isActiveAndEnabled)
+        {
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            cachedIconCanvas = map != null && map.maximizedMapCanvas != null
+                ? map.maximizedMapCanvas
+                : icon.GetComponentInParent<Canvas>();
+        }
+        Camera camera = MapUiPointer.UiCamera(cachedIconCanvas);
         return RectTransformUtility.WorldToScreenPoint(camera, icon.iconImage.transform.position);
     }
 
@@ -843,6 +852,7 @@ internal static class MfdMapInteractions
             var go = new GameObject("NOAvionics.SelectionBox", typeof(RectTransform), typeof(CanvasRenderer));
             box = go.GetComponent<RectTransform>();
             box.SetParent(parent, false);
+            AvLay.Nest(box, false);
             box.anchorMin = box.anchorMax = box.pivot = Vector2.zero;
             AvFrame frame = go.AddComponent<AvFrame>();
             frame.Chamfer = AvChamfer.All(0f);
@@ -981,9 +991,10 @@ internal static class MfdMapInteractions
         ReliefMapHud.Hide();
         MapCursorCue.Hide();
         DroneMapTracks.Hide();
-        if (banner != null) banner.gameObject.SetActive(false);
+        AvBind.Active(banner, false);
         if (markGlyph != null) Object.Destroy(markGlyph.gameObject);
         markGlyph = null;
+        cachedIconCanvas = null;
         rows.Clear();
         wingRows.Clear();
         rightPress = false;

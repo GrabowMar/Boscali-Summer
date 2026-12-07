@@ -76,6 +76,7 @@ internal static class MfdPanelDock
             dock = go.GetComponent<RectTransform>();
             dock.SetParent(canvas.transform, worldPositionStays: false);
         }
+        AvBind.Active(dock, true);
 
         dock.anchorMin = dock.anchorMax = new Vector2(0.5f, 0.5f);
         dock.pivot = new Vector2(0f, 1f);
@@ -174,9 +175,34 @@ internal static class MfdPanelDock
 
     private static RectTransform MakeSlot(string screenName)
     {
-        var go = new GameObject("Slot_" + screenName, typeof(RectTransform));
-        var slot = go.GetComponent<RectTransform>();
-        slot.SetParent(dock, worldPositionStays: false);
+        string slotName = "Slot_" + screenName;
+        RectTransform slot = null;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            RectTransform existing = slots[i];
+            if (existing == null) continue;
+            if (existing.name == slotName && existing.childCount == 0)
+            {
+                slot = existing;
+                break;
+            }
+        }
+        if (slot == null)
+        {
+            Transform found = dock != null ? dock.Find(slotName) : null;
+            if (found is RectTransform foundRt && foundRt.childCount == 0)
+            {
+                slot = foundRt;
+                if (!slots.Contains(slot)) slots.Add(slot);
+            }
+        }
+        if (slot == null)
+        {
+            var go = new GameObject(slotName, typeof(RectTransform));
+            slot = go.GetComponent<RectTransform>();
+            slot.SetParent(dock, worldPositionStays: false);
+            slots.Add(slot);
+        }
 
         slot.anchorMin = Vector2.zero;
         slot.anchorMax = Vector2.zero;
@@ -184,8 +210,7 @@ internal static class MfdPanelDock
         slot.anchoredPosition = Vector2.zero;
         slot.sizeDelta = dock != null ? dock.sizeDelta : new Vector2(AvTokens.PanelWidth, 1000f);
         slot.localScale = Vector3.one;
-
-        slots.Add(slot);
+        AvBind.Active(slot, true);
         return slot;
     }
 
@@ -387,7 +412,7 @@ internal static class MfdPanelDock
         }
     }
 
-    public static void Restore()
+    public static void Restore(bool park = false)
     {
         MfdFieldLog.Hide();
 
@@ -410,6 +435,14 @@ internal static class MfdPanelDock
         docked.Clear();
         MfdPresentation.Restore();
 
+        if (park)
+        {
+            for (int i = 0; i < slots.Count; i++)
+                AvBind.Active(slots[i], false);
+            AvBind.Active(dock, false);
+            return;
+        }
+
         for (int i = 0; i < slots.Count; i++)
             if (slots[i] != null) Object.Destroy(slots[i].gameObject);
         slots.Clear();
@@ -428,6 +461,6 @@ internal static class MfdPanelDock
         VanillaMfdRebuild.Reset();
         MfdScreenChromePatch.Reset();
         MfdPresentation.Restore();
-        Restore();
+        Restore(park: false);
     }
 }

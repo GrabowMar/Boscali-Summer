@@ -98,7 +98,6 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
     {
         siteCount = truckCount = routeCount = 0;
         FactionHQ hq = dynamicMap.HQ;
-        NationView nationView = TheaterState.NationActive ? TheaterState.LocalNation : null;
         var icons = dynamicMap.mapIcons;
         if (icons != null)
             for (int i = 0; i < icons.Count; i++)
@@ -115,7 +114,7 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
                     {
                         bool own = hq == null || owner == hq;
                         sites[siteCount++] = new Site
-                            { Position = at, Kind = kind, Friendly = own, Damaged = own && kind == SiteKind.Factory && PlantHit(nationView, at) };
+                            { Position = at, Kind = kind, Friendly = own, Damaged = false };
                     }
                 }
                 else if (unit is GroundVehicle && unit.definition is VehicleDefinition vehicle &&
@@ -133,18 +132,6 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         if (graphic != null)
             graphic.SetSource(this, dynamicMap, IndustryVisible, SupplyVisible,
                 settings != null ? settings.OverlayOpacity.Value : .35f);
-    }
-
-    private static bool PlantHit(NationView view, Vector3 at)
-    {
-        if (view == null) return false;
-        for (int i = 0; i < view.Plants.Count; i++)
-        {
-            PlantView p = view.Plants[i];
-            float dx = p.X - at.x, dz = p.Z - at.z;
-            if (dx * dx + dz * dz <= 3600f) return p.Health01 < .6f;
-        }
-        return false;
     }
 
     internal static bool TryKind(BuildingType type, out SiteKind kind)
@@ -194,12 +181,65 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         private bool industry, supply, projected;
         private float opacity, lastScale, lastFactor, lastSize;
         private int revision = -1;
+        private bool hasSourceHash;
+        private ulong sourceHash;
 
         internal void SetSource(LogisticsMapOverlay source, DynamicMap dynamicMap, bool showIndustry, bool showSupply, float alpha)
         {
+            float clamped = Mathf.Clamp01(alpha);
+            ulong hash = ComputeSourceHash(source, dynamicMap, showIndustry, showSupply, clamped);
+            if (hasSourceHash && hash == sourceHash && owner == source && map == dynamicMap &&
+                industry == showIndustry && supply == showSupply && Mathf.Abs(opacity - clamped) < 0.001f)
+                return;
             owner = source; map = dynamicMap; industry = showIndustry; supply = showSupply;
-            opacity = Mathf.Clamp01(alpha);
+            opacity = clamped;
+            sourceHash = hash;
+            hasSourceHash = true;
             SetVerticesDirty();
+        }
+
+        private static ulong ComputeSourceHash(LogisticsMapOverlay source, DynamicMap dynamicMap, bool showIndustry, bool showSupply, float alpha)
+        {
+            ulong h = 14695981039346656037UL;
+            Mix(ref h, dynamicMap != null ? (ulong)dynamicMap.GetInstanceID() : 0UL);
+            Mix(ref h, showIndustry ? 1UL : 0UL);
+            Mix(ref h, showSupply ? 1UL : 0UL);
+            Mix(ref h, (ulong)Mathf.RoundToInt(alpha * 1000f));
+            if (source == null) return h;
+            Mix(ref h, (ulong)source.siteCount);
+            Mix(ref h, (ulong)source.truckCount);
+            Mix(ref h, (ulong)source.routeCount);
+            for (int i = 0; i < source.siteCount; i++)
+            {
+                Site s = source.sites[i];
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(s.Position.x));
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(s.Position.z));
+                Mix(ref h, (ulong)s.Kind);
+                Mix(ref h, (s.Friendly ? 1UL : 0UL) | (s.Damaged ? 2UL : 0UL));
+                bool routed = source.routed[i];
+                Mix(ref h, routed ? 1UL : 0UL);
+                if (routed)
+                {
+                    Mix(ref h, (ulong)(uint)Mathf.RoundToInt(source.routeEnds[i].x));
+                    Mix(ref h, (ulong)(uint)Mathf.RoundToInt(source.routeEnds[i].y));
+                }
+            }
+            for (int i = 0; i < source.truckCount; i++)
+            {
+                Truck t = source.trucks[i];
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Position.x));
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Position.z));
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Heading.x * 100f));
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Heading.y * 100f));
+                Mix(ref h, t.Friendly ? 1UL : 0UL);
+            }
+            return h;
+        }
+
+        private static void Mix(ref ulong h, ulong v)
+        {
+            h ^= v;
+            h *= 1099511628211UL;
         }
 
         private void LateUpdate()

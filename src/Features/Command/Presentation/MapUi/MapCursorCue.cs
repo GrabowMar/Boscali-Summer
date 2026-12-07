@@ -34,7 +34,7 @@ internal static class MapCursorCue
         RectTransform chrome = MapSelectionDeck.ChromeLayer(viewport);
         if (chrome == null) { Hide(); return; }
         if (host == null || host.parent != chrome) Build(chrome);
-        if (!host.gameObject.activeSelf) host.gameObject.SetActive(true);
+        AvBind.Active(host, true);
 
         AvQuadBuffer b = vector.Buffer;
         b.Clear();
@@ -104,7 +104,7 @@ internal static class MapCursorCue
                 rulerShown = true;
             }
         }
-        if (!rulerShown && rulerRect.gameObject.activeSelf) rulerRect.gameObject.SetActive(false);
+        AvBind.Active(rulerRect, rulerShown);
 
         bool pillShown = false;
         if (showCue && hasMouse)
@@ -117,7 +117,7 @@ internal static class MapCursorCue
                 pillShown = true;
             }
         }
-        if (!pillShown && pillRect.gameObject.activeSelf) pillRect.gameObject.SetActive(false);
+        AvBind.Active(pillRect, pillShown);
 
         vector.Commit();
     }
@@ -210,7 +210,7 @@ internal static class MapCursorCue
         ref string lastText, ref Color lastTone, Rect bounds, Vector2 targetLocal, string value,
         Color border, Color ink, float height, bool centered)
     {
-        if (!rect.gameObject.activeSelf) rect.gameObject.SetActive(true);
+        AvBind.Active(rect, true);
         if (value != lastText)
         {
             lastText = value;
@@ -268,9 +268,9 @@ internal static class MapCursorCue
 
     internal static void Hide()
     {
-        if (host != null && host.gameObject.activeSelf) host.gameObject.SetActive(false);
-        if (pillRect != null) pillRect.gameObject.SetActive(false);
-        if (rulerRect != null) rulerRect.gameObject.SetActive(false);
+        AvBind.Active(host, false);
+        AvBind.Active(pillRect, false);
+        AvBind.Active(rulerRect, false);
         lastPill = lastRuler = "";
     }
 

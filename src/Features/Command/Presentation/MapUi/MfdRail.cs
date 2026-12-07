@@ -65,6 +65,7 @@ internal static class MfdRail
             var go = new GameObject(RailName, typeof(RectTransform));
             rail = go.GetComponent<RectTransform>();
             rail.SetParent(canvas.transform, worldPositionStays: false);
+            AvLay.Nest(rail, true);
             chrome = new Chrome(rail);
             stowage = AvLay.Child(rail, "Stowed bezel");
             stowage.gameObject.SetActive(false);

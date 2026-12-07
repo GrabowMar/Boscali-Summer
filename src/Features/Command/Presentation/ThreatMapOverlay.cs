@@ -12,6 +12,7 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
     private const float MinimumDrawableRadius = 1f;
 
     private static readonly System.Collections.Generic.List<GameObject> nativeZones = new System.Collections.Generic.List<GameObject>(4);
+    private static readonly System.Collections.Generic.Dictionary<int, float> sensorRangeCache = new System.Collections.Generic.Dictionary<int, float>(128);
     private static bool nativeZonesHidden;
 
     internal struct Sample
@@ -36,6 +37,7 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
         base.ResetForScene();
         HoverSensorKm = 0f;
         nativeZones.Clear();
+        sensorRangeCache.Clear();
         nativeZonesHidden = false;
         TheaterFrame.Invalidate();
     }
@@ -67,7 +69,7 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
         if (circle == null) return;
         PruneNativeZones();
         nativeZones.Add(circle);
-        if (nativeZonesHidden) circle.SetActive(false);
+        if (nativeZonesHidden) AvBind.Active(circle, false);
     }
 
     private static void HideNativeZones(bool hide)
@@ -75,7 +77,7 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
         if (nativeZonesHidden == hide) return;
         nativeZonesHidden = hide;
         PruneNativeZones();
-        foreach (GameObject zone in nativeZones) zone.SetActive(!hide);
+        foreach (GameObject zone in nativeZones) AvBind.Active(zone, !hide);
     }
 
     protected override void SetShown(bool visible)
@@ -118,13 +120,18 @@ internal sealed class ThreatMapOverlay : MapInkOverlay<ThreatMapOverlay.ThreatEn
 
     private static float SensorRange(Unit unit)
     {
+        int id = unit.GetInstanceID();
+        if (sensorRangeCache.TryGetValue(id, out float cached)) return cached;
         float best = 0f;
         foreach (TargetDetector detector in unit.GetComponentsInChildren<TargetDetector>())
         {
             if (detector is Radar && detector.GetRadarRange() > best) best = detector.GetRadarRange();
             else if (detector.GetVisualRange() > best) best = detector.GetVisualRange();
         }
-        return float.IsFinite(best) ? best : 0f;
+        float result = float.IsFinite(best) ? best : 0f;
+        if (sensorRangeCache.Count >= 512) sensorRangeCache.Clear();
+        sensorRangeCache[id] = result;
+        return result;
     }
 
     private static float WeaponRange(Unit unit)
