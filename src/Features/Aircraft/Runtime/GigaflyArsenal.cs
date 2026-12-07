@@ -10,21 +10,28 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-// GIGASTARE eye lasers, the rider's gun moved to the AK, and an endless belly rack of soy bottles.
+// GIGASTARE eye lasers (10x basegame laser), the rider's auto-locking AK-47 turret, and an endless belly rack of soy bottles.
 internal static class GigaflyArsenal
 {
-    internal const string LaserKey = "BS_Gigastare", BottleKey = "BS_SoyBottle", RoundKey = "BS_SoyBottle_Round";
-    private const string LaserDonor = "laser_EW1", BottleDonor = "bomb_125_quad";
-    private const float BottleKg = 36.3f, LaserGain = 4f;
+    internal const string AkKey = "BS_Gigafly_AK", LaserKey = "BS_Gigastare", BottleKey = "BS_SoyBottle", RoundKey = "BS_SoyBottle_Round";
+    private const string AkDonor = "turret_30mm_rotary", LaserDonor = "laser_EW1", BottleDonor = "bomb_125_quad";
+    private const float BottleKg = 36.3f, LaserGain = 10f;
+    internal const float AkMaxRange = 2800f, AkArcAngle = 145f, AkMinElevation = -55f, AkMaxElevation = 70f;
+    private const float AkMuzzleVelocity = 1100f, AkFireRate = 600f, AkTraverseRange = 150f;
+    private const int AkRounds = 600;
     private const int RoundHash = 0x42534742;
-    private static WeaponMount laser, bottles;
+    private static WeaponMount ak, laser, bottles;
     private static MissileDefinition round;
     private static Encyclopedia catalog;
     private static ClientObjectManager registeredWith;
+    internal static WeaponInfo AkInfo { get; private set; }
     internal static WeaponInfo BottleInfo { get; private set; }
 
     internal static void Install(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> art, Transform holder)
     {
+        if (!Encyclopedia.WeaponLookup.TryGetValue(AkDonor, out WeaponMount akDonor) || akDonor == null || akDonor.prefab == null ||
+            akDonor.prefab.GetComponentInChildren<Turret>(true) == null || akDonor.prefab.GetComponentInChildren<Gun>(true) == null)
+            throw new InvalidOperationException("Gigafly needs the " + AkDonor + " turret mount.");
         if (!Encyclopedia.WeaponLookup.TryGetValue(LaserDonor, out WeaponMount laserDonor) || laserDonor == null || laserDonor.prefab == null ||
             laserDonor.prefab.GetComponentInChildren<Laser>(true) == null)
             throw new InvalidOperationException("Gigafly needs the " + LaserDonor + " mount.");
@@ -33,49 +40,42 @@ internal static class GigaflyArsenal
             throw new InvalidOperationException("Gigafly needs the " + BottleDonor + " mount.");
 
         WeaponManager manager = aircraft.weaponManager;
-        // The COIN's gun is not flagged GunAmmo; accept any gun mount or a built-in Gun on a hardpoint.
-        bool IsGun(WeaponMount w) => w != null && (w.GunAmmo || w.info != null && w.info.gun);
         Transform root = aircraft.transform;
-        HardpointSet gun = Array.Find(manager.hardpointSets, s => s.hardpoints.Count > 0 &&
-            (s.weaponOptions.Exists(IsGun) || s.hardpoints.Exists(h => h.BuiltInWeapons != null && Array.Exists(h.BuiltInWeapons, b => b is Gun))));
-        WeaponMount gunMount = gun?.weaponOptions.Find(IsGun);
-        Hardpoint first = gun != null ? gun.hardpoints[0] : manager.hardpointSets.SelectMany(s => s.hardpoints).FirstOrDefault();
-        UnitPart body = first?.part != null ? first.part : aircraft.GetComponentInChildren<UnitPart>(true);
+        Hardpoint first = manager.hardpointSets.SelectMany(s => s.hardpoints).FirstOrDefault();
+        UnitPart body = first != null && first.part != null ? first.part : aircraft.GetComponentInChildren<UnitPart>(true);
         Vector3 fallback = first != null ? first.transform.position : root.position;
         Vector3 At(string node) => art.TryGetValue(node, out Transform t) ? t.position : fallback;
 
-        Vector3 muzzle = At("GunPosition");
-        if (gun == null)
+        // Disable donor built-in fixed guns; the Gigafly uses the rider's auto-locking AK-47 turret instead.
+        foreach (HardpointSet existingSet in manager.hardpointSets)
         {
-            // shortcut: no donor gun found, so hang a vanilla 12.7 mm pod on the AK muzzle; model a proper built-in gun if this shows up.
-            gunMount = Encyclopedia.WeaponLookup.TryGetValue("Gunpod12.7mm", out WeaponMount pod) ? pod : null;
-            if (gunMount == null) throw new InvalidOperationException("The " + GigaflyTemplate.DonorKey + " donor has no gun and Gunpod12.7mm is missing.");
-            Debug.LogWarning("[Gigafly] No donor gun set found; using Gunpod12.7mm at GunPosition.");
-            gun = Set("AK", gunMount, Anchor("GunPosition"));
-        }
-        foreach (Hardpoint point in gun.hardpoints)
-        {
-            point.transform.SetPositionAndRotation(muzzle, root.rotation);
-            if (point.BuiltInWeapons != null)
+            if (existingSet?.hardpoints == null) continue;
+            foreach (Hardpoint point in existingSet.hardpoints)
+            {
+                if (point?.BuiltInWeapons == null) continue;
                 foreach (Weapon built in point.BuiltInWeapons)
-                    if (built != null) built.transform.SetPositionAndRotation(muzzle, root.rotation);
+                    if (built != null) built.enabled = false;
+            }
         }
 
+        ak = CloneAk(akDonor, art, holder);
         laser = CloneLaser(laserDonor, holder);
         bottles = CloneBottles(bombDonor, holder);
+        Hardpoint akAnchor = art.ContainsKey("GunMount_AK47") ? Anchor("GunMount_AK47") : Anchor("GunPosition");
         manager.hardpointSets = new[]
         {
-            gun,
+            Set("AK-47", ak, akAnchor),
             Set("GIGASTARE", laser, Anchor("Gigastare_Origin_L"), Anchor("Gigastare_Origin_R")),
             Set("SOY BOTTLES", bottles, Anchor("Hardpoint_Soybomb")),
         };
 
-        var fit = new List<WeaponMount> { gunMount, laser, bottles };
+        var fit = new List<WeaponMount> { ak, laser, bottles };
         parameters.loadouts = new List<Loadout> { new Loadout { weapons = new List<WeaponMount>(fit) }, new Loadout { weapons = new List<WeaponMount>(fit) } };
         parameters.StandardLoadouts = new[] { new StandardLoadout { Name = "FULL GIGA", FuelRatio = 1f, loadout = new Loadout { weapons = new List<WeaponMount>(fit) } } };
 
         InstallPower(aircraft);
-        aircraft.gameObject.AddComponent<GigaflyRack>();
+        GigaflyRack rack = aircraft.gameObject.AddComponent<GigaflyRack>();
+        rack.ConfigureVisuals(art);
 
         Hardpoint Anchor(string node)
         {
@@ -89,6 +89,89 @@ internal static class GigaflyArsenal
                 BuiltInWeapons = Array.Empty<Weapon>(), BuiltInTurrets = Array.Empty<Turret>(), pylonOptions = Array.Empty<Hardpoint.HardpointPylon>(),
             };
         }
+    }
+
+    private static WeaponMount CloneAk(WeaponMount donor, Dictionary<string, Transform> art, Transform holder)
+    {
+        WeaponMount mount = Object.Instantiate(donor);
+        mount.name = mount.jsonKey = AkKey;
+        mount.disabled = false;
+        mount.isEventContent = false;
+        mount.turret = true;
+
+        WeaponInfo info = AkInfo = Object.Instantiate(donor.info);
+        info.name = "WI_" + AkKey;
+        info.weaponName = "AK-47";
+        info.shortName = "AK-47";
+        info.description = "GigaChad's personal AK-47. Automatically locks and leads targets across the front hemisphere.";
+        info.gun = true;
+        info.muzzleVelocity = AkMuzzleVelocity;
+        info.maxSpeed = AkMuzzleVelocity;
+        info.targetRequirements.minRange = 0f;
+        info.targetRequirements.maxRange = AkMaxRange;
+        info.targetRequirements.minAltitude = 0f;
+        info.effectiveness.antiAir = Mathf.Max(info.effectiveness.antiAir, 1f);
+        info.effectiveness.antiSurface = Mathf.Max(info.effectiveness.antiSurface, 0.8f);
+        info.effectiveness.antiMissile = Mathf.Max(info.effectiveness.antiMissile, 0.5f);
+        mount.info = info;
+
+        mount.prefab = Object.Instantiate(donor.prefab, holder);
+        mount.prefab.name = AkKey;
+        mount.prefab.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        foreach (MeshRenderer renderer in mount.prefab.GetComponentsInChildren<MeshRenderer>(true)) renderer.enabled = false;
+        foreach (Collider collider in mount.prefab.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+
+        Gun cannon = mount.prefab.GetComponentInChildren<Gun>(true);
+        Turret turret = mount.prefab.GetComponentInChildren<Turret>(true);
+        cannon.info = info;
+        cannon.muzzleVelocity = AkMuzzleVelocity;
+        cannon.magazineCapacity = AkRounds;
+        cannon.magazines = 0;
+        cannon.fireRate = AkFireRate;
+        cannon.fireInterval = 60f / AkFireRate;
+        cannon.bulletSpread = 0.08f;
+        cannon.tracerRatio = 1;
+        cannon.tracerSize = 0.45f;
+        cannon.tracerColor = new Color(2f, 2f, 2f, 1f);
+        cannon.spinRate = 0f;
+        cannon.heatEnabled = false;
+
+        turret.traverseRange = AkTraverseRange;
+        turret.traverseRate = 240f;
+        turret.elevationRate = 180f;
+        turret.minElevation = AkMinElevation;
+        turret.maxElevation = AkMaxElevation;
+        turret.lockTime = 0.1f;
+        turret.targetAssessmentInterval = 0.5f;
+        turret.targetAcquisitionMode = Turret.TargetAcquisitionMode.datalink;
+        turret.firingCones = new[]
+        {
+            new FiringCone { transform = mount.prefab.transform, coneAngle = AkArcAngle, exclusion = false }
+        };
+
+        turret.transform.localPosition = Vector3.zero;
+        Transform elevation = turret.elevationTransform != null ? turret.elevationTransform : cannon.transform;
+        turret.elevationTransform = elevation;
+        elevation.localPosition = Vector3.zero;
+
+        float barrelLength = art.TryGetValue("GunMount_AK47", out Transform pivot) && art.TryGetValue("GunPosition", out Transform tip)
+            ? Vector3.Distance(pivot.position, tip.position)
+            : 1.45f;
+        Transform muzzle = new GameObject("GigaflyAkMuzzle").transform;
+        muzzle.SetParent(cannon.transform, false);
+        muzzle.localPosition = new Vector3(0f, 0f, barrelLength);
+        muzzle.localRotation = Quaternion.identity;
+        cannon.muzzles = new[] { muzzle };
+        foreach (ParticleSystem particles in cannon.muzzleParticles ?? Array.Empty<ParticleSystem>())
+            if (particles != null) particles.transform.position = muzzle.position;
+
+        mount.emptyMass = 15f;
+        mount.emptyDrag = 0f;
+        mount.Initialize();
+        mount.mountName = "AK-47 (auto-lock)";
+        mount.mass = mount.emptyMass + mount.ammo * mount.info.massPerRound;
+        mount.drag = 0f;
+        return mount;
     }
 
     private static HardpointSet Set(string name, WeaponMount mount, params Hardpoint[] points)
@@ -125,7 +208,8 @@ internal static class GigaflyArsenal
         WeaponInfo info = Object.Instantiate(donor.info);
         info.name = "WI_" + LaserKey;
         info.weaponName = info.shortName = "GIGASTARE";
-        info.description = "Twin white-hot eye beams. Look at it. Keep looking at it.";
+        info.description = "Twin white-hot eye beams at 10x base laser output. Look at it. Keep looking at it.";
+        info.blastDamage = donor.info.blastDamage * LaserGain;
         mount.info = info;
         mount.mountName = "GIGASTARE eye beams";
         mount.prefab = Object.Instantiate(donor.prefab, holder);
@@ -215,7 +299,7 @@ internal static class GigaflyArsenal
 
     internal static void Register(Encyclopedia encyclopedia, ClientObjectManager objects)
     {
-        if (round == null || laser == null || bottles == null) return;
+        if (round == null || ak == null || laser == null || bottles == null) return;
         catalog = encyclopedia;
         round.CacheMass();
         if (!encyclopedia.missiles.Contains(round)) encyclopedia.missiles.Add(round);
@@ -226,7 +310,7 @@ internal static class GigaflyArsenal
             objects.RegisterPrefab(round.unitPrefab.GetComponent<NetworkIdentity>());
             registeredWith = objects;
         }
-        foreach (WeaponMount mount in new[] { laser, bottles })
+        foreach (WeaponMount mount in new[] { ak, laser, bottles })
         {
             if (!encyclopedia.weaponMounts.Contains(mount)) encyclopedia.weaponMounts.Add(mount);
             Encyclopedia.WeaponLookup[mount.jsonKey] = mount;
@@ -258,6 +342,7 @@ internal static class GigaflyArsenal
 
     internal static void Unlist(Encyclopedia encyclopedia)
     {
+        if (ak != null) encyclopedia.weaponMounts.Remove(ak);
         if (laser != null) encyclopedia.weaponMounts.Remove(laser);
         if (bottles != null) encyclopedia.weaponMounts.Remove(bottles);
         if (round != null) encyclopedia.missiles.Remove(round);
@@ -267,7 +352,7 @@ internal static class GigaflyArsenal
     {
         if (catalog != null)
         {
-            foreach (WeaponMount mount in new[] { bottles, laser })
+            foreach (WeaponMount mount in new[] { bottles, laser, ak })
             {
                 if (mount == null) continue;
                 catalog.weaponMounts.Remove(mount);
@@ -286,26 +371,53 @@ internal static class GigaflyArsenal
         if (registeredWith != null && round != null && round.unitPrefab != null)
             registeredWith.UnregisterPrefab(round.unitPrefab.GetComponent<NetworkIdentity>());
         // Mount and round prefabs live under the template holder, which GigaflyTemplate destroys.
-        foreach (Object asset in new Object[] { laser != null ? laser.info : null, laser, BottleInfo, bottles, round })
+        foreach (Object asset in new Object[] { AkInfo, ak, laser != null ? laser.info : null, laser, BottleInfo, bottles, round })
             if (asset != null) Object.Destroy(asset);
-        laser = bottles = null;
+        ak = laser = bottles = null;
         round = null;
+        AkInfo = null;
         BottleInfo = null;
         catalog = null;
         registeredWith = null;
     }
 }
 
-// Lives on every Gigafly. Each peer replays the release (WeaponStation.LaunchMount runs on owner, server and observers),
-// so rearming locally once the rail animation has hidden the cell keeps the crate full everywhere without an RPC.
+// Lives on every Gigafly. Keeps the laser capacitor topped up, refills the endless soy crate once rails settle,
+// automatically locks the AK-47 turret onto targets, and swivels the visual AK-47 mesh to match.
 internal sealed class GigaflyRack : MonoBehaviour
 {
     // shortcut: a fixed margin, not RTT; past ~0.5 s one-way lag a held trigger can still drop a release the server rejects.
     // Upgrade to a server-sent RpcRearm if remote pilots report missing bottles.
     private const float RemoteRefillLag = 0.6f;
+    private const float AkLockInterval = 0.2f;
+
+    [SerializeField] private Transform akPivot;
+    [SerializeField] private Transform[] akMeshes;
+    [SerializeField] private Vector3[] akRestPositions;
+    [SerializeField] private Quaternion[] akRestRotations;
+
     private Aircraft aircraft;
+    private WeaponStation akStation;
+    private Turret akTurret;
     private int spentBefore;
     private float refillAt = -1f;
+    private float nextAkLock;
+
+    internal void ConfigureVisuals(Dictionary<string, Transform> art)
+    {
+        art.TryGetValue("GunMount_AK47", out akPivot);
+        var list = new List<Transform>(2);
+        if (art.TryGetValue("BS_Gigafly_AK47", out Transform lod0)) list.Add(lod0);
+        if (art.TryGetValue("BS_Gigafly_AK47_LOD", out Transform lod1)) list.Add(lod1);
+        akMeshes = list.ToArray();
+        akRestPositions = new Vector3[akMeshes.Length];
+        akRestRotations = new Quaternion[akMeshes.Length];
+        for (int i = 0; i < akMeshes.Length; i++)
+        {
+            akRestPositions[i] = akMeshes[i].localPosition;
+            akRestRotations[i] = akMeshes[i].localRotation;
+        }
+    }
 
     private void Awake() => aircraft = GetComponent<Aircraft>();
 
@@ -314,16 +426,24 @@ internal sealed class GigaflyRack : MonoBehaviour
         if (aircraft == null || aircraft.disabled) return;
         PowerSupply power = aircraft.powerSupply;
         if (power != null && power.GetCharge() < 1f) power.SetFullyCharged();
+
         List<WeaponStation> stations = aircraft.weaponStations;
-        if (stations == null || GigaflyArsenal.BottleInfo == null) return;
+        if (stations == null) return;
+
+        TickAkAutoLock(stations);
+
+        if (GigaflyArsenal.BottleInfo == null) return;
         int total = 0, left = 0;
-        foreach (WeaponStation station in stations)
+        for (int s = 0; s < stations.Count; s++)
         {
+            WeaponStation station = stations[s];
             if (station == null || station.WeaponInfo != GigaflyArsenal.BottleInfo) continue;
             int spent = 0;
             bool busy = false;
-            foreach (Weapon weapon in station.Weapons)
+            List<Weapon> weapons = station.Weapons;
+            for (int w = 0; w < weapons.Count; w++)
             {
+                Weapon weapon = weapons[w];
                 // A cell destroyed with its part cannot be rearmed (WeaponStation.Rearm would hit the null).
                 if (weapon == null) { busy = true; continue; }
                 if (weapon is MountedMissile cell && cell.GetAmmoLoaded() == 0)
@@ -339,6 +459,115 @@ internal sealed class GigaflyRack : MonoBehaviour
         }
         if (total > spentBefore) Drop();
         spentBefore = left;
+    }
+
+    private void LateUpdate()
+    {
+        if (akPivot == null || akMeshes == null || akMeshes.Length == 0 || akTurret == null) return;
+        Transform elevation = akTurret.elevationTransform;
+        float yaw = Mathf.DeltaAngle(0f, akTurret.transform.localEulerAngles.y);
+        float pitch = elevation != null ? Mathf.DeltaAngle(0f, elevation.localEulerAngles.x) : 0f;
+        Vector3 pivotPos = akPivot.position;
+        Vector3 up = transform.up;
+        Vector3 pitchAxis = Quaternion.AngleAxis(yaw, up) * transform.right;
+        for (int i = 0; i < akMeshes.Length; i++)
+        {
+            Transform mesh = akMeshes[i];
+            if (mesh == null) continue;
+            mesh.SetLocalPositionAndRotation(akRestPositions[i], akRestRotations[i]);
+            mesh.RotateAround(pivotPos, up, yaw);
+            mesh.RotateAround(pivotPos, pitchAxis, pitch);
+        }
+    }
+
+    private void RefreshAkStation(List<WeaponStation> stations)
+    {
+        if (akTurret != null && akStation != null && akStation.WeaponInfo == GigaflyArsenal.AkInfo) return;
+        akStation = null;
+        akTurret = null;
+        if (GigaflyArsenal.AkInfo == null) return;
+        for (int i = 0; i < stations.Count; i++)
+        {
+            WeaponStation station = stations[i];
+            if (station == null || station.WeaponInfo != GigaflyArsenal.AkInfo || !station.HasTurret()) continue;
+            akStation = station;
+            akTurret = station.GetTurret();
+            break;
+        }
+    }
+
+    // Automatically locks the AK-47 turret onto the player's selected target (if in range/arc) or the best tracked enemy.
+    private void TickAkAutoLock(List<WeaponStation> stations)
+    {
+        RefreshAkStation(stations);
+        if (akStation == null || akTurret == null || !aircraft.networked || !aircraft.HasAuthority || aircraft.Player == null) return;
+        if (!akTurret.manual) return; // When unselected (manual == false), Turret.DatalinkTargetSearch acquires automatically.
+        if (Time.time < nextAkLock) return;
+        nextAkLock = Time.time + AkLockInterval;
+
+        FactionHQ hq = aircraft.NetworkHQ;
+        if (hq == null) return;
+
+        Transform root = aircraft.transform;
+        Vector3 origin = akTurret.transform.position;
+        Vector3 forward = root.forward;
+        Vector3 up = root.up;
+        Unit current = akTurret.GetTarget();
+        Unit best = null;
+
+        // 1. Respect the player's manually locked target if it is a live enemy within the AK's engagement envelope.
+        List<Unit> selected = aircraft.weaponManager != null ? aircraft.weaponManager.GetTargetList() : null;
+        if (selected != null)
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                Unit candidate = selected[i];
+                if (IsValidAkTarget(candidate, hq, origin, forward, up, out _, out _))
+                {
+                    best = candidate;
+                    break;
+                }
+            }
+        }
+
+        // 2. Otherwise automatically lock onto the highest-priority tracked enemy in range and arc.
+        if (best == null && hq.trackingDatabase != null)
+        {
+            float bestScore = float.MaxValue;
+            foreach (KeyValuePair<PersistentID, TrackingInfo> entry in hq.trackingDatabase)
+            {
+                if (!entry.Value.TryGetUnit(out Unit candidate)) continue;
+                if (!IsValidAkTarget(candidate, hq, origin, forward, up, out float dist, out float angle)) continue;
+                if (!candidate.LineOfSight(origin, 1000f)) continue;
+                float score = dist * (0.35f + angle / 90f);
+                if (candidate == current) score *= 0.75f;
+                if (candidate is Aircraft || candidate is Missile) score *= 0.85f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+        }
+
+        if (best == current) return;
+        aircraft.SetStationTurretTarget(akStation.Number, 0, best != null ? best.persistentID : PersistentID.None);
+    }
+
+    private static bool IsValidAkTarget(Unit candidate, FactionHQ ownHq, Vector3 origin, Vector3 forward, Vector3 up, out float dist, out float angle)
+    {
+        dist = 0f;
+        angle = 0f;
+        if (candidate == null || candidate.disabled || candidate.NetworkHQ == null || candidate.NetworkHQ == ownHq) return false;
+        Vector3 delta = candidate.transform.position - origin;
+        float sqr = delta.sqrMagnitude;
+        if (sqr < 25f || sqr > GigaflyArsenal.AkMaxRange * GigaflyArsenal.AkMaxRange) return false;
+        dist = Mathf.Sqrt(sqr);
+        Vector3 dir = delta / dist;
+        angle = Vector3.Angle(forward, dir);
+        if (angle > GigaflyArsenal.AkArcAngle) return false;
+        float elev = Mathf.Asin(Mathf.Clamp(Vector3.Dot(dir, up), -1f, 1f)) * Mathf.Rad2Deg;
+        return elev >= GigaflyArsenal.AkMinElevation && elev <= GigaflyArsenal.AkMaxElevation;
     }
 
     // A remote pilot refills later than its own rails end: the server starts its rails a trip later, and a Cmd that

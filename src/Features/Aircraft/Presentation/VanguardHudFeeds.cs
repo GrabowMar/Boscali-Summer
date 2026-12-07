@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 
@@ -343,6 +345,9 @@ internal sealed class MaldjHud : MonoBehaviour, ISceneService
     private const float Refresh = 0.15f;
     private HudLineHandle line;
     private float next;
+    private Unit shownTarget;
+    private int shownTenths = AvBindMath.InvalidQuantized;
+    private string shownDetail;
 
     public void ResetForScene()
     {
@@ -373,15 +378,33 @@ internal sealed class MaldjHud : MonoBehaviour, ISceneService
         line ??= VanguardHudFeeds.Acquire( "vanguard.maldj", Channel, "missile");
         Unit target = emitter.LockedTarget();
         float range = target != null ? emitter.RangeTo(target) : MaldjShadow.JamRange;
-        string detail = target != null ? target.unitName + " " + (range / 1000f).ToString("F1") + " KM" : null;
+        if (target == null)
+        {
+            shownTarget = null;
+            shownTenths = AvBindMath.InvalidQuantized;
+            shownDetail = null;
+        }
+        else
+        {
+            int tenths = AvBindMath.QuantizeTenths(range * 0.001f);
+            if (shownTarget != target || tenths != shownTenths)
+            {
+                shownTarget = target;
+                shownTenths = tenths;
+                shownDetail = target.unitName + " " + (tenths * 0.1f).ToString("F1", CultureInfo.InvariantCulture) + " KM";
+            }
+        }
         line?.Set(emitter.Jamming || target == null ? HudTone.Caution : HudTone.Info, target == null ? "NO TARGET" :
-            emitter.Jamming ? "TARGET JAMMED" : "INBOUND", detail, 1f - Mathf.Clamp01(range / MaldjShadow.JamRange));
+            emitter.Jamming ? "TARGET JAMMED" : "INBOUND", shownDetail, 1f - Mathf.Clamp01(range / MaldjShadow.JamRange));
     }
 
     private void Release()
     {
         line?.Release();
         line = null;
+        shownTarget = null;
+        shownTenths = AvBindMath.InvalidQuantized;
+        shownDetail = null;
     }
 }
 
@@ -395,12 +418,21 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
     private readonly Dictionary<uint, RemoraView> seen = new Dictionary<uint, RemoraView>();
     private readonly List<uint> gone = new List<uint>();
     private HudLineHandle remoraLine, mantaLine;
+    private LineCache remoraCache, mantaCache;
     private float next;
 
     private struct FlightSummary
     {
         public int Ready, Capacity, Flares, Jams;
         public RemoraPhase Phase;
+    }
+
+    private struct LineCache
+    {
+        public bool Valid;
+        public int Ready, Capacity, Flares, Jams;
+        public RemoraPhase Phase;
+        public string Status, Detail;
     }
 
     public void ResetForScene()
@@ -441,14 +473,15 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
             }
             seen[view.Drone] = view;
         }
-        SetLine(ref remoraLine, remora, false);
-        SetLine(ref mantaLine, manta, true);
+        SetLine(ref remoraLine, ref remoraCache, remora, false);
+        SetLine(ref mantaLine, ref mantaCache, manta, true);
     }
 
-    private void SetLine(ref HudLineHandle line, FlightSummary summary, bool manta)
+    private void SetLine(ref HudLineHandle line, ref LineCache cache, FlightSummary summary, bool manta)
     {
         if (summary.Capacity == 0)
         {
+            cache = default;
             line?.Release();
             line = null;
             return;
@@ -458,14 +491,24 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
         line ??= VanguardHudFeeds.Acquire( Owner, readout, readout);
         HudTone tone = summary.Phase == RemoraPhase.Ram ? HudTone.Warning
             : summary.Phase == RemoraPhase.Engage ? HudTone.Caution : HudTone.Info;
-        string rounds = summary.Ready + "/" + summary.Capacity;
-        string status = summary.Phase == RemoraPhase.Ram ? (manta ? "BOMB INBOUND" : "RAM INBOUND")
-            : summary.Phase == RemoraPhase.Engage ? (manta ? "STRIKE " : "ENGAGE ") + rounds
-            : (manta ? "AGM " : "SCREEN ") + rounds;
-        string detail = summary.Phase == RemoraPhase.Ram ? (manta ? "GROUND TARGET" : "AIR TARGET")
-            : manta ? "FLARES " + summary.Flares
-            : "ECM " + summary.Jams + " • FLR " + summary.Flares;
-        line?.Set(tone, status, detail, summary.Ready / (float)summary.Capacity);
+        if (!cache.Valid || cache.Ready != summary.Ready || cache.Capacity != summary.Capacity ||
+            cache.Flares != summary.Flares || cache.Jams != summary.Jams || cache.Phase != summary.Phase)
+        {
+            cache.Valid = true;
+            cache.Ready = summary.Ready;
+            cache.Capacity = summary.Capacity;
+            cache.Flares = summary.Flares;
+            cache.Jams = summary.Jams;
+            cache.Phase = summary.Phase;
+            string rounds = summary.Ready + "/" + summary.Capacity;
+            cache.Status = summary.Phase == RemoraPhase.Ram ? (manta ? "BOMB INBOUND" : "RAM INBOUND")
+                : summary.Phase == RemoraPhase.Engage ? (manta ? "STRIKE " : "ENGAGE ") + rounds
+                : (manta ? "AGM " : "SCREEN ") + rounds;
+            cache.Detail = summary.Phase == RemoraPhase.Ram ? (manta ? "GROUND TARGET" : "AIR TARGET")
+                : manta ? "FLARES " + summary.Flares
+                : "ECM " + summary.Jams + " • FLR " + summary.Flares;
+        }
+        line?.Set(tone, cache.Status, cache.Detail, summary.Ready / (float)summary.Capacity);
     }
 
     private void Prune()
@@ -485,6 +528,8 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
         remoraLine?.Release();
         mantaLine?.Release();
         remoraLine = mantaLine = null;
+        remoraCache = default;
+        mantaCache = default;
     }
 }
 
@@ -634,6 +679,8 @@ internal sealed class TorchHud : MonoBehaviour, ISceneService
     private Aircraft observed;
     private bool burning;
     private float next;
+    private int shownLeftTenths = AvBindMath.InvalidQuantized, shownLit = -1, shownThrustPct = -1;
+    private string shownWords, shownDetail;
 
     public void ResetForScene()
     {
@@ -673,8 +720,30 @@ internal sealed class TorchHud : MonoBehaviour, ISceneService
             return;
         }
         line ??= VanguardHudFeeds.Acquire( Owner, TorchProfile.Channel, "burn");
-        if (now) line?.Set(HudTone.Caution, TorchProfile.Words(left), TorchProfile.Detail(thrust, lit), left / TorchProfile.BurnSeconds);
-        else if (left > 0f) line?.Set(HudTone.Info, TorchProfile.Words(left), "HOLD FIRE", left / TorchProfile.BurnSeconds);
+        if (now || left > 0f)
+        {
+            int leftTenths = AvBindMath.QuantizeTenths(left);
+            if (leftTenths != shownLeftTenths)
+            {
+                shownLeftTenths = leftTenths;
+                shownWords = TorchProfile.Words(left);
+            }
+            if (now)
+            {
+                int thrustPct = Mathf.RoundToInt(thrust * 100f);
+                if (lit != shownLit || thrustPct != shownThrustPct)
+                {
+                    shownLit = lit;
+                    shownThrustPct = thrustPct;
+                    shownDetail = TorchProfile.Detail(thrust, lit);
+                }
+                line?.Set(HudTone.Caution, shownWords, shownDetail, left / TorchProfile.BurnSeconds);
+            }
+            else
+            {
+                line?.Set(HudTone.Info, shownWords, "HOLD FIRE", left / TorchProfile.BurnSeconds);
+            }
+        }
         else line?.Set(HudTone.Info, "SPENT", "REARM REQUIRED", 0f);
     }
 
@@ -682,5 +751,10 @@ internal sealed class TorchHud : MonoBehaviour, ISceneService
     {
         line?.Release();
         line = null;
+        shownLeftTenths = AvBindMath.InvalidQuantized;
+        shownLit = -1;
+        shownThrustPct = -1;
+        shownWords = null;
+        shownDetail = null;
     }
 }

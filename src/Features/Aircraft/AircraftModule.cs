@@ -195,6 +195,12 @@ internal sealed class AircraftModule : FeatureModule
         AircraftCapabilityState.IsOrbitalSortie = orbitalBooster;
 
         // GIGAFLY
+        var gigaflyHangar = ctx.Settings("Gigafly").Toggle("HangarAvailable", false,
+            "Offer the Gigafly as a flyable aircraft at airbase hangars (toggled from the MISC > SPOOKTOBER anomalies menu).");
+        GigaflyTemplate.Configure(gigaflyHangar, ctx.Net);
+        ctx.AddNetMessage<GigaflyHangarMessage>(GigaflyTemplate.WriteHangarState, GigaflyTemplate.ReadHangarState, onClient: GigaflyTemplate.ReceiveHangarState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += GigaflyTemplate.OnClientAuthenticated;
+        AircraftCapabilityState.Gigafly.Bind(() => GigaflyTemplate.HangarAvailable, GigaflyTemplate.SetHangarAvailable);
         if (!UnityEngine.Application.isBatchMode) ctx.AddClientEffect(ctx.AddSceneService<GigaflyAtmosphere>(58));
 
         // VS-4 Skylark
@@ -226,10 +232,12 @@ internal sealed class AircraftModule : FeatureModule
             {
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= GigaflyTemplate.OnClientAuthenticated;
             }
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
             AircraftCapabilityState.TargetCycle.Unbind();
+            AircraftCapabilityState.Gigafly.Unbind();
             MegaplaneTargetCycle.ClearPending();
             MegaplanePreviewPatch.ClearDisplaced();
             MegaplaneSettings.Current = null;
@@ -241,6 +249,7 @@ internal sealed class AircraftModule : FeatureModule
             if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
             NightjarTemplate.Reset();
             GigaflyTemplate.Reset();
+            GigaflyTemplate.TeardownConfig();
             SkylarkDrive.ResetStatic();
             SkylarkFlightMode.ResetStatic();
             SkylarkAirframeMeshes.ClearOriginalMeshes();

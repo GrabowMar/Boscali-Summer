@@ -790,6 +790,12 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
     private string text, detail;
     private float progress;
     private HudTone tone;
+    private int shownQueuedDrops = -1, shownRailAmmo = -1;
+    private string shownQueuedDetail, shownRailDetail;
+    private bool bayValid;
+    private FighterBayPhase shownFront, shownAft;
+    private int shownFrontTenths = -1, shownAftTenths = -1;
+    private string shownBayDetail;
 
     protected override string Owner => "groza-bay-operations";
     protected override string ChannelKey => "sys";
@@ -803,7 +809,13 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
         if (carrier.TryGetComponent(out MegaplaneRamp ramp) && ramp.QueuedDrops > 0)
         {
             text = "CARGO DROP QUEUE";
-            detail = ramp.QueuedDrops + " REMAINING";
+            int queued = ramp.QueuedDrops;
+            if (queued != shownQueuedDrops)
+            {
+                shownQueuedDrops = queued;
+                shownQueuedDetail = queued + " REMAINING";
+            }
+            detail = shownQueuedDetail;
             progress = ramp.Open;
             tone = HudTone.Ready;
             return true;
@@ -817,28 +829,69 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
         bool unstable = reason != null;
         tone = unstable || front == FighterBayPhase.Clearing || aft == FighterBayPhase.Clearing ? HudTone.Caution : HudTone.Info;
         text = reason ?? "FIGHTER BAY";
-        detail = MegaplaneBayControls.Read(bay, operations).Slots;
+        detail = BaySlots(bay, front, aft);
         return true;
     }
+
+    private string BaySlots(MegaplaneBay bay, FighterBayPhase front, FighterBayPhase aft)
+    {
+        int frontTenths = SlotTenths(bay, 0, front);
+        int aftTenths = SlotTenths(bay, 1, aft);
+        if (bayValid && front == shownFront && aft == shownAft &&
+            frontTenths == shownFrontTenths && aftTenths == shownAftTenths)
+            return shownBayDetail;
+        bayValid = true;
+        shownFront = front;
+        shownAft = aft;
+        shownFrontTenths = frontTenths;
+        shownAftTenths = aftTenths;
+        shownBayDetail = "FWD " + SlotLabel(front, frontTenths) + " / AFT " + SlotLabel(aft, aftTenths);
+        return shownBayDetail;
+    }
+
+    private static int SlotTenths(MegaplaneBay bay, int slot, FighterBayPhase phase)
+    {
+        if (phase == FighterBayPhase.Airborne && bay.Carrier != null &&
+            bay.Released[slot] != null && !bay.Released[slot].disabled)
+        {
+            float km = Vector3.Distance(bay.Carrier.transform.position, bay.Released[slot].transform.position) * .001f;
+            return Mathf.Max(0, AvBindMath.QuantizeTenths(km));
+        }
+        return -1;
+    }
+
+    private static string SlotLabel(FighterBayPhase phase, int tenths) =>
+        tenths >= 0 ? "AWAY " + (tenths * 0.1f).ToString("0.0", CultureInfo.InvariantCulture) + "K" : MegaplaneBayControls.Label(phase);
 
     private bool Trident(MegaplaneRailgun rail)
     {
         if (!rail.Selected && rail.Phase == RailgunPhase.Stowed) return false;
         WeaponStation station = rail.Turret != null ? rail.Turret.GetWeaponStation() : null;
         progress = rail.CycleProgress;
-        text = "TRIDENT " + (rail.Phase switch
+        text = rail.Phase switch
         {
-            RailgunPhase.Opening => "BAY OPENING",
-            RailgunPhase.Lowering => "LOWERING",
-            RailgunPhase.Homing => "CENTERING",
-            RailgunPhase.Raising => "RAISING",
-            RailgunPhase.Closing => "BAY CLOSING",
-            RailgunPhase.Deployed => station == null || station.Ammo == 0 ? "EMPTY" : rail.Charge < 1f ? "RECHARGING" : "READY",
-            _ => "STOWED",
-        });
+            RailgunPhase.Opening => "TRIDENT BAY OPENING",
+            RailgunPhase.Lowering => "TRIDENT LOWERING",
+            RailgunPhase.Homing => "TRIDENT CENTERING",
+            RailgunPhase.Raising => "TRIDENT RAISING",
+            RailgunPhase.Closing => "TRIDENT BAY CLOSING",
+            RailgunPhase.Deployed => station == null || station.Ammo == 0 ? "TRIDENT EMPTY"
+                : rail.Charge < 1f ? "TRIDENT RECHARGING" : "TRIDENT READY",
+            _ => "TRIDENT STOWED",
+        };
         if (rail.Phase == RailgunPhase.Deployed) progress = rail.Charge;
         if (!rail.Live || rail.Charge < 1f || station == null || station.Ammo <= 0) tone = HudTone.Caution;
-        detail = station == null ? null : station.Ammo + " ROUNDS";
+        if (station == null) detail = null;
+        else
+        {
+            int ammo = station.Ammo;
+            if (ammo != shownRailAmmo)
+            {
+                shownRailAmmo = ammo;
+                shownRailDetail = ammo + " ROUNDS";
+            }
+            detail = shownRailDetail;
+        }
         return true;
     }
 

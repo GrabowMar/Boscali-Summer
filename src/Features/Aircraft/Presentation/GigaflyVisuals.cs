@@ -26,32 +26,15 @@ internal static class GigaflyVisuals
             Debug.LogWarning("[Gigafly] gigafly.bundle is not embedded; the Gigafly flies with its donor art.");
             return;
         }
-        Shader giga = AssetStore.Shader(Resource, "Boscali/Giga", MaxBytes);
-        var done = new HashSet<Material>();
+        // Keep the bundle's authored monochrome PBR materials on the game's native URP/Lit shader:
+        // Boscali/Giga lacked a DepthOnly pass (letting clouds draw over the airframe) and stripped normal/metallic detail.
         foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
         {
             AssetStore.UseGameShaders(go);
-            if (giga != null) Gigafy(go, giga, done);
             if (go.name == "BS_Gigafly") body = go;
             else if (go.name == "SoyBottle") bottle = go;
         }
-        Debug.Log("[Gigafly] gigafly.bundle: body " + (body != null) + ", bottle " + (bottle != null) + ", giga shader " + (giga != null));
-    }
-
-    // Opaque bundle materials move to Boscali/Giga; translucent wings keep URP/Lit. The bundle owns them, so once is enough.
-    private static void Gigafy(GameObject go, Shader giga, HashSet<Material> done)
-    {
-        foreach (Renderer renderer in go.GetComponentsInChildren<Renderer>(true))
-            foreach (Material m in renderer.sharedMaterials)
-            {
-                if (m == null || !done.Add(m) || m.renderQueue >= 2450) continue;
-                Texture albedo = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : m.HasProperty("_MainTex") ? m.mainTexture : null;
-                Color tint = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.HasProperty("_Color") ? m.color : Color.white;
-                m.shader = giga;
-                m.SetTexture("_MainTex", albedo);
-                m.SetColor("_Color", tint);
-                m.SetFloat("_Strength", 1f);
-            }
+        Debug.Log("[Gigafly] gigafly.bundle: body " + (body != null) + ", bottle " + (bottle != null) + " (native URP/Lit)");
     }
 
     // Hides the donor skin (colliders and AeroParts keep flying it), seats the fly at ground height

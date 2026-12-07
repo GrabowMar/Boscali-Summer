@@ -434,7 +434,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private static void Upload(Texture2D target, Color32[] pixels)
     {
         target.SetPixels32(pixels);
-        target.Apply(true, false);
+        target.Apply(false, false);
     }
 
     private void OnDestroy()
@@ -587,7 +587,7 @@ internal sealed class NightjarStandbyHorizon
         DrawBankPointer(up);
         Number(pixels, digits, 107, 1, heading.ToString("000", CultureInfo.InvariantCulture), 14, White);
         texture.SetPixels32(pixels);
-        texture.Apply(true, false);
+        texture.Apply(false, false);
     }
 
     internal void SetBrightness(Color ink) => glass.SetColor("_EmissionColor", ink);

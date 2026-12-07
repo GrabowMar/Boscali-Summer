@@ -667,10 +667,21 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
     private void UpdateReadouts(DronePilot pilot, Missile drone, Unit locked)
     {
         var palette = VanillaHudStyle.Colours;
-        speed.color = altitude.color = heading.color = throttle.color = verticalSpeed.color = stores.color = keys.color =
-            viewMode.color = sight.color = attitudeInk.color = palette.AllClear;
+        Color clear = palette.AllClear;
+        AvBind.Color(speed, clear);
+        AvBind.Color(altitude, clear);
+        AvBind.Color(heading, clear);
+        AvBind.Color(throttle, clear);
+        AvBind.Color(verticalSpeed, clear);
+        AvBind.Color(stores, clear);
+        AvBind.Color(keys, clear);
+        AvBind.Color(viewMode, clear);
+        AvBind.Color(sight, clear);
+        AvBind.Color(attitudeInk, clear);
         bool ready = locked != null && pilot.LockReady;
-        lockMark.color = target.color = ready ? palette.Warning : palette.AllClear;
+        Color lockColor = ready ? palette.Warning : clear;
+        AvBind.Color(lockMark, lockColor);
+        AvBind.Color(target, lockColor);
 
         bool metric = VanillaHudStyle.Metric;
         Vector3 velocity = drone.rb != null ? drone.rb.velocity : Vector3.zero;
@@ -753,7 +764,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         pointer = enable;
         CursorManager.SetFlag(HudPointer, enable);
         returnPressed = false;
-        if (returnButton != null) returnButton.color = ButtonFill;
+        AvBind.Color(returnButton, ButtonFill);
     }
 
     private bool UpdatePointer(Vector2 position, bool down, bool up)
@@ -762,7 +773,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         if (down) returnPressed = overButton;
         bool click = returnPressed && overButton && up;
         if (up) returnPressed = false;
-        returnButton.color = overButton ? (returnPressed ? new Color32(44, 94, 65, 249) : new Color32(25, 59, 45, 244)) : ButtonFill;
+        AvBind.Color(returnButton, overButton ? (returnPressed ? new Color32(44, 94, 65, 249) : new Color32(25, 59, 45, 244)) : ButtonFill);
         DronePilot pilot = DronePilot.Active;
         if (!click || pilot == null || !pilot.RequestReturn()) return false;
         SetPointer(false);
@@ -778,6 +789,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 112;
+        canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         var scaler = root.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
@@ -812,6 +824,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         var menuCanvas = menu.gameObject.AddComponent<Canvas>();
         menuCanvas.overrideSorting = true;
         menuCanvas.sortingOrder = canvas.sortingOrder + 1;
+        menuCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         returnButton = AvLay.Solid(menu, "Return to Aircraft", ButtonFill);
         RectTransform button = returnButton.rectTransform;
         button.anchorMin = Vector2.zero;
