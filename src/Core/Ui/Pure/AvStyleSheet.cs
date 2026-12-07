@@ -49,44 +49,13 @@ public struct AvStyle
     public AvPaint Border;
     public AvPaint Rail;
 
-    public float BorderWidth;
-    public float RailWidth;
-
-    public float Height;
-    public bool HasHeight;
-
-    public float Width;
-    public bool HasWidth;
-
-    public float GrowWeight;
-    public bool HasGrow;
-
-    public float Opacity;
-    public bool HasOpacity;
-
-    public float StrokeWidth;
-    public bool HasStroke;
-
-    public float DashOn, DashOff;
-    public bool HasDash;
-
-    public float Glow;
-    public bool HasGlow;
-
     public AvStyle Merge(AvStyle over)
     {
         AvStyle r = this;
         if (over.Background.HasValue) r.Background = over.Background;
         if (over.Color.HasValue) r.Color = over.Color;
-        if (over.Border.HasValue) { r.Border = over.Border; r.BorderWidth = over.BorderWidth; }
-        if (over.Rail.HasValue) { r.Rail = over.Rail; r.RailWidth = over.RailWidth; }
-        if (over.HasHeight) { r.Height = over.Height; r.HasHeight = true; }
-        if (over.HasWidth) { r.Width = over.Width; r.HasWidth = true; }
-        if (over.HasGrow) { r.GrowWeight = over.GrowWeight; r.HasGrow = true; }
-        if (over.HasOpacity) { r.Opacity = over.Opacity; r.HasOpacity = true; }
-        if (over.HasStroke) { r.StrokeWidth = over.StrokeWidth; r.HasStroke = true; }
-        if (over.HasDash) { r.DashOn = over.DashOn; r.DashOff = over.DashOff; r.HasDash = true; }
-        if (over.HasGlow) { r.Glow = over.Glow; r.HasGlow = true; }
+        if (over.Border.HasValue) r.Border = over.Border;
+        if (over.Rail.HasValue) r.Rail = over.Rail;
         return r;
     }
 }
@@ -266,75 +235,20 @@ public sealed class AvStyleSheet
                 case "color": style.Color = ParsePaint(parts, 0, line); break;
 
                 case "border":
-                    if (parts.Length >= 2 && TryNumber(parts[0], out float bw))
-                    {
-                        style.BorderWidth = bw;
-                        style.Border = ParsePaint(parts, 1, line);
-                    }
-                    else
-                    {
-                        style.BorderWidth = 1f;
-                        style.Border = ParsePaint(parts, 0, line);
-                    }
+                    style.Border = ParsePaint(parts, parts.Length >= 2 && TryNumber(parts[0], out _) ? 1 : 0, line);
                     break;
 
                 case "rail":
-                    if (parts.Length >= 2 && TryNumber(parts[0], out float rw))
-                    {
-                        style.RailWidth = rw;
-                        style.Rail = ParsePaint(parts, 1, line);
-                    }
-                    else
-                    {
-                        style.RailWidth = 3f;
-                        style.Rail = ParsePaint(parts, 0, line);
-                    }
+                    style.Rail = ParsePaint(parts, parts.Length >= 2 && TryNumber(parts[0], out _) ? 1 : 0, line);
                     break;
 
                 case "height":
-                    if (TryNumber(parts[0], out float h)) { style.Height = h; style.HasHeight = true; }
-                    break;
-
                 case "width":
-                    if (TryNumber(parts[0], out float w)) { style.Width = w; style.HasWidth = true; }
-                    break;
-
                 case "grow":
-                    style.GrowWeight = TryNumber(parts[0], out float gw) ? gw : 1f;
-                    style.HasGrow = true;
-                    break;
-
                 case "opacity":
-                    if (TryNumber(parts[0], out float op))
-                    {
-                        style.Opacity = System.Math.Clamp(op, 0f, 1f);
-                        style.HasOpacity = true;
-                    }
-                    else Errors.Add("line " + line + ": opacity '" + parts[0] + "' is not a number");
-                    break;
-
                 case "stroke":
-                    if (TryNumber(parts[0], out float sw)) { style.StrokeWidth = sw; style.HasStroke = true; }
-                    else Errors.Add("line " + line + ": stroke '" + parts[0] + "' is not a number");
-                    break;
-
                 case "dash":
-                    if (parts.Length >= 2 && TryNumber(parts[0], out float dOn) && TryNumber(parts[1], out float dOff))
-                    {
-                        style.DashOn = dOn;
-                        style.DashOff = dOff;
-                        style.HasDash = true;
-                    }
-                    else Errors.Add("line " + line + ": dash '" + decl.Value + "' is not two numbers");
-                    break;
-
                 case "glow":
-                    if (TryNumber(parts[0], out float gl))
-                    {
-                        style.Glow = System.Math.Clamp(gl, 0f, 1f);
-                        style.HasGlow = true;
-                    }
-                    else Errors.Add("line " + line + ": glow '" + parts[0] + "' is not a number");
                     break;
 
                 default:

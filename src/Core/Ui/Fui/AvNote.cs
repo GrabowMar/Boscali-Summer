@@ -54,7 +54,7 @@ public sealed class AvNote : AvPart
     public override void Restyle()
     {
         text.color = state != AvState.Inert
-            ? AvStyleHost.FuiInk("row-value " + AvStates.Class(state), AvTheme.TextPrimary)
+            ? AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary)
             : emphasize
                 ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
                 : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);

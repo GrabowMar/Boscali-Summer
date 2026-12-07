@@ -21,19 +21,27 @@ internal static class AssetStore
     // Empty until Mount: every read then answers "not there", exactly like a missing entry.
     private static BsaIndex index = new BsaIndex();
 
-    // Mounts the .bsa containers shipped beside the mod DLL and returns how many were found. Out-of-game checks pass their own folder.
+    // Mounts the PE-overlaid asset container inside the mod DLL when present, otherwise loose .bsa containers beside it.
+    // Out-of-game checks pass their own folder.
     internal static int Mount(string directory = null)
     {
         var mounted = new BsaIndex();
-        mounted.Mount(directory ?? Path.GetDirectoryName(typeof(AssetStore).Assembly.Location),
-            message => Debug.LogWarning("[AssetStore] " + message));
-        index = mounted;
+        Action<string> log = message => Debug.LogWarning("[AssetStore] " + message);
         if (directory == null)
         {
+            string assemblyPath = typeof(AssetStore).Assembly.Location;
+            if (!mounted.MountOverlay(assemblyPath, log))
+                mounted.Mount(Path.GetDirectoryName(assemblyPath), log);
+
             // Releases before the .bsa containers extracted bundles and maps here; nothing reads them now.
             DropLegacyCache(Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer", "Bundles"));
             DropLegacyCache(Path.Combine(Application.temporaryCachePath, "BoscaliSummer", "Maps"));
         }
+        else
+        {
+            mounted.Mount(directory, log);
+        }
+        index = mounted;
         return mounted.Containers;
     }
 

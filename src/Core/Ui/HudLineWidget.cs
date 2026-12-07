@@ -5,25 +5,43 @@ namespace BoscaliSummer.Core.Ui;
 internal abstract class HudLineWidget : MonoBehaviour, ISceneService
 {
     private HudLineHandle line;
-    private float nextRefresh;
+    private int scheduleId;
 
     protected abstract string Owner { get; }
     protected abstract string ChannelKey { get; }
     protected virtual float RefreshSeconds => 0.25f;
 
-    public void ResetForScene()
+    private void OnEnable()
     {
-        Release();
-        nextRefresh = 0f;
+        if (scheduleId == 0)
+            scheduleId = UiScheduler.Ensure().Register(
+                UiScheduleTier.Custom,
+                Step,
+                () => isActiveAndEnabled && HudBus.Bound,
+                RefreshSeconds,
+                persistent: true);
     }
 
-    private void OnDestroy() => ResetForScene();
-
-    private void Update()
+    private void OnDisable()
     {
-        if (Time.unscaledTime < nextRefresh) return;
-        nextRefresh = Time.unscaledTime + RefreshSeconds;
+        if (scheduleId != 0 && UiScheduler.Instance != null)
+            UiScheduler.Instance.Unregister(scheduleId);
+        scheduleId = 0;
+        Release();
+    }
 
+    public void ResetForScene() => Release();
+
+    private void OnDestroy()
+    {
+        if (scheduleId != 0 && UiScheduler.Instance != null)
+            UiScheduler.Instance.Unregister(scheduleId);
+        scheduleId = 0;
+        Release();
+    }
+
+    private void Step()
+    {
         if (!HudBus.Bound) return;
         if (!WantsLine())
         {

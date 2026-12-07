@@ -85,3 +85,36 @@ internal static class MissileMotorGuardPatch
         items = kept;
     }
 }
+
+[HarmonyPatch]
+internal static class AutopilotAutoAimGuardPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AutopilotPlaneAutoAim;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(AutopilotPlane __instance)
+    {
+        if (__instance == null) return false;
+        Aircraft aircraft = __instance.aircraft;
+        if (aircraft == null || aircraft.disabled || aircraft.rb == null ||
+            aircraft.cockpit == null || aircraft.cockpit.xform == null)
+            return false;
+
+        WeaponManager wm = aircraft.weaponManager;
+        if (wm != null && wm.currentWeaponStation != null && wm.currentWeaponStation.WeaponInfo == null)
+            wm.currentWeaponStation = null;
+        return true;
+    }
+
+    [HarmonyFinalizer]
+    private static Exception Finalizer(Exception __exception, AutopilotPlane __instance)
+    {
+        if (__exception == null) return null;
+        string ac = __instance != null && __instance.aircraft != null && __instance.aircraft.definition != null
+            ? __instance.aircraft.definition.jsonKey
+            : "unknown";
+        ModLog.WarnOnce("Core.AutopilotAutoAim." + ac, __exception);
+        return null;
+    }
+}

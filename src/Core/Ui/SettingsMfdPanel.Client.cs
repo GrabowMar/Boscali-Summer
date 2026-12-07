@@ -70,6 +70,7 @@ internal sealed partial class SettingsMfdPanel
     private AvState maintenanceState = AvState.Inert;
     private Action refreshMaintenance;
     private string savesArmed;
+    private bool savesDirty = true;
 
     private void BuildPanelsPage(AvFlow flow, int page)
     {
@@ -314,6 +315,26 @@ internal sealed partial class SettingsMfdPanel
         refreshMaintenance?.Invoke();
     }
 
+    private sealed class SaveRow : AvPart
+    {
+        public readonly AvRow Row;
+        public readonly AvControl LoadBtn;
+        public readonly AvControl DeleteBtn;
+        public string BoundKey;
+
+        public SaveRow(RectTransform parent, Action<string> onLoad, Action<string> onDelete)
+        {
+            Row = new AvRow(parent) { Parent = this };
+            Rect = Row.Rect;
+            LoadBtn = Row.AddTrailing(new AvControl.Spec("LOAD", () => { if (BoundKey != null) onLoad(BoundKey); }, AvButtonStyle.Primary));
+            DeleteBtn = Row.AddTrailing(new AvControl.Spec("DELETE", () => { if (BoundKey != null) onDelete(BoundKey); }, AvButtonStyle.Danger));
+        }
+
+        public override float Measure(float width) => Row.Measure(width);
+        public override void Place(AvSlot slot) => Row.Place(slot);
+        public override void Restyle() => Row.Restyle();
+    }
+
     private void BuildSavesPage(AvFlow flow, int page)
     {
         flow.Section(AvIcon.DeviceFloppy, "BATTLE SAVES", "SINGLE PLAYER");
@@ -321,16 +342,49 @@ internal sealed partial class SettingsMfdPanel
         AvControl saveButton = null;
         AvNote feedback = null;
         string[] keys = Array.Empty<string>();
-        AvPagedStack<AvRow> list = null;
+        AvPagedStack<SaveRow> list = null;
+        string lastBlocked = null;
+        DateTime lastDirWriteUtc = DateTime.MinValue;
+        float nextFolderCheck = 0f;
 
         void RefreshSaves()
         {
+            savesDirty = false;
             keys = BattleSaves.List();
             string blocked = BattleSaves.Blocked;
+            lastBlocked = blocked;
+            try
+            {
+                lastDirWriteUtc = System.IO.Directory.Exists(BattleSaves.Folder)
+                    ? System.IO.Directory.GetLastWriteTimeUtc(BattleSaves.Folder)
+                    : DateTime.MinValue;
+            }
+            catch (System.IO.IOException) { lastDirWriteUtc = DateTime.MinValue; }
+            catch (UnauthorizedAccessException) { lastDirWriteUtc = DateTime.MinValue; }
+
             if (saveButton != null) saveButton.Interactable = blocked == null;
             status.Set(blocked ?? (keys.Length == 0 ? "No battle saves yet. Saves live under BepInEx/config/BoscaliSummer/saves." : ""),
                 blocked != null ? AvState.Caution : AvState.Inert);
             list?.SetCount(keys.Length);
+        }
+
+        void PollSaves()
+        {
+            if (savesDirty) { RefreshSaves(); return; }
+            string blocked = BattleSaves.Blocked;
+            if (blocked != lastBlocked) { RefreshSaves(); return; }
+            float now = Time.unscaledTime;
+            if (now < nextFolderCheck) return;
+            nextFolderCheck = now + 2f;
+            try
+            {
+                DateTime writeUtc = System.IO.Directory.Exists(BattleSaves.Folder)
+                    ? System.IO.Directory.GetLastWriteTimeUtc(BattleSaves.Folder)
+                    : DateTime.MinValue;
+                if (writeUtc != lastDirWriteUtc) RefreshSaves();
+            }
+            catch (System.IO.IOException ex) { ModLog.WarnOnce("SettingsMfdPanel.SavesStat", ex); }
+            catch (UnauthorizedAccessException ex) { ModLog.WarnOnce("SettingsMfdPanel.SavesStatAuth", ex); }
         }
 
         void SaveNow()
@@ -357,54 +411,35 @@ internal sealed partial class SettingsMfdPanel
             RefreshSaves();
         }
 
-        saveButton = flow.Buttons(new AvControl.Spec("SAVE BATTLE", SaveNow, AvButtonStyle.Primary, AvIcon.DeviceFloppy)).Controls[0];
+        AvButtons actions = flow.Buttons(
+            new AvControl.Spec("SAVE BATTLE", SaveNow, AvButtonStyle.Primary, AvIcon.DeviceFloppy),
+            new AvControl.Spec("REFRESH", RefreshSaves, AvButtonStyle.Default, AvIcon.Refresh));
+        saveButton = actions.Controls[0];
         saveButton.Help = "Write the running battle to disk as a mission file with live positions, health, ammo, funds, airbases and module state.";
+        actions.Controls[1].Help = "Rescan the BoscaliSummer/saves folder.";
         feedback = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 
-        list = flow.Add(new AvPagedStack<AvRow>(flow.Content, flow.Ticker, 5, 3f, (p, _) =>
-        {
-            var r = new AvRow(p);
-            r.AddTrailing(new AvControl.Spec("LOAD", null, AvButtonStyle.Primary));
-            r.AddTrailing(new AvControl.Spec("DELETE", null, AvButtonStyle.Danger));
-            return r;
-        }, (i, r) =>
-        {
-            string key = keys[i];
-            r.Set(BattleSaves.Title(key), BattleSaves.When(key), BattleSaves.Blocked == null && savesArmed == key ? "CONFIRM" : "",
-                savesArmed == key ? AvState.Caution : AvState.Info);
-            r.Help = "LOAD replaces the running battle; DELETE removes the file from BoscaliSummer/saves.";
-            AvControl[] buttons = r.Rect.GetComponentsInChildren<AvControl>(true);
-            bool canLoad = BattleSaves.Blocked == null;
-            if (buttons.Length >= 1)
+        list = flow.Add(new AvPagedStack<SaveRow>(flow.Content, flow.Ticker, 5, 3f,
+            (p, _) => new SaveRow(p, LoadKey, DeleteKey),
+            (i, r) =>
             {
-                buttons[0].Interactable = canLoad;
-                buttons[0].Label = savesArmed == key ? "CONFIRM" : "LOAD";
-                buttons[0].SetStyle(savesArmed == key ? AvButtonStyle.Danger : AvButtonStyle.Primary);
-                buttons[0].Help = !canLoad ? BattleSaves.Blocked
+                string key = keys[i];
+                r.BoundKey = key;
+                r.Row.Set(BattleSaves.Title(key), BattleSaves.When(key), BattleSaves.Blocked == null && savesArmed == key ? "CONFIRM" : "",
+                    savesArmed == key ? AvState.Caution : AvState.Info);
+                r.Row.Help = "LOAD replaces the running battle; DELETE removes the file from BoscaliSummer/saves.";
+                bool canLoad = BattleSaves.Blocked == null;
+                r.LoadBtn.Interactable = canLoad;
+                r.LoadBtn.Label = savesArmed == key ? "CONFIRM" : "LOAD";
+                r.LoadBtn.SetStyle(savesArmed == key ? AvButtonStyle.Danger : AvButtonStyle.Primary);
+                r.LoadBtn.Help = !canLoad ? BattleSaves.Blocked
                     : savesArmed == key ? "Click again to replace the running battle with this save."
                     : "End the running battle and load this save.";
-                ReplaceClick(buttons[0], () => LoadKey(key));
-            }
-            if (buttons.Length >= 2)
-            {
-                buttons[1].Help = "Delete this save file from disk.";
-                ReplaceClick(buttons[1], () => DeleteKey(key));
-            }
-        }, "Saves", 12, pagerLead: 2f));
+                r.DeleteBtn.Help = "Delete this save file from disk.";
+            }, "Saves", 12, pagerLead: 2f));
 
         RefreshSaves();
-        flow.Ticker.Add(page, AvTickRate.Slow, RefreshSaves);
-    }
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AvControl, Action> buttonHandlers =
-        new System.Runtime.CompilerServices.ConditionalWeakTable<AvControl, Action>();
-
-    private static void ReplaceClick(AvControl control, Action handler)
-    {
-        if (buttonHandlers.TryGetValue(control, out Action old)) control.Clicked -= old;
-        buttonHandlers.Remove(control);
-        buttonHandlers.Add(control, handler);
-        control.Clicked += handler;
+        flow.Ticker.Add(page, AvTickRate.Slow, PollSaves);
     }
 
     private void BuildTacBoardRows(AvFlow flow, AvFlow visor, int page)
@@ -715,8 +750,7 @@ internal sealed partial class SettingsMfdPanel
         private readonly ConfigEntry<AvThemeId> entry;
         private readonly Action picked;
         private readonly SchemeCell[] cells = new SchemeCell[AvThemes.Names.Length];
-        private int selected = -1, generation = -1;
-        private string customSeen;
+        private int selected = -1, generation = -1, customGeneration = -1;
 
         public SetSchemeBoard(RectTransform parent, ConfigEntry<AvThemeId> themeEntry, Action onPick)
         {
@@ -739,28 +773,25 @@ internal sealed partial class SettingsMfdPanel
         public void Refresh()
         {
             int now = (int)entry.Value;
-            if (now == selected && generation == AvStyleHost.FuiGeneration && ReferenceEquals(customSeen, AvStyleHost.CustomPalette)) return;
-            selected = now; generation = AvStyleHost.FuiGeneration; customSeen = AvStyleHost.CustomPalette;
+            if (now == selected && generation == AvStyleHost.FuiGeneration && customGeneration == AvStyleHost.CustomGeneration) return;
+            selected = now; generation = AvStyleHost.FuiGeneration; customGeneration = AvStyleHost.CustomGeneration;
             for (int i = 0; i < cells.Length; i++) cells[i].Bind(i == now, Preview(i));
         }
 
         private static SchemePreview Preview(int index)
         {
-            AvStyleSheet sheet = AvStyleSheet.Parse(AvStyleHost.PaletteText((AvThemeId)index) ?? "");
+            AvPalette p = AvStyleHost.PreviewPalette((AvThemeId)index);
             return new SchemePreview
             {
-                Ground = Ink(sheet, "ground", AvTheme.Ground),
-                Surface = Ink(sheet, "surface-raised", AvTheme.SurfaceRaised),
-                Frame = Ink(sheet, "frame", AvTheme.Frame),
-                Ink = Ink(sheet, "ink", AvTheme.TextPrimary),
-                Key = Ink(sheet, "key", AvTheme.Accent),
-                Caution = Ink(sheet, "caution", AvTheme.Warning),
-                Danger = Ink(sheet, "danger", AvTheme.Alert),
+                Ground = AvTheme.Unity(p.Ground),
+                Surface = AvTheme.Unity(p.SurfaceRaised),
+                Frame = AvTheme.Unity(p.Frame),
+                Ink = AvTheme.Unity(p.Ink),
+                Key = AvTheme.Unity(p.Key),
+                Caution = AvTheme.Unity(p.Caution),
+                Danger = AvTheme.Unity(p.Danger),
             };
         }
-
-        private static Color Ink(AvStyleSheet sheet, string role, Color fallback) =>
-            AvStyleHost.Resolve(sheet.Paint(role, fallback.ToRgba()), fallback);
 
         public override float Measure(float width)
         {

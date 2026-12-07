@@ -32,6 +32,8 @@ internal sealed class KeyBindControl : MonoBehaviour
         bind.label = key.Label;
         bind.control.Help = key.Help + " Click, then press a key or mouse button. Esc keeps the current key; Delete leaves it unbound.";
         bind.note = flow.Add(new AvNote(flow.Content, AvTextRole.DataSmall));
+        bind.entry.SettingChanged += bind.OnEntryChanged;
+        bind.enabled = false;
         bind.Show();
     }
 
@@ -60,26 +62,40 @@ internal sealed class KeyBindControl : MonoBehaviour
         return null;
     }
 
+    private void OnEntryChanged(object sender, EventArgs e)
+    {
+        if (!listening && entry != null && entry.Value != shown) Show();
+    }
+
+    private void OnDestroy()
+    {
+        if (entry != null) entry.SettingChanged -= OnEntryChanged;
+    }
+
     private void Toggle()
     {
         if (awaitingMouse0Release || Time.frameCount == mouse0ReleasedFrame) return;
         consumedFrame = Time.frameCount;
         listening = !listening;
         listenFrame = Time.frameCount;
+        enabled = listening || awaitingMouse0Release;
         Show();
     }
 
     private void OnDisable()
     {
         awaitingMouse0Release = false;
-        if (!listening) return;
-        listening = false;
-        Show();
+        if (listening)
+        {
+            listening = false;
+            Show();
+        }
+        enabled = false;
     }
 
     private void Update()
     {
-        if (entry == null) return;
+        if (entry == null) { enabled = false; return; }
         if (awaitingMouse0Release && !Input.GetMouseButton(0))
         {
             awaitingMouse0Release = false;
@@ -87,13 +103,20 @@ internal sealed class KeyBindControl : MonoBehaviour
         }
         if (listening && Time.frameCount != listenFrame) Listen();
         if (!listening && entry.Value != shown) Show();
+        if (!listening && !awaitingMouse0Release) enabled = false;
     }
 
     private void Listen()
     {
         if (!Input.anyKeyDown) return;
         consumedFrame = Time.frameCount;
-        if (Input.GetKeyDown(KeyCode.Escape)) { listening = false; Show(); return; }
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            listening = false;
+            if (!awaitingMouse0Release) enabled = false;
+            Show();
+            return;
+        }
         if (Input.GetKeyDown(KeyCode.Delete)) { Bind(KeyCode.None); return; }
         keyboard ??= Keyboard();
         foreach (KeyCode key in keyboard)
@@ -105,6 +128,7 @@ internal sealed class KeyBindControl : MonoBehaviour
         listening = false;
         if (key == KeyCode.Mouse0) awaitingMouse0Release = true;
         entry.Value = key;
+        if (!awaitingMouse0Release) enabled = false;
         Show();
     }
 

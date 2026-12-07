@@ -11,7 +11,6 @@ public static class AvBundle
     public const string ResourceName = "NOAvionics.avionics-ui.bundle";
     public const string FxResourceName = "NOAvionics.avionics-fx.bundle";
     public const string IconResourceName = "NOAvionics.avionics-icons.bundle";
-    public const string GroundResourceName = "NOAvionics.console-ground.png";
 
     private const int MaxBytes = 4 * 1024 * 1024;
 
@@ -23,53 +22,10 @@ public static class AvBundle
     private static readonly Dictionary<string, Shader> Shaders = new Dictionary<string, Shader>(3);
     private static readonly Dictionary<string, Texture2D> ConsoleArtCache = new Dictionary<string, Texture2D>(16);
     private static Texture2D noise;
-    private static Texture2D ground;
-    private static bool groundTried;
 
     public static bool Available { get; private set; }
     public static Texture2D Noise => noise;
     public static Texture2D Illustration(string name) => bundle != null ? bundle.LoadAsset<Texture2D>(name) : null;
-
-    public static Texture2D Ground
-    {
-        get
-        {
-            if (groundTried) return ground;
-            groundTried = true;
-            try
-            {
-                byte[] png = AssetStore.Bytes(GroundResourceName, 4 << 20);
-                if (png == null) return null;
-                var t = new Texture2D(2, 2, TextureFormat.RGBA32, false)
-                {
-                    name = "NOA console ground",
-                    wrapMode = TextureWrapMode.Clamp,
-                    hideFlags = HideFlags.HideAndDontSave
-                };
-                if (!ImageConversion.LoadImage(t, png, false))
-                {
-                    UnityEngine.Object.Destroy(t);
-                    return null;
-                }
-                if (QualitySettings.activeColorSpace == ColorSpace.Linear)
-                {
-                    Color32[] px = t.GetPixels32();
-                    var lut = new byte[256];
-                    for (int i = 0; i < 256; i++) lut[i] = (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f);
-                    for (int i = 0; i < px.Length; i++) px[i].a = lut[px[i].a];
-                    t.SetPixels32(px);
-                }
-                t.Apply(false, true);
-                ground = t;
-            }
-            catch (Exception ex)
-            {
-                ModLog.WarnOnce("AvBundle.Ground", ex);
-                ground = null;
-            }
-            return ground;
-        }
-    }
 
     public static float OverlayAlpha(float a) =>
         QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.Pow(Mathf.Clamp01(a), 2.2f) : a;
@@ -139,40 +95,6 @@ public static class AvBundle
             Available = false;
             log?.Invoke("avionics-ui.bundle error: " + e.Message);
         }
-    }
-
-    public static void LoadFromBytes(byte[] bytes, Action<string> log)
-    {
-        if (attempted && bundle != null) return;
-        attempted = true;
-        try
-        {
-            foreach (AssetBundle loaded in AssetBundle.GetAllLoadedAssetBundles())
-                if (loaded != null && loaded.name == "boscali-mfd-ui.bundle") { bundle = loaded; break; }
-            if (bundle == null && bytes != null) bundle = AssetBundle.LoadFromMemory(bytes);
-            if (bundle == null) { log?.Invoke("avionics-ui.bundle failed to load; using vanilla fonts, no UI effects"); return; }
-            RegisterUiBundle(bundle, log);
-            LoadIcons(log);
-        }
-        catch (Exception e)
-        {
-            Available = false;
-            log?.Invoke("avionics-ui.bundle error: " + e.Message);
-        }
-    }
-
-    public static void LoadFxFromBytes(byte[] bytes, Action<string> log)
-    {
-        if (fxBundle != null || bytes == null) return;
-        fxBundle = AssetBundle.LoadFromMemory(bytes);
-        RegisterFxBundle(fxBundle, log);
-    }
-
-    public static void LoadIconsFromBytes(byte[] bytes, Action<string> log)
-    {
-        if (iconBundle != null || bytes == null) return;
-        iconBundle = AssetBundle.LoadFromMemory(bytes);
-        RegisterIconBundle(iconBundle, log);
     }
 
     private static void LoadFx(Action<string> log)

@@ -27,6 +27,7 @@ public sealed class AvConsole
     private readonly AvScrollView scrollView;
     private readonly RectTransform[] pageRects;
     private readonly Canvas[] pageCanvases;
+    private readonly GraphicRaycaster[] pageRaycasters;
     private readonly AvFlow[] flows;
     private readonly Image scanCover;
     private readonly string name;
@@ -112,11 +113,13 @@ public sealed class AvConsole
 
         pageRects = new RectTransform[PageCount];
         pageCanvases = new Canvas[PageCount];
+        pageRaycasters = new GraphicRaycaster[PageCount];
         flows = new AvFlow[PageCount];
         for (int i = 0; i < PageCount; i++)
         {
             pageRects[i] = AvLay.Child(viewport, "Page " + (i + 1));
             pageCanvases[i] = AvLay.Nest(pageRects[i], true);
+            pageRaycasters[i] = pageRects[i].GetComponent<GraphicRaycaster>();
             flows[i] = new AvFlow(pageRects[i], Ticker, w);
             flows[i].HeightChanged += SeatGround;
         }
@@ -159,6 +162,13 @@ public sealed class AvConsole
 
     private static readonly Dictionary<string, AvConsole> byId = new Dictionary<string, AvConsole>(16);
     private static readonly Dictionary<string, string> pendingPage = new Dictionary<string, string>(4);
+
+    internal static void ClearRegistry()
+    {
+        byId.Clear();
+        all.Clear();
+        pendingPage.Clear();
+    }
 
     public static AvConsole Find(string id) =>
         id != null && byId.TryGetValue(id, out AvConsole c) && c.Root != null ? c : null;
@@ -275,8 +285,8 @@ public sealed class AvConsole
         for (int i = 0; i < PageCount; i++)
         {
             bool on = i == index;
-            pageCanvases[i].enabled = on;
-            if (pageRects[i].TryGetComponent<GraphicRaycaster>(out var ray)) ray.enabled = on;
+            if (pageCanvases[i].enabled != on) pageCanvases[i].enabled = on;
+            if (pageRaycasters[i] != null && pageRaycasters[i].enabled != on) pageRaycasters[i].enabled = on;
         }
         scrollView.Scroll.content = pageRects[index];
         Ticker.ActivePage = index;

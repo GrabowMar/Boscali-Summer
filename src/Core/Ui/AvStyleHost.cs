@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
@@ -12,9 +13,26 @@ public static class AvStyleHost
     private static Action<string> log;
     private static Action<string> warn;
     private static AvStyleSheet fui;
+    private static AvPalette palette;
+    private static int paletteGen = -1;
+    private static int paletteLiveRev = -1;
+
+    private static readonly AvPalette[] staticPreviews = new AvPalette[8];
+    private static readonly bool[] staticPreviewReady = new bool[8];
+    private static int staticPreviewLiveRev = -1;
+
+    private static readonly Dictionary<string, string[]> stateClasses =
+        new Dictionary<string, string[]>(16, StringComparer.Ordinal);
+
+    private static float customKeyHue = 190f;
+    private static float customGlassHue = 200f;
+    private static float customGlassTint = 0.6f;
+    private static string customPaletteText;
+    private static bool customTextOverridden;
 
     public static AvThemeId Theme { get; private set; } = AvThemeId.Portal;
     public static int FuiGeneration { get; private set; }
+    public static int CustomGeneration { get; private set; }
 
     public static AvStyleSheet Fui
     {
@@ -25,13 +43,58 @@ public static class AvStyleHost
         }
     }
 
-    public static string CustomPalette = AvThemes.CustomPalette(190f, 200f, 0.6f);
+    public static AvPalette Palette
+    {
+        get
+        {
+            if (fui == null) SetTheme(Theme);
+            int liveRev = AvTheme.LiveRevision;
+            if (paletteGen != FuiGeneration || paletteLiveRev != liveRev)
+            {
+                palette = BuildPalette(Theme, fui);
+                paletteGen = FuiGeneration;
+                paletteLiveRev = liveRev;
+            }
+            return palette;
+        }
+    }
+
+    public static string CustomPalette
+    {
+        get => customPaletteText ??= AvThemes.CustomPalette(customKeyHue, customGlassHue, customGlassTint);
+        set
+        {
+            customPaletteText = value;
+            customTextOverridden = true;
+            CustomGeneration++;
+        }
+    }
+
+    public static void SetCustom(float keyHue, float glassHue, float glassTint)
+    {
+        if (!customTextOverridden &&
+            Mathf.Approximately(customKeyHue, keyHue) &&
+            Mathf.Approximately(customGlassHue, glassHue) &&
+            Mathf.Approximately(customGlassTint, glassTint))
+            return;
+        customKeyHue = keyHue;
+        customGlassHue = glassHue;
+        customGlassTint = glassTint;
+        customPaletteText = null;
+        customTextOverridden = false;
+        CustomGeneration++;
+    }
 
     public static void Configure(string bepInExConfigDir, Action<string> info, Action<string> warning)
     {
         log = info;
         warn = warning;
-        configDir = string.IsNullOrEmpty(bepInExConfigDir) ? null : bepInExConfigDir;
+        string nextDir = string.IsNullOrEmpty(bepInExConfigDir) ? null : bepInExConfigDir;
+        if (configDir != nextDir)
+        {
+            configDir = nextDir;
+            Array.Clear(staticPreviewReady, 0, staticPreviewReady.Length);
+        }
     }
 
     private static void Info(string message) => log?.Invoke(message);
@@ -61,40 +124,131 @@ public static class AvStyleHost
     public static string PaletteText(AvThemeId id) =>
         ReadFile(AvThemes.OverrideFile(id)) ?? (id == AvThemeId.Custom ? CustomPalette : AssetStore.Text(AvThemes.PaletteResource(id)));
 
+    public static AvPalette PreviewPalette(AvThemeId id)
+    {
+        int liveRev = AvTheme.LiveRevision;
+        if (id == AvThemeId.Custom)
+        {
+            string disk = ReadFile(AvThemes.OverrideFile(AvThemeId.Custom));
+            if (disk != null) return FromSheetWithLive(AvStyleSheet.Parse(disk));
+            if (customTextOverridden && customPaletteText != null)
+                return FromSheetWithLive(AvStyleSheet.Parse(customPaletteText));
+            return AvPalette.FromCustom(
+                customKeyHue, customGlassHue, customGlassTint,
+                AvTheme.Accent.ToRgba(), AvTheme.Friendly.ToRgba(), AvTheme.Warning.ToRgba(),
+                AvTheme.Alert.ToRgba(), AvTheme.Hostile.ToRgba(), AvTheme.Neutral.ToRgba(), AvTheme.Selected.ToRgba());
+        }
+
+        int idx = (int)id;
+        if (idx < 0 || idx >= staticPreviews.Length) idx = 0;
+        if (staticPreviewLiveRev != liveRev)
+        {
+            Array.Clear(staticPreviewReady, 0, staticPreviewReady.Length);
+            staticPreviewLiveRev = liveRev;
+        }
+        if (!staticPreviewReady[idx])
+        {
+            string text = ReadFile(AvThemes.OverrideFile((AvThemeId)idx))
+                ?? AssetStore.Text(AvThemes.PaletteResource((AvThemeId)idx));
+            staticPreviews[idx] = FromSheetWithLive(AvStyleSheet.Parse(text ?? ""));
+            staticPreviewReady[idx] = true;
+        }
+        return staticPreviews[idx];
+    }
+
     public static void SetTheme(AvThemeId id)
     {
         try
         {
-            string palette = PaletteText(id);
+            string paletteText = PaletteText(id);
             string baseSheet = ReadFile(AvThemes.BaseOverrideFile) ?? AssetStore.Text(AvThemes.BaseResource);
-            AvStyleSheet parsed = AvStyleSheet.Parse(AvThemes.Compose(palette, baseSheet));
+            AvStyleSheet parsed = AvStyleSheet.Parse(AvThemes.Compose(paletteText, baseSheet));
             foreach (string e in parsed.Errors) Warn("avionics.fui (" + id + ") " + e);
             if (parsed.RuleCount == 0 && fui != null) { Warn("keeping the previous v2 sheet"); return; }
             fui = parsed;
             Theme = id;
             FuiGeneration++;
+            palette = BuildPalette(id, parsed);
+            paletteGen = FuiGeneration;
+            paletteLiveRev = AvTheme.LiveRevision;
             Info("avionics v2 sheet: theme " + id + " (" + parsed.RuleCount + " rules)");
         }
         catch (Exception e)
         {
             Warn("avionics v2 sheet failed: " + e.Message);
-            if (fui == null) fui = AvStyleSheet.Parse("");
+            if (fui == null)
+            {
+                fui = AvStyleSheet.Parse("");
+                palette = BuildPalette(id, fui);
+                paletteGen = FuiGeneration;
+                paletteLiveRev = AvTheme.LiveRevision;
+            }
         }
+    }
+
+    private static AvPalette BuildPalette(AvThemeId id, AvStyleSheet sheet)
+    {
+        if (id == AvThemeId.Custom && !customTextOverridden && ReadFile(AvThemes.OverrideFile(AvThemeId.Custom)) == null)
+        {
+            return AvPalette.FromCustom(
+                customKeyHue, customGlassHue, customGlassTint,
+                AvTheme.Accent.ToRgba(), AvTheme.Friendly.ToRgba(), AvTheme.Warning.ToRgba(),
+                AvTheme.Alert.ToRgba(), AvTheme.Hostile.ToRgba(), AvTheme.Neutral.ToRgba(), AvTheme.Selected.ToRgba());
+        }
+        return FromSheetWithLive(sheet);
+    }
+
+    private static AvPalette FromSheetWithLive(AvStyleSheet sheet) =>
+        AvPalette.FromSheet(
+            sheet,
+            AvTheme.Accent.ToRgba(), AvTheme.Friendly.ToRgba(), AvTheme.Warning.ToRgba(),
+            AvTheme.Alert.ToRgba(), AvTheme.Hostile.ToRgba(), AvTheme.Neutral.ToRgba(), AvTheme.Selected.ToRgba());
+
+    private static string StateClasses(string baseClass, AvState state)
+    {
+        if (string.IsNullOrEmpty(baseClass)) return AvStates.Class(state);
+        if (!stateClasses.TryGetValue(baseClass, out string[] row))
+        {
+            row = new[]
+            {
+                baseClass + " inert",
+                baseClass + " ready",
+                baseClass + " caution",
+                baseClass + " danger",
+                baseClass + " info",
+            };
+            stateClasses[baseClass] = row;
+        }
+        int idx = (int)state;
+        return idx >= 0 && idx < row.Length ? row[idx] : row[0];
     }
 
     public static AvStyle FuiStyle(string classes, string state = null) => Fui.Resolve(classes, state);
 
+    public static AvStyle FuiStyle(string baseClass, AvState state, string subState = null) =>
+        Fui.Resolve(StateClasses(baseClass, state), subState);
+
     public static Color FuiInk(string classes, Color fallback, string state = null) =>
         Resolve(FuiStyle(classes, state).Color, fallback);
+
+    public static Color FuiInk(string baseClass, AvState state, Color fallback, string subState = null) =>
+        Resolve(FuiStyle(baseClass, state, subState).Color, fallback);
 
     public static Color FuiFill(string classes, Color fallback, string state = null) =>
         Resolve(FuiStyle(classes, state).Background, fallback);
 
+    public static Color FuiFill(string baseClass, AvState state, Color fallback, string subState = null) =>
+        Resolve(FuiStyle(baseClass, state, subState).Background, fallback);
+
     public static Color FuiBorder(string classes, Color fallback, string state = null) =>
         Resolve(FuiStyle(classes, state).Border, fallback);
 
+    public static Color FuiBorder(string baseClass, AvState state, Color fallback, string subState = null) =>
+        Resolve(FuiStyle(baseClass, state, subState).Border, fallback);
+
     public static Color FuiColor(string role, Color fallback)
     {
+        if (Palette.TryRole(role, out Rgba resolved)) return AvTheme.Unity(resolved);
         AvPaint p = Fui.Paint(role, fallback.ToRgba());
         return Resolve(p, fallback);
     }

@@ -38,7 +38,7 @@ public sealed class AvGauge : AvPart
     public void Set(float v01, string text, AvState st = AvState.Ready)
     {
         dial.Value = v01;
-        if (value.text != text) value.text = text ?? "";
+        AvBind.Text(value, text);
         if (st != state) { state = st; Restyle(); }
     }
 
@@ -60,7 +60,7 @@ public sealed class AvGauge : AvPart
         frame.SetVerticesDirty();
         value.color = AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
         dial.Track = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
-        Color fill = AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
+        Color fill = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
         dial.FillColor = fill; dial.FillEnd = Color.Lerp(fill, Color.white, 0.25f);
         dial.SetVerticesDirty();
     }

@@ -10,7 +10,7 @@ internal static class HudLayer
 {
     public static bool Enabled = true;
 
-    public static RectTransform Under, Static, Data, Motion;
+    public static RectTransform Under, Static, Data, Motion, Alerts;
 
     public static AvHudHost Over;
     public static Canvas HudCanvas;
@@ -20,14 +20,75 @@ internal static class HudLayer
     public static bool InNativeMarkers;
 
     private static readonly List<Action<HudView>> repair = new List<Action<HudView>>(), paint = new List<Action<HudView>>();
+    private static readonly List<AvVector> dirtyVectors = new List<AvVector>(16);
 
     public static event Action<HudView> Repair { add => Add(repair, value); remove => repair.Remove(value); }
     public static event Action<HudView> Paint { add => Add(paint, value); remove => paint.Remove(value); }
 
     public static HudView View { get; private set; }
 
-    private static bool hooked, running;
+    private static bool hooked, running, recordDirtyVectors;
     private static int lastPassFrame = -1, errors;
+
+    internal static void TrackDirtyVector(AvVector vector)
+    {
+        if (vector == null || !recordDirtyVectors) return;
+        for (int i = 0; i < dirtyVectors.Count; i++)
+            if (ReferenceEquals(dirtyVectors[i], vector)) return;
+        dirtyVectors.Add(vector);
+    }
+
+    internal static void UntrackDirtyVector(AvVector vector)
+    {
+        if (vector == null) return;
+        for (int i = dirtyVectors.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(dirtyVectors[i], vector))
+            {
+                dirtyVectors.RemoveAt(i);
+                return;
+            }
+        }
+    }
+
+    internal static void FlushDirtyVectors()
+    {
+        for (int i = 0; i < dirtyVectors.Count; i++)
+        {
+            AvVector v = dirtyVectors[i];
+            if (v != null) v.FlushGeometryIfDirty();
+        }
+        dirtyVectors.Clear();
+    }
+
+    internal static void ResetScene()
+    {
+        Under = Static = Data = Motion = Alerts = null;
+        Over = null;
+        HudCanvas = null;
+        View = default;
+        RepairOkFrame = -1;
+        lastPassFrame = -1;
+        recordDirtyVectors = false;
+        dirtyVectors.Clear();
+    }
+
+    public static void Teardown()
+    {
+        if (hooked)
+        {
+            Canvas.preWillRenderCanvases -= OnLate;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+            hooked = false;
+        }
+        ResetScene();
+        repair.Clear();
+        paint.Clear();
+        errors = 0;
+        running = false;
+        recordDirtyVectors = false;
+        InNativeMarkers = false;
+    }
 
     private static void Add(List<Action<HudView>> list, Action<HudView> handler)
     {
@@ -69,6 +130,7 @@ internal static class HudLayer
         Static = Over.Static;
         Data = Over.Data;
         Motion = Over.Motion;
+        Alerts = Over.Alerts;
         HudCanvas = canvas;
         return true;
     }
@@ -97,10 +159,15 @@ internal static class HudLayer
         if (!v.Valid || camera != v.Cam) return;
         if (camera.projectionMatrix * camera.worldToCameraMatrix == v.Vp && camera.pixelRect == v.PixelRect) return;
         if (CanvasUpdateRegistry.IsRebuildingGraphics() || CanvasUpdateRegistry.IsRebuildingLayout()) return;
-        if (!Pass()) return;
+        dirtyVectors.Clear();
+        bool ok;
+        recordDirtyVectors = true;
+        try { ok = Pass(); }
+        finally { recordDirtyVectors = false; }
+        if (!ok) { dirtyVectors.Clear(); return; }
         ForcedRebuilds++;
         running = true;
-        try { Canvas.ForceUpdateCanvases(); }
+        try { FlushDirtyVectors(); }
         finally { running = false; }
     }
 

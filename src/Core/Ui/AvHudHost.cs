@@ -14,11 +14,11 @@ public sealed class AvHudHost
     public GameObject Root { get; private set; }
     public Canvas Canvas { get; private set; }
     public CanvasGroup Group { get; private set; }
-    public AvReveal Reveal { get; private set; }
 
     public RectTransform Static { get; private set; }
     public RectTransform Data { get; private set; }
     public RectTransform Motion { get; private set; }
+    public RectTransform Alerts { get; private set; }
 
     public float ScaleFactor { get; private set; }
 
@@ -46,12 +46,13 @@ public sealed class AvHudHost
 
     private static AvHudHost Build(GameObject root, Canvas canvas)
     {
+        canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+        Canvas rootCanvas = canvas.rootCanvas;
+        if (rootCanvas != null) rootCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+
         var group = root.GetComponent<CanvasGroup>();
         group.blocksRaycasts = false;
         group.interactable = false;
-
-        var reveal = root.AddComponent<AvReveal>();
-        reveal.enabled = false;
 
         var rootRt = (RectTransform)root.transform;
 
@@ -60,10 +61,10 @@ public sealed class AvHudHost
             Root = root,
             Canvas = canvas,
             Group = group,
-            Reveal = reveal,
             Static = CreateLayer(rootRt, "Static"),
             Data = CreateLayer(rootRt, "Data"),
             Motion = CreateLayer(rootRt, "Motion"),
+            Alerts = CreateLayer(rootRt, "Alerts"),
         };
     }
 
@@ -76,6 +77,7 @@ public sealed class AvHudHost
 
         var canvas = go.GetComponent<Canvas>();
         canvas.overrideSorting = false;
+        canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         return rt;
     }
 

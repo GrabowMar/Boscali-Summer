@@ -46,17 +46,19 @@ public abstract class AvGraphicPart<T> : AvPart where T : MaskableGraphic
     protected void SetText(string v, AvState st)
     {
         string t = AvStates.Glyph(st) + (v ?? "");
-        if (Value.text != t) Value.text = t;
+        AvBind.Text(Value, t);
         if (st != State) { State = st; Restyle(); }
     }
 
-    protected Color Fill() => AvStyleHost.FuiFill("metric-fill " + AvStates.Class(State), AvTheme.Accent);
+    protected Color Fill() => AvStyleHost.FuiFill("metric-fill", State, AvTheme.Accent);
     protected Color Track() => AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
 
     public override void Restyle()
     {
         Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.RailInfo);
-        Value.color = AvStyleHost.FuiInk(State == AvState.Ready || State == AvState.Info || State == AvState.Inert ? "metric-value" : "chip " + AvStates.Class(State), AvTheme.TextPrimary);
+        Value.color = State == AvState.Ready || State == AvState.Info || State == AvState.Inert
+            ? AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary)
+            : AvStyleHost.FuiInk("chip", State, AvTheme.TextPrimary);
         Paint();
         Graphic.SetVerticesDirty();
     }

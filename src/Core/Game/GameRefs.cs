@@ -90,6 +90,8 @@ internal static class GameRefs
 
         public static readonly MethodInfo MissileStartMissile = Reflect.TryMethod(typeof(Missile), "StartMissile");
 
+        public static readonly MethodInfo MissileOnStartClient = Reflect.TryMethod(typeof(Missile), "OnStartClient");
+
         public static readonly MethodInfo MissileLocalStart = Reflect.TryMethod(typeof(Missile), "LocalStart");
 
         public static readonly MethodInfo MissileFixedUpdate = Reflect.TryMethod(typeof(Missile), "FixedUpdate");
@@ -183,6 +185,9 @@ internal static class GameRefs
         public static readonly MethodInfo FactionHqOnMissionLoad = Reflect.TryMethod(
             typeof(FactionHQ), "OnMissionLoad");
 
+        public static readonly MethodInfo FactionHqRpcUpdateTrackingInfo = Reflect.TryMethod(
+            typeof(FactionHQ), nameof(FactionHQ.RpcUpdateTrackingInfo), new[] { typeof(PersistentID) });
+
         public static readonly MethodInfo NetworkManagerRegisterPrefabs = Reflect.TryMethod(
             typeof(NetworkManagerNuclearOption), "RegisterPrefabs");
 
@@ -212,8 +217,26 @@ internal static class GameRefs
         public static readonly MethodInfo RearmerOnChangeFaction = Reflect.TryMethod(
             typeof(Rearmer), "Rearmer_OnChangeFaction");
 
-        public static readonly MethodInfo PlayerCmdPurchaseConvoy = FindMethodByPrefix(
-            typeof(NuclearOption.Networking.Player), "UserCode_CmdPurchaseConvoy");
+        public static readonly MethodInfo TargetDetectorDetectTarget = Reflect.TryMethod(
+            typeof(TargetDetector), nameof(TargetDetector.DetectTarget), new[] { typeof(Unit) });
+
+        public static readonly MethodInfo RadarGetRadarRange = Reflect.TryMethod(
+            typeof(Radar), nameof(Radar.GetRadarRange), Type.EmptyTypes);
+
+        public static readonly MethodInfo UnitAwake = Reflect.TryMethod(
+            typeof(Unit), nameof(Unit.Awake), Type.EmptyTypes);
+
+        public static readonly MethodInfo UnitInitializeUnit = Reflect.TryMethod(
+            typeof(Unit), nameof(Unit.InitializeUnit), Type.EmptyTypes);
+
+        public static readonly MethodInfo AudioSourcePlay = Reflect.TryMethod(
+            typeof(AudioSource), nameof(AudioSource.Play), Type.EmptyTypes);
+
+        public static readonly MethodInfo AudioSourcePlayDelayed = Reflect.TryMethod(
+            typeof(AudioSource), nameof(AudioSource.PlayDelayed), new[] { typeof(float) });
+
+        public static readonly MethodInfo AudioSourcePlayOneShot = Reflect.TryMethod(
+            typeof(AudioSource), nameof(AudioSource.PlayOneShot), new[] { typeof(AudioClip), typeof(float) });
     }
 
     internal static class AircraftRefs
@@ -275,6 +298,9 @@ internal static class GameRefs
 
         public static readonly MethodInfo WeaponStationLaunchMount = Reflect.TryMethod(
             typeof(WeaponStation), nameof(WeaponStation.LaunchMount));
+
+        public static readonly MethodInfo WeaponStationFire = Reflect.TryMethod(
+            typeof(WeaponStation), nameof(WeaponStation.Fire), new[] { typeof(Unit), typeof(Unit) });
 
         public static readonly MethodInfo WeaponStationUpdateLastFired = Reflect.TryMethod(
             typeof(WeaponStation), nameof(WeaponStation.UpdateLastFired));
@@ -356,6 +382,17 @@ internal static class GameRefs
 
         public static readonly FieldInfo MissileLauncherMaxAmmo = Reflect.Field(typeof(MissileLauncher), "maxAmmo");
 
+        public static readonly MethodInfo HardpointSpawnMount = Reflect.TryMethod(
+            typeof(Hardpoint), nameof(Hardpoint.SpawnMount), new[] { typeof(Aircraft), typeof(WeaponMount) });
+
+        public static readonly MethodInfo AutopilotPlaneAutoAim = Reflect.TryMethod(
+            typeof(AutopilotPlane), nameof(AutopilotPlane.AutoAim),
+            new[]
+            {
+                typeof(GlobalPosition), typeof(bool), typeof(bool), typeof(bool),
+                typeof(float), typeof(float), typeof(bool), typeof(float), typeof(Vector3)
+            });
+
         public static readonly FieldInfo SarhSeekerTargetTransform = Reflect.Field(
             typeof(SARHSeeker), "targetTransform");
     }
@@ -377,9 +414,6 @@ internal static class GameRefs
             ?? FindExplicitMethod(typeof(Airbase), ".get_CaptureDefense");
 
         public static readonly MethodInfo AirbaseCaptureFaction = Reflect.TryMethod(typeof(Airbase), "CaptureFaction");
-
-        public static readonly MethodInfo AirbaseOnStartClientOnly = Reflect.TryMethod(
-            typeof(Airbase), "OnStartClientOnly");
 
         public static readonly MethodInfo CaptureApplyChange = Reflect.TryMethod(typeof(Capture), "ApplyChange");
 
@@ -563,6 +597,7 @@ internal static class GameRefs
         Check(NativeCore.MissileMotorAudioSources, "Missile.Motor.audioSources", missing);
         Check(NativeCore.MissileRpcDetonate, "Missile.UserCode_RpcDetonate_*", missing);
         Check(NativeCore.MissileStartMissile, "Missile.StartMissile", missing);
+        Check(NativeCore.MissileOnStartClient, "Missile.OnStartClient", missing);
         Check(NativeCore.MissileLocalStart, "Missile.LocalStart", missing);
         Check(NativeCore.MissileFixedUpdate, "Missile.FixedUpdate", missing);
         Check(NativeCore.MissileInterceptPriority, "Missile.InterceptPriority", missing);
@@ -597,6 +632,7 @@ internal static class GameRefs
         Check(NativeCore.BuildingOnStartServer, "Building.OnStartServer", missing);
         Check(NativeCore.FactionHqAddSupplyUnit, "FactionHQ.AddSupplyUnit", missing);
         Check(NativeCore.FactionHqOnMissionLoad, "FactionHQ.OnMissionLoad", missing);
+        Check(NativeCore.FactionHqRpcUpdateTrackingInfo, "FactionHQ.RpcUpdateTrackingInfo", missing);
         Check(NativeCore.NetworkManagerRegisterPrefabs, "NetworkManagerNuclearOption.RegisterPrefabs", missing);
         Check(NativeCore.DamageEffectsBlastFrag, "DamageEffects.BlastFrag", missing);
         Check(NativeCore.BlastManagerAddBlast, "BlastManager.AddBlast", missing);
@@ -607,7 +643,13 @@ internal static class GameRefs
         Check(NativeCore.RearmerOnInitialize, "Rearmer.Rearmer_OnInitialize", missing);
         Check(NativeCore.RearmerOnUnitDisabled, "Rearmer.Rearmer_OnUnitDisabled", missing);
         Check(NativeCore.RearmerOnChangeFaction, "Rearmer.Rearmer_OnChangeFaction", missing);
-        Check(NativeCore.PlayerCmdPurchaseConvoy, "Player.UserCode_CmdPurchaseConvoy*", missing);
+        Check(NativeCore.TargetDetectorDetectTarget, "TargetDetector.DetectTarget", missing);
+        Check(NativeCore.RadarGetRadarRange, "Radar.GetRadarRange", missing);
+        Check(NativeCore.UnitAwake, "Unit.Awake", missing);
+        Check(NativeCore.UnitInitializeUnit, "Unit.InitializeUnit", missing);
+        Check(NativeCore.AudioSourcePlay, "AudioSource.Play", missing);
+        Check(NativeCore.AudioSourcePlayDelayed, "AudioSource.PlayDelayed", missing);
+        Check(NativeCore.AudioSourcePlayOneShot, "AudioSource.PlayOneShot", missing);
 
         Check(AircraftRefs.AircraftRpcDamage, "Aircraft.UserCode_RpcDamage_*", missing);
         Check(AircraftRefs.AircraftRpcJettisonCanopy, "Aircraft.UserCode_RpcJettisonCanopy_*", missing);
@@ -629,6 +671,7 @@ internal static class GameRefs
         Check(AircraftRefs.WeaponManagerSetActiveStation, "WeaponManager.SetActiveStation", missing);
         Check(AircraftRefs.WeaponStationRemoteFireSingle, "WeaponStation.RemoteFireSingle", missing);
         Check(AircraftRefs.WeaponStationLaunchMount, "WeaponStation.LaunchMount", missing);
+        Check(AircraftRefs.WeaponStationFire, "WeaponStation.Fire", missing);
         Check(AircraftRefs.WeaponStationUpdateLastFired, "WeaponStation.UpdateLastFired", missing);
         Check(AircraftRefs.CountermeasureManagerRegister, "CountermeasureManager.RegisterCountermeasure", missing);
         Check(AircraftRefs.CountermeasureManagerDeregister, "CountermeasureManager.DeregisterCountermeasure", missing);
@@ -658,6 +701,8 @@ internal static class GameRefs
         Check(AircraftRefs.TurretChooseTarget, "Turret.ChooseTarget", missing);
         Check(AircraftRefs.MissileLauncherFire, "MissileLauncher.Fire", missing);
         Check(AircraftRefs.MissileLauncherMaxAmmo, "MissileLauncher.maxAmmo", missing);
+        Check(AircraftRefs.HardpointSpawnMount, "Hardpoint.SpawnMount", missing);
+        Check(AircraftRefs.AutopilotPlaneAutoAim, "AutopilotPlane.AutoAim", missing);
         Check(AircraftRefs.SarhSeekerTargetTransform, "SARHSeeker.targetTransform", missing);
 
         Check(TheaterAndAiRefs.HangarGetAvailableAircraft, "Hangar.GetAvailableAircraft", missing);
@@ -666,7 +711,6 @@ internal static class GameRefs
         Check(TheaterAndAiRefs.HangarOnStartClient, "Hangar.OnStartClient", missing);
         Check(TheaterAndAiRefs.AirbaseCaptureDefenseGetter, "Airbase.ICapturable.get_CaptureDefense", missing);
         Check(TheaterAndAiRefs.AirbaseCaptureFaction, "Airbase.CaptureFaction", missing);
-        Check(TheaterAndAiRefs.AirbaseOnStartClientOnly, "Airbase.OnStartClientOnly", missing);
         Check(TheaterAndAiRefs.CaptureApplyChange, "Capture.ApplyChange", missing);
         Check(TheaterAndAiRefs.MissionPositionTryGetClosestPosition, "MissionPosition.TryGetClosestPosition", missing);
         Check(TheaterAndAiRefs.MissionPositionTryGetClosestDistance, "MissionPosition.TryGetClosestDistance", missing);

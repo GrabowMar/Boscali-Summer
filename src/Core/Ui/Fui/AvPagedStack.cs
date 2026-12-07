@@ -31,7 +31,7 @@ public class AvPagedStack<T> : AvPart where T : AvPart
         {
             rows[i] = factory(Rect, i);
             rows[i].Parent = this;
-            if (startHidden) rows[i].Rect.gameObject.SetActive(false);
+            if (startHidden) AvBind.Active(rows[i].Rect, false);
             if (ticker != null) ticker.Register(rows[i]);
         }
         prev = AvControl.Make(Rect, new AvControl.Spec("PREV", () => Go(Page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
@@ -57,17 +57,17 @@ public class AvPagedStack<T> : AvPart where T : AvPart
         {
             int item = first + i;
             bool shown = item < count;
-            rows[i].Rect.gameObject.SetActive(shown);
+            AvBind.Active(rows[i].Rect, shown);
             if (shown) bind?.Invoke(item, rows[i]);
         }
         if (changedPage)
         {
             rangeFirst = first; rangeCount = count;
-            range.text = count == 0 ? "0 OF 0" : (first + 1) + "–" + Mathf.Min(count, first + rows.Length) + " OF " + count;
+            AvBind.Text(range, count == 0 ? "0 OF 0" : (first + 1) + "–" + Mathf.Min(count, first + rows.Length) + " OF " + count);
         }
         prev.Interactable = Page > 0;
         next.Interactable = Page < Pages - 1;
-        prev.gameObject.SetActive(Paged); next.gameObject.SetActive(Paged); range.gameObject.SetActive(Paged);
+        AvBind.Active(prev, Paged); AvBind.Active(next, Paged); AvBind.Active(range, Paged);
 
         if (arrangedWidth > 0f) ArrangeRows(arrangedWidth, changedPage);
         Changed();
@@ -140,7 +140,7 @@ public sealed class AvList : AvPagedStack<AvRow>
     public const int MaxPageSize = 64;
 
     public AvList(RectTransform parent, AvTicker ticker, int pageSize, Action<int, AvRow> binder)
-        : base(parent, ticker, pageSize, 2f, NewRow, (item, row) => { binder?.Invoke(item, row); row.Restyle(); },
+        : base(parent, ticker, pageSize, 2f, NewRow, binder,
             "List", MaxPageSize, pagerLead: 2f, startHidden: false, trailingGap: true)
     {
     }
@@ -153,6 +153,4 @@ public sealed class AvList : AvPagedStack<AvRow>
         row = new AvRow(parent, () => { var list = (AvList)row.Parent; list.RowClicked?.Invoke(list.Page * list.PageSize + slot); });
         return row;
     }
-
-    public override void Restyle() { }
 }

@@ -1,5 +1,7 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
+using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
@@ -8,7 +10,7 @@ namespace BoscaliSummer.Core.Game
         internal static readonly Type[] PatchTypes =
         {
             typeof(UnitAllowedPatch), typeof(MountAllowedPatch),
-            typeof(LoadHardpointPatch), typeof(SpawnMountsPatch)
+            typeof(LoadHardpointPatch), typeof(SpawnMountsPatch), typeof(HardpointSpawnMountPatch)
         };
 
         private static bool Blocked(string jsonKey) => MissionProfile.BlocksContent(jsonKey);
@@ -47,8 +49,65 @@ namespace BoscaliSummer.Core.Game
         private static class SpawnMountsPatch
         {
             [HarmonyPrefix]
-            private static bool Prefix(WeaponMount weaponMount) =>
-                weaponMount == null || !Blocked(weaponMount.jsonKey);
+            private static bool Prefix(HardpointSet __instance, WeaponMount weaponMount)
+            {
+                if (weaponMount != null && !Blocked(weaponMount.jsonKey)) return true;
+                if (__instance != null) __instance.RemoveMounts();
+                return false;
+            }
+        }
+
+        [HarmonyPatch]
+        private static class HardpointSpawnMountPatch
+        {
+            private static MethodBase TargetMethod() => GameRefs.AircraftRefs.HardpointSpawnMount;
+            private static bool Prepare() => TargetMethod() != null;
+
+            [HarmonyPrefix]
+            private static bool Prefix(Hardpoint __instance, Aircraft aircraft, WeaponMount weaponMount, ref GameObject __result)
+            {
+                if (__instance == null || aircraft == null || __instance.transform == null ||
+                    __instance.part == null || __instance.part.IsDetached() ||
+                    weaponMount == null || weaponMount.prefab == null || aircraft.weaponManager == null)
+                {
+                    if (__instance != null && (weaponMount == null || weaponMount.prefab == null || __instance.part == null))
+                    {
+                        string ac = aircraft != null && aircraft.definition != null ? aircraft.definition.jsonKey : "unknown";
+                        string mountKey = weaponMount != null ? weaponMount.jsonKey : "null";
+                        ModLog.WarnOnce("Core.HardpointSpawnMount." + ac + "." + mountKey,
+                            "Skipped invalid hardpoint mount spawn (aircraft=" + ac + ", mount=" + mountKey +
+                            ", part=" + (__instance.part != null) + ", prefab=" + (weaponMount != null && weaponMount.prefab != null) + ")");
+                    }
+                    __result = null;
+                    return false;
+                }
+
+                if (__instance.BuiltInTurrets == null) __instance.BuiltInTurrets = Array.Empty<Turret>();
+                if (__instance.BuiltInWeapons == null) __instance.BuiltInWeapons = Array.Empty<Weapon>();
+
+                if ((weaponMount.radar && weaponMount.prefab.GetComponentInChildren<Radar>(true) == null) ||
+                    (weaponMount.countermeasure && weaponMount.prefab.GetComponentInChildren<Countermeasure>(true) == null) ||
+                    (weaponMount.turret && weaponMount.prefab.GetComponentInChildren<Turret>(true) == null))
+                {
+                    string ac = aircraft.definition != null ? aircraft.definition.jsonKey : "unknown";
+                    ModLog.WarnOnce("Core.HardpointSpawnMount.MissingComp." + ac + "." + weaponMount.jsonKey,
+                        "Skipped mount '" + weaponMount.jsonKey + "' on '" + ac + "': prefab missing expected Radar/Countermeasure/Turret component.");
+                    __result = null;
+                    return false;
+                }
+
+                return true;
+            }
+
+            [HarmonyFinalizer]
+            private static Exception Finalizer(Exception __exception, Aircraft aircraft, WeaponMount weaponMount)
+            {
+                if (__exception == null) return null;
+                string ac = aircraft != null && aircraft.definition != null ? aircraft.definition.jsonKey : "unknown";
+                string mountKey = weaponMount != null ? weaponMount.jsonKey : "null";
+                PatchGuard.Report("Core.HardpointSpawnMount." + ac + "." + mountKey, __exception);
+                return null;
+            }
         }
     }
 }

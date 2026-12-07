@@ -313,14 +313,26 @@ internal static class ParkedAircraft
 
     private static void SetLights(Aircraft aircraft, bool on)
     {
+        if (aircraft == null || SceneSingleton<CameraStateManager>.i == null) return;
         foreach (NavLights lights in aircraft.GetComponentsInChildren<NavLights>(true))
-            if (lights.navLights != null)
-                foreach (NavLights.NavLight light in lights.navLights)
-                {
-                    if (light == null) continue;
-                    try { light.Toggle(on); }
-                    catch (Exception ex) { ModLog.WarnOnce("Immersion.ParkedNavLightToggle", ex); }
-                }
+        {
+            if (lights == null || lights.navLights == null) continue;
+            foreach (NavLights.NavLight light in lights.navLights)
+            {
+                if (!CanToggle(light)) continue;
+                try { light.Toggle(on); }
+                catch (Exception ex) { ModLog.WarnOnce("Immersion.ParkedNavLightToggle", ex); }
+            }
+        }
+    }
+
+    private static bool CanToggle(NavLights.NavLight light)
+    {
+        if (light == null || light.renderer == null || light.manager == null || light.objects == null) return false;
+        if (light.part != null && light.part.IsDetached()) return false;
+        for (int i = 0; i < light.objects.Length; i++)
+            if (light.objects[i] == null) return false;
+        return true;
     }
 
     private static void SetCrew(Aircraft aircraft, bool visible)

@@ -11,23 +11,20 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvWindow
 {
     private const float TitleH = 30f;
-    private static readonly int FrostId = Shader.PropertyToID("_Frost");
 
     private readonly AvFrame frame;
     private readonly Image titleBack;
     private readonly TMP_Text titleText;
-    private readonly RawImage blur;
+    private readonly AvFrost blur;
     private readonly Image frost;
-    private readonly bool hasFrost;
     private readonly GameObject host;
     private readonly Canvas canvas;
     private bool glassy = true;
     private Color? surfaceFill, surfaceBorder;
     private readonly RectTransform bodySlot;
     private readonly AvScrollView scrollView;
-    private bool visible, blurHeld, opaque;
+    private bool visible, opaque;
     private Vector2 fittedCanvas;
-    private readonly Vector3[] corners = new Vector3[4];
 
     public RectTransform Root { get; }
     public AvTicker Ticker { get; }
@@ -67,20 +64,13 @@ public sealed class AvWindow
         Root.anchorMin = Root.anchorMax = Root.pivot = new Vector2(0.5f, 0.5f);
         Root.sizeDelta = new Vector2(w, h);
         Ticker = go.AddComponent<AvTicker>();
-        go.AddComponent<WindowLifetime>().Owner = this;
 
-        blur = new GameObject("Blur", typeof(RectTransform), typeof(CanvasRenderer)).AddComponent<RawImage>();
-        blur.transform.SetParent(Root, false); AvLay.Fill(blur.rectTransform); blur.raycastTarget = false; blur.enabled = false;
+        blur = AvFrost.Add(Root, "Blur", .14f);
         frost = AvLay.Solid(Root, "Frost", Color.white); AvLay.Fill(frost.rectTransform);
-        Shader glass = AvBundle.Shader("NOA/UI/Glass");
-        hasFrost = glass != null && glass.isSupported;
-        if (hasFrost)
+        Material glassMat = AvFxDriver.GlassMaterial;
+        if (glassMat != null)
         {
-            var m = new Material(glass) { name = "NOA Window Frost" };
-            if (AvBundle.Noise != null) m.SetTexture(ShaderIds.NoiseTex, AvBundle.Noise);
-            m.SetFloat(FrostId, 1f); m.SetFloat(ShaderIds.Reflection, 0.4f);
-            frost.material = m;
-            go.AddComponent<Reaper>().Target = m;
+            frost.material = glassMat;
         }
         else frost.enabled = false;
 
@@ -100,9 +90,11 @@ public sealed class AvWindow
 
         RectTransform body = AvLay.Child(Root, "Body");
         bodySlot = body;
+        AvLay.Nest(body, true);
         scrollView = new AvScrollView(body, true);
         Body = new AvFlow(scrollView.Content, Ticker, w);
         Footer = new AvFooter(Root);
+        AvLay.Nest(Footer.Rect, false);
         Root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
         Ticker.Register(Footer);
         float footerH = AvGridTokens.Footer;
@@ -125,7 +117,6 @@ public sealed class AvWindow
         visible = true;
         Root.gameObject.SetActive(true);
         FitIntoCanvas(true);
-        SyncBlurLease();
         UpdateBlur();
         Body.Relayout();
     }
@@ -134,7 +125,6 @@ public sealed class AvWindow
     {
         if (!visible) return;
         visible = false;
-        ReleaseBlur();
         AvInput.ReleaseKeyboardGuard();
         Root.gameObject.SetActive(false);
         Closed?.Invoke();
@@ -157,7 +147,7 @@ public sealed class AvWindow
         UpdateBlur();
     }
 
-    public bool Opaque { get => opaque; set { if (opaque == value) return; opaque = value; SyncBlurLease(); UpdateBlur(); Restyle(); } }
+    public bool Opaque { get => opaque; set { if (opaque == value) return; opaque = value; UpdateBlur(); Restyle(); } }
 
     public void SetSurface(Color fill, Color border)
     {
@@ -185,35 +175,24 @@ public sealed class AvWindow
         AvLay.ClampIntoCanvas(Root);
     }
 
-    private void SyncBlurLease()
-    {
-        bool wantsBlur = visible && !opaque && Root != null && Root.gameObject.activeInHierarchy;
-        if (wantsBlur == blurHeld) return;
-        if (wantsBlur) { blurHeld = true; AvBlurSource.Acquire(); }
-        else ReleaseBlur();
-    }
-
-    private void ReleaseBlur()
-    {
-        if (!blurHeld) return;
-        blurHeld = false;
-        AvBlurSource.Release();
-    }
-
     private void UpdateBlur()
     {
-        if (opaque) { blur.enabled = frost.enabled = glassy = false; return; }
+        if (opaque)
+        {
+            AvBind.Active(blur, false);
+            if (frost.enabled) frost.enabled = false;
+            if (glassy) { glassy = false; Restyle(); }
+            return;
+        }
+        AvBind.Active(blur, true);
         RenderTexture rt = AvBlurSource.Enabled ? AvBlurSource.Texture : null;
-        blur.enabled = rt != null;
-        frost.enabled = rt == null && hasFrost && AvFxDriver.Tier != AvFxTier.Off;
+        Material glassMat = rt == null && AvFxDriver.Tier != AvFxTier.Off ? AvFxDriver.GlassMaterial : null;
+        if (glassMat != null && frost.material != glassMat) frost.material = glassMat;
+        bool wantFrost = rt == null && glassMat != null;
+        if (frost.enabled != wantFrost) frost.enabled = wantFrost;
 
-        bool nowGlassy = blur.enabled || frost.enabled;
+        bool nowGlassy = rt != null || wantFrost;
         if (nowGlassy != glassy) { glassy = nowGlassy; Restyle(); }
-        if (rt == null) return;
-        blur.texture = rt;
-        Vector3[] c = corners;
-        Root.GetWorldCorners(c);
-        blur.uvRect = new Rect(c[0].x / Screen.width, c[0].y / Screen.height, (c[2].x - c[0].x) / Screen.width, (c[2].y - c[0].y) / Screen.height);
     }
 
     private void Restyle()
@@ -241,14 +220,6 @@ public sealed class AvWindow
                 Target.anchoredPosition += now - before;
             AvLay.ClampIntoCanvas(Target);
         }
-    }
-
-    private sealed class WindowLifetime : MonoBehaviour
-    {
-        internal AvWindow Owner;
-        private void OnEnable() => Owner?.SyncBlurLease();
-        private void OnDisable() => Owner?.ReleaseBlur();
-        private void OnDestroy() => Owner?.ReleaseBlur();
     }
 
     private sealed class Reaper : MonoBehaviour

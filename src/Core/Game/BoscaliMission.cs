@@ -97,7 +97,7 @@ internal static class BoscaliMission
         typeof(MissionGroupsPatch), typeof(MissionSelectGroupsPatch), typeof(SetMissionPatch), typeof(SceneLoadedPatch),
         typeof(SyncMissionPatch), typeof(StopMissionPatch), typeof(MissionEnvironmentPatch),
         .. MissionContentPatches.PatchTypes,
-        typeof(MissileMotorGuardPatch), typeof(ThreatItemNoAircraftPatch),
+        typeof(MissileMotorGuardPatch), typeof(ThreatItemNoAircraftPatch), typeof(AutopilotAutoAimGuardPatch),
     ];
 
     internal static void EnsureRegistered(SettingsRegistry registry) => settings = registry;

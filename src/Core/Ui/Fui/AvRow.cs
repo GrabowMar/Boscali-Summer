@@ -187,14 +187,14 @@ public sealed class AvRow : AvPart
         if (look == styledLook && styledGen == AvStyleHost.FuiGeneration && styledTrailing == trailing.Count) return;
         styledLook = look; styledGen = AvStyleHost.FuiGeneration; styledTrailing = trailing.Count;
         string st = !interactable ? "disabled" : armed ? "armed" : hover ? "hover" : null;
-        AvStyle r = AvStyleHost.FuiStyle("row " + AvStates.Class(state), st);
+        AvStyle r = AvStyleHost.FuiStyle("row", state, st);
         Color edge = r.Border.HasValue ? AvStyleHost.Resolve(r.Border, Color.clear) : Color.clear;
         if (interactable && armed && hover) edge = Color.Lerp(edge, AvInk.Ink, .35f);
         frame.Paint(AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert), edge);
         rail.color = AvStyleHost.Resolve(r.Rail, AvTheme.RailInfo);
         name.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         sub.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-        value.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-value " + AvStates.Class(state), AvTheme.TextPrimary);
+        value.color = !interactable ? AvInk.Muted : AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary);
         foreach (AvControl c in trailing) c.Restyle();
     }
 }

@@ -16,7 +16,6 @@ public sealed class AvStatRow : AvPart
         public AvGaugeGraphic Gauge;
         public AvHelpTip Tip;
         public AvState State = AvState.Ready;
-        public float Fill01 = -1f;
     }
 
     private readonly StatCell[] cells;
@@ -64,12 +63,11 @@ public sealed class AvStatRow : AvPart
         AvText.Set(c.Value, value);
         AvText.Set(c.Unit, unit);
         bool showGauge = fill01 >= 0f && !float.IsNaN(fill01);
-        if (c.Gauge.gameObject.activeSelf != showGauge) c.Gauge.gameObject.SetActive(showGauge);
+        AvBind.Active(c.Gauge, showGauge);
         if (showGauge) c.Gauge.Value = fill01;
-        if (c.State != state || !Mathf.Approximately(c.Fill01, fill01))
+        if (c.State != state)
         {
             c.State = state;
-            c.Fill01 = fill01;
             RestyleCell(c);
         }
     }
@@ -129,7 +127,7 @@ public sealed class AvStatRow : AvPart
             : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
         c.Unit.color = AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
         c.Gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        c.Gauge.FillColor = c.Gauge.FillEnd = AvStyleHost.FuiFill("metric-fill " + AvStates.Class(c.State), AvTheme.Accent);
+        c.Gauge.FillColor = c.Gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", c.State, AvTheme.Accent);
         c.Gauge.SetVerticesDirty();
     }
 }

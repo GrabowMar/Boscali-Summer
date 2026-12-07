@@ -34,7 +34,15 @@ public sealed class AvField : AvPart
         Restyle();
     }
 
-    public string Text { get => input.text; set => input.text = value ?? ""; }
+    public string Text
+    {
+        get => input.text;
+        set
+        {
+            string next = value ?? "";
+            if (input.text != next) input.text = next;
+        }
+    }
 
     private void Release() { if (guarded) { guarded = false; AvInput.KeyboardGuard.Release(); } }
 

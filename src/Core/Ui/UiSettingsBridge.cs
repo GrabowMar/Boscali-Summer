@@ -10,6 +10,10 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
     private UiSettings settings;
     private float jam;
     private float nextPoll;
+    private static int cachedMissionSec = -1;
+    private static string cachedMissionText = "";
+    private static int cachedLocalMin = -1;
+    private static string cachedLocalText = "";
 
     public void Configure(UiSettings uiSettings)
     {
@@ -41,19 +45,26 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         Apply();
     }
 
-    public void ResetForScene() => AvType.ResetScene();
+    public void ResetForScene()
+    {
+        AvType.ResetScene();
+        cachedMissionSec = -1;
+        cachedMissionText = "";
+        cachedLocalMin = -1;
+        cachedLocalText = "";
+    }
 
     private void OnChanged(object sender, EventArgs e) => Apply();
 
     private void Apply()
     {
         if (settings == null) return;
-        string custom = AvThemes.CustomPalette(settings.AvionicsCustomKeyHue.Value,
+        int prevCustomGen = AvStyleHost.CustomGeneration;
+        AvStyleHost.SetCustom(settings.AvionicsCustomKeyHue.Value,
             settings.AvionicsCustomGlassHue.Value, settings.AvionicsCustomGlassTint.Value);
-        bool customChanged = custom != AvStyleHost.CustomPalette;
-        AvStyleHost.CustomPalette = custom;
         AvThemeId theme = settings.AvionicsTheme.Value;
-        if (AvStyleHost.Theme != theme || AvStyleHost.FuiGeneration == 0 || (customChanged && theme == AvThemeId.Custom))
+        if (AvStyleHost.Theme != theme || AvStyleHost.FuiGeneration == 0 ||
+            (prevCustomGen != AvStyleHost.CustomGeneration && theme == AvThemeId.Custom))
             AvStyleHost.SetTheme(theme);
         AvFxDriver.Configure(settings.AvionicsFxTier.Value, settings.AvionicsReducedMotion.Value);
         AvBlurSource.Enabled = settings.AvionicsBlurBehind.Value;
@@ -91,13 +102,27 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         switch (line)
         {
             case 0:
-                return MissionTimeSource.TryNow(out float time) ? "T+" + AvNum.Clock(time) : "";
+                if (!MissionTimeSource.TryNow(out float time)) return "";
+                int sec = time < 0f ? -1 : (int)time;
+                if (sec != cachedMissionSec)
+                {
+                    cachedMissionSec = sec;
+                    cachedMissionText = "T+" + AvNum.Clock(time);
+                }
+                return cachedMissionText;
             case 1:
                 LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
                 if (level == null) return "";
                 float hours = Mathf.Repeat(level.timeOfDay, 24f);
                 int whole = (int)hours;
-                return whole.ToString("00") + ":" + ((int)((hours - whole) * 60f)).ToString("00") + " LOCAL";
+                int mins = (int)((hours - whole) * 60f);
+                int key = whole * 60 + mins;
+                if (key != cachedLocalMin)
+                {
+                    cachedLocalMin = key;
+                    cachedLocalText = whole.ToString("00") + ":" + mins.ToString("00") + " LOCAL";
+                }
+                return cachedLocalText;
             default:
                 return GameAccess.IsServer() ? "NET HOST" : "NET CLIENT";
         }

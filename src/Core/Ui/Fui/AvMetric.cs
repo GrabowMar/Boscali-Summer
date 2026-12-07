@@ -25,7 +25,6 @@ public sealed class AvMetric : AvPart
         unit = AvText.Make(Rect, "Unit", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
         symbol = AvIcons.Make(Rect, Symbol(keyText), 22f, Color.white);
         hasSymbol = Symbol(keyText) != AvIcon.Activity;
-        frame.raycastTarget = true;
         AvText.Fit(key, false); AvText.Fit(value, false); AvText.Fit(unit, false);
         var go = new GameObject("Gauge", typeof(RectTransform), typeof(CanvasRenderer));
         go.transform.SetParent(Rect, false);
@@ -77,9 +76,15 @@ public sealed class AvMetric : AvPart
         {
             if (tipOwned && tip != null) tip.Text = null;
             tipOwned = false;
+            if (tip == null || string.IsNullOrEmpty(tip.Text)) frame.raycastTarget = false;
             return;
         }
-        if (tip != null && !tipOwned && !string.IsNullOrEmpty(tip.Text)) return;
+        if (tip != null && !tipOwned && !string.IsNullOrEmpty(tip.Text))
+        {
+            frame.raycastTarget = true;
+            return;
+        }
+        frame.raycastTarget = true;
         AvHelpTip.Attach(Rect.gameObject, (key.text + " " + value.text + " " + (shownUnit ?? "")).Trim());
         tipOwned = true;
     }
@@ -106,11 +111,11 @@ public sealed class AvMetric : AvPart
         key.color = AvStyleHost.FuiInk("metric-key", AvTheme.RailInfo);
         value.color = AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
         unit.color = state == AvState.Caution || state == AvState.Danger
-            ? AvStyleHost.FuiInk("chip " + AvStates.Class(state), AvTheme.Warning)
+            ? AvStyleHost.FuiInk("chip", state, AvTheme.Warning)
             : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
         symbol.color = unit.color.WithAlpha(0.65f);
         gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        gauge.FillColor = gauge.FillEnd = AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
+        gauge.FillColor = gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
         gauge.SetVerticesDirty();
     }
 

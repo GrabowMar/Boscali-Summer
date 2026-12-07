@@ -41,14 +41,14 @@ public static class AvThemes
     private static string Byte(float v) =>
         ((int)System.Math.Round((v < 0f ? 0f : v > 1f ? 1f : v) * 255f)).ToString("X2", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static Rgba Lift(Rgba ink, Rgba back)
+    internal static Rgba Lift(Rgba ink, Rgba back)
     {
         for (int i = 0; i < 24 && Rgba.Contrast(ink, back) < 4.6f; i++)
             ink = new Rgba(ink.R + (1f - ink.R) * 0.12f, ink.G + (1f - ink.G) * 0.12f, ink.B + (1f - ink.B) * 0.12f);
         return ink;
     }
 
-    private static Rgba Hsv(float hue, float s, float v)
+    internal static Rgba Hsv(float hue, float s, float v)
     {
         float h = (hue % 360f + 360f) % 360f / 60f;
         int sector = (int)h;

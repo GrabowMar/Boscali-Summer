@@ -28,11 +28,13 @@ internal sealed class BoscaliMod : IDisposable
     private readonly GameObject runtimeRoot;
     private readonly SceneLifecycle sceneLifecycle;
     private readonly NetHub netHub;
+    private readonly MfdPageHost mfdPageHost;
     private readonly ServiceRegistry services = new ServiceRegistry();
     private readonly HostSettingsBoard hostSettings = new HostSettingsBoard();
     private readonly ClientSettingsBoard clientSettings = new ClientSettingsBoard();
     private readonly List<LoadedModule> loadedModules = new List<LoadedModule>();
     private FeatureModule[] composedModules;
+    private UiSettingsBridge uiBridge;
     private SettingsMfdPanel settingsPanel;
     private MiscMfdPanel miscPanel;
     private bool disposed;
@@ -52,7 +54,8 @@ internal sealed class BoscaliMod : IDisposable
         sceneLifecycle.AfterResetAll += FxVoiceBus.Clear;
         netHub = runtimeRoot.AddComponent<NetHub>();
         sceneLifecycle.Register("core", netHub, 5);
-        sceneLifecycle.Register("core", runtimeRoot.AddComponent<MfdPageHost>(), 58);
+        mfdPageHost = runtimeRoot.AddComponent<MfdPageHost>();
+        sceneLifecycle.Register("core", mfdPageHost, 58);
 
         if (settings.Intel.Enabled.Value)
         {
@@ -81,6 +84,7 @@ internal sealed class BoscaliMod : IDisposable
             if (!Application.isBatchMode)
             {
                 UiSettingsBridge uiBridge = mod.runtimeRoot.AddComponent<UiSettingsBridge>();
+                mod.uiBridge = uiBridge;
                 uiBridge.Configure(settings.Ui);
                 mod.sceneLifecycle.Register("core", uiBridge, 48);
 
@@ -487,6 +491,8 @@ internal sealed class BoscaliMod : IDisposable
         loadedModules.Clear();
 
         if (sceneLifecycle != null) sceneLifecycle.enabled = false;
+        if (mfdPageHost != null) mfdPageHost.ResetForScene();
+        if (uiBridge != null) uiBridge.ResetForScene();
         CoreStateRegistry.ClearAllBindings();
         MiscTabRegistry.Clear();
         RadialPageRegistry.Clear();

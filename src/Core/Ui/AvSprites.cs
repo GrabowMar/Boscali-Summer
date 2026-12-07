@@ -9,10 +9,18 @@ public static class AvSprites
     private static Sprite displayScreenSprite;
     private static Sprite whiteSprite;
 
-    public static Sprite White => whiteSprite != null ? whiteSprite :
-        (whiteSprite = Sprite.Create(Texture2D.whiteTexture,
-            new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
-            new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect));
+    public static Sprite White
+    {
+        get
+        {
+            if (whiteSprite != null) return whiteSprite;
+            whiteSprite = Sprite.Create(Texture2D.whiteTexture,
+                new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
+                new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
+            whiteSprite.hideFlags = HideFlags.HideAndDontSave;
+            return whiteSprite;
+        }
+    }
 
     public static Sprite GroundGradient => groundGradientSprite != null ? groundGradientSprite : (groundGradientSprite = CreateGradientSprite("Avionics_GroundGradient", 64));
 

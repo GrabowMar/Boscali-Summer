@@ -12,8 +12,6 @@ public sealed class AvReveal : MonoBehaviour
     private struct Slot
     {
         public bool Active;
-        public bool IsPunch;
-        public CanvasGroup Group;
         public RectTransform Target;
         public float From;
         public float To;
@@ -42,8 +40,6 @@ public sealed class AvReveal : MonoBehaviour
         }
 
         slots[index].Active = true;
-        slots[index].IsPunch = true;
-        slots[index].Group = null;
         slots[index].Target = target;
         slots[index].From = fromScale;
         slots[index].To = 1f;
@@ -58,15 +54,8 @@ public sealed class AvReveal : MonoBehaviour
         {
             if (!slots[i].Active) continue;
 
-            if (slots[i].IsPunch)
-            {
-                if (slots[i].Target != null)
-                    slots[i].Target.localScale = new Vector3(slots[i].To, slots[i].To, slots[i].To);
-            }
-            else if (slots[i].Group != null)
-            {
-                slots[i].Group.alpha = slots[i].To;
-            }
+            if (slots[i].Target != null)
+                slots[i].Target.localScale = new Vector3(slots[i].To, slots[i].To, slots[i].To);
 
             slots[i].Active = false;
         }
@@ -82,7 +71,7 @@ public sealed class AvReveal : MonoBehaviour
         {
             if (!slots[i].Active) continue;
 
-            if (slots[i].IsPunch ? slots[i].Target == null : slots[i].Group == null)
+            if (slots[i].Target == null)
             {
                 slots[i].Active = false;
                 continue;
@@ -92,15 +81,8 @@ public sealed class AvReveal : MonoBehaviour
             float t = slots[i].Duration <= 0f ? 1f : Mathf.Clamp01(slots[i].Elapsed / slots[i].Duration);
             float eased = 1f - (1f - t) * (1f - t);
 
-            if (slots[i].IsPunch)
-            {
-                float scale = Mathf.LerpUnclamped(slots[i].From, slots[i].To, eased);
-                slots[i].Target.localScale = new Vector3(scale, scale, scale);
-            }
-            else
-            {
-                slots[i].Group.alpha = Mathf.LerpUnclamped(slots[i].From, slots[i].To, eased);
-            }
+            float scale = Mathf.LerpUnclamped(slots[i].From, slots[i].To, eased);
+            slots[i].Target.localScale = new Vector3(scale, scale, scale);
 
             if (t >= 1f) slots[i].Active = false;
             else anyActive = true;
@@ -114,7 +96,7 @@ public sealed class AvReveal : MonoBehaviour
         int free = -1;
         for (int i = 0; i < slots.Length; i++)
         {
-            if (slots[i].Active && slots[i].IsPunch && slots[i].Target == target) return i;
+            if (slots[i].Active && slots[i].Target == target) return i;
             if (free < 0 && !slots[i].Active) free = i;
         }
         return free;
@@ -123,6 +105,6 @@ public sealed class AvReveal : MonoBehaviour
     private void CancelPunch(RectTransform target)
     {
         for (int i = 0; i < slots.Length; i++)
-            if (slots[i].Active && slots[i].IsPunch && slots[i].Target == target) slots[i].Active = false;
+            if (slots[i].Active && slots[i].Target == target) slots[i].Active = false;
     }
 }

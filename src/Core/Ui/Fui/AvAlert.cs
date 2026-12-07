@@ -30,10 +30,10 @@ public sealed class AvAlert : AvPart
         state = st == AvState.Danger ? AvState.Danger : AvState.Caution;
         AvIcons.Set(icon, glyph == AvIcon.None ? AvIcon.AlertTriangle : glyph, AvGridTokens.IconTool);
 
-        title.text = t ?? "";
-        body.text = b ?? "";
+        AvBind.Text(title, t);
+        AvBind.Text(body, b);
         bool was = Rect.gameObject.activeSelf;
-        Rect.gameObject.SetActive(true);
+        AvBind.Active(Rect, true);
         Changed();
         if (!was) fx.Play(AvFxKind.Dissolve, 0.8f, 6f);
         railFx.Set(state == AvState.Danger ? AvFxKind.Pulse : AvFxKind.None, 0.35f);
@@ -57,7 +57,7 @@ public sealed class AvAlert : AvPart
 
     public override void Restyle()
     {
-        AvStyle a = AvStyleHost.FuiStyle("alert" + (state == AvState.Danger ? " danger" : ""));
+        AvStyle a = AvStyleHost.FuiStyle(state == AvState.Danger ? "alert danger" : "alert");
         frame.Paint(AvStyleHost.Resolve(a.Background, AvTheme.SurfaceRaised), AvStyleHost.Resolve(a.Border, AvTheme.Warning));
         Color c = AvStyleHost.Resolve(a.Rail, AvTheme.Warning);
         rail.color = c; icon.color = c; title.color = c;

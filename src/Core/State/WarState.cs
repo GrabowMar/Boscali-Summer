@@ -58,6 +58,48 @@ internal enum WarEffectOp : byte
     Freeze = 2,
 }
 
+internal enum WarDoctrine : byte
+{
+    None = 0,
+    TotalWar = 1,
+    Fortress = 2,
+    ShadowWar = 3,
+}
+
+internal enum WarCommanderTrait : byte
+{
+    None = 0,
+    Spearhead = 1,
+    Engineer = 2,
+    Signal = 3,
+    Quartermaster = 4,
+}
+
+internal enum WarContractKind : byte
+{
+    Sead = 0,
+    ConvoyEscort = 1,
+    ConvoyInterdict = 2,
+    StrikeHq = 3,
+    HuntOps = 4,
+    InterceptAsatSof = 5,
+}
+
+internal enum WarContractStatus : byte
+{
+    Offered = 0,
+    Active = 1,
+    Completed = 2,
+}
+
+internal enum WarCabinetCardKind : byte
+{
+    BaseLost = 0,
+    OffensiveWon = 1,
+    HeavyCasualties = 2,
+    HqLost = 3,
+}
+
 internal readonly struct WarPoint
 {
     public readonly float X;
@@ -121,6 +163,7 @@ internal readonly struct WarLinkView
     public readonly bool IsSeaOrAirFallback;
     public readonly bool IsContested;
     public readonly WarPoint[] RoadPath;
+    public readonly float EntrenchProgress;
 
     public WarLinkView(
         int id,
@@ -130,7 +173,8 @@ internal readonly struct WarLinkView
         float supplyFlow,
         bool isSeaOrAirFallback,
         bool isContested,
-        WarPoint[] roadPath)
+        WarPoint[] roadPath,
+        float entrenchProgress = 0f)
     {
         Id = id;
         ZoneA = zoneA;
@@ -140,6 +184,7 @@ internal readonly struct WarLinkView
         IsSeaOrAirFallback = isSeaOrAirFallback;
         IsContested = isContested;
         RoadPath = roadPath ?? Array.Empty<WarPoint>();
+        EntrenchProgress = entrenchProgress;
     }
 }
 
@@ -173,6 +218,10 @@ internal readonly struct WarFrontView
     public readonly string PlanSentence;
     public readonly int LinkCount;
     public readonly int RegimentCount;
+    public readonly string CommanderName;
+    public readonly WarCommanderTrait CommanderTrait;
+    public readonly bool HqAlive;
+    public readonly float FrozenUntilGameTime;
 
     public WarFrontView(
         int id,
@@ -184,7 +233,11 @@ internal readonly struct WarFrontView
         WarAggressiveness aggressiveness,
         string planSentence,
         int linkCount,
-        int regimentCount)
+        int regimentCount,
+        string commanderName = "",
+        WarCommanderTrait commanderTrait = WarCommanderTrait.None,
+        bool hqAlive = true,
+        float frozenUntilGameTime = 0f)
     {
         Id = id;
         ComponentId = componentId;
@@ -196,6 +249,10 @@ internal readonly struct WarFrontView
         PlanSentence = planSentence ?? string.Empty;
         LinkCount = linkCount;
         RegimentCount = regimentCount;
+        CommanderName = commanderName ?? string.Empty;
+        CommanderTrait = commanderTrait;
+        HqAlive = hqAlive;
+        FrozenUntilGameTime = frozenUntilGameTime;
     }
 }
 
@@ -315,6 +372,415 @@ internal readonly struct WarEffectView
     }
 }
 
+internal enum WarVerbKind : byte
+{
+    Posture = 0,
+    Offensive = 1,
+    Reassign = 2,
+    Aggressiveness = 3,
+}
+
+internal enum WarSeatMode : byte
+{
+    AiControlled = 0,
+    PlayerSeated = 1,
+}
+
+internal readonly struct WarSeatView
+{
+    public readonly byte Side;
+    public readonly bool HasPlayerSeat;
+    public readonly string HolderName;
+    public readonly ulong HolderPlayerId;
+    public readonly bool LocalCanTake;
+    public readonly bool CanAppointSeat;
+
+    public WarSeatMode Mode => HasPlayerSeat ? WarSeatMode.PlayerSeated : WarSeatMode.AiControlled;
+
+    public WarSeatView(
+        byte side,
+        bool hasPlayerSeat,
+        string holderName,
+        ulong holderPlayerId,
+        bool localCanTake,
+        bool canAppointSeat)
+    {
+        Side = side;
+        HasPlayerSeat = hasPlayerSeat;
+        HolderName = holderName ?? string.Empty;
+        HolderPlayerId = holderPlayerId;
+        LocalCanTake = localCanTake;
+        CanAppointSeat = canAppointSeat;
+    }
+}
+
+internal struct WarOrder
+{
+    public byte Side;
+    public WarVerbKind Verb;
+    public int FrontId;
+    public int ZoneId;
+    public int RegimentId;
+    public int TargetFrontId;
+    public WarPosture Posture;
+    public WarAggressiveness Aggressiveness;
+    public bool IsAirAssault;
+}
+
+internal readonly struct WarContractView
+{
+    public readonly int Id;
+    public readonly byte Side;
+    public readonly WarContractKind Kind;
+    public readonly int TargetZoneId;
+    public readonly int TargetFrontId;
+    public readonly string Title;
+    public readonly string Detail;
+    public readonly string TargetName;
+    public readonly float X;
+    public readonly float Z;
+    public readonly float RadiusM;
+    public readonly int Money;
+    public readonly int Xp;
+    public readonly float Progress;
+    public readonly float ExpiresAt;
+    public readonly WarContractStatus Status;
+    public readonly string AcceptedByName;
+
+    public WarContractView(
+        int id,
+        byte side,
+        WarContractKind kind,
+        int targetZoneId,
+        int targetFrontId,
+        string title,
+        string detail,
+        string targetName,
+        float x,
+        float z,
+        float radiusM,
+        int money,
+        int xp,
+        float progress,
+        float expiresAt,
+        WarContractStatus status,
+        string acceptedByName)
+    {
+        Id = id;
+        Side = side;
+        Kind = kind;
+        TargetZoneId = targetZoneId;
+        TargetFrontId = targetFrontId;
+        Title = title ?? string.Empty;
+        Detail = detail ?? string.Empty;
+        TargetName = targetName ?? string.Empty;
+        X = x;
+        Z = z;
+        RadiusM = radiusM;
+        Money = money;
+        Xp = xp;
+        Progress = progress;
+        ExpiresAt = expiresAt;
+        Status = status;
+        AcceptedByName = acceptedByName ?? string.Empty;
+    }
+}
+
+internal readonly struct WarCabinetChoiceView
+{
+    public readonly string Label;
+    public readonly string Summary;
+
+    public WarCabinetChoiceView(string label, string summary)
+    {
+        Label = label ?? string.Empty;
+        Summary = summary ?? string.Empty;
+    }
+}
+
+internal readonly struct WarCabinetCardView
+{
+    public readonly int Serial;
+    public readonly WarCabinetCardKind Kind;
+    public readonly byte Side;
+    public readonly string Title;
+    public readonly string Prompt;
+    public readonly string ArtKey;
+    public readonly float ExpiresAt;
+    public readonly int DefaultChoice;
+    public readonly int ChosenIndex;
+    public readonly string ChosenBy;
+    public readonly WarCabinetChoiceView[] Choices;
+
+    public bool Valid => Serial > 0;
+
+    public WarCabinetCardView(
+        int serial,
+        WarCabinetCardKind kind,
+        byte side,
+        string title,
+        string prompt,
+        string artKey,
+        float expiresAt,
+        int defaultChoice,
+        int chosenIndex,
+        string chosenBy,
+        WarCabinetChoiceView[] choices)
+    {
+        Serial = serial;
+        Kind = kind;
+        Side = side;
+        Title = title ?? string.Empty;
+        Prompt = prompt ?? string.Empty;
+        ArtKey = artKey ?? string.Empty;
+        ExpiresAt = expiresAt;
+        DefaultChoice = defaultChoice;
+        ChosenIndex = chosenIndex;
+        ChosenBy = chosenBy ?? string.Empty;
+        Choices = choices ?? Array.Empty<WarCabinetChoiceView>();
+    }
+}
+
+internal readonly struct WarWorldEventView
+{
+    public readonly string Id;
+    public readonly string Title;
+    public readonly string Summary;
+    public readonly string PosterId;
+    public readonly byte TargetSide;
+    public readonly float StartedAt;
+    public readonly float EndsAt;
+
+    public bool Active => !string.IsNullOrEmpty(Id);
+
+    public WarWorldEventView(
+        string id,
+        string title,
+        string summary,
+        string posterId,
+        byte targetSide,
+        float startedAt,
+        float endsAt)
+    {
+        Id = id ?? string.Empty;
+        Title = title ?? string.Empty;
+        Summary = summary ?? string.Empty;
+        PosterId = posterId ?? string.Empty;
+        TargetSide = targetSide;
+        StartedAt = startedAt;
+        EndsAt = endsAt;
+    }
+}
+
+internal readonly struct WarBattleFlareView
+{
+    public readonly float X;
+    public readonly float Z;
+    public readonly int ZoneId;
+    public readonly byte Side;
+    public readonly float UntilGameTime;
+
+    public WarBattleFlareView(float x, float z, int zoneId, byte side, float untilGameTime)
+    {
+        X = x;
+        Z = z;
+        ZoneId = zoneId;
+        Side = side;
+        UntilGameTime = untilGameTime;
+    }
+}
+
+internal readonly struct WarOrderPreview
+{
+    public readonly bool Valid;
+    public readonly WarVerbKind Verb;
+    public readonly int FrontId;
+    public readonly int TargetZoneId;
+    public readonly int TargetFrontId;
+    public readonly int RegimentId;
+    public readonly WarPosture Posture;
+    public readonly WarAggressiveness Aggressiveness;
+    public readonly float OddsRatio;
+    public readonly float EtaSeconds;
+    public readonly string SummaryLine;
+    public readonly int[] PathZoneIds;
+    public readonly bool HasGapWarning;
+
+    public WarOrderPreview(
+        bool valid,
+        WarVerbKind verb,
+        int frontId,
+        int targetZoneId,
+        int targetFrontId,
+        int regimentId,
+        WarPosture posture,
+        WarAggressiveness aggressiveness,
+        float oddsRatio,
+        float etaSeconds,
+        string summaryLine,
+        int[] pathZoneIds = null,
+        bool hasGapWarning = false)
+    {
+        Valid = valid;
+        Verb = verb;
+        FrontId = frontId;
+        TargetZoneId = targetZoneId;
+        TargetFrontId = targetFrontId;
+        RegimentId = regimentId;
+        Posture = posture;
+        Aggressiveness = aggressiveness;
+        OddsRatio = oddsRatio;
+        EtaSeconds = etaSeconds;
+        SummaryLine = summaryLine ?? string.Empty;
+        PathZoneIds = pathZoneIds ?? Array.Empty<int>();
+        HasGapWarning = hasGapWarning;
+    }
+}
+
+internal readonly struct WarOrderResult
+{
+    public readonly bool Accepted;
+    public readonly string CausalSentence;
+
+    public WarOrderResult(bool accepted, string causalSentence)
+    {
+        Accepted = accepted;
+        CausalSentence = causalSentence ?? string.Empty;
+    }
+}
+
+internal enum WarOpsFamily : byte
+{
+    Fires = 0,
+    Space = 1,
+    Cyber = 2,
+    Sof = 3,
+}
+
+internal enum WarOpsSiteKind : byte
+{
+    Artillery = 0,
+    LaunchPad = 1,
+    Satellite = 2,
+    EwTruck = 3,
+    DataCenter = 4,
+    SofCamp = 5,
+}
+
+internal enum WarOpsActionId : byte
+{
+    Barrage = 0,
+    PrecisionStrike = 1,
+    SmokeEmp = 2,
+    ReconPass = 3,
+    MoverTracking = 4,
+    AsatLaunch = 5,
+    JamRadar = 6,
+    AdNetDown = 7,
+    CommsBlackout = 8,
+    Lase = 9,
+    Sabotage = 10,
+    WatchPost = 11,
+}
+
+internal readonly struct WarOpsSiteView
+{
+    public readonly int Id;
+    public readonly byte Side;
+    public readonly WarOpsSiteKind Kind;
+    public readonly WarOpsFamily Family;
+    public readonly int ZoneId;
+    public readonly float X;
+    public readonly float Z;
+    public readonly float Health01;
+    public readonly bool Alive;
+    public readonly string ActiveActionLabel;
+
+    public WarOpsSiteView(
+        int id,
+        byte side,
+        WarOpsSiteKind kind,
+        WarOpsFamily family,
+        int zoneId,
+        float x,
+        float z,
+        float health01,
+        bool alive,
+        string activeActionLabel)
+    {
+        Id = id;
+        Side = side;
+        Kind = kind;
+        Family = family;
+        ZoneId = zoneId;
+        X = x;
+        Z = z;
+        Health01 = health01;
+        Alive = alive;
+        ActiveActionLabel = activeActionLabel ?? string.Empty;
+    }
+}
+
+internal readonly struct WarOpsActionChoice
+{
+    public readonly WarOpsActionId ActionId;
+    public readonly WarOpsFamily Family;
+    public readonly string Label;
+    public readonly float Cost;
+    public readonly float DurationS;
+    public readonly float CooldownS;
+    public readonly float RangeM;
+    public readonly bool Available;
+    public readonly string PreviewLine;
+
+    public WarOpsActionChoice(
+        WarOpsActionId actionId,
+        WarOpsFamily family,
+        string label,
+        float cost,
+        float durationS,
+        float cooldownS,
+        float rangeM,
+        bool available,
+        string previewLine)
+    {
+        ActionId = actionId;
+        Family = family;
+        Label = label ?? string.Empty;
+        Cost = cost;
+        DurationS = durationS;
+        CooldownS = cooldownS;
+        RangeM = rangeM;
+        Available = available;
+        PreviewLine = previewLine ?? string.Empty;
+    }
+}
+
+internal readonly struct WarOpsResult
+{
+    public readonly bool Accepted;
+    public readonly string CausalSentence;
+
+    public WarOpsResult(bool accepted, string causalSentence)
+    {
+        Accepted = accepted;
+        CausalSentence = causalSentence ?? string.Empty;
+    }
+}
+
+internal struct WarEffectSpec
+{
+    public int Id;
+    public string SourceId;
+    public WarEffectTargetKind TargetKind;
+    public int TargetId;
+    public string Stat;
+    public WarEffectOp Op;
+    public float Factor;
+    public float UntilGameTime;
+    public string Label;
+}
+
 internal readonly struct WarSnapshotView
 {
     public static readonly WarSnapshotView Empty = new WarSnapshotView(
@@ -337,6 +803,9 @@ internal readonly struct WarSnapshotView
     public readonly IReadOnlyList<WarRegimentView> Regiments;
     public readonly IReadOnlyList<WarOffensiveView> Offensives;
     public readonly IReadOnlyList<WarEffectView> Effects;
+    public readonly IReadOnlyList<WarContractView> Contracts;
+    public readonly IReadOnlyList<WarBattleFlareView> BattleFlares;
+    public readonly WarWorldEventView ActiveWorldEvent;
 
     public WarSnapshotView(
         int revision,
@@ -347,7 +816,10 @@ internal readonly struct WarSnapshotView
         IReadOnlyList<WarFrontView> fronts,
         IReadOnlyList<WarRegimentView> regiments,
         IReadOnlyList<WarOffensiveView> offensives,
-        IReadOnlyList<WarEffectView> effects)
+        IReadOnlyList<WarEffectView> effects,
+        IReadOnlyList<WarContractView> contracts = null,
+        IReadOnlyList<WarBattleFlareView> battleFlares = null,
+        WarWorldEventView activeWorldEvent = default)
     {
         Revision = revision;
         GameTime = gameTime;
@@ -358,6 +830,9 @@ internal readonly struct WarSnapshotView
         Regiments = regiments ?? Array.Empty<WarRegimentView>();
         Offensives = offensives ?? Array.Empty<WarOffensiveView>();
         Effects = effects ?? Array.Empty<WarEffectView>();
+        Contracts = contracts ?? Array.Empty<WarContractView>();
+        BattleFlares = battleFlares ?? Array.Empty<WarBattleFlareView>();
+        ActiveWorldEvent = activeWorldEvent;
     }
 }
 
@@ -374,10 +849,144 @@ internal static class WarState
     private static TryGetPoolHandler tryGetPool;
     private static Action resetScene;
 
+    private static Func<byte> localSide;
+    private static Func<byte, WarSeatView> getSeat;
+    private static Func<WarOrderResult> takeSeat;
+    private static Func<WarOrderResult> releaseSeat;
+    private static Func<ulong, WarOrderResult> appointSeat;
+    private static Func<WarOrder, WarOrderPreview> previewOrder;
+    private static Func<WarOrder, WarOrderResult> submitOrder;
+
+    private static Func<byte, float, bool> trySpendPool;
+    private static Action<WarEffectSpec> addOrUpdateEffect;
+    private static Func<string, int> removeEffectsBySource;
+    private static Action<byte, int, string> emitOpsContract;
+    private static Func<IReadOnlyList<WarOpsSiteView>> getOpsSites;
+    private static Func<int> getOpsRevision;
+    private static Func<byte, int, int, int, float, float, IReadOnlyList<WarOpsActionChoice>> getOpsActionsAt;
+    private static Func<byte, WarOpsActionId, int, int, int, float, float, WarOpsResult> callOpsAction;
+    private static Action<byte, int, int> aiOpsPlanner;
+
+    private static Func<byte, float> getMorale;
+    private static Func<byte, WarDoctrine> getDoctrine;
+    private static Func<byte, WarDoctrine, WarOrderResult> setDoctrine;
+    private static Func<byte, float> getOpsCostFactor;
+    private static Func<byte, WarCabinetCardView> getCabinetCard;
+    private static Func<byte, int, int, WarOrderResult> pickCabinetChoice;
+    private static Func<int, WarOrderResult> acceptContract;
+    private static Func<int, WarOrderResult> cancelContract;
+
+    private static WarOrderPreview activePreview;
+    private static int previewRevision;
+    private static string lastCausalSentence = string.Empty;
+    private static float lastCausalTime = -1f;
+
     public static bool Available => available != null && available();
     public static int Revision => revision != null ? revision() : 0;
     public static float GameTime => gameTime != null ? gameTime() : 0f;
+    public static byte LocalSide => localSide != null ? localSide() : (byte)0;
     public static WarSnapshotView Snapshot => snapshot != null ? snapshot() : WarSnapshotView.Empty;
+    public static WarOrderPreview ActivePreview => activePreview;
+    public static int PreviewRevision => previewRevision;
+    public static string LastCausalSentence => lastCausalSentence;
+    public static float LastCausalTime => lastCausalTime;
+    public static IReadOnlyList<WarOpsSiteView> OpsSites => getOpsSites != null ? getOpsSites() : Array.Empty<WarOpsSiteView>();
+    public static int OpsRevision => getOpsRevision != null ? getOpsRevision() : 0;
+
+    public static WarDoctrine ActiveDoctrine => GetDoctrine(LocalSide);
+    public static WarCabinetCardView ActiveCabinetCard => GetCabinetCard(LocalSide);
+    public static WarWorldEventView ActiveWorldEvent => Snapshot.ActiveWorldEvent;
+    public static IReadOnlyList<WarContractView> Contracts => Snapshot.Contracts;
+    public static IReadOnlyList<WarBattleFlareView> BattleFlares => Snapshot.BattleFlares;
+
+    public static float GetMorale(byte side) =>
+        getMorale != null && side != 0 ? getMorale(side) : 50f;
+
+    public static WarDoctrine GetDoctrine(byte side) =>
+        getDoctrine != null && side != 0 ? getDoctrine(side) : WarDoctrine.None;
+
+    public static float GetOpsCostFactor(byte side) =>
+        getOpsCostFactor != null && side != 0 ? getOpsCostFactor(side) : 1f;
+
+    public static WarOrderResult SetDoctrine(WarDoctrine doctrine) =>
+        SetDoctrine(LocalSide, doctrine);
+
+    public static WarOrderResult SetDoctrine(byte side, WarDoctrine doctrine)
+    {
+        if (setDoctrine == null)
+            return new WarOrderResult(false, "War Spine not active");
+        WarOrderResult res = setDoctrine(side, doctrine);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        return res;
+    }
+
+    public static WarCabinetCardView GetCabinetCard(byte side) =>
+        getCabinetCard != null && side != 0 ? getCabinetCard(side) : default;
+
+    public static WarOrderResult PickCabinetChoice(int cardSerial, int choiceIndex) =>
+        PickCabinetChoice(LocalSide, cardSerial, choiceIndex);
+
+    public static WarOrderResult PickCabinetChoice(byte side, int cardSerial, int choiceIndex)
+    {
+        if (pickCabinetChoice == null)
+            return new WarOrderResult(false, "War Spine not active");
+        WarOrderResult res = pickCabinetChoice(side, cardSerial, choiceIndex);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        return res;
+    }
+
+    public static WarOrderResult AcceptContract(int contractId) =>
+        acceptContract != null ? acceptContract(contractId) : new WarOrderResult(false, "War Spine not active");
+
+    public static WarOrderResult CancelContract(int contractId) =>
+        cancelContract != null ? cancelContract(contractId) : new WarOrderResult(false, "War Spine not active");
+
+    public static bool TryGetLatestFlare(out WarBattleFlareView flare)
+    {
+        IReadOnlyList<WarBattleFlareView> list = BattleFlares;
+        if (list != null && list.Count > 0)
+        {
+            flare = list[list.Count - 1];
+            return true;
+        }
+        flare = default;
+        return false;
+    }
+
+    public static bool TrySpendPool(byte side, float cost) =>
+        trySpendPool != null && trySpendPool(side, cost);
+
+    public static void AddOrUpdateEffect(WarEffectSpec spec) =>
+        addOrUpdateEffect?.Invoke(spec);
+
+    public static int RemoveEffectsBySource(string sourceId) =>
+        removeEffectsBySource != null ? removeEffectsBySource(sourceId) : 0;
+
+    public static void EmitOpsContract(byte side, int zoneId, string sourceLabel) =>
+        emitOpsContract?.Invoke(side, zoneId, sourceLabel);
+
+    public static IReadOnlyList<WarOpsActionChoice> GetOpsActionsAt(
+        byte side, int zoneId, int linkId, int unitId, float x, float z) =>
+        getOpsActionsAt != null ? getOpsActionsAt(side, zoneId, linkId, unitId, x, z) : Array.Empty<WarOpsActionChoice>();
+
+    public static WarOpsResult CallOpsAction(
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z)
+    {
+        if (callOpsAction == null)
+            return new WarOpsResult(false, "OPS not active");
+        WarOpsResult res = callOpsAction(side, actionId, zoneId, linkId, unitId, x, z);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        return res;
+    }
+
+    public static void RegisterAiOpsPlanner(Action<byte, int, int> onOffensiveStep) =>
+        aiOpsPlanner = onOffensiveStep;
+
+    public static void InvokeAiOpsPlanner(byte side, int frontId, int targetZoneId) =>
+        aiOpsPlanner?.Invoke(side, frontId, targetZoneId);
 
     public static bool TryGetZone(int zoneId, out WarZoneView zone)
     {
@@ -391,6 +1000,53 @@ internal static class WarState
         if (tryGetPool != null) return tryGetPool(side, out pool);
         pool = default;
         return false;
+    }
+
+    public static WarSeatView GetSeat(byte side) =>
+        getSeat != null ? getSeat(side) : new WarSeatView(side, false, string.Empty, 0UL, false, false);
+
+    public static WarOrderResult TakeSeat() =>
+        takeSeat != null ? takeSeat() : new WarOrderResult(false, "War Spine not active");
+
+    public static WarOrderResult ReleaseSeat() =>
+        releaseSeat != null ? releaseSeat() : new WarOrderResult(false, "War Spine not active");
+
+    public static WarOrderResult AppointSeat(ulong playerId) =>
+        appointSeat != null ? appointSeat(playerId) : new WarOrderResult(false, "War Spine not active");
+
+    public static WarOrderPreview PreviewOrder(WarOrder order) =>
+        previewOrder != null ? previewOrder(order) : default;
+
+    public static void SetActivePreview(WarOrderPreview preview)
+    {
+        activePreview = preview;
+        previewRevision++;
+    }
+
+    public static void ClearActivePreview()
+    {
+        if (!activePreview.Valid && string.IsNullOrEmpty(activePreview.SummaryLine)) return;
+        activePreview = default;
+        previewRevision++;
+    }
+
+    public static WarOrderResult SubmitOrder(WarOrder order)
+    {
+        if (submitOrder == null)
+            return new WarOrderResult(false, "War Spine not active");
+        WarOrderResult result = submitOrder(order);
+        if (!string.IsNullOrEmpty(result.CausalSentence))
+            RecordCausalFeedback(result.CausalSentence, GameTime);
+        if (result.Accepted)
+            ClearActivePreview();
+        return result;
+    }
+
+    public static void RecordCausalFeedback(string sentence, float atGameTime)
+    {
+        if (string.IsNullOrEmpty(sentence)) return;
+        lastCausalSentence = sentence;
+        lastCausalTime = atGameTime;
     }
 
     public static void Bind(
@@ -411,6 +1067,112 @@ internal static class WarState
         resetScene = onResetScene;
     }
 
+    public static void BindSeatAndOrders(
+        Func<byte> onLocalSide,
+        Func<byte, WarSeatView> onGetSeat,
+        Func<WarOrderResult> onTakeSeat,
+        Func<WarOrderResult> onReleaseSeat,
+        Func<ulong, WarOrderResult> onAppointSeat,
+        Func<WarOrder, WarOrderPreview> onPreviewOrder,
+        Func<WarOrder, WarOrderResult> onSubmitOrder)
+    {
+        localSide = onLocalSide;
+        getSeat = onGetSeat;
+        takeSeat = onTakeSeat;
+        releaseSeat = onReleaseSeat;
+        appointSeat = onAppointSeat;
+        previewOrder = onPreviewOrder;
+        submitOrder = onSubmitOrder;
+    }
+
+    public static void UnbindSeatAndOrders()
+    {
+        localSide = null;
+        getSeat = null;
+        takeSeat = null;
+        releaseSeat = null;
+        appointSeat = null;
+        previewOrder = null;
+        submitOrder = null;
+        activePreview = default;
+        previewRevision++;
+        lastCausalSentence = string.Empty;
+        lastCausalTime = -1f;
+    }
+
+    public static void BindWarOpsHost(
+        Func<byte, float, bool> onTrySpendPool,
+        Action<WarEffectSpec> onAddOrUpdateEffect,
+        Func<string, int> onRemoveEffectsBySource,
+        Action<byte, int, string> onEmitOpsContract)
+    {
+        trySpendPool = onTrySpendPool;
+        addOrUpdateEffect = onAddOrUpdateEffect;
+        removeEffectsBySource = onRemoveEffectsBySource;
+        emitOpsContract = onEmitOpsContract;
+    }
+
+    public static void UnbindWarOpsHost()
+    {
+        trySpendPool = null;
+        addOrUpdateEffect = null;
+        removeEffectsBySource = null;
+        emitOpsContract = null;
+    }
+
+    public static void BindOps(
+        Func<IReadOnlyList<WarOpsSiteView>> onOpsSites,
+        Func<int> onOpsRevision,
+        Func<byte, int, int, int, float, float, IReadOnlyList<WarOpsActionChoice>> onGetActionsAt,
+        Func<byte, WarOpsActionId, int, int, int, float, float, WarOpsResult> onCallAction)
+    {
+        getOpsSites = onOpsSites;
+        getOpsRevision = onOpsRevision;
+        getOpsActionsAt = onGetActionsAt;
+        callOpsAction = onCallAction;
+    }
+
+    public static void UnbindOps()
+    {
+        getOpsSites = null;
+        getOpsRevision = null;
+        getOpsActionsAt = null;
+        callOpsAction = null;
+        aiOpsPlanner = null;
+    }
+
+    public static void BindUnifiedLayers(
+        Func<byte, float> onGetMorale,
+        Func<byte, WarDoctrine> onGetDoctrine,
+        Func<byte, WarDoctrine, WarOrderResult> onSetDoctrine,
+        Func<byte, float> onGetOpsCostFactor,
+        Func<byte, WarCabinetCardView> onGetCabinetCard,
+        Func<byte, int, int, WarOrderResult> onPickCabinetChoice,
+        Func<int, WarOrderResult> onAcceptContract,
+        Func<int, WarOrderResult> onCancelContract)
+    {
+        getMorale = onGetMorale;
+        getDoctrine = onGetDoctrine;
+        setDoctrine = onSetDoctrine;
+        getOpsCostFactor = onGetOpsCostFactor;
+        getCabinetCard = onGetCabinetCard;
+        pickCabinetChoice = onPickCabinetChoice;
+        acceptContract = onAcceptContract;
+        cancelContract = onCancelContract;
+    }
+
+    public static void UnbindUnifiedLayers()
+    {
+        getMorale = null;
+        getDoctrine = null;
+        setDoctrine = null;
+        getOpsCostFactor = null;
+        getCabinetCard = null;
+        pickCabinetChoice = null;
+        acceptContract = null;
+        cancelContract = null;
+    }
+
     public static void Unbind()
     {
         available = null;
@@ -420,9 +1182,20 @@ internal static class WarState
         tryGetZone = null;
         tryGetPool = null;
         resetScene = null;
+        UnbindSeatAndOrders();
+        UnbindWarOpsHost();
+        UnbindOps();
+        UnbindUnifiedLayers();
     }
 
-    public static void ResetForScene() => resetScene?.Invoke();
+    public static void ResetForScene()
+    {
+        activePreview = default;
+        previewRevision++;
+        lastCausalSentence = string.Empty;
+        lastCausalTime = -1f;
+        resetScene?.Invoke();
+    }
 
     public static void ClearBindings() => Unbind();
 }

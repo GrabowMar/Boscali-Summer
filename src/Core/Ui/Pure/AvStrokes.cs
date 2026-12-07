@@ -90,7 +90,10 @@ public static class AvStrokes
         return ok;
     }
 
-    public static bool DashedLine(AvQuadBuffer b, float ax, float ay, float bx, float by, float dash, float gap, float width, Rgba c)
+    public static bool DashedLine(AvQuadBuffer b, float ax, float ay, float bx, float by, float dash, float gap, float width, Rgba c) =>
+        DashedLine(b, ax, ay, bx, by, dash, gap, width, c, 0f);
+
+    public static bool DashedLine(AvQuadBuffer b, float ax, float ay, float bx, float by, float dash, float gap, float width, Rgba c, float offset)
     {
         if (float.IsNaN(ax) || float.IsNaN(ay) || float.IsNaN(bx) || float.IsNaN(by)) return true;
         if (dash <= 0f || gap < 0f) return true;
@@ -100,13 +103,17 @@ public static class AvStrokes
         if (len < 1e-4f) return true;
 
         float ux = dx / len, uy = dy / len;
+        float period = dash + gap;
+        float phase = period > 0f ? ((offset % period) + period) % period : 0f;
         bool ok = true;
-        float t = 0f;
+        float t = -phase;
         while (t < len)
         {
+            float t0 = t < 0f ? 0f : t;
             float t1 = System.Math.Min(t + dash, len);
-            ok &= Line(b, ax + ux * t, ay + uy * t, ax + ux * t1, ay + uy * t1, width, c);
-            t += dash + gap;
+            if (t1 > t0)
+                ok &= Line(b, ax + ux * t0, ay + uy * t0, ax + ux * t1, ay + uy * t1, width, c);
+            t += period;
         }
         return ok;
     }
@@ -125,7 +132,10 @@ public static class AvStrokes
         return ok;
     }
 
-    public static bool Arc(AvQuadBuffer b, float cx, float cy, float radius, float fromDeg, float toDeg, int segments, float width, Rgba c)
+    public static bool Arc(AvQuadBuffer b, float cx, float cy, float radius, float fromDeg, float toDeg, int segments, float width, Rgba c) =>
+        Arc(b, cx, cy, radius, fromDeg, toDeg, segments, width, c, 0f);
+
+    public static bool Arc(AvQuadBuffer b, float cx, float cy, float radius, float fromDeg, float toDeg, int segments, float width, Rgba c, float feather)
     {
         if (float.IsNaN(cx) || float.IsNaN(cy) || float.IsNaN(radius) || float.IsNaN(fromDeg) || float.IsNaN(toDeg)) return true;
         if (radius <= 0f) return true;
@@ -135,6 +145,7 @@ public static class AvStrokes
 
         double fromRad = fromDeg * System.Math.PI / 180.0;
         double stepRad = (toDeg - fromDeg) * System.Math.PI / 180.0 / segs;
+        Rgba fade = feather > 0f ? c.WithAlpha(0f) : default;
 
         bool ok = true;
         for (int i = 0; i < segs; i++)
@@ -150,9 +161,15 @@ public static class AvStrokes
             float innerAx = cx + cosA * (radius - hw), innerAy = cy + sinA * (radius - hw);
 
             ok &= b.Add(outerAx, outerAy, outerBx, outerBy, innerBx, innerBy, innerAx, innerAy, c, c, c, c);
+            if (feather > 0f)
+            {
+                float fo = radius + hw + feather, fi = System.Math.Max(0f, radius - hw - feather);
+                ok &= b.Add(outerAx, outerAy, outerBx, outerBy, cx + cosB * fo, cy + sinB * fo, cx + cosA * fo, cy + sinA * fo, c, c, fade, fade);
+                ok &= b.Add(innerAx, innerAy, innerBx, innerBy, cx + cosB * fi, cy + sinB * fi, cx + cosA * fi, cy + sinA * fi, c, c, fade, fade);
+            }
             if (b.Glow > 0f)
             {
-                float g = width * b.Glow, ro = radius + hw + g, ri = System.Math.Max(0f, radius - hw - g);
+                float g = width * b.Glow, ro = radius + hw + System.Math.Max(feather, g), ri = System.Math.Max(0f, radius - hw - System.Math.Max(feather, g));
                 Rgba halo = c.WithAlpha(c.A * b.GlowAlpha), none = c.WithAlpha(0f);
                 ok &= b.Add(outerAx, outerAy, outerBx, outerBy, cx + cosB * ro, cy + sinB * ro, cx + cosA * ro, cy + sinA * ro, halo, halo, none, none);
                 ok &= b.Add(innerAx, innerAy, innerBx, innerBy, cx + cosB * ri, cy + sinB * ri, cx + cosA * ri, cy + sinA * ri, halo, halo, none, none);
@@ -162,9 +179,12 @@ public static class AvStrokes
     }
 
     public static bool Ring(AvQuadBuffer b, float cx, float cy, float radius, int segments, float width, Rgba c) =>
-        Arc(b, cx, cy, radius, 0f, 360f, segments, width, c);
+        Arc(b, cx, cy, radius, 0f, 360f, segments, width, c, 0f);
 
-    public static bool DashedRing(AvQuadBuffer b, float cx, float cy, float radius, int dashes, float dutyCycle, float width, Rgba c)
+    public static bool DashedRing(AvQuadBuffer b, float cx, float cy, float radius, int dashes, float dutyCycle, float width, Rgba c) =>
+        DashedRing(b, cx, cy, radius, dashes, dutyCycle, width, c, 0f);
+
+    public static bool DashedRing(AvQuadBuffer b, float cx, float cy, float radius, int dashes, float dutyCycle, float width, Rgba c, float offsetDeg)
     {
         if (dashes < 1) return true;
 
@@ -174,8 +194,8 @@ public static class AvStrokes
         bool ok = true;
         for (int i = 0; i < dashes; i++)
         {
-            float from = i * step;
-            ok &= Arc(b, cx, cy, radius, from, from + dashSpan, 2, width, c);
+            float from = offsetDeg + i * step;
+            ok &= Arc(b, cx, cy, radius, from, from + dashSpan, 2, width, c, 0f);
         }
         return ok;
     }

@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.marci.boscalisummer";
     public const string PluginName = "Boscali Summer";
-    public const string PluginVersion = "0.2.17.2";
+    public const string PluginVersion = "0.2.17.3";
 
     internal static new ManualLogSource Logger { get; private set; }
     internal static SettingsRegistry Settings { get; private set; }
@@ -53,10 +53,29 @@ public sealed class Plugin : BaseUnityPlugin
         var bootClock = System.Diagnostics.Stopwatch.StartNew();
         Logger.LogInfo(Banner);
 
+        if (!UnityEngine.Application.isBatchMode)
+        {
+            try
+            {
+                UnityEngine.AudioConfiguration audioCfg = UnityEngine.AudioSettings.GetConfiguration();
+                if (audioCfg.numVirtualVoices < 2048)
+                {
+                    int prev = audioCfg.numVirtualVoices;
+                    audioCfg.numVirtualVoices = 2048;
+                    if (UnityEngine.AudioSettings.Reset(audioCfg))
+                        Logger.LogInfo($"Audio: raised virtual voice budget {prev} -> {audioCfg.numVirtualVoices}.");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ModLog.WarnOnce("Plugin.AudioConfig", ex);
+            }
+        }
+
         Settings = new SettingsRegistry(Config);
 
         if (BoscaliSummer.Core.Effects.AssetStore.Mount() == 0)
-            Logger.LogError("assets folder missing next to BoscaliSummer.dll - reinstall the full mod archive");
+            Logger.LogError("no mod assets found in BoscaliSummer.dll or adjacent assets/ folder - re-download BoscaliSummer.dll");
         AvStyleHost.Configure(Paths.ConfigPath, Logger.LogInfo, Logger.LogWarning);
         AvBundle.Load(Logger.LogInfo);
 

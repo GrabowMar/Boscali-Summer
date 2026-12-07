@@ -39,7 +39,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         this.clientBoard = clientBoard;
         ShortName = "SET";
         Rail = new MfdRailInfo("SETTINGS", AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
-        ApplyDisplayEffects();
         configFile = settings?.File;
         if (configFile != null) configFile.SettingChanged += OnSettingChanged;
     }
@@ -83,7 +82,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         ApplyPending();
         bool visible = Visible && DynamicMap.mapMaximized;
         if (!visible && maintenanceAction != MaintenanceAction.None) CancelMaintenance();
-        if (surface != null && surface.activeSelf != visible) surface.SetActive(visible);
+        if (surface != null) AvBind.Active(surface, visible);
     }
 
     private static bool HostAuthority() => GameAccess.IsServer();
@@ -113,7 +112,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private void BuildConsoles(RectTransform body, float height)
     {
         clientCon = BuildConsole(body, height, false);
-        clientCon.PageChanged += _ => CancelMaintenance();
+        clientCon.PageChanged += p => { CancelMaintenance(); if (p == CSaves) savesDirty = true; };
         serverCon = BuildConsole(body, height, true);
         ApplyMode(lastServerMode);
     }
@@ -186,16 +185,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         actionEchoUntil = Time.unscaledTime + 1.6f;
     }
 
-    private void ApplyDisplayEffects()
-    {
-        if (ui == null) return;
-        AvDisplayGlass.Configure(ui.DisplayEffects.Value, ui.DisplayGlass.Value,
-            ui.DisplayAutoLight.Value, ui.DisplayScanlines.Value, ui.DisplayVignette.Value);
-    }
-
     private void ApplyPending()
     {
-        if (appearancePending || layoutPending) ApplyDisplayEffects();
         if (layoutPending) CommandOverlayState.NotifyLayoutChanged();
         if (appearancePending || layoutPending) CommandOverlayState.NotifyAppearanceChanged();
         if (overlayPending) CommandOverlayState.NotifyGridOverlayChanged();
@@ -289,50 +280,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private SetRingCell PercentRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,
         float min, float max, float step, string help, Func<bool> enabled = null, Func<string> reason = null) =>
         EntryRing(flow, row, page, title, entry, min, max, step, v => AvNum.Percent(v), help, enabled, reason);
-
-    private AvRow Stepper(AvFlow flow, int page, string title, Func<string> get, Action<int> change,
-        Func<bool> decrease, Func<bool> increase, string help, Func<bool> enabled = null,
-        Func<string> reason = null, bool readOnlyValue = false)
-    {
-        var row = new AvRow(flow.Content);
-        AvControl minus = row.AddTrailing(new AvControl.Spec("", () =>
-        {
-            if ((enabled != null && !enabled()) || !decrease()) return;
-            change(-1);
-            Echo(title + " — " + get());
-            Changed();
-        }, AvButtonStyle.Quiet, AvIcon.Minus));
-        AvControl plus = row.AddTrailing(new AvControl.Spec("", () =>
-        {
-            if ((enabled != null && !enabled()) || !increase()) return;
-            change(1);
-            Echo(title + " — " + get());
-            Changed();
-        }, AvButtonStyle.Quiet, AvIcon.Plus));
-        bool init = false, lastAvail = false, lastDec = false, lastInc = false;
-        string lastText = null, lastWhy = null;
-        void Refresh()
-        {
-            bool avail = enabled == null || enabled();
-            bool dec = avail && decrease();
-            bool inc = avail && increase();
-            string text = avail || readOnlyValue ? get() : "--";
-            string why = avail ? help : (reason != null ? reason() : help);
-            if (init && avail == lastAvail && dec == lastDec && inc == lastInc && text == lastText && why == lastWhy)
-                return;
-            init = true; lastAvail = avail; lastDec = dec; lastInc = inc; lastText = text; lastWhy = why;
-            minus.Interactable = dec;
-            plus.Interactable = inc;
-            row.Help = why;
-            minus.Help = avail ? help + " Previous / decrease. " + text : why;
-            plus.Help = avail ? help + " Next / increase. " + text : why;
-            row.Set(title, avail ? "" : why, text, AvState.Info);
-        }
-        flow.Add(row);
-        Refresh();
-        flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
-        return row;
-    }
 
     protected override void Clear()
     {

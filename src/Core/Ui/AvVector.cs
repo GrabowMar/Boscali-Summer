@@ -36,13 +36,13 @@ public sealed class AvVector : MaskableGraphic
 
     private ulong committedHash;
     private int committedCount = -1;
+    private bool geometryDirty;
 
     public void Commit(bool force = false)
     {
         AvQuadBuffer b = Buffer;
         if (force)
         {
-            if (b != null) b.Hashing = false;
             committedCount = -1;
             SetVerticesDirty();
             return;
@@ -53,15 +53,29 @@ public sealed class AvVector : MaskableGraphic
         SetVerticesDirty();
     }
 
+    public override void SetVerticesDirty()
+    {
+        base.SetVerticesDirty();
+        geometryDirty = true;
+        HudLayer.TrackDirtyVector(this);
+    }
+
+    internal void FlushGeometryIfDirty()
+    {
+        if (!geometryDirty || !isActiveAndEnabled) return;
+        UpdateGeometry();
+    }
+
     private Mesh mesh;
     private Vector3[] verts;
-    private Color[] cols;
+    private Color32[] cols;
     private Vector2[] uvs;
     private int[] tris;
     private int meshQuads = -1;
 
     protected override void UpdateGeometry()
     {
+        geometryDirty = false;
         AvQuadBuffer b = Buffer;
         int n = b != null ? b.Count : 0;
         if (mesh == null)
@@ -77,14 +91,18 @@ public sealed class AvVector : MaskableGraphic
             return;
         }
 
-        int cap = 4 * b.Capacity;
+        int needQuads = 1;
+        while (needQuads < n && needQuads < b.Capacity) needQuads <<= 1;
+        if (needQuads > b.Capacity) needQuads = b.Capacity;
+
+        int cap = 4 * needQuads;
         if (verts == null || verts.Length < cap)
         {
             verts = new Vector3[cap];
-            cols = new Color[cap];
+            cols = new Color32[cap];
             uvs = new Vector2[cap];
-            tris = new int[6 * b.Capacity];
-            for (int q = 0, t = 0; q < b.Capacity; q++, t += 6)
+            tris = new int[6 * needQuads];
+            for (int q = 0, t = 0; q < needQuads; q++, t += 6)
             {
                 int i = q * 4;
                 tris[t] = i; tris[t + 1] = i + 1; tris[t + 2] = i + 2;
@@ -102,7 +120,9 @@ public sealed class AvVector : MaskableGraphic
         {
             verts[i] = new Vector3(x[i], y[i], 0f);
             Rgba s = c[i];
-            cols[i] = plain ? new Color(s.R, s.G, s.B, s.A) : new Color(s.R * tint.r, s.G * tint.g, s.B * tint.b, s.A * tint.a);
+            cols[i] = plain
+                ? new Color32(Byte(s.R), Byte(s.G), Byte(s.B), Byte(s.A))
+                : new Color32(Byte(s.R * tint.r), Byte(s.G * tint.g), Byte(s.B * tint.b), Byte(s.A * tint.a));
         }
 
         if (n != meshQuads)
@@ -122,40 +142,13 @@ public sealed class AvVector : MaskableGraphic
         canvasRenderer.SetMesh(mesh);
     }
 
+    private static byte Byte(float v) => v <= 0f ? (byte)0 : v >= 1f ? (byte)255 : (byte)(v * 255f + 0.5f);
+
     protected override void OnDestroy()
     {
+        HudLayer.UntrackDirtyVector(this);
         if (mesh != null) Destroy(mesh);
         mesh = null;
         base.OnDestroy();
-    }
-
-    protected override void OnPopulateMesh(VertexHelper vh)
-    {
-        vh.Clear();
-
-        AvQuadBuffer buffer = Buffer;
-        if (buffer == null || buffer.Count <= 0) return;
-
-        Color tint = color;
-        float[] x = buffer.X, y = buffer.Y;
-        Rgba[] c = buffer.C;
-
-        var vert = UIVertex.simpleVert;
-        for (int q = 0; q < buffer.Count; q++)
-        {
-            int i = q * 4;
-            int baseIndex = vh.currentVertCount;
-
-            for (int v = 0; v < 4; v++)
-            {
-                Rgba source = c[i + v];
-                vert.position = new Vector3(x[i + v], y[i + v], 0f);
-                vert.color = new Color(source.R * tint.r, source.G * tint.g, source.B * tint.b, source.A * tint.a);
-                vh.AddVert(vert);
-            }
-
-            vh.AddTriangle(baseIndex, baseIndex + 1, baseIndex + 2);
-            vh.AddTriangle(baseIndex + 2, baseIndex + 3, baseIndex);
-        }
     }
 }

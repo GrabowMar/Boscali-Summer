@@ -76,14 +76,14 @@ namespace BoscaliSummer.Core.Ui
         private readonly HashSet<string> initialOff = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<AvCell> cells = new List<AvCell>();
         private readonly AvSection[] sections = new AvSection[Categories.Length];
-        private AvWindow window;
-        private string mission;
+        private AvWindow window, parkedWindow;
+        private string mission, parkedMission;
         private AvChip modeChip;
         private AvReadout tally;
         private AvHazardBar cockpitLoad, battlefieldLoad;
         private InfoHead infoHead;
         private AvNote infoBody, infoEffect;
-        private bool applyingProfile, pendingRebuild;
+        private bool applyingProfile, pendingRebuild, profileDirty;
 
         internal ModuleMetadata[] Offered = Array.Empty<ModuleMetadata>();
 
@@ -95,7 +95,7 @@ namespace BoscaliSummer.Core.Ui
             {
                 pendingRebuild = false;
                 bool wasSystems = systemsPage;
-                if (window != null) Close();
+                if (window != null) Close(destroy: true);
                 UpdateDashboard();
                 if (wasSystems && window != null) SelectPage(true);
                 return;
@@ -103,15 +103,53 @@ namespace BoscaliSummer.Core.Ui
             UpdateDashboard();
         }
 
-        private void OnDisable() => Close();
+        private void OnDisable() => Close(destroy: false);
+
+        private void OnDestroy() => Close(destroy: true);
 
         private void OnProfileChanged()
         {
+            profileDirty = true;
             if (!applyingProfile && window != null) pendingRebuild = true;
         }
 
         private void Open(string name)
         {
+            bool canReuse = parkedWindow != null && parkedWindow.Root != null && !profileDirty &&
+                parkedMission == name && parkedMenu == nativeMenu;
+            if (canReuse)
+            {
+                window = parkedWindow;
+                parkedWindow = null;
+                mission = name;
+                pendingRebuild = false;
+                off.Clear();
+                foreach (ModuleMetadata module in Offered)
+                    if (!MissionProfile.AllowsModule(module.Id)) off.Add(module.Id);
+                initialOff.Clear();
+                initialOff.UnionWith(off);
+                deck = parkedDeck;
+                systems = parkedSystems;
+                parkedDeck = null;
+                parkedSystems = null;
+                RefreshCells();
+                deck?.Refresh();
+                window.Show();
+                MissionProfile.Changed -= OnProfileChanged;
+                MissionProfile.Changed += OnProfileChanged;
+                Active = this;
+                return;
+            }
+
+            if (parkedWindow != null)
+            {
+                if (parkedWindow.Root != null) Destroy(parkedWindow.Root.gameObject);
+                parkedWindow = null;
+                parkedDeck = null;
+                parkedSystems = null;
+            }
+
+            profileDirty = false;
             mission = name;
             pendingRebuild = false;
             off.Clear();
@@ -357,17 +395,34 @@ namespace BoscaliSummer.Core.Ui
             else Close();
         }
 
-        private void Close()
+        private void Close(bool destroy = false)
         {
             MissionProfile.Changed -= OnProfileChanged;
             pendingRebuild = false;
             RestoreNative();
             if (Active == this) Active = null;
-            if (window == null) return;
-            AvWindow closing = window;
+            if (window == null && parkedWindow == null) return;
+            AvWindow closing = window ?? parkedWindow;
             window = null;
-            closing.Hide();
-            Destroy(closing.Root.gameObject);
+            if (closing != null) closing.Hide();
+
+            if (destroy || profileDirty)
+            {
+                parkedWindow = null;
+                parkedDeck = null;
+                parkedSystems = null;
+                parkedMenu = null;
+                parkedMission = null;
+                if (closing != null && closing.Root != null) Destroy(closing.Root.gameObject);
+            }
+            else
+            {
+                parkedWindow = closing;
+                parkedMission = mission;
+                parkedMenu = nativeMenu;
+                parkedDeck = deck;
+                parkedSystems = systems;
+            }
             deck = null;
             systems = null;
             nativeMenu = null;
@@ -413,7 +468,7 @@ namespace BoscaliSummer.Core.Ui
 
             public override float Measure(float width)
             {
-                Flow.Relayout();
+                Flow.EnsureLayout(width);
                 return Flow.ContentHeight;
             }
         }

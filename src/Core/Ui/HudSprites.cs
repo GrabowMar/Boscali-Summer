@@ -58,7 +58,7 @@ internal static class HudSprites
 
     private static Sprite Finish(Texture2D texture, Vector4 border)
     {
-        texture.Apply(false, false);
+        texture.Apply(false, true);
         Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect, border);
         sprite.name = texture.name;
         sprite.hideFlags = HideFlags.HideAndDontSave;

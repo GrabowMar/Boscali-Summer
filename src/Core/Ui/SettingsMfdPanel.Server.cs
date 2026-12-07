@@ -103,14 +103,47 @@ internal sealed partial class SettingsMfdPanel
                 else
                 {
                     dials = null;
-                    Stepper(flow, page, row.Label, () => row.ValueText,
-                        d => { table.Step(row.Id, d); table.Refresh(); },
-                        () => RowInteractive(row) && row.CanDecrease,
-                        () => RowInteractive(row) && row.CanIncrease,
-                        row.Help, () => RowInteractive(row), () => RowReason(row), readOnlyValue: true);
+                    ServerStepper(flow, page, table, row);
                 }
             }
         }
+    }
+
+    private void ServerStepper(AvFlow flow, int page, HostSettingsTable table, HostSettingView row)
+    {
+        AvStepper stepper = null;
+        void Step(int delta)
+        {
+            if (!RowInteractive(row)) return;
+            bool allowed = delta < 0 ? row.CanDecrease : row.CanIncrease;
+            if (!allowed) return;
+            table.Step(row.Id, delta);
+            table.Refresh();
+            Echo(row.Label + " — " + row.ValueText);
+            Changed();
+            stepper?.Refresh();
+        }
+        stepper = flow.Add(new AvStepper(flow.Content, row.Label, () => row.ValueText, () => Step(-1), () => Step(1)));
+        bool init = false, lastAvail = false, lastDec = false, lastInc = false;
+        string lastText = null, lastWhy = null;
+        void Refresh()
+        {
+            bool avail = RowInteractive(row);
+            bool dec = avail && row.CanDecrease;
+            bool inc = avail && row.CanIncrease;
+            string text = row.ValueText;
+            string why = RowReason(row);
+            if (init && avail == lastAvail && dec == lastDec && inc == lastInc && text == lastText && why == lastWhy)
+                return;
+            init = true; lastAvail = avail; lastDec = dec; lastInc = inc; lastText = text; lastWhy = why;
+            stepper.Minus.Interactable = dec;
+            stepper.Plus.Interactable = inc;
+            stepper.Minus.Help = avail ? row.Help + " Previous / decrease. " + text : why;
+            stepper.Plus.Help = avail ? row.Help + " Next / increase. " + text : why;
+            stepper.Refresh();
+        }
+        Refresh();
+        flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
     }
 
     private void ServerToggleCell(AvFlow flow, int page, HostSettingsTable table, HostSettingView row)

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Profiling;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -16,8 +15,7 @@ public static class AvBlurSource
     private static RenderTexture a, b, c;
     private static Material blur;
     private static CommandBuffer cmd;
-    private static int frames;
-    private static Recorder recorder;
+    private static Camera[] camBuf = new Camera[8];
     private static bool enabled;
 
     public static bool Enabled
@@ -46,12 +44,21 @@ public static class AvBlurSource
         if (users == 0) Unhook();
     }
 
+    internal static void Teardown()
+    {
+        Unhook();
+        users = 0;
+        failed = false;
+        nextGrab = 0f;
+        if (blur != null) { Object.Destroy(blur); blur = null; }
+    }
+
     private static void Hook()
     {
         if (hooked || failed || !Enabled) return;
         Shader s = AvBundle.Shader("NOA/UI/Blur");
         if (s == null) { failed = true; return; }
-        if (blur == null) blur = new Material(s) { name = "NOA UI Blur" };
+        if (blur == null) blur = new Material(s) { name = "NOA UI Blur", hideFlags = HideFlags.HideAndDontSave };
         RenderPipelineManager.endCameraRendering += OnEndCamera;
         hooked = true;
     }
@@ -71,8 +78,8 @@ public static class AvBlurSource
     private static void OnEndCamera(ScriptableRenderContext ctx, Camera cam)
     {
         if (!Enabled || users == 0 || cam == null || cam.targetTexture != null || cam.cameraType != CameraType.Game) return;
-        if (cam != LastScreenCamera()) return;
         if (Time.unscaledTime < nextGrab) return;
+        if (cam != LastScreenCamera()) return;
         nextGrab = Time.unscaledTime + Interval;
         try
         {
@@ -100,7 +107,6 @@ public static class AvBlurSource
 
             Graphics.ExecuteCommandBuffer(cmd);
             grabOk = true;
-            frames++;
         }
         catch (System.Exception ex)
         {
@@ -112,68 +118,34 @@ public static class AvBlurSource
 
     private static Camera LastScreenCamera()
     {
+        int total = Camera.allCamerasCount;
+        if (total <= 0) return null;
+        if (camBuf.Length < total) camBuf = new Camera[Mathf.NextPowerOfTwo(total)];
+        int got = Camera.GetAllCameras(camBuf);
         Camera best = null;
-        foreach (Camera cam in Camera.allCameras)
-            if (cam.enabled && cam.cameraType == CameraType.Game && cam.targetTexture == null && (best == null || cam.depth > best.depth)) best = cam;
+        for (int i = 0; i < got; i++)
+        {
+            Camera cam = camBuf[i];
+            if (cam != null && cam.enabled && cam.cameraType == CameraType.Game && cam.targetTexture == null &&
+                (best == null || cam.depth > best.depth))
+                best = cam;
+        }
         return best;
     }
-
-    public static Dictionary<string, object> Probe()
-    {
-        if (recorder == null) { recorder = Recorder.Get("NOA.UI.Blur"); recorder.enabled = true; }
-        return new Dictionary<string, object>
-        {
-            { "grabOk", grabOk }, { "failed", failed }, { "frames", frames },
-            { "blurGpuMs", recorder.isValid ? recorder.gpuElapsedNanoseconds / 1e6 : -1.0 },
-            { "meanLuma", MeanLuma(c) }, { "lumaA", MeanLuma(a) },
-            { "frostLayers", CountFrost() },
-        };
-    }
-
-    private static double MeanLuma(RenderTexture rt)
-    {
-        if (!grabOk || rt == null) return -1.0;
-        RenderTexture prev = RenderTexture.active;
-        var t = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
-        RenderTexture.active = rt;
-        t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-        RenderTexture.active = prev;
-        double sum = 0;
-        Color32[] px = t.GetPixels32();
-        foreach (Color32 p in px) sum += (p.r + p.g + p.b) / 3.0;
-        Object.Destroy(t);
-        return px.Length > 0 ? sum / px.Length : -1.0;
-    }
-
-    private static string CountFrost() => AvFrost.CountText();
 }
 
 [RequireComponent(typeof(RawImage))]
 public sealed class AvFrost : MonoBehaviour
 {
-    private static readonly List<AvFrost> all = new List<AvFrost>(16);
-
-    internal static string CountText()
-    {
-        int total = 0, shown = 0;
-        for (int i = all.Count - 1; i >= 0; i--)
-        {
-            AvFrost f = all[i];
-            if (f == null) { all.RemoveAt(i); continue; }
-            if (!f.gameObject.activeInHierarchy) continue;
-            total++;
-            RawImage img = f.image;
-            if (img != null && img.enabled && img.texture != null) shown++;
-        }
-        return shown + "/" + total;
-    }
-
     private RawImage img;
     private RawImage image => img != null ? img : img = GetComponent<RawImage>();
     private RectTransform rect => (RectTransform)transform;
     private readonly Vector3[] corners = new Vector3[4];
     private Image backdrop;
     private Color backdropTint;
+    private Canvas hostCanvas;
+    private float bleed;
+    private bool leaseHeld;
 
     public static AvFrost Add(RectTransform parent, string name, float bleed, float inset = 0f)
     {
@@ -191,36 +163,82 @@ public sealed class AvFrost : MonoBehaviour
     }
 
     public RectTransform Rect => rect;
+    internal bool ActiveBlur => image != null && image.enabled && AvBlurSource.Enabled && AvBlurSource.Texture != null;
 
-    public float Bleed { set => image.color = Color.white.WithAlpha(AvBundle.OverlayAlpha(value)); }
+    public float Bleed
+    {
+        get => bleed;
+        set
+        {
+            bleed = value;
+            Color c = Color.white.WithAlpha(AvBundle.OverlayAlpha(value));
+            if (image.color != c) image.color = c;
+            bool want = bleed > 0.001f;
+            if (enabled != want) enabled = want;
+            SyncLease();
+        }
+    }
 
     public void SetBackdrop(Image surface, Color tint)
     {
         backdrop = surface;
         backdropTint = tint;
-        SyncBackdrop(image.enabled && AvBlurSource.Enabled && AvBlurSource.Texture != null);
+        SyncBackdrop(ActiveBlur);
     }
 
     private void SyncBackdrop(bool hasBlur)
     {
-        if (backdrop != null) backdrop.color = hasBlur ? backdropTint.WithAlpha(1f) : backdropTint;
+        if (backdrop == null) return;
+        Color target = hasBlur ? backdropTint.WithAlpha(1f) : backdropTint;
+        if (backdrop.color != target) backdrop.color = target;
     }
 
-    private void Awake() { if (!all.Contains(this)) all.Add(this); }
-    private void OnDestroy() => all.Remove(this);
-    private void OnEnable() => AvBlurSource.Acquire();
-    private void OnDisable() { AvBlurSource.Release(); image.enabled = false; SyncBackdrop(false); }
+    private bool HostCanvasActive()
+    {
+        if (hostCanvas == null) hostCanvas = GetComponentInParent<Canvas>();
+        return hostCanvas == null || hostCanvas.isActiveAndEnabled;
+    }
+
+    private void SyncLease()
+    {
+        bool want = isActiveAndEnabled && bleed > 0.001f && HostCanvasActive();
+        if (want == leaseHeld) return;
+        if (want) { leaseHeld = true; AvBlurSource.Acquire(); }
+        else
+        {
+            leaseHeld = false;
+            AvBlurSource.Release();
+            if (image.enabled) { image.enabled = false; SyncBackdrop(false); }
+        }
+    }
+
+    private void OnTransformParentChanged() => hostCanvas = null;
+    private void OnEnable() => SyncLease();
+    private void OnDisable()
+    {
+        if (leaseHeld) { leaseHeld = false; AvBlurSource.Release(); }
+        if (image.enabled) image.enabled = false;
+        SyncBackdrop(false);
+    }
 
     private void LateUpdate()
     {
+        if (bleed <= 0.001f || !HostCanvasActive())
+        {
+            SyncLease();
+            if (bleed <= 0.001f) enabled = false;
+            return;
+        }
+        SyncLease();
         RenderTexture rt = AvBlurSource.Enabled ? AvBlurSource.Texture : null;
         if (image.texture != rt) image.texture = rt;
-        if (image.enabled != (rt != null))
+        bool show = rt != null;
+        if (image.enabled != show)
         {
-            image.enabled = rt != null;
-            SyncBackdrop(image.enabled);
+            image.enabled = show;
+            SyncBackdrop(show);
         }
-        if (rt == null || Screen.width < 1 || Screen.height < 1) return;
+        if (!show || Screen.width < 1 || Screen.height < 1) return;
         rect.GetWorldCorners(corners);
         var uv = new Rect(corners[0].x / Screen.width, corners[0].y / Screen.height,
             (corners[2].x - corners[0].x) / Screen.width, (corners[2].y - corners[0].y) / Screen.height);

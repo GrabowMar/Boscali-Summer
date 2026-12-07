@@ -11,8 +11,11 @@ internal sealed class BsaIndex
 {
     internal const byte KindBundle = 1;
     private const int HeaderBytes = 32;
+    private const int OverlayTrailerBytes = 24;
+    private const ulong MinOverlayOffset = 64;
     // kind, flags, offset, length, sha256, nameLength: what a v1 reader needs from each record.
     private const int KnownRecordBytes = 1 + 1 + 8 + 8 + 32 + 2;
+    private static readonly byte[] OverlayMagic = { 0x42, 0x53, 0x41, 0x50, 0x41, 0x43, 0x4B, 0x31 }; // "BSAPACK1"
 
     internal readonly struct Entry
     {
@@ -57,19 +60,68 @@ internal sealed class BsaIndex
                 warn?.Invoke(file + " skipped: " + e.Message);
                 continue;
             }
-            Containers++;
-            var info = new FileInfo(file);
-            Stamp += info.Name + ":" + info.Length + ":" + info.LastWriteTimeUtc.Ticks + ";";
-            int duplicates = 0;
-            string firstDuplicate = null;
-            foreach (KeyValuePair<string, Entry> entry in read)
-            {
-                if (!entries.ContainsKey(entry.Key)) { entries.Add(entry.Key, entry.Value); continue; }
-                if (duplicates++ == 0) firstDuplicate = entry.Key;
-            }
-            if (duplicates > 0)
-                warn?.Invoke(file + ": " + duplicates + " name(s) already mounted from an earlier container were ignored, first " + firstDuplicate);
+            RegisterEntries(file, read);
         }
+    }
+
+    // Mounts a single v1 .bsa container appended as a 16-aligned PE overlay with a trailing BSAPACK1 footer.
+    // Returns false silently when the file does not carry an overlay trailer.
+    public bool MountOverlay(string file, Action<string> warning = null)
+    {
+        warn = warning;
+        if (string.IsNullOrEmpty(file) || !File.Exists(file)) return false;
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (stream.Length < HeaderBytes + OverlayTrailerBytes) return false;
+
+            var trailer = new byte[OverlayTrailerBytes];
+            stream.Seek(stream.Length - OverlayTrailerBytes, SeekOrigin.Begin);
+            if (!Fill(stream, trailer)) return false;
+            for (int i = 0; i < OverlayMagic.Length; i++)
+                if (trailer[16 + i] != OverlayMagic[i]) return false;
+
+            ulong bsaOffset = BitConverter.ToUInt64(trailer, 0);
+            ulong bsaLength = BitConverter.ToUInt64(trailer, 8);
+            ulong payloadEnd = (ulong)stream.Length - OverlayTrailerBytes;
+            if (bsaOffset < MinOverlayOffset || (bsaOffset & 15UL) != 0 || bsaLength < HeaderBytes ||
+                bsaOffset > payloadEnd || bsaLength != payloadEnd - bsaOffset)
+            {
+                warn?.Invoke(file + " skipped: corrupt overlay trailer");
+                return false;
+            }
+
+            List<KeyValuePair<string, Entry>> read = ReadSlice(stream, file, (long)bsaOffset, bsaLength, out string problem);
+            if (read == null)
+            {
+                warn?.Invoke(file + " skipped: " + problem);
+                return false;
+            }
+
+            RegisterEntries(file, read);
+            return true;
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            warn?.Invoke(file + " skipped: " + e.Message);
+            return false;
+        }
+    }
+
+    private void RegisterEntries(string file, List<KeyValuePair<string, Entry>> read)
+    {
+        Containers++;
+        var info = new FileInfo(file);
+        Stamp += info.Name + ":" + info.Length + ":" + info.LastWriteTimeUtc.Ticks + ";";
+        int duplicates = 0;
+        string firstDuplicate = null;
+        foreach (KeyValuePair<string, Entry> entry in read)
+        {
+            if (!entries.ContainsKey(entry.Key)) { entries.Add(entry.Key, entry.Value); continue; }
+            if (duplicates++ == 0) firstDuplicate = entry.Key;
+        }
+        if (duplicates > 0)
+            warn?.Invoke(file + ": " + duplicates + " name(s) already mounted from an earlier container were ignored, first " + firstDuplicate);
     }
 
     public bool TryGet(string name, out Entry entry)
@@ -108,6 +160,17 @@ internal sealed class BsaIndex
     private static List<KeyValuePair<string, Entry>> Read(string file, out string problem)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return ReadSlice(stream, file, 0, (ulong)stream.Length, out problem);
+    }
+
+    private static List<KeyValuePair<string, Entry>> ReadSlice(FileStream stream, string file, long baseOffset, ulong sliceLength, out string problem)
+    {
+        if (sliceLength < HeaderBytes)
+        {
+            problem = "not a .bsa container";
+            return null;
+        }
+        stream.Seek(baseOffset, SeekOrigin.Begin);
         var header = new byte[HeaderBytes];
         if (!Fill(stream, header) || header[0] != 0x42 || header[1] != 0x53 || header[2] != 0x41 || header[3] != 0)
         {
@@ -122,16 +185,15 @@ internal sealed class BsaIndex
         }
         ulong tocOffset = BitConverter.ToUInt64(header, 8);
         uint tocLength = BitConverter.ToUInt32(header, 16), count = BitConverter.ToUInt32(header, 20);
-        ulong fileLength = (ulong)stream.Length;
         // Checked by subtraction so a hostile tocOffset cannot wrap the sum.
-        if (tocOffset < HeaderBytes || tocOffset > fileLength || fileLength - tocOffset != tocLength || tocLength > int.MaxValue)
+        if (tocOffset < HeaderBytes || tocOffset > sliceLength || sliceLength - tocOffset != tocLength || tocLength > int.MaxValue)
         {
             problem = "table of contents does not match the file size (truncated download?)";
             return null;
         }
 
         var toc = new byte[tocLength];
-        stream.Seek((long)tocOffset, SeekOrigin.Begin);
+        stream.Seek(baseOffset + (long)tocOffset, SeekOrigin.Begin);
         problem = "corrupt table of contents";
         if (!Fill(stream, toc)) return null;
         var read = new List<KeyValuePair<string, Entry>>();
@@ -152,7 +214,7 @@ internal sealed class BsaIndex
                 return null;
             }
             string name = Encoding.UTF8.GetString(toc, (int)body + KnownRecordBytes, nameLength);
-            read.Add(new KeyValuePair<string, Entry>(name, new Entry(file, (long)offset, (long)length, kind)));
+            read.Add(new KeyValuePair<string, Entry>(name, new Entry(file, baseOffset + (long)offset, (long)length, kind)));
             at = body + recordLength;
         }
         problem = null;

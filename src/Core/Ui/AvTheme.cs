@@ -6,28 +6,69 @@ namespace BoscaliSummer.Core.Ui;
 
 public static class AvTheme
 {
-    private static Color Live(System.Func<ColorTheme, Color> read, float r, float g, float b)
+    private static int cachedFrame = -1;
+    private static int liveRevision;
+    private static ThemeGroup lastGroup;
+    private static ColorTheme lastTheme;
+
+    private static Color accent = new Color(0.30f, 1.00f, 0.35f, 1f);
+    private static Color friendly = new Color(0.45f, 0.95f, 0.55f, 1f);
+    private static Color warning = new Color(1.00f, 0.55f, 0.20f, 1f);
+    private static Color alert = new Color(1.00f, 0.18f, 0.12f, 1f);
+    private static Color hostile = new Color(1.00f, 0.08f, 0.04f, 1f);
+    private static Color neutral = new Color(0.50f, 0.50f, 0.50f, 1f);
+    private static Color selected = new Color(0.30f, 1.00f, 0.35f, 1f);
+
+    internal static int LiveRevision
     {
+        get
+        {
+            RefreshLive();
+            return liveRevision;
+        }
+    }
+
+    private static void RefreshLive()
+    {
+        int frame = Time.frameCount;
+        if (cachedFrame == frame) return;
+        cachedFrame = frame;
         try
         {
             ThemeGroup active = ThemeManager.Active;
             ColorTheme theme = active != null ? active.ColorTheme : null;
-            if (theme != null) return read(theme);
+            if (theme == null) return;
+            if (active == lastGroup && theme == lastTheme &&
+                accent == theme.AllClear && friendly == theme.MapIconFriendly &&
+                warning == theme.Warning && alert == theme.Alert &&
+                hostile == theme.HudUnitHostile && neutral == theme.HudUnitNeutral &&
+                selected == theme.HudUnitSelected)
+                return;
+
+            lastGroup = active;
+            lastTheme = theme;
+            accent = theme.AllClear;
+            friendly = theme.MapIconFriendly;
+            warning = theme.Warning;
+            alert = theme.Alert;
+            hostile = theme.HudUnitHostile;
+            neutral = theme.HudUnitNeutral;
+            selected = theme.HudUnitSelected;
+            liveRevision++;
         }
         catch (System.Exception ex)
         {
             ModLog.WarnOnce("AvTheme.Live", ex);
         }
-        return new Color(r, g, b, 1f);
     }
 
-    public static Color Accent => Live(t => t.AllClear, 0.30f, 1.00f, 0.35f);
-    public static Color Friendly => Live(t => t.MapIconFriendly, 0.45f, 0.95f, 0.55f);
-    public static Color Warning => Live(t => t.Warning, 1.00f, 0.55f, 0.20f);
-    public static Color Alert => Live(t => t.Alert, 1.00f, 0.18f, 0.12f);
-    public static Color Hostile => Live(t => t.HudUnitHostile, 1.00f, 0.08f, 0.04f);
-    public static Color Neutral => Live(t => t.HudUnitNeutral, 0.50f, 0.50f, 0.50f);
-    public static Color Selected => Live(t => t.HudUnitSelected, 0.30f, 1.00f, 0.35f);
+    public static Color Accent { get { RefreshLive(); return accent; } }
+    public static Color Friendly { get { RefreshLive(); return friendly; } }
+    public static Color Warning { get { RefreshLive(); return warning; } }
+    public static Color Alert { get { RefreshLive(); return alert; } }
+    public static Color Hostile { get { RefreshLive(); return hostile; } }
+    public static Color Neutral { get { RefreshLive(); return neutral; } }
+    public static Color Selected { get { RefreshLive(); return selected; } }
 
     public static Color TextPrimary => Unity(AvTokens.TextPrimary);
     public static Color Dim => Unity(AvTokens.TextDim);

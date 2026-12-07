@@ -37,11 +37,12 @@ public static class AvType
         AvTypeSpec spec = AvTypeScale.Of(role);
         TMP_FontAsset font = Face(spec.Face);
         if (font != null && text.font != font) text.font = font;
-        text.fontSize = spec.Size;
-        text.characterSpacing = spec.Tracking;
-        text.fontStyle = spec.Upper ? FontStyles.UpperCase : FontStyles.Normal;
-        text.enableAutoSizing = false;
-        text.raycastTarget = false;
+        if (!Mathf.Approximately(text.fontSize, spec.Size)) text.fontSize = spec.Size;
+        if (!Mathf.Approximately(text.characterSpacing, spec.Tracking)) text.characterSpacing = spec.Tracking;
+        FontStyles style = spec.Upper ? FontStyles.UpperCase : FontStyles.Normal;
+        if (text.fontStyle != style) text.fontStyle = style;
+        if (text.enableAutoSizing) text.enableAutoSizing = false;
+        if (text.raycastTarget) text.raycastTarget = false;
     }
 
     public static void ResetScene() { vanilla = null; }
@@ -71,12 +72,27 @@ public static class AvType
 
 public static class AvIcons
 {
+    private static readonly string[] Glyphs = BuildGlyphs();
+
+    private static string[] BuildGlyphs()
+    {
+        int count = System.Enum.GetValues(typeof(AvIcon)).Length;
+        var table = new string[count];
+        table[0] = "";
+        for (int i = 1; i < count; i++)
+        {
+            char c = AvIconTable.Char((AvIcon)i);
+            table[i] = c == '\0' ? "" : c.ToString();
+        }
+        return table;
+    }
+
     public static bool Available => AvType.Face(AvFace.Icons) != null && AvBundle.Font(AvTypeScale.AssetName(AvFace.Icons)) != null;
 
     public static string Glyph(AvIcon icon)
     {
-        char c = AvIconTable.Char(icon);
-        return c == '\0' ? "" : c.ToString();
+        int idx = (int)icon;
+        return idx > 0 && idx < Glyphs.Length ? Glyphs[idx] : "";
     }
 
     public static TMP_Text Make(RectTransform parent, AvIcon icon, float size, Color color)
@@ -100,15 +116,18 @@ public static class AvIcons
         {
             TMP_FontAsset f = AvBundle.Font(AvTypeScale.AssetName(AvFace.Icons));
             if (text.font != f) text.font = f;
-            text.fontStyle = FontStyles.Normal;
-            text.fontSize = size;
-            text.text = Glyph(icon);
+            if (text.fontStyle != FontStyles.Normal) text.fontStyle = FontStyles.Normal;
+            if (!Mathf.Approximately(text.fontSize, size)) text.fontSize = size;
+            string g = Glyph(icon);
+            if (!string.Equals(text.text, g, System.StringComparison.Ordinal)) text.text = g;
         }
         else
         {
             AvType.Apply(text, AvTextRole.Micro);
-            text.fontSize = size * 0.7f;
-            text.text = icon == AvIcon.None ? "" : "·";
+            float fallbackSize = size * 0.7f;
+            if (!Mathf.Approximately(text.fontSize, fallbackSize)) text.fontSize = fallbackSize;
+            string g = icon == AvIcon.None ? "" : "·";
+            if (!string.Equals(text.text, g, System.StringComparison.Ordinal)) text.text = g;
         }
     }
 }

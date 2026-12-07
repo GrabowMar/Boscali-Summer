@@ -35,11 +35,45 @@ internal static class CommandOverlayState
     public static event Action LayoutChanged;
     public static event Action TickerChanged;
     public static event Action GridOverlayChanged;
+    public static event Action WarLayersChanged;
 
     public static void NotifyAppearanceChanged() => AppearanceChanged?.Invoke();
     public static void NotifyLayoutChanged() => LayoutChanged?.Invoke();
     public static void NotifyTickerChanged() => TickerChanged?.Invoke();
     public static void NotifyGridOverlayChanged() => GridOverlayChanged?.Invoke();
+
+    public static bool WarLayerEnabled { get; private set; } = true;
+    public static bool WarLayerFronts { get; private set; } = true;
+    public static bool WarLayerOperation { get; private set; } = true;
+    public static bool WarLayerSorties { get; private set; } = true;
+
+    public static void SetWarLayerEnabled(bool enabled)
+    {
+        if (WarLayerEnabled == enabled) return;
+        WarLayerEnabled = enabled;
+        WarLayersChanged?.Invoke();
+    }
+
+    public static void SetWarLayerFronts(bool enabled)
+    {
+        if (WarLayerFronts == enabled) return;
+        WarLayerFronts = enabled;
+        WarLayersChanged?.Invoke();
+    }
+
+    public static void SetWarLayerOperation(bool enabled)
+    {
+        if (WarLayerOperation == enabled) return;
+        WarLayerOperation = enabled;
+        WarLayersChanged?.Invoke();
+    }
+
+    public static void SetWarLayerSorties(bool enabled)
+    {
+        if (WarLayerSorties == enabled) return;
+        WarLayerSorties = enabled;
+        WarLayersChanged?.Invoke();
+    }
 
     private static float terrainGhost;
     public static Func<float> GetTerrainGhost;
@@ -160,6 +194,10 @@ internal static class CommandOverlayState
     public static void ResetForScene()
     {
         SupportMapMode.GestureArmed = false;
+        WarLayerEnabled = true;
+        WarLayerFronts = true;
+        WarLayerOperation = true;
+        WarLayerSorties = true;
     }
 
     public static void ClearBindings()
@@ -168,6 +206,11 @@ internal static class CommandOverlayState
         LayoutChanged = null;
         TickerChanged = null;
         GridOverlayChanged = null;
+        WarLayersChanged = null;
+        WarLayerEnabled = true;
+        WarLayerFronts = true;
+        WarLayerOperation = true;
+        WarLayerSorties = true;
         GetTerrainGhost = null;
         SetTerrainGhost = null;
         MapProjection.Unbind();

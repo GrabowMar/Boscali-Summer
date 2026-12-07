@@ -45,6 +45,8 @@ public sealed class AvHelpTip : MonoBehaviour, IPointerEnterHandler, IPointerExi
     public static AvHelpTip Attach(GameObject target, string text, TMP_Text label = null)
     {
         if (target == null) return null;
+        if (!string.IsNullOrEmpty(text) && target.TryGetComponent<Graphic>(out var graphic) && !graphic.raycastTarget)
+            graphic.raycastTarget = true;
         if (!target.TryGetComponent<AvHelpTip>(out var tip)) tip = target.AddComponent<AvHelpTip>();
         if (label != null) tip.Label = label;
         tip.Text = text;
@@ -252,7 +254,7 @@ public sealed class AvFooter : AvPart
         order.enabled = showOrder;
         bool nextOrderOnly = showOrder && baseText.Length == 0;
         bool showBadge = hovering || showOrder || baseValue.Length > 0;
-        badge.gameObject.SetActive(showBadge);
+        AvBind.Active(badge, showBadge);
         sop.enabled = showOrder && !nextOrderOnly;
         if (!showOrder) art.SetPips(0, 0, 0f, 0f, 0f);
         AvLay.Place(text.rectTransform, Indent, y, colW, compact ? height : textH);
@@ -272,19 +274,20 @@ public sealed class AvFooter : AvPart
 
     public override void Restyle()
     {
-        AvStyle s = AvStyleHost.FuiStyle("footer " + AvStates.Class(state));
+        AvStyle s = AvStyleHost.FuiStyle("footer", state);
         back.color = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert).WithAlpha(1f);
         text.color = AvStyleHost.Resolve(hint != null ? AvStyleHost.FuiStyle("title").Color : s.Color, AvTheme.Dim);
 
         bool tip = hint != null || orderOnly;
-        Color slab = AvStyleHost.FuiFill("slab " + (tip ? "info" : state == AvState.Inert ? "ready" : AvStates.Class(state)), AvTheme.Accent);
+        AvState slabState = tip ? AvState.Info : state == AvState.Inert ? AvState.Ready : state;
+        Color slab = AvStyleHost.FuiFill("slab", slabState, AvTheme.Accent);
         tag.Paint(slab.WithAlpha(.16f), Color.clear);
         tagText.color = slab;
         AvText.Set(tagText, tip ? "TIP" : "SYS");
         name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         order.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
         sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
-        art.Paint(slab, AvStyleHost.FuiFill("decor", AvTheme.Hairline), AvStyleHost.FuiFill("slab info", AvTheme.RailInfo));
+        art.Paint(slab, AvStyleHost.FuiFill("decor", AvTheme.Hairline), AvStyleHost.FuiFill("slab", AvState.Info, AvTheme.RailInfo));
         status[0].color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         for (int i = 1; i < status.Length; i++) status[i].color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
     }

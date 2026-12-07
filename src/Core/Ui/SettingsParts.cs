@@ -201,7 +201,7 @@ internal sealed class SetRingCell : AvPart
             ? AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary)
             : AvTheme.Disabled;
         dial.Track = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
-        Color fill = AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
+        Color fill = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
         dial.FillColor = fill;
         dial.FillEnd = Color.Lerp(fill, Color.white, 0.25f);
         dial.SetVerticesDirty();
@@ -225,55 +225,30 @@ internal sealed class SetRingRow : AvPart
         return part;
     }
 
-    private int ShownCount()
-    {
-        int n = 0;
-        for (int i = 0; i < cells.Count; i++) if (cells[i].Shown) n++;
-        return n;
-    }
-
     public override float Measure(float width)
     {
-        int n = ShownCount();
-        if (n == 0) return 0f;
-        int columns = Columns(width, n), at = 0;
-        float total = 0f, lineHeight = 0f;
+        float total = 0f;
+        bool any = false;
         for (int i = 0; i < cells.Count; i++)
         {
             if (!cells[i].Shown) continue;
-            int lineCount = Mathf.Min(columns, n - at / columns * columns);
-            float w = AvFlowMath.ColumnWidth(width, lineCount, Gap);
-            lineHeight = Mathf.Max(lineHeight, cells[i].Measure(w));
-            at++;
-            if (at % columns == 0 || at == n)
-            {
-                total += lineHeight + (at == n ? 0f : Gap);
-                lineHeight = 0f;
-            }
+            if (any) total += Gap;
+            total += cells[i].Measure(width);
+            any = true;
         }
         return total;
     }
 
-    private static int Columns(float width, int count) =>
-        Mathf.Clamp(Mathf.FloorToInt((width + Gap) / (320f + Gap)), 1, count);
-
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        int n = ShownCount();
-        if (n == 0) return;
-        int columns = Columns(s.W, n), at = 0;
-        float y = 0f, lineHeight = 0f;
+        float y = 0f;
         for (int i = 0; i < cells.Count; i++)
         {
             if (!cells[i].Shown) continue;
-            int lineCount = Mathf.Min(columns, n - at / columns * columns);
-            float w = AvFlowMath.ColumnWidth(s.W, lineCount, Gap);
-            float h = cells[i].Measure(w);
-            cells[i].Place(new AvSlot(at % columns * (w + Gap), y, w, h));
-            lineHeight = Mathf.Max(lineHeight, h);
-            at++;
-            if (at % columns == 0 || at == n) { y += lineHeight + Gap; lineHeight = 0f; }
+            float h = cells[i].Measure(s.W);
+            cells[i].Place(new AvSlot(0f, y, s.W, h));
+            y += h + Gap;
         }
     }
 

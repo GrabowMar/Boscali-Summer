@@ -9,70 +9,12 @@ public sealed class AvTabs
     private readonly Action<int> onChanged;
     private int selected;
 
-    public AvTabBar Bar { get; }
     public AvSegmented SegmentedBar { get; }
     public AvCard[] Cards { get; }
-    public RectTransform[] Pages { get; }
     public int Selected => selected;
-    public int Count => Cards != null ? Cards.Length : Pages != null ? Pages.Length : 0;
+    public int Count => Cards != null ? Cards.Length : 0;
 
     public event Action<int> PageChanged;
-
-    public AvTabs(
-        AvFlow flow,
-        (AvIcon icon, string label)[] items,
-        Action<int> onChanged = null,
-        string[] helpHints = null,
-        bool brackets = true,
-        string cardVariant = null)
-    {
-        this.onChanged = onChanged;
-        int n = items != null ? items.Length : 0;
-        Cards = new AvCard[n];
-        if (n > 0)
-        {
-            Bar = flow.Add(new AvTabBar(flow.Content, items, Select));
-            if (helpHints != null) TabHelp.Apply(Bar, helpHints);
-            for (int i = 0; i < n; i++)
-                Cards[i] = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, brackets: brackets, variant: cardVariant));
-            ApplyVisibility(0);
-            Bar.Select(0, false);
-        }
-    }
-
-    public AvTabs(
-        RectTransform barParent,
-        (AvIcon icon, string label)[] items,
-        RectTransform[] pages,
-        Action<int> onChanged = null,
-        string[] helpHints = null)
-    {
-        this.onChanged = onChanged;
-        Pages = pages ?? Array.Empty<RectTransform>();
-        if (items != null && items.Length > 0)
-        {
-            Bar = new AvTabBar(barParent, items, Select);
-            if (helpHints != null) TabHelp.Apply(Bar, helpHints);
-            ApplyVisibility(0);
-            Bar.Select(0, false);
-        }
-    }
-
-    public AvTabs(AvTabBar bar, params AvCard[] cards)
-    {
-        Bar = bar;
-        Cards = cards ?? Array.Empty<AvCard>();
-        ApplyVisibility(0);
-        if (Bar != null) Bar.Select(0, false);
-    }
-
-    public AvTabs(AvTabBar bar, params RectTransform[] pages)
-    {
-        Bar = bar;
-        Pages = pages ?? Array.Empty<RectTransform>();
-        ApplyVisibility(0);
-        if (Bar != null) Bar.Select(0, false);
-    }
 
     private AvTabs(
         AvFlow flow,
@@ -114,7 +56,6 @@ public sealed class AvTabs
 
     public void SetHelp(params string[] hints)
     {
-        if (Bar != null) TabHelp.Apply(Bar, hints);
         if (SegmentedBar != null && hints != null)
         {
             for (int i = 0; i < SegmentedBar.Options.Length && i < hints.Length; i++)
@@ -124,34 +65,21 @@ public sealed class AvTabs
 
     public void Select(int index)
     {
-        int count = Count;
-        if (count == 0) return;
-        index = Mathf.Clamp(index, 0, count - 1);
+        if (Cards == null || Cards.Length == 0) return;
+        index = Mathf.Clamp(index, 0, Cards.Length - 1);
         ApplyVisibility(index);
-        if (Bar != null && Bar.Selected != index) Bar.Select(index, false);
         SegmentedBar?.Refresh();
         onChanged?.Invoke(index);
         PageChanged?.Invoke(index);
     }
 
-    public void Refresh()
-    {
-        Bar?.Restyle();
-        SegmentedBar?.Refresh();
-    }
+    public void Refresh() => SegmentedBar?.Refresh();
 
     private void ApplyVisibility(int active)
     {
         selected = active;
-        if (Cards != null)
-        {
-            for (int i = 0; i < Cards.Length; i++)
-                Cards[i].SetShown(i == active);
-        }
-        if (Pages != null)
-        {
-            for (int i = 0; i < Pages.Length; i++)
-                if (Pages[i] != null) Pages[i].gameObject.SetActive(i == active);
-        }
+        if (Cards == null) return;
+        for (int i = 0; i < Cards.Length; i++)
+            Cards[i].SetShown(i == active);
     }
 }

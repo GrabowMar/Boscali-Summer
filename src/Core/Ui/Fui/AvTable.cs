@@ -307,8 +307,8 @@ public sealed class AvTable<TRow> : AvPart
             {
                 string badge = owner.rowBadge != null ? owner.rowBadge(item) : "";
                 bool hasBadge = !string.IsNullOrEmpty(badge);
-                badgeFrame.gameObject.SetActive(hasBadge);
-                badgeText.gameObject.SetActive(hasBadge);
+                AvBind.Active(badgeFrame, hasBadge);
+                AvBind.Active(badgeText, hasBadge);
                 AvText.Set(badgeText, badge);
             }
 
@@ -341,7 +341,7 @@ public sealed class AvTable<TRow> : AvPart
         {
             bool selected = itemIndex >= 0 && itemIndex == owner.selectedIndex;
             string st = selected ? "armed" : hover ? "hover" : null;
-            AvStyle r = AvStyleHost.FuiStyle("row " + AvStates.Class(state), st);
+            AvStyle r = AvStyleHost.FuiStyle("row", state, st);
             Color edge = r.Border.HasValue ? AvStyleHost.Resolve(r.Border, Color.clear) : Color.clear;
             if (selected && hover) edge = Color.Lerp(edge, AvInk.Ink, .35f);
             frame.Paint(AvStyleHost.Resolve(r.Background, AvTheme.SurfaceInert), edge);
@@ -353,7 +353,7 @@ public sealed class AvTable<TRow> : AvPart
                 if (owner.columns[i].State != null && itemIndex >= 0)
                 {
                     AvState cellState = owner.columns[i].State(rowData);
-                    cells[i].color = AvStyleHost.FuiInk("row-value " + AvStates.Class(cellState), AvTheme.TextPrimary);
+                    cells[i].color = AvStyleHost.FuiInk("row-value", cellState, AvTheme.TextPrimary);
                 }
                 else
                 {

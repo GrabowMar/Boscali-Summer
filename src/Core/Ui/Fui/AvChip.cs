@@ -38,7 +38,7 @@ public sealed class AvChip : AvPart
 
     public override void Restyle()
     {
-        AvStyle st = AvStyleHost.FuiStyle("chip " + AvStates.Class(state));
+        AvStyle st = AvStyleHost.FuiStyle("chip", state);
         back.color = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceInert);
         rail.color = AvStyleHost.Resolve(st.Rail, AvTheme.RailInert);
         text.color = AvStyleHost.Resolve(st.Color, AvTheme.Dim);

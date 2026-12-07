@@ -182,3 +182,46 @@ public static class AvGrid
         };
     }
 }
+
+public static class AvGridMath
+{
+    public static int Columns(float width, float minCellWidth, float gap, int maxColumns)
+    {
+        int cap = System.Math.Max(1, maxColumns);
+        if (minCellWidth <= 0f || width <= minCellWidth) return 1;
+        float g = gap > 0f ? gap : 0f;
+        int cols = (int)System.Math.Floor((width + g) / (minCellWidth + g));
+        return System.Math.Clamp(cols, 1, cap);
+    }
+
+    public static float CellWidth(float totalWidth, int columns, float gap, int span = 1)
+    {
+        int cols = System.Math.Max(1, columns);
+        int s = System.Math.Clamp(span, 1, cols);
+        float g = gap > 0f ? gap : 0f;
+        float colW = AvFlowMath.ColumnWidth(totalWidth, cols, g);
+        return colW * s + g * (s - 1);
+    }
+
+    public static float CellX(float totalWidth, int columns, int colIndex, float gap)
+    {
+        int cols = System.Math.Max(1, columns);
+        int c = System.Math.Clamp(colIndex, 0, cols - 1);
+        float g = gap > 0f ? gap : 0f;
+        return c * (AvFlowMath.ColumnWidth(totalWidth, cols, g) + g);
+    }
+
+    public static float GridHeight(int rowCount, float rowHeight, float gap)
+    {
+        if (rowCount <= 0 || rowHeight <= 0f) return 0f;
+        float g = gap > 0f ? gap : 0f;
+        return rowCount * rowHeight + (rowCount - 1) * g;
+    }
+
+    public static AvSlot SlotAt(float totalWidth, int columns, int colIndex, int span, float y, float rowHeight, float gap)
+    {
+        float x = CellX(totalWidth, columns, colIndex, gap);
+        float w = CellWidth(totalWidth, columns, gap, span);
+        return new AvSlot(x, y, w, rowHeight);
+    }
+}

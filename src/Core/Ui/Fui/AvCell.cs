@@ -9,14 +9,14 @@ namespace BoscaliSummer.Core.Ui;
 
 public sealed class AvCell : AvPart
 {
-    private const float PadX = 10f, PadY = 7f, Led = 6f, StateW = 34f, StateGap = 8f;
+    private const float PadX = 10f, PadY = 7f, Led = 6f, StateW = 34f, StateGap = 8f, TileIconSize = 26f;
     private AvFrame frame;
-    private Image led;
+    private Image led, spriteImg;
     private TMP_Text title, sub, stateWord, glyph;
     private Func<bool> get;
     private Action<bool> set;
     private string onWord, offWord;
-    private bool on, hover, pressed, interactable = true;
+    private bool on, hover, pressed, interactable = true, tileMode;
     private AvHit hit;
     private AvFx fx;
     private AvSlot lastSlot;
@@ -29,16 +29,28 @@ public sealed class AvCell : AvPart
     public string Help { set => AvHelpTip.Attach(frame.gameObject, value, title); }
 
     public static AvCell Toggle(RectTransform parent, string titleText, string subText, Func<bool> get, Action<bool> set,
-        string onWord = "ON", string offWord = "OFF", AvIcon icon = AvIcon.None)
+        string onWord = "ON", string offWord = "OFF", AvIcon icon = AvIcon.None, Sprite spriteIcon = null, bool tile = false)
     {
-        var c = new AvCell { get = get, set = set, onWord = onWord, offWord = offWord };
+        var c = new AvCell { get = get, set = set, onWord = onWord, offWord = offWord, tileMode = tile };
         c.Rect = AvLay.Child(parent, "Cell " + titleText);
         c.frame = AvFrame.Add(c.Rect, "Frame", AvChamfer.Diagonal(5f)); AvLay.Fill(c.frame.rectTransform);
         c.led = AvLay.Solid(c.Rect, "Led", Color.clear);
 
-        if (icon != AvIcon.None) { c.glyph = AvIcons.Make(c.Rect, icon, AvGridTokens.IconTool, Color.clear); c.led.enabled = false; }
-        c.title = AvText.Make(c.Rect, "Title", AvTextRole.Label, titleText, TextAlignmentOptions.TopLeft, true);
-        c.sub = AvText.Make(c.Rect, "Sub", AvTextRole.ProseSmall, subText ?? "", TextAlignmentOptions.TopLeft, true);
+        if (spriteIcon != null)
+        {
+            c.spriteImg = AvLay.Solid(c.Rect, "Sprite", Color.white);
+            c.spriteImg.sprite = spriteIcon;
+            c.spriteImg.preserveAspect = true;
+            c.led.enabled = false;
+        }
+        else if (icon != AvIcon.None)
+        {
+            c.glyph = AvIcons.Make(c.Rect, icon, tile ? TileIconSize : AvGridTokens.IconTool, Color.clear);
+            c.led.enabled = false;
+        }
+
+        c.title = AvText.Make(c.Rect, "Title", AvTextRole.Label, titleText, tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
+        c.sub = AvText.Make(c.Rect, "Sub", AvTextRole.ProseSmall, subText ?? "", tile ? TextAlignmentOptions.Center : TextAlignmentOptions.TopLeft, true);
         c.stateWord = AvText.Make(c.Rect, "State", AvTextRole.DataSmall, "", TextAlignmentOptions.TopRight);
         AvText.Fit(c.stateWord, false);
         c.fx = AvFx.On(c.frame);
@@ -54,6 +66,10 @@ public sealed class AvCell : AvPart
         c.Refresh();
         return c;
     }
+
+    public static AvCell Tile(RectTransform parent, string titleText, string subText, Func<bool> get, Action<bool> set,
+        Sprite spriteIcon = null, AvIcon icon = AvIcon.None, string onWord = "ON", string offWord = "OFF") =>
+        Toggle(parent, titleText, subText, get, set, onWord, offWord, icon, spriteIcon, tile: true);
 
     public bool Interactable
     {
@@ -71,21 +87,48 @@ public sealed class AvCell : AvPart
         return true;
     }
 
+    public void SetSprite(Sprite sprite)
+    {
+        if (sprite == null)
+        {
+            if (spriteImg != null) AvBind.Active(spriteImg, false);
+            led.enabled = !HasGlyph;
+            if (placed) Place(lastSlot);
+            Changed();
+            return;
+        }
+        if (spriteImg == null)
+        {
+            spriteImg = AvLay.Solid(Rect, "Sprite", Color.white);
+            spriteImg.preserveAspect = true;
+        }
+        spriteImg.sprite = sprite;
+        AvBind.Active(spriteImg, true);
+        if (glyph != null) AvBind.Active(glyph, false);
+        led.enabled = false;
+        styledLook = -1;
+        Restyle();
+        if (placed) Place(lastSlot);
+        Changed();
+    }
+
     public bool SetGlyph(AvIcon icon)
     {
         if (icon == AvIcon.None)
         {
             if (glyph == null || !glyph.gameObject.activeSelf) return false;
             AvLay.Show(glyph, false);
-            led.enabled = true;
+            led.enabled = !HasSprite;
             if (placed) Place(lastSlot);
             Changed();
             return true;
         }
         bool created = glyph == null;
-        if (created) glyph = AvIcons.Make(Rect, icon, AvGridTokens.IconTool, Color.clear);
-        else AvIcons.Set(glyph, icon, AvGridTokens.IconTool);
+        float iconSize = tileMode ? TileIconSize : AvGridTokens.IconTool;
+        if (created) glyph = AvIcons.Make(Rect, icon, iconSize, Color.clear);
+        else AvIcons.Set(glyph, icon, iconSize);
         AvLay.Show(glyph, true);
+        if (spriteImg != null) AvBind.Active(spriteImg, false);
         led.enabled = false;
         styledLook = -1;
         Restyle();
@@ -110,6 +153,13 @@ public sealed class AvCell : AvPart
 
     public override float Measure(float width)
     {
+        if (tileMode)
+        {
+            float w = Mathf.Max(1f, width - 2f * PadX);
+            float iconH = (HasSprite || HasGlyph) ? TileIconSize + 4f : 0f;
+            float subH = sub.text.Length > 0 ? 2f + AvText.Height(sub, w) : 0f;
+            return Mathf.Max(AvGridTokens.ToolCell, PadY + iconH + AvText.Height(title, w) + subH + PadY);
+        }
         float textW = TextWidth(width);
         float h = PadY + AvText.Height(title, textW) + (sub.text.Length > 0 ? 2f + AvText.Height(sub, textW) : 0f) + PadY;
         return Mathf.Max(AvGridTokens.ToolCell, h);
@@ -119,12 +169,38 @@ public sealed class AvCell : AvPart
     {
         base.Place(s);
         lastSlot = s; placed = true;
+        if (tileMode)
+        {
+            float w = Mathf.Max(1f, s.W - 2f * PadX);
+            float y = PadY;
+            if (HasSprite)
+            {
+                AvLay.Place(spriteImg.rectTransform, (s.W - TileIconSize) * 0.5f, y, TileIconSize, TileIconSize);
+                y += TileIconSize + 4f;
+            }
+            else if (HasGlyph)
+            {
+                AvLay.Place(glyph.rectTransform, (s.W - TileIconSize) * 0.5f, y, TileIconSize, TileIconSize);
+                y += TileIconSize + 4f;
+            }
+            else
+            {
+                AvLay.Place(led.rectTransform, PadX, PadY + 4f, Led, Led);
+            }
+            float th = AvText.Height(title, w);
+            AvLay.Place(title.rectTransform, PadX, y, w, th);
+            AvLay.Place(sub.rectTransform, PadX, y + th + 2f, w, AvText.Height(sub, w));
+            AvLay.Place(stateWord.rectTransform, s.W - PadX - StateW, PadY, StateW, 16f);
+            return;
+        }
+
         float x = PadX + Lead + 6f, textW = TextWidth(s.W);
-        float th = AvText.Height(title, textW);
+        float titleH = AvText.Height(title, textW);
         AvLay.Place(led.rectTransform, PadX, PadY + 4f, Led, Led);
+        if (HasSprite) AvLay.Place(spriteImg.rectTransform, PadX, PadY, Lead, Lead);
         if (HasGlyph) AvLay.Place(glyph.rectTransform, PadX, PadY, Lead, Lead);
-        AvLay.Place(title.rectTransform, x, PadY, textW, th);
-        AvLay.Place(sub.rectTransform, x, PadY + th + 2f, textW, AvText.Height(sub, textW));
+        AvLay.Place(title.rectTransform, x, PadY, textW, titleH);
+        AvLay.Place(sub.rectTransform, x, PadY + titleH + 2f, textW, AvText.Height(sub, textW));
         AvLay.Place(stateWord.rectTransform, s.W - PadX - StateW, PadY, StateW, 16f);
     }
 
@@ -151,10 +227,12 @@ public sealed class AvCell : AvPart
         led.color = AvStyleHost.FuiFill("cell-led", AvTheme.RailInert, on ? "on" : null);
         if (!interactable) led.color = led.color.WithAlpha(.75f);
         if (HasGlyph) glyph.color = on ? led.color : sub.color;
+        if (HasSprite) spriteImg.color = interactable ? Color.white : new Color(1f, 1f, 1f, 0.55f);
     }
 
+    private bool HasSprite => spriteImg != null && spriteImg.gameObject.activeSelf;
     private bool HasGlyph => glyph != null && glyph.gameObject.activeSelf;
-    private float Lead => HasGlyph ? AvGridTokens.IconTool : Led;
+    private float Lead => (HasSprite || HasGlyph) ? AvGridTokens.IconTool : Led;
     private float TextWidth(float width) => Mathf.Max(1f, width - 2f * PadX - Lead - 6f -
         (stateWord.text.Length > 0 ? StateW + StateGap : 0f));
 }

@@ -9,11 +9,12 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvDisplayGlass : MonoBehaviour
 {
     private Image image;
-    private float nextLightSample;
     private static bool effects = true, autoLight = true;
     private static float reflection = .35f, scanStrength, edgeStrength;
     private static int revision;
     private static Texture2D scanTexture, edgeTexture;
+    private static float sharedLightLevel = 1f;
+    private static int lightTaskId;
     private int appliedRevision = -1;
     private int appliedFxRevision = -1;
     private float appliedLight = -1f;
@@ -41,6 +42,7 @@ public sealed class AvDisplayGlass : MonoBehaviour
     private void OnEnable()
     {
         if (!visible.Contains(this)) visible.Add(this);
+        EnsureLightSampler();
         AvFxDriver.Changed += SettingsChanged;
         SettingsChanged();
         PowerOn();
@@ -52,7 +54,42 @@ public sealed class AvDisplayGlass : MonoBehaviour
         AvFxDriver.Changed -= SettingsChanged;
     }
 
-    private void SettingsChanged() { appliedRevision = -1; Update(); }
+    private static void EnsureLightSampler()
+    {
+        if (lightTaskId != 0 || UiScheduler.Instance == null) return;
+        lightTaskId = UiScheduler.Instance.Register(
+            UiScheduleTier.Custom,
+            SampleSharedLight,
+            () => effects && autoLight && reflection > 0f && visible.Count > 0,
+            0.75f,
+            persistent: true);
+    }
+
+    private static void SampleSharedLight()
+    {
+        float ambient = Mathf.Clamp01(RenderSettings.ambientIntensity);
+        Light sun = RenderSettings.sun;
+        float daylight = sun != null && sun.enabled
+            ? Mathf.Clamp01(Vector3.Dot(-sun.transform.forward, Vector3.up) * sun.intensity) : 0f;
+        float next = 0.45f + 0.55f * Mathf.Clamp01(ambient * 0.55f + daylight * 0.45f);
+        if (Mathf.Approximately(sharedLightLevel, next)) return;
+        sharedLightLevel = next;
+        for (int i = 0; i < visible.Count; i++)
+            visible[i].ApplyState();
+    }
+
+    internal static void Teardown()
+    {
+        if (lightTaskId != 0 && UiScheduler.Instance != null)
+            UiScheduler.Instance.Unregister(lightTaskId);
+        lightTaskId = 0;
+        visible.Clear();
+        sharedLightLevel = 1f;
+        if (scanTexture != null) { Destroy(scanTexture); scanTexture = null; }
+        if (edgeTexture != null) { Destroy(edgeTexture); edgeTexture = null; }
+    }
+
+    private void SettingsChanged() { appliedRevision = -1; ApplyState(); }
 
     private static void RefreshVisible()
     {
@@ -91,6 +128,7 @@ public sealed class AvDisplayGlass : MonoBehaviour
         autoLight = adaptToLight;
         scanStrength = scan;
         edgeStrength = edge;
+        if (!effects || !autoLight || reflection <= 0f) sharedLightLevel = 1f;
         revision++;
         RefreshVisible();
     }
@@ -100,13 +138,12 @@ public sealed class AvDisplayGlass : MonoBehaviour
 
     public static Image AttachFullDisplay(RectTransform content)
     {
-        Image glass = Attach(content, "DisplayScreenFinish", AvSprites.DisplayScreen, 0f);
+        Material glassMat = AvFxDriver.GlassMaterial;
+        Image glass = Attach(content, "DisplayScreenFinish", glassMat != null ? null : AvSprites.DisplayScreen, 0f);
         if (glass == null) return null;
         var driver = glass.GetComponent<AvDisplayGlass>();
-        Material glassMat = AvFxDriver.GlassMaterial;
         if (glassMat != null)
         {
-            glass.sprite = null;
             glass.material = glassMat;
             driver.shaderMode = true;
             AvFxDriver.EnsureRunning();
@@ -119,7 +156,7 @@ public sealed class AvDisplayGlass : MonoBehaviour
             driver.vignette = Layer(glass.rectTransform, "EdgeShading", edgeTexture);
         }
         driver.appliedRevision = -1;
-        driver.Update();
+        driver.ApplyState();
         return glass;
     }
 
@@ -142,7 +179,7 @@ public sealed class AvDisplayGlass : MonoBehaviour
         glass.color = new Color(1f, 1f, 1f, 0.72f);
         var driver = go.AddComponent<AvDisplayGlass>();
         driver.image = glass;
-        driver.Update();
+        driver.ApplyState();
         return glass;
     }
 
@@ -153,28 +190,20 @@ public sealed class AvDisplayGlass : MonoBehaviour
         if (scanlines == null) return;
         Canvas canvas = image.canvas;
         float scale = canvas == null ? 1f : canvas.scaleFactor;
-        scanlines.uvRect = new Rect(0f, 0f, 1f, Mathf.Max(1f, image.rectTransform.rect.height * scale / 4f));
+        Rect nextUv = new Rect(0f, 0f, 1f, Mathf.Max(1f, image.rectTransform.rect.height * scale / 4f));
+        if (scanlines.uvRect != nextUv) scanlines.uvRect = nextUv;
     }
 
-    public void Update()
+    private void ApplyState()
     {
-        float now = Time.unscaledTime;
+        if (image == null) return;
         bool changed = appliedRevision != revision || appliedFxRevision != AvFxDriver.Revision;
-        bool sampleLight = effects && autoLight && reflection > 0f;
-        if (image == null || (!changed && (!sampleLight || now < nextLightSample))) return;
-        nextLightSample = now + 0.75f;
+        float level = effects && autoLight && reflection > 0f ? sharedLightLevel : 1f;
+        if (!changed && Mathf.Approximately(appliedLight, level)) return;
+
         appliedRevision = revision;
         appliedFxRevision = AvFxDriver.Revision;
 
-        float level = 1f;
-        if (sampleLight)
-        {
-            float ambient = Mathf.Clamp01(RenderSettings.ambientIntensity);
-            Light sun = RenderSettings.sun;
-            float daylight = sun != null && sun.enabled
-                ? Mathf.Clamp01(Vector3.Dot(-sun.transform.forward, Vector3.up) * sun.intensity) : 0f;
-            level = 0.45f + 0.55f * Mathf.Clamp01(ambient * 0.55f + daylight * 0.45f);
-        }
         if (shaderMode)
         {
             Material m = image.material;
@@ -187,23 +216,32 @@ public sealed class AvDisplayGlass : MonoBehaviour
 
                 if (m.HasProperty(ShaderIds.TintStrength)) m.SetFloat(ShaderIds.TintStrength, 0f);
                 m.SetFloat(ShaderIds.Life, motion ? life : 0f);
-                image.color = Color.white;
+                if (image.color != Color.white) image.color = Color.white;
 
-                image.enabled = effects && (reflection > 0f || scanStrength > 0f || edgeStrength > 0f || (motion && (life > 0f || glitchVisible)));
+                bool on = effects && (reflection > 0f || scanStrength > 0f || edgeStrength > 0f || (motion && (life > 0f || glitchVisible)));
+                if (image.enabled != on) image.enabled = on;
             }
             if (changed || !Mathf.Approximately(appliedLight, level)) m.SetFloat(ShaderIds.Light, level);
             appliedLight = level;
             return;
         }
-        image.color = new Color(1f, 1f, 1f, effects ? reflection * level * .45f : 0f);
 
-        image.enabled = effects && reflection > 0f;
+        appliedLight = level;
+        Color tint = new Color(1f, 1f, 1f, effects ? reflection * level * .45f : 0f);
+        if (image.color != tint) image.color = tint;
+
+        bool imgEnabled = effects && reflection > 0f;
+        if (image.enabled != imgEnabled) image.enabled = imgEnabled;
         if (scanlines == null) return;
-        scanlines.enabled = effects && scanStrength > 0f;
-        scanlines.color = new Color(0f, 0f, 0f, scanStrength * .28f);
+        bool scanOn = effects && scanStrength > 0f;
+        if (scanlines.enabled != scanOn) scanlines.enabled = scanOn;
+        Color scanColor = new Color(0f, 0f, 0f, scanStrength * .28f);
+        if (scanlines.color != scanColor) scanlines.color = scanColor;
         if (changed) OnRectTransformDimensionsChange();
-        vignette.enabled = effects && edgeStrength > 0f;
-        vignette.color = new Color(0f, 0f, 0f, edgeStrength * .5f);
+        bool vigOn = effects && edgeStrength > 0f;
+        if (vignette.enabled != vigOn) vignette.enabled = vigOn;
+        Color vigColor = new Color(0f, 0f, 0f, edgeStrength * .5f);
+        if (vignette.color != vigColor) vignette.color = vigColor;
     }
 
     private static RawImage Layer(RectTransform parent, string name, Texture texture)

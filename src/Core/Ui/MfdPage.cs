@@ -177,6 +177,17 @@ internal static class MfdPages
         }
     }
 
+    internal static bool AnyOpenOrClosing
+    {
+        get
+        {
+            if (DynamicMap.mapMaximized) return true;
+            for (int i = 0; i < pages.Count; i++)
+                if (pages[i].Screen != null && pages[i].Screen.isActive) return true;
+            return false;
+        }
+    }
+
     internal static void Tick()
     {
         for (int i = 0; i < pages.Count; i++) pages[i].HostTick();
@@ -190,7 +201,66 @@ internal static class MfdPages
 
 internal sealed class MfdPageHost : MonoBehaviour, ISceneService
 {
-    private void Update() => MfdPages.Tick();
-    public void ResetForScene() => MfdPages.ResetAll();
-    private void OnDestroy() => MfdPages.ResetAll();
+    private int activeTaskId;
+    private int idleTaskId;
+    private bool wasMapActive;
+
+    private void Awake()
+    {
+        UiScheduler scheduler = gameObject.GetComponent<UiScheduler>();
+        if (scheduler == null) scheduler = gameObject.AddComponent<UiScheduler>();
+        BoscaliSummer.Core.Lifecycle.SceneLifecycle lifecycle = gameObject.GetComponent<BoscaliSummer.Core.Lifecycle.SceneLifecycle>();
+        if (lifecycle != null) lifecycle.Register("core", scheduler, 47);
+    }
+
+    private void OnEnable()
+    {
+        UiScheduler scheduler = UiScheduler.Ensure();
+        if (activeTaskId == 0)
+            activeTaskId = scheduler.Register(UiScheduleTier.Custom, TickActive, ShouldTickActive, 0f, persistent: true);
+        if (idleTaskId == 0)
+            idleTaskId = scheduler.Register(UiScheduleTier.Slow, TickIdle, () => !ShouldTickActive() && SceneSingleton<DynamicMap>.i != null, 0.5f, persistent: true);
+    }
+
+    private bool ShouldTickActive()
+    {
+        bool active = MfdPages.AnyOpenOrClosing;
+        if (active) { wasMapActive = true; return true; }
+        if (wasMapActive) { wasMapActive = false; return true; }
+        return false;
+    }
+
+    private static void TickActive() => MfdPages.Tick();
+
+    private static void TickIdle() => MfdPages.Tick();
+
+    private void OnDisable()
+    {
+        if (UiScheduler.Instance != null)
+        {
+            UiScheduler.Instance.Unregister(activeTaskId);
+            UiScheduler.Instance.Unregister(idleTaskId);
+        }
+        activeTaskId = 0;
+        idleTaskId = 0;
+    }
+
+    public void ResetForScene()
+    {
+        wasMapActive = false;
+        MfdPages.ResetAll();
+        HudLayer.ResetScene();
+        AvLabelPool.ClearCache();
+    }
+
+    private void OnDestroy()
+    {
+        OnDisable();
+        MfdPages.ResetAll();
+        HudLayer.Teardown();
+        AvBlurSource.Teardown();
+        AvConsole.ClearRegistry();
+        AvDisplayGlass.Teardown();
+        AvLabelPool.ClearCache();
+    }
 }

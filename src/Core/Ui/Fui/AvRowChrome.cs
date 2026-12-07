@@ -35,7 +35,7 @@ public sealed class AvRowChrome
         bool armedHoverBoost = false,
         string stylePrefix = "row")
     {
-        AvStyle style = AvStyleHost.FuiStyle(stylePrefix + " " + AvStates.Class(state), subState);
+        AvStyle style = AvStyleHost.FuiStyle(stylePrefix, state, subState);
         Color edge = style.Border.HasValue ? AvStyleHost.Resolve(style.Border, Color.clear) : Color.clear;
         if (armedHoverBoost) edge = Color.Lerp(edge, AvInk.Ink, .35f);
         Frame.Paint(AvStyleHost.Resolve(style.Background, AvTheme.SurfaceInert), edge);
@@ -102,11 +102,12 @@ public sealed class AvKeyValueRow : AvPart
     {
         bool changed = AvText.Set(key, keyText);
         changed |= AvText.Set(value, valueText);
-        bool stateChanged = state != nextState || !Mathf.Approximately(fill01, nextFill01);
+        bool stateChanged = state != nextState;
+        bool fillChanged = !Mathf.Approximately(fill01, nextFill01);
         state = nextState;
         fill01 = nextFill01;
         if (changed && placed) Place(lastSlot);
-        else if (meterFill != null && placed) PlaceMeter(lastSlot);
+        else if (fillChanged && meterFill != null && placed) PlaceMeter(lastSlot);
         if (stateChanged) Restyle();
     }
 
@@ -146,11 +147,11 @@ public sealed class AvKeyValueRow : AvPart
         key.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         value.color = state == AvState.Caution || state == AvState.Danger
             ? AvInk.State(state)
-            : AvStyleHost.FuiInk("row-value " + AvStates.Class(state), AvTheme.TextPrimary);
+            : AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary);
         if (meterTrack != null && meterFill != null)
         {
             meterTrack.color = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-            meterFill.color = AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
+            meterFill.color = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
         }
     }
 }

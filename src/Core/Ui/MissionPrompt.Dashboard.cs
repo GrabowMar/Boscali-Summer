@@ -15,14 +15,14 @@ namespace BoscaliSummer.Core.Ui
         internal static MissionPrompt Active { get; private set; }
         internal static bool DashboardOpen => Active != null && Active.window != null;
         internal static bool DashboardVisible => Active != null && Active.window != null && Active.window.Root.gameObject.activeInHierarchy;
-        private LeaderboardMenu nativeMenu;
+        private LeaderboardMenu nativeMenu, parkedMenu;
         private QuitMissionButton nativeQuit;
         private GameObject nativeQuitPanel;
         private CanvasGroup nativeGroup;
         private bool ownsNativeGroup, originalInteractable, originalRaycasts;
         private float originalAlpha;
-        private Split systems;
-        private DashboardDeck deck;
+        private Split systems, parkedSystems;
+        private DashboardDeck deck, parkedDeck;
         private AvControl deployTab, systemsTab;
         private AvHit keyboardFocus;
         private bool systemsPage;
@@ -38,7 +38,7 @@ namespace BoscaliSummer.Core.Ui
             GameplayUI ui = SceneSingleton<GameplayUI>.i;
             bool taken = join && ui != null && ui.menuCanvas != null && !ui.menuCanvas.enabled;
             bool wanted = MissionManager.IsRunning && name != null && Cursor.lockState != CursorLockMode.Locked && !taken;
-            if (window != null && (!wanted || mission != name || (join && nativeMenu != menu))) Close();
+            if (window != null && (!wanted || mission != name || (join && nativeMenu != menu))) Close(destroy: mission != name);
             if (wanted && window == null)
             {
                 nativeMenu = join ? menu : null;
@@ -50,7 +50,7 @@ namespace BoscaliSummer.Core.Ui
             }
             if (window == null) return;
             bool modal = NativeModal();
-            window.Root.gameObject.SetActive(!modal);
+            AvBind.Active(window.Root, !modal);
             SetNativeHidden(!modal);
             if (modal) return;
             if (Time.unscaledTime >= nextDashboardTick)

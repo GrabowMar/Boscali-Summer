@@ -376,6 +376,28 @@ internal static class AircraftCapabilityState
         }
     }
 
+    internal static class Gigafly
+    {
+        private static Func<bool> getHangarAvailable;
+        private static Action<bool> setHangarAvailable;
+
+        public static bool Available => getHangarAvailable != null;
+        public static bool HangarAvailable => getHangarAvailable != null && getHangarAvailable();
+        public static void SetHangarAvailable(bool value) => setHangarAvailable?.Invoke(value);
+
+        public static void Bind(Func<bool> onGetHangarAvailable, Action<bool> onSetHangarAvailable)
+        {
+            getHangarAvailable = onGetHangarAvailable;
+            setHangarAvailable = onSetHangarAvailable;
+        }
+
+        public static void Unbind()
+        {
+            getHangarAvailable = null;
+            setHangarAvailable = null;
+        }
+    }
+
     public static void ResetForScene()
     {
     }
@@ -390,6 +412,7 @@ internal static class AircraftCapabilityState
         CarrierBay.Unbind();
         Groza.Unbind();
         TargetCycle.Unbind();
+        Gigafly.Unbind();
         Drones.Unbind();
     }
 }
