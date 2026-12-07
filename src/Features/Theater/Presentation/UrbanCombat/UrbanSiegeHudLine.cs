@@ -14,9 +14,13 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
     private string detail = string.Empty;
     private HudTone tone;
 
+    private Aircraft cachedAircraft;
+    private MountedTroops cachedBench;
+    private int activeCueKind;
     private string cachedZoneName;
     private int cachedTier = -1, cachedIntact = -1, cachedInitial = -1, cachedBreaches = -1, cachedFloorPct = -1;
     private int cachedRopeState = -1, cachedRopeAlt = -1, cachedRopeSec = -1;
+    private bool cachedHasSquad;
 
     protected override string Owner => WidgetOwner;
     protected override string ChannelKey => "urban";
@@ -24,25 +28,37 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
 
     protected override bool WantsLine()
     {
-        if (!MissionProfile.AllowsModule("urban-combat")) return false;
+        if (!MissionProfile.AllowsModule("urban-combat"))
+        {
+            cachedAircraft = null;
+            cachedBench = null;
+            activeCueKind = 0;
+            return false;
+        }
         if (TryRopeCue()) return true;
         if (TryApproachCue()) return true;
+        activeCueKind = 0;
         return false;
     }
 
     private bool TryRopeCue()
     {
         AirAssaultController assault = AirAssaultController.Instance;
-        if (assault == null || !GameManager.GetLocalAircraft(out Aircraft ac) || ac == null || ac.disabled ||
+        Aircraft ac = null;
+        if (assault == null || !GameManager.GetLocalAircraft(out ac) || ac == null || ac.disabled ||
             !AirAssaultController.IsIbisAircraft(ac))
+        {
+            if (ac == null) { cachedAircraft = null; cachedBench = null; }
             return false;
+        }
 
         if (assault.IsLocalRopeActive(out float remaining, out bool isExfil))
         {
             int sec = Mathf.Max(1, Mathf.CeilToInt(remaining));
             int state = isExfil ? 5 : 4;
-            if (cachedRopeState != state || cachedRopeSec != sec)
+            if (activeCueKind != 1 || cachedRopeState != state || cachedRopeSec != sec)
             {
+                activeCueKind = 1;
                 cachedRopeState = state;
                 cachedRopeSec = sec;
                 text = (isExfil ? "EXFIL IN PROGRESS · " : "FAST-ROPE IN PROGRESS · ") + sec.ToString(CultureInfo.InvariantCulture) + "S";
@@ -53,7 +69,12 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
         }
 
         if (ac.radarAlt > 155f) return false;
-        MountedTroops bench = ac.GetComponentInChildren<MountedTroops>();
+        if (cachedAircraft != ac)
+        {
+            cachedAircraft = ac;
+            cachedBench = ac.GetComponentInChildren<MountedTroops>();
+        }
+        MountedTroops bench = cachedBench;
         if (bench == null) return false;
 
         Vector3 origin = ac.transform.position;
@@ -63,8 +84,9 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
         int alt = Mathf.RoundToInt(origin.y - hit.point.y);
         if (hit.point.y <= Datum.LocalSeaY + 1f)
         {
-            if (cachedRopeState != 3 || cachedRopeAlt != alt)
+            if (activeCueKind != 1 || cachedRopeState != 3 || cachedRopeAlt != alt)
             {
+                activeCueKind = 1;
                 cachedRopeState = 3;
                 cachedRopeAlt = alt;
                 text = "ROPE: OVER WATER";
@@ -77,8 +99,9 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
         RopeMode? mode = FastRopePlan.ModeFor(origin.y - hit.point.y);
         if (mode == null)
         {
-            if (cachedRopeState != 2 || cachedRopeAlt != alt)
+            if (activeCueKind != 1 || cachedRopeState != 2 || cachedRopeAlt != alt)
             {
+                activeCueKind = 1;
                 cachedRopeState = 2;
                 cachedRopeAlt = alt;
                 text = alt < FastRopePlan.MinHeight
@@ -92,20 +115,24 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
 
         if (mode == RopeMode.FastRope)
         {
-            if (cachedRopeState != 0 || cachedRopeAlt != alt)
+            bool hasSquad = bench.ammo >= TroopDeploymentMath.DefaultSquadSize;
+            if (activeCueKind != 1 || cachedRopeState != 0 || cachedRopeAlt != alt || cachedHasSquad != hasSquad)
             {
+                activeCueKind = 1;
                 cachedRopeState = 0;
                 cachedRopeAlt = alt;
+                cachedHasSquad = hasSquad;
                 text = "FAST-ROPE READY · " + alt.ToString(CultureInfo.InvariantCulture) + "M";
-                detail = bench.ammo >= TroopDeploymentMath.DefaultSquadSize ? "8 INFANTRY READY" : "EXFIL BAND READY";
+                detail = hasSquad ? "8 INFANTRY READY" : "EXFIL BAND READY";
                 tone = HudTone.Info;
             }
             return true;
         }
 
         int estSec = Mathf.RoundToInt(FastRopePlan.InsertionSeconds(RopeMode.Rappel, origin.y - hit.point.y, TroopDeploymentMath.DefaultSquadSize));
-        if (cachedRopeState != 1 || cachedRopeAlt != alt)
+        if (activeCueKind != 1 || cachedRopeState != 1 || cachedRopeAlt != alt)
         {
+            activeCueKind = 1;
             cachedRopeState = 1;
             cachedRopeAlt = alt;
             text = "RAPPEL BAND · " + alt.ToString(CultureInfo.InvariantCulture) + "M · ~" + estSec.ToString(CultureInfo.InvariantCulture) + "S";
@@ -122,10 +149,11 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
             return false;
 
         int floorPct = Mathf.RoundToInt(s.SiegeFloor * 100f);
-        if (cachedZoneName != s.AirbaseName || cachedTier != s.UrbanTier ||
+        if (activeCueKind != 2 || cachedZoneName != s.AirbaseName || cachedTier != s.UrbanTier ||
             cachedIntact != s.IntactStrongpoints || cachedInitial != s.InitialStrongpoints ||
             cachedBreaches != s.ActiveBreaches || cachedFloorPct != floorPct)
         {
+            activeCueKind = 2;
             cachedZoneName = s.AirbaseName;
             cachedTier = s.UrbanTier;
             cachedIntact = s.IntactStrongpoints;

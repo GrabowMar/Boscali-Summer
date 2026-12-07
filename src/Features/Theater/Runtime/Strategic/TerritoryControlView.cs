@@ -23,7 +23,20 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         internal ulong Snapshot;
         internal bool Evaluated;
         internal bool SeaMasked;
+        internal bool WarSeeded;
+        internal readonly List<WarZoneSeed> ZoneSeeds = new List<WarZoneSeed>(96);
         internal readonly List<Observation> Observations = new List<Observation>(4096);
+    }
+
+    private struct WarZoneSeed
+    {
+        public int Id;
+        public string Name;
+        public float X;
+        public float Z;
+        public float MaxRadius;
+        public SectorControl Faction;
+        public bool IsAirbase;
     }
 
     private struct Observation
@@ -47,13 +60,16 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
     }
 
     private const int SharedScanCap = 4096;
+    private const float LegacyScanIntervalS = 0.5f;
+    private const float WarActiveScanIntervalS = 8.0f;
     private static readonly SharedObservation[] sharedScan = new SharedObservation[SharedScanCap];
     private static int sharedScanCount;
     private static float sharedScanStamp = -1f;
 
     private static void ScanShared(float now)
     {
-        if (sharedScanStamp >= 0f && now - sharedScanStamp < 0.5f) return;
+        float minInterval = WarState.Available ? WarActiveScanIntervalS : LegacyScanIntervalS;
+        if (sharedScanStamp >= 0f && now - sharedScanStamp < minInterval) return;
         sharedScanStamp = now;
         sharedScanCount = 0;
         List<Unit> units = UnitRegistry.allUnits;
@@ -94,7 +110,13 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
             Publish(field);
         }
         float now = Time.timeSinceLevelLoad;
-        if (field.Updated >= 0 && now - field.Updated < 0.5f) return field.Grid;
+        bool warAvailable = WarState.Available;
+        IReadOnlyList<WarZoneView> warZones = warAvailable ? WarState.Snapshot.Zones : null;
+        byte hqSide = warAvailable ? ResolveSide(hq) : (byte)0;
+        bool useWarZones = warAvailable && hqSide != 0 && warZones != null && warZones.Count > 0;
+        bool forceWarSeed = useWarZones && !field.WarSeeded;
+        float minInterval = warAvailable ? WarActiveScanIntervalS : LegacyScanIntervalS;
+        if (!forceWarSeed && field.Updated >= 0 && now - field.Updated < minInterval) return field.Grid;
 
         if (!field.SeaMasked && CommandOverlayState.MapProjection.TryGetIsLand(out Func<float, float, bool> isLand))
         {
@@ -102,8 +124,17 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
             field.Back.SetSeaMask(isLand);
             field.Grid.SetSeaMask(isLand);
         }
-        ReconcileMissionNodes(field.Grid, hq);
-        ulong snapshot = field.Grid.ComputeNodeHash() ^ (field.SeaMasked ? 0x5EAUL : 0UL);
+        ulong snapshot;
+        if (useWarZones)
+        {
+            CollectWarZoneSeeds(field.ZoneSeeds, warZones, hqSide);
+            snapshot = ComputeSeedHash(field.ZoneSeeds) ^ (field.SeaMasked ? 0x5EAUL : 0UL);
+        }
+        else
+        {
+            ReconcileMissionNodes(field.Grid, hq);
+            snapshot = field.Grid.ComputeNodeHash() ^ (field.SeaMasked ? 0x5EAUL : 0UL);
+        }
         field.Observations.Clear();
         ScanShared(now);
         int hqId = hq.GetInstanceID();
@@ -115,24 +146,32 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
             snapshot = HashObservation(snapshot, shared.X, shared.Z, hostile, field.Grid.CellSize);
         }
 
-        bool snapshotChanged = !field.Evaluated || snapshot != field.Snapshot;
+        bool snapshotChanged = !field.Evaluated || forceWarSeed || snapshot != field.Snapshot;
         if (!ControlFieldCore.TryElapsed(now, field.Updated, field.Evaluated, snapshotChanged,
-            out float elapsed, out float consumed))
+            out float elapsed, out float consumed) && !forceWarSeed)
             return field.Grid;
         field.Updated = consumed;
-
         field.Snapshot = snapshot;
 
         field.Back.Clear();
-        ReconcileMissionNodes(field.Back, hq);
+        if (useWarZones)
+        {
+            field.WarSeeded = true;
+            ApplyWarZoneSeeds(field.Back, field.ZoneSeeds);
+        }
+        else
+        {
+            ReconcileMissionNodes(field.Back, hq);
+        }
+        float evalElapsed = forceWarSeed ? ControlFieldCore.MaxResponseElapsedSeconds : elapsed;
         bool first = !field.Evaluated;
         field.Evaluated = true;
         if (first)
         {
-            Evaluate(field, elapsed);
+            Evaluate(field, evalElapsed);
             field.Grid.CopyResultFrom(field.Back);
         }
-        else field.Job = Task.Run(() => Evaluate(field, elapsed));
+        else field.Job = Task.Run(() => Evaluate(field, evalElapsed));
         return field.Grid;
     }
 
@@ -176,6 +215,66 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
                 : airbase.CurrentHQ == playerHq ? SectorControl.Friendly : SectorControl.Hostile;
             grid.RegisterNode(airbase.GetInstanceID(), airbase.name, pos.x, pos.z, faction, 0f, true);
         }
+    }
+
+    private static byte ResolveSide(FactionHQ hq)
+    {
+        if (hq == null) return 0;
+        int pf = PortraitFactions.Of(hq);
+        if (pf == 0) return 1;
+        if (pf == 1) return 2;
+        if (GameAccess.TryGetLocalFaction(out FactionHQ localHq) && hq == localHq)
+            return WarState.LocalSide;
+        return 0;
+    }
+
+    private static void CollectWarZoneSeeds(List<WarZoneSeed> seeds, IReadOnlyList<WarZoneView> zones, byte hqSide)
+    {
+        seeds.Clear();
+        int count = Math.Min(zones.Count, TacticalSectorGrid.MaximumNodes);
+        for (int i = 0; i < count; i++)
+        {
+            WarZoneView z = zones[i];
+            if (!float.IsFinite(z.X) || !float.IsFinite(z.Z)) continue;
+            bool isAirbase = z.Kind == WarZoneKind.Airbase;
+            SectorControl faction = z.Owner == 0
+                ? SectorControl.Neutral
+                : (z.Owner == hqSide ? SectorControl.Friendly : SectorControl.Hostile);
+            float maxRadius = isAirbase ? 0f : Mathf.Clamp(Mathf.Max(z.RadiusM * 4.5f, 9000f), 6000f, 20000f);
+            seeds.Add(new WarZoneSeed
+            {
+                Id = z.Id,
+                Name = z.Name,
+                X = z.X,
+                Z = z.Z,
+                MaxRadius = maxRadius,
+                Faction = faction,
+                IsAirbase = isAirbase
+            });
+        }
+    }
+
+    private static void ApplyWarZoneSeeds(TacticalSectorGrid grid, List<WarZoneSeed> seeds)
+    {
+        for (int i = 0; i < seeds.Count; i++)
+        {
+            WarZoneSeed seed = seeds[i];
+            grid.RegisterNode(seed.Id, seed.Name, seed.X, seed.Z, seed.Faction, seed.MaxRadius, seed.IsAirbase);
+        }
+    }
+
+    private static ulong ComputeSeedHash(List<WarZoneSeed> seeds)
+    {
+        ulong hash = 1469598103934665603UL;
+        for (int i = 0; i < seeds.Count; i++)
+        {
+            WarZoneSeed seed = seeds[i];
+            hash = (hash ^ (uint)seed.Id) * 1099511628211UL;
+            hash = (hash ^ (uint)seed.X.GetHashCode()) * 1099511628211UL;
+            hash = (hash ^ (uint)seed.Z.GetHashCode()) * 1099511628211UL;
+            hash = (hash ^ (byte)seed.Faction) * 1099511628211UL;
+        }
+        return hash ^ (uint)seeds.Count;
     }
 
     private static bool TryGetGroundObservation(Unit unit, out Vector3 position, out float weight, out FactionHQ owner)

@@ -44,9 +44,10 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
         public readonly Dictionary<long, Vector4> GroundCache = new Dictionary<long, Vector4>(256);
     }
 
+    private const int InitialLineCapacity = 8;
     private TrenchesSettings settings;
-    private readonly List<LineVisual> lines = new List<LineVisual>(TrenchManager.MaximumActiveLines);
-    private readonly Dictionary<int, LineVisual> lineLookup = new Dictionary<int, LineVisual>(TrenchManager.MaximumActiveLines);
+    private readonly List<LineVisual> lines = new List<LineVisual>(InitialLineCapacity);
+    private readonly Dictionary<int, LineVisual> lineLookup = new Dictionary<int, LineVisual>(InitialLineCapacity);
 
     private PhysicMaterial blastPass;
     private Vector3 lastOrigin;

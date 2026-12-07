@@ -6,7 +6,7 @@ using NuclearOption.SavedMission;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Domain.AirSurvival;
-using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
+using BoscaliSummer.Features.Theater.Runtime.War;
 
 namespace BoscaliSummer.Features.Theater.Patches.AirSurvival;
 
@@ -45,13 +45,13 @@ internal static class AirMissionStationPatch
         if (rotary && __result) return;
         if (!rotary && __result && IsHiddenOriginal(aircraft.NetworkHQ, destination)) return;
 
-        if (LivingFrontService.Active != null &&
-            LivingFrontService.Active.TryGetStation(aircraft.NetworkHQ.faction.factionName,
-                out float x, out float z, out float radius) &&
-            AirStationPolicy.TryOperationFix(identity, x, z, radius, out x, out z))
+        if (WarSpineService.Active != null &&
+            WarSpineService.Active.TryGetActiveAirStation(aircraft.NetworkHQ,
+                out float wx, out float wz, out float wradius) &&
+            AirStationPolicy.TryOperationFix(identity, wx, wz, wradius, out wx, out wz))
         {
             float altitude = __result ? destination.y : aircraft.GlobalPosition().y;
-            destination = new GlobalPosition(x, altitude, z);
+            destination = new GlobalPosition(wx, altitude, wz);
             __result = true;
             return;
         }

@@ -1,0 +1,718 @@
+using System;
+using System.Collections.Generic;
+using BoscaliSummer.Core.State;
+
+namespace BoscaliSummer.Features.Theater.Domain.War;
+
+internal readonly struct WarUnitInput
+{
+    public readonly int UnitId;
+    public readonly byte Side;
+    public readonly WarRegimentRole RoleHint;
+    public readonly float X;
+    public readonly float Z;
+    public readonly float Strength;
+
+    public WarUnitInput(int unitId, byte side, WarRegimentRole roleHint, float x, float z, float strength = 1f)
+    {
+        UnitId = unitId;
+        Side = side;
+        RoleHint = roleHint;
+        X = x;
+        Z = z;
+        Strength = strength > 0f ? strength : 1f;
+    }
+}
+
+internal sealed class WarGeneralAi
+{
+    public const int MaxUnitsPerRegiment = 8;
+    public const float DefaultPlanIntervalS = 30f;
+    public const float DefaultBuildUpDurationS = 20f;
+    public const float DefaultAttackMaxDurationS = 45f;
+    public const float DefaultExhaustedDurationS = 8f;
+    public const float DefaultCooldownDurationS = 15f;
+    public const float DefaultMarchSpeedMps = 12f;
+    public const float IdleReadinessPerSec = 0.028f;
+    public const float AttackDrainPerSec = 0.032f;
+    public const float ExhaustedReadinessThreshold = 0.18f;
+    public const float BuildUpStallTimeoutS = 18f;
+
+    private sealed class SidePlannerState
+    {
+        public float NextPlanAt;
+        public float NextOpsAt;
+        public string LastAfterAction = string.Empty;
+    }
+
+    private readonly Dictionary<byte, SidePlannerState> sideStates = new Dictionary<byte, SidePlannerState>(4);
+    private readonly Dictionary<int, float> offensiveTimers = new Dictionary<int, float>(8);
+    private readonly HashSet<byte> playerSeatedSides = new HashSet<byte>();
+    private readonly HashSet<int> playerOffensiveIds = new HashSet<int>();
+    private readonly HashSet<int> playerPostureFronts = new HashSet<int>();
+    private readonly Dictionary<int, int> pinnedRegiments = new Dictionary<int, int>();
+    private readonly List<WarUnitInput> unitScratch = new List<WarUnitInput>(256);
+    private readonly List<Regiment> nextRegiments = new List<Regiment>(64);
+    private readonly List<byte> activeSides = new List<byte>(4);
+    private readonly HashSet<int> usedOldIdsScratch = new HashSet<int>();
+    private readonly Dictionary<(byte Side, WarRegimentRole Role, int ZoneId), List<WarUnitInput>> groupScratch =
+        new Dictionary<(byte Side, WarRegimentRole Role, int ZoneId), List<WarUnitInput>>(32);
+    private readonly List<(byte Side, WarRegimentRole Role, int ZoneId)> sortedKeysScratch =
+        new List<(byte Side, WarRegimentRole Role, int ZoneId)>(32);
+    private readonly Stack<List<WarUnitInput>> groupListPool = new Stack<List<WarUnitInput>>(32);
+    private int nextRegimentId = 1;
+    private int nextOffensiveId = 1;
+
+    public float PlanIntervalS { get; set; } = DefaultPlanIntervalS;
+    public float BuildUpDurationS { get; set; } = DefaultBuildUpDurationS;
+    public float AttackMaxDurationS { get; set; } = DefaultAttackMaxDurationS;
+    public float ExhaustedDurationS { get; set; } = DefaultExhaustedDurationS;
+    public float CooldownDurationS { get; set; } = DefaultCooldownDurationS;
+
+    public void Reset()
+    {
+        sideStates.Clear();
+        offensiveTimers.Clear();
+        playerSeatedSides.Clear();
+        playerOffensiveIds.Clear();
+        playerPostureFronts.Clear();
+        pinnedRegiments.Clear();
+        unitScratch.Clear();
+        nextRegiments.Clear();
+        activeSides.Clear();
+        usedOldIdsScratch.Clear();
+        foreach (List<WarUnitInput> list in groupScratch.Values)
+        {
+            list.Clear();
+            if (groupListPool.Count < 64) groupListPool.Push(list);
+        }
+        groupScratch.Clear();
+        sortedKeysScratch.Clear();
+        nextRegimentId = 1;
+        nextOffensiveId = 1;
+    }
+
+    public void SetPlayerSeated(byte side, bool seated)
+    {
+        if (side == 0) return;
+        if (seated) playerSeatedSides.Add(side);
+        else playerSeatedSides.Remove(side);
+    }
+
+    public bool IsPlayerSeated(byte side) => playerSeatedSides.Contains(side);
+
+    public void MarkPlayerOffensive(int offensiveId)
+    {
+        if (offensiveId > 0) playerOffensiveIds.Add(offensiveId);
+    }
+
+    public bool IsPlayerOffensive(int offensiveId) => playerOffensiveIds.Contains(offensiveId);
+
+    public void MarkPinnedRegiment(int regimentId, int frontId)
+    {
+        if (regimentId > 0 && frontId > 0) pinnedRegiments[regimentId] = frontId;
+    }
+
+    public void MarkPlayerPosture(int frontId)
+    {
+        if (frontId > 0) playerPostureFronts.Add(frontId);
+    }
+
+    public float BuildUpDurationFor(WarAggressiveness aggr) => aggr switch
+    {
+        WarAggressiveness.Careful => BuildUpDurationS * 1.4f,
+        WarAggressiveness.Rush => BuildUpDurationS * 0.6f,
+        _ => BuildUpDurationS,
+    };
+
+    internal void ResetOffensiveTimer(int offensiveId) => offensiveTimers[offensiveId] = 0f;
+
+    internal void RecordAfterAction(byte side, string sentence)
+    {
+        if (side == 0 || string.IsNullOrEmpty(sentence)) return;
+        GetSideState(side).LastAfterAction = sentence;
+    }
+
+    public void Tick(
+        WarModel model,
+        IReadOnlyList<WarUnitInput> units,
+        float dtSeconds,
+        bool applyDomainCombat = false,
+        Action<Offensive, Front> requestOpsForPlan = null)
+    {
+        if (model == null || !model.HasGraph) return;
+        float dt = float.IsFinite(dtSeconds) && dtSeconds > 0f ? dtSeconds : 0f;
+        float nextTime = model.GameTime + dt;
+        model.TickEffects(nextTime);
+
+        int revBefore = model.Revision;
+        WarTheaterRules.EnsureFrontCommanders(model);
+        WarTheaterRules.TickCabinetCards(model);
+        WarTheaterRules.TickWorldEvents(model);
+        WarSupplyLogic.TickSupplyAndPools(model, dt);
+        WarTheaterRules.TickTrenches(model, dt);
+        SyncRegiments(model, units);
+        bool changed = UpdateReadiness(model, dt);
+        changed |= TrySpendReplacements(model);
+        changed |= AdvanceOffensives(model, dt, applyDomainCombat);
+        changed |= RunAiPlanners(model, requestOpsForPlan);
+        WarTheaterRules.TickContracts(model);
+        changed |= UpdateFrontSentences(model);
+        if (changed && model.Revision == revBefore)
+            model.MarkDirty();
+    }
+
+    public void SyncRegiments(WarModel model, IReadOnlyList<WarUnitInput> units)
+    {
+        if (model == null || !model.HasGraph) return;
+        unitScratch.Clear();
+        if (units != null)
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                WarUnitInput u = units[i];
+                if (u.Side != 0 && float.IsFinite(u.X) && float.IsFinite(u.Z))
+                    unitScratch.Add(u);
+            }
+        }
+
+        unitScratch.Sort((a, b) =>
+        {
+            int c = a.Side.CompareTo(b.Side);
+            if (c != 0) return c;
+            c = a.RoleHint.CompareTo(b.RoleHint);
+            if (c != 0) return c;
+            return a.UnitId.CompareTo(b.UnitId);
+        });
+
+        // Bucket by (Side, RoleHint, NearestZoneId) and split into bounded chunks of MaxUnitsPerRegiment.
+        nextRegiments.Clear();
+        var oldRegiments = model.Regiments;
+        usedOldIdsScratch.Clear();
+        foreach (List<WarUnitInput> existingList in groupScratch.Values)
+        {
+            existingList.Clear();
+            if (groupListPool.Count < 64) groupListPool.Push(existingList);
+        }
+        groupScratch.Clear();
+
+        for (int i = 0; i < unitScratch.Count; i++)
+        {
+            WarUnitInput u = unitScratch[i];
+            int zoneId = FindNearestZoneId(model, u.Side, u.X, u.Z);
+            var key = (u.Side, u.RoleHint, zoneId);
+            if (!groupScratch.TryGetValue(key, out List<WarUnitInput> list))
+            {
+                list = groupListPool.Count > 0 ? groupListPool.Pop() : new List<WarUnitInput>(MaxUnitsPerRegiment);
+                groupScratch.Add(key, list);
+            }
+            list.Add(u);
+        }
+
+        sortedKeysScratch.Clear();
+        foreach ((byte Side, WarRegimentRole Role, int ZoneId) key in groupScratch.Keys)
+            sortedKeysScratch.Add(key);
+        sortedKeysScratch.Sort((a, b) =>
+        {
+            int c = a.Side.CompareTo(b.Side);
+            if (c != 0) return c;
+            c = a.Role.CompareTo(b.Role);
+            if (c != 0) return c;
+            return a.ZoneId.CompareTo(b.ZoneId);
+        });
+
+        for (int k = 0; k < sortedKeysScratch.Count; k++)
+        {
+            var key = sortedKeysScratch[k];
+            List<WarUnitInput> list = groupScratch[key];
+            for (int offset = 0; offset < list.Count; offset += MaxUnitsPerRegiment)
+            {
+                int count = Math.Min(MaxUnitsPerRegiment, list.Count - offset);
+                var unitIds = new int[count];
+                float sumX = 0f;
+                float sumZ = 0f;
+                for (int j = 0; j < count; j++)
+                {
+                    WarUnitInput u = list[offset + j];
+                    unitIds[j] = u.UnitId;
+                    sumX += u.X;
+                    sumZ += u.Z;
+                }
+                float cx = sumX / count;
+                float cz = sumZ / count;
+
+                Regiment prev = MatchPreviousRegiment(oldRegiments, usedOldIdsScratch, key.Side, key.Role, key.ZoneId, unitIds);
+                int regId = prev != null ? prev.Id : AllocateRegimentId(oldRegiments);
+                if (prev != null) usedOldIdsScratch.Add(prev.Id);
+
+                int frontId = PickAssignedFront(model, key.Side, prev, cx, cz, pinnedRegiments);
+                float eta = ComputeFrontEta(model, frontId, cx, cz);
+                float readiness = prev != null ? prev.Readiness : 0.85f;
+                int targetFrontId = prev != null && prev.TargetFrontId != 0 ? prev.TargetFrontId : frontId;
+                if (frontId == 0) targetFrontId = 0;
+
+                nextRegiments.Add(new Regiment(regId, key.Side, frontId, key.Role, readiness, key.ZoneId, targetFrontId, eta, unitIds));
+            }
+        }
+
+        ApplyRegimentList(model, nextRegiments);
+    }
+
+    private int AllocateRegimentId(IReadOnlyList<Regiment> existing)
+    {
+        while (true)
+        {
+            int candidate = nextRegimentId++; bool collision = false;
+            for (int i = 0; i < existing.Count; i++) if (existing[i].Id == candidate) { collision = true; break; }
+            if (!collision) for (int i = 0; i < nextRegiments.Count; i++) if (nextRegiments[i].Id == candidate) { collision = true; break; }
+            if (!collision) return candidate;
+        }
+    }
+
+    private static Regiment MatchPreviousRegiment(IReadOnlyList<Regiment> oldRegiments, HashSet<int> usedIds, byte side, WarRegimentRole role, int zoneId, int[] unitIds)
+    {
+        Regiment best = null; int bestScore = 0;
+        for (int i = 0; i < oldRegiments.Count; i++)
+        {
+            Regiment r = oldRegiments[i];
+            if (usedIds.Contains(r.Id) || r.Side != side || r.Role != role) continue;
+            int score = CountOverlap(r.UnitIds, unitIds) * 10 + (r.ZoneId == zoneId ? 1 : 0);
+            if (score > bestScore) { bestScore = score; best = r; }
+        }
+        return best;
+    }
+
+    private static int CountOverlap(int[] a, int[] b)
+    {
+        if (a == null || b == null) return 0;
+        int hits = 0;
+        for (int i = 0; i < a.Length; i++) for (int j = 0; j < b.Length; j++) if (a[i] == b[j]) { hits++; break; }
+        return hits;
+    }
+
+    private static void ApplyRegimentList(WarModel model, List<Regiment> target)
+    {
+        var current = model.Regiments;
+        for (int i = current.Count - 1; i >= 0; i--)
+        {
+            int id = current[i].Id; bool keep = false;
+            for (int j = 0; j < target.Count; j++) if (target[j].Id == id) { keep = true; break; }
+            if (!keep) model.RemoveRegiment(id);
+        }
+        for (int i = 0; i < target.Count; i++)
+        {
+            Regiment next = target[i], existing = FindRegiment(model.Regiments, next.Id);
+            if (existing == null || !SameRegimentLayout(existing, next)) model.UpsertRegiment(next);
+        }
+    }
+
+    private static Regiment FindRegiment(IReadOnlyList<Regiment> list, int id)
+    { for (int i = 0; i < list.Count; i++) if (list[i].Id == id) return list[i]; return null; }
+
+    private static bool SameRegimentLayout(Regiment a, Regiment b)
+    {
+        if (a.Side != b.Side || a.FrontId != b.FrontId || a.Role != b.Role || a.ZoneId != b.ZoneId ||
+            a.TargetFrontId != b.TargetFrontId || MathF.Abs(a.EtaSeconds - b.EtaSeconds) > 0.5f || a.UnitIds.Length != b.UnitIds.Length)
+            return false;
+        for (int i = 0; i < a.UnitIds.Length; i++) if (a.UnitIds[i] != b.UnitIds[i]) return false;
+        return true;
+    }
+
+    private static bool UpdateReadiness(WarModel model, float dt)
+    {
+        if (dt <= 0f) return false;
+        bool changed = false; var regs = model.Regiments; var offs = model.Offensives;
+        for (int i = 0; i < regs.Count; i++)
+        {
+            Regiment r = regs[i]; bool attacking = false;
+            for (int o = 0; o < offs.Count; o++)
+            {
+                Offensive off = offs[o];
+                if (off.Side == r.Side && off.FrontId == r.FrontId && off.Phase == WarOffensivePhase.Attack)
+                { if (r.Role == WarRegimentRole.Strike || !HasStrikeOnFront(regs, r.Side, r.FrontId)) attacking = true; break; }
+            }
+            float supply = model.TryGetZone(r.ZoneId, out Zone z) ? z.Supply : 0.7f;
+            float delta = attacking ? -AttackDrainPerSec * dt : IdleReadinessPerSec * (0.25f + 0.75f * supply) * dt;
+            float sideScale = model.EvaluateStat(WarEffectTargetKind.Side, r.Side, "readiness", 1f, out bool sideFrozen);
+            bool frontFrozen = false;
+            float frontScale = r.FrontId != 0 ? model.EvaluateStat(WarEffectTargetKind.Front, r.FrontId, "readiness", 1f, out frontFrozen) : 1f;
+            float regScale = model.EvaluateStat(WarEffectTargetKind.Regiment, r.Id, "readiness", 1f, out bool regFrozen);
+            if (sideFrozen || frontFrozen || regFrozen) continue;
+            float rate = Math.Clamp(sideScale * frontScale * regScale, 0.1f, 3f);
+            float next = Zone.Clamp01(delta >= 0f ? r.Readiness + delta * rate : r.Readiness + delta / MathF.Sqrt(rate));
+            if (MathF.Abs(next - r.Readiness) > 1e-4f) { r.Readiness = next; changed = true; }
+        }
+        return changed;
+    }
+
+    private bool AdvanceOffensives(WarModel model, float dt, bool applyDomainCombat)
+    {
+        var offs = model.Offensives;
+        if (offs.Count == 0) return false;
+        bool changed = false;
+        for (int i = offs.Count - 1; i >= 0; i--)
+        {
+            Offensive off = offs[i]; SidePlannerState st = GetSideState(off.Side);
+            Front front = FindFront(model, off.FrontId); string targetName = GetTargetZoneName(model, off);
+            offensiveTimers.TryGetValue(off.Id, out float phaseTimer);
+            switch (off.Phase)
+            {
+                case WarOffensivePhase.BuildUp:
+                    if (WarTheaterRules.IsFrontPlanFrozen(model, off.FrontId) || WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front) < WarSupplyLogic.StallSupplyThreshold) break;
+                    MaybeInvokeAiOps(model, st, off);
+                    off.BuildUpRemainingS = MathF.Max(0f, off.BuildUpRemainingS - dt);
+                    float buildDur = MathF.Max(1f, BuildUpDurationFor(front != null ? front.Aggressiveness : WarAggressiveness.Balanced));
+                    off.Progress = Zone.Clamp01(1f - (off.BuildUpRemainingS / buildDur));
+                    offensiveTimers[off.Id] = phaseTimer += dt; changed = true;
+                    if (off.BuildUpRemainingS <= 0f)
+                    {
+                        if (CanLaunchOffensive(model, off, front)) { off.Phase = WarOffensivePhase.Attack; off.Progress = 0f; offensiveTimers[off.Id] = 0f; }
+                        else if (phaseTimer >= buildDur + BuildUpStallTimeoutS)
+                        { off.Phase = WarOffensivePhase.Exhausted; off.BuildUpRemainingS = ExhaustedDurationS; offensiveTimers[off.Id] = 0f; st.LastAfterAction = $"{FormatFrontLabel(model, front, off.FrontId)} aborted buildup for {targetName}."; }
+                    }
+                    break;
+                case WarOffensivePhase.Attack:
+                    if (WarTheaterRules.IsFrontPlanFrozen(model, off.FrontId)) break;
+                    float atkSupply = WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front);
+                    if (atkSupply < WarSupplyLogic.StallSupplyThreshold) break;
+                    MaybeInvokeAiOps(model, st, off);
+                    float effDt = dt * Math.Clamp(atkSupply, 0.5f, 1.2f);
+                    offensiveTimers[off.Id] = phaseTimer += effDt; changed = true;
+                    if (applyDomainCombat) ApplyOffensiveCombat(model, off, effDt);
+                    float strikeReadiness = AverageFrontStrikeReadiness(model, off.Side, off.FrontId);
+                    if (ArePathObjectivesCaptured(model, off))
+                    { off.Phase = WarOffensivePhase.Cooldown; off.Progress = 1f; off.BuildUpRemainingS = CooldownDurationS; offensiveTimers[off.Id] = 0f; st.LastAfterAction = $"{FormatFrontLabel(model, front, off.FrontId)} captured {targetName}."; }
+                    else if (strikeReadiness <= ExhaustedReadinessThreshold || phaseTimer >= AttackMaxDurationS)
+                    {
+                        off.Phase = WarOffensivePhase.Exhausted; off.BuildUpRemainingS = ExhaustedDurationS; offensiveTimers[off.Id] = 0f;
+                        string fl = FormatFrontLabel(model, front, off.FrontId);
+                        st.LastAfterAction = strikeReadiness <= ExhaustedReadinessThreshold ? $"{fl} exhausted assaulting {targetName}." : $"{fl} stalled at {targetName}.";
+                    }
+                    else off.Progress = Zone.Clamp01(phaseTimer / MathF.Max(1f, AttackMaxDurationS));
+                    break;
+                case WarOffensivePhase.Exhausted:
+                    off.BuildUpRemainingS = MathF.Max(0f, off.BuildUpRemainingS - dt); changed = true;
+                    if (off.BuildUpRemainingS <= 0f) { off.Phase = WarOffensivePhase.Cooldown; off.BuildUpRemainingS = CooldownDurationS; offensiveTimers[off.Id] = 0f; }
+                    break;
+                case WarOffensivePhase.Cooldown:
+                    off.BuildUpRemainingS = MathF.Max(0f, off.BuildUpRemainingS - dt); changed = true;
+                    if (off.BuildUpRemainingS <= 0f)
+                    { offensiveTimers.Remove(off.Id); playerOffensiveIds.Remove(off.Id); model.RemoveOffensive(off.Id); st.NextPlanAt = MathF.Min(st.NextPlanAt, model.GameTime + 1f); }
+                    break;
+            }
+        }
+        return changed;
+    }
+
+    private bool RunAiPlanners(WarModel model, Action<Offensive, Front> requestOpsForPlan)
+    {
+        bool changed = false; CollectActiveSides(model, activeSides);
+        for (int s = 0; s < activeSides.Count; s++)
+        {
+            byte side = activeSides[s];
+            if (playerSeatedSides.Contains(side)) continue;
+            SidePlannerState st = GetSideState(side);
+            if (model.GameTime < st.NextPlanAt) continue;
+            int maxConcurrent = (int)MathF.Round(Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Side, side, "max_offensives", 1f, out _), 1f, 3f));
+            bool plannedAny = false;
+            while (CountSideOffensives(model, side) < maxConcurrent)
+            {
+                if (!WarSupplyLogic.CanAfford(model, side, WarSupplyLogic.OffensiveLaunchCost) || !TryPickBestPlan(model, side, out Front chosenFront, out int[] path) ||
+                    !WarSupplyLogic.TrySpendPool(model, side, WarSupplyLogic.OffensiveLaunchCost)) break;
+                ReassignStrikeRegiments(model, side, chosenFront.Id, pinnedRegiments);
+                if (!playerPostureFronts.Contains(chosenFront.Id)) chosenFront.Posture = WarPosture.Attack;
+                int offId = AllocateOffensiveId(model.Offensives);
+                var offensive = new Offensive(offId, side, chosenFront.Id, path, WarOffensivePhase.BuildUp, 0f, BuildUpDurationFor(chosenFront.Aggressiveness), false);
+
+                offensiveTimers[offId] = 0f;
+                model.UpsertOffensive(offensive);
+                MaybeInvokeAiOps(model, st, offensive);
+                plannedAny = true; changed = true;
+                requestOpsForPlan?.Invoke(offensive, chosenFront);
+            }
+            st.NextPlanAt = model.GameTime + (plannedAny ? PlanIntervalS : 5f);
+        }
+        return changed;
+    }
+
+    internal int AllocateOffensiveId(IReadOnlyList<Offensive> existing)
+    {
+        while (true)
+        {
+            int candidate = nextOffensiveId++; bool used = false;
+            for (int i = 0; i < existing.Count; i++) if (existing[i].Id == candidate) { used = true; break; }
+            if (!used) return candidate;
+        }
+    }
+
+    private static bool TryPickBestPlan(WarModel model, byte side, out Front bestFront, out int[] path)
+    {
+        bestFront = null; path = Array.Empty<int>();
+        float bestScore = float.NegativeInfinity; int bestTargetId = 0;
+        for (int f = 0; f < model.Fronts.Count; f++)
+        {
+            Front front = model.Fronts[f];
+            if (front.Side != side || front.Posture == WarPosture.FallBack || WarTheaterRules.IsFrontPlanFrozen(model, front.Id) || HasSideOffensiveOnFront(model, side, front.Id))
+                continue;
+            for (int l = 0; l < front.LinkIds.Length; l++)
+            {
+                if (!model.TryGetLink(front.LinkIds[l], out Link link) || !model.TryGetZone(link.ZoneA, out Zone za) || !model.TryGetZone(link.ZoneB, out Zone zb)) continue;
+                Zone enemy = za.Owner == side ? zb : (zb.Owner == side ? za : null);
+                Zone friendly = za.Owner == side ? za : (zb.Owner == side ? zb : null);
+                if (enemy == null || friendly == null || enemy.Owner == side) continue;
+                float score = ScoreTargetZone(model, side, enemy, friendly, link);
+                if (score > bestScore || (MathF.Abs(score - bestScore) <= 1e-4f && enemy.Id < bestTargetId))
+                { bestScore = score; bestFront = front; bestTargetId = enemy.Id; }
+            }
+        }
+        if (bestFront == null || bestTargetId == 0) return false;
+        path = BuildAttackPath(model, side, bestTargetId);
+        return path.Length > 0;
+    }
+
+    private static float ScoreTargetZone(WarModel model, byte side, Zone enemy, Zone friendly, Link link)
+    {
+        float kindValue = enemy.Kind switch { WarZoneKind.Airbase => 3.0f, WarZoneKind.Factory => 2.5f, WarZoneKind.Port => 2.0f, WarZoneKind.OpsSite => 1.6f, _ => 1.2f };
+        int enemyLinks = 0;
+        for (int i = 0; i < enemy.LinkIds.Length; i++)
+        {
+            if (!model.TryGetLink(enemy.LinkIds[i], out Link adj)) continue;
+            if (model.TryGetZone(adj.ZoneA == enemy.Id ? adj.ZoneB : adj.ZoneA, out Zone oz) && oz.Owner != side) enemyLinks++;
+        }
+        return kindValue + 1.5f * (1f - enemy.Strength) + enemyLinks * 0.35f + (enemyLinks >= 2 ? 0.5f : 0f) + friendly.Strength * 0.8f + link.SupplyFlow * 0.4f;
+    }
+
+    internal static int[] BuildAttackPath(WarModel model, byte side, int firstZoneId)
+    {
+        var path = new List<int>(3) { firstZoneId };
+        int curId = firstZoneId;
+        for (int hop = 1; hop < 3; hop++)
+        {
+            if (!model.TryGetZone(curId, out Zone cur)) break;
+            int nextId = 0; float best = -1f;
+            for (int i = 0; i < cur.LinkIds.Length; i++)
+            {
+                if (!model.TryGetLink(cur.LinkIds[i], out Link l)) continue;
+                int candId = l.ZoneA == curId ? l.ZoneB : l.ZoneA;
+                if (path.Contains(candId) || !model.TryGetZone(candId, out Zone cz) || cz.Owner == side) continue;
+                float val = (cz.Kind == WarZoneKind.Airbase ? 2f : 1f) + (1f - cz.Strength);
+                if (val > best || (MathF.Abs(val - best) <= 1e-4f && candId < nextId)) { best = val; nextId = candId; }
+            }
+            if (nextId == 0) break;
+            path.Add(nextId); curId = nextId;
+        }
+        return path.ToArray();
+    }
+
+    private static void ReassignStrikeRegiments(WarModel model, byte side, int frontId, Dictionary<int, int> pinned)
+    {
+        var regs = model.Regiments; bool movedAny = false;
+        for (int i = 0; i < regs.Count; i++)
+        {
+            Regiment r = regs[i];
+            if (r.Side != side || r.Role != WarRegimentRole.Strike || pinned.ContainsKey(r.Id) || (r.FrontId != frontId && HasSideOffensiveOnFront(model, side, r.FrontId))) continue;
+            r.FrontId = r.TargetFrontId = frontId; movedAny = true;
+        }
+        if (!movedAny)
+            for (int i = 0; i < regs.Count; i++)
+            {
+                Regiment r = regs[i];
+                if (r.Side != side || pinned.ContainsKey(r.Id) || (r.FrontId != frontId && HasSideOffensiveOnFront(model, side, r.FrontId))) continue;
+                r.FrontId = r.TargetFrontId = frontId; break;
+            }
+        for (int f = 0; f < model.Fronts.Count; f++)
+        {
+            Front front = model.Fronts[f]; var ids = new List<int>(4);
+            for (int r = 0; r < regs.Count; r++) if (regs[r].FrontId == front.Id && regs[r].Side == front.Side) ids.Add(regs[r].Id);
+            front.RegimentIds = ids.Count > 0 ? ids.ToArray() : Array.Empty<int>();
+        }
+    }
+
+    internal static void EvaluateTargetCombatModifiers(WarModel model, int targetZoneId, out float atkBonusMult, out float defModMult)
+    {
+        atkBonusMult = 1f;
+        defModMult = 1f;
+        if (model == null || targetZoneId == 0) return;
+
+        float oddsMult = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "attack_odds", 1f, out _), 0.5f, 2.5f);
+        float strikeAcc = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "strike_accuracy", 0f, out _), -0.35f, 1.0f);
+        float recon = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "recon", 0f, out _), 0f, 3f);
+        float tracking = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "tracking", 0f, out _), 0f, 3f);
+        atkBonusMult = Math.Clamp(oddsMult * (1f + strikeAcc + (recon > 0f ? 0.08f : 0f) + (tracking > 0f ? 0.06f : 0f)), 0.5f, 3.0f);
+
+        float airDef = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "air_defense", 1f, out _), 0.1f, 2.0f);
+        float airDefScale = Math.Clamp(0.55f + 0.45f * airDef, 0.55f, 1.5f);
+        float earlyWarn = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "early_warning", 0f, out _), 0f, 3f);
+        defModMult = Math.Clamp(airDefScale * (earlyWarn > 0f ? 1.15f : 1f), 0.5f, 2.0f);
+    }
+
+    private static bool CanLaunchOffensive(WarModel model, Offensive off, Front front)
+    {
+        WarAggressiveness aggr = front != null ? front.Aggressiveness : WarAggressiveness.Balanced;
+        (float minReady, float minOdds) = aggr switch { WarAggressiveness.Careful => (0.75f, 1.20f), WarAggressiveness.Rush => (0.35f, 0.65f), _ => (0.55f, 0.90f) };
+        float readiness = AverageFrontStrikeReadiness(model, off.Side, off.FrontId);
+        if (readiness < minReady) return false;
+        float friendlyStr = 0.01f, enemyStr = 0.01f;
+        if (front != null && model.TryGetZone(front.HqZoneId, out Zone hq)) friendlyStr += hq.Strength * (0.5f + readiness);
+        if (off.PathZoneIds.Length > 0 && model.TryGetZone(off.PathZoneIds[0], out Zone target))
+        {
+            EvaluateTargetCombatModifiers(model, target.Id, out float atkBonusMult, out float defModMult);
+            friendlyStr *= atkBonusMult;
+            enemyStr += target.Strength * defModMult;
+        }
+        return (friendlyStr / enemyStr) >= minOdds;
+    }
+
+    private static void ApplyOffensiveCombat(WarModel model, Offensive off, float dt)
+    {
+        int targetId = GetCurrentTargetZoneId(model, off);
+        if (targetId == 0 || !model.TryGetZone(targetId, out Zone target)) return;
+        float attackPower = AverageFrontStrikeReadiness(model, off.Side, off.FrontId);
+        EvaluateTargetCombatModifiers(model, targetId, out float opsAtkMult, out float opsDefMult);
+        float atkMult = model.EvaluateStat(WarEffectTargetKind.Side, off.Side, "attack_power", 1f, out _)
+            * model.EvaluateStat(WarEffectTargetKind.Front, off.FrontId, "attack_power", 1f, out _)
+            * opsAtkMult;
+        float defMult = model.EvaluateStat(WarEffectTargetKind.Zone, targetId, "defense", 1f, out _)
+            * (target.Owner != 0 ? model.EvaluateStat(WarEffectTargetKind.Side, target.Owner, "defense", 1f, out _) : 1f)
+            * opsDefMult;
+        Front front = FindFront(model, off.FrontId);
+        if (front != null)
+            for (int l = 0; l < front.LinkIds.Length; l++)
+                if (model.TryGetLink(front.LinkIds[l], out Link link) && (link.ZoneA == targetId || link.ZoneB == targetId))
+                { defMult *= model.EvaluateStat(WarEffectTargetKind.Link, link.Id, "defense", 1f, out _); break; }
+        float ratio = Math.Clamp(atkMult / MathF.Max(0.4f, defMult), 0.35f, 2.5f);
+        float effectiveStr = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetId, "strength", target.Strength, out _), 0.05f, 1f);
+        float nextDefenderStr = MathF.Max(0.10f, target.Strength - MathF.Max(0.015f, attackPower * 0.03f) * ratio * dt);
+        model.UpdateZoneMetrics(targetId, nextDefenderStr, target.Supply);
+        model.StepZoneCapture(targetId, off.Side, Math.Clamp((0.45f + attackPower * 0.55f) * ratio, 0.25f, 1f), MathF.Min(nextDefenderStr, effectiveStr), dt);
+    }
+
+    private bool UpdateFrontSentences(WarModel model)
+    {
+        bool changed = false;
+        for (int i = 0; i < model.Fronts.Count; i++)
+        {
+            Front f = model.Fronts[i]; Offensive match = null;
+            for (int o = 0; o < model.Offensives.Count; o++) if (model.Offensives[o].FrontId == f.Id && model.Offensives[o].Side == f.Side) { match = model.Offensives[o]; break; }
+            string frontLabel = FormatFrontLabel(model, f, f.Id), target = match != null ? GetTargetZoneName(model, match) : string.Empty;
+            bool stalled = match != null && (match.Phase == WarOffensivePhase.BuildUp || match.Phase == WarOffensivePhase.Attack) &&
+                WarSupplyLogic.GetOffensiveSupplyFactor(model, match, f) < WarSupplyLogic.StallSupplyThreshold;
+            string nextSentence = WarTheaterRules.IsFrontPlanFrozen(model, f.Id)
+                ? $"{frontLabel} HQ destroyed — plan frozen ({FormatEta(MathF.Max(0f, f.FrozenUntilGameTime - model.GameTime))})"
+                : match != null
+                ? stalled ? $"{frontLabel} stalled — low supply to {target}" : match.Phase switch
+                {
+                    WarOffensivePhase.BuildUp => $"{frontLabel} building up for {target} ({FormatEta(match.BuildUpRemainingS)})",
+                    WarOffensivePhase.Attack => $"{frontLabel} attacking {target}",
+                    WarOffensivePhase.Exhausted => $"{frontLabel} regrouping after {target}",
+                    _ => $"{frontLabel} holding after {target}",
+                }
+                : sideStates.TryGetValue(f.Side, out SidePlannerState st) && !string.IsNullOrEmpty(st.LastAfterAction)
+                    ? st.LastAfterAction
+                    : f.Posture switch { WarPosture.Attack => $"{frontLabel} pressing forward", WarPosture.FallBack => $"{frontLabel} falling back", _ => $"{frontLabel} holding line" };
+            if (!string.Equals(f.PlanSentence, nextSentence, StringComparison.Ordinal)) { f.PlanSentence = nextSentence; changed = true; }
+        }
+        return changed;
+    }
+
+    internal static string FormatFrontLabel(WarModel model, Front front, int fallbackFrontId = 0) =>
+        front != null && model != null && model.TryGetZone(front.HqZoneId, out Zone hq) && !string.IsNullOrEmpty(hq.Name)
+            ? $"{hq.Name} Front" : $"Front {(front != null ? front.Id : fallbackFrontId)}";
+
+    internal static string FormatEta(float seconds) { int s = Math.Max(0, (int)MathF.Ceiling(seconds)); return s >= 60 ? $"{(int)MathF.Ceiling(s / 60f)}m" : $"{s}s"; }
+
+    private static bool TrySpendReplacements(WarModel model)
+    {
+        bool changed = false;
+        for (int i = 0; i < model.Regiments.Count; i++)
+        {
+            Regiment r = model.Regiments[i];
+            if (r.Readiness >= 0.35f || !model.TryGetZone(r.ZoneId, out Zone z) || z.Owner != r.Side || z.Supply <= WarSupplyLogic.CutOffSupplyThreshold) continue;
+            if (!WarSupplyLogic.TrySpendPool(model, r.Side, WarSupplyLogic.ReplacementCost)) continue;
+            r.Readiness = Zone.Clamp01(r.Readiness + WarSupplyLogic.ReplacementReadinessBoost); changed = true;
+        }
+        return changed;
+    }
+
+    private static void MaybeInvokeAiOps(WarModel model, SidePlannerState st, Offensive off)
+    {
+        if (model.GameTime < st.NextOpsAt) return;
+        st.NextOpsAt = model.GameTime + 12f;
+        int targetId = GetCurrentTargetZoneId(model, off);
+        if (targetId != 0) WarState.InvokeAiOpsPlanner(off.Side, off.FrontId, targetId);
+    }
+
+    private static string GetTargetZoneName(WarModel model, Offensive off)
+    { int id = GetCurrentTargetZoneId(model, off); return model.TryGetZone(id, out Zone z) && !string.IsNullOrEmpty(z.Name) ? z.Name : $"Zone {id}"; }
+
+    private static int GetCurrentTargetZoneId(WarModel model, Offensive off)
+    {
+        for (int i = 0; i < off.PathZoneIds.Length; i++) if (model.TryGetZone(off.PathZoneIds[i], out Zone z) && z.Owner != off.Side) return off.PathZoneIds[i];
+        return off.PathZoneIds.Length > 0 ? off.PathZoneIds[off.PathZoneIds.Length - 1] : 0;
+    }
+
+    private static bool ArePathObjectivesCaptured(WarModel model, Offensive off)
+    {
+        for (int i = 0; i < off.PathZoneIds.Length; i++) if (model.TryGetZone(off.PathZoneIds[i], out Zone z) && z.Owner != off.Side) return false;
+        return true;
+    }
+
+    private static float AverageFrontStrikeReadiness(WarModel model, byte side, int frontId)
+    {
+        var regs = model.Regiments; float sum = 0f; int count = 0; bool hasStrike = HasStrikeOnFront(regs, side, frontId);
+        for (int i = 0; i < regs.Count; i++) { Regiment r = regs[i]; if (r.Side == side && r.FrontId == frontId && (!hasStrike || r.Role == WarRegimentRole.Strike)) { sum += r.Readiness; count++; } }
+        return count > 0 ? sum / count : 0.6f;
+    }
+
+    private static bool HasStrikeOnFront(IReadOnlyList<Regiment> regs, byte side, int frontId)
+    { for (int i = 0; i < regs.Count; i++) if (regs[i].Side == side && regs[i].FrontId == frontId && regs[i].Role == WarRegimentRole.Strike) return true; return false; }
+
+    private SidePlannerState GetSideState(byte side)
+    { if (!sideStates.TryGetValue(side, out SidePlannerState st)) { st = new SidePlannerState(); sideStates[side] = st; } return st; }
+
+    private static void CollectActiveSides(WarModel model, List<byte> sides)
+    { sides.Clear(); for (int i = 0; i < model.Fronts.Count; i++) { byte s = model.Fronts[i].Side; if (s != 0 && !sides.Contains(s)) sides.Add(s); } sides.Sort(); }
+
+    private static int CountSideOffensives(WarModel model, byte side)
+    { int n = 0; for (int i = 0; i < model.Offensives.Count; i++) if (model.Offensives[i].Side == side) n++; return n; }
+
+    private static bool HasSideOffensiveOnFront(WarModel model, byte side, int frontId)
+    { for (int i = 0; i < model.Offensives.Count; i++) if (model.Offensives[i].Side == side && model.Offensives[i].FrontId == frontId) return true; return false; }
+
+    private static Front FindFront(WarModel model, int frontId)
+    { for (int i = 0; i < model.Fronts.Count; i++) if (model.Fronts[i].Id == frontId) return model.Fronts[i]; return null; }
+
+    private static int FindNearestZoneId(WarModel model, byte side, float x, float z)
+    {
+        int bestFriendly = 0, bestAny = 0; float bestFriendlyD2 = float.MaxValue, bestAnyD2 = float.MaxValue;
+        for (int i = 0; i < model.Zones.Count; i++)
+        {
+            Zone zone = model.Zones[i]; float dx = zone.X - x, dz = zone.Z - z, d2 = dx * dx + dz * dz;
+            if (d2 < bestAnyD2) { bestAnyD2 = d2; bestAny = zone.Id; }
+            if (zone.Owner == side && d2 < bestFriendlyD2) { bestFriendlyD2 = d2; bestFriendly = zone.Id; }
+        }
+        return bestFriendly != 0 ? bestFriendly : bestAny;
+    }
+
+    private static int PickAssignedFront(WarModel model, byte side, Regiment prev, float x, float z, Dictionary<int, int> pinned)
+    {
+        if (prev != null && pinned.TryGetValue(prev.Id, out int pinnedFront) && FindFront(model, pinnedFront) != null) return pinnedFront;
+        if (prev != null && prev.FrontId != 0 && FindFront(model, prev.FrontId) != null) return prev.FrontId;
+        int bestFront = 0; float bestD2 = float.MaxValue;
+        for (int i = 0; i < model.Fronts.Count; i++)
+        {
+            Front f = model.Fronts[i]; if (f.Side != side) continue;
+            float d2 = model.TryGetZone(f.HqZoneId, out Zone hq) ? (hq.X - x) * (hq.X - x) + (hq.Z - z) * (hq.Z - z) : 0f;
+            if (d2 < bestD2) { bestD2 = d2; bestFront = f.Id; }
+        }
+        return bestFront;
+    }
+
+    private static float ComputeFrontEta(WarModel model, int frontId, float x, float z)
+    {
+        Front f = FindFront(model, frontId);
+        if (f == null || !model.TryGetZone(f.HqZoneId, out Zone hq)) return 0f;
+        float dist = MathF.Sqrt((hq.X - x) * (hq.X - x) + (hq.Z - z) * (hq.Z - z));
+        return dist <= hq.RadiusM ? 0f : dist / DefaultMarchSpeedMps;
+    }
+}

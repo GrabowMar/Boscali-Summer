@@ -28,6 +28,7 @@ internal struct WarLinkSnapshot
     public float LengthM;
     public float SupplyFlow;
     public bool IsSeaOrAirFallback;
+    public float EntrenchProgress;
 }
 
 internal struct WarFrontSnapshot
@@ -42,6 +43,10 @@ internal struct WarFrontSnapshot
     public int HqZoneId;
     public WarAggressiveness Aggressiveness;
     public string PlanSentence;
+    public string CommanderName;
+    public WarCommanderTrait CommanderTrait;
+    public bool HqAlive;
+    public float FrozenUntilGameTime;
 }
 
 internal struct WarRegimentSnapshot
@@ -101,34 +106,75 @@ internal sealed class WarModelSnapshot
     public WarOffensiveSnapshot[] Offensives = Array.Empty<WarOffensiveSnapshot>();
     public WarPoolSnapshot[] Pools = Array.Empty<WarPoolSnapshot>();
     public WarEffectSnapshot[] Effects = Array.Empty<WarEffectSnapshot>();
+    public WarSideSnapshot[] Sides = Array.Empty<WarSideSnapshot>();
+    public WarContractSnapshot[] Contracts = Array.Empty<WarContractSnapshot>();
+    public WarWorldEventSnapshot WorldEvent;
+    public WarBattleFlare[] Flares = Array.Empty<WarBattleFlare>();
+}
+
+internal struct WarSideSnapshot
+{
+    public byte Side;
+    public float Morale;
+    public WarDoctrine Doctrine;
+    public WarCabinetCardSnapshot Card;
+}
+
+internal struct WarCabinetChoiceSnapshot { public string Label, Summary; }
+
+internal struct WarCabinetCardSnapshot
+{
+    public int Serial, DefaultChoice, ChosenIndex;
+    public WarCabinetCardKind Kind;
+    public byte Side;
+    public string Title, Prompt, ArtKey, ChosenBy;
+    public float ExpiresAt;
+    public WarCabinetChoiceSnapshot[] Choices;
+}
+
+internal struct WarContractSnapshot
+{
+    public int Id, TargetZoneId, TargetFrontId, TargetLinkId, Money, Xp;
+    public byte Side;
+    public WarContractKind Kind;
+    public WarContractStatus Status;
+    public string SourceTag, Title, Detail, TargetName, AcceptedByName;
+    public float X, Z, RadiusM, Progress, ExpiresAt;
+    public ulong AcceptedByPlayerId;
+}
+
+internal struct WarWorldEventSnapshot
+{
+    public string Id, Title, Summary, PosterId;
+    public byte TargetSide;
+    public float StartedAt, EndsAt;
 }
 
 internal struct WarZoneDelta
 {
     public int ZoneId;
-    public byte Owner;
-    public float Strength;
-    public float Supply;
-    public float CaptureHoldSeconds;
-    public byte CandidateOwner;
+    public byte Owner, CandidateOwner;
+    public float Strength, Supply, CaptureHoldSeconds;
 }
 
-internal struct WarLinkDelta
-{
-    public int LinkId;
-    public float SupplyFlow;
-}
+internal struct WarLinkDelta { public int LinkId; public float SupplyFlow, EntrenchProgress; }
+internal struct WarRegimentDelta { public int RegimentId; public float Readiness, EtaSeconds; }
+internal struct WarOffensiveDelta { public int OffensiveId; public WarOffensivePhase Phase; public float Progress, BuildUpRemainingS; }
 
 internal sealed class WarModelDelta
 {
-    public int BaseRevision;
-    public int NewRevision;
+    public int BaseRevision, NewRevision;
     public float GameTime;
     public WarZoneDelta[] ZoneDeltas = Array.Empty<WarZoneDelta>();
     public WarLinkDelta[] LinkDeltas = Array.Empty<WarLinkDelta>();
     public WarPoolSnapshot[] Pools = Array.Empty<WarPoolSnapshot>();
-    public bool EffectsChanged;
+    public WarRegimentDelta[] RegimentDeltas = Array.Empty<WarRegimentDelta>();
+    public WarOffensiveDelta[] OffensiveDeltas = Array.Empty<WarOffensiveDelta>();
+    public bool EffectsChanged, FrontsChanged, SidesChanged, ContractsChanged, WorldEventChanged, FlaresChanged;
     public WarEffectSnapshot[] Effects = Array.Empty<WarEffectSnapshot>();
-    public bool FrontsChanged;
     public WarFrontSnapshot[] Fronts = Array.Empty<WarFrontSnapshot>();
+    public WarSideSnapshot[] Sides = Array.Empty<WarSideSnapshot>();
+    public WarContractSnapshot[] Contracts = Array.Empty<WarContractSnapshot>();
+    public WarWorldEventSnapshot WorldEvent;
+    public WarBattleFlare[] Flares = Array.Empty<WarBattleFlare>();
 }
