@@ -75,6 +75,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool Iconless;
         public bool CloseOnRun;
         public string Pill;
+        public string PreviewNote;
+        public bool PreviewWarn;
         public object NativeIcon;
         public List<MenuRow> Children;
 
@@ -192,7 +194,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             Values = fresh.Values; ValueIndex = fresh.ValueIndex; Lead = fresh.Lead; StatePrefix = fresh.StatePrefix; ToastPrefix = fresh.ToastPrefix;
             Selected = fresh.Selected; StateSelected = fresh.StateSelected; Hatched = fresh.Hatched;
             Context = fresh.Context; HintNoun = fresh.HintNoun; Iconless = fresh.Iconless;
-            CloseOnRun = fresh.CloseOnRun; Pill = fresh.Pill; NativeIcon = fresh.NativeIcon;
+            CloseOnRun = fresh.CloseOnRun; Pill = fresh.Pill; PreviewNote = fresh.PreviewNote; PreviewWarn = fresh.PreviewWarn; NativeIcon = fresh.NativeIcon;
             Run = fresh.Run; Index = fresh.Index;
             if (Children != null && fresh.Children != null) ReconcileList(Children, fresh.Children);
         }
@@ -263,13 +265,15 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool Iconless;
         public bool DynamicRows;
+        public string HubNote = "";
+        public bool HubWarn;
         public List<MenuRow> Rows = new List<MenuRow>();
 
         internal void CopyLiveFrom(MenuCategory fresh)
         {
             Context = fresh.Context; EmptyTitle = fresh.EmptyTitle; EmptyBody = fresh.EmptyBody; Reason = fresh.Reason;
             Badge = fresh.Badge; BadgeShow = fresh.BadgeShow; BadgeAlert = fresh.BadgeAlert; Iconless = fresh.Iconless;
-            DynamicRows = fresh.DynamicRows;
+            DynamicRows = fresh.DynamicRows; HubNote = fresh.HubNote; HubWarn = fresh.HubWarn;
 
             if (DynamicRows)
             {

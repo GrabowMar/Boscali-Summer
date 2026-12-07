@@ -2,6 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain.Menu;
@@ -12,7 +13,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
 {
     private const float RefreshSec = 1f;
-    private const int QuadCapacity = 12000;
+    private const int StaticQuadCapacity = 512, MotionQuadCapacity = 12000;
     private const CursorFlags ForeignCursorOwners = CursorFlags.GameMenu | CursorFlags.Dialogue | CursorFlags.Chat;
 
     private readonly AceRadialInputSource input = new AceRadialInputSource();
@@ -20,17 +21,17 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
 
     private CockpitControlsSettings settings;
     private AvHudHost host;
-    private AvVector surface;
+    private AvVector staticSurface, motionSurface;
     private MenuTextPool text;
     private MenuSpritePool sprites;
     private MenuPainter painter;
     private MenuModel model;
     private MenuLayout layout;
     private MenuController controller;
-    private int layoutW, layoutH;
+    private int layoutW, layoutH, drawnStaticSig, drawnMotionSig;
     private float openedAt, lastRefresh, closedAt;
     private float pressedAt, radialDownAt;
-    private bool wasOpen, releasePending, overflowLogged, narrowLogged, radialArmed;
+    private bool wasOpen, releasePending, overflowLogged, narrowLogged, radialArmed, staticDrawn, motionDrawn, menuDirty = true;
     private KeyCode openKey = KeyCode.None;
     private int soundMark;
 
@@ -43,6 +44,7 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         CloseMenu();
+        text?.Reset();
         CockpitStateProbe.Reset();
         MenuGame.Reset();
     }
@@ -58,6 +60,7 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     private void OnDestroy()
     {
         CloseMenu();
+        text?.Reset();
         OwnsRadialButton = false;
         host?.Destroy();
         CockpitStateProbe.Reset();
@@ -99,6 +102,7 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
                 RunCommands(now);
             }
             if (!controller.Open) { OnClosed(now); Present(now); return; }
+            GeneralRadialBridge.SyncPreview(controller.Open, controller.Category?.Id, controller.FocusedRow?.Id);
             if (now - lastRefresh >= RefreshSec) Refresh(now);
         }
         Present(now);
@@ -175,11 +179,16 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
         wasOpen = true; IsOpenNow = true; releasePending = false;
         soundMark = -4096 + 2 * 16; VisorSound.PlayMenu(AvUiCue.Engage);
         openedAt = lastRefresh = now;
+        menuDirty = true;
+        staticDrawn = motionDrawn = false;
+        painter?.Reset();
+        GeneralRadialBridge.SyncPreview(controller.Open, controller.Category?.Id, controller.FocusedRow?.Id);
         return true;
     }
 
     private void OnClosed(float now)
     {
+        GeneralRadialBridge.ClearPreview();
         if (!wasOpen) return;
         wasOpen = false; IsOpenNow = false;
         releasePending = true; closedAt = now;
@@ -194,11 +203,15 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
 
     private void CloseMenu()
     {
+        GeneralRadialBridge.ClearPreview();
         controller?.Cancel();
         wasOpen = false; IsOpenNow = false;
         releasePending = false;
         AceRadialInputGuard.Release();
         AceRadialPauseGate.ForceRelease();
+        staticDrawn = motionDrawn = false;
+        menuDirty = true;
+        painter?.Reset();
         if (host != null) host.SetVisible(false);
     }
 
@@ -214,6 +227,14 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
             cue = AvUiCue.Confirm;
             try { cmd.Row.Run?.Invoke(); }
             catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: menu action '" + cmd.Row.Id + "' failed: " + e.Message); }
+            string causalToast = GeneralRadialBridge.ConsumeToast(out bool toastFailed);
+            if (string.IsNullOrEmpty(causalToast))
+                causalToast = OpsRadialBridge.ConsumeToast(out toastFailed);
+            if (!string.IsNullOrEmpty(causalToast))
+            {
+                controller.SetToastText(causalToast);
+                if (toastFailed) cue = AvUiCue.Caution;
+            }
             ran = true;
         }
 
@@ -227,11 +248,13 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     private void Refresh(float now)
     {
         lastRefresh = now;
+        menuDirty = true;
         try
         {
             model.Reconcile(MenuGame.Build());
             EnsureLayout();
             controller.Resync();
+            GeneralRadialBridge.SyncPreview(controller.Open, controller.Category?.Id, controller.FocusedRow?.Id);
         }
         catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: interaction menu refresh failed: " + e.Message); }
     }
@@ -248,7 +271,8 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
         layout = MenuLayout.Compute(layoutW, layoutH, model.Categories, text);
         controller?.SetLayout(layout);
         Vector2 pivot = new Vector2(layout.Cx / layoutW, 1f - layout.Cy / layoutH);
-        host.Static.pivot = pivot; host.Data.pivot = pivot;
+        host.Static.pivot = pivot; host.Data.pivot = pivot; host.Motion.pivot = pivot; host.Alerts.pivot = pivot;
+        menuDirty = true;
     }
 
     private void Present(float now)
@@ -258,33 +282,116 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
         {
             float left = 1f - (now - closedAt) / MenuPainter.CloseSec;
             if (left <= 0f || controller == null) { if (host.Canvas.enabled) host.SetVisible(false); }
-            else host.Group.alpha = Mathf.Min(host.Group.alpha, left);
+            else AvBind.Alpha(host.Group, Mathf.Min(host.Group.alpha, left));
             return;
         }
         EnsureLayout();
         host.SetVisible(true);
         float open = controller.Open ? MenuPainter.OpenProgress(openedAt, now) : 1f;
-        host.Group.alpha = open;
+        AvBind.Alpha(host.Group, open);
         if (controller.Open) AceRadialInputGuard.SetCursorVisible(controller.Device != MenuDevice.Pad);
-        painter.Paint(controller, layout, now);
-        surface.Commit();
-        if (surface.Buffer.Overflowed && !overflowLogged)
+
+        int staticSig = ComputeStaticSig();
+        if (!staticDrawn || staticSig != drawnStaticSig)
         {
-            overflowLogged = true;
-            Plugin.Logger?.LogWarning("Autopilot: interaction menu vector buffer overflowed (" + surface.Buffer.Capacity + " quads); raise QuadCapacity.");
+            drawnStaticSig = staticSig;
+            staticDrawn = true;
+            painter.PaintStatic(controller, layout);
+            staticSurface.Commit();
+        }
+
+        int motionSig = ComputeMotionSig();
+        bool animating = painter.IsAnimating(controller, now);
+        if (menuDirty || !motionDrawn || motionSig != drawnMotionSig || animating)
+        {
+            menuDirty = false;
+            motionDrawn = true;
+            drawnMotionSig = motionSig;
+            painter.Paint(controller, layout, now);
+            motionSurface.Commit();
+            if (motionSurface.Buffer.Overflowed && !overflowLogged)
+            {
+                overflowLogged = true;
+                Plugin.Logger?.LogWarning("Autopilot: interaction menu vector buffer overflowed (" + motionSurface.Buffer.Capacity + " quads); raise MotionQuadCapacity.");
+            }
+        }
+    }
+
+    private int ComputeStaticSig()
+    {
+        unchecked
+        {
+            MenuPalette pal = MenuPalette.Get();
+            int h = controller.Open ? 1 : 0;
+            h = h * 31 + layoutW;
+            h = h * 31 + layoutH;
+            h = h * 31 + layout.Count;
+            h = h * 31 + pal.Scrim.GetHashCode();
+            h = h * 31 + pal.Hair.GetHashCode();
+            if (controller.Model != null)
+            {
+                var cats = controller.Model.Categories;
+                for (int i = 0; i < cats.Count; i++) h = h * 31 + Mathf.RoundToInt(cats[i].Angle * 10f);
+            }
+            return h;
+        }
+    }
+
+    private int ComputeMotionSig()
+    {
+        unchecked
+        {
+            MenuPalette pal = MenuPalette.Get();
+            int h = controller.Open ? 1 : 0;
+            h = h * 31 + (controller.Showing ? 1 : 0);
+            h = h * 31 + (controller.Wheel ? 1 : 0);
+            h = h * 31 + controller.Cat;
+            h = h * 31 + (controller.Sub != null ? controller.Sub.GetHashCode() : 0);
+            h = h * 31 + controller.Focus;
+            h = h * 31 + controller.Predicted;
+            h = h * 31 + controller.HoverCategory;
+            h = h * 31 + controller.WheelAim;
+            h = h * 31 + (controller.DockFocus ? 1 : 0);
+            h = h * 31 + controller.Dock.Offset;
+            h = h * 31 + controller.Dock.Cap;
+            h = h * 31 + controller.Offset;
+            h = h * 31 + (int)controller.Mode;
+            h = h * 31 + (int)controller.Device;
+            h = h * 31 + (controller.PadSteps ? 1 : 0);
+            h = h * 31 + (controller.FocusFromPointer ? 1 : 0);
+            h = h * 31 + (controller.Locked ? 1 : 0);
+            h = h * 31 + (controller.OpenKeyName?.GetHashCode() ?? 0);
+            h = h * 31 + (controller.Recalled != null ? controller.Recalled.GetHashCode() : 0);
+            h = h * 31 + (controller.Refusal?.GetHashCode() ?? 0);
+            h = h * 31 + (controller.ArmedDangerId?.GetHashCode() ?? 0);
+            h = h * 31 + (controller.FlashId?.GetHashCode() ?? 0);
+            if (controller.Device == MenuDevice.Pad && !controller.DockFocus)
+                h = h * 31 + Mathf.RoundToInt(controller.PtrX * 2f) * 4096 + Mathf.RoundToInt(controller.PtrY * 2f);
+            if (controller.Showing)
+            {
+                h = h * 31 + (controller.Toast.Text?.GetHashCode() ?? 0);
+                h = h * 31 + (controller.Toast.Context?.GetHashCode() ?? 0);
+                h = h * 31 + (controller.Toast.Icon?.GetHashCode() ?? 0);
+                h = h * 31 + Mathf.RoundToInt(controller.Toast.Until * 100f);
+            }
+            h = h * 31 + pal.InkHi.GetHashCode();
+            h = h * 31 + pal.Panel.GetHashCode();
+            return h;
         }
     }
 
     private void BuildCanvas()
     {
+        MenuIcons.EnsureLoaded(AssetStore.Text("BoscaliSummer.CockpitControls.menu-icons.txt"));
         host = AvHudHost.Create("Boscali / Interaction", transform, 4);
         host.Canvas.scaleFactor = 1f;
         host.SetVisible(false);
-        surface = AvVector.Create(host.Static, "Menu", QuadCapacity);
-        text = new MenuTextPool(host.Data);
+        staticSurface = AvVector.Create(host.Static, "MenuStatic", StaticQuadCapacity);
+        motionSurface = AvVector.Create(host.Motion, "MenuMotion", MotionQuadCapacity);
+        text = new MenuTextPool(host.Alerts);
         text.Prewarm(80);
-        sprites = new MenuSpritePool(host.Data);
+        sprites = new MenuSpritePool(host.Alerts);
         sprites.Prewarm(12);
-        painter = new MenuPainter(surface.Buffer, text, sprites);
+        painter = new MenuPainter(staticSurface.Buffer, motionSurface.Buffer, text, sprites);
     }
 }

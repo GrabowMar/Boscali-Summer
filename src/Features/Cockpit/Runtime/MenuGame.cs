@@ -23,6 +23,8 @@ internal static partial class MenuGame
         unitScratch.Clear();
         missileScratch.Clear();
         ExternalRadialBridge.Reset();
+        GeneralRadialBridge.Reset();
+        OpsRadialBridge.Reset();
     }
 
     private static MenuWorld ReadWorld()
@@ -44,6 +46,8 @@ internal static partial class MenuGame
         Guarded(w, "comms", ReadComms);
         Guarded(w, "wing", ReadWing);
         Guarded(w, "filters", ReadFilters);
+        Guarded(w, "general", GeneralRadialBridge.Read);
+        Guarded(w, "ops", OpsRadialBridge.Read);
         return w;
     }
 

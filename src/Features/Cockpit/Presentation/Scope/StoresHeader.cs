@@ -16,7 +16,7 @@ internal sealed partial class StoresHeader
     private readonly int[] cmLast = new int[HudCm.MaxStations], cmFired = new int[HudCm.MaxStations];
     private readonly float[] cmUntil = new float[HudCm.MaxStations];
 
-    private float capLast, capLastAt, shotKj, shotAt = float.NegativeInfinity, shotFrom;
+    private float capLast, capLastAt, shotAt = float.NegativeInfinity, shotFrom;
 
     public readonly ArtSlot[] Art = new ArtSlot[ArtSlots];
     public const int ArtSlots = CmArtStart + HudCm.MaxStations;
@@ -47,7 +47,7 @@ internal sealed partial class StoresHeader
         primed = true;
         if (!d.HasCap) { capPrimed = false; return; }
         float max = d.CapMaxKj > 0f ? d.CapMaxKj : Math.Max(1f, d.CapKj);
-        if (capPrimed && StoresMath.Shot(capLast, d.CapKj, now - capLastAt, max, out float drop)) { shotKj = drop; shotAt = now; shotFrom = capLast / max; }
+        if (capPrimed && StoresMath.Shot(capLast, d.CapKj, now - capLastAt, max, out _)) { shotAt = now; shotFrom = capLast / max; }
         capLast = d.CapKj;
         capLastAt = now;
         capPrimed = true;

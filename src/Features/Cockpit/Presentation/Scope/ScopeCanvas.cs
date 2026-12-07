@@ -27,10 +27,12 @@ internal sealed partial class ScopeCanvas
     public bool Furniture { get; set; } = true;
 
     public static float TextBoost = 1f;
+    private float prevTextBoost = 1f;
 
     public void Begin(in ScopePalette palette, float unit, float heightPx, float devicePixel = 1f, float textBoost = 1f)
     {
         pal = palette;
+        prevTextBoost = TextBoost;
         TextBoost = textBoost;
         u = unit;
         pixel = devicePixel > 0.001f ? devicePixel : 1f;
@@ -43,6 +45,7 @@ internal sealed partial class ScopeCanvas
 
     public void End()
     {
+        TextBoost = prevTextBoost;
         text?.End();
         BufferGuard.Check(q, surface);
     }
@@ -97,24 +100,11 @@ internal sealed partial class ScopeCanvas
         else if (ay == by) ay = by = SnapY(ay, lw);
         Rgba c = C(tone, alpha);
         if (dash <= 0f) { AvStrokes.Line(q, ax, ay, bx, by, lw, c); return; }
-        DashedPx(ax, ay, bx, by, Math.Max(pixel, Edge(dash * u)), Math.Max(pixel, Edge(gap * u)), Edge(offset * u), lw, c);
+        AvStrokes.DashedLine(q, ax, ay, bx, by, Math.Max(pixel, Edge(dash * u)), Math.Max(pixel, Edge(gap * u)), lw, c, Edge(offset * u));
     }
 
     public void Dashed(float x1, float y1, float x2, float y2, ScopeTone tone = Ink, float alpha = 1f, float w = 1f, float offset = 0f) =>
         Line(x1, y1, x2, y2, tone, alpha, w, 4f, 3f, offset);
-
-    private void DashedPx(float ax, float ay, float bx, float by, float dash, float gap, float offset, float lw, Rgba c)
-    {
-        float dx = bx - ax, dy = by - ay, len = Mathf.Sqrt(dx * dx + dy * dy);
-        if (len < 1e-3f || dash <= 0f) return;
-        float ux = dx / len, uy = dy / len, period = dash + gap;
-        float pos = -(((offset % period) + period) % period);
-        for (; pos < len; pos += period)
-        {
-            float s0 = Math.Max(pos, 0f), s1 = Math.Min(pos + dash, len);
-            if (s1 > s0) AvStrokes.Line(q, ax + ux * s0, ay + uy * s0, ax + ux * s1, ay + uy * s1, lw, c);
-        }
-    }
 
     public void Arrow(float x1, float y1, float x2, float y2, ScopeTone tone = Ink, float alpha = 1f, float w = 1f, float head = 5f)
     {
@@ -498,15 +488,6 @@ internal sealed partial class ScopeCanvas
         Line(r, y, r - len, y, tone, alpha, lw); Line(r, y, r, y + len, tone, alpha, lw);
         Line(x, b, x + len, b, tone, alpha, lw); Line(x, b, x, b - len, tone, alpha, lw);
         Line(r, b, r - len, b, tone, alpha, lw); Line(r, b, r, b - len, tone, alpha, lw);
-    }
-
-    public void Frame(float x, float y, float w, float h)
-    {
-        Box(x, y, w, h, Dim, 0.75f);
-        Line(x + 0.5f, y + 0.5f, x + 7.5f, y + 0.5f, Ink); Line(x + 0.5f, y + 0.5f, x + 0.5f, y + 7.5f, Ink);
-        Line(x + w - 0.5f, y + 0.5f, x + w - 7.5f, y + 0.5f, Ink); Line(x + w - 0.5f, y + 0.5f, x + w - 0.5f, y + 7.5f, Ink);
-        Line(x + w - 0.5f, y + h - 0.5f, x + w - 7.5f, y + h - 0.5f, Ink); Line(x + w - 0.5f, y + h - 0.5f, x + w - 0.5f, y + h - 7.5f, Ink);
-        Line(x + 0.5f, y + h - 0.5f, x + 7.5f, y + h - 0.5f, Ink); Line(x + 0.5f, y + h - 0.5f, x + 0.5f, y + h - 7.5f, Ink);
     }
 
     public void Check(float x, float y, float size, ScopeTone tone = Ink, float alpha = 1f, float w = 1f)

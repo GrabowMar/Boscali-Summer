@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
     internal enum GearPhase : byte { None, Up, Down, Extending, Retracting }
@@ -7,24 +8,73 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
     internal enum StationClass : byte { Other, Gun, Missile, Agm, Bomb, Turret }
 
+    internal enum WarFrontSource : byte { Auto = 0, Look = 1, Map = 2, Manual = 3 }
+
+    internal enum OpsTargetSource : byte { None = 0, Mark = 1, Map = 2, Look = 3, Near = 4 }
+
+    internal sealed class WorldOpsAction
+    {
+        public WarOpsActionId ActionId;
+        public WarOpsFamily Family;
+        public string Label = "";
+        public float Cost;
+        public float DurationS;
+        public float CooldownS;
+        public float RangeM;
+        public bool Available;
+        public string PreviewLine = "";
+    }
+
+    internal sealed class WorldWarFront
+    {
+        public int Id;
+        public string Name = "";
+        public WarPosture Posture;
+        public WarAggressiveness Aggressiveness;
+        public int Regiments;
+        public float DistanceKm;
+        public bool IsLookTarget;
+        public bool Selected;
+        public string PreviewPostureHold = "";
+        public string PreviewPostureAttack = "";
+        public string PreviewPostureFallBack = "";
+        public string PreviewAggrCareful = "";
+        public string PreviewAggrBalanced = "";
+        public string PreviewAggrRush = "";
+    }
+
+    internal sealed class WorldWarTarget
+    {
+        public int ZoneId;
+        public string Name = "";
+        public string PreviewLine = "";
+        public float OddsRatio;
+        public float EtaSeconds;
+    }
+
+    internal sealed class WorldWarDestFront
+    {
+        public int FrontId;
+        public string Name = "";
+        public string PreviewLine = "";
+        public bool HasGapWarning;
+    }
+
+    internal sealed class WorldWarRegiment
+    {
+        public int Id;
+        public WarRegimentRole Role;
+        public string FrontName = "";
+        public int UnitCount;
+        public readonly List<WorldWarDestFront> Destinations = new List<WorldWarDestFront>(4);
+    }
+
     internal sealed class WorldStation
     {
         public string Name = "";
         public int Ammo;
         public StationClass Class;
         public CargoKind Cargo;
-    }
-
-    internal sealed class WorldPerk
-    {
-        public string Label = "";
-
-        public string Note = "";
-        public bool Armed;
-
-        public string Front = "";
-
-        public int Cooldown;
     }
 
     internal sealed class WorldShape
@@ -177,15 +227,17 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public HashSet<string> ArSwitches = new HashSet<string>();
 
-        public bool MarkAvailable;
-        public bool HasMark;
-        public float MarkAgeSeconds;
-        public bool CanCapture;
-        public bool CanCallAtMark;
+        public bool OpsAvailable;
+        public int OpsTargetZoneId;
+        public string OpsTargetName = "";
+        public float OpsTargetDistanceKm = -1f;
+        public OpsTargetSource OpsTargetSource;
+        public int OpsTargetLinkId;
+        public int OpsTargetUnitId;
+        public float OpsTargetX;
+        public float OpsTargetZ;
+        public readonly List<WorldOpsAction> OpsActions = new List<WorldOpsAction>(4);
 
-        public string Armed = "";
-        public bool PerksAvailable;
-        public List<WorldPerk> Perks = new List<WorldPerk>();
         public bool SkywellCarried, SkywellDeployed;
 
         public bool SkylarkActive, SkylarkMast;
@@ -214,4 +266,19 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool ExternalMenuSwapped;
         public List<WorldExternalAction> ExternalActions = new List<WorldExternalAction>();
+
+        public bool WarAvailable;
+        public byte WarSide;
+        public bool WarSeated;
+        public bool WarCanTakeSeat;
+        public string WarSeatHolder = "";
+        public int WarSelectedFrontId;
+        public string WarSelectedFrontName = "";
+        public WarFrontSource WarFrontSource;
+        public WarPosture WarSelectedPosture;
+        public WarAggressiveness WarSelectedAggressiveness;
+        public string WarAfterSentence = "";
+        public readonly List<WorldWarFront> WarFronts = new List<WorldWarFront>(4);
+        public readonly List<WorldWarTarget> WarTargets = new List<WorldWarTarget>(4);
+        public readonly List<WorldWarRegiment> WarRegiments = new List<WorldWarRegiment>(4);
     }

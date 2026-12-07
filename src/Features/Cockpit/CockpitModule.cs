@@ -48,6 +48,9 @@ internal sealed class CockpitModule : FeatureModule
         typeof(RemoteTurretSearchPatch),
         typeof(SleepingTurretPatch),
         typeof(DistantTracerPatch),
+        typeof(AudioSourcePlayGuardPatch),
+        typeof(UnitAudioSpawnCullPatch),
+        typeof(UnitAudioInitWakePatch),
         typeof(GunAimAssistPatch),
     };
 

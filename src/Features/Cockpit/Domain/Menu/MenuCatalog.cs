@@ -30,18 +30,21 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             var b = new Builder(bind);
             var model = new MenuModel { AircraftName = MenuText.Upper(w.Aircraft, MaxLabel) };
 
+            bool hasWar = w.WarAvailable;
             bool hasMods = w.ExternalActions.Count > 0 || w.ExternalMenuSwapped;
-            int total = hasMods ? 9 : 8;
+            int total = 8 + (hasWar ? 1 : 0) + (hasMods ? 1 : 0);
+            int slot = 0;
 
-            model.Categories.Add(Weapons(w, b, AngleAt(0, total)));
-            model.Categories.Add(Targets(w, b, AngleAt(1, total)));
-            model.Categories.Add(Defence(w, b, AngleAt(2, total)));
-            model.Categories.Add(Wing(w, b, AngleAt(3, total)));
-            model.Categories.Add(Support(w, b, AngleAt(4, total)));
-            model.Categories.Add(Comms(w, b, AngleAt(5, total)));
-            model.Categories.Add(View(w, b, AngleAt(6, total)));
-            model.Categories.Add(Flight(w, b, AngleAt(7, total)));
-            if (hasMods) model.Categories.Add(Mods(w, b, AngleAt(8, total)));
+            model.Categories.Add(Weapons(w, b, AngleAt(slot++, total)));
+            model.Categories.Add(Targets(w, b, AngleAt(slot++, total)));
+            model.Categories.Add(Defence(w, b, AngleAt(slot++, total)));
+            model.Categories.Add(Wing(w, b, AngleAt(slot++, total)));
+            model.Categories.Add(OpsRadialPage.Build(w, bind, AngleAt(slot++, total), "5"));
+            model.Categories.Add(Comms(w, b, AngleAt(slot++, total)));
+            model.Categories.Add(View(w, b, AngleAt(slot++, total)));
+            model.Categories.Add(Flight(w, b, AngleAt(slot++, total)));
+            if (hasWar) model.Categories.Add(GeneralRadialPage.Build(w, bind, AngleAt(slot++, total), "9"));
+            if (hasMods) model.Categories.Add(Mods(w, b, AngleAt(slot++, total), hasWar ? "0" : "9"));
 
             foreach (MenuCategory c in model.Categories)
                 if (c.Rows.Count == 0)
@@ -283,6 +286,9 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 }
             }
 
+            if (w.HasDrones && w.DroneNames.Count > 0 && !w.DronePiloting)
+                c.Rows.Add(In("DRONES", BuildDronesSubmenu(w, b)));
+
             if (n == 0)
             {
                 c.Reason = "NO STATIONS";
@@ -499,127 +505,64 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             return string.Join(" ", words);
         }
 
-        private static MenuCategory Support(MenuWorld w, Builder b, float angle)
+        private static MenuRow BuildDronesSubmenu(MenuWorld w, Builder b)
         {
-            var c = Cat("support", "SUPPORT", angle, "5", "OPS" + D + "DRONES");
-            c.Reason = "NO OPS"; c.EmptyTitle = "NO SUPPORT TOOLS"; c.EmptyBody = "NO OPS PERKS, DESIGNATOR OR DRONES ACTIVE";
+            int n = w.DroneNames.Count;
+            int linked = w.DroneLinked >= 0 && w.DroneLinked < n ? w.DroneLinked : 0;
+            string name = w.DroneNames[linked];
+            var rows = new List<MenuRow>(6);
 
-            if (w.CanExfil)
-                c.Rows.Add(b.Reg(In("EXTRACTION", MenuRow.Action("support/exfil", "exfil", "REQUEST SQUAD EXFIL", "SQUAD: IN ROPE RANGE",
-                    "LIFT THE SQUAD OUT ON ROPES", "EXFIL REQUESTED", MenuTone.Caution), "READY")));
+            MenuRow pilot = MenuRow.Action("weapons/drones/pilot", "drone-pilot", "PILOT " + Cut(name, 16),
+                linked < w.DroneStates.Count ? Cut(w.DroneStates[linked], MaxState) : "LINKED",
+                "FLY LINKED DRONE DIRECTLY", "PILOTING " + Cut(name, 13));
+            pilot.CloseOnRun = true;
+            if (!w.DroneCanPilot) pilot.Blocked = w.DronePilotBlock.Length > 0 ? w.DronePilotBlock : "LINK UNAVAILABLE";
+            rows.Add(b.Reg(pilot));
 
-            int armed = 0;
-            if (w.PerksAvailable && w.Perks.Count > 0)
+            if (n > 1)
             {
-                for (int i = 0; i < w.Perks.Count; i++)
-                {
-                    WorldPerk p = w.Perks[i];
-                    if (p.Armed) armed++;
-                    string name = MenuText.Upper(p.Label, 14), front = MenuText.Upper(p.Front, 5);
-                    string icon = front.Length > 0 ? "front-" + front.ToLowerInvariant() : "perk";
-                    MenuRow perk = MenuRow.Toggle("support/perks/" + MenuText.Slug(p.Label), icon, p.Armed,
-                        F("ARM " + name, p.Note, "ARM THEN PRESS AGAIN TO FIRE", name + " ARMED"),
-                        F("EXECUTE " + name, "ARMED: PRESS TO FIRE", "FIRE SUPPORT AT YOUR AIM", name + " FIRED", MenuTone.Active), checkbox: false);
-                    perk.ArmedPip = true;
-                    perk.Index = i;
-                    perk.Group = "OPS PERKS";
-                    perk.Pill = p.Armed ? "ARMED" : p.Cooldown > 0 ? p.Cooldown + "S" : "READY";
-                    if (p.Cooldown > 0 && !p.Armed) perk.Blocked = "COOLDOWN: " + p.Cooldown + " S";
-                    c.Rows.Add(b.Reg(perk));
-                }
+                var droneLabels = new string[n];
+                for (int i = 0; i < n; i++) droneLabels[i] = Cut(w.DroneNames[i], 14);
+                MenuRow link = MenuRow.Cycle("weapons/drones/link/next", "drone-pilot", "LINK DRONE:", "LINKED: ",
+                    droneLabels, linked, "LINK: ");
+                rows.Add(b.Reg(link));
             }
 
-            if (w.MarkAvailable)
+            if (w.OwnDrones || w.DronesStriking)
             {
-                string markState = w.HasMark ? "MARK: SET" + D + (int)w.MarkAgeSeconds + " S AGO" : "MARK: NONE";
-                MenuRow mark = MenuRow.Action("support/mark", "camera-mark", "MARK CAMERA POINT", markState, "MARK WHERE CAMERA IS LOOKING", "MARK SET");
-                if (!w.CanCapture) mark.Blocked = "NO SURFACE IN VIEW";
-                c.Rows.Add(b.Reg(In("DESIGNATOR", mark)));
-
-                MenuRow call = MenuRow.Action("support/callmark", "call-at-mark", "CALL AT MARK",
-                    w.Armed.Length > 0 ? "ARMED: " + w.Armed : "NOTHING ARMED", "SEND ARMED SUPPORT TO MARK", "SUPPORT CALLED AT MARK",
-                    w.Armed.Length > 0 ? MenuTone.Normal : MenuTone.Caution);
-                if (!w.CanCallAtMark) call.Blocked = !w.HasMark ? "MARK: NONE" : w.Armed.Length == 0 ? "NOTHING ARMED" : "NOT AVAILABLE";
-                c.Rows.Add(b.Reg(In("DESIGNATOR", call)));
-
-                if (w.HasMark)
-                    c.Rows.Add(b.Reg(In("DESIGNATOR", MenuRow.Action("support/clearmark", "mark-clear", "CLEAR MARK", markState,
-                        "CLEAR CURRENT DESIGNATED MARK", "MARK CLEARED"))));
+                MenuRow attack = MenuRow.Toggle("weapons/drones/attack", "drone-strike", w.DronesStriking,
+                    F("DRONES ATTACK", "DRONES ESCORTING", "SEND DRONES TO SELECTED TARGET", "DRONES ATTACKING"),
+                    F("CALL OFF ATTACK", "DRONES ATTACKING", "RETURN DRONES TO ESCORT", "DRONES ESCORTING", MenuTone.Caution), checkbox: false);
+                attack.IconOn = "drone-screen";
+                attack.Pill = w.DronesStriking ? "STRIKE" : "ESCORT";
+                if (!w.DronesStriking && !w.DronesCanStrike) attack.Blocked = "NO TARGET SELECTED";
+                rows.Add(b.Reg(attack));
             }
 
-            if (w.HasDrones && w.DroneNames.Count > 0 && !w.DronePiloting)
+            MenuRow feed = MenuRow.Toggle("weapons/drones/feed", "external-view", w.DroneFeed,
+                F("SHOW DRONE FEED", "HUD FEED: OFF", "SHOW LINKED DRONE CAMERA ON HUD", "DRONE FEED ON"),
+                F("HIDE DRONE FEED", "HUD FEED: ON", "HIDE DRONE CAMERA CARD", "DRONE FEED OFF"));
+            feed.Pill = w.DroneFeed ? "ON" : "OFF";
+            rows.Add(b.Reg(feed));
+
+            if (w.DroneRamMode || w.OwnRemora)
             {
-                int n = w.DroneNames.Count;
-                int linked = w.DroneLinked >= 0 && w.DroneLinked < n ? w.DroneLinked : 0;
-                string name = w.DroneNames[linked];
-
-                MenuRow pilot = MenuRow.Action("weapons/drones/pilot", "drone-pilot", "PILOT " + Cut(name, 16),
-                    linked < w.DroneStates.Count ? Cut(w.DroneStates[linked], MaxState) : "LINKED",
-                    "FLY LINKED DRONE DIRECTLY", "PILOTING " + Cut(name, 13));
-                pilot.CloseOnRun = true;
-                if (!w.DroneCanPilot) pilot.Blocked = w.DronePilotBlock.Length > 0 ? w.DronePilotBlock : "LINK UNAVAILABLE";
-                c.Rows.Add(b.Reg(In("DRONES", pilot)));
-
-                if (n > 1)
-                {
-                    var droneLabels = new string[n];
-                    for (int i = 0; i < n; i++) droneLabels[i] = Cut(w.DroneNames[i], 14);
-                    MenuRow link = MenuRow.Cycle("weapons/drones/link/next", "drone-pilot", "LINK DRONE:", "LINKED: ",
-                        droneLabels, linked, "LINK: ");
-                    link.Group = "DRONES";
-                    c.Rows.Add(b.Reg(link));
-                }
-
-                if (w.OwnDrones || w.DronesStriking)
-                {
-                    MenuRow attack = MenuRow.Toggle("weapons/drones/attack", "drone-strike", w.DronesStriking,
-                        F("DRONES ATTACK", "DRONES ESCORTING", "SEND DRONES TO SELECTED TARGET", "DRONES ATTACKING"),
-                        F("CALL OFF ATTACK", "DRONES ATTACKING", "RETURN DRONES TO ESCORT", "DRONES ESCORTING", MenuTone.Caution), checkbox: false);
-                    attack.IconOn = "drone-screen";
-                    if (!w.DronesStriking && !w.DronesCanStrike) attack.Blocked = "NO TARGET SELECTED";
-                    c.Rows.Add(b.Reg(In("DRONES", attack, w.DronesStriking ? "STRIKE" : "ESCORT")));
-                }
-
-                c.Rows.Add(b.Reg(In("DRONES", MenuRow.Toggle("weapons/drones/feed", "external-view", w.DroneFeed,
-                    F("SHOW DRONE FEED", "HUD FEED: OFF", "SHOW LINKED DRONE CAMERA ON HUD", "DRONE FEED ON"),
-                    F("HIDE DRONE FEED", "HUD FEED: ON", "HIDE DRONE CAMERA CARD", "DRONE FEED OFF")),
-                    w.DroneFeed ? "ON" : "OFF")));
-
-                if (w.DroneRamMode || w.OwnRemora)
-                    c.Rows.Add(b.Reg(In("DRONES", MenuRow.Toggle("weapons/drones/ram", "drone-strike", w.DroneRamMode,
-                        F("REMORA RAM MODE", "REMORAS: MISSILES", "RAM TARGETS TO SAVE MISSILES", "REMORAS RAMMING"),
-                        F("REMORA MSL MODE", "REMORAS: RAMMING", "FIRE AAMS FIRST", "REMORAS ON MISSILES", MenuTone.Caution), checkbox: false),
-                        w.DroneRamMode ? "RAM" : "MSL")));
-
-                MenuRow panel = MenuRow.Action("weapons/drones/map", "map", "DRONES PANEL", MenuText.Plural(n, "DRONE", "DRONES"),
-                    "OPEN DRONES MANAGEMENT ON MAP", "DRONES");
-                panel.CloseOnRun = true;
-                c.Rows.Add(b.Reg(In("DRONES", panel)));
+                MenuRow ram = MenuRow.Toggle("weapons/drones/ram", "drone-strike", w.DroneRamMode,
+                    F("REMORA RAM MODE", "REMORAS: MISSILES", "RAM TARGETS TO SAVE MISSILES", "REMORAS RAMMING"),
+                    F("REMORA MSL MODE", "REMORAS: RAMMING", "FIRE AAMS FIRST", "REMORAS ON MISSILES", MenuTone.Caution), checkbox: false);
+                ram.Pill = w.DroneRamMode ? "RAM" : "MSL";
+                rows.Add(b.Reg(ram));
             }
 
-            if (w.SkywellCarried || w.PitAvailable)
-            {
-                if (w.SkywellCarried)
-                    c.Rows.Add(b.Reg(In("REARM / SKYWELL", MenuRow.Toggle("support/skywell", "skywell", w.SkywellDeployed,
-                        F("DEPLOY SKYWELL", Cut(w.SkywellStock, MaxState), "OPEN REFUEL AND REARM KIT", "SKYWELL DEPLOYED"),
-                        F("STOW SKYWELL", Cut(w.SkywellStock, MaxState), "CLOSE REFUEL AND REARM KIT", "SKYWELL STOWED", MenuTone.Active), checkbox: false),
-                        w.SkywellDeployed ? "OPEN" : "STOWED")));
-                if (w.PitAvailable)
-                {
-                    string[] modes = { "BOTH", "FUEL", "MUNITIONS" };
-                    int mode = w.PitMode <= 2 ? w.PitMode : 0;
-                    MenuRow pit = MenuRow.Cycle("support/pit/cycle", "skywell", "PIT SERVICE:", "ORDER: ", modes, mode, "PIT ORDER: ");
-                    pit.Group = "REARM / SKYWELL";
-                    pit.Pill = modes[mode];
-                    c.Rows.Add(b.Reg(pit));
-                }
-            }
+            MenuRow panel = MenuRow.Action("weapons/drones/map", "map", "DRONES PANEL", MenuText.Plural(n, "DRONE", "DRONES"),
+                "OPEN DRONES MANAGEMENT ON MAP", "DRONES");
+            panel.CloseOnRun = true;
+            rows.Add(b.Reg(panel));
 
-            if (w.CanExfil) Badge(c, "EXFIL", show: true, alert: true);
-            else if (armed > 0) Badge(c, armed + " ARMED", show: true, alert: true);
-            else if (w.SkywellDeployed) Badge(c, "SKYWELL", show: true);
-            else Badge(c, "OPS");
-            return c;
+            MenuRow sub = MenuRow.Submenu("weapons/drones", "drone-pilot", "DRONES", MenuText.Plural(n, "DRONE", "DRONES"),
+                "PILOT, LINK OR TASK WING DRONES", "DRONES", "DRONES", rows);
+            sub.Pill = n.ToString();
+            return sub;
         }
 
         private struct CallSpec
@@ -887,6 +830,24 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                     F("FLIGHT ASSIST OFF", "FLIGHT ASSIST: ON", "REMOVE PITCH LIMITER", "FLIGHT ASSIST OFF")),
                     w.Assist ? "ON" : "OFF")));
 
+            if (w.SkywellCarried)
+                c.Rows.Add(b.Reg(In("REARM / SKYWELL", MenuRow.Toggle("support/skywell", "skywell", w.SkywellDeployed,
+                    F("DEPLOY SKYWELL", Cut(w.SkywellStock, MaxState), "OPEN REFUEL AND REARM KIT", "SKYWELL DEPLOYED"),
+                    F("STOW SKYWELL", Cut(w.SkywellStock, MaxState), "CLOSE REFUEL AND REARM KIT", "SKYWELL STOWED", MenuTone.Active), checkbox: false),
+                    w.SkywellDeployed ? "OPEN" : "STOWED")));
+            if (w.PitAvailable)
+            {
+                string[] modes = { "BOTH", "FUEL", "MUNITIONS" };
+                int mode = w.PitMode <= 2 ? w.PitMode : 0;
+                MenuRow pit = MenuRow.Cycle("support/pit/cycle", "skywell", "PIT SERVICE:", "ORDER: ", modes, mode, "PIT ORDER: ");
+                pit.Group = "REARM / SKYWELL";
+                pit.Pill = modes[mode];
+                c.Rows.Add(b.Reg(pit));
+            }
+            if (w.CanExfil)
+                c.Rows.Add(b.Reg(In("EXTRACTION", MenuRow.Action("support/exfil", "exfil", "REQUEST SQUAD EXFIL", "SQUAD: IN ROPE RANGE",
+                    "LIFT THE SQUAD OUT ON ROPES", "EXFIL REQUESTED", MenuTone.Caution), "READY")));
+
             MenuRow engine = MenuRow.Toggle("flight/engine", "engine", w.Ignition,
                 F("START ENGINE", "ENGINE: SHUT DOWN", "RELIGHT AIRCRAFT ENGINES", "ENGINE STARTING", MenuTone.Caution),
                 F("STOP ENGINE", "ENGINE: RUNNING", "CUT FUEL TO ENGINES", "ENGINE STOPPED"), checkbox: false);
@@ -911,9 +872,9 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             return c;
         }
 
-        private static MenuCategory Mods(MenuWorld w, Builder b, float angle)
+        private static MenuCategory Mods(MenuWorld w, Builder b, float angle, string key)
         {
-            var c = Cat("mods", "MODS", angle, "9", "EXTERNAL" + D + MenuText.Plural(w.ExternalActions.Count, "ACTION", "ACTIONS"));
+            var c = Cat("mods", "MODS", angle, key, "EXTERNAL" + D + MenuText.Plural(w.ExternalActions.Count, "ACTION", "ACTIONS"));
             c.DynamicRows = true;
             for (int i = 0; i < w.ExternalActions.Count; i++)
             {

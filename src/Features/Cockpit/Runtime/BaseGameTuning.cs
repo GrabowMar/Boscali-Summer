@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -28,9 +29,30 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     private BepInEx.Configuration.ConfigFile subscribedConfig;
     private bool dirty = true;
     private float nextPoll;
+    private readonly DistantAudioCuller audioCuller = new DistantAudioCuller();
+    private static BaseGameTuning activeInstance;
+
+    internal static bool ShouldAllowAudioPlay(AudioSource src)
+    {
+        BaseGameTuning inst = activeInstance;
+        return inst == null || !inst.Usable || inst.audioCuller.ShouldAllowPlay(src);
+    }
+
+    internal static void OnUnitAudioAwake(Unit unit)
+    {
+        BaseGameTuning inst = activeInstance;
+        if (inst != null && inst.Usable) inst.audioCuller.OnUnitAwake(unit);
+    }
+
+    internal static void OnUnitAudioInitialize(Unit unit)
+    {
+        BaseGameTuning inst = activeInstance;
+        if (inst != null && inst.Usable) inst.audioCuller.OnUnitInitialize(unit);
+    }
 
     public void Configure(PerformanceSettings config)
     {
+        activeInstance = this;
         if (subscribedConfig != null)
         {
             subscribedConfig.SettingChanged -= OnSettingChanged;
@@ -49,6 +71,28 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         dirty = false;
         nextPoll = Time.unscaledTime + 0.25f;
         ApplyWanted();
+        EnsureAudioVirtualVoices();
+    }
+
+    private void EnsureAudioVirtualVoices()
+    {
+        if (Application.isBatchMode || GameManager.IsHeadless) return;
+        try
+        {
+            AudioConfiguration cfg = AudioSettings.GetConfiguration();
+            if (cfg.numVirtualVoices < 2048)
+            {
+                int prev = cfg.numVirtualVoices;
+                cfg.numVirtualVoices = 2048;
+                AudioSettings.Reset(cfg);
+                AudioConfiguration after = AudioSettings.GetConfiguration();
+                Plugin.Logger?.LogInfo($"Audio: scene voice config virtual {prev} -> {after.numVirtualVoices} (real={after.numRealVoices}).");
+            }
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.AudioConfig", error);
+        }
     }
 
     private void OnDisable() => RestoreAll();
@@ -60,6 +104,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             subscribedConfig.SettingChanged -= OnSettingChanged;
             subscribedConfig = null;
         }
+        if (ReferenceEquals(activeInstance, this)) activeInstance = null;
         RestoreAll();
     }
 
@@ -70,6 +115,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 
     private void Update()
     {
+        if (Usable) audioCuller.Tick();
         if (!dirty && Time.unscaledTime < nextPoll) return;
         dirty = false;
         nextPoll = Time.unscaledTime + 0.25f;
@@ -314,11 +360,310 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 
     private void RestoreAll()
     {
+        audioCuller.Reset();
         SyncLod(false);
         SyncShadow(false);
         SyncScale(false);
         SyncMsaa(0);
         SyncDetail(false);
         SyncLogTraces(false);
+    }
+
+    private sealed class DistantAudioCuller
+    {
+        private const int ChecksPerFrame = 24;
+        private const int MaxTrackedUnits = 1024;
+        private const float GroundCullDist = 1500f;
+        private const float GroundWakeDist = 1250f;
+        private const float AirCullDist = 2500f;
+        private const float AirWakeDist = 2100f;
+        private const float SpatialGuardDistSq = 1500f * 1500f;
+
+        private sealed class Entry
+        {
+            public Unit Unit;
+            public AudioSource[] Sources;
+            public bool[] Culled;
+            public bool IsCulled;
+        }
+
+        private readonly Dictionary<int, Entry> tracked = new Dictionary<int, Entry>(256);
+        private readonly Stack<Entry> pool = new Stack<Entry>(128);
+        private readonly List<int> pruneIds = new List<int>(16);
+        private int cursor;
+        private int camFrame = -1;
+        private bool hasCam;
+        private Vector3 camPos;
+        private Unit followingUnit;
+
+        public void Reset()
+        {
+            foreach (Entry entry in tracked.Values)
+            {
+                if (entry.Unit != null && !entry.Unit.disabled)
+                    WakeEntry(entry);
+                entry.Unit = null;
+                entry.Sources = null;
+                entry.Culled = null;
+                entry.IsCulled = false;
+                if (pool.Count < 256) pool.Push(entry);
+            }
+            tracked.Clear();
+            pruneIds.Clear();
+            cursor = 0;
+            camFrame = -1;
+            hasCam = false;
+            followingUnit = null;
+        }
+
+        private void RefreshCamera()
+        {
+            int frame = Time.frameCount;
+            if (camFrame == frame) return;
+            camFrame = frame;
+            CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+            if (cams != null && cams.mainCamera != null)
+            {
+                hasCam = true;
+                camPos = cams.mainCamera.transform.position;
+                followingUnit = cams.followingUnit;
+            }
+            else
+            {
+                hasCam = false;
+                followingUnit = null;
+            }
+        }
+
+        public bool ShouldAllowPlay(AudioSource src)
+        {
+            if (src == null || !src.enabled) return false;
+            if (GameManager.gameState == GameState.Encyclopedia || GameManager.gameState == GameState.Editor)
+                return true;
+            if (src.spatialBlend < 0.25f) return true;
+
+            RefreshCamera();
+            if (!hasCam)
+                return !src.loop;
+
+            Vector3 delta = src.transform.position - camPos;
+            float distSq = delta.sqrMagnitude;
+            if (distSq <= SpatialGuardDistSq) return true;
+
+            // Allow long-range non-looping one-shots (e.g. explosions) within their maxDistance; block distant loops.
+            if (src.loop) return false;
+            float maxDist = src.maxDistance;
+            return maxDist > 0f && distSq <= maxDist * maxDist * 1.15f;
+        }
+
+        public void OnUnitAwake(Unit unit)
+        {
+            if (unit == null || unit.disabled || unit is Missile) return;
+            if (GameManager.gameState == GameState.Encyclopedia || GameManager.gameState == GameState.Editor)
+                return;
+            bool isAircraft = unit is Aircraft;
+            if (!isAircraft && !(unit is GroundVehicle) && !(unit is Ship)) return;
+            if (GameManager.IsLocalAircraft(unit)) return;
+
+            RefreshCamera();
+            if (followingUnit == unit) return;
+
+            float cullDist = isAircraft ? AirCullDist : GroundCullDist;
+            if (!hasCam || (unit.transform.position - camPos).sqrMagnitude >= cullDist * cullDist)
+            {
+                Entry entry = GetOrCreateEntry(unit);
+                if (entry != null) CullEntry(entry);
+            }
+        }
+
+        public void OnUnitInitialize(Unit unit)
+        {
+            if (unit == null) return;
+            int id = unit.GetInstanceID();
+            if (!tracked.TryGetValue(id, out Entry entry) || !entry.IsCulled) return;
+
+            RefreshCamera();
+            if (GameManager.IsLocalAircraft(unit) || followingUnit == unit)
+            {
+                WakeEntry(entry);
+                return;
+            }
+
+            if (hasCam)
+            {
+                float wakeDist = unit is Aircraft ? AirWakeDist : GroundWakeDist;
+                if ((unit.transform.position - camPos).sqrMagnitude <= wakeDist * wakeDist)
+                    WakeEntry(entry);
+            }
+        }
+
+        public void Tick()
+        {
+            if (!MissionManager.IsRunning) return;
+            if (GameManager.gameState == GameState.Encyclopedia || GameManager.gameState == GameState.Editor)
+                return;
+
+            RefreshCamera();
+            if (!hasCam) return;
+
+            if (followingUnit != null && tracked.TryGetValue(followingUnit.GetInstanceID(), out Entry followed) && followed.IsCulled)
+                WakeEntry(followed);
+
+            List<Unit> units = UnitRegistry.allUnits;
+            if (units == null || units.Count == 0) return;
+
+            int total = units.Count;
+            int checks = total < ChecksPerFrame ? total : ChecksPerFrame;
+
+            for (int i = 0; i < checks; i++)
+            {
+                if (cursor >= total) cursor = 0;
+                Unit unit = units[cursor++];
+                if (unit != null) EvaluateUnit(unit);
+            }
+
+            if (tracked.Count > 768)
+                PruneDeadEntries();
+        }
+
+        private Entry GetOrCreateEntry(Unit unit)
+        {
+            int id = unit.GetInstanceID();
+            if (tracked.TryGetValue(id, out Entry entry))
+            {
+                if (entry.Unit != unit)
+                {
+                    entry.Unit = unit;
+                    entry.Sources = unit.GetComponentsInChildren<AudioSource>(true);
+                    entry.Culled = entry.Sources != null ? new bool[entry.Sources.Length] : Array.Empty<bool>();
+                    entry.IsCulled = false;
+                }
+                return entry;
+            }
+
+            if (tracked.Count >= MaxTrackedUnits) return null;
+            AudioSource[] sources = unit.GetComponentsInChildren<AudioSource>(true);
+            if (sources == null || sources.Length == 0) return null;
+
+            int loopCount = 0;
+            for (int i = 0; i < sources.Length; i++)
+            {
+                AudioSource src = sources[i];
+                if (src != null && src.loop) loopCount++;
+            }
+            if (loopCount == 0) return null;
+
+            entry = pool.Count > 0 ? pool.Pop() : new Entry();
+            entry.Unit = unit;
+            entry.Sources = sources;
+            entry.Culled = new bool[sources.Length];
+            entry.IsCulled = false;
+            tracked[id] = entry;
+            return entry;
+        }
+
+        private void EvaluateUnit(Unit unit)
+        {
+            if (unit.disabled || unit is Missile) return;
+            bool isAircraft = unit is Aircraft;
+            if (!isAircraft && !(unit is GroundVehicle) && !(unit is Ship)) return;
+
+            int id = unit.GetInstanceID();
+            bool exempt = unit == followingUnit || GameManager.IsLocalAircraft(unit);
+            if (exempt)
+            {
+                if (tracked.TryGetValue(id, out Entry held) && held.IsCulled)
+                    WakeEntry(held);
+                return;
+            }
+
+            float cullDist = isAircraft ? AirCullDist : GroundCullDist;
+            float wakeDist = isAircraft ? AirWakeDist : GroundWakeDist;
+            Vector3 delta = unit.transform.position - camPos;
+            float distSq = delta.sqrMagnitude;
+
+            if (!tracked.TryGetValue(id, out Entry entry))
+            {
+                if (distSq < cullDist * cullDist) return;
+                entry = GetOrCreateEntry(unit);
+                if (entry == null) return;
+            }
+            else if (entry.Unit != unit)
+            {
+                entry = GetOrCreateEntry(unit);
+                if (entry == null) return;
+            }
+
+            if (distSq >= cullDist * cullDist)
+                CullEntry(entry);
+            else if (entry.IsCulled && distSq <= wakeDist * wakeDist)
+                WakeEntry(entry);
+        }
+
+        private static void CullEntry(Entry entry)
+        {
+            AudioSource[] sources = entry.Sources;
+            if (sources == null) return;
+            bool anyCulled = entry.IsCulled;
+            for (int i = 0; i < sources.Length; i++)
+            {
+                AudioSource src = sources[i];
+                if (src == null || !src.loop) continue;
+                if (src.isPlaying) src.Stop();
+                if (src.enabled)
+                {
+                    src.enabled = false;
+                    entry.Culled[i] = true;
+                    anyCulled = true;
+                }
+            }
+            entry.IsCulled = anyCulled;
+        }
+
+        private static void WakeEntry(Entry entry)
+        {
+            AudioSource[] sources = entry.Sources;
+            if (sources == null)
+            {
+                entry.IsCulled = false;
+                return;
+            }
+            for (int i = 0; i < sources.Length; i++)
+            {
+                if (!entry.Culled[i]) continue;
+                entry.Culled[i] = false;
+                AudioSource src = sources[i];
+                if (src != null)
+                {
+                    src.enabled = true;
+                    if (src.loop && !src.isPlaying && src.gameObject.activeInHierarchy)
+                        src.Play();
+                }
+            }
+            entry.IsCulled = false;
+        }
+
+        private void PruneDeadEntries()
+        {
+            pruneIds.Clear();
+            foreach (KeyValuePair<int, Entry> kvp in tracked)
+            {
+                Unit u = kvp.Value.Unit;
+                if (u == null || u.disabled) pruneIds.Add(kvp.Key);
+            }
+            for (int i = 0; i < pruneIds.Count; i++)
+            {
+                int id = pruneIds[i];
+                if (tracked.TryGetValue(id, out Entry entry))
+                {
+                    tracked.Remove(id);
+                    entry.Unit = null;
+                    entry.Sources = null;
+                    entry.Culled = null;
+                    entry.IsCulled = false;
+                    if (pool.Count < 256) pool.Push(entry);
+                }
+            }
+        }
     }
 }

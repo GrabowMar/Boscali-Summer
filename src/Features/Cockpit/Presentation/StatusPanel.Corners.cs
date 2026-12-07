@@ -97,7 +97,7 @@ internal sealed partial class StatusPanel
         if (cornerLayer != null) return true;
         if (canvasRect == null) return false;
         if (cornerShade != null) UnityEngine.Object.Destroy(cornerShade.gameObject);
-        cornerShade = CornerRoot("BoscaliCornerShade", canvasRect);
+        cornerShade = CornerRoot("BoscaliCornerShade", HudLayer.Ensure() ? HudLayer.Under : canvasRect);
         cornerShade.gameObject.AddComponent<VisorGlitchExempt>();
         cornerShade.SetAsFirstSibling();
         leftShadow = ShadeChild<Image>(cornerShade, "LeftStackShadow");
@@ -148,6 +148,7 @@ internal sealed partial class StatusPanel
         rect.anchorMax = Vector2.one;
         rect.pivot = new Vector2(0f, 1f);
         rect.offsetMin = rect.offsetMax = Vector2.zero;
+        AvLay.Nest(rect, false);
         return rect;
     }
 
@@ -234,7 +235,7 @@ internal sealed partial class StatusPanel
         const float feather = 12f;
         PlaceBoxAt(leftShadow.rectTransform, new BoardRect(LeftHudStack.Left - feather, top - feather,
             HudZones.ColumnWidth(canvasRect.rect.width / baseUnit) + feather * 2f, bottom - top + feather * 2f), baseUnit);
-        leftShadow.color = new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, alpha);
+        AvBind.Color(leftShadow, new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, alpha));
         AvLay.Show(leftShadow, true);
         AvLay.Show(cornerShade, true);
     }
@@ -250,7 +251,7 @@ internal sealed partial class StatusPanel
         }
         const float feather = 24f;
         PlaceBoxAt(mapShadow.rectTransform, new BoardRect(mapBox.X - feather, mapBox.Y - feather, mapBox.W + feather * 2f, mapBox.H + feather * 2f), baseUnit);
-        if (mapShadow.color != HudSprites.BackdropColor) mapShadow.color = HudSprites.BackdropColor;
+        AvBind.Color(mapShadow, HudSprites.BackdropColor);
         AvLay.Show(mapShadow, true);
         AvLay.Show(cornerShade, true);
     }

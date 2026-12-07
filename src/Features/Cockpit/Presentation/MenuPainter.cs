@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
         public const float CloseSec = 0.09f;
         private const float OpenSec = 0.07f, DockSec = 0.08f, SwapSec = 0.07f;
 
-        private readonly AvQuadBuffer q;
+        private readonly AvQuadBuffer q, qStatic;
         private readonly MenuTextPool text;
         private readonly MenuSpritePool sprites;
         private readonly float[] leaderPts = new float[MenuLeader.MaxPoints * 2];
@@ -25,11 +25,59 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
         private bool dockWasShown;
         private float dockShownAt, swapAt = -10f;
 
-        public MenuPainter(AvQuadBuffer buffer, MenuTextPool pool, MenuSpritePool spritePool = null)
+        public MenuPainter(AvQuadBuffer staticBuffer, AvQuadBuffer motionBuffer, MenuTextPool pool, MenuSpritePool spritePool = null)
         {
-            q = buffer;
+            qStatic = staticBuffer;
+            q = motionBuffer;
             text = pool;
             sprites = spritePool;
+        }
+
+        public void Reset()
+        {
+            dockWasShown = false;
+            dockCat = -1;
+            dockSub = null;
+            hintValid = false;
+            footerValid = false;
+            ctxValid = false;
+            confirmRow = null;
+            confirmLabel = null;
+            confirmText = null;
+            backFor = backTo = null;
+        }
+
+        public bool IsAnimating(MenuController controller, float now)
+        {
+            if (controller == null) return false;
+            if (controller.Hold != null || controller.Denying || controller.Dwell > 0f) return true;
+            if (!string.IsNullOrEmpty(controller.ArmedDangerId) || !string.IsNullOrEmpty(controller.FlashId)) return true;
+            if (controller.Showing && controller.Toast.Until - now <= 0.27f) return true;
+            if (controller.Open && controller.Cat >= 0 && !controller.Wheel)
+            {
+                if (!dockWasShown || controller.Cat != dockCat || controller.Sub != dockSub) return true;
+                if (now - dockShownAt <= DockSec + 0.02f || now - swapAt <= SwapSec + 0.02f) return true;
+            }
+            return false;
+        }
+
+        public void PaintStatic(MenuController controller, MenuLayout layout)
+        {
+            c = controller; l = layout; H = l.H; T = l.T;
+            P = MenuPalette.Get(); D = MenuPalette.Get(true);
+            qStatic.Clear();
+            if (!c.Open) return;
+            if (l.W > 0f && l.H > 0f) AvStrokes.Fill(qStatic, 0f, 0f, l.W, l.H, P.Scrim);
+            AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.R + l.Rd + 10f * l.Rho, 96, 1f, P.Hair.WithAlpha(0.22f));
+            AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.R, 96, 1f, P.Hair);
+            AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.HubR + 10f * l.Rho, 64, 1f, P.Hair.WithAlpha(0.40f));
+            for (int i = 0; i < l.Count; i++)
+            {
+                double th = (c.Model.Categories[i].Angle - l.SectorDeg) * Math.PI / 180.0;
+                float sn = (float)Math.Sin(th), cs = (float)Math.Cos(th);
+                float r0 = l.R - 6f * l.Rho, r1 = l.R + 6f * l.Rho;
+                AvStrokes.Line(qStatic, l.Cx + r0 * sn, H - (l.Cy - r0 * cs), l.Cx + r1 * sn, H - (l.Cy - r1 * cs), 1f, P.Hair);
+            }
         }
 
         public static float OpenProgress(float openedAt, float now) => Ease(Mathf.Clamp01((now - openedAt) / OpenSec));
@@ -45,7 +93,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             if (sprites != null) sprites.Begin(H);
             if (c.Open)
             {
-                Fill(0f, 0f, l.W, l.H, P.Scrim);
                 DockAnimation(now);
                 bool wheel = c.Wheel, docked = c.Cat >= 0 && !wheel;
                 if (docked) PaintLeaderAndDock(); else dockWasShown = false;
@@ -293,18 +340,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
         private void PaintOrbit()
         {
-            Ring(l.Cx, l.Cy, l.R + l.Rd + 10f * l.Rho, 1f, P.Hair.WithAlpha(0.22f), 96);
-            Ring(l.Cx, l.Cy, l.R, 1f, P.Hair, 96);
-            Ring(l.Cx, l.Cy, l.HubR + 10f * l.Rho, 1f, P.Hair.WithAlpha(0.40f), 64);
-
-            for (int i = 0; i < l.Count; i++)
-            {
-                double th = (c.Model.Categories[i].Angle - l.SectorDeg) * Math.PI / 180.0;
-                float sn = (float)Math.Sin(th), cs = (float)Math.Cos(th);
-                float r0 = l.R - 6f * l.Rho, r1 = l.R + 6f * l.Rho;
-                Line(l.Cx + r0 * sn, l.Cy - r0 * cs, l.Cx + r1 * sn, l.Cy - r1 * cs, 1f, P.Hair);
-            }
-
             if (c.HoverCategory >= 0) RimArc(c.Model.Categories[c.HoverCategory].Angle, 2f, P.Ink2);
             if (c.Cat >= 0)
             {
@@ -335,6 +370,38 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             }
             Glyph(cat.Icon, l.Cx, top + box / 2f, box, P.InkHi);
             text.Draw(cat.Label, MenuFont.Badge, 12.5f * T, MenuRect.Of(l.Cx - l.HubR + 4f * T, top + box, 2f * l.HubR - 8f * T, lh), MenuTextPool.Align.Center, Col(P.InkHi));
+
+            if (cat.Id == "general")
+            {
+                MenuRow focused = c.FocusedRow;
+                string preview = focused != null && !string.IsNullOrEmpty(focused.PreviewNote) ? focused.PreviewNote : cat.HubNote;
+                bool warn = focused != null ? focused.PreviewWarn : cat.HubWarn;
+                PaintHubPill(preview, warn, l.Cy + l.HubR + 10f * T);
+            }
+            else if (cat.Id == "support")
+            {
+                float y = l.Cy + l.HubR + 10f * T;
+                if (!string.IsNullOrEmpty(cat.HubNote))
+                {
+                    PaintHubPill(cat.HubNote, cat.HubWarn, y);
+                    y += 26f * T;
+                }
+                MenuRow focused = c.FocusedRow;
+                if (focused != null && !string.IsNullOrEmpty(focused.PreviewNote))
+                    PaintHubPill(focused.PreviewNote, focused.PreviewWarn, y);
+            }
+        }
+
+        private void PaintHubPill(string preview, bool warn, float top)
+        {
+            if (string.IsNullOrEmpty(preview)) return;
+            float pw = Math.Max(130f * T, Math.Min(256f * T, text.Width(preview, MenuFont.Badge) * T + 20f * T));
+            float ph = 22f * T;
+            MenuRect pr = MenuRect.Of(l.Cx - pw * 0.5f, top, pw, ph);
+            Rgba col = warn ? P.Amber : P.InkHi;
+            Fill(pr, P.Panel);
+            Frame(pr, 1f, col.WithAlpha(0.75f));
+            text.Draw(preview, MenuFont.Badge, 11.5f * T, new MenuRect(pr.L + 6f * T, pr.T, pr.R - 6f * T, pr.B), MenuTextPool.Align.Center, Col(col));
         }
 
         private void PaintRootHint()

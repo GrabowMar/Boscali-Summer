@@ -13,13 +13,17 @@ internal sealed class ArLayer
     private const int LabelMax = 12, SpinMax = 6, InboundMax = 6, BeaconRingSegments = 32;
     private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, Bold = HudStroke.Heavy, PillarM = 800f, InboundLeadS = 2f, BoxHalf = 14f;
 
+    private sealed class LabelSlot
+    {
+        public TextMeshProUGUI Text;
+        public int Key = int.MinValue;
+    }
+
     private RectTransform root;
     private TMP_FontAsset font;
     private Material fontMaterial;
     private AvVector lines, fx;
-    private readonly TextMeshProUGUI[] labels = new TextMeshProUGUI[LabelMax];
-    private readonly int[] labelKeys = new int[LabelMax];
-    private int labelsUsed;
+    private AvPool<LabelSlot> labelPool;
     private readonly char[] buf = new char[48];
     private float lastK;
 
@@ -62,23 +66,27 @@ internal sealed class ArLayer
         root = HudUi.CenterHolder(HudLayer.Under, "BoscaliArLayer");
         lines = AvVector.Create(root, "World", 1600, HudGlow.Stroke, HudGlow.Alpha);
         fx = AvVector.Create(root, "Fx", 96, HudGlow.Stroke, HudGlow.Alpha);
-        for (int i = 0; i < LabelMax; i++)
-        {
-            TextMeshProUGUI t = HudText.Make(root, "Label", font, fontMaterial, TextAlignmentOptions.Center, TopCentre.LabelPt);
-            RectTransform rect = t.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0f);
-            rect.sizeDelta = new Vector2(220f, TopCentre.LabelPt * 1.5f);
-            t.characterSpacing = 2f;
-            t.richText = false;
-            t.fontStyle |= FontStyles.Bold;
-            t.gameObject.SetActive(false);
-            labels[i] = t;
-            labelKeys[i] = int.MinValue;
-        }
+        labelPool = new AvPool<LabelSlot>(CreateLabel, (s, active) => AvBind.Active(s.Text, active), initialCapacity: LabelMax, maxCapacity: LabelMax);
+        labelPool.BeginFrame();
+        for (int i = 0; i < LabelMax; i++) labelPool.Rent();
+        labelPool.BeginFrame();
+        labelPool.EndFrame();
         root.gameObject.SetActive(false);
         lastK = 0f;
         return true;
+    }
+
+    private LabelSlot CreateLabel()
+    {
+        TextMeshProUGUI t = HudText.Make(root, "Label", font, fontMaterial, TextAlignmentOptions.Center, TopCentre.LabelPt);
+        RectTransform rect = t.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.sizeDelta = new Vector2(220f, TopCentre.LabelPt * 1.5f);
+        t.characterSpacing = 2f;
+        t.richText = false;
+        t.fontStyle |= FontStyles.Bold;
+        return new LabelSlot { Text = t };
     }
 
     public void Read(bool show, in BoardOptions options, Aircraft own, BoardFrame frame, Airbase field, float now)
@@ -191,7 +199,7 @@ internal sealed class ArLayer
         AvQuadBuffer b = lines.Buffer, f = fx.Buffer;
         b.Clear();
         f.Clear();
-        labelsUsed = 0;
+        labelPool.BeginFrame();
         Vector3 eye = view.Eye;
 
         PaintBeacons(b, palette, eye);
@@ -199,8 +207,7 @@ internal sealed class ArLayer
         PaintSpins(f, palette, eye, now, calm);
         PaintGlitch(f, palette, now, calm);
 
-        for (int i = labelsUsed; i < LabelMax; i++)
-            if (labels[i].gameObject.activeSelf) labels[i].gameObject.SetActive(false);
+        labelPool.EndFrame();
         lines.Commit();
         fx.Commit();
         var jitter = new Vector2(Jitter(now), 0f);
@@ -410,10 +417,10 @@ internal sealed class ArLayer
 
     private void LabelMissile(float x, float y, int number, int seconds, Rgba ink)
     {
-        TextMeshProUGUI t = NextLabel(x, y, ink, TopCentre.LabelPt);
+        LabelSlot s = NextLabel(x, y, ink, TopCentre.LabelPt);
         int key = 7_000_000 + number * 1024 + (seconds >= 0 ? seconds + 1 : 0);
-        if (t == null || labelKeys[labelsUsed - 1] == key) return;
-        labelKeys[labelsUsed - 1] = key;
+        if (s == null || s.Key == key) return;
+        s.Key = key;
         int n = AvNumFormat.Append(buf, 0, "M");
         n = AvNumFormat.Write(buf, n, number, 0);
         if (seconds >= 0)
@@ -422,47 +429,46 @@ internal sealed class ArLayer
             n = AvNumFormat.Write(buf, n, seconds, 0);
             n = AvNumFormat.Append(buf, n, "S");
         }
-        t.SetText(buf, 0, n);
+        s.Text.SetText(buf, 0, n);
     }
 
     private void Label(float x, float y, int key, Rgba ink, string head, int number, string tail, float size = TopCentre.LabelPt)
     {
-        TextMeshProUGUI t = NextLabel(x, y, ink, size);
-        if (t == null || labelKeys[labelsUsed - 1] == key) return;
-        labelKeys[labelsUsed - 1] = key;
+        LabelSlot s = NextLabel(x, y, ink, size);
+        if (s == null || s.Key == key) return;
+        s.Key = key;
         int n = AvNumFormat.Append(buf, 0, head);
         if (number >= 0)
         {
             n = AvNumFormat.Write(buf, n, number, 0);
             n = AvNumFormat.Append(buf, n, tail);
         }
-        t.SetText(buf, 0, n);
+        s.Text.SetText(buf, 0, n);
     }
 
     private void LabelDistance(float x, float y, int keyBase, Rgba ink, string head, float metres, float size = TopCentre.LabelPt)
     {
-        TextMeshProUGUI t = NextLabel(x, y, ink, size);
-        if (t == null) return;
+        LabelSlot s = NextLabel(x, y, ink, size);
+        if (s == null) return;
         int key = keyBase + Mathf.Clamp(Mathf.RoundToInt(metres / 100f), 0, 49_999) * 2 + (units == AvUnits.Imperial ? 1 : 0);
-        if (labelKeys[labelsUsed - 1] == key) return;
-        labelKeys[labelsUsed - 1] = key;
+        if (s.Key == key) return;
+        s.Key = key;
         int n = AvNumFormat.Append(buf, 0, head);
         n = AvUnitTable.DistanceReading(buf, n, metres, units);
         for (int i = head.Length; i < n; i++) buf[i] = char.ToUpperInvariant(buf[i]);
-        t.SetText(buf, 0, n);
+        s.Text.SetText(buf, 0, n);
     }
 
-    private TextMeshProUGUI NextLabel(float x, float y, Rgba ink, float size)
+    private LabelSlot NextLabel(float x, float y, Rgba ink, float size)
     {
-        if (labelsUsed >= LabelMax) return null;
-        TextMeshProUGUI t = labels[labelsUsed++];
-        if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+        LabelSlot s = labelPool.Rent();
+        if (s == null) return null;
+        TextMeshProUGUI t = s.Text;
         if (t.fontSize != size) t.fontSize = size;
         var at = new Vector2(x, y);
         if (t.rectTransform.anchoredPosition != at) t.rectTransform.anchoredPosition = at;
-        Color c = new Color(ink.R, ink.G, ink.B, ink.A);
-        if (t.color != c) t.color = c;
-        return t;
+        AvBind.Color(t, new Color(ink.R, ink.G, ink.B, ink.A));
+        return s;
     }
 
     public void Hide()
@@ -476,6 +482,8 @@ internal sealed class ArLayer
     {
         if (root != null) Object.Destroy(root.gameObject);
         root = null;
+        labelPool?.Clear();
+        labelPool = null;
         Hide();
         lastTargets.Clear();
         System.Array.Clear(spinUnits, 0, SpinMax);

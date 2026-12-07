@@ -40,10 +40,8 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private readonly ShotBook shotBook = new ShotBook(ShotFeed.Ledger);
     private ThreatScopeFeed threatFeed;
     private ShotScopeFeed shotFeed;
-    private MissileCamScopeFeed camFeed;
     private ScopeProvider<ThreatScope> threatProvider;
     private ScopeProvider<ShotScope> shotProvider;
-    private ScopeProvider<MissileCamScope> camProvider;
     private readonly MissileView missileView = new MissileView();
     private readonly MissileFeedCamera missileFeed = new MissileFeedCamera();
     private readonly List<MissileTrack> missileTracks = new List<MissileTrack>(MissileTracks.MaxShown);
@@ -69,7 +67,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private bool everBooted, bootApplied, bootWarning;
     private string identityAirframe = "";
     private float nextRead;
-    private bool hudYielded;
+    private bool hudYielded, mapSuppressed;
     private System.Func<int, bool> missileFlying;
     private HudSettings settings;
 
@@ -81,7 +79,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     {
         threatFeed = new ThreatScopeFeed(threats);
         shotFeed = new ShotScopeFeed(shotBook, ShotFeed.Ledger);
-        camFeed = new MissileCamScopeFeed(missileTracker, shotBook, ShotFeed.Ledger);
     }
 
     public void Configure(HudSettings hudSettings) => settings = hudSettings;
@@ -94,7 +91,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         ScopeBus.Register(cargoProvider ??= cargoFeed.Read);
         ScopeBus.Register(threatProvider ??= threatFeed.Read);
         ScopeBus.Register(shotProvider ??= shotFeed.Read);
-        ScopeBus.Register(camProvider ??= camFeed.Read);
         missileTracker.Launched += OnOwnLaunch;
 
         ThirdPersonHudCenter.Install(RepairAircraft, () => OwnExternalView(out _));
@@ -200,7 +196,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         try { StepVisor(); }
         catch (Exception e) { fx.Reset(); PatchGuard.Report("Hud.Visor", e); }
         float swayX = 0f, swayY = 0f;
-        if (panel != null)
+        if (panel != null && !DynamicMap.mapMaximized)
         {
             visorSway.Tick(Time.unscaledDeltaTime, options.Sway && options.Enabled && CockpitOverlayGate.NotSuppressed());
             swayX = visorSway.X + fx.ShiftX + (ar != null ? ar.Jitter(Time.unscaledTime) : 0f);
@@ -404,10 +400,14 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         if (cluster == null) cluster = new ThirdPersonHudCluster();
         cluster.Ensure();
 
+        bool suppressedNow = DynamicMap.mapMaximized;
+        if (!suppressedNow && mapSuppressed) nextRead = 0f;
+        mapSuppressed = suppressedNow;
+
         float clock = Time.unscaledTime;
         if (clock < nextRead)
         {
-            panel.Animate(clock);
+            if (!suppressedNow) panel.Animate(clock);
             return;
         }
         nextRead = clock + .1f;
@@ -431,6 +431,22 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         frame.HasTicker = store.Ticker(out frame.Ticker);
         frame.Systems = default;
         frame.Threat = ThreatPicture.Clear;
+        frame.ContactCount = 0;
+        frame.CmCount = 0;
+        frame.Fuel = default;
+        frame.Damage = default;
+
+        bool boardOn = options.Enabled;
+        bool scopesOn = boardOn && options.ScopeMode != BoardScopeMode.Off;
+        bool needBoot = hudAircraft != null && hudAircraft != bootedFor;
+        bool needAlerts = !inMissilePov && options.CentreAlerts && hudAircraft != null && !hudAircraft.disabled;
+        bool needAr = !inMissilePov && (options.ArMissiles || options.ArBeacons || options.HudFx) && hudAircraft != null && !hudAircraft.disabled;
+        bool needBrow = !inMissilePov && options.Brow && hudAircraft != null && !hudAircraft.disabled && !thirdPerson && !missileCam;
+        bool needMissiles = boardOn || needAlerts || (options.ArMissiles && needAr) || needBrow || (settings?.PageMissileCam.Value ?? options.PageMissileCam) || inMissilePov || missileTracker.Missiles.Count > 0;
+        bool needThreats = boardOn || needAlerts || needAr || needBrow || options.HudFx || needBoot;
+        bool needFuel = boardOn || needAlerts || (options.ArBeacons && needAr) || options.HudFx || options.Arcs || (thirdPerson && ownAircraft != null) || needBoot;
+        bool needDamage = boardOn || needAlerts || options.HudFx || needBoot;
+        bool needRoute = boardOn || options.Corners;
 
         for (int step = 0; step < ReadSites.Length; step++)
         {
@@ -438,23 +454,28 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             {
                 switch (step)
                 {
-                    case 0: missileTracker.Read(hudAircraft, missileTracks); break;
-                    case 1:
-                        shotBook.Track(now);
-                        ShotFeed.Ledger.Expire(now, missileFlying ??= missileTracker.IsLive);
-                        missileView.Tick(missileTracker.Missiles);
+                    case 0:
+                        if (needMissiles) missileTracker.Read(hudAircraft, missileTracks);
                         break;
-                    case 2: frame.Systems = ReadSystems(combat); break;
-                    case 3: frame.Threat = threats.Read(hudAircraft, frame); break;
-                    case 4: countermeasures.Read(hudAircraft, frame); break;
-                    case 5: fuelWatch.Read(hudAircraft, frame); break;
-                    case 6: damageWatch.Read(hudAircraft, frame); break;
-                    case 7: systemsFeed.Update(hudAircraft, frame); break;
-                    case 8: storesFeed.Update(hudAircraft, frame, combat); break;
-                    case 10: cargoFeed.Update(hudAircraft); break;
+                    case 1:
+                        if (scopesOn)
+                        {
+                            shotBook.Track(now);
+                            ShotFeed.Ledger.Expire(now, missileFlying ??= missileTracker.IsLive);
+                        }
+                        if (inMissilePov || missileTracker.Missiles.Count > 0) missileView.Tick(missileTracker.Missiles);
+                        break;
+                    case 2: if (boardOn || needBoot) frame.Systems = ReadSystems(combat); break;
+                    case 3: if (needThreats) frame.Threat = threats.Read(hudAircraft, frame); break;
+                    case 4: if (boardOn || needBoot) countermeasures.Read(hudAircraft, frame); break;
+                    case 5: if (needFuel) fuelWatch.Read(hudAircraft, frame); break;
+                    case 6: if (needDamage) damageWatch.Read(hudAircraft, frame); break;
+                    case 7: if (boardOn) systemsFeed.Update(hudAircraft, frame); break;
+                    case 8: if (boardOn || needBoot) storesFeed.Update(hudAircraft, frame, combat); break;
+                    case 10: if (needRoute) cargoFeed.Update(hudAircraft); break;
                     default:
-                        threatFeed.Update(hudAircraft, frame);
-                        shotFeed.Update(hudAircraft);
+                        if (boardOn || needBrow) threatFeed.Update(hudAircraft, frame);
+                        if (scopesOn) shotFeed.Update(hudAircraft);
                         break;
                 }
             }
@@ -462,7 +483,11 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         }
 
         panel.FeedTop = cluster.FeedTop;
-        try { panel.Present(frame); }
+        try
+        {
+            if (suppressedNow) panel.TouchPresented(now);
+            else panel.Present(frame);
+        }
         catch (Exception e) { PatchGuard.Report("Hud.Present", e); }
         cluster.Board = panel.KeepClearBox;
 
@@ -572,7 +597,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
                 },
                 cameraTexture, cameraCode, range, closure, ThirdPersonHudLayout.TextScale(PlayerSettings.hudTextSize));
         }
-        else
+        else if (!suppressedNow || cameraTexture != null || cluster.TargetCardShown || cluster.FlightShown)
         {
             cluster.Present(false, AvUnitsOf((int)PlayerSettings.unitSystem), default, cameraTexture, cameraCode, range, closure, ThirdPersonHudLayout.TextScale(PlayerSettings.hudTextSize));
         }
@@ -692,13 +717,13 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         shotBook.Clear();
         threatFeed?.Clear();
         shotFeed?.Clear();
-        camFeed?.Clear();
         storesFeed.Clear();
         cargoFeed.Clear();
         externalHud.Release();
         wingview.Reset();
         flightNumberHider.Dispose();
         hudYielded = false;
+        mapSuppressed = false;
     }
 
     private void StandDownHud()
@@ -736,13 +761,11 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         ScopeBus.Unregister(cargoProvider);
         ScopeBus.Unregister(threatProvider);
         ScopeBus.Unregister(shotProvider);
-        ScopeBus.Unregister(camProvider);
         systemsFeed.Clear();
         storesFeed.Clear();
         cargoFeed.Clear();
         threatFeed.Clear();
         shotFeed.Clear();
-        camFeed.Clear();
         missileTracker.Launched -= OnOwnLaunch;
         missileTracker.Release();
         missileView.Exit();

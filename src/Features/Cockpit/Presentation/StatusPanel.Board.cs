@@ -87,7 +87,8 @@ internal sealed partial class StatusPanel
 
         if (!Options.Enabled)
         {
-            PollRoutePages(frame.Now);
+            if (Options.Corners) PollRoutePages(frame.Now);
+            else { Array.Clear(pageLive, 0, pageLive.Length); routeLive = false; }
             HideBoard();
             MeasurePixel();
             allow = Options.Effective();
@@ -125,9 +126,20 @@ internal sealed partial class StatusPanel
             var silent = new ScopeEnv(now, frame.Units, null);
             if (systemsNotice == null) systemsNotice = NoticeFromSystems;
             var systemsEnv = new ScopeEnv(now, frame.Units, systemsNotice);
+            bool scopesOn = Options.ScopeMode != BoardScopeMode.Off;
             for (int i = 0; i < pages.Length; i++)
             {
                 var id = (ScopePage)i;
+                if (id == ScopePage.Cargo)
+                {
+                    pageLive[i] = ScopeBus.TryRead(out CargoScope cargoProbe) && CargoManifestRules.Present(cargoProbe);
+                    continue;
+                }
+                if (pages[i] == null || (!scopesOn && id == ScopePage.Shot))
+                {
+                    pageLive[i] = false;
+                    continue;
+                }
                 ScopeEnv env = !CuePriority.Has(allow.Voiced, id) ? silent : id == ScopePage.Systems ? systemsEnv : voiced;
                 pageLive[i] = PollPage(pages[i], env);
             }
@@ -219,12 +231,14 @@ internal sealed partial class StatusPanel
 
     private bool PollPage(ScopePageBase p, in ScopeEnv env)
     {
+        if (p == null) return false;
         try { return p.Poll(env); }
         catch (Exception e) { ReportOnce(p, e); return false; }
     }
 
     private ScopeHeadline HeadlineOf(ScopePageBase p)
     {
+        if (p == null) return default;
         try { return p.Headline(); }
         catch (Exception e) { ReportOnce(p, e); return default; }
     }
@@ -254,9 +268,11 @@ internal sealed partial class StatusPanel
         if (failed.Add((int)p.Id)) PatchGuard.Report("Hud.Scope." + p.Title, e);
     }
 
+    public void TouchPresented(float clock) => presentedAt = clock;
+
     public void Animate(float clock)
     {
-        if (root == null || !hasBoard || !root.gameObject.activeSelf) return;
+        if (root == null || !hasBoard || !root.gameObject.activeSelf || !CockpitOverlayGate.NotSuppressed()) return;
         now = clock;
         int phase = (int)(clock * FlashHz * 2f);
         bool flashChanged = beat && phase != lastPhase;
@@ -266,10 +282,10 @@ internal sealed partial class StatusPanel
             fast |= SlotBody(i) && slotPages[i].Fast;
             wiping |= transitions[i].Running;
         }
-        // A full scope repaint is ~1.2 ms plus a canvas rebuild, so live pages repaint at 30 Hz, not every frame.
+        // A full scope repaint is ~1.2 ms plus a canvas rebuild, so live pages repaint at 20 Hz, not every frame.
         fast &= clock >= nextFastPaint;
         if (!flashChanged && !wiping && !fast) return;
-        if (fast) nextFastPaint = clock + 1f / 30f - .004f;
+        if (fast) nextFastPaint = clock + 1f / 20f - .004f;
 
         int mask = 0;
         for (int i = 0; i < slotPages.Length; i++) if (flashChanged || (fast && SlotBody(i) && slotPages[i].Fast)) mask |= 1 << i;

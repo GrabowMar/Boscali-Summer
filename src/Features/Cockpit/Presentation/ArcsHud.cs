@@ -51,7 +51,7 @@ internal sealed class ArcsHud
         if (!NativeRefs.HudCanvas(out _, out Canvas canvas)) return false;
         canvasRoot = (RectTransform)canvas.transform;
         VanillaHudStyle.TryHudFont(out TMPro.TMP_FontAsset font, out Material fontMaterial);
-        root = HudUi.CenterHolder(HudLayer.Ensure() ? HudLayer.Data : canvasRoot, "BoscaliArcs");
+        root = HudUi.CenterHolder(HudLayer.Ensure() ? HudLayer.Alerts : canvasRoot, "BoscaliArcs");
         group = HudUi.QuietGroup(root.gameObject);
         Build(left, "Fuel", font, fontMaterial);
         Build(right, "Throttle", font, fontMaterial);
@@ -192,31 +192,8 @@ internal sealed class ArcsHud
         float span = to - from;
         if (Mathf.Abs(span) < 0.01f) return;
         int steps = Mathf.CeilToInt(Mathf.Abs(span) / FlightArcs.StepDeg);
-        float hw = width * 0.5f, inner = radius - hw, outer = radius + hw, f = FlightArcs.Feather;
-        Rgba clear = c.WithAlpha(0f), halo = c.WithAlpha(c.A * b.GlowAlpha);
-        float g = width * b.Glow;
-        float ca = Mathf.Cos(from * Mathf.Deg2Rad), sa = Mathf.Sin(from * Mathf.Deg2Rad);
-        for (int i = 1; i <= steps; i++)
-        {
-            float a = (from + span * i / steps) * Mathf.Deg2Rad, cb = Mathf.Cos(a), sb = Mathf.Sin(a);
-            Ring(b, ca, sa, cb, sb, inner, outer, c, c);
-            if (g <= 0f)
-            {
-                Ring(b, ca, sa, cb, sb, outer, outer + f, c, clear);
-                Ring(b, ca, sa, cb, sb, inner, inner - f, c, clear);
-            }
-            else
-            {
-                Ring(b, ca, sa, cb, sb, outer, outer + g, halo, clear);
-                Ring(b, ca, sa, cb, sb, inner, Mathf.Max(0f, inner - g), halo, clear);
-            }
-            ca = cb;
-            sa = sb;
-        }
+        AvStrokes.Arc(b, 0f, 0f, radius, from, to, steps, width, c, b.Glow > 0f ? 0f : FlightArcs.Feather);
     }
-
-    private static void Ring(AvQuadBuffer b, float ca, float sa, float cb, float sb, float r0, float r1, Rgba c0, Rgba c1) =>
-        b.Add(ca * r0, sa * r0, cb * r0, sb * r0, cb * r1, sb * r1, ca * r1, sa * r1, c0, c0, c1, c1);
 
     private static void Tick(AvQuadBuffer b, float radius, float a, Rgba c)
     {

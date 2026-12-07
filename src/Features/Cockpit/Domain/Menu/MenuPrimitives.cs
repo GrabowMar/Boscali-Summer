@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
@@ -278,13 +277,21 @@ internal static class MenuIcons
 {
     public const float Stroke = 1.75f;
 
-    public static readonly Dictionary<string, IconPoly[]> Table = Load();
+    public static readonly Dictionary<string, IconPoly[]> Table = new Dictionary<string, IconPoly[]>();
+    private static bool loaded;
+
+    public static void EnsureLoaded(string raw)
+    {
+        if (loaded) return;
+        loaded = true;
+        Load(raw);
+    }
 
     // Line format: "<id> <o|c|f|r|d|a> <coords...>", 24x24 box, '#' comments allowed.
-    private static Dictionary<string, IconPoly[]> Load()
+    private static void Load(string raw)
     {
-        string raw = AssetStore.Text("BoscaliSummer.CockpitControls.menu-icons.txt");
-        if (string.IsNullOrEmpty(raw)) return new Dictionary<string, IconPoly[]>();
+        Table.Clear();
+        if (string.IsNullOrEmpty(raw)) return;
 
         var lists = new Dictionary<string, List<IconPoly>>(128);
         using (var reader = new StringReader(raw))
@@ -315,9 +322,7 @@ internal static class MenuIcons
                 polys.Add(new IconPoly(op, points));
             }
         }
-        var table = new Dictionary<string, IconPoly[]>(lists.Count);
         foreach (KeyValuePair<string, List<IconPoly>> e in lists)
-            table[e.Key] = e.Value.ToArray();
-        return table;
+            Table[e.Key] = e.Value.ToArray();
     }
 }

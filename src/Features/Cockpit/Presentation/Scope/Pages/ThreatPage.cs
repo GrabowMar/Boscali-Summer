@@ -56,7 +56,20 @@ internal sealed class ThreatPage : ScopePageBase
 
     public override string IdleHint => "NO RADAR OR MISSILE WARNING";
 
-    public override bool Fast => live;
+    public override bool Fast => live && AnyAnimated();
+
+    private bool AnyAnimated()
+    {
+        if (d.MissileCount > 0 || near >= 0 || recentDefeat) return true;
+        if (cue == ThreatCue.Lock || cue == ThreatCue.Beam || cue == ThreatCue.Chaff || cue == ThreatCue.Flare) return true;
+        if (d.Emitters == null) return false;
+        for (int i = 0; i < d.EmitterCount && i < d.Emitters.Length; i++)
+        {
+            ref readonly ThreatEmitter e = ref d.Emitters[i];
+            if (e.AgeS < 0.35f || (e.Lock && e.AgeS < 0.7f)) return true;
+        }
+        return false;
+    }
 
     public override bool Poll(in ScopeEnv env)
     {

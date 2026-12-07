@@ -1,5 +1,6 @@
-using System.Collections.Generic;
 using System;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using TMPro;
 using UnityEngine;
@@ -12,23 +13,22 @@ internal sealed class ScopeText
 {
     public const float DesignAdvance = 0.65f;
 
-    private struct Slot
+    private sealed class Slot
     {
         public TextMeshProUGUI Text;
-        public char[] Chars;
+        public char[] Chars = new char[32];
         public int Length;
-        public float Size, Spacing, X, Y, W, H;
+        public float Size = -1f, Spacing = float.NaN;
         public Color Color;
-        public TextAlignmentOptions Alignment;
+        public TextAlignmentOptions Alignment = (TextAlignmentOptions)(-1);
         public bool Bold, Rich;
     }
 
     private readonly RectTransform parent;
     private readonly TMP_FontAsset font;
     private readonly Material material;
-    private readonly List<Slot> slots = new List<Slot>(64);
+    private readonly AvPool<Slot> pool;
     private float advance = -1f, boldSpacing;
-    private int used;
 
     private char[] dotLead, dotTrail;
     private char[] marked = new char[64];
@@ -38,28 +38,19 @@ internal sealed class ScopeText
         this.parent = parent;
         this.font = font;
         this.material = material;
+        pool = new AvPool<Slot>(() => new Slot { Text = NewLabel() }, (s, on) => AvBind.Active(s.Text, on), initialCapacity: 16, maxCapacity: 256);
     }
 
-    public void Begin() => used = 0;
+    public void Begin() => pool.BeginFrame();
 
-    public void End()
-    {
-        for (int i = used; i < slots.Count; i++)
-            if (slots[i].Text.gameObject.activeSelf) slots[i].Text.gameObject.SetActive(false);
-    }
+    public void End() => pool.EndFrame();
 
     public void Draw(ReadOnlySpan<char> text, float x, float yMid, float size, ScopeAlign align, Color color, bool bold)
     {
         if (text.Length == 0 || color.a <= 0.001f) return;
         Measure();
-        Slot s;
-        if (used < slots.Count) s = slots[used];
-        else
-        {
-            s = new Slot { Text = NewLabel(), Chars = new char[32], Size = -1f, Alignment = (TextAlignmentOptions)(-1), Spacing = float.NaN, X = float.NaN };
-            s.Text.gameObject.SetActive(false);
-        }
-        if (!s.Text.gameObject.activeSelf) s.Text.gameObject.SetActive(true);
+        Slot s = pool.Rent();
+        if (s == null) return;
 
         float fontSize = size * DesignAdvance / advance;
         if (s.Size != fontSize) { s.Text.fontSize = fontSize; s.Size = fontSize; }
@@ -89,15 +80,7 @@ internal sealed class ScopeText
 
         float w = text.Length * DesignAdvance * size * 1.1f + 6f, h = size * 1.5f;
         float left = align == ScopeAlign.Left ? x : align == ScopeAlign.Right ? x - w : x - w * 0.5f, top = yMid - h * 0.5f;
-        if (s.X != left || s.Y != top || s.W != w || s.H != h)
-        {
-            RectTransform rt = s.Text.rectTransform;
-            rt.anchoredPosition = new Vector2(left, -top);
-            rt.sizeDelta = new Vector2(w, h);
-            s.X = left; s.Y = top; s.W = w; s.H = h;
-        }
-        if (used < slots.Count) slots[used] = s; else slots.Add(s);
-        used++;
+        AvBind.Place(s.Text.rectTransform, left, top, w, h);
     }
 
     private ReadOnlySpan<char> Mark(ReadOnlySpan<char> s)
@@ -121,17 +104,10 @@ internal sealed class ScopeText
     private void Measure()
     {
         if (advance > 0f) return;
-        TextMeshProUGUI probe = NewLabel();
-        probe.fontSize = 100f;
-        const string Row = "MMMMMMMMMMMMMMMMMMMM";
-        float normal = probe.GetPreferredValues(Row, 0f, 0f).x / Row.Length;
-        probe.fontStyle = FontStyles.Bold;
-        float bold = probe.GetPreferredValues(Row, 0f, 0f).x / Row.Length;
-        UnityEngine.Object.Destroy(probe.gameObject);
-        if (normal < 1f) normal = 60f;
-        advance = normal / 100f;
-
-        boldSpacing = Mathf.Clamp(normal - bold, -20f, 0f);
+        TMP_FontAsset face = font != null ? font : AvType.Face(AvFace.Mono);
+        FontMetrics m = AvLabelPool.MeasureFont(face);
+        advance = m.Advance;
+        boldSpacing = m.BoldSpacing;
 
         float lead = (DesignAdvance - PageInk.DotAdvance) * 0.5f - PageInk.DotShift, trail = DesignAdvance - PageInk.DotAdvance - lead;
         dotLead = Space(lead);

@@ -55,7 +55,24 @@ internal sealed class WingPage : ScopePageBase
 
     public override string IdleHint => "NO WINGMEN FLYING WITH YOU";
 
-    public override bool Fast => live;
+    public override bool Fast => live && AnyAnimated();
+
+    private bool AnyAnimated()
+    {
+        int n = Math.Min(d.Count, Cap);
+        for (int i = 0; i < n; i++)
+        {
+            WingBoardMember m = d.Members[i];
+            if (m.HasThreat || m.Damaged || now < damagedUntil[i]) return true;
+            if (m.State == WingState.Defend || (m.State == WingState.Engage && m.HasTarget)) return true;
+            if (m.HasSlot && m.SlotErrM >= WingBoardMath.TetherM)
+            {
+                WingBoardMath.Place(m.X, m.Y, out _, out _, out bool rim);
+                if (!rim) return true;
+            }
+        }
+        return false;
+    }
 
     public override bool Poll(in ScopeEnv env)
     {

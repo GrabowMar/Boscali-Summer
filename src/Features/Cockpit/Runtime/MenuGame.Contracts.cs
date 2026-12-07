@@ -22,33 +22,6 @@ internal static partial class MenuGame
 
     private static void ReadSupport(MenuWorld w)
     {
-        if (SupportFrontState.CameraTarget.Available)
-        {
-            w.MarkAvailable = true;
-            w.HasMark = SupportFrontState.CameraTarget.HasMark;
-            w.MarkAgeSeconds = SupportFrontState.CameraTarget.AgeSeconds;
-            w.CanCapture = SupportFrontState.CameraTarget.CanCapture;
-            w.CanCallAtMark = SupportFrontState.CameraTarget.CanCallAtMark;
-            w.Armed = MenuText.Upper(SupportFrontState.CameraTarget.ArmedActionName, 18);
-        }
-        if (SupportFrontState.Perks.Available)
-        {
-            w.PerksAvailable = true;
-            int count = Math.Min(SupportFrontState.Perks.PerkCount, SupportFrontState.Perks.MaxPerks);
-            for (int i = 0; i < count; i++)
-            {
-                string label = SupportFrontState.Perks.PerkLabel(i);
-                if (string.IsNullOrEmpty(label)) continue;
-                w.Perks.Add(new WorldPerk
-                {
-                    Label = label,
-                    Note = MenuText.Upper(SupportFrontState.Perks.PerkNote(i), 30),
-                    Armed = SupportFrontState.Perks.PerkArmed(i),
-                    Front = SupportFrontState.Perks.PerkFront(i) ?? "",
-                    Cooldown = SupportFrontState.Perks.PerkCooldown(i),
-                });
-            }
-        }
         if (AircraftCapabilityState.Skywell.Available && AircraftCapabilityState.Skywell.Carried)
         {
             w.SkywellCarried = true;
@@ -185,9 +158,6 @@ internal static partial class MenuGame
             case "cockpit/seek": return () => RadioState.ReceiverSeek(1);
             case "cockpit/kneeboard": return () => { if (CockpitState.Kneeboard.Available) CockpitState.Kneeboard.Selected = CockpitState.Kneeboard.Selected + 1; };
             case "hud/grid": return () => { if (CommandOverlayState.GetTerrainGhost != null) CommandOverlayState.TerrainGhost = Next(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost); };
-            case "support/mark": return () => SupportFrontState.CameraTarget.Capture();
-            case "support/callmark": return () => SupportFrontState.CameraTarget.CallAtMark();
-            case "support/clearmark": return () => SupportFrontState.CameraTarget.Clear();
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
             case "flight/sk/vector": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetVector((AircraftCapabilityState.Skylark.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
             case "flight/sk/mast": return () => AircraftCapabilityState.Skylark.ToggleMast();
@@ -225,10 +195,12 @@ internal static partial class MenuGame
             case "weapons/drones/map": return () => { OpenMap(); AvConsole.Open(MfdSlots.Drones, "DRONES"); };
             case "wing/shape/next": return CycleShape;
         }
+        if (row.Id.StartsWith("general/", StringComparison.Ordinal))
+            return GeneralRadialBridge.Bind(row);
+        if (row.Id.StartsWith("ops/", StringComparison.Ordinal))
+            return OpsRadialBridge.Bind(row);
         if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => CommsState.QuickCalls.Call(index);
-        const string Perks = "support/perks/", Filters = "targets/filters/";
-        if (row.Id.StartsWith(Perks, StringComparison.Ordinal))
-            return BySlug(row.Id, SupportFrontState.Perks.Available ? row : null, Perks, _ => SupportFrontState.Perks.PerkCount, (_, i) => SupportFrontState.Perks.PerkLabel(i), (_, i) => SupportFrontState.Perks.PerkPress(i));
+        const string Filters = "targets/filters/";
         if (row.Id.StartsWith(Filters, StringComparison.Ordinal))
         {
             IRadialMenuPage page = RadialPageRegistry.Pages.Count > 0 ? RadialPageRegistry.Pages[0] : null;

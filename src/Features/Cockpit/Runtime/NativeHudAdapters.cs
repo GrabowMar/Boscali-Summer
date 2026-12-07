@@ -764,6 +764,12 @@ internal sealed class NativeStatusDisplay : IDisposable
     private Color origBgColor;
     private bool hasOrigBgColor;
     private bool savedTransform;
+    private Transform lastAnchor;
+    private int lastAnchorChildCount;
+    private RectTransform cachedSlot, cachedBg;
+    private float cachedFitW, cachedFitH, cachedBgW, cachedBgH;
+    private Bounds cachedBounds;
+    private bool hasBounds;
 
     public bool Sync(RectTransform slot, in ScopePalette pal, bool damaged)
     {
@@ -779,24 +785,46 @@ internal sealed class NativeStatusDisplay : IDisposable
         bool anyPart = HasAnyPartImage(display);
         if (bg == null && !anyPart) return false;
 
+        bool reparented = false;
         if (rect.parent != slot)
         {
             rect.SetParent(slot, false);
+            if (lastAnchor != null) lastAnchorChildCount = lastAnchor.childCount;
             VisorGlitch.Rescan();
+            reparented = true;
         }
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.localRotation = Quaternion.identity;
+        Vector2 half = new Vector2(0.5f, 0.5f);
+        if (rect.anchorMin != half) rect.anchorMin = half;
+        if (rect.anchorMax != half) rect.anchorMax = half;
+        if (rect.pivot != half) rect.pivot = half;
+        if (rect.localRotation != Quaternion.identity) rect.localRotation = Quaternion.identity;
 
-        Bounds bounds = ComputeSchematicBounds(rect, bg);
-        float fitW = Mathf.Max(16f, slot.rect.width - 2f);
-        float fitH = Mathf.Max(16f, slot.rect.height - 2f);
-        float bw = Mathf.Max(1f, bounds.size.x);
-        float bh = Mathf.Max(1f, bounds.size.y);
+        Rect slotRect = slot.rect;
+        float fitW = Mathf.Max(16f, slotRect.width - 2f);
+        float fitH = Mathf.Max(16f, slotRect.height - 2f);
+        RectTransform bgRect = bg != null ? bg.rectTransform : null;
+        float curBgW = bgRect != null ? bgRect.rect.width : rect.rect.width;
+        float curBgH = bgRect != null ? bgRect.rect.height : rect.rect.height;
+        if (reparented || !hasBounds || cachedSlot != slot || cachedBg != bgRect
+            || !Mathf.Approximately(cachedFitW, fitW) || !Mathf.Approximately(cachedFitH, fitH)
+            || !Mathf.Approximately(cachedBgW, curBgW) || !Mathf.Approximately(cachedBgH, curBgH))
+        {
+            cachedBounds = ComputeSchematicBounds(rect, bg);
+            cachedSlot = slot;
+            cachedBg = bgRect;
+            cachedFitW = fitW;
+            cachedFitH = fitH;
+            cachedBgW = curBgW;
+            cachedBgH = curBgH;
+            hasBounds = cachedBounds.size.x >= 1f && cachedBounds.size.y >= 1f;
+        }
+        float bw = Mathf.Max(1f, cachedBounds.size.x);
+        float bh = Mathf.Max(1f, cachedBounds.size.y);
         float scale = Mathf.Clamp(Mathf.Min(fitW / bw, fitH / bh), 0.1f, 2f);
-        rect.localScale = new Vector3(scale, scale, 1f);
-        rect.anchoredPosition = new Vector2(-bounds.center.x * scale, -bounds.center.y * scale);
+        Vector3 targetScale = new Vector3(scale, scale, 1f);
+        if (rect.localScale != targetScale) rect.localScale = targetScale;
+        Vector2 targetPos = new Vector2(-cachedBounds.center.x * scale, -cachedBounds.center.y * scale);
+        if (rect.anchoredPosition != targetPos) rect.anchoredPosition = targetPos;
 
         SyncFailures();
         TintSchematic(bg, pal, damaged);
@@ -833,6 +861,13 @@ internal sealed class NativeStatusDisplay : IDisposable
         origParent = null;
         hasOrigBgColor = false;
         savedTransform = false;
+        lastAnchor = null;
+        lastAnchorChildCount = 0;
+        cachedSlot = null;
+        cachedBg = null;
+        cachedFitW = cachedFitH = cachedBgW = cachedBgH = 0f;
+        cachedBounds = default;
+        hasBounds = false;
     }
 
     public void Dispose() => Release();
@@ -841,8 +876,12 @@ internal sealed class NativeStatusDisplay : IDisposable
     {
         FlightHud fh = SceneSingleton<FlightHud>.i;
         Transform anchor = fh != null ? fh.statusAnchor : null;
+        if (display != null && rect != null && anchor == lastAnchor && (anchor == null || anchor.childCount == lastAnchorChildCount))
+            return true;
         StatusDisplay found = null;
         if (anchor != null) found = anchor.GetComponentInChildren<StatusDisplay>(true);
+        lastAnchor = anchor;
+        lastAnchorChildCount = anchor != null ? anchor.childCount : 0;
         if (found == null && display != null) found = display;
         if (found == null)
         {
@@ -971,7 +1010,7 @@ internal sealed class NativeStatusDisplay : IDisposable
         if (bg != null)
         {
             Rgba bgInk = pal.Of(ScopeTone.Ink, damaged ? 1f : 0.85f);
-            bg.color = new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A);
+            AvBind.Color(bg, new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A));
         }
 
         List<PartStatusDisplay> parts = display.statusDisplays;
@@ -989,24 +1028,24 @@ internal sealed class NativeStatusDisplay : IDisposable
                 if (detachedParts.Contains(p) || (c.a > 0.5f && c.g < 0.05f))
                 {
                     detachedParts.Add(p);
-                    p.partImage.color = new Color(red.R * 0.8f, red.G * 0.8f, red.B * 0.8f, 0.9f);
+                    AvBind.Color(p.partImage, new Color(red.R * 0.8f, red.G * 0.8f, red.B * 0.8f, 0.9f));
                     continue;
                 }
-                if (c.a != 0f) p.partImage.color = new Color(c.r, c.g, c.b, 0f);
+                if (c.a != 0f) AvBind.Color(p.partImage, new Color(c.r, c.g, c.b, 0f));
                 continue;
             }
             float a = Mathf.Clamp01(1f - cond);
             if (cond <= 0.001f)
             {
-                p.partImage.color = new Color(red.R, red.G, red.B, a);
+                AvBind.Color(p.partImage, new Color(red.R, red.G, red.B, a));
             }
             else
             {
-                p.partImage.color = new Color(
+                AvBind.Color(p.partImage, new Color(
                     Mathf.Lerp(red.R, amber.R, cond),
                     Mathf.Lerp(red.G, amber.G, cond),
                     Mathf.Lerp(red.B, amber.B, cond),
-                    a);
+                    a));
             }
         }
     }

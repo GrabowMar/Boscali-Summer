@@ -31,11 +31,6 @@ internal sealed class VisorBootHud
     private bool collapsedHeard, onlineBeat, alignHeard;
 
     public bool Active => clock.Active;
-    public BootMode Mode => clock.Mode;
-
-    public float Age => clock.Active ? t : 0f;
-    internal int LineCount => lineCount;
-    internal bool Shown => root != null && root.gameObject.activeSelf;
 
     public float Progress(BootGroup group) => clock.Active ? VisorBoot.Reveal(clock.Mode, group, t) : 1f;
 
@@ -237,33 +232,10 @@ internal static class VisorGlitch
     private static bool live, dirty;
     private static RectTransform calmPage;
 
-    internal static bool Disabled { get; private set; }
-
-    internal static void SetDisabled(bool disabled)
-    {
-        if (Disabled == disabled) return;
-        Disabled = disabled;
-        Off();
-        if (ui != null)
-        {
-            for (int r = 0; r < roots.Count; r++)
-            {
-                if (roots[r] == null) continue;
-                roots[r].GetComponentsInChildren(true, graphics);
-                for (int i = 0; i < graphics.Count; i++) if (IsLineArt(graphics[i]) && graphics[i].material == ui) graphics[i].material = null;
-            }
-            graphics.Clear();
-            nextScan = 0f;
-            dirty = true;
-        }
-        VanillaHudStyle.UseStockText(disabled);
-    }
-
     public static bool Ready
     {
         get
         {
-            if (Disabled) return false;
             if (ui != null) return true;
             if (Time.unscaledTime < nextResolve) return false;
             nextResolve = Time.unscaledTime + 5f;
@@ -368,11 +340,11 @@ internal static class VisorGlitch
                 staticMat = MaterialPool.Clone("Boscali visor static", ui);
                 if (staticMat != null) staticMat.SetFloat(ShaderIds.BH_Static, 1f);
             }
-            staticGo = new GameObject("BoscaliVisorStatic", typeof(RectTransform), typeof(CanvasRenderer), typeof(VisorStaticGraphic));
+            staticGo = new GameObject("BoscaliVisorStatic", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.Image));
             var rt = (RectTransform)staticGo.transform;
             rt.SetParent(canvas.transform, false);
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero; rt.localScale = Vector3.one;
-            Graphic g = staticGo.GetComponent<Graphic>();
+            Graphic g = staticGo.GetComponent<UnityEngine.UI.Image>();
             g.raycastTarget = false;
             g.material = staticMat;
         }
@@ -389,8 +361,8 @@ internal static class VisorGlitch
 
     public static void Reset()
     {
-        SetDisabled(false);
         Off();
+        VanillaHudStyle.UseStockText(false);
         if (staticGo != null) Object.Destroy(staticGo);
         staticGo = null;
         staticMat = null;
@@ -424,23 +396,6 @@ internal static class HudUi
 }
 
 internal sealed class VisorGlitchExempt : MonoBehaviour { }
-
-internal sealed class VisorStaticGraphic : MaskableGraphic
-{
-    protected override void OnPopulateMesh(VertexHelper vh)
-    {
-        vh.Clear();
-        Rect r = GetPixelAdjustedRect();
-        var v = UIVertex.simpleVert;
-        v.color = Color.white;
-        v.position = new Vector3(r.xMin, r.yMin); vh.AddVert(v);
-        v.position = new Vector3(r.xMin, r.yMax); vh.AddVert(v);
-        v.position = new Vector3(r.xMax, r.yMax); vh.AddVert(v);
-        v.position = new Vector3(r.xMax, r.yMin); vh.AddVert(v);
-        vh.AddTriangle(0, 1, 2);
-        vh.AddTriangle(2, 3, 0);
-    }
-}
 
 internal sealed class VisorRim
 {

@@ -34,7 +34,7 @@ internal sealed class TapeHud
     private readonly string[] heardLabels = new string[TapeLayout.MaxMarks];
     private readonly Vector3[] corners = new Vector3[4];
     private int heardCount, drawnSig = int.MinValue;
-    private bool heardPrimed, on, dirty, tapeOk;
+    private bool heardPrimed, on, tapeOk;
     private Transform own;
     private float lastK, jitterDeg, alpha = 1f;
     private Color drawnAlert, drawnCaution, drawnHi, drawnInk;
@@ -156,9 +156,8 @@ internal sealed class TapeHud
         bool booting = Boot < 1f;
         int shown = booting ? 0 : marks.Count;
         int sig = marks.Signature() * 31 + shown;
-        bool repaint = dirty || sig != drawnSig || alert != drawnAlert || caution != drawnCaution || hi != drawnHi || ink != drawnInk;
+        bool repaint = sig != drawnSig || alert != drawnAlert || caution != drawnCaution || hi != drawnHi || ink != drawnInk;
         drawnSig = sig; drawnAlert = alert; drawnCaution = caution; drawnHi = hi; drawnInk = ink;
-        dirty = false;
         for (int i = 0; i < TapeLayout.MaxMarks; i++)
         {
             Slot s = slots[i];

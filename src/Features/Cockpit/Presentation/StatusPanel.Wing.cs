@@ -75,7 +75,7 @@ internal sealed partial class StatusPanel
         if (onlyDark && lamp.State != LampState.Dark) return;
         for (int p = 0; p < pages.Length; p++)
         {
-            if (!CuePriority.Has(allow.Voiced, (ScopePage)p)) continue;
+            if (pages[p] == null || !CuePriority.Has(allow.Voiced, (ScopePage)p)) continue;
             LampState state;
             bool flash;
             string text;
@@ -97,6 +97,7 @@ internal sealed partial class StatusPanel
         {
             if (s < sources && !SlotBody(s)) continue;
             ScopePageBase p = s < sources ? slotPages[s] : pages[(int)ScopePage.Systems];
+            if (p == null) continue;
             int n = 0;
             try { n = Math.Min(p.Gauges(pageScratch), GaugeRow.Slots); }
             catch (Exception e) { ReportOnce(p, e); }

@@ -61,6 +61,8 @@ internal sealed class ThirdPersonHudCluster
         public float LastCaption;
         public float LastRight;
         public float LastBar;
+        public AvUnits LastValueUnits, LastSubUnits;
+        public string LastBarPrefix;
         public bool Initialized;
     }
 
@@ -367,24 +369,25 @@ internal sealed class ThirdPersonHudCluster
 
     private static void Style(Box box, Color ink, Color? lit)
     {
-        box.Value.color = VanillaHudStyle.InkHi;
-        if (box.Caption != null) box.Caption.color = lit ?? VanillaHudStyle.InkDim;
-        if (box.CaptionRight != null) box.CaptionRight.color = ink;
-        box.SubLine.color = ink;
+        AvBind.Color(box.Value, VanillaHudStyle.InkHi);
+        if (box.Caption != null) AvBind.Color(box.Caption, lit ?? VanillaHudStyle.InkDim);
+        if (box.CaptionRight != null) AvBind.Color(box.CaptionRight, ink);
+        AvBind.Color(box.SubLine, ink);
     }
 
     private void Fill(ref Box box, float amount, Color color, string prefix)
     {
         if (box.Bar.fillAmount != amount) box.Bar.fillAmount = amount;
-        box.Bar.color = color;
-        box.BarLabel.color = color;
+        AvBind.Color(box.Bar, color);
+        AvBind.Color(box.BarLabel, color);
 
-        float key = Mathf.Round(amount * 100f) + (prefix.Length * 1000f);
-        if (box.LastBar == key) return;
+        float key = Mathf.Round(amount * 100f);
+        if (box.LastBar == key && ReferenceEquals(box.LastBarPrefix, prefix)) return;
         int len = AvNumFormat.Append(buf, 0, prefix);
-        len = AvNumFormat.Write(buf, len, Mathf.Round(amount * 100f), 0);
-        box.BarLabel.text = new string(buf, 0, len);
+        len = AvNumFormat.Write(buf, len, key, 0);
+        box.BarLabel.SetText(buf, 0, len);
         box.LastBar = key;
+        box.LastBarPrefix = prefix;
     }
 
     private void PaintSymbols(float screenW, float screenH, Color ink, RectF targetCard, float bankDeg, float slipDeg, bool flight, RectF missileCard)
@@ -506,10 +509,11 @@ internal sealed class ThirdPersonHudCluster
     {
         if (!float.IsFinite(speedMps)) return;
         float rounded = Mathf.Round(AvUnitTable.Speed(speedMps, units));
-        if (spd.Initialized && spd.LastValue == rounded) return;
+        if (spd.Initialized && spd.LastValue == rounded && spd.LastValueUnits == units) return;
         int len = AvUnitTable.SpeedReading(buf, 0, speedMps, units);
-        spd.Value.text = new string(buf, 0, len);
+        spd.Value.SetText(buf, 0, len);
         spd.LastValue = rounded;
+        spd.LastValueUnits = units;
         spd.Initialized = true;
     }
 
@@ -517,10 +521,11 @@ internal sealed class ThirdPersonHudCluster
     {
         if (!float.IsFinite(altitudeM)) return;
         float rounded = Mathf.Round(AvUnitTable.Altitude(altitudeM, units));
-        if (alt.Initialized && alt.LastValue == rounded) return;
+        if (alt.Initialized && alt.LastValue == rounded && alt.LastValueUnits == units) return;
         int len = AvUnitTable.AltitudeReading(buf, 0, altitudeM, units);
-        alt.Value.text = new string(buf, 0, len);
+        alt.Value.SetText(buf, 0, len);
         alt.LastValue = rounded;
+        alt.LastValueUnits = units;
         alt.Initialized = true;
     }
 
@@ -528,14 +533,16 @@ internal sealed class ThirdPersonHudCluster
     {
         float key = overG ? -2f : -1f;
         if (spd.LastCaption == key) return;
-        spd.Caption.text = overG ? "OVER-G" : "SPD";
+        AvBind.Text(spd.Caption, overG ? "OVER-G" : "SPD");
         spd.LastCaption = key;
     }
 
     private void WriteAltCaption(float radarAltM, TerrainCue terrain, AvUnits units)
     {
         bool showRadar = float.IsFinite(radarAltM) && radarAltM < HudCues.ShowRadarBelowM, low = terrain == TerrainCue.Low;
-        float key = terrain == TerrainCue.PullUp ? -2f : showRadar ? Mathf.Round(AvUnitTable.Altitude(radarAltM, units) / 10f) + (low ? 1e6f : 0f) : -1f;
+        float key = terrain == TerrainCue.PullUp ? -2f
+            : showRadar ? Mathf.Round(AvUnitTable.Altitude(radarAltM, units) / 10f) * 2f + (units == AvUnits.Imperial ? 1f : 0f) + (low ? 1e6f : 0f)
+            : -1f;
         if (alt.LastCaption == key) return;
         int len;
         if (key == -2f) len = AvNumFormat.Append(buf, 0, "PULL UP");
@@ -545,7 +552,7 @@ internal sealed class ThirdPersonHudCluster
             len = AvNumFormat.Append(buf, 0, low ? "LOW R " : "R ");
             len = AvUnitTable.AltitudeReading(buf, len, radarAltM, units);
         }
-        alt.Caption.text = new string(buf, 0, len);
+        alt.Caption.SetText(buf, 0, len);
         alt.LastCaption = key;
     }
 
@@ -560,7 +567,7 @@ internal sealed class ThirdPersonHudCluster
         buf[3] = '°';
         int len = AvNumFormat.Append(buf, 4, " <size=70%>");
         len = AvNumFormat.Append(buf, len, HudCues.Cardinal(rounded));
-        hdg.Value.text = new string(buf, 0, len);
+        hdg.Value.SetText(buf, 0, len);
         hdg.LastValue = rounded;
         hdg.Initialized = true;
     }
@@ -576,7 +583,7 @@ internal sealed class ThirdPersonHudCluster
         len = AvNumFormat.Write(buf, len, mach, 2);
         len = AvNumFormat.Append(buf, len, "  G ");
         len = AvNumFormat.Write(buf, len, gForce, 1);
-        spd.SubLine.text = new string(buf, 0, len);
+        spd.SubLine.SetText(buf, 0, len);
         spd.LastSub = key;
     }
 
@@ -585,13 +592,13 @@ internal sealed class ThirdPersonHudCluster
         if (spd.CaptionRight == null) return;
         float key = float.IsFinite(aoaDeg) ? Mathf.Round(aoaDeg * 10f) : float.NaN;
         if (spd.LastRight == key || (float.IsNaN(spd.LastRight) && float.IsNaN(key))) return;
-        if (float.IsNaN(key)) spd.CaptionRight.text = "";
+        if (float.IsNaN(key)) AvBind.Text(spd.CaptionRight, "");
         else
         {
             int len = AvNumFormat.Append(buf, 0, "AOA ");
             len = AvNumFormat.Write(buf, len, aoaDeg, 1);
             buf[len++] = '°';
-            spd.CaptionRight.text = new string(buf, 0, len);
+            spd.CaptionRight.SetText(buf, 0, len);
         }
         spd.LastRight = key;
     }
@@ -600,11 +607,12 @@ internal sealed class ThirdPersonHudCluster
     {
         if (!float.IsFinite(climbMps)) return;
         float key = Mathf.Round(AvUnitTable.Climb(climbMps, units));
-        if (alt.Initialized && alt.LastSub == key) return;
+        if (alt.Initialized && alt.LastSub == key && alt.LastSubUnits == units) return;
 
         int len = AvUnitTable.ClimbRateReading(buf, 0, climbMps, units);
-        alt.SubLine.text = new string(buf, 0, len);
+        alt.SubLine.SetText(buf, 0, len);
         alt.LastSub = key;
+        alt.LastSubUnits = units;
     }
 
     private void PresentTargetCard(Texture cameraTexture, string code, float rangeM, float closureMps,
@@ -619,7 +627,8 @@ internal sealed class ThirdPersonHudCluster
         }
         if (!PresentCard(ref card, rect, cameraTexture, card.StateText, ink, locked ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim)) return;
 
-        if (Changed(ref card, 0, locked ? Mathf.RoundToInt(rangeM / 100f) : int.MinValue))
+        int uBit = units == AvUnits.Imperial ? 1 : 0;
+        if (Changed(ref card, 0, locked ? Mathf.RoundToInt(rangeM / 100f) * 2 + uBit : int.MinValue))
             Cell(ref card, 0, locked ? AvUnitTable.DistanceReading(buf, CellStart("RNG"), rangeM, units) : 0);
         WriteClosureCell(ref card, 1, closureMps, units);
         bool aspect = locked && float.IsFinite(CardAspectDeg);
@@ -661,13 +670,15 @@ internal sealed class ThirdPersonHudCluster
                 len = AvNumFormat.Write(buf, len, seconds, 0);
                 buf[len++] = 'S';
             }
-            missile.Count.text = len > 0 ? new string(buf, 0, len) : "";
+            if (len > 0) missile.Count.SetText(buf, 0, len);
+            else AvBind.Text(missile.Count, "");
             missile.LastCount = seconds;
         }
-        missile.Count.color = ink;
+        AvBind.Color(missile.Count, ink);
 
         bool ranged = float.IsFinite(missileRangeM);
-        if (Changed(ref missile, 0, ranged ? Mathf.RoundToInt(missileRangeM / 100f) : int.MinValue))
+        int uBit = units == AvUnits.Imperial ? 1 : 0;
+        if (Changed(ref missile, 0, ranged ? Mathf.RoundToInt(missileRangeM / 100f) * 2 + uBit : int.MinValue))
             Cell(ref missile, 0, ranged ? AvUnitTable.DistanceReading(buf, CellStart("RNG"), missileRangeM, units) : 0);
         WriteClosureCell(ref missile, 2, missileClosureMps, units);
     }
@@ -675,7 +686,8 @@ internal sealed class ThirdPersonHudCluster
     private void WriteClosureCell(ref TargetCardWidgets card, int cellIndex, float closureMps, AvUnits units)
     {
         bool closing = float.IsFinite(closureMps);
-        if (!Changed(ref card, cellIndex, closing ? Mathf.RoundToInt(AvUnitTable.Speed(closureMps, units) / 5f) : int.MinValue)) return;
+        int uBit = units == AvUnits.Imperial ? 1 : 0;
+        if (!Changed(ref card, cellIndex, closing ? Mathf.RoundToInt(AvUnitTable.Speed(closureMps, units) / 5f) * 2 + uBit : int.MinValue)) return;
         int len = 0;
         if (closing)
         {
@@ -700,8 +712,11 @@ internal sealed class ThirdPersonHudCluster
         return AvNumFormat.Append(buf, len, FeedCorner.CellTail);
     }
 
-    private void Cell(ref TargetCardWidgets c, int i, int len) =>
-        c.Cells[i].text = len > 0 ? new string(buf, 0, len) : "";
+    private void Cell(ref TargetCardWidgets c, int i, int len)
+    {
+        if (len > 0) c.Cells[i].SetText(buf, 0, len);
+        else AvBind.Text(c.Cells[i], "");
+    }
 
     private bool PresentCard(ref TargetCardWidgets c, RectF rect, Texture feed, string state, Color ink, Color tone)
     {

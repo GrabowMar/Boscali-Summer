@@ -70,34 +70,37 @@ internal sealed class MenuPalette
 
 internal sealed class MenuSpritePool
 {
-    private struct Slot
+    private sealed class Slot
     {
         public Image Image;
         public Sprite Last;
-        public Color Color;
         public float X, Y, W, H;
     }
 
     private readonly RectTransform parent;
-    private readonly List<Slot> slots = new List<Slot>(16);
-    private int used;
+    private readonly AvPool<Slot> pool;
+    private int created;
     private float screenHeight;
 
-    public MenuSpritePool(RectTransform parent) { this.parent = parent; }
+    public MenuSpritePool(RectTransform parent)
+    {
+        this.parent = parent;
+        pool = new AvPool<Slot>(() => new Slot { Image = NewImage("Sprite" + created++) }, (s, on) => AvBind.Active(s.Image, on), initialCapacity: 16, maxCapacity: 128);
+    }
 
     public void Begin(float screenH)
     {
-        used = 0;
+        pool.BeginFrame();
         screenHeight = screenH;
     }
 
     public void Draw(Sprite sprite, MenuRect r, Color color)
     {
         if (sprite == null) return;
-        Slot s = used < slots.Count ? slots[used] : new Slot { Image = NewImage("Sprite" + slots.Count) };
-        if (!s.Image.gameObject.activeSelf) s.Image.gameObject.SetActive(true);
+        Slot s = pool.Rent();
+        if (s == null) return;
         if (s.Last != sprite) { s.Image.sprite = sprite; s.Last = sprite; }
-        if (s.Color != color) { s.Image.color = color; s.Color = color; }
+        AvBind.Color(s.Image, color);
         float y = screenHeight - r.B;
         if (s.X != r.L || s.Y != y || s.W != r.W || s.H != r.H)
         {
@@ -106,25 +109,16 @@ internal sealed class MenuSpritePool
             rt.sizeDelta = new Vector2(r.W, r.H);
             s.X = r.L; s.Y = y; s.W = r.W; s.H = r.H;
         }
-        if (used < slots.Count) slots[used] = s; else slots.Add(s);
-        used++;
     }
 
-    public void End()
-    {
-        for (int i = used; i < slots.Count; i++)
-            if (slots[i].Image != null && slots[i].Image.gameObject.activeSelf)
-                slots[i].Image.gameObject.SetActive(false);
-    }
+    public void End() => pool.EndFrame();
 
     public void Prewarm(int count)
     {
-        while (slots.Count < count)
-        {
-            Image img = NewImage("Sprite" + slots.Count);
-            img.gameObject.SetActive(false);
-            slots.Add(new Slot { Image = img });
-        }
+        pool.BeginFrame();
+        for (int i = 0; i < count; i++) pool.Rent();
+        pool.BeginFrame();
+        pool.EndFrame();
     }
 
     private Image NewImage(string name)
@@ -144,28 +138,35 @@ internal sealed class MenuTextPool : IMenuMetrics
 {
     public enum Align : byte { Left, Center, Right }
 
-    private struct Slot
+    private sealed class Slot
     {
         public TMP_Text Text;
         public string Last;
-        public float Size, Spacing, Lines, X, Y, W, H;
-        public Color Color;
+        public float Size = -1f, Spacing, Lines, X, Y, W, H;
         public TextAlignmentOptions Alignment;
         public bool Strong;
     }
 
     private static bool Strong(MenuFont f) => f != MenuFont.Badge && f != MenuFont.State && f != MenuFont.Group;
 
+    private const int MaxWidthCache = 512;
+
     private readonly RectTransform parent;
-    private readonly List<Slot> slots = new List<Slot>(96);
+    private readonly AvPool<Slot> pool;
     private readonly Dictionary<(MenuFont, string), float> widths = new Dictionary<(MenuFont, string), float>(256);
     private readonly Dictionary<MenuFont, float> naturalLines = new Dictionary<MenuFont, float>(8);
     private readonly Dictionary<MenuFont, float> lineSpacings = new Dictionary<MenuFont, float>(8);
     private TMP_Text probe;
-    private int used;
+    private int created;
     private float screenHeight;
 
-    public MenuTextPool(RectTransform parent) { this.parent = parent; }
+    public MenuTextPool(RectTransform parent)
+    {
+        this.parent = parent;
+        pool = new AvPool<Slot>(() => new Slot { Text = NewLabel("Label" + created++) }, (s, on) => AvBind.Active(s.Text, on), initialCapacity: 96, maxCapacity: 512);
+    }
+
+    public void Reset() => widths.Clear();
 
     public float Width(string text, MenuFont font)
     {
@@ -177,6 +178,7 @@ internal sealed class MenuTextPool : IMenuMetrics
         float raw = blank ? probe.GetPreferredValues("|" + text + "|", 0f, 0f).x - probe.GetPreferredValues("||", 0f, 0f).x : probe.GetPreferredValues(text, 0f, 0f).x;
 
         float w = raw * 1.02f;
+        if (widths.Count >= MaxWidthCache) widths.Clear();
         widths[(font, text)] = w;
         return w;
     }
@@ -227,7 +229,7 @@ internal sealed class MenuTextPool : IMenuMetrics
         return spacing;
     }
 
-    public void Begin(float screenH) { used = 0; screenHeight = screenH; }
+    public void Begin(float screenH) { pool.BeginFrame(); screenHeight = screenH; }
 
     public void Draw(string text, MenuFont font, float size, MenuRect r, Align align, Color color, bool top = false)
     {
@@ -241,14 +243,12 @@ internal sealed class MenuTextPool : IMenuMetrics
             float mid = (r.T + r.B) / 2f;
             r = top ? new MenuRect(r.L, r.T, r.R, r.T + minH) : new MenuRect(r.L, mid - minH / 2f, r.R, mid + minH / 2f);
         }
-        Slot s;
-        if (used < slots.Count) s = slots[used];
-        else s = new Slot { Text = NewLabel("Label" + slots.Count), Size = -1f };
+        Slot s = pool.Rent();
+        if (s == null) return;
         TextAlignmentOptions alignment = top
             ? (align == Align.Left ? TextAlignmentOptions.TopLeft : align == Align.Right ? TextAlignmentOptions.TopRight : TextAlignmentOptions.Top)
             : (align == Align.Left ? TextAlignmentOptions.MidlineLeft : align == Align.Right ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.Midline);
         float spacing = MenuFonts.Tracking(font) * 100f;
-        if (!s.Text.gameObject.activeSelf) s.Text.gameObject.SetActive(true);
         if (s.Size != size) { s.Text.fontSize = size; s.Size = size; }
         if (s.Spacing != spacing) { s.Text.characterSpacing = spacing; s.Spacing = spacing; }
         float lines = LineSpacing(font);
@@ -256,7 +256,7 @@ internal sealed class MenuTextPool : IMenuMetrics
         bool strong = Strong(font);
         if (s.Strong != strong) { s.Text.font = Face(strong); s.Strong = strong; }
         if (s.Alignment != alignment) { s.Text.alignment = alignment; s.Alignment = alignment; }
-        if (s.Color != color) { s.Text.color = color; s.Color = color; }
+        AvBind.Color(s.Text, color);
         if (s.Last != text) { s.Text.text = text; s.Last = text; }
         float y = screenHeight - r.B;
         if (s.X != r.L || s.Y != y || s.W != r.W || s.H != r.H)
@@ -266,24 +266,16 @@ internal sealed class MenuTextPool : IMenuMetrics
             rt.sizeDelta = new Vector2(r.W, r.H);
             s.X = r.L; s.Y = y; s.W = r.W; s.H = r.H;
         }
-        if (used < slots.Count) slots[used] = s; else slots.Add(s);
-        used++;
     }
 
-    public void End()
-    {
-        for (int i = used; i < slots.Count; i++)
-            if (slots[i].Text.gameObject.activeSelf) slots[i].Text.gameObject.SetActive(false);
-    }
+    public void End() => pool.EndFrame();
 
     public void Prewarm(int count)
     {
-        while (slots.Count < count)
-        {
-            TMP_Text label = NewLabel("Label" + slots.Count);
-            label.gameObject.SetActive(false);
-            slots.Add(new Slot { Text = label, Size = -1f });
-        }
+        pool.BeginFrame();
+        for (int i = 0; i < count; i++) pool.Rent();
+        pool.BeginFrame();
+        pool.EndFrame();
     }
 
     private TMP_Text NewLabel(string name)

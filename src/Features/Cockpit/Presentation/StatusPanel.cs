@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal sealed partial class StatusPanel
 {
-    private const int ShellQuads = 1800, PageQuads = 6000, OverlayQuads = 1200, FrameQuads = 300, StoresQuads = 3200;
+    private const int ShellQuads = 1800, StatusQuads = 200, BodyQuads = 2000, OverlayQuads = 250, FrameQuads = 8, StoresQuads = 3200;
 
     private sealed class ScopeSurface
     {
@@ -117,6 +117,7 @@ internal sealed partial class StatusPanel
         root.pivot = new Vector2(1f, 1f);
 
         rootGroup = rootObject.AddComponent<CanvasGroup>();
+        rootGroup.interactable = rootGroup.blocksRaycasts = false;
         rootGroup.ignoreParentGroups = true;
 
         BuildShade();
@@ -127,8 +128,9 @@ internal sealed partial class StatusPanel
 
         stores = MakeSurface(root, "Stores", StoresQuads, "scope.stores", mask: false, quiet: true);
         for (int i = 0; i < pageSurfaces.Length; i++) pageSurfaces[i] = BuildPageSurface(i);
-        status = MakeSurface(root, "Status", PageQuads, "scope.status", mask: true, quiet: true);
+        status = MakeSurface(root, "Status", StatusQuads, "scope.status", mask: true, quiet: true);
         airframe = MakeSurface(root, "Airframe", FrameQuads, "scope.airframe", mask: true, quiet: true);
+        AvLay.Nest(airframe.Rect, false);
         airframeArtRect = Pinned(airframe.Rect, "Art", true);
         nativeStatus = new NativeStatusDisplay();
 
@@ -154,11 +156,12 @@ internal sealed partial class StatusPanel
     {
         string suffix = slot == 0 ? "" : slot.ToString();
         RectTransform scope = Pinned(root, slot == 0 ? "Scope" : "Scope" + (slot + 1), true);
+        AvLay.Nest(scope, false);
         var s = new PageSurface
         {
             Scope = scope,
             Group = HudUi.QuietGroup(scope.gameObject),
-            Body = MakeSurface(scope, "Page", PageQuads, "scope.page" + suffix, mask: true),
+            Body = MakeSurface(scope, "Page", BodyQuads, "scope.page" + suffix, mask: true),
             Overlay = MakeSurface(scope, "Overlay", OverlayQuads, "scope.overlay" + suffix, mask: false),
             Frame = MakeSurface(scope, "Frame", FrameQuads, "scope.frame" + suffix, mask: false, withText: false),
         };
@@ -277,6 +280,9 @@ internal sealed partial class StatusPanel
         canvasRect = null;
         stores = status = airframe = null;
         airframeArtRect = null;
+        artPool?.Clear();
+        artPool = null;
+        artParent = null;
         Array.Clear(pageSurfaces, 0, pageSurfaces.Length);
         StoreIcons.Clear();
         DestroyShade();
@@ -313,10 +319,7 @@ internal sealed partial class StatusPanel
         Set(cornerLayer?.Group, look.Comms * look.All);
     }
 
-    private static void Set(CanvasGroup group, float alpha)
-    {
-        if (group != null && group.alpha != alpha) group.alpha = alpha;
-    }
+    private static void Set(CanvasGroup group, float alpha) => AvBind.Alpha(group, alpha);
 }
 
 internal sealed partial class StatusPanel
@@ -336,6 +339,7 @@ internal sealed partial class StatusPanel
     private void BuildShade()
     {
         shadeRect = Pinned(root, "Shade", false);
+        AvLay.Nest(shadeRect, false);
         shadeRect.gameObject.AddComponent<VisorGlitchExempt>();
         CanvasGroup group = HudUi.QuietGroup(shadeRect.gameObject);
         group.ignoreParentGroups = true;
@@ -374,8 +378,7 @@ internal sealed partial class StatusPanel
                 fieldFor = geo;
             }
             PlaceBox(shadeField.rectTransform, area);
-            var cloud = new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, ScopeLayout.CloudAlpha * strength);
-            if (shadeField.color != cloud) shadeField.color = cloud;
+            AvBind.Color(shadeField, new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, ScopeLayout.CloudAlpha * strength));
         }
         AvLay.Show(shadeField, area.Present);
 
@@ -384,13 +387,15 @@ internal sealed partial class StatusPanel
         AvLay.Show(shadeBand, true);
         Sprite sprite = HudSprites.SunBand(fadedTop ? ScopeLayout.BandFadeTop / ScopeLayout.BandHeight : 0f);
         if (shadeBand.sprite != sprite) shadeBand.sprite = sprite;
-        PlaceBox(shadeBand.rectTransform, new BoardRect(-ScopeLayout.BandRamp, -ScopeLayout.Margin * baseUnit / unit, geo.Width + margin + ScopeLayout.BandRamp * 2f, ScopeLayout.BandHeight));
-        shadeBandBase = shadeBand.rectTransform.anchoredPosition;
-        shadeBand.rectTransform.anchoredPosition = shadeBandBase - new Vector2(0f, swayShift.y);
+        float bx = -ScopeLayout.BandRamp * unit, by = -ScopeLayout.Margin * baseUnit;
+        shadeBandBase = new Vector2(Mathf.Round(bx / pixel) * pixel, -Mathf.Round(by / pixel) * pixel);
+        Vector2 bandPos = shadeBandBase - new Vector2(0f, swayShift.y);
+        Vector2 bandSize = new Vector2(Whole((geo.Width + margin + ScopeLayout.BandRamp * 2f) * unit), Whole(ScopeLayout.BandHeight * unit));
+        if (shadeBand.rectTransform.anchoredPosition != bandPos) shadeBand.rectTransform.anchoredPosition = bandPos;
+        if (shadeBand.rectTransform.sizeDelta != bandSize) shadeBand.rectTransform.sizeDelta = bandSize;
         float ramp = HudSprites.BandRamp / (ScopeLayout.BandRamp * unit);
         if (shadeBand.pixelsPerUnitMultiplier != ramp) shadeBand.pixelsPerUnitMultiplier = ramp;
-        var band = new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, ScopeLayout.BandAlpha * strength);
-        if (shadeBand.color != band) shadeBand.color = band;
+        AvBind.Color(shadeBand, new Color(ShadeColor.r, ShadeColor.g, ShadeColor.b, ScopeLayout.BandAlpha * strength));
     }
 
     private static void BakeField(in BoardGeometry geo, in BoardRect area, ref Texture2D texture, RawImage image, ref byte[] bytes)

@@ -9,6 +9,17 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
     {
         private float dockA = 1f, listA = 1f, dockX, listX;
         private string backFor, backTo;
+        private MenuCategory ctxCat;
+        private MenuRow ctxSub;
+        private bool ctxValid, ctxAvail;
+        private string ctxCatStr, ctxSubStr, ctxCached = "";
+        private bool footerValid, footerWarn, footerDanger, footerBlocked, footerNeedsHold, footerPadSteps, footerArmed;
+        private MenuRow footerHoldRow, footerFocusedRow;
+        private string footerRefusal, footerBlockedText, footerRowLabel, footerRowDesc, footerCatLabel, footerArmedId, footerCached = "";
+        private int footerItemsCount, footerCap;
+        private MenuDevice footerDevice;
+        private MenuRow confirmRow;
+        private string confirmLabel, confirmText;
 
         private static MenuRect Shift(MenuRect r, float dx) => new MenuRect(r.L + dx, r.T, r.R + dx, r.B);
 
@@ -55,7 +66,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
         {
             float lg = l.Lg, pad = 14f * T, iconSize = 18f * T;
             Fill(R.L + 1f, R.T + 1f + MenuLayout.HeaderH * lg - 1f, R.W - 2f, 1f, A(P.Line, dockA));
-            string title = MenuHint.Title(c), crumb = MenuHint.Crumb(c), ctx = MenuHint.Context(c);
+            string title = MenuHint.Title(c), crumb = MenuHint.Crumb(c), ctx = CachedContext();
             float ty = R.T + 1f, th = MenuLayout.HeaderH * lg - 1f;
             float left = R.L + 1f + pad, avail = R.W - 2f - 2f * pad;
             if (cat != null)
@@ -103,12 +114,58 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                 MenuTextPool.Align.Left, TC(P.Ink2, dockA), top: true);
         }
 
+        private string CachedContext()
+        {
+            MenuCategory cat = c.Category;
+            MenuRow sub = c.Sub;
+            bool avail = cat != null && cat.Available;
+            string catStr = cat?.Context;
+            string subStr = sub?.Context;
+            if (!ctxValid || ctxCat != cat || ctxSub != sub || ctxAvail != avail ||
+                !ReferenceEquals(ctxCatStr, catStr) || !ReferenceEquals(ctxSubStr, subStr))
+            {
+                ctxCat = cat; ctxSub = sub; ctxAvail = avail; ctxCatStr = catStr; ctxSubStr = subStr;
+                ctxCached = MenuHint.Context(c);
+                ctxValid = true;
+            }
+            return ctxCached;
+        }
+
+        private string CachedDockFooter(out bool warn, out bool danger)
+        {
+            MenuRow holdRow = c.Hold?.Row;
+            MenuRow row = c.FocusedRow;
+            bool blocked = row != null && row != MenuRow.BackRow && row.IsBlocked;
+            bool needsHold = row != null && row.NeedsHold;
+            bool armed = c.IsDangerArmed(row);
+            int itemsCount = c.Items.Count, cap = c.Cap;
+            string catLabel = c.Category?.Label;
+            if (!footerValid || footerHoldRow != holdRow || !ReferenceEquals(footerRefusal, c.Refusal) ||
+                footerFocusedRow != row || footerBlocked != blocked || !ReferenceEquals(footerBlockedText, row?.BlockedText) ||
+                footerArmed != armed || !ReferenceEquals(footerArmedId, c.ArmedDangerId) || footerNeedsHold != needsHold ||
+                !ReferenceEquals(footerRowLabel, row?.Label) || !ReferenceEquals(footerRowDesc, row?.Desc) ||
+                !ReferenceEquals(footerCatLabel, catLabel) || footerItemsCount != itemsCount || footerCap != cap ||
+                footerDevice != c.Device || footerPadSteps != c.PadSteps)
+            {
+                footerHoldRow = holdRow; footerRefusal = c.Refusal; footerFocusedRow = row;
+                footerBlocked = blocked; footerBlockedText = row?.BlockedText;
+                footerArmed = armed; footerArmedId = c.ArmedDangerId; footerNeedsHold = needsHold;
+                footerRowLabel = row?.Label; footerRowDesc = row?.Desc; footerCatLabel = catLabel;
+                footerItemsCount = itemsCount; footerCap = cap; footerDevice = c.Device; footerPadSteps = c.PadSteps;
+                footerCached = MenuHint.DockFooter(c, out footerWarn, out footerDanger);
+                footerValid = true;
+            }
+            warn = footerWarn;
+            danger = footerDanger;
+            return footerCached;
+        }
+
         private void PaintFooter(DockLayout d)
         {
             MenuRect f = Shift(d.Footer, dockX);
             Fill(f.L, f.T, f.W, 1f, A(P.Line, dockA));
             float pad = 14f * T;
-            string line = MenuHint.DockFooter(c, out bool warn, out bool danger);
+            string line = CachedDockFooter(out bool warn, out bool danger);
             Rgba col = danger ? P.Red : warn ? P.Amber : P.Ink2;
             if (line.Length > 0)
                 text.Draw(line, MenuFont.Badge, 12.5f * T, new MenuRect(f.L + pad, f.T, f.R - pad, f.B), MenuTextPool.Align.Left, TC(col, dockA));
@@ -225,7 +282,19 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             else PaintRight(row, rx, r, a, right, focus, blocked, armedDanger);
 
             float lh = 16f * t * MenuFonts.LinePitch, sh = 12.5f * t * MenuFonts.LinePitch, top = r.T + (r.H - (lh + sh + t)) / 2f;
-            string labelText = back ? "BACK" : armedDanger ? "CONFIRM " + row.Label : row.Label;
+            string labelText;
+            if (back) labelText = "BACK";
+            else if (armedDanger)
+            {
+                if (!ReferenceEquals(confirmRow, row) || !string.Equals(confirmLabel, row.Label))
+                {
+                    confirmRow = row;
+                    confirmLabel = row.Label;
+                    confirmText = "CONFIRM " + row.Label;
+                }
+                labelText = confirmText;
+            }
+            else labelText = row.Label;
             text.Draw(labelText, back ? MenuFont.Plate : MenuFont.Row, (back ? 15f : 16f) * t, MenuRect.Of(x, top, textW, lh), MenuTextPool.Align.Left, TC(label, a));
 
             if (!back && focus && row.NeedsHold && !blocked && c.Hold != null && c.Hold.Row == row)

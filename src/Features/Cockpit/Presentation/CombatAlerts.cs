@@ -19,17 +19,20 @@ internal sealed class CombatAlerts
     private const float IconGap = 8f, EdgeDepth = 90f, WordSpacing = 10f, LineSpacing = 2f;
 
     private RectTransform canvasRoot, root, ring, line, callout;
-
-    internal Transform Root => root;
     private TMP_FontAsset font;
     private Material fontMaterial;
     private TextMeshProUGUI kindWord, middle, call, calloutWord, calloutSub;
     private TMP_Text calloutIcon;
 
     private float kindW, middleW, callW, stickyContent;
+    private sealed class RingSlot
+    {
+        public TextMeshProUGUI Text;
+        public int Key = int.MinValue;
+    }
+
     private string middleShown = "";
-    private readonly TextMeshProUGUI[] ringLabels = new TextMeshProUGUI[RingMax];
-    private readonly int[] ringKeys = new int[RingMax];
+    private AvPool<RingSlot> ringPool;
     private CanvasGroup calloutGroup, nativeList;
     private AvVector edgeLines, lineLines, ringLines, calloutLines;
     private float lastK;
@@ -62,18 +65,21 @@ internal sealed class CombatAlerts
         canvasRoot = (RectTransform)HudLayer.HudCanvas.transform;
         VanillaHudStyle.TryHudFont(out font, out fontMaterial);
 
-        root = HudUi.CenterHolder(HudLayer.Data, "BoscaliCombatAlerts");
+        root = HudUi.CenterHolder(HudLayer.Alerts, "BoscaliCombatAlerts");
 
         ring = HudUi.CenterHolder(HudLayer.Motion, "BoscaliThreatRing");
         edgeLines = AvVector.Create(ring, "EdgeGlow", 32);
         ringLines = AvVector.Create(ring, "Ring", 160, HudGlow.Stroke, HudGlow.Alpha);
-        for (int i = 0; i < RingMax; i++)
+        ringPool = new AvPool<RingSlot>(() =>
         {
-            ringLabels[i] = Text(ring, "RingLabel", TopCentre.ValuePt, LineSpacing, bold: true);
-            ringLabels[i].rectTransform.sizeDelta = new Vector2(112f, TopCentre.ValuePt * 1.5f);
-            ringLabels[i].gameObject.SetActive(false);
-            ringKeys[i] = int.MinValue;
-        }
+            TextMeshProUGUI label = Text(ring, "RingLabel", TopCentre.ValuePt, LineSpacing, bold: true);
+            label.rectTransform.sizeDelta = new Vector2(112f, TopCentre.ValuePt * 1.5f);
+            return new RingSlot { Text = label };
+        }, (s, active) => AvBind.Active(s.Text, active), initialCapacity: RingMax, maxCapacity: RingMax);
+        ringPool.BeginFrame();
+        for (int i = 0; i < RingMax; i++) ringPool.Rent();
+        ringPool.BeginFrame();
+        ringPool.EndFrame();
 
         line = HudUi.CenterHolder(root, "Line");
         lineLines = AvVector.Create(line, "Lines", 16, HudGlow.Stroke, HudGlow.Alpha);
@@ -218,8 +224,8 @@ internal sealed class CombatAlerts
         Place(middle.rectTransform, left + TopCentre.Pad + kindW + TopCentre.WordGap, rowY - (TopCentre.ValuePt - TopCentre.DetailPt) * BaselineDrop, Mathf.Min(middleW + 8f, room), TopCentre.DetailPt * 1.5f);
         Place(call.rectTransform, right - TopCentre.Pad, rowY, callW + 8f, TopCentre.ValuePt * 1.5f);
         bool calm = AvFxDriver.ReducedMotion;
-        Ink(kindWord, tone);
-        kindWord.alpha = calm || AlertText.Lit(kind, now - board.Since(kind), inputs.MissileTtiS) ? 1f : 0.15f;
+        InkRgb(kindWord, tone);
+        AvBind.Alpha(kindWord, calm || AlertText.Lit(kind, now - board.Since(kind), inputs.MissileTtiS) ? 1f : 0.15f);
         Ink(middle, VanillaHudStyle.Ink);
         Ink(call, VanillaHudStyle.InkHi);
 
@@ -247,6 +253,13 @@ internal sealed class CombatAlerts
         if (rect.anchoredPosition != p) rect.anchoredPosition = p;
         var s = new Vector2(w, h);
         if (rect.sizeDelta != s) rect.sizeDelta = s;
+    }
+
+    private void InkRgb(TextMeshProUGUI text, Color c)
+    {
+        if (!AvBind.ColorRgb(text, c)) return;
+        Material glow = VanillaHudStyle.Glow(fontMaterial, new Color(c.r, c.g, c.b, 1f));
+        if (glow != null && text.fontSharedMaterial != glow) text.fontSharedMaterial = glow;
     }
 
     private void Ink(TextMeshProUGUI text, Color c)
@@ -291,6 +304,7 @@ internal sealed class CombatAlerts
         b.Clear();
         e.Clear();
         int used = 0;
+        ringPool.BeginFrame();
         bool calm = AvFxDriver.ReducedMotion;
         float rx = ThreatRing.WidthShare * w, ry = ThreatRing.HeightShare * h;
         Vector3 ownPos = aircraft.transform.position, ownVelocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
@@ -313,7 +327,8 @@ internal sealed class CombatAlerts
             int seconds = float.IsFinite(tti) ? Mathf.Clamp(Mathf.CeilToInt(tti), 0, 999) : 0;
 
             bool inward = sin > 0.6f || sin < -0.6f;
-            RingLabel(used++, cos, sin, inward ? r - size * 1.1f - 4f : r + size * 0.5f + 6f, numbers[i] * 1000 + seconds, numbers[i], seconds, c, inward);
+            used++;
+            RingLabel(cos, sin, inward ? r - size * 1.1f - 4f : r + size * 0.5f + 6f, numbers[i] * 1000 + seconds, numbers[i], seconds, c, inward);
         }
         System.Array.Clear(missiles, 0, missiles.Length);
         if (used < RingMax && threats.TryLock(now, out Unit emitter, out _) && Mark(view, k, emitter.transform.position, w, h, rx, ry, out float lockAngle))
@@ -321,12 +336,9 @@ internal sealed class CombatAlerts
             Rgba c = palette.Warning.ToRgba();
             float rad = lockAngle * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad), r = ThreatRing.Reach(lockAngle, rx, ry) + 8f;
             AvStrokes.Diamond(b, cos * r, sin * r, 7f, HudStroke.Standard, c);
-            if (ringLabels[used].gameObject.activeSelf) ringLabels[used].gameObject.SetActive(false);
-            used++;
         }
         edgeLines.Commit();
-        for (int i = used; i < RingMax; i++)
-            if (ringLabels[i].gameObject.activeSelf) ringLabels[i].gameObject.SetActive(false);
+        ringPool.EndFrame();
         ringLines.Commit();
     }
 
@@ -361,13 +373,14 @@ internal sealed class CombatAlerts
         return ThreatRing.Place(local.x, local.y, local.z, sx, sy, rx, ry, w * 0.5f, h * 0.5f, out angle);
     }
 
-    private void RingLabel(int slot, float cos, float sin, float r, int key, int number, int seconds, Rgba c, bool inward = false)
+    private void RingLabel(float cos, float sin, float r, int key, int number, int seconds, Rgba c, bool inward = false)
     {
-        TextMeshProUGUI label = ringLabels[slot];
-        if (!label.gameObject.activeSelf) label.gameObject.SetActive(true);
-        if (ringKeys[slot] != key)
+        RingSlot slot = ringPool.Rent();
+        if (slot == null) return;
+        TextMeshProUGUI label = slot.Text;
+        if (slot.Key != key)
         {
-            ringKeys[slot] = key;
+            slot.Key = key;
             int n = AvNumFormat.Append(ringBuf, 0, "M");
             n = AvNumFormat.Write(ringBuf, n, number, 0);
             n = AvNumFormat.Append(ringBuf, n, " ");
@@ -384,8 +397,7 @@ internal sealed class CombatAlerts
         if (label.alignment != align) label.alignment = align;
         var at = new Vector2(cos * r, sin * r);
         if (rect.anchoredPosition != at) rect.anchoredPosition = at;
-        var colour = new Color(c.R, c.G, c.B, c.A);
-        if (label.color != colour) label.color = colour;
+        AvBind.Color(label, new Color(c.R, c.G, c.B, c.A));
     }
 
     private void PaintCallout(float now, VanillaHudStyle.Palette palette)

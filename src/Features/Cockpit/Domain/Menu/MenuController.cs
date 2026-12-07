@@ -59,6 +59,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private string spent;
         private float refusalUntil, armedDangerUntil;
 
+        private readonly Stack<MenuRow> subStack = new Stack<MenuRow>(4);
+        private readonly List<string> subPathScratch = new List<string>(4);
         private bool stickRows, stickWait;
 
         private bool padRan;
@@ -77,7 +79,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool Pending { get; private set; }
         public int Cat { get; private set; } = -1;
-        public MenuRow Sub { get; private set; }
+        public MenuRow Sub => subStack.Count > 0 ? subStack.Peek() : null;
 
         public int Focus { get; private set; } = -1;
         public bool DockFocus { get; private set; }
@@ -160,7 +162,34 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public void Resync()
         {
             if (!Open || Cat < 0) return;
+            ReconcileSubStack();
             if (DockFocus && Focus >= 0) EnsureVisible(); else RefreshDock();
+        }
+
+        public void SetToastText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            Toast.Text = text;
+        }
+
+        private void ReconcileSubStack()
+        {
+            if (subStack.Count == 0 || Category == null) return;
+            subPathScratch.Clear();
+            foreach (MenuRow s in subStack)
+                if (s != null) subPathScratch.Add(s.Id);
+            subStack.Clear();
+            List<MenuRow> list = Category.Rows;
+            for (int i = subPathScratch.Count - 1; i >= 0; i--)
+            {
+                MenuRow match = MenuRow.Find(list, subPathScratch[i]);
+                if (match == null || match.Children == null) break;
+                subStack.Push(match);
+                list = match.Children;
+            }
+            subPathScratch.Clear();
+            if (Focus >= list.Count)
+                Focus = list.Count > 0 ? list.Count - 1 : -1;
         }
 
         public void Cancel() { if (Open) CloseMenu(); }
@@ -206,7 +235,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         private void OpenMenu(MenuMode mode)
         {
-            Open = true; Mode = mode; Pending = false; Cat = -1; Sub = null; Focus = -1; DockFocus = false; Offset = 0;
+            Open = true; Mode = mode; Pending = false; Cat = -1; subStack.Clear(); Focus = -1; DockFocus = false; Offset = 0;
             Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; owner = Owner.None; moved = false; hover = -1; Edge = 0; DenyUntil = 0f; Locked = false;
             stickRows = false; stickWait = false; stickQuietUntil = 0f; wheelPage = 0; WheelAim = -1; PadSteps = false; dwellKey = -1; padRan = false;
             Toast = default;
@@ -216,7 +245,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private void CloseMenu()
         {
             bool was = Open;
-            Open = false; Pending = false; cDown = false; Cat = -1; Sub = null; Focus = -1; DockFocus = false; Offset = 0;
+            Open = false; Pending = false; cDown = false; Cat = -1; subStack.Clear(); Focus = -1; DockFocus = false; Offset = 0;
             Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Locked = false; hover = -1; Edge = 0;
             if (was) Commands.Add(new MenuCommand(MenuCommandKind.Close));
         }
@@ -303,7 +332,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private void SetCat(int i)
         {
             if (i == Cat) return;
-            Cat = i; Sub = null; Focus = -1; DockFocus = false; Offset = 0; Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Edge = 0; hover = -1; refusalUntil = 0f;
+            Cat = i; subStack.Clear(); Focus = -1; DockFocus = false; Offset = 0; Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Edge = 0; hover = -1; refusalUntil = 0f;
             stickRows = false; WheelAim = -1;
             RefreshDock();
         }
@@ -454,11 +483,11 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         {
             if (!fromPointer) KeyOwns();
             Hold = null; ArmedDangerId = null; armedDangerUntil = 0f;
-            if (Sub != null)
+            if (subStack.Count > 0)
             {
-                MenuRow parent = Sub;
-                Sub = null;
-                SetFocus(Math.Max(0, Category.Rows.IndexOf(parent)), false);
+                MenuRow parent = subStack.Pop();
+                List<MenuRow> parentItems = subStack.Count > 0 ? subStack.Peek().Children : Category.Rows;
+                SetFocus(Math.Max(0, parentItems.IndexOf(parent)), false);
                 DockFocus = true; Offset = 0;
                 RefreshDock(); EnsureVisible();
                 Commands.Add(new MenuCommand(MenuCommandKind.Back));
@@ -477,7 +506,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private void Drill(MenuRow row)
         {
             if (row.Children == null) return;
-            Hold = null; Sub = row; DockFocus = true; Offset = 0; Edge = 0;
+            Hold = null; subStack.Push(row); DockFocus = true; Offset = 0; Edge = 0;
             owner = Owner.None;
             int sel = row.Children.FindIndex(c => c.Selected);
             SetFocus(sel >= 0 ? sel : 0, false);
@@ -503,7 +532,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             string icon = row.IconNow ?? row.Icon;
             string context = Category != null ? Category.Label : "";
             Commands.Add(new MenuCommand(MenuCommandKind.Execute, row));
-            if (!row.NeedsHold && Category != null) recall.Note(Category.Id, (Sub ?? row).Id);
+            if (!row.NeedsHold && Category != null)
+            {
+                MenuRow top = row;
+                foreach (MenuRow s in subStack) top = s;
+                recall.Note(Category.Id, top.Id);
+            }
 
             ArmedDangerId = null; armedDangerUntil = 0f;
             FlashId = row.Id; flashUntil = Now + FlashSec; spent = row.Id;
@@ -718,7 +752,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (r < MenuLayout.DeadPx * layout.Rho)
             {
                 Locked = false;
-                if (Cat >= 0) { Cat = -1; Sub = null; Focus = -1; Offset = 0; Hold = null; }
+                if (Cat >= 0) { Cat = -1; subStack.Clear(); Focus = -1; Offset = 0; Hold = null; }
                 return;
             }
             if (Locked)

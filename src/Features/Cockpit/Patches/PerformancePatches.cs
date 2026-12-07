@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Cockpit.Runtime;
@@ -33,4 +35,39 @@ internal static class DistantTracerPatch
     private static bool Prefix(bool ___visualOnly, Transform muzzle, bool tracer) =>
         !___visualOnly || muzzle == null || !ModuleServices.TryGet(out ClientSavings savings) || savings == null ||
         savings.KeepTracer(muzzle.position, tracer);
+}
+
+[HarmonyPatch]
+internal static class AudioSourcePlayGuardPatch
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        if (GameRefs.NativeCore.AudioSourcePlay != null) yield return GameRefs.NativeCore.AudioSourcePlay;
+        if (GameRefs.NativeCore.AudioSourcePlayDelayed != null) yield return GameRefs.NativeCore.AudioSourcePlayDelayed;
+        if (GameRefs.NativeCore.AudioSourcePlayOneShot != null) yield return GameRefs.NativeCore.AudioSourcePlayOneShot;
+    }
+
+    [HarmonyPrefix]
+    private static bool Prefix(AudioSource __instance) =>
+        __instance != null && __instance.enabled && BaseGameTuning.ShouldAllowAudioPlay(__instance);
+}
+
+[HarmonyPatch]
+internal static class UnitAudioSpawnCullPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitAwake;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Unit __instance) => BaseGameTuning.OnUnitAudioAwake(__instance);
+}
+
+[HarmonyPatch]
+internal static class UnitAudioInitWakePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitInitializeUnit;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Unit __instance) => BaseGameTuning.OnUnitAudioInitialize(__instance);
 }

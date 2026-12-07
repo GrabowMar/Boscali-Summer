@@ -72,7 +72,7 @@ internal abstract class ScopePageBase
 
     public virtual ScopeHeadline Headline() => default;
 
-    public abstract void Paint(ScopeCanvas g, in PagePaint p);
+    public virtual void Paint(ScopeCanvas g, in PagePaint p) { }
 
     public virtual bool HasStrip => false;
 
@@ -95,8 +95,8 @@ internal static class ScopePages
 {
     public static ScopePageBase[] Create() => new ScopePageBase[CuePriority.PageCount]
     {
-        new ThreatPage(), new ShotPage(), new MissileCamPage(), new ApproachPage(), new WingPage(),
-        new StrikePage(), new DockPage(), new ObjectivePage(), new SystemsPage(), new CargoPage(),
+        new ThreatPage(), new ShotPage(), null, new ApproachPage(), new WingPage(),
+        new StrikePage(), new DockPage(), new ObjectivePage(), new SystemsPage(), null,
     };
 }
 

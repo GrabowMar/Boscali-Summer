@@ -256,7 +256,7 @@ internal sealed partial class StatusPanel
         var silent = new ScopeEnv(clock, routeUnits, null);
         pageLive[(int)ScopePage.Approach] = PollPage(pages[(int)ScopePage.Approach], silent);
         pageLive[(int)ScopePage.Dock] = PollPage(pages[(int)ScopePage.Dock], silent);
-        pageLive[(int)ScopePage.Cargo] = PollPage(pages[(int)ScopePage.Cargo], silent);
+        pageLive[(int)ScopePage.Cargo] = ScopeBus.TryRead(out CargoScope cargoProbe) && CargoManifestRules.Present(cargoProbe);
         pageLive[(int)ScopePage.Objective] = PollPage(pages[(int)ScopePage.Objective], silent);
         UpdateRoute();
     }
@@ -307,7 +307,9 @@ internal sealed partial class StatusPanel
         else { ok = ScopeBus.TryRead(out objective) && objective.Id != 0; sig = ok ? ObjectiveSig(objective) : 0; }
         if (!ok) { HideRoute(); return; }
 
-        ScopeHeadline hl = HeadlineOf(pages[(int)routeFace]);
+        ScopeHeadline hl = routeFace == ScopePage.Cargo
+            ? new ScopeHeadline { Text = CargoManifestRules.Status(cargo), Tone = CargoManifestRules.Light(cargo) == CargoLight.Green ? Hi : Amber }
+            : HeadlineOf(pages[(int)routeFace]);
         int beat = (int)(Time.unscaledTime * FlashHz * 2f) & 1;
         bool beats = hl.Flash && (hl.Tone == Amber || hl.Tone == Red) || routeFace == ScopePage.Dock && dock.Phase == DockPhase.Engage;
         sig = unchecked(((((sig * 31 + (int)routeFace) * 31 + (int)routeUnits) * 31 + (furniture ? 1 : 0)) * 31 + (hl.Text?.GetHashCode() ?? 0)) * 31 + (int)hl.Tone * 4 + (beats ? beat + 1 : 0));
