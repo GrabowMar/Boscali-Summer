@@ -1,0 +1,1362 @@
+using System;
+using System.Collections.Generic;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Support.Domain;
+
+namespace BoscaliSummer.Features.Support.Runtime;
+
+[DefaultExecutionOrder(65)]
+internal sealed class OpsService : MonoBehaviour, ISceneService
+{
+    internal static OpsService Active { get; private set; }
+
+    private const float ServerTickSeconds = 1.0f;
+    internal const float SiteReplenishDelayS = 45f;
+    internal const float PriorityRebuildDelayS = 5f;
+    internal const float SiteReplenishPoolCost = 15f;
+    internal const float PriorityRebuildPoolCost = 15f;
+    private const float JamMinRadiusM = 5000f;
+    private const float JamDetectDelayS = 4.0f;
+    private const int MaxDetectDelayEntries = 256;
+
+    private sealed class ServerSite
+    {
+        public readonly OpsSiteRecord Record = new OpsSiteRecord();
+        public Unit Unit;
+        public bool TracksUnit = true;
+    }
+
+    private sealed class PendingReplenish
+    {
+        public int DestroyedSiteId;
+        public byte Side;
+        public WarOpsSiteKind Kind;
+        public int ZoneId;
+        public float DueAt;
+        public bool PriorityPaid;
+    }
+
+    private struct JamZoneEntry
+    {
+        public byte JammerSide;
+        public byte ZoneOwner;
+        public bool IsEffectJam;
+        public float X;
+        public float Z;
+        public float RadiusSq;
+        public float UntilGameTime;
+    }
+
+    private readonly List<ServerSite> serverSites = new List<ServerSite>(16);
+    private readonly List<OpsSiteRecord> domainSites = new List<OpsSiteRecord>(16);
+    private readonly List<WarOpsSiteView> viewCache = new List<WarOpsSiteView>(16);
+    private readonly List<OpsJamWire> activeJams = new List<OpsJamWire>(8);
+    private readonly List<WarOpsActionChoice> choiceScratch = new List<WarOpsActionChoice>(4);
+    private readonly List<PendingReplenish> pendingReplenishes = new List<PendingReplenish>(16);
+    private readonly Dictionary<long, float> detectNextAllowed = new Dictionary<long, float>(64);
+    private readonly List<long> detectPruneList = new List<long>(32);
+
+    private readonly IOpsFamilyHandler[] handlers = new IOpsFamilyHandler[4];
+    private readonly Dictionary<WarOpsSiteKind, Func<byte, int, bool>> siteFactories =
+        new Dictionary<WarOpsSiteKind, Func<byte, int, bool>>(6);
+
+    private JamZoneEntry[] jamCache = new JamZoneEntry[32];
+    private int jamCacheCount;
+    private int jamCacheWarRev = -1;
+    private int jamCacheOpsRev = -1;
+    private float jamCacheNextExpire = float.MaxValue;
+
+    private readonly Dictionary<string, byte> sideByName = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> extraSideNames = new List<string>(8);
+
+    private ConfigEntry<bool> enabledEntry;
+    private OpsNet net;
+    private ManualLogSource logger;
+    private int nextSiteId = 1;
+    private int opsRevision;
+    private float nextTickAt;
+    private float lastTickNow;
+    private float nextDetectPruneAt;
+    private bool dirtyFlag;
+
+    private bool hasLocalMark;
+    private ObservationPoint localMark;
+
+    internal int OpsRevision => opsRevision;
+    internal int BlockedDetections { get; private set; }
+    internal int AllowedDetections { get; private set; }
+    internal int ActiveJamCount => activeJams.Count;
+    internal float JamRangeFactor => activeJams.Count > 0 ? OpsDefinitions.JamRadarRangeFactor : 1f;
+    internal int SitesSpawnedCount { get; private set; }
+    internal int SitesDestroyedCount { get; private set; }
+    internal bool IsEnabled => enabledEntry == null || enabledEntry.Value;
+    internal ManualLogSource Logger => logger;
+    internal IReadOnlyList<OpsSiteRecord> DomainSites => domainSites;
+
+    private void Awake()
+    {
+        Active = this;
+        BindState();
+    }
+
+    internal void Configure(ConfigEntry<bool> entry, OpsNet opsNet, ManualLogSource log)
+    {
+        enabledEntry = entry;
+        net = opsNet;
+        logger = log;
+        BindState();
+    }
+
+    internal void RegisterHandler(IOpsFamilyHandler handler)
+    {
+        if (handler == null) return;
+        int idx = (int)handler.Family;
+        if ((uint)idx >= (uint)handlers.Length) return;
+        handlers[idx] = handler;
+        handler.Initialize(this);
+    }
+
+    internal IOpsFamilyHandler GetHandler(WarOpsFamily family)
+    {
+        int idx = (int)family;
+        return (uint)idx < (uint)handlers.Length ? handlers[idx] : null;
+    }
+
+    internal void RegisterSiteFactory(WarOpsSiteKind kind, Func<byte, int, bool> factory)
+    {
+        if (factory == null) siteFactories.Remove(kind);
+        else siteFactories[kind] = factory;
+    }
+
+    public void ResetForScene()
+    {
+        for (int i = 0; i < handlers.Length; i++)
+            handlers[i]?.Reset();
+
+        serverSites.Clear();
+        domainSites.Clear();
+        viewCache.Clear();
+        activeJams.Clear();
+        choiceScratch.Clear();
+        pendingReplenishes.Clear();
+        detectNextAllowed.Clear();
+        detectPruneList.Clear();
+        sideByName.Clear();
+        extraSideNames.Clear();
+        nextSiteId = 1;
+        opsRevision++;
+        nextTickAt = 0f;
+        lastTickNow = 0f;
+        nextDetectPruneAt = 0f;
+        dirtyFlag = false;
+        jamCacheCount = 0;
+        jamCacheWarRev = -1;
+        jamCacheOpsRev = -1;
+        jamCacheNextExpire = float.MaxValue;
+        BlockedDetections = 0;
+        AllowedDetections = 0;
+        SitesSpawnedCount = 0;
+        SitesDestroyedCount = 0;
+        hasLocalMark = false;
+        localMark = default;
+        if (net != null) net.ResetForScene();
+    }
+
+    internal void TeardownReset()
+    {
+        ResetForScene();
+        WarState.UnbindOps();
+        SupportFrontState.CameraTarget.Unbind();
+    }
+
+    private void OnDestroy()
+    {
+        TeardownReset();
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
+
+    internal void ClearRemoteState()
+    {
+        if (GameAccess.IsServer()) return;
+        viewCache.Clear();
+        activeJams.Clear();
+        opsRevision++;
+    }
+
+    internal void ApplyRemoteSnapshot(int rev, WarOpsSiteView[] sites, OpsJamWire[] jams)
+    {
+        if (GameAccess.IsServer()) return;
+        viewCache.Clear();
+        if (sites != null)
+        {
+            for (int i = 0; i < sites.Length; i++) viewCache.Add(sites[i]);
+        }
+        activeJams.Clear();
+        if (jams != null)
+        {
+            for (int i = 0; i < jams.Length; i++) activeJams.Add(jams[i]);
+        }
+        opsRevision = rev;
+    }
+
+    internal void ApplyRemoteReply(bool accepted, string causalSentence)
+    {
+        if (GameAccess.IsServer() || string.IsNullOrEmpty(causalSentence)) return;
+        WarState.RecordCausalFeedback(causalSentence, WarState.GameTime);
+        if (accepted && !Application.isBatchMode) ChatterBus.Chime();
+        if (HudBus.Bound)
+            HudBus.Notice("support", accepted ? HudTone.Ready : HudTone.Caution, causalSentence, null);
+    }
+
+    internal byte SideOf(FactionHQ hq)
+    {
+        if (hq == null || hq.faction == null) return 0;
+        string name = hq.faction.factionName;
+        if (FactionHelper.EmptyOrNoFactionOrNeutral(name)) return 0;
+        if (sideByName.TryGetValue(name, out byte cached)) return cached;
+        RefreshSideMap();
+        return sideByName.TryGetValue(name, out cached) ? cached : (byte)0;
+    }
+
+    private void RefreshSideMap()
+    {
+        sideByName.Clear();
+        extraSideNames.Clear();
+        sideByName[FactionHelper.NEUTRAL_FACTION] = 0;
+        sideByName[FactionHelper.NO_FACTION] = 0;
+        sideByName[FactionHelper.Boscali] = 1;
+        sideByName[FactionHelper.Primeva] = 2;
+
+        var hqs = FactionRegistry.GetAllHQs();
+        if (hqs != null)
+        {
+            foreach (FactionHQ hq in hqs)
+            {
+                if (hq == null || hq.faction == null) continue;
+                string name = hq.faction.factionName;
+                if (FactionHelper.EmptyOrNoFactionOrNeutral(name) ||
+                    string.Equals(name, FactionHelper.Boscali, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, FactionHelper.Primeva, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!extraSideNames.Contains(name)) extraSideNames.Add(name);
+            }
+        }
+        extraSideNames.Sort(StringComparer.OrdinalIgnoreCase);
+        byte next = 3;
+        for (int i = 0; i < extraSideNames.Count && next < byte.MaxValue; i++)
+            sideByName[extraSideNames[i]] = next++;
+    }
+
+    private void Update()
+    {
+        if (!MissionManager.IsRunning || !IsEnabled) return;
+        float now = Time.unscaledTime;
+        if (now < nextTickAt) return;
+        float dt = lastTickNow > 0f ? Mathf.Clamp(now - lastTickNow, 0.1f, 5f) : ServerTickSeconds;
+        lastTickNow = now;
+        nextTickAt = now + ServerTickSeconds;
+
+        if (!WarState.Available) return;
+        if (!GameAccess.IsServer())
+        {
+            if (GetHandler(WarOpsFamily.Cyber) is CyberOpsHandler cyber)
+                cyber.UpdateLocalPlayerHud(now);
+            return;
+        }
+        StepServer(dt, now);
+    }
+
+    private void StepServer(float dt, float now)
+    {
+        WarSnapshotView snap = WarState.Snapshot;
+        float gameTime = WarState.GameTime;
+        bool dirty = dirtyFlag;
+        dirtyFlag = false;
+
+        for (int i = 0; i < serverSites.Count; i++)
+        {
+            ServerSite ss = serverSites[i];
+            OpsSiteRecord rec = ss.Record;
+            if (!rec.Alive) continue;
+
+            if (ss.TracksUnit)
+            {
+                if (ss.Unit == null || ss.Unit.disabled)
+                {
+                    HandleSiteDestroyed(ss, now, gameTime, null);
+                    dirty = true;
+                    continue;
+                }
+
+                GlobalPosition pos = ss.Unit.GlobalPosition();
+                if (float.IsFinite(pos.x) && float.IsFinite(pos.z))
+                {
+                    rec.X = pos.x;
+                    rec.Z = pos.z;
+                }
+                rec.Health01 = ComputeHealth01(ss.Unit);
+            }
+
+            if (rec.HasActiveAction && gameTime >= rec.ActiveUntilGameTime)
+            {
+                rec.HasActiveAction = false;
+                rec.ActiveActionLabel = string.Empty;
+                dirty = true;
+            }
+        }
+
+        for (int i = 0; i < handlers.Length; i++)
+            handlers[i]?.Tick(dt, now);
+
+        if (ProcessPendingReplenishes(now)) dirty = true;
+        if (RebuildActiveJams(gameTime)) dirty = true;
+
+        if (dirty || dirtyFlag)
+        {
+            dirtyFlag = false;
+            RebuildViewCache();
+            opsRevision++;
+            if (net != null) net.BroadcastSnapshots();
+        }
+    }
+
+    private bool ProcessPendingReplenishes(float now)
+    {
+        bool spawned = false;
+        for (int i = pendingReplenishes.Count - 1; i >= 0; i--)
+        {
+            PendingReplenish p = pendingReplenishes[i];
+            if (now < p.DueAt) continue;
+
+            if (HasSiteOfKind(p.Side, p.Kind))
+            {
+                pendingReplenishes.RemoveAt(i);
+                continue;
+            }
+
+            if (!siteFactories.TryGetValue(p.Kind, out Func<byte, int, bool> factory) || factory == null)
+                continue;
+
+            if (!p.PriorityPaid && !WarState.TrySpendPool(p.Side, SiteReplenishPoolCost))
+            {
+                p.DueAt = now + 5f;
+                continue;
+            }
+
+            if (factory(p.Side, p.ZoneId))
+            {
+                pendingReplenishes.RemoveAt(i);
+                spawned = true;
+                string label = OpsDefinitions.SiteLabel(p.Kind);
+                string zName = ResolveZoneName(p.ZoneId);
+                if (p.Side == WarState.LocalSide)
+                {
+                    string msg = $"{label} replenished near {zName}";
+                    WarState.RecordCausalFeedback(msg, WarState.GameTime);
+                    if (HudBus.Bound) HudBus.Notice("support", HudTone.Ready, msg, null);
+                }
+            }
+            else
+            {
+                p.DueAt = now + 5f;
+            }
+        }
+        return spawned;
+    }
+
+    internal bool RequestPriorityRebuild(int siteId)
+    {
+        if (!IsEnabled || !WarState.Available || siteId <= 0)
+            return false;
+
+        if (!GameAccess.IsServer())
+        {
+            byte side = WarState.LocalSide;
+            if (side == 0) return false;
+            bool sent = net != null && net.SendRebuildRequest(side, siteId);
+            if (sent)
+            {
+                string msg = "Priority rebuild requested — awaiting host";
+                WarState.RecordCausalFeedback(msg, WarState.GameTime);
+                if (HudBus.Bound) HudBus.Notice("support", HudTone.Info, msg, null);
+            }
+            return sent;
+        }
+
+        return RequestPriorityRebuildServer(0, siteId, out _);
+    }
+
+    internal bool RequestPriorityRebuildFromNet(byte expectedSide, int siteId, out string sentence) =>
+        RequestPriorityRebuildServer(expectedSide, siteId, out sentence);
+
+    private bool RequestPriorityRebuildServer(byte expectedSide, int siteId, out string sentence)
+    {
+        sentence = "Priority rebuild unavailable";
+        if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available || siteId <= 0)
+            return false;
+
+        PendingReplenish pending = null;
+        for (int i = 0; i < pendingReplenishes.Count; i++)
+        {
+            if (pendingReplenishes[i].DestroyedSiteId == siteId)
+            {
+                pending = pendingReplenishes[i];
+                break;
+            }
+        }
+
+        if (pending == null)
+        {
+            ServerSite ss = FindServerSite(siteId);
+            if (ss == null || ss.Record.Alive)
+            {
+                sentence = "Site already operational";
+                return false;
+            }
+            if (expectedSide != 0 && ss.Record.Side != expectedSide)
+            {
+                sentence = "Cannot rebuild another faction's site";
+                return false;
+            }
+            pending = new PendingReplenish
+            {
+                DestroyedSiteId = siteId,
+                Side = ss.Record.Side,
+                Kind = ss.Record.Kind,
+                ZoneId = ss.Record.ZoneId,
+                DueAt = Time.unscaledTime + PriorityRebuildDelayS,
+            };
+            pendingReplenishes.Add(pending);
+        }
+        else if (expectedSide != 0 && pending.Side != expectedSide)
+        {
+            sentence = "Cannot rebuild another faction's site";
+            return false;
+        }
+
+        if (HasSiteOfKind(pending.Side, pending.Kind))
+        {
+            sentence = "Site already operational";
+            return false;
+        }
+        if (!pending.PriorityPaid)
+        {
+            float effCost = OpsDefinitions.EffectiveCost(PriorityRebuildPoolCost, WarState.GetOpsCostFactor(pending.Side));
+            if (!WarState.TrySpendPool(pending.Side, PriorityRebuildPoolCost))
+            {
+                sentence = $"Need {(int)MathF.Ceiling(effCost)} Pool for priority rebuild";
+                return false;
+            }
+            pending.PriorityPaid = true;
+        }
+
+        float fastDue = Time.unscaledTime + PriorityRebuildDelayS;
+        if (pending.DueAt > fastDue) pending.DueAt = fastDue;
+
+        opsRevision++;
+        if (net != null) net.BroadcastSnapshots();
+
+        sentence = $"Priority rebuild ordered for {OpsDefinitions.SiteLabel(pending.Kind)}";
+        if (pending.Side == WarState.LocalSide)
+        {
+            WarState.RecordCausalFeedback(sentence, WarState.GameTime);
+            if (HudBus.Bound) HudBus.Notice("support", HudTone.Info, sentence, null);
+        }
+        logger?.LogInfo($"[Support.Ops] {sentence} (site #{siteId})");
+        return true;
+    }
+
+    internal OpsSiteRecord RegisterSite(
+        byte side, WarOpsSiteKind kind, int zoneId, Unit unit, float x, float z, bool tracksUnit = true)
+    {
+        int id = nextSiteId++;
+        var ss = new ServerSite { Unit = unit, TracksUnit = tracksUnit && unit != null };
+        OpsSiteRecord rec = ss.Record;
+        rec.Id = id;
+        rec.Side = side;
+        rec.Kind = kind;
+        rec.Family = OpsDefinitions.FamilyOf(kind);
+        rec.ZoneId = zoneId;
+        rec.X = x;
+        rec.Z = z;
+        rec.Health01 = unit != null ? ComputeHealth01(unit) : 1f;
+        rec.Alive = true;
+
+        serverSites.Add(ss);
+        domainSites.Add(rec);
+        SitesSpawnedCount++;
+        dirtyFlag = true;
+        return rec;
+    }
+
+    internal bool HasSiteOfKind(byte side, WarOpsSiteKind kind)
+    {
+        for (int i = 0; i < serverSites.Count; i++)
+        {
+            OpsSiteRecord r = serverSites[i].Record;
+            if (r.Side == side && r.Kind == kind && r.Alive) return true;
+        }
+        return false;
+    }
+
+    internal bool IsReplenishPending(byte side, WarOpsSiteKind kind)
+    {
+        for (int i = 0; i < pendingReplenishes.Count; i++)
+        {
+            PendingReplenish p = pendingReplenishes[i];
+            if (p.Side == side && p.Kind == kind) return true;
+        }
+        return false;
+    }
+
+    internal float GetReplenishRemainingS(byte side, WarOpsSiteKind kind)
+    {
+        if (!GameAccess.IsServer()) return -1f;
+        float now = Time.unscaledTime;
+        for (int i = 0; i < pendingReplenishes.Count; i++)
+        {
+            PendingReplenish p = pendingReplenishes[i];
+            if (p.Side == side && p.Kind == kind)
+                return Mathf.Max(0f, p.DueAt - now);
+        }
+        return -1f;
+    }
+
+    internal bool TryGetSiteTiming(
+        int siteId,
+        out float activeUntilGameTime,
+        out float cooldownUntilGameTime,
+        out int activeTargetZoneId)
+    {
+        if (GameAccess.IsServer())
+        {
+            for (int i = 0; i < domainSites.Count; i++)
+            {
+                OpsSiteRecord r = domainSites[i];
+                if (r.Id != siteId) continue;
+                activeUntilGameTime = r.ActiveUntilGameTime;
+                cooldownUntilGameTime = r.CooldownUntilGameTime;
+                activeTargetZoneId = r.ActiveTargetZoneId;
+                return true;
+            }
+        }
+        activeUntilGameTime = 0f;
+        cooldownUntilGameTime = 0f;
+        activeTargetZoneId = 0;
+        return false;
+    }
+
+    internal bool TryGetSite(int siteId, out OpsSiteRecord record, out Unit unit)
+    {
+        ServerSite ss = FindServerSite(siteId);
+        if (ss != null)
+        {
+            record = ss.Record;
+            unit = ss.Unit;
+            return true;
+        }
+        record = null;
+        unit = null;
+        return false;
+    }
+
+    internal bool TryGetSiteUnit(int siteId, out Unit unit)
+    {
+        ServerSite ss = FindServerSite(siteId);
+        unit = ss != null ? ss.Unit : null;
+        return unit != null;
+    }
+
+    internal void SetSiteState(int siteId, bool alive, float health01, float x, float z)
+    {
+        ServerSite ss = FindServerSite(siteId);
+        if (ss == null) return;
+        OpsSiteRecord rec = ss.Record;
+        bool wasAlive = rec.Alive;
+        rec.Health01 = Mathf.Clamp01(health01);
+        if (float.IsFinite(x) && float.IsFinite(z))
+        {
+            rec.X = x;
+            rec.Z = z;
+        }
+        if (wasAlive && !alive)
+        {
+            HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, null);
+        }
+        else
+        {
+            rec.Alive = alive;
+        }
+        dirtyFlag = true;
+    }
+
+    internal void NotifySiteDestroyed(int siteId, string customSentence = null)
+    {
+        ServerSite ss = FindServerSite(siteId);
+        if (ss == null || !ss.Record.Alive) return;
+        HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, customSentence);
+        dirtyFlag = true;
+    }
+
+    internal void MarkDirtyAndSync()
+    {
+        dirtyFlag = true;
+        if (!GameAccess.IsServer()) return;
+        RebuildActiveJams(WarState.GameTime);
+        RebuildViewCache();
+        opsRevision++;
+        if (net != null) net.BroadcastSnapshots();
+    }
+
+    private ServerSite FindServerSite(int siteId)
+    {
+        for (int i = 0; i < serverSites.Count; i++)
+        {
+            if (serverSites[i].Record.Id == siteId) return serverSites[i];
+        }
+        return null;
+    }
+
+    private void HandleSiteDestroyed(ServerSite ss, float now, float gameTime, string customSentence)
+    {
+        OpsSiteRecord rec = ss.Record;
+        bool hadAction = rec.HasActiveAction;
+        rec.Alive = false;
+        rec.Health01 = 0f;
+        rec.HasActiveAction = false;
+        rec.ActiveActionLabel = string.Empty;
+        rec.ActiveUntilGameTime = 0f;
+        SitesDestroyedCount++;
+
+        int removed = WarState.RemoveEffectsBySource(SourceIdFor(rec));
+        GetHandler(rec.Family)?.OnSiteDestroyed(rec.Id);
+
+        if (!IsReplenishPending(rec.Side, rec.Kind))
+        {
+            pendingReplenishes.Add(new PendingReplenish
+            {
+                DestroyedSiteId = rec.Id,
+                Side = rec.Side,
+                Kind = rec.Kind,
+                ZoneId = rec.ZoneId,
+                DueAt = now + SiteReplenishDelayS,
+            });
+        }
+
+        string label = OpsDefinitions.SiteLabel(rec.Kind);
+        string zoneName = ResolveZoneName(rec.ZoneId);
+        string msg = !string.IsNullOrEmpty(customSentence)
+            ? customSentence
+            : (hadAction || removed > 0
+                ? $"{label} destroyed near {zoneName} — active OPS lost"
+                : $"{label} destroyed near {zoneName}");
+
+        if (rec.Side == WarState.LocalSide || hadAction || removed > 0)
+        {
+            WarState.RecordCausalFeedback(msg, gameTime);
+            if (!Application.isBatchMode) ChatterBus.Chime();
+            if (HudBus.Bound) HudBus.Notice("support", HudTone.Warning, msg, null);
+        }
+        logger?.LogInfo("[Support.Ops] " + msg);
+    }
+
+    private bool RebuildActiveJams(float gameTime)
+    {
+        int prevCount = activeJams.Count;
+        activeJams.Clear();
+        for (int i = 0; i < domainSites.Count; i++)
+        {
+            OpsSiteRecord r = domainSites[i];
+            if (!r.Alive || !r.HasActiveAction) continue;
+            if (r.ActiveAction != WarOpsActionId.JamRadar && r.ActiveAction != WarOpsActionId.AdNetDown) continue;
+            if (gameTime >= r.ActiveUntilGameTime) continue;
+            activeJams.Add(new OpsJamWire
+            {
+                JammerSide = r.Side,
+                ZoneId = r.ActiveTargetZoneId,
+                X = r.ActiveTargetX,
+                Z = r.ActiveTargetZ,
+                RadiusM = MathF.Max(JamMinRadiusM, r.ActiveTargetRadiusM),
+                UntilGameTime = r.ActiveUntilGameTime,
+            });
+        }
+        return prevCount != activeJams.Count;
+    }
+
+    internal WarOpsSiteView[] ExportSitesForSide(byte peerSide)
+    {
+        FactionHQ peerHq = FindHqForSide(peerSide);
+        var list = new List<WarOpsSiteView>(serverSites.Count);
+        for (int i = 0; i < serverSites.Count; i++)
+        {
+            ServerSite ss = serverSites[i];
+            OpsSiteRecord r = ss.Record;
+            if (r.Side == peerSide || (r.Alive && r.HasActiveAction) ||
+                (peerHq != null && ss.Unit != null && !ss.Unit.disabled && peerHq.trackingDatabase.ContainsKey(ss.Unit.persistentID)))
+                list.Add(r.ToView());
+        }
+        return list.Count > 0 ? list.ToArray() : Array.Empty<WarOpsSiteView>();
+    }
+
+    internal OpsJamWire[] ExportActiveJams() =>
+        activeJams.Count > 0 ? activeJams.ToArray() : Array.Empty<OpsJamWire>();
+
+    private IReadOnlyList<WarOpsActionChoice> GetOpsActionsAt(
+        byte side, int zoneId, int linkId, int unitId, float x, float z)
+    {
+        choiceScratch.Clear();
+        if (!IsEnabled || !WarState.Available || side == 0) return choiceScratch;
+
+        ResolveTarget(zoneId, x, z, out int rZoneId, out float tx, out float tz, out string targetName, out bool hostileOrContested);
+        float balance = WarState.TryGetPool(side, out WarPoolView pool) ? pool.Balance : 0f;
+
+        if (!GameAccess.IsServer())
+            SyncDomainSitesFromViewCache();
+
+        OpsPlanner.ComputeActionsAt(
+            domainSites, side, rZoneId, tx, tz, balance, WarState.GameTime,
+            targetName, hostileOrContested, choiceScratch, m5Only: false, costFactor: WarState.GetOpsCostFactor(side));
+        return choiceScratch;
+    }
+
+    private WarOpsResult CallOpsAction(
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z)
+    {
+        if (!IsEnabled || !WarState.Available)
+            return new WarOpsResult(false, "OPS offline");
+
+        byte resolvedSide = side != 0 ? side : WarState.LocalSide;
+        if (resolvedSide == 0)
+            return new WarOpsResult(false, "Join a faction to call OPS");
+
+        if (!GameAccess.IsServer())
+        {
+            bool sent = net != null && net.SendCallRequest(resolvedSide, actionId, zoneId, linkId, unitId, x, z);
+            return new WarOpsResult(sent, sent ? "OPS request sent — awaiting host" : "Not connected to host");
+        }
+
+        return ExecuteActionServer(resolvedSide, actionId, zoneId, linkId, unitId, x, z, isAi: false);
+    }
+
+    internal WarOpsResult ExecuteActionFromNet(
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
+        ExecuteActionServer(side, actionId, zoneId, linkId, unitId, x, z, isAi: false);
+
+    private WarOpsResult ExecuteActionServer(
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi)
+    {
+        if (!GameAccess.IsServer() || !WarState.Available)
+            return new WarOpsResult(false, "OPS server not ready");
+        if (!OpsDefinitions.TryGetAction(actionId, out OpsActionDef def) || !def.Enabled)
+            return new WarOpsResult(false, "OPS action unavailable");
+
+        ResolveTarget(zoneId, x, z, out int rZoneId, out float tx, out float tz, out string targetName, out _);
+        if (rZoneId == 0)
+            return new WarOpsResult(false, "No valid target zone");
+
+        float gameTime = WarState.GameTime;
+        if (!OpsPlanner.TrySelectSite(domainSites, side, def, tx, tz, gameTime, out OpsSiteRecord site, out string reason))
+            return new WarOpsResult(false, $"{def.Label} unavailable — {reason}");
+
+        float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, WarState.GetOpsCostFactor(side));
+        if (!WarState.TryGetPool(side, out WarPoolView pool) || pool.Balance < effectiveCost)
+            return new WarOpsResult(false, $"Need {(int)MathF.Ceiling(effectiveCost)} Pool for {def.Label}");
+
+        float targetRadiusM = WarState.TryGetZone(rZoneId, out WarZoneView zv) && zv.RadiusM > 0f
+            ? MathF.Max(zv.RadiusM, JamMinRadiusM) : JamMinRadiusM;
+
+        ServerSite ss = FindServerSite(site.Id);
+        Unit siteUnit = ss != null ? ss.Unit : null;
+        FactionHQ ownerHq = FindHqForSide(side);
+        string sourceId = SourceIdFor(site);
+        float now = Time.unscaledTime;
+
+        var ctx = new OpsActionContext(
+            this, side, ownerHq, def, site, siteUnit,
+            rZoneId, linkId, unitId, tx, tz, targetRadiusM, targetName,
+            gameTime, now, isAi, sourceId);
+
+        IOpsFamilyHandler handler = GetHandler(def.Family);
+        string sentence;
+        if (handler != null)
+        {
+            if (!handler.TryExecute(ctx, out sentence))
+            {
+                string failMsg = string.IsNullOrEmpty(sentence) ? $"{def.Label} failed on {targetName}" : sentence;
+                return new WarOpsResult(false, failMsg);
+            }
+        }
+        else
+        {
+            ApplyDefaultZoneEffect(ctx);
+            sentence = $"{def.Label} active on {targetName} ({(int)MathF.Round(def.DurationS)}s)";
+        }
+
+        if (!WarState.TrySpendPool(side, def.Cost))
+        {
+            WarState.RemoveEffectsBySource(sourceId);
+            return new WarOpsResult(false, $"Need {(int)MathF.Ceiling(effectiveCost)} Pool for {def.Label}");
+        }
+
+        float until = gameTime + def.DurationS;
+        site.HasActiveAction = true;
+        site.ActiveAction = def.ActionId;
+        site.ActiveActionLabel = def.Label;
+        site.ActiveUntilGameTime = until;
+        site.CooldownUntilGameTime = gameTime + def.CooldownS;
+        site.ActiveTargetZoneId = rZoneId;
+        site.ActiveTargetX = tx;
+        site.ActiveTargetZ = tz;
+        site.ActiveTargetRadiusM = targetRadiusM;
+
+        RebuildActiveJams(gameTime);
+        RebuildViewCache();
+        opsRevision++;
+        if (net != null) net.BroadcastSnapshots();
+
+        BroadcastFeedback(side, rZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, isAi, HudTone.Ready);
+        logger?.LogInfo($"[Support.Ops] Side {side} {def.Label} on {targetName} (site #{site.Id})");
+        return new WarOpsResult(true, sentence);
+    }
+
+    internal static void ApplyDefaultZoneEffect(in OpsActionContext ctx)
+    {
+        WarState.AddOrUpdateEffect(new WarEffectSpec
+        {
+            SourceId = ctx.SourceId,
+            TargetKind = WarEffectTargetKind.Zone,
+            TargetId = ctx.ZoneId,
+            Stat = ctx.Def.EffectStat,
+            Op = ctx.Def.EffectOp,
+            Factor = ctx.Def.EffectFactor,
+            UntilGameTime = ctx.GameTime + ctx.Def.DurationS,
+            Label = ctx.Def.EffectTag,
+        });
+    }
+
+    internal void BroadcastFeedback(
+        byte emitterSide, int targetZoneId, string contractSourceLabel, string sentence, bool isAi, HudTone tone = HudTone.Ready)
+    {
+        byte localSide = WarState.LocalSide;
+        if (localSide != 0 && emitterSide != localSide)
+        {
+            WarState.EmitOpsContract(emitterSide, targetZoneId, contractSourceLabel);
+            return;
+        }
+        if (!string.IsNullOrEmpty(sentence) && (!isAi || localSide == 0 || emitterSide == localSide))
+        {
+            WarState.RecordCausalFeedback(sentence, WarState.GameTime);
+            if (!Application.isBatchMode) ChatterBus.Chime();
+            if (HudBus.Bound) HudBus.Notice("support", tone, sentence, null);
+        }
+    }
+
+    private void OnAiOpsPlanner(byte side, int frontId, int targetZoneId)
+    {
+        if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available || side == 0) return;
+        float balance = WarState.TryGetPool(side, out WarPoolView pool) ? pool.Balance : 0f;
+        WarSnapshotView snap = WarState.Snapshot;
+        if (!OpsPlanner.TryPlanForOffensive(
+            domainSites, snap, side, frontId, targetZoneId, balance, WarState.GameTime,
+            out WarOpsActionId actionId, out int resolvedZoneId, out float tx, out float tz,
+            costFactor: WarState.GetOpsCostFactor(side)))
+            return;
+
+        ExecuteActionServer(side, actionId, resolvedZoneId, 0, 0, tx, tz, isAi: true);
+    }
+
+    internal bool EvaluateRadarDetection(Radar radar, Unit target)
+    {
+        if (!IsEnabled || radar == null || target == null) return true;
+        EnsureJamCache();
+        if (jamCacheCount == 0)
+        {
+            AllowedDetections++;
+            return true;
+        }
+
+        Unit detectorUnit = radar.GetAttachedUnit();
+        if (detectorUnit == null || detectorUnit.NetworkHQ == null) return true;
+
+        byte radarSide = SideOf(detectorUnit.NetworkHQ);
+        if (radarSide == 0) return true;
+
+        Transform scanPoint = radar.GetScanPoint();
+        GlobalPosition scanPos = scanPoint != null
+            ? scanPoint.GlobalPosition()
+            : detectorUnit.GlobalPosition();
+        GlobalPosition targetPos = target.GlobalPosition();
+
+        if (!IsDetectionInJammedZone(radarSide, scanPos, targetPos))
+        {
+            AllowedDetections++;
+            return true;
+        }
+
+        float maxRange = radar.RadarParameters.maxRange > 0f ? radar.RadarParameters.maxRange : radar.GetRadarRange();
+        if (maxRange > 0f)
+        {
+            float jamRange = maxRange * OpsDefinitions.JamRadarRangeFactor;
+            float dx = scanPos.x - targetPos.x;
+            float dy = scanPos.y - targetPos.y;
+            float dz = scanPos.z - targetPos.z;
+            if (dx * dx + dy * dy + dz * dz > jamRange * jamRange)
+            {
+                BlockedDetections++;
+                return false;
+            }
+        }
+
+        float now = Time.unscaledTime;
+        if (now >= nextDetectPruneAt)
+        {
+            nextDetectPruneAt = now + 10f;
+            PruneDetectDelays(now);
+        }
+
+        long pairKey = ((long)(uint)radar.GetInstanceID() << 32) | (uint)target.GetInstanceID();
+        if (detectNextAllowed.TryGetValue(pairKey, out float allowedAt) && now < allowedAt)
+        {
+            BlockedDetections++;
+            return false;
+        }
+
+        if (detectNextAllowed.Count >= MaxDetectDelayEntries && !detectNextAllowed.ContainsKey(pairKey))
+            PruneDetectDelays(now);
+
+        if (detectNextAllowed.Count < MaxDetectDelayEntries || detectNextAllowed.ContainsKey(pairKey))
+            detectNextAllowed[pairKey] = now + JamDetectDelayS;
+
+        AllowedDetections++;
+        return true;
+    }
+
+    internal float GetEffectiveRadarRange(Radar radar, float baseRange)
+    {
+        if (!IsEnabled || baseRange <= 0f || radar == null) return baseRange;
+        EnsureJamCache();
+        if (jamCacheCount == 0) return baseRange;
+
+        Unit detectorUnit = radar.GetAttachedUnit();
+        if (detectorUnit == null || detectorUnit.NetworkHQ == null) return baseRange;
+        byte radarSide = SideOf(detectorUnit.NetworkHQ);
+        if (radarSide == 0) return baseRange;
+        GlobalPosition pos = detectorUnit.GlobalPosition();
+        return IsDetectionInJammedZone(radarSide, pos, pos)
+            ? baseRange * OpsDefinitions.JamRadarRangeFactor
+            : baseRange;
+    }
+
+    private void EnsureJamCache()
+    {
+        int warRev = WarState.Available ? WarState.Revision : -1;
+        float gameTime = WarState.GameTime;
+        if (jamCacheWarRev == warRev && jamCacheOpsRev == opsRevision && gameTime < jamCacheNextExpire)
+            return;
+
+        jamCacheWarRev = warRev;
+        jamCacheOpsRev = opsRevision;
+        jamCacheCount = 0;
+        float nextExpire = float.MaxValue;
+
+        for (int i = 0; i < activeJams.Count; i++)
+        {
+            OpsJamWire j = activeJams[i];
+            if (j.UntilGameTime > 0f)
+            {
+                if (gameTime >= j.UntilGameTime) continue;
+                if (j.UntilGameTime < nextExpire) nextExpire = j.UntilGameTime;
+            }
+            AppendJamEntry(new JamZoneEntry
+            {
+                JammerSide = j.JammerSide,
+                IsEffectJam = false,
+                X = j.X,
+                Z = j.Z,
+                RadiusSq = j.RadiusM * j.RadiusM,
+                UntilGameTime = j.UntilGameTime,
+            });
+        }
+
+        if (warRev >= 0)
+        {
+            IReadOnlyList<WarEffectView> effects = WarState.Snapshot.Effects;
+            for (int i = 0; i < effects.Count; i++)
+            {
+                WarEffectView e = effects[i];
+                if (e.TargetKind != WarEffectTargetKind.Zone) continue;
+                if (e.UntilGameTime > 0f)
+                {
+                    if (gameTime >= e.UntilGameTime) continue;
+                    if (e.UntilGameTime < nextExpire) nextExpire = e.UntilGameTime;
+                }
+                if (!string.Equals(e.Label, OpsDefinitions.JamRadarTag, StringComparison.Ordinal) &&
+                    !string.Equals(e.Label, OpsDefinitions.AdNetDownTag, StringComparison.Ordinal)) continue;
+                if (!WarState.TryGetZone(e.TargetId, out WarZoneView z)) continue;
+                float r = MathF.Max(z.RadiusM, JamMinRadiusM);
+                AppendJamEntry(new JamZoneEntry
+                {
+                    ZoneOwner = z.Owner,
+                    IsEffectJam = true,
+                    X = z.X,
+                    Z = z.Z,
+                    RadiusSq = r * r,
+                    UntilGameTime = e.UntilGameTime,
+                });
+            }
+        }
+
+        jamCacheNextExpire = nextExpire;
+    }
+
+    private void AppendJamEntry(in JamZoneEntry entry)
+    {
+        if (jamCacheCount >= jamCache.Length)
+            Array.Resize(ref jamCache, jamCache.Length * 2);
+        jamCache[jamCacheCount++] = entry;
+    }
+
+    private bool IsDetectionInJammedZone(byte radarSide, GlobalPosition scanPos, GlobalPosition targetPos)
+    {
+        for (int i = 0; i < jamCacheCount; i++)
+        {
+            ref readonly JamZoneEntry j = ref jamCache[i];
+            if (!j.IsEffectJam)
+            {
+                if (j.JammerSide == radarSide) continue;
+            }
+            else
+            {
+                if (j.ZoneOwner != 0 && j.ZoneOwner != radarSide) continue;
+            }
+
+            if (InRadiusSq(scanPos.x, scanPos.z, j.X, j.Z, j.RadiusSq) ||
+                InRadiusSq(targetPos.x, targetPos.z, j.X, j.Z, j.RadiusSq))
+                return true;
+        }
+        return false;
+    }
+
+    private void PruneDetectDelays(float now)
+    {
+        detectPruneList.Clear();
+        foreach (KeyValuePair<long, float> kvp in detectNextAllowed)
+            if (now >= kvp.Value) detectPruneList.Add(kvp.Key);
+        for (int i = 0; i < detectPruneList.Count; i++)
+            detectNextAllowed.Remove(detectPruneList[i]);
+    }
+
+    private static bool InRadiusSq(float x, float z, float cx, float cz, float rSq)
+    {
+        float dx = x - cx;
+        float dz = z - cz;
+        return dx * dx + dz * dz <= rSq;
+    }
+
+    internal static void ResolveTarget(
+        int zoneId, float x, float z,
+        out int resolvedZoneId, out float tx, out float tz, out string targetName, out bool hostileOrContested)
+    {
+        resolvedZoneId = zoneId;
+        tx = x;
+        tz = z;
+        targetName = "target";
+        hostileOrContested = true;
+
+        if (zoneId > 0 && WarState.TryGetZone(zoneId, out WarZoneView zView))
+        {
+            if (tx == 0f && tz == 0f) { tx = zView.X; tz = zView.Z; }
+            targetName = string.IsNullOrEmpty(zView.Name) ? $"Zone {zView.Id}" : zView.Name;
+            hostileOrContested = zView.Owner != WarState.LocalSide || zView.CandidateOwner != 0;
+            return;
+        }
+
+        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+        float bestD2 = float.MaxValue;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            WarZoneView cand = zones[i];
+            float dx = tx - cand.X;
+            float dz = tz - cand.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestD2)
+            {
+                bestD2 = d2;
+                resolvedZoneId = cand.Id;
+                targetName = string.IsNullOrEmpty(cand.Name) ? $"Zone {cand.Id}" : cand.Name;
+                hostileOrContested = cand.Owner != WarState.LocalSide || cand.CandidateOwner != 0;
+            }
+        }
+    }
+
+    internal static string ResolveZoneName(int zoneId) =>
+        zoneId > 0 && WarState.TryGetZone(zoneId, out WarZoneView z) && !string.IsNullOrEmpty(z.Name)
+            ? z.Name
+            : $"Zone {zoneId}";
+
+    internal static string SourceIdFor(OpsSiteRecord site) =>
+        site == null ? "ops:0:site:0" : $"ops:{site.Side}:{SiteSourceTag(site.Kind)}:{site.Id}";
+
+    internal static string SourceIdFor(int siteId) => "ops:0:site:" + siteId;
+
+    private static string SiteSourceTag(WarOpsSiteKind kind) => kind switch
+    {
+        WarOpsSiteKind.Artillery => "arty",
+        WarOpsSiteKind.LaunchPad => "pad",
+        WarOpsSiteKind.Satellite => "sat",
+        WarOpsSiteKind.EwTruck => "ew",
+        WarOpsSiteKind.DataCenter => "dc",
+        WarOpsSiteKind.SofCamp => "sof",
+        _ => "site",
+    };
+
+    internal static bool TryPickFrontSpawnZone(in WarSnapshotView snap, byte side, out WarZoneView chosen)
+    {
+        chosen = default;
+        IReadOnlyList<WarFrontView> fronts = snap.Fronts;
+        for (int i = 0; i < fronts.Count; i++)
+        {
+            if (fronts[i].Side == side && fronts[i].HqZoneId > 0 &&
+                WarState.TryGetZone(fronts[i].HqZoneId, out chosen) && chosen.Owner == side)
+                return true;
+        }
+        return TryPickRearSpawnZone(snap, side, out chosen);
+    }
+
+    internal static bool TryPickRearSpawnZone(in WarSnapshotView snap, byte side, out WarZoneView chosen)
+    {
+        chosen = default;
+        IReadOnlyList<WarZoneView> zones = snap.Zones;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            if (zones[i].Owner == side && (zones[i].Kind == WarZoneKind.Factory || zones[i].Kind == WarZoneKind.Airbase))
+            {
+                chosen = zones[i];
+                return true;
+            }
+        }
+        for (int i = 0; i < zones.Count; i++)
+        {
+            if (zones[i].Owner == side) { chosen = zones[i]; return true; }
+        }
+        return false;
+    }
+
+    internal static bool TryFindSpawnSpot(
+        float cx, float cz, out GlobalPosition pos, float minRadius = 140f, float ringStep = 130f)
+    {
+        pos = default;
+        for (int ring = 0; ring < 3; ring++)
+        {
+            float rad = minRadius + ring * ringStep;
+            for (int step = 0; step < 8; step++)
+            {
+                float a = step * (Mathf.PI * 0.25f);
+                float x = cx + Mathf.Sin(a) * rad;
+                float z = cz + Mathf.Cos(a) * rad;
+                if (!PathfindingAgent.RaycastTerrain(new GlobalPosition(x, 0f, z), out RaycastHit hit)) continue;
+                if (hit.point.y < Datum.LocalSeaY || hit.normal.y < 0.6f) continue;
+                pos = hit.point.ToGlobalPosition();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal static VehicleDefinition FindVehicleDef(string[] preferredKeys, params VehicleType[] fallbackTypes)
+    {
+        Encyclopedia enc = Encyclopedia.i;
+        if (enc == null || enc.vehicles == null) return null;
+
+        if (preferredKeys != null)
+        {
+            for (int k = 0; k < preferredKeys.Length; k++)
+            {
+                for (int i = 0; i < enc.vehicles.Count; i++)
+                {
+                    VehicleDefinition v = enc.vehicles[i];
+                    if (v == null || v.unitPrefab == null || v.disabled) continue;
+                    if (string.Equals(v.jsonKey, preferredKeys[k], StringComparison.OrdinalIgnoreCase) &&
+                        v.unitPrefab.TryGetComponent<GroundVehicle>(out _))
+                        return v;
+                }
+            }
+        }
+
+        if (fallbackTypes != null)
+        {
+            for (int t = 0; t < fallbackTypes.Length; t++)
+            {
+                for (int i = 0; i < enc.vehicles.Count; i++)
+                {
+                    VehicleDefinition v = enc.vehicles[i];
+                    if (v == null || v.unitPrefab == null || v.disabled) continue;
+                    if (v.vehicleType == fallbackTypes[t] && v.unitPrefab.TryGetComponent<GroundVehicle>(out _))
+                        return v;
+                }
+            }
+        }
+        return null;
+    }
+
+    internal static BuildingDefinition FindBuildingDef(params string[] preferredKeys)
+    {
+        Encyclopedia enc = Encyclopedia.i;
+        if (enc == null || enc.buildings == null || preferredKeys == null) return null;
+        for (int k = 0; k < preferredKeys.Length; k++)
+        {
+            for (int i = 0; i < enc.buildings.Count; i++)
+            {
+                BuildingDefinition b = enc.buildings[i];
+                if (b == null || b.unitPrefab == null || b.disabled) continue;
+                if (string.Equals(b.jsonKey, preferredKeys[k], StringComparison.OrdinalIgnoreCase) &&
+                    b.unitPrefab.TryGetComponent<Building>(out _))
+                    return b;
+            }
+        }
+        return null;
+    }
+
+    internal FactionHQ FindHqForSide(byte side)
+    {
+        if (side == 0) return null;
+        var hqs = FactionRegistry.GetAllHQs();
+        if (hqs == null) return null;
+        foreach (FactionHQ hq in hqs)
+            if (hq != null && SideOf(hq) == side) return hq;
+        return null;
+    }
+
+    internal static float ComputeHealth01(Unit unit)
+    {
+        if (unit == null) return 0f;
+        var parts = unit.damageables;
+        if (parts == null || parts.Count == 0) return 1f;
+        float sum = 0f;
+        int count = 0;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (parts[i].Removed) { count++; continue; }
+            if (parts[i].Damageable is UnitPart part && part != null)
+            {
+                sum += Mathf.Clamp01(part.hitPoints / 100f);
+                count++;
+            }
+        }
+        return count > 0 ? Mathf.Clamp01(sum / count) : 1f;
+    }
+
+    private void RebuildViewCache()
+    {
+        viewCache.Clear();
+        for (int i = 0; i < domainSites.Count; i++)
+            viewCache.Add(domainSites[i].ToView());
+    }
+
+    private void SyncDomainSitesFromViewCache()
+    {
+        domainSites.Clear();
+        for (int i = 0; i < viewCache.Count; i++)
+        {
+            WarOpsSiteView v = viewCache[i];
+            domainSites.Add(new OpsSiteRecord
+            {
+                Id = v.Id,
+                Side = v.Side,
+                Kind = v.Kind,
+                Family = v.Family,
+                ZoneId = v.ZoneId,
+                X = v.X,
+                Z = v.Z,
+                Health01 = v.Health01,
+                Alive = v.Alive,
+                ActiveActionLabel = v.ActiveActionLabel,
+            });
+        }
+    }
+
+    private void BindState()
+    {
+        WarState.BindOps(
+            () => viewCache,
+            () => opsRevision,
+            GetOpsActionsAt,
+            CallOpsAction);
+        WarState.RegisterAiOpsPlanner(OnAiOpsPlanner);
+
+        SupportFrontState.CameraTarget.Bind(
+            () => IsEnabled && WarState.Available,
+            CameraHasMark,
+            CameraCanCapture,
+            CameraCanCallAtMark,
+            CameraArmedActionLabel,
+            CameraGetMark,
+            () => CameraHasMark() ? Mathf.Max(0f, Time.unscaledTime - CameraGetMark().RecordedAt) : 0f,
+            CameraCapture,
+            CameraCallAtMark,
+            CameraClear);
+    }
+
+    private bool CameraHasMark() =>
+        ObservationState.Available ? ObservationState.TryGet(out _) : hasLocalMark;
+
+    private bool CameraCanCapture() =>
+        ObservationState.Available ? ObservationState.CanCapture : Camera.main != null;
+
+    private ObservationPoint CameraGetMark() =>
+        ObservationState.Available && ObservationState.TryGet(out ObservationPoint pt) ? pt : localMark;
+
+    private bool CameraCapture()
+    {
+        if (ObservationState.Available) return ObservationState.Capture();
+        Camera cam = Camera.main;
+        if (cam == null) return false;
+        Ray ray = new Ray(cam.transform.position, cam.transform.forward);
+        if (Physics.Raycast(ray, out RaycastHit hit, 60000f))
+        {
+            GlobalPosition gp = hit.point.ToGlobalPosition();
+            localMark = new ObservationPoint(gp.x, gp.y, gp.z, Time.unscaledTime, hit.distance, "camera");
+            hasLocalMark = true;
+            return true;
+        }
+        return false;
+    }
+
+    private void CameraClear()
+    {
+        if (ObservationState.Available) ObservationState.Clear();
+        hasLocalMark = false;
+        localMark = default;
+    }
+
+    private string CameraArmedActionLabel()
+    {
+        if (!CameraHasMark() || !WarState.Available) return string.Empty;
+        ObservationPoint pt = CameraGetMark();
+        IReadOnlyList<WarOpsActionChoice> choices = GetOpsActionsAt(WarState.LocalSide, 0, 0, 0, pt.X, pt.Z);
+        for (int i = 0; i < choices.Count; i++)
+            if (choices[i].Available) return choices[i].Label;
+        return string.Empty;
+    }
+
+    private bool CameraCanCallAtMark() => !string.IsNullOrEmpty(CameraArmedActionLabel());
+
+    private bool CameraCallAtMark()
+    {
+        if (!CameraHasMark() || !WarState.Available) return false;
+        ObservationPoint pt = CameraGetMark();
+        IReadOnlyList<WarOpsActionChoice> choices = GetOpsActionsAt(WarState.LocalSide, 0, 0, 0, pt.X, pt.Z);
+        for (int i = 0; i < choices.Count; i++)
+        {
+            if (!choices[i].Available) continue;
+            WarOpsResult res = CallOpsAction(WarState.LocalSide, choices[i].ActionId, 0, 0, 0, pt.X, pt.Z);
+            return res.Accepted;
+        }
+        return false;
+    }
+}

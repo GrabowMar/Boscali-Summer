@@ -1,0 +1,525 @@
+using System;
+using System.Collections.Generic;
+using BoscaliSummer.Core.State;
+
+namespace BoscaliSummer.Features.Support.Domain;
+
+internal sealed class OpsSiteRecord
+{
+    public int Id;
+    public byte Side;
+    public WarOpsSiteKind Kind;
+    public WarOpsFamily Family;
+    public int ZoneId;
+    public float X;
+    public float Z;
+    public float Health01;
+    public bool Alive;
+    public bool HasActiveAction;
+    public WarOpsActionId ActiveAction;
+    public string ActiveActionLabel = string.Empty;
+    public float ActiveUntilGameTime;
+    public float CooldownUntilGameTime;
+    public int ActiveTargetZoneId;
+    public float ActiveTargetX;
+    public float ActiveTargetZ;
+    public float ActiveTargetRadiusM;
+
+    public WarOpsSiteView ToView() => new WarOpsSiteView(
+        Id, Side, Kind, Family, ZoneId, X, Z, Health01, Alive, ActiveActionLabel);
+}
+
+internal static class OpsPlanner
+{
+    public const int MaxContextualChoices = 4;
+
+    private readonly struct ScoredChoice
+    {
+        public readonly WarOpsActionChoice Choice;
+        public readonly float Score;
+
+        public ScoredChoice(in WarOpsActionChoice choice, float score)
+        {
+            Choice = choice;
+            Score = score;
+        }
+    }
+
+    public static string FormatPreview(
+        in OpsActionDef def,
+        string targetName,
+        bool available,
+        string unavailableReason = null,
+        float costFactor = 1f)
+    {
+        string target = string.IsNullOrEmpty(targetName) ? "target" : targetName;
+        int costInt = (int)MathF.Round(OpsDefinitions.EffectiveCost(def.Cost, costFactor));
+        int durInt = (int)MathF.Round(def.DurationS);
+        if (available)
+            return $"{def.Label} · -{costInt} POOL · {durInt}s · {def.EffectNote} ({target})";
+        string why = string.IsNullOrEmpty(unavailableReason) ? "Unavailable" : unavailableReason;
+        return $"{def.Label} · -{costInt} POOL · {why}";
+    }
+
+    public static bool TrySelectSite(
+        IReadOnlyList<OpsSiteRecord> sites,
+        byte side,
+        in OpsActionDef def,
+        float targetX,
+        float targetZ,
+        float gameTime,
+        out OpsSiteRecord bestSite,
+        out string unavailableReason)
+    {
+        bestSite = null;
+        unavailableReason = "Site offline";
+        if (sites == null || side == 0) return false;
+
+        float rangeSq = def.RangeM * def.RangeM;
+        float bestDistSq = float.MaxValue;
+        OpsSiteRecord inRangeBusy = null;
+        float inRangeWaitS = float.MaxValue;
+
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord s = sites[i];
+            if (s == null || s.Side != side || !s.Alive || s.Kind != def.RequiredSite) continue;
+
+            float dx = targetX - s.X;
+            float dz = targetZ - s.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 > rangeSq)
+            {
+                if (inRangeBusy == null) unavailableReason = "Out of range";
+                continue;
+            }
+
+            if (s.HasActiveAction && gameTime < s.ActiveUntilGameTime)
+            {
+                float rem = s.ActiveUntilGameTime - gameTime;
+                if (rem < inRangeWaitS) { inRangeWaitS = rem; inRangeBusy = s; }
+                unavailableReason = $"Busy {(int)MathF.Ceiling(inRangeWaitS)}s";
+                continue;
+            }
+
+            if (gameTime < s.CooldownUntilGameTime)
+            {
+                float rem = s.CooldownUntilGameTime - gameTime;
+                if (rem < inRangeWaitS) { inRangeWaitS = rem; inRangeBusy = s; }
+                unavailableReason = $"Cooldown {(int)MathF.Ceiling(inRangeWaitS)}s";
+                continue;
+            }
+
+            if (d2 < bestDistSq)
+            {
+                bestDistSq = d2;
+                bestSite = s;
+            }
+        }
+
+        if (bestSite != null)
+        {
+            unavailableReason = string.Empty;
+            return true;
+        }
+        return false;
+    }
+
+    public static void ComputeActionsAt(
+        IReadOnlyList<OpsSiteRecord> sites,
+        byte side,
+        int zoneId,
+        float targetX,
+        float targetZ,
+        float poolBalance,
+        float gameTime,
+        string targetName,
+        bool isHostileOrContested,
+        List<WarOpsActionChoice> results,
+        bool m5Only = false,
+        float costFactor = 1f)
+    {
+        results.Clear();
+        if (sites == null || side == 0) return;
+
+        IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
+        var candidates = new List<ScoredChoice>(all.Count);
+
+        for (int i = 0; i < all.Count; i++)
+        {
+            OpsActionDef def = all[i];
+            if (m5Only && def.ActionId != WarOpsActionId.JamRadar) continue;
+            if (!def.Enabled) continue;
+            if (!IsContextuallyEligible(def.ActionId, isHostileOrContested)) continue;
+            if (!HasInRangeSite(sites, side, def.RequiredSite, def.RangeM, targetX, targetZ)) continue;
+
+            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor);
+            bool siteReady = TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out _, out string siteReason);
+            bool hasPool = poolBalance >= effectiveCost;
+            bool available = siteReady && hasPool;
+            string reason = !siteReady ? siteReason : !hasPool ? $"Need {(int)MathF.Ceiling(effectiveCost)} Pool" : string.Empty;
+
+            float score = ScoreContextualAction(def, available, siteReady, hasPool, isHostileOrContested);
+            var choice = new WarOpsActionChoice(
+                def.ActionId,
+                def.Family,
+                def.Label,
+                effectiveCost,
+                def.DurationS,
+                def.CooldownS,
+                def.RangeM,
+                available,
+                FormatPreview(def, targetName, available, reason, costFactor));
+            candidates.Add(new ScoredChoice(choice, score));
+        }
+
+        candidates.Sort((a, b) =>
+        {
+            int cmp = b.Score.CompareTo(a.Score);
+            return cmp != 0 ? cmp : a.Choice.ActionId.CompareTo(b.Choice.ActionId);
+        });
+
+        // First pass: pick top choice per family so <= 4 picker stays balanced across Fires/Space/Cyber/SOF.
+        int pickedFamilyMask = 0;
+        var pickedIds = new HashSet<WarOpsActionId>();
+        for (int i = 0; i < candidates.Count && results.Count < MaxContextualChoices; i++)
+        {
+            int bit = 1 << (int)candidates[i].Choice.Family;
+            if ((pickedFamilyMask & bit) != 0) continue;
+            pickedFamilyMask |= bit;
+            pickedIds.Add(candidates[i].Choice.ActionId);
+            results.Add(candidates[i].Choice);
+        }
+
+        // Second pass: fill remaining slots up to MaxContextualChoices by score.
+        for (int i = 0; i < candidates.Count && results.Count < MaxContextualChoices; i++)
+        {
+            if (pickedIds.Contains(candidates[i].Choice.ActionId)) continue;
+            results.Add(candidates[i].Choice);
+        }
+    }
+
+    public static bool TryPlanForOffensive(
+        IReadOnlyList<OpsSiteRecord> sites,
+        in WarSnapshotView snap,
+        byte side,
+        int frontId,
+        int targetZoneId,
+        float poolBalance,
+        float gameTime,
+        out WarOpsActionId actionId,
+        out int resolvedZoneId,
+        out float targetX,
+        out float targetZ,
+        float costFactor = 1f)
+    {
+        actionId = default;
+        resolvedZoneId = targetZoneId;
+        targetX = 0f;
+        targetZ = 0f;
+        if (sites == null || side == 0) return false;
+
+        if (!TryResolveTargetZone(snap, side, frontId, ref resolvedZoneId, out targetX, out targetZ, out WarZoneView targetZone))
+            return false;
+
+        bool enemyHasSat = HasAliveEnemySiteKind(sites, side, WarOpsSiteKind.Satellite);
+        bool enemyHasOpsNear = HasAliveEnemySiteNear(sites, side, targetX, targetZ, 28000f);
+        int busyFamiliesMask = CollectBusyFamiliesMask(sites, side, gameTime);
+        bool attackPhase = IsAttackPhaseOnFront(snap.Offensives, side, frontId);
+
+        IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
+        float bestScore = float.NegativeInfinity;
+        WarOpsActionId bestAction = default;
+        bool found = false;
+
+        for (int i = 0; i < all.Count; i++)
+        {
+            OpsActionDef def = all[i];
+            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor);
+            if (!def.Enabled || poolBalance < effectiveCost) continue;
+            if (def.ActionId == WarOpsActionId.AsatLaunch && !enemyHasSat) continue;
+            if (HasActiveEffectOnZone(snap.Effects, resolvedZoneId, def.EffectTag, gameTime)) continue;
+            if (def.ActionId == WarOpsActionId.AsatLaunch && HasActiveEffectTagAnywhere(snap.Effects, def.EffectTag, gameTime)) continue;
+            if (!TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out _, out _)) continue;
+
+            float score = ScoreAiAction(
+                def, targetZone, enemyHasSat, enemyHasOpsNear, attackPhase, busyFamiliesMask);
+            if (!found || score > bestScore || (MathF.Abs(score - bestScore) <= 1e-4f && def.ActionId < bestAction))
+            {
+                bestScore = score;
+                bestAction = def.ActionId;
+                found = true;
+            }
+        }
+
+        if (!found) return false;
+        actionId = bestAction;
+        return true;
+    }
+
+    private static bool IsContextuallyEligible(WarOpsActionId id, bool isHostileOrContested)
+    {
+        if (isHostileOrContested) return true;
+        return id == WarOpsActionId.WatchPost ||
+               id == WarOpsActionId.ReconPass ||
+               id == WarOpsActionId.MoverTracking ||
+               id == WarOpsActionId.AsatLaunch;
+    }
+
+    private static float ScoreContextualAction(
+        in OpsActionDef def,
+        bool available,
+        bool siteReady,
+        bool hasPool,
+        bool isHostileOrContested)
+    {
+        float score = available ? 100f : (siteReady ? 35f : (hasPool ? 20f : 5f));
+        if (isHostileOrContested)
+        {
+            score += def.ActionId switch
+            {
+                WarOpsActionId.Barrage => 28f,
+                WarOpsActionId.JamRadar => 26f,
+                WarOpsActionId.ReconPass => 24f,
+                WarOpsActionId.Lase => 23f,
+                WarOpsActionId.AdNetDown => 22f,
+                WarOpsActionId.PrecisionStrike => 21f,
+                WarOpsActionId.Sabotage => 20f,
+                WarOpsActionId.SmokeEmp => 19f,
+                WarOpsActionId.CommsBlackout => 18f,
+                WarOpsActionId.MoverTracking => 17f,
+                WarOpsActionId.WatchPost => 15f,
+                WarOpsActionId.AsatLaunch => 12f,
+                _ => 10f,
+            };
+        }
+        else
+        {
+            score += def.ActionId switch
+            {
+                WarOpsActionId.WatchPost => 26f,
+                WarOpsActionId.ReconPass => 22f,
+                WarOpsActionId.AsatLaunch => 20f,
+                WarOpsActionId.MoverTracking => 18f,
+                _ => 10f,
+            };
+        }
+        return score;
+    }
+
+    private static float ScoreAiAction(
+        in OpsActionDef def,
+        in WarZoneView targetZone,
+        bool enemyHasSat,
+        bool enemyHasOpsNear,
+        bool attackPhase,
+        int busyFamiliesMask)
+    {
+        float score = 20f;
+        switch (def.ActionId)
+        {
+            case WarOpsActionId.AsatLaunch:
+                score += enemyHasSat ? 34f : 0f;
+                break;
+            case WarOpsActionId.Barrage:
+                score += 22f + targetZone.Strength * 16f + (attackPhase ? 8f : 0f);
+                break;
+            case WarOpsActionId.PrecisionStrike:
+                score += 20f + (enemyHasOpsNear ? 14f : 0f) + (targetZone.Kind == WarZoneKind.Airbase || targetZone.Kind == WarZoneKind.Factory ? 8f : 0f);
+                break;
+            case WarOpsActionId.SmokeEmp:
+                score += attackPhase ? 29f : 16f;
+                break;
+            case WarOpsActionId.ReconPass:
+                score += attackPhase ? 20f : 30f;
+                break;
+            case WarOpsActionId.MoverTracking:
+                score += 22f;
+                break;
+            case WarOpsActionId.JamRadar:
+                score += 26f + (targetZone.Kind == WarZoneKind.Airbase ? 8f : 0f);
+                break;
+            case WarOpsActionId.AdNetDown:
+                score += 25f + (targetZone.Kind == WarZoneKind.Airbase || targetZone.Kind == WarZoneKind.OpsSite ? 9f : 0f);
+                break;
+            case WarOpsActionId.CommsBlackout:
+                score += attackPhase ? 28f : 21f;
+                break;
+            case WarOpsActionId.Lase:
+                score += 25f + (attackPhase ? 7f : 0f);
+                break;
+            case WarOpsActionId.Sabotage:
+                score += 22f + targetZone.Supply * 14f + (enemyHasOpsNear ? 8f : 0f);
+                break;
+            case WarOpsActionId.WatchPost:
+                score += attackPhase ? 18f : 27f;
+                break;
+        }
+
+        int famBit = 1 << (int)def.Family;
+        if ((busyFamiliesMask & famBit) == 0)
+            score += 14f;
+        else
+            score -= 8f;
+
+        return score;
+    }
+
+    private static int CollectBusyFamiliesMask(IReadOnlyList<OpsSiteRecord> sites, byte side, float gameTime)
+    {
+        int mask = 0;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord s = sites[i];
+            if (s == null || s.Side != side || !s.Alive) continue;
+            if (s.HasActiveAction && gameTime < s.ActiveUntilGameTime)
+                mask |= 1 << (int)s.Family;
+        }
+        return mask;
+    }
+
+    private static bool HasAliveEnemySiteKind(IReadOnlyList<OpsSiteRecord> sites, byte side, WarOpsSiteKind kind)
+    {
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord s = sites[i];
+            if (s != null && s.Side != 0 && s.Side != side && s.Alive && s.Kind == kind)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HasAliveEnemySiteNear(IReadOnlyList<OpsSiteRecord> sites, byte side, float x, float z, float radiusM)
+    {
+        float r2 = radiusM * radiusM;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord s = sites[i];
+            if (s == null || s.Side == 0 || s.Side == side || !s.Alive) continue;
+            float dx = s.X - x;
+            float dz = s.Z - z;
+            if (dx * dx + dz * dz <= r2) return true;
+        }
+        return false;
+    }
+
+    private static bool IsAttackPhaseOnFront(IReadOnlyList<WarOffensiveView> offs, byte side, int frontId)
+    {
+        if (offs == null) return false;
+        for (int i = 0; i < offs.Count; i++)
+        {
+            WarOffensiveView o = offs[i];
+            if (o.Side == side && (frontId <= 0 || o.FrontId == frontId) && o.Phase == WarOffensivePhase.Attack)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HasInRangeSite(
+        IReadOnlyList<OpsSiteRecord> sites,
+        byte side,
+        WarOpsSiteKind kind,
+        float rangeM,
+        float targetX,
+        float targetZ)
+    {
+        float rangeSq = rangeM * rangeM;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord s = sites[i];
+            if (s == null || s.Side != side || !s.Alive || s.Kind != kind) continue;
+            float dx = targetX - s.X;
+            float dz = targetZ - s.Z;
+            if (dx * dx + dz * dz <= rangeSq) return true;
+        }
+        return false;
+    }
+
+    private static bool HasActiveEffectOnZone(
+        IReadOnlyList<WarEffectView> effects,
+        int zoneId,
+        string label,
+        float gameTime)
+    {
+        if (effects == null || zoneId == 0 || string.IsNullOrEmpty(label)) return false;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            WarEffectView e = effects[i];
+            if (e.TargetKind != WarEffectTargetKind.Zone || e.TargetId != zoneId) continue;
+            if (e.UntilGameTime > 0f && gameTime >= e.UntilGameTime) continue;
+            if (string.Equals(e.Label, label, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private static bool HasActiveEffectTagAnywhere(
+        IReadOnlyList<WarEffectView> effects,
+        string label,
+        float gameTime)
+    {
+        if (effects == null || string.IsNullOrEmpty(label)) return false;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            WarEffectView e = effects[i];
+            if (e.UntilGameTime > 0f && gameTime >= e.UntilGameTime) continue;
+            if (string.Equals(e.Label, label, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private static bool TryResolveTargetZone(
+        in WarSnapshotView snap,
+        byte side,
+        int frontId,
+        ref int zoneId,
+        out float x,
+        out float z,
+        out WarZoneView resolvedZone)
+    {
+        x = 0f;
+        z = 0f;
+        resolvedZone = default;
+        IReadOnlyList<WarZoneView> zones = snap.Zones;
+        if (zones == null) return false;
+
+        if (zoneId > 0)
+        {
+            for (int i = 0; i < zones.Count; i++)
+            {
+                if (zones[i].Id == zoneId)
+                {
+                    resolvedZone = zones[i];
+                    x = zones[i].X;
+                    z = zones[i].Z;
+                    return zones[i].Owner != side;
+                }
+            }
+        }
+
+        IReadOnlyList<WarOffensiveView> offs = snap.Offensives;
+        if (offs != null)
+        {
+            for (int i = 0; i < offs.Count; i++)
+            {
+                WarOffensiveView o = offs[i];
+                if (o.Side != side || (frontId > 0 && o.FrontId != frontId) || o.PathZoneIds.Length == 0) continue;
+                for (int p = 0; p < o.PathZoneIds.Length; p++)
+                {
+                    int pid = o.PathZoneIds[p];
+                    for (int zi = 0; zi < zones.Count; zi++)
+                    {
+                        if (zones[zi].Id == pid && zones[zi].Owner != side)
+                        {
+                            zoneId = pid;
+                            resolvedZone = zones[zi];
+                            x = zones[zi].X;
+                            z = zones[zi].Z;
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+}

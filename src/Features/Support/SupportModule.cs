@@ -1,18 +1,44 @@
 using System;
 using BepInEx.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Support.Patches;
 using BoscaliSummer.Features.Support.Presentation;
+using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support;
 
 internal sealed class SupportModule : FeatureModule
 {
     private static readonly string[] Deps = { "wing" };
+    private static readonly Type[] Patches =
+    {
+        typeof(CyberDetectScopePatch),
+        typeof(CyberRadarRangePatch),
+        typeof(CyberLaunchMountPatch),
+        typeof(CyberLaunchFirePatch),
+        typeof(CyberShareBlockPatch),
+        typeof(SofGroundUnitDisabledPatch),
+        typeof(SofAircraftDisabledPatch),
+        typeof(SofHeliWaypointPatch),
+        typeof(FiresMissileStartPatch),
+        typeof(FiresMissileRpcDetonatePatch),
+        typeof(FiresMissileAuthorityPatch),
+        typeof(FiresSensorDegradePatch),
+        typeof(FiresSmokeRadarRangePatch),
+        typeof(SpaceLaunchPadArtPatch),
+        typeof(SpaceOrbitalClientStartPatch),
+        typeof(SpaceOrbitalDetonatePatch),
+        typeof(SpaceOrbitalMotionPatch),
+        typeof(SpaceOrbitalInterceptPatch),
+        typeof(SpaceOrbitalDisarmPatch),
+        typeof(SpaceOrbitalSnapshotPatch),
+    };
 
     public override string Id => "support";
     public override string DisplayName => "Support operations";
     public override string[] Dependencies => Deps;
-    public override Type[] PatchTypes => Array.Empty<Type>();
+    public override Type[] PatchTypes => Patches;
 
     public override void Install(ModuleContext ctx)
     {
@@ -21,10 +47,37 @@ internal sealed class SupportModule : FeatureModule
         SettingsSection settings = ctx.Settings("Support");
         ConfigEntry<bool> enabled = settings.Switch("Enabled", true,
             "Enable the Boscali support board. Turning this off skips the whole feature, " +
-            "including its network handlers and the SUPPORT page. " +
+            "including its network handlers and the OPS page. " +
             "Host-authoritative: on a server, only the host's value applies.");
 
+        OpsNet opsNet = ctx.AddSceneService<OpsNet>(57);
+        OpsService opsService = ctx.AddSceneService<OpsService>(58);
+        opsNet.Configure(opsService);
+        opsService.Configure(enabled, opsNet, ctx.Logger);
+        opsService.RegisterHandler(new CyberOpsHandler());
+        opsService.RegisterHandler(new SofOpsHandler());
+        opsService.RegisterHandler(new FiresOpsHandler());
+        opsService.RegisterHandler(new SpaceOpsHandler());
+        ctx.OnTeardown(opsService.TeardownReset);
+
+        ctx.AddNetMessage<OpsSnapshotMessage>(
+            OpsNet.WriteSnapshot, OpsNet.ReadSnapshot, null, opsNet.ReceiveSnapshot);
+        ctx.AddNetMessage<OpsCallRequestMessage>(
+            OpsNet.WriteCallRequest, OpsNet.ReadCallRequest, opsNet.ReceiveCallRequest, null);
+        ctx.AddNetMessage<OpsCallReplyMessage>(
+            OpsNet.WriteCallReply, OpsNet.ReadCallReply, null, opsNet.ReceiveCallReply);
+        ctx.AddNetMessage<OpsRebuildRequestMessage>(
+            OpsNet.WriteRebuildRequest, OpsNet.ReadRebuildRequest, opsNet.ReceiveRebuildRequest, null);
+
+        if (ctx.Net != null)
+        {
+            ctx.Net.ClientAuthenticated += opsNet.OnServerAuthenticated;
+            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= opsNet.OnServerAuthenticated);
+        }
+        NetHub.ClientStateChanged += opsNet.OnClientState;
+        ctx.OnTeardown(() => NetHub.ClientStateChanged -= opsNet.OnClientState);
+
         if (!Application.isBatchMode)
-            ctx.AddMfdPage(new OpsWipPanel(enabled));
+            ctx.AddMfdPage(new OpsSitesPanel(enabled));
     }
 }
