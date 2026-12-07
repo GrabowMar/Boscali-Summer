@@ -11,7 +11,7 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
   - `BoscaliMod` combines `MissionProfileModule`, `CoreEffectsModules`, and the 10 feature modules; resolves `ModuleGraph` topological dependencies (`Dependencies`); validates unique `PatchTypes` ownership; installs `ModuleContext` services, settings, and Mirage messages; and runs deterministic `Rollback` / `OnTeardown` on scene reload or profile toggle.
 - **Core (`src/Core/`)**: Shared engine & avionics infrastructure (zero feature dependencies):
   - `Ai/` — Pure-C# flight (`Flight/` incl. `GroundOpsMath`), `Tactical/`, `Strategic/`, and `Chatter/`.
-  - `Contracts/` & `State/` — Cross-feature interfaces/bindings (`*State.cs`, `HudBus`, `CoreStateRegistry`).
+  - `Contracts/` & `State/` — Cross-feature interfaces/bindings (`*State.cs` including `WarState` + thin `TheaterState` compatibility facade, `HudBus`, `CoreStateRegistry`).
   - `Diagnostics/` — `ModLog.WarnOnce` (256-key bounded) and `PatchGuard.Report` (256-key bounded).
   - `Game/` — `GameRefs.cs`, `GameAccess`, `BoscaliMission`, `MissionProfile`, `BattleSaves`, `NativeHooks`.
   - `Lifecycle/` & `Services/` — `SceneLifecycle` (`ISceneService`), `ServiceRegistry`, `PhasedGate`.
@@ -26,8 +26,8 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
   - `Mission` — Scripted scenarios, gamemodes, PMC side, Spooktober, ARES.
   - `Multiplayer` — Tactical comms, `SessionNet` handshake/overrides, spawn priority, compat.
   - `Radio` — Broadcast music player and procedural voice chatter.
-  - `Support` — Space/satellite ops, cyber, SOF, frontline calls.
-  - `Theater` — Nation politics, high command, operations, living front, trenches, garrisons, MFD.
+  - `Support` — Site-grounded tactical ops (`OpsService`, 4 families: Fires, Space, Cyber, Sof) bound into `WarState` pools, effects, and contracts.
+  - `Theater` — Unified strategic `War` spine (`Domain/War`, `Runtime/War`, `Presentation/War`: `WarModel`, typed `Effect`s, `WarGeneralAi`, `WarSpineService`, `WarNet`, `WarRegimentSteerer`, `WarStateAdapters`, `WarFrontMapLayer`), `NavalFrontService`, `TerritoryControlView`, `Trenches`, `AirSurvival`, `CombatAdjust`, and `UrbanCombat`.
   - `Wing` — Wingman AI/orders, ground ops, squadron roster/progression, emblems.
   - `World` — Custom maps, terrain, sea structures, weather/clouds.
   - Standard layout per feature:
@@ -36,7 +36,7 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
     - `Presentation/` — MFD panels (`MfdPage`), HUD overlays, and `AvionicsUi` views.
     - `Patches/` — Targeted `[HarmonyPatch]` classes registered by `<Feature>Module.cs`.
     - `Visuals/` (optional) — Shader/mesh helpers. There is no `Assets/` folder: asset files are not in this repo.
-- **Assets (`assets/*.bsa`, never embedded)**: sources and the manifest live in the kit (`nomodkit/mods/boscalisummer/assets/`, `assets.toml`: source file -> logical name, 25 packs). `nomod asset pack` (run by `nomod build`) writes `assets/*.bsa`; the csproj copies them beside the DLL. At runtime `Plugin.Awake` calls `AssetStore.Mount()`, `src/Core/Assets/BsaIndex.cs` indexes every container, and code reads by logical name only through `src/Core/Effects/AssetStore.cs` (`Bytes`, `Text`, `Open`, `Bundle`, `Texture`, `Wav`, ...). Format: `nomodkit/docs/bsa.md`.
+- **Assets (`assets/*.bsa`, never embedded)**: sources and the manifest live in the kit (`nomodkit/mods/boscalisummer/assets/`, `assets.toml`: source file -> logical name, 25 packs). `nomod asset pack` (run by `nomod build`) writes `assets/*.bsa`; the csproj copies them beside the DLL. `nomod package` merges `assets/*.bsa` into a single self-contained `BoscaliSummer.dll` player release via the `BSAPACK1` PE overlay (zero `EmbeddedResource`), while dev builds keep `assets/*.bsa` loose beside the 7 MB DLL. At runtime `Plugin.Awake` calls `AssetStore.Mount()`, `src/Core/Assets/BsaIndex.cs` mounts the overlay (or falls back to adjacent `*.bsa` containers), and code reads by logical name only through `src/Core/Effects/AssetStore.cs` (`Bytes`, `Text`, `Open`, `Bundle`, `Texture`, `Wav`, ...). Format: `nomodkit/docs/bsa.md`.
 
 ## Hard Invariants
 
@@ -80,10 +80,11 @@ dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir=/home/
 ```
 
 Expected results:
-- **Tests (`tests/BoscaliSummer.Tests/`)**: `0 Error(s)`, `0 Warning(s)`, `0 failed` across 8 suites:
+- **Tests (`tests/BoscaliSummer.Tests/`)**: `0 Error(s)`, `0 Warning(s)`, `0 failed` across 10 suites:
   - Core suites (`ModuleGraphTests`, `SettingsTests`, `FlightAiTests`, `TacticalAiTests`, `StrategicAiTests`, `NetTests`)
   - `ArchitectureGuardTests` — enforces Core/Feature isolation, 100% `PatchTypes` parity, zero hot-loop `Find*`, zero empty catches, and valid `shortcut:` triggers.
   - `DomainLogicTests` — exercises pure-C# `GroundOpsMath`, `GarrisonMath`, `Wing/Domain`, `Mission/Domain`, and `Multiplayer/Domain` rules.
+  - `WarSpineTests` & `OpsDomainTests` — exercise the unified `WarModel` / `Effect` strategic spine and 4-family site-grounded `Support` ops domain.
 - **Mod / Solution build**: `0 Error(s)`, `0` C#/analyzer warnings (only the `WarnWhenNoAssetPacks` warning when `assets/*.bsa` are absent; run `nomod asset pack`).
 
 ## Pre-Commit Checklist

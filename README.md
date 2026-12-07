@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.1-alpha"><img src="https://img.shields.io/badge/release-0.2.17.1_Consolidation_1%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.1, Consolidation and Reorganization Update 1/4"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.17.3"><img src="https://img.shields.io/badge/release-0.2.17.3_Consolidation_3%2F4-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.17.3, Consolidation and Reorganization Update 3/4"></a>
   <img src="https://img.shields.io/badge/status-alpha-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: alpha">
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.6-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.6">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -40,7 +40,9 @@ Start with **The Tassara Job** in the mission picker's **Boscali Summer** group:
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
 
-New in **0.2.17.2** (*Consolidation and Reorganization Update 2/4*): the assets leave the DLL as 25 `.bsa` asset packs, Blueprinter is no longer needed, and the content pack loads in under a second.
+New in **0.2.17.3** (*Consolidation and Reorganization Update 3/4*): rebuilt continuous-front strategic war and General Seat STR command, 12 site-grounded OPS actions across CYBER/FIRES/SPACE/SOF, overhauled Nightjar/Skylark/Groza/Vanguard models and Gigafly anomaly, plus a full UI performance overhaul.
+
+In **0.2.17.2** (*Consolidation and Reorganization Update 2/4*): the assets leave the DLL as 25 `.bsa` asset packs, Blueprinter is no longer needed, and the content pack loads in under a second.
 
 In **0.2.17.1** (*Consolidation and Reorganization Update 1/4*): The Tassara Job retold, remade radio chatter, moving weather with real snow, the SPACE front in OPS, the Groza's Skywell keel pod and rebuilt building damage.
 
@@ -196,20 +198,19 @@ The experimental shelf, and nobody has signed off on any of it. Cargo-launched s
 **Then:**
 
 1. Install BepInEx into the game folder, start the game once so it creates its folders, and close it.
-2. Download the **`BoscaliSummer-<version>.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases) (about 850 MB) and extract it into `Nuclear Option/BepInEx/plugins`. You get one folder, about 965 MB on disk:
+2. Download **`BoscaliSummer.dll`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases) (about 920 MB) and put it in `Nuclear Option/BepInEx/plugins/BoscaliSummer` (create the folder if needed):
 
    ```text
-   Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll     (about 8 MB)
-   Nuclear Option/BepInEx/plugins/BoscaliSummer/assets/*.bsa          (25 files: maps, aircraft, sounds, art)
+   Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll     (about 920 MB)
    ```
 
-   The DLL alone is not a complete install: the `assets` folder has to sit next to it.
+   Everything — maps, aircraft, sounds, art and custom content — is inside that one DLL; no `assets` folder or Blueprinter is needed.
 
 3. If you used the stand-alone **Wing Command** mod, delete it — it's built in now, and the old plugin is switched off at startup.
 4. Start the game.
 
-**Updating?** Close the game, delete the old `BepInEx/plugins/BoscaliSummer` folder, extract the new zip in its place, and restart fully after every update.<br>
-**Coming from a single-file install?** Older versions were one `BoscaliSummer.dll` of about 800 MB with everything inside. Delete it before you install — a leftover copy still carries the old content pack. Blueprinter is no longer needed or used; it can stay installed for your other mods.<br>
+**Updating?** Close the game, replace `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll` with the new one (and delete any old `assets` or `Maps` folder from zip/test installs), and restart fully after every update.<br>
+**Coming from a Blueprinter install?** Blueprinter is no longer needed or used by Boscali Summer; it can stay installed for your other mods.<br>
 **Using NOMM, the community mod manager?** Close the game before you enable, disable or update anything in it: NOMM moves switched-off mods to `BepInEx/disabledPlugins`. Boscali Summer isn't in the NOMM catalogue, so install it by hand as above.<br>
 **Uninstalling?** Delete `BepInEx/plugins/BoscaliSummer`. To drop your settings and saved data too, also delete `com.marci.boscalisummer.cfg` and the `BoscaliSummer` folder in `BepInEx/config`.
 
@@ -242,8 +243,8 @@ Start with `BepInEx/LogOutput.log` — copy it **before** you restart, because t
 <summary><b>Nothing from the mod shows up in game</b></summary>
 <br>
 
-- Check the path: `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`, with the `assets` folder of `.bsa` files next to it. Make sure the browser saved the whole zip (about 850 MB).
-- If the log says `assets folder missing next to BoscaliSummer.dll`, only the DLL was installed: extract the whole zip again.
+- Check the path: `BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`. Make sure the browser saved the whole file (about 920 MB).
+- If the log says `no mod assets found in BoscaliSummer.dll or adjacent assets/ folder`, the file is incomplete or you copied a small dev DLL instead of the release DLL: re-download `BoscaliSummer.dll` from the release page.
 - Make sure you have **BepInEx 5**, not 6, and that you started the game once after installing it.
 - Search the log for `Boscali Summer`. No lines at all means BepInEx never loaded the plugin. A `Module failed` line names the module that didn't start and why.
 

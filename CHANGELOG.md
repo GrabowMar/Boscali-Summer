@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.2.17.3 — Consolidation and Reorganization Update 3/4
+
+> **Part three of four.** The strategic war, support operations, aircraft models and the entire UI have been rebuilt underneath — and everything still ships in a single `BoscaliSummer.dll` with no Blueprinter required. Saves and settings carry over.
+> Still an alpha: expect rough edges. Multiplayer is experimental; every player needs the same mod version.
+
+### ⚔️ Rebuilt strategic war & STR command
+
+- **Unified continuous front line:** territory, supply lines, regiments, trenches, doctrines, morale, contracts and world events now run on one shared theater simulation.
+- **General Seat & War Orders** on the rebuilt **STR** MFD and in-flight **C** radial: issue *Hold* / *Attack* / *Fall Back* postures, plan offensives with live odds and buildup ETAs, reassign regiments between fronts, and tune *Careful* / *Balanced* / *Rush* aggressiveness.
+- **Supply & interdiction:** capturing factories cuts enemy supply, and interdicting convoys along feeding links stalls enemy offensive buildups.
+
+### 🎯 Rebuilt OPS support (12 site-grounded actions)
+
+Four support families tied directly to live map sites — destroying a site takes its capability offline:
+
+- **FIRES** (*Artillery*): **BARRAGE**, **PRECISION**, **SMOKE/EMP**
+- **SPACE** (*Satellites & Launch Pads*): **RECON PASS**, **GMTI TRACK**, **ASAT LAUNCH**
+- **CYBER** (*EW Trucks & Data Centers*): **JAM RADAR**, **AD NET DOWN**, **BLACKOUT**
+- **SOF** (*SOF Camps*): **SOF LASE**, **SABOTAGE**, **WATCH POST**
+- Rebuilt **OPS** MFD and radial pickers with range-filtered target choices, map halos, effect previews, and doctrine/weather cost scaling.
+
+### ✈️ Aircraft & anomaly updates
+
+- **XF-72 Nightjar:** lighter overhauled exterior and cockpit geometry, refreshed coating, fin, deck and screen art, damage/heat mechanisms, and orbital intercept wiring.
+- **VS-4 Skylark:** rebuilt cockpit tub, HOTAS, seat and canopy.
+- **KY-44 Groza:** role presets, improved auto-aiming and radial target cycling, welded mesh and LOD fixes, and canopy wipers.
+- **Vanguard:** realistic 3D/PBR store and blueprint models and updated icons.
+- **Gigafly anomaly:** hangar toggle under **MISC > SPOOKTOBER**, AK turret, and native URP/Lit visuals.
+
+### 🖥️ Rebuilt UI & smoother frames
+
+- Overhauled **STR**, **OPS**, **WMC**, Cockpit, Radio and Weather panels with isolated map/HUD canvases, pooled map overlays, dirty-gated weather/HUD views, and zero-allocation text updates.
+- Repaired chatter strip font metric scaling, guarded map relief markers, and removed obsolete scope renderers and dead UI chrome.
+- Audio culling, eliminated per-frame scene scans, improved cloud performance, upgraded instanced urban warzone combat, gun aim assist options, and **NoAtmoFX 1.4** & **SNV** interop.
+
+### 📦 Single-file install & no Blueprinter
+
+- Everything — maps, aircraft, sounds, art, and the Skylark, Vanguard and container-ship content pack — is packed into one self-contained `BoscaliSummer.dll` (about 920 MB) and read directly in place with zero extraction to disk.
+- **Blueprinter is no longer required** — the mod loads its own content pack directly at startup.
+
+### 🌐 Multiplayer & under the hood
+
+- Versioned game-version tag (`_boscalisummer-v0.2.17.3`) so lobbies only match players on the exact same mod version.
+- Host asset-pack verification, hardened war/OPS sync, host battlefield overrides, late-join snapshots, and per-sender throttling.
+- Consolidated 42 legacy micro-modules into 10 standardized feature modules with centralized reflection and clean teardown.
+
+### 📦 Install
+
+1. Download `BoscaliSummer.dll` and put it in `Nuclear Option/BepInEx/plugins/BoscaliSummer/`, replacing the old one. All maps, aircraft, sounds, art and custom content are inside it.
+2. Updating from a zip or `.bsa` test install? Delete the old `assets` or `Maps` folder if present.
+
+Requires **BepInEx 5.4.23+**. Blueprinter is no longer needed (it can stay installed for other mods). Back up saves and settings before updating.
+
 ## 0.2.17.2 — Consolidation and Reorganization Update 2/4
 
 > **Part two of four.** The mod's assets leave the DLL and the mod stops depending on Blueprinter. Saves and settings carry over.
@@ -24,7 +77,7 @@
 ### 📦 Install
 
 1. Delete the old single-file `BoscaliSummer.dll` (it still carries the old content pack), or the whole `Nuclear Option/BepInEx/plugins/BoscaliSummer/` folder.
-2. Extract the release zip into `Nuclear Option/BepInEx/plugins/`. It gives `BoscaliSummer/BoscaliSummer.dll` and `BoscaliSummer/assets/*.bsa`; the DLL alone is not a complete install.
+2. Extract the release zip into a new folder `Nuclear Option/BepInEx/plugins/BoscaliSummer/` (a mod manager does this for you). It gives `BoscaliSummer.dll` and `assets/*.bsa`; the DLL alone is not a complete install.
 
 Requires **BepInEx 5.4.23+**. Blueprinter can stay installed for other mods. Back up saves and settings before updating.
 
