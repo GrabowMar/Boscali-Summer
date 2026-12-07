@@ -15,16 +15,22 @@ internal static class WarSupplyLogic
     public const float ReplacementCost = 15f;
     public const float ReplacementReadinessBoost = 0.25f;
 
+    [ThreadStatic] private static List<byte> tSides;
+    [ThreadStatic] private static Dictionary<int, float> tZoneSupply;
+    [ThreadStatic] private static List<int> tSources;
+    [ThreadStatic] private static Queue<int> tQueue;
+
     public static void TickSupplyAndPools(WarModel model, float dtSeconds)
     {
         if (model == null || !model.HasGraph) return;
         float dt = float.IsFinite(dtSeconds) && dtSeconds > 0f ? dtSeconds : 0f;
 
-        var sides = new List<byte>(4);
+        List<byte> sides = tSides ??= new List<byte>(4);
         CollectOwnedSides(model, sides);
 
         bool anyDirty = false;
-        var zoneSupply = new Dictionary<int, float>(model.Zones.Count);
+        Dictionary<int, float> zoneSupply = tZoneSupply ??= new Dictionary<int, float>(32);
+        zoneSupply.Clear();
         for (int i = 0; i < model.Zones.Count; i++)
             zoneSupply[model.Zones[i].Id] = 0f;
 
@@ -51,7 +57,7 @@ internal static class WarSupplyLogic
         if (anyDirty)
         {
             model.RebuildFrontGeometry();
-            model.MarkDirty();
+            model.MarkGeometryDirty();
         }
 
         for (int s = 0; s < sides.Count; s++)
@@ -135,7 +141,8 @@ internal static class WarSupplyLogic
 
     private static void PropagateSideSupply(WarModel model, byte side, Dictionary<int, float> supplyOut)
     {
-        var sources = new List<int>(8);
+        List<int> sources = tSources ??= new List<int>(8);
+        sources.Clear();
         int fallbackAirbase = 0;
         float bestAirbaseStrength = -1f;
 
@@ -160,7 +167,8 @@ internal static class WarSupplyLogic
         float sideMult = model.EvaluateStat(WarEffectTargetKind.Side, side, "supply", 1f, out bool sideFrozen);
         if (sideFrozen) return;
 
-        var queue = new Queue<int>(sources.Count * 2);
+        Queue<int> queue = tQueue ??= new Queue<int>(16);
+        queue.Clear();
         for (int i = 0; i < sources.Count; i++)
         {
             int sid = sources[i];

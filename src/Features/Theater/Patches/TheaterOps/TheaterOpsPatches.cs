@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Runtime.War;
 
@@ -59,11 +60,15 @@ internal static class MissionPositionDeliveryPriorityPatch
         FactionHQ factionHQ, Transform transform, ref float distance, ref bool __result)
     {
         if (transform == null || WarSpineService.Active == null) return;
-        if (WarSpineService.Active.TryGetActiveOffensiveTarget(factionHQ, out float ox, out float oz) &&
-            transform.GetComponent<VehicleDepot>() != null)
+        try
         {
-            distance = FastMath.Distance(new GlobalPosition(ox, 0f, oz), transform.GlobalPosition());
-            __result = true;
+            if (WarSpineService.Active.TryGetActiveOffensiveTarget(factionHQ, out float ox, out float oz) &&
+                transform.GetComponent<VehicleDepot>() != null)
+            {
+                distance = FastMath.Distance(new GlobalPosition(ox, 0f, oz), transform.GlobalPosition());
+                __result = true;
+            }
         }
+        catch (Exception e) { PatchGuard.Report("TheaterOps.DeliveryPriority", e); }
     }
 }

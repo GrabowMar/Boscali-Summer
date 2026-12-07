@@ -151,6 +151,7 @@ internal sealed class CityLights
     private readonly List<MapBuilding> buildingScratch = new List<MapBuilding>(128);
     private readonly HashSet<int> indexedIds = new HashSet<int>();
     private readonly HashSet<int> subscribedIds = new HashSet<int>();
+    private readonly List<(MapBuilding Building, System.Action Handler)> subscriptions = new List<(MapBuilding, System.Action)>(256);
     private readonly HashSet<Transform> scannedRoots = new HashSet<Transform>();
     private readonly List<Vector3> buildPoints = new List<Vector3>(MaxPerChunk);
     private readonly List<Color32> buildColors = new List<Color32>(MaxPerChunk);
@@ -165,7 +166,7 @@ internal sealed class CityLights
     {
         if (!enabled || Datum.origin == null) { Reset(); return; }
         int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
-        if (subscribedScene != activeScene) { subscribedIds.Clear(); subscribedScene = activeScene; }
+        if (subscribedScene != activeScene) { UnsubscribeAll(); subscribedScene = activeScene; }
         if (indexed && indexedScene != activeScene) Reset();
         if (night <= .01f && !indexed) return;
         if (!indexed) Index();
@@ -186,7 +187,7 @@ internal sealed class CityLights
         if (Datum.origin == null) return;
         indexed = true;
         indexedScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
-        if (subscribedScene != indexedScene) { subscribedIds.Clear(); subscribedScene = indexedScene; }
+        if (subscribedScene != indexedScene) { UnsubscribeAll(); subscribedScene = indexedScene; }
         indexedIds.Clear();
         scannedRoots.Clear();
 
@@ -207,7 +208,11 @@ internal sealed class CityLights
                     chunks[key] = c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
                 c.Buildings.Add(b);
                 if (subscribedIds.Add(id))
-                    b.onBuildingDestroy += () => { if (chunks.TryGetValue(key, out Chunk current)) current.Dirty = true; };
+                {
+                    System.Action handler = () => { if (chunks.TryGetValue(key, out Chunk current)) current.Dirty = true; };
+                    b.onBuildingDestroy += handler;
+                    subscriptions.Add((b, handler));
+                }
             }
         }
 
@@ -301,10 +306,22 @@ internal sealed class CityLights
 
     internal void Reset()
     {
+        UnsubscribeAll();
         foreach (Chunk c in chunks.Values) if (c.Root != null) Object.Destroy(c.Root);
         chunks.Clear();
         indexed = false;
         indexedScene = -1;
         live = 0;
+    }
+
+    private void UnsubscribeAll()
+    {
+        for (int i = 0; i < subscriptions.Count; i++)
+        {
+            (MapBuilding building, System.Action handler) = subscriptions[i];
+            if (building != null) building.onBuildingDestroy -= handler;
+        }
+        subscriptions.Clear();
+        subscribedIds.Clear();
     }
 }

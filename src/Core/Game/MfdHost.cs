@@ -25,6 +25,9 @@ internal static class MfdSlots
 
 internal static class MfdBezel
 {
+    private static readonly HashSet<Button> boundButtons = new HashSet<Button>();
+    private static readonly List<Button> deadButtons = new List<Button>(8);
+
     public static bool TryClaim(
         string id, bool preferLeft, VirtualMFD mfd,
         out List<Button> buttons, out List<MFDScreen> screens, out int slot, out bool left)
@@ -63,7 +66,28 @@ internal static class MfdBezel
         return false;
     }
 
-    public static void Release(string id) => BezelRegistry.Release(id);
+    public static void Release(string id)
+    {
+        BezelRegistry.Release(id);
+        PruneDeadButtons();
+    }
+
+    internal static void ClearBoundButtons()
+    {
+        boundButtons.Clear();
+        deadButtons.Clear();
+    }
+
+    private static void PruneDeadButtons()
+    {
+        if (boundButtons.Count == 0) return;
+        deadButtons.Clear();
+        foreach (Button button in boundButtons)
+            if (button == null) deadButtons.Add(button);
+        for (int i = 0; i < deadButtons.Count; i++)
+            boundButtons.Remove(deadButtons[i]);
+        deadButtons.Clear();
+    }
 
     public static bool Bind(VirtualMFD mfd, List<Button> buttons, List<MFDScreen> screens,
         int slot, bool left, MFDScreen screen)
@@ -81,7 +105,8 @@ internal static class MfdBezel
         bezel.gameObject.SetActive(DynamicMap.mapMaximized);
         bezel.enabled = true;
         bezel.interactable = true;
-        if (bezel.onClick.GetPersistentEventCount() == 0)
+        PruneDeadButtons();
+        if (bezel.onClick.GetPersistentEventCount() == 0 && boundButtons.Add(bezel))
         {
             VirtualMFD owner = mfd;
             bool onLeft = left;

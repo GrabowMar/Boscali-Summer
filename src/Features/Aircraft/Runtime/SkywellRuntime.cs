@@ -81,8 +81,8 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService
         strikes.Clear();
         breaks.Clear();
         prefs.Clear();
-        SkywellBoard.Views.Clear();
-        SkywellBoard.HotLockUntil = 0f;
+        SkywellBoard.Clear();
+        SkywellStations.Clear();
     }
 
     public static void Toggle(Aircraft tanker)
@@ -769,6 +769,14 @@ internal static class SkywellBoard
             any = true;
         }
     }
+
+    public static void Clear()
+    {
+        Views.Clear();
+        tracks.Clear();
+        boundsCache.Clear();
+        HotLockUntil = 0f;
+    }
 }
 
 internal readonly struct SkywellSlot
@@ -788,6 +796,8 @@ internal readonly struct SkywellSlot
 internal static class SkywellStations
 {
     private static readonly Dictionary<WeaponInfo, string> Names = new Dictionary<WeaponInfo, string>();
+
+    public static void Clear() => Names.Clear();
 
     public static bool Skip(WeaponStation s)
     {

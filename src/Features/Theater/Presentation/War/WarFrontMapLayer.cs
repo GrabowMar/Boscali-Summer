@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Theater.Runtime.War;
 
 namespace BoscaliSummer.Features.Theater.Presentation.War;
 
@@ -144,7 +145,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         float factor = map.mapDisplayFactor, screenScale = Mathf.Abs(mapRoot.lossyScale.x);
         if (!float.IsFinite(screenScale) || screenScale < 0.001f || (!projected && (!float.IsFinite(factor) || factor <= 1e-6f))) { HideLayer(); return; }
 
-        int warRev = WarState.Revision, previewRev = WarState.PreviewRevision, opsRev = WarState.OpsRevision;
+        int warGeoRev = WarSpineService.ActiveGeometryRevision, previewRev = WarState.PreviewRevision, opsRev = WarState.OpsRevision;
         string causal = IsCausalFresh(WarState.GameTime) ? WarState.LastCausalSentence : string.Empty;
         FactionHQ hq = map.HQ;
         FactionHQ traceHq = hq;
@@ -168,40 +169,49 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             (Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.0005f, lastScreenScale * 0.008f) ||
              Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.008f));
 
-        bool dataDirty = !wasVisible || warRev != lastWarRevision || previewRev != lastPreviewRevision || opsRev != lastOpsRevision ||
+        bool meshDirty = !wasVisible || warGeoRev != lastWarRevision || previewRev != lastPreviewRevision || opsRev != lastOpsRevision ||
                          projected != lastProjected || projRev != lastProjectionRevision || hq != lastHq ||
                          frontTraceHash != lastFrontTraceHash ||
                          layerEnabled != lastLayerEnabled || showFronts != lastShowFronts ||
-                         showOperation != lastShowOperation || showSorties != lastShowSorties ||
-                         poolBal != lastPoolBalance || poolInc != lastPoolIncome || doctrine != lastDoctrine ||
-                         !string.Equals(causal, lastCausalShown, StringComparison.Ordinal);
+                         showOperation != lastShowOperation || showSorties != lastShowSorties;
+        bool stripDirty = meshDirty ||
+                          poolBal != lastPoolBalance || poolInc != lastPoolIncome || doctrine != lastDoctrine ||
+                          !string.Equals(causal, lastCausalShown, StringComparison.Ordinal);
 
         bool zoomDirty = false;
         if (scaleChanged || factorChanged) { if (!wasVisible || now >= nextZoomRebuildAt) { zoomDirty = true; nextZoomRebuildAt = now + 0.12f; pendingZoomSettle = true; } }
         else if (pendingZoomSettle && now >= nextZoomRebuildAt) { pendingZoomSettle = false; if (zoomDrifted) zoomDirty = true; }
 
-        bool staticDirty = dataDirty || zoomDirty;
-        bool animDirty = !staticDirty && now >= nextAnimRebuildAt;
-        if (!staticDirty && !animDirty) return;
+        bool staticMeshDirty = meshDirty || zoomDirty;
+        bool animDirty = !staticMeshDirty && now >= nextAnimRebuildAt;
+        if (!staticMeshDirty && !stripDirty && !animDirty) return;
 
-        if (staticDirty)
+        WarSnapshotView snapshot = WarState.Snapshot;
+        if (staticMeshDirty || stripDirty)
         {
-            if (dataDirty) pendingZoomSettle = false;
+            if (meshDirty) pendingZoomSettle = false;
             wasVisible = true;
-            lastWarRevision = warRev; lastPreviewRevision = previewRev; lastOpsRevision = opsRev;
+            lastWarRevision = warGeoRev; lastPreviewRevision = previewRev; lastOpsRevision = opsRev;
             lastProjected = projected; lastProjectionRevision = projRev;
-            lastScreenScale = screenScale; lastFactor = factor; lastHq = hq;
+            lastHq = hq;
             lastFrontTraceHash = frontTraceHash;
             lastLayerEnabled = layerEnabled; lastShowFronts = showFronts;
             lastShowOperation = showOperation; lastShowSorties = showSorties;
             lastCausalShown = causal; lastPoolBalance = poolBal; lastPoolIncome = poolInc; lastDoctrine = doctrine;
+            if (staticMeshDirty) { lastScreenScale = screenScale; lastFactor = factor; }
 
             RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
-            RebuildStatic(WarState.Snapshot, WarState.ActivePreview, causal, hasPool, poolBal, poolInc, doctrine, viewport, hq, traceHq, traceGrid, layerEnabled, showFronts, showOperation, showSorties, projected, factor, 1f / screenScale);
+            if (staticMeshDirty)
+                RebuildStatic(snapshot, WarState.ActivePreview, causal, hasPool, poolBal, poolInc, doctrine, viewport, hq, traceHq, traceGrid, layerEnabled, showFronts, showOperation, showSorties, projected, factor, 1f / screenScale);
+            else
+                UpdatePlanStrip(snapshot, causal, hasPool, poolBal, poolInc, doctrine, viewport, localSide);
         }
 
-        nextAnimRebuildAt = now + AnimIntervalSeconds;
-        RebuildAnim(WarState.Snapshot, hq, layerEnabled, showOperation, showSorties, projected, lastFactor, 1f / lastScreenScale, now);
+        if (staticMeshDirty || animDirty)
+        {
+            nextAnimRebuildAt = now + AnimIntervalSeconds;
+            RebuildAnim(snapshot, hq, layerEnabled, showOperation, showSorties, projected, lastFactor, 1f / lastScreenScale, now);
+        }
     }
 
     private void HideLayer()
@@ -293,11 +303,18 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             if (showOperation) DrawRegiments(buf, snapshot.Regiments, zones, projected, factor, px, localSide);
         }
         vector.Commit();
+        UpdatePlanStrip(snapshot, causalSentence, hasPool, poolBalance, poolIncomePerMin, doctrine, viewport, localSide);
+    }
 
+    private void UpdatePlanStrip(
+        WarSnapshotView snapshot, string causalSentence,
+        bool hasPool, int poolBalance, int poolIncomePerMin, WarDoctrine doctrine,
+        RectTransform viewport, byte localSide)
+    {
         if (viewport == null) { planStrip.Hide(); return; }
 
         string poolText = hasPool ? "POOL " + poolBalance.ToString(CultureInfo.InvariantCulture) + " (" + (poolIncomePerMin >= 0 ? "+" : "") + poolIncomePerMin.ToString(CultureInfo.InvariantCulture) + "/m)" : string.Empty;
-        float blueShare = ComputeMomentumShare(zones, localSide != 0 ? localSide : (byte)1);
+        float blueShare = ComputeMomentumShare(snapshot.Zones, localSide != 0 ? localSide : (byte)1);
         string docText = doctrine switch { WarDoctrine.TotalWar => "TOTAL WAR", WarDoctrine.Fortress => "FORTRESS", WarDoctrine.ShadowWar => "SHADOW WAR", _ => "NO DOC" };
         bool docActive = doctrine != WarDoctrine.None;
 

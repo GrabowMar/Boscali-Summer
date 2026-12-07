@@ -14,8 +14,17 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 
 internal sealed partial class WingService
 {
+    private struct AirThreatEntry
+    {
+        public Aircraft Unit;
+        public Vec3 Pos;
+    }
+
     private readonly OutnumberedJudge judge = new OutnumberedJudge();
     private float outnumberedClock, hostilesAt = float.NegativeInfinity, threatsAt = float.NegativeInfinity;
+    private readonly List<AirThreatEntry> airThreatCache = new List<AirThreatEntry>(64);
+    private FactionHQ airThreatHq;
+    private float airThreatAt = float.NegativeInfinity;
     private readonly Unit[] othersTargets = new Unit[FormationCatalog.MaxSlots];
     private readonly ThreatRow[] threats = new ThreatRow[WingThreatList.Max];
     private int hostilesNear, threatCount;
@@ -46,6 +55,9 @@ internal sealed partial class WingService
     {
         claims.ClearAll();
         destroyedReported.Clear();
+        airThreatCache.Clear();
+        airThreatHq = null;
+        airThreatAt = float.NegativeInfinity;
         reallocateClock = outnumberedClock = 0f;
         judge.Reset();
         LastHostiles = 0;
@@ -53,14 +65,21 @@ internal sealed partial class WingService
 
     public bool MayEngage(out int hostiles, out int members, Func<WingMember, bool> who = null) => Odds(out hostiles, out members, true, who);
 
-    private bool Odds(out int hostiles, out int members, bool order, Func<WingMember, bool> who = null)
+    private bool Odds(out int hostiles, out int members, bool order, Func<WingMember, bool> who = null) =>
+        OddsCore(out hostiles, out members, order, -1, who);
+
+    private bool OddsForElement(int element, out int hostiles, out int members, bool order) =>
+        OddsCore(out hostiles, out members, order, element, null);
+
+    private bool OddsCore(out int hostiles, out int members, bool order, int element, Func<WingMember, bool> who)
     {
         hostiles = members = 0;
         Vec3 sum = default;
         Aircraft any = null;
         foreach (WingMember m in Members)
         {
-            if (m.Released || m.OnGround || m.Recovery != null || !m.Alive || (who != null && !who(m))) continue;
+            if (m.Released || m.OnGround || m.Recovery != null || !m.Alive) continue;
+            if (element >= 0 ? ElementOf(m) != element : (who != null && !who(m))) continue;
             members++;
             sum += m.Aircraft.GlobalPosition().ToVec3();
             any = m.Aircraft;
@@ -129,18 +148,42 @@ internal sealed partial class WingService
         OutnumberedJudge.IsAirThreat(hq.IsTargetPositionAccurate(enemy, TargetAccuracyMetres), enemy.radarAlt,
             enemy.definition != null ? enemy.definition.roleIdentity.antiAir : 0f);
 
-    private static int CountHostiles(Aircraft a, Vec3 centre)
+    private List<AirThreatEntry> GetAirThreats(FactionHQ hq)
     {
-        FactionHQ hq = a != null ? a.NetworkHQ : null;
-        if (hq == null || hq.trackingDatabase == null) return 0;
-        float r2 = OutnumberedJudge.RadiusMetres * OutnumberedJudge.RadiusMetres;
-        int n = 0;
+        if (hq == null || hq.trackingDatabase == null)
+        {
+            airThreatCache.Clear();
+            airThreatHq = null;
+            return airThreatCache;
+        }
+        if (ReferenceEquals(airThreatHq, hq) && missionTime >= airThreatAt && missionTime - airThreatAt < 0.2f)
+            return airThreatCache;
+
+        airThreatCache.Clear();
+        airThreatHq = hq;
+        airThreatAt = missionTime;
         foreach (KeyValuePair<PersistentID, TrackingInfo> pair in hq.trackingDatabase)
         {
             TrackingInfo t = pair.Value;
             if (t == null || !t.TryGetUnit(out Unit u) || !(u is Aircraft enemy) || u.disabled || u.NetworkHQ == null || u.NetworkHQ == hq) continue;
-            if ((t.GetPosition().ToVec3() - centre).SqrLength > r2) continue;
-            if (IsAirThreat(hq, enemy)) n++;
+            if (!IsAirThreat(hq, enemy)) continue;
+            airThreatCache.Add(new AirThreatEntry { Unit = enemy, Pos = t.GetPosition().ToVec3() });
+        }
+        return airThreatCache;
+    }
+
+    private int CountHostiles(Aircraft a, Vec3 centre)
+    {
+        FactionHQ hq = a != null ? a.NetworkHQ : null;
+        if (hq == null || hq.trackingDatabase == null) return 0;
+        List<AirThreatEntry> enemies = GetAirThreats(hq);
+        float r2 = OutnumberedJudge.RadiusMetres * OutnumberedJudge.RadiusMetres;
+        int n = 0;
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            AirThreatEntry e = enemies[i];
+            if (e.Unit == null || e.Unit.disabled) continue;
+            if ((e.Pos - centre).SqrLength <= r2) n++;
         }
         return n;
     }
@@ -454,17 +497,17 @@ internal sealed partial class WingService
             }
             if (!idle || hq == null || hq.trackingDatabase == null) continue;
             Unit threat = null;
-            foreach (KeyValuePair<PersistentID, TrackingInfo> pair in hq.trackingDatabase)
+            List<AirThreatEntry> enemies = GetAirThreats(hq);
+            for (int i = 0; i < enemies.Count; i++)
             {
-                TrackingInfo t = pair.Value;
-                if (t == null || !t.TryGetUnit(out Unit u) || !(u is Aircraft enemy) || u.disabled || u.NetworkHQ == null || u.NetworkHQ == hq) continue;
-                if (!AreaGuard.Inside(area, t.GetPosition().ToVec3()) || !IsAirThreat(hq, enemy)) continue;
-                threat = u; break;
+                AirThreatEntry entry = enemies[i];
+                if (entry.Unit == null || entry.Unit.disabled || !AreaGuard.Inside(area, entry.Pos)) continue;
+                threat = entry.Unit;
+                break;
             }
             if (threat == null) { guardFighting[e] = false; continue; }
-            if (!Odds(out _, out _, false, m => ElementOf(m) == element)) continue;
-            int n = EngageAll(m => ElementOf(m) == element && !m.Engaged && DoctrineFor(m).Targets != TargetPolicy.Hold
-                && AreaGuard.MayEngage(area, Horizontal(m.Last.Pos, area.Center), missionTime - m.TakenBackAt));
+            if (!OddsForElement(element, out _, out _, false)) continue;
+            int n = EngageGuardingElement(element, area);
             if (n > 0 && !guardFighting[e])
                 WingLog.Logger?.LogInfo($"[Wing] element {ElementRoster.Letter(e)} {AreaGuard.Word(area)}: {threat.unitName} inside the area, {n} engaging");
             guardFighting[e] = n > 0 || guardFighting[e];
@@ -473,28 +516,45 @@ internal sealed partial class WingService
 
     public int Engage(Func<WingMember, bool> who = null) { Unclaim(who); return EngageAll(who); }
 
+    private int EngageGuardingElement(int element, WingTask area)
+    {
+        int n = 0;
+        foreach (WingMember m in Members)
+        {
+            if (!m.Sendable || ElementOf(m) != element || m.Engaged || DoctrineFor(m).Targets == TargetPolicy.Hold) continue;
+            if (!AreaGuard.MayEngage(area, Horizontal(m.Last.Pos, area.Center), missionTime - m.TakenBackAt)) continue;
+            if (TryEngageMember(m)) n++;
+        }
+        return n;
+    }
+
     private int EngageAll(Func<WingMember, bool> who = null)
     {
         int n = 0;
         foreach (WingMember m in Members)
         {
             if (!m.Sendable || (who != null && !who(m))) continue;
-            if (!m.Engaged && Unready(m) != null) continue;
-            m.AssignedTarget = null;
-            m.Pilot.SetPrimaryTarget(null);
-            if (m.Engaged) { n++; continue; }
-            PilotBaseState combat = NativeCombatState(m.Pilot);
-            if (combat == null) continue;
-            EndDefence(m);
-            m.Engaged = true;
-            m.NoTargetClock = 0f;
-            if (m.Pilot.flightInfo != null) m.Pilot.flightInfo.EnemyContact = true;
-            m.Pilot.SwitchState(combat);
-            if (!ReferenceEquals(m.Pilot.currentState, combat)) { m.Engaged = false; continue; }
-            Events.Push(new WingEvent { Time = missionTime, Member = m.Seat, Kind = WingEventKind.Engaged, Reason = TransitionReason.Commanded });
-            n++;
+            if (TryEngageMember(m)) n++;
         }
         return n;
+    }
+
+    private bool TryEngageMember(WingMember m)
+    {
+        if (!m.Engaged && Unready(m) != null) return false;
+        m.AssignedTarget = null;
+        m.Pilot.SetPrimaryTarget(null);
+        if (m.Engaged) return true;
+        PilotBaseState combat = NativeCombatState(m.Pilot);
+        if (combat == null) return false;
+        EndDefence(m);
+        m.Engaged = true;
+        m.NoTargetClock = 0f;
+        if (m.Pilot.flightInfo != null) m.Pilot.flightInfo.EnemyContact = true;
+        m.Pilot.SwitchState(combat);
+        if (!ReferenceEquals(m.Pilot.currentState, combat)) { m.Engaged = false; return false; }
+        Events.Push(new WingEvent { Time = missionTime, Member = m.Seat, Kind = WingEventKind.Engaged, Reason = TransitionReason.Commanded });
+        return true;
     }
 
     public string WhyNoneFight(Func<WingMember, bool> who)

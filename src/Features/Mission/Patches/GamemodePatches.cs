@@ -4,6 +4,7 @@ using System.Reflection;
 using HarmonyLib;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Mission.Domain;
 using BoscaliSummer.Features.Mission.Runtime;
 
@@ -27,7 +28,12 @@ internal static class GamemodeKillPatch
 {
     private static void Prefix(MessageManager __instance, PersistentID killerID, PersistentID killedID)
     {
-        if (__instance.IsServer && GamemodeRuntime.Active != null) GamemodeRuntime.Active.Kill(killerID, killedID);
+        try
+        {
+            if (__instance != null && __instance.IsServer && GamemodeRuntime.Active != null)
+                GamemodeRuntime.Active.Kill(killerID, killedID);
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.GamemodeKill", e); }
     }
 }
 
@@ -37,7 +43,12 @@ internal static class GamemodeCargoPatch
 {
     private static void Postfix(Spawner __instance, Unit __result, Unit owner, Player player)
     {
-        if (__instance.IsServer && __result != null && GamemodeRuntime.Active != null) GamemodeRuntime.Active.CargoReleased(__result, owner, player);
+        try
+        {
+            if (__instance != null && __instance.IsServer && __result != null && GamemodeRuntime.Active != null)
+                GamemodeRuntime.Active.CargoReleased(__result, owner, player);
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.GamemodeCargo", e); }
     }
 }
 
@@ -48,25 +59,33 @@ internal static class GamemodeTrySpawnAircraftPatch
     private static bool Prefix(Airbase __instance, Player player, AircraftDefinition definition,
         LiveryKey livery, Loadout loadout, float fuelLevel, ref Airbase.TrySpawnResult __result)
     {
-        if (GamemodeRuntime.Competitive && GameAccess.IsServer() &&
-            !(GamemodeRuntime.CanFly && GamemodeRuntime.Active != null && GamemodeRuntime.Active.AllowsHeavyweightSpawn(__instance, player)))
+        try
         {
-            __result = new Airbase.TrySpawnResult(false, null, false);
-            return false;
+            if (GamemodeRuntime.Competitive && GameAccess.IsServer() &&
+                !(GamemodeRuntime.CanFly && GamemodeRuntime.Active != null && GamemodeRuntime.Active.AllowsHeavyweightSpawn(__instance, player)))
+            {
+                __result = new Airbase.TrySpawnResult(false, null, false);
+                return false;
+            }
+            if (FuzzballFlight.Active)
+            {
+                __result = FuzzballFlight.Spawn(__instance, player, definition, livery, loadout, fuelLevel);
+                return false;
+            }
+            return true;
         }
-        if (FuzzballFlight.Active)
-        {
-            __result = FuzzballFlight.Spawn(__instance, player, definition, livery, loadout, fuelLevel);
-            return false;
-        }
-        return true;
+        catch (Exception e) { PatchGuard.Report("Mission.GamemodeTrySpawnAircraft", e); return true; }
     }
 }
 
 [HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.AddScore))]
 internal static class GamemodeScorePatch
 {
-    private static bool Prefix() => !GamemodeRuntime.Competitive;
+    private static bool Prefix()
+    {
+        try { return !GamemodeRuntime.Competitive; }
+        catch (Exception e) { PatchGuard.Report("Mission.GamemodeScore", e); return true; }
+    }
 }
 
 [HarmonyPatch(typeof(Hangar), "SpawnAircraft")]
@@ -74,11 +93,16 @@ internal static class HeavyweightQueuedSpawnPatch
 {
     private static bool Prefix(Hangar __instance, Player player)
     {
-        if (GamemodeRuntime.Kind != GameModeKind.Heavyweight) return true;
-        if (GamemodeRuntime.CanFly && player != null && player.HQ == (__instance.attachedUnit != null ? __instance.attachedUnit.NetworkHQ : null) &&
-            GamemodeRuntime.Active != null && GamemodeRuntime.Active.AllowsHeavyweightSpawn(__instance.parentAirbase, player)) return true;
-        if (player != null && __instance.IsServer) player.RpcClearSpawnPending();
-        return false;
+        try
+        {
+            if (GamemodeRuntime.Kind != GameModeKind.Heavyweight) return true;
+            if (__instance != null && GamemodeRuntime.CanFly && player != null &&
+                player.HQ == (__instance.attachedUnit != null ? __instance.attachedUnit.NetworkHQ : null) &&
+                GamemodeRuntime.Active != null && GamemodeRuntime.Active.AllowsHeavyweightSpawn(__instance.parentAirbase, player)) return true;
+            if (player != null && __instance != null && __instance.IsServer) player.RpcClearSpawnPending();
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.HeavyweightQueuedSpawn", e); return true; }
     }
 }
 
@@ -87,9 +111,13 @@ internal static class FuzzballAircraftListPatch
 {
     private static bool Prefix(Airbase __instance, ref List<AircraftDefinition> __result)
     {
-        if (!FuzzballFlight.Active) return true;
-        __result = FuzzballFlight.AircraftFor(__instance);
-        return false;
+        try
+        {
+            if (!FuzzballFlight.Active) return true;
+            __result = FuzzballFlight.AircraftFor(__instance);
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballAircraftList", e); return true; }
     }
 }
 
@@ -98,9 +126,13 @@ internal static class FuzzballCanSpawnPatch
 {
     private static bool Prefix(Airbase __instance, AircraftDefinition definition, ref bool __result)
     {
-        if (!FuzzballFlight.Active) return true;
-        __result = !__instance.disabled && FuzzballFlight.Allowed(__instance.CurrentHQ, definition);
-        return false;
+        try
+        {
+            if (!FuzzballFlight.Active) return true;
+            __result = __instance != null && !__instance.disabled && FuzzballFlight.Allowed(__instance.CurrentHQ, definition);
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballCanSpawn", e); return true; }
     }
 }
 
@@ -109,9 +141,13 @@ internal static class FuzzballHangarsPatch
 {
     private static bool Prefix(Airbase __instance, ref bool __result)
     {
-        if (!FuzzballFlight.Active) return true;
-        __result = FuzzballFlight.AircraftFor(__instance).Count > 0;
-        return false;
+        try
+        {
+            if (!FuzzballFlight.Active) return true;
+            __result = FuzzballFlight.AircraftFor(__instance).Count > 0;
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballHangars", e); return true; }
     }
 }
 
@@ -120,27 +156,46 @@ internal static class FuzzballDefinitionPatch
 {
     private static void Postfix(UnitDefinition __instance, ref bool __result)
     {
-        if (FuzzballFlight.Active && __result && FuzzballFlight.Surface(__instance)) __result = false;
+        try
+        {
+            if (FuzzballFlight.Active && __result && FuzzballFlight.Surface(__instance)) __result = false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballDefinition", e); }
     }
 }
 
 [HarmonyPatch(typeof(Spawner), nameof(Spawner.SpawnSavedUnit))]
 internal static class FuzzballSavedSpawnPatch
 {
-    private static bool Prefix(SavedUnit savedUnit) => !FuzzballFlight.Active ||
-        savedUnit is SavedAircraft || savedUnit is SavedMissile || savedUnit is SavedScenery;
+    private static bool Prefix(SavedUnit savedUnit)
+    {
+        try
+        {
+            return !FuzzballFlight.Active ||
+                savedUnit is SavedAircraft || savedUnit is SavedMissile || savedUnit is SavedScenery;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballSavedSpawn", e); return true; }
+    }
 }
 
 [HarmonyPatch(typeof(MountedCargo), nameof(MountedCargo.Fire))]
 internal static class FuzzballCargoPatch
 {
-    private static bool Prefix() => !FuzzballFlight.Active;
+    private static bool Prefix()
+    {
+        try { return !FuzzballFlight.Active; }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballCargo", e); return true; }
+    }
 }
 
 [HarmonyPatch(typeof(MountedTroops), nameof(MountedTroops.Fire))]
 internal static class FuzzballTroopsPatch
 {
-    private static bool Prefix() => !FuzzballFlight.Active;
+    private static bool Prefix()
+    {
+        try { return !FuzzballFlight.Active; }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballTroops", e); return true; }
+    }
 }
 
 [HarmonyPatch(typeof(VehicleDepot), nameof(VehicleDepot.TrySpawnVehicle))]
@@ -148,9 +203,13 @@ internal static class FuzzballDepotPatch
 {
     private static bool Prefix(ref bool __result)
     {
-        if (!FuzzballFlight.Active) return true;
-        __result = false;
-        return false;
+        try
+        {
+            if (!FuzzballFlight.Active) return true;
+            __result = false;
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballDepot", e); return true; }
     }
 }
 
@@ -159,22 +218,34 @@ internal static class FuzzballPilotPatch
 {
     private static bool Prefix(Aircraft __instance, int pilotNumber)
     {
-        if (!FuzzballFlight.Active) return true;
-        if (__instance.IsServer && __instance.pilots != null && pilotNumber >= 0 && pilotNumber < __instance.pilots.Length)
-            __instance.pilots[pilotNumber].ejected = true;
-        return false;
+        try
+        {
+            if (!FuzzballFlight.Active) return true;
+            if (__instance != null && __instance.IsServer && __instance.pilots != null &&
+                pilotNumber >= 0 && pilotNumber < __instance.pilots.Length)
+                __instance.pilots[pilotNumber].ejected = true;
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballPilot", e); return true; }
     }
 }
 
 [HarmonyPatch(typeof(NuclearOption.SavedMission.Mission), nameof(NuclearOption.SavedMission.Mission.OnSceneLoaded))]
 internal static class FuzzballSceneReadyPatch
 {
-    private static void Postfix() => FuzzballFlight.SceneReady();
+    private static void Postfix()
+    {
+        try { FuzzballFlight.SceneReady(); }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballSceneReady", e); }
+    }
 }
 
 [HarmonyPatch]
 internal static class CompetitiveFactoryPatch
 {
+    private static bool Prepare() =>
+        GameRefs.NativeCore.FactoryProduceUnit != null || GameRefs.NativeCore.FactoryProduceWarhead != null;
+
     private static IEnumerable<MethodBase> TargetMethods()
     {
         if (GameRefs.NativeCore.FactoryProduceUnit != null)
@@ -183,5 +254,9 @@ internal static class CompetitiveFactoryPatch
             yield return GameRefs.NativeCore.FactoryProduceWarhead;
     }
 
-    private static bool Prefix() => !GamemodeRuntime.Competitive;
+    private static bool Prefix()
+    {
+        try { return !GamemodeRuntime.Competitive; }
+        catch (Exception e) { PatchGuard.Report("Mission.CompetitiveFactory", e); return true; }
+    }
 }

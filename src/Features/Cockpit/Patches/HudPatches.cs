@@ -214,7 +214,17 @@ internal static class MarkerColorPatch
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
     [HarmonyAfter("com.marci.boscalisummer.module.wing")]
-    private static void Postfix(HUDUnitMarker __instance) => MarkerInk.Capture(__instance);
+    private static void Postfix(HUDUnitMarker __instance)
+    {
+        try
+        {
+            if (__instance != null) MarkerInk.Capture(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.MarkerColor", e);
+        }
+    }
 }
 
 internal static class ShotFeed

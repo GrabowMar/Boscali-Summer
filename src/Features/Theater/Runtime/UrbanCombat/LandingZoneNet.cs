@@ -263,7 +263,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
             !MissionProfile.AllowsModule("urban-combat") || sender == null || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+            !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
         Aircraft aircraft = player.Aircraft;
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != player.HQ) return;
         if (message.HasZone && (!float.IsFinite(message.X) || !float.IsFinite(message.Z))) return;
@@ -273,10 +273,13 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         Apply(aircraft, message.HasZone, message.X, message.Z);
     }
 
-    internal void ReceiveEvent(INetworkPlayer _, LandingZoneEvent message)
+    internal void ReceiveEvent(INetworkPlayer sender, LandingZoneEvent message)
     {
+        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = networkManager != null ? networkManager.Client : null;
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat")) return;
+            !MissionProfile.AllowsModule("urban-combat") || client == null || !client.Active || !client.IsConnected ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player)) return;
         if (message.HasZone && (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z))) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) ||
             !(unit is Aircraft ac) || ac.disabled) return;

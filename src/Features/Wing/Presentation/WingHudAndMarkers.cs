@@ -1092,7 +1092,8 @@ internal static class WingMarkerBadge
             && known.CommandBrackets == presentation.CommandBrackets
             && string.Equals(known.StatusText, status, StringComparison.Ordinal);
 
-        if (sameState && !wantLayer && known.Layer == null) return;
+        if (sameState && (!wantLayer || known.Layer != null)) return;
+        bool ringChanged = known.Outline != presentation.Outline || (outlinedRing && known.Color != color);
         known.Outline = presentation.Outline;
         known.Color = color;
         known.CommandBrackets = presentation.CommandBrackets;
@@ -1103,11 +1104,11 @@ internal static class WingMarkerBadge
             AvBind.Active(known.Layer, false);
             AvBind.Active(known.Selection, false);
             AvBind.Active(known.Status, false);
-            ringsDirty = true;
+            if (ringChanged) ringsDirty = true;
             return;
         }
 
-        if (outlinedRing) ringsDirty = true;
+        if (ringChanged) ringsDirty = true;
         if (!wantLayer)
         {
             AvBind.Active(known.Layer, false);

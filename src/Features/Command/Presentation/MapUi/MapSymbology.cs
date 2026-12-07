@@ -73,6 +73,7 @@ internal static class MapSymbology
         Image image = icon.iconImage;
         bool show = Enabled && image != null && image.enabled && icon.gameObject.activeInHierarchy;
         if (symbol.Plate.enabled != show) symbol.Plate.enabled = show;
+        if (symbol.Plate.raycastTarget != show) symbol.Plate.raycastTarget = show;
         if (!show) return;
         Transform transform = image.transform;
         var glyphRect = transform as RectTransform;
@@ -96,7 +97,11 @@ internal static class MapSymbology
     internal static void Release(UnitMapIcon icon)
     {
         if (icon == null || !symbols.TryGetValue(icon, out Symbol symbol) || symbol == NotApplicable) return;
-        if (symbol.Plate != null && symbol.Plate.enabled) symbol.Plate.enabled = false;
+        if (symbol.Plate != null)
+        {
+            if (symbol.Plate.enabled) symbol.Plate.enabled = false;
+            if (symbol.Plate.raycastTarget) symbol.Plate.raycastTarget = false;
+        }
         Image image = icon.iconImage;
         if (image != null && symbol.GlyphSprite != null && image.sprite == symbol.GlyphSprite &&
             symbol.Original != null) image.sprite = symbol.Original;
@@ -172,7 +177,7 @@ internal static class MapSymbology
         var go = new GameObject("NOAvionics.MapPlate", typeof(RectTransform), typeof(Image));
         go.transform.SetParent(layer, false);
         symbol.Plate = go.GetComponent<Image>();
-        symbol.Plate.raycastTarget = true;
+        symbol.Plate.raycastTarget = false;
         symbol.Plate.color = Color.clear;
         go.AddComponent<UnitHitTarget>().Icon = icon;
         symbol.Plate.enabled = false;
@@ -212,5 +217,27 @@ internal static class MapSymbology
             symbols.Remove(stale[i]);
         }
         stale.Clear();
+    }
+
+    internal static void Reset()
+    {
+        foreach (KeyValuePair<UnitMapIcon, Symbol> entry in symbols)
+        {
+            Symbol symbol = entry.Value;
+            if (symbol == null || symbol == NotApplicable) continue;
+            if (entry.Key != null)
+            {
+                Image image = entry.Key.iconImage;
+                if (image != null && symbol.GlyphSprite != null && image.sprite == symbol.GlyphSprite &&
+                    symbol.Original != null) image.sprite = symbol.Original;
+            }
+            if (symbol.Plate != null) Object.Destroy(symbol.Plate.gameObject);
+        }
+        symbols.Clear();
+        stale.Clear();
+        if (layer != null) Object.Destroy(layer.gameObject);
+        layer = null;
+        layerScale = 1f;
+        nextSweep = 0f;
     }
 }

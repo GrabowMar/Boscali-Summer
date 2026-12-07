@@ -168,9 +168,13 @@ internal static class MapGround
         if (instance == null) return;
         MapEntry entry = MapCatalog.All.FirstOrDefault(e => instance.name == e.Manifest.prefabName ||
             instance.name.StartsWith(e.Manifest.prefabName + "(", StringComparison.Ordinal));
-        if (entry == null) return;
-        entry.Live = instance;
         MapSettingsManager manager = SceneSingleton<MapSettingsManager>.i;
+        if (entry == null)
+        {
+            MapCatalog.CloseOthers(null, manager);
+            return;
+        }
+        entry.Live = instance;
         MapCatalog.CloseOthers(entry, manager);
         MapScenery.AttachInstances(entry, instance.transform);
         if (entry.Field != null) MapTerrain.AttachLive(entry, instance.transform);

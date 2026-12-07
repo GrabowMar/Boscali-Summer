@@ -10,33 +10,55 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
-[HarmonyPatch(typeof(CameraCockpitState), "UpdateState")]
+[HarmonyPatch]
 internal static class CockpitHeadRotationPatch
 {
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.CameraCockpitStateUpdateState;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static void Postfix(CameraStateManager cam)
     {
-        CockpitImmersionService manager = CockpitImmersionService.Live;
-        if (manager == null || cam == null || cam.currentState != cam.cockpitState) return;
-        manager.ApplyCameraOffset(cam);
+        try
+        {
+            CockpitImmersionService manager = CockpitImmersionService.Live;
+            if (manager == null || cam == null || cam.currentState != cam.cockpitState) return;
+            manager.ApplyCameraOffset(cam);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.CockpitHeadRotation", ex); }
     }
 }
 
-[HarmonyPatch(typeof(CameraCockpitState), "LeaveState")]
+[HarmonyPatch]
 internal static class CockpitHeadResetPatch
 {
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.CameraCockpitStateLeaveState;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static void Prefix()
     {
-        if (CockpitImmersionService.Live != null) CockpitImmersionService.Live.RemoveCameraOffset();
+        try
+        {
+            if (CockpitImmersionService.Live != null) CockpitImmersionService.Live.RemoveCameraOffset();
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.CockpitHeadReset", ex); }
     }
 }
 
-[HarmonyPatch(typeof(Gun), "SpawnBullet")]
+[HarmonyPatch]
 internal static class GunShotShakePatch
 {
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.GunSpawnBullet;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static void Postfix(Gun __instance)
     {
-        if (CockpitImmersionService.IsCockpitActive && ReferenceEquals(__instance.attachedUnit, CockpitImmersionService.FollowingUnit))
-            CockpitImmersionService.OnGunShot(__instance);
+        if (__instance == null) return;
+        try
+        {
+            if (CockpitImmersionService.IsCockpitActive && ReferenceEquals(__instance.attachedUnit, CockpitImmersionService.FollowingUnit))
+                CockpitImmersionService.OnGunShot(__instance);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.GunShotShake", ex); }
     }
 }
 
@@ -60,12 +82,17 @@ internal static class PlayerHitPatch
 
     private static void Postfix(Aircraft __instance, DamageInfo __1)
     {
-        if (CockpitImmersionService.IsCockpitActive && ReferenceEquals(__instance, CockpitImmersionService.FollowingUnit))
+        if (__instance == null) return;
+        try
         {
-            float pierce = __1.pierceDamage.Decompress(), blast = __1.blastDamage.Decompress();
-            VisorEvents.Hit(pierce, blast);
-            if (CockpitImmersionService.Live != null) CockpitImmersionService.Live.OnPlayerHit(pierce, blast);
+            if (CockpitImmersionService.IsCockpitActive && ReferenceEquals(__instance, CockpitImmersionService.FollowingUnit))
+            {
+                float pierce = __1.pierceDamage.Decompress(), blast = __1.blastDamage.Decompress();
+                VisorEvents.Hit(pierce, blast);
+                if (CockpitImmersionService.Live != null) CockpitImmersionService.Live.OnPlayerHit(pierce, blast);
+            }
         }
+        catch (Exception ex) { PatchGuard.Report("Immersion.PlayerHit", ex); }
     }
 }
 
@@ -113,11 +140,14 @@ internal static class SoftTones
     }
 }
 
-[HarmonyPatch(typeof(RadarWarning), "Start")]
+[HarmonyPatch]
 internal static class RadarToneCapturePatch
 {
     internal static AudioClip VanillaNew;
     internal static AudioClip VanillaExisting;
+
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.RadarWarningStart;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(AudioClip ___radarWarningNew, AudioClip ___radarWarningExisting)
     {
@@ -137,23 +167,27 @@ internal static class RadarToneSwapPatch
 
     private static bool Prefix(ref AudioClip audioClip)
     {
-        if (!SoftTones.On || audioClip == null) return true;
-        float now = Time.unscaledTime;
-        if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaNew))
+        try
         {
-            if (now - lastNew < NewGap) return false;
-            lastNew = now;
-            lastSweep = now;
-            AudioClip soft = SfxClips.Get("radar-new");
-            if (soft != null) audioClip = soft;
+            if (!SoftTones.On || audioClip == null) return true;
+            float now = Time.unscaledTime;
+            if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaNew))
+            {
+                if (now - lastNew < NewGap) return false;
+                lastNew = now;
+                lastSweep = now;
+                AudioClip soft = SfxClips.Get("radar-new");
+                if (soft != null) audioClip = soft;
+            }
+            else if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaExisting))
+            {
+                if (now - lastSweep < SweepGap) return false;
+                lastSweep = now;
+                AudioClip soft = SfxClips.Get("radar-sweep");
+                if (soft != null) audioClip = soft;
+            }
         }
-        else if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaExisting))
-        {
-            if (now - lastSweep < SweepGap) return false;
-            lastSweep = now;
-            AudioClip soft = SfxClips.Get("radar-sweep");
-            if (soft != null) audioClip = soft;
-        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.RadarToneSwap", ex); }
         return true;
     }
 }
@@ -165,6 +199,8 @@ internal static class MissileAlarmSoftPatch
     {
         public AudioClip[] Clips;
         public AudioClip Alert;
+        public AudioClip[] SoftClips;
+        public AudioClip SoftAlert;
     }
 
     private static readonly ConditionalWeakTable<object, Vanilla> vanilla = new ConditionalWeakTable<object, Vanilla>();
@@ -175,33 +211,49 @@ internal static class MissileAlarmSoftPatch
 
     private static void Prefix(object __instance, ref AudioClip[] ___alarmClips, ref AudioClip ___alertClip)
     {
-        if (!vanilla.TryGetValue(__instance, out Vanilla original))
+        if (__instance == null) return;
+        try
         {
-            original = new Vanilla { Clips = ___alarmClips, Alert = ___alertClip };
-            vanilla.Add(__instance, original);
+            if (!vanilla.TryGetValue(__instance, out Vanilla original))
+            {
+                original = new Vanilla { Clips = ___alarmClips, Alert = ___alertClip };
+                vanilla.Add(__instance, original);
+            }
+            if (original.Clips == null || original.Clips.Length == 0) return;
+            if (!SoftTones.On)
+            {
+                ___alarmClips = original.Clips;
+                ___alertClip = original.Alert;
+                return;
+            }
+            if (original.SoftClips == null)
+            {
+                var clips = new AudioClip[original.Clips.Length];
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    clips[i] = SfxClips.Get(i == 0 ? "missile-alarm-0" : i == 1 ? "missile-alarm-1" : "missile-alarm-2");
+                    if (clips[i] == null) clips[i] = original.Clips[i];
+                }
+                original.SoftClips = clips;
+                AudioClip alert = SfxClips.Get("missile-alert");
+                original.SoftAlert = alert != null ? alert : original.Alert;
+            }
+            ___alarmClips = original.SoftClips;
+            ___alertClip = original.SoftAlert;
         }
-        if (original.Clips == null || original.Clips.Length == 0) return;
-        if (!SoftTones.On)
-        {
-            ___alarmClips = original.Clips;
-            ___alertClip = original.Alert;
-            return;
-        }
-        var clips = new AudioClip[original.Clips.Length];
-        for (int i = 0; i < clips.Length; i++)
-        {
-            clips[i] = SfxClips.Get(i == 0 ? "missile-alarm-0" : i == 1 ? "missile-alarm-1" : "missile-alarm-2");
-            if (clips[i] == null) clips[i] = original.Clips[i];
-        }
-        ___alarmClips = clips;
-        ___alertClip = SfxClips.Get("missile-alert");
-        if (___alertClip == null) ___alertClip = original.Alert;
+        catch (Exception ex) { PatchGuard.Report("Immersion.MissileAlarmSoft", ex); }
     }
 }
 
 [HarmonyPatch]
 internal static class InterfaceSoftPatch
 {
+    private static bool Prepare()
+    {
+        using IEnumerator<MethodBase> e = TargetMethods().GetEnumerator();
+        return e.MoveNext();
+    }
+
     private static IEnumerable<MethodBase> TargetMethods()
     {
         if (GameRefs.NativeCore.SoundManagerPlayInterfaceOneShot != null)
@@ -216,7 +268,11 @@ internal static class InterfaceSoftPatch
 
     private static void Prefix(ref AudioClip audioClip)
     {
-        if (SoftTones.On) audioClip = SoftTones.Soften(audioClip);
+        try
+        {
+            if (SoftTones.On) audioClip = SoftTones.Soften(audioClip);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.InterfaceSoft", ex); }
     }
 }
 
@@ -225,10 +281,14 @@ internal static class StallHornPatch
 {
     private static void Postfix(AudioSource ___hornSource, ref AudioClip ___stallVoice)
     {
-        if (!SoftTones.On) return;
-        AudioClip horn = SfxClips.Get("stall-horn"), voice = SfxClips.Get("vo-stall");
-        if (___hornSource != null && horn != null) ___hornSource.clip = horn;
-        if (voice != null) ___stallVoice = voice;
+        try
+        {
+            if (!SoftTones.On) return;
+            AudioClip horn = SfxClips.Get("stall-horn"), voice = SfxClips.Get("vo-stall");
+            if (___hornSource != null && horn != null) ___hornSource.clip = horn;
+            if (voice != null) ___stallVoice = voice;
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.StallHorn", ex); }
     }
 }
 
@@ -237,7 +297,11 @@ internal static class RpmWarningSoftPatch
 {
     private static void Postfix(AudioSource ___warningSource)
     {
-        if (SoftTones.On && ___warningSource != null) ___warningSource.clip = SoftTones.Soften(___warningSource.clip);
+        try
+        {
+            if (SoftTones.On && ___warningSource != null) ___warningSource.clip = SoftTones.Soften(___warningSource.clip);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.RpmWarningSoft", ex); }
     }
 }
 
@@ -246,39 +310,58 @@ internal static class VrsWarningSoftPatch
 {
     private static void Postfix(AudioSource ___warningSource)
     {
-        if (SoftTones.On && ___warningSource != null) ___warningSource.clip = SoftTones.Soften(___warningSource.clip);
+        try
+        {
+            if (SoftTones.On && ___warningSource != null) ___warningSource.clip = SoftTones.Soften(___warningSource.clip);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.VrsWarningSoft", ex); }
     }
 }
 
 [HarmonyPatch(typeof(BulletSim.Bullet), nameof(BulletSim.Bullet.TrajectoryTrace))]
 internal static class NearMissCrackPatch
 {
-    private static void Prefix(BulletSim.Bullet __instance, out GlobalPosition __state) => __state = __instance.position;
+    private static bool Prepare() => GameRefs.NativeCore.BulletTrajectoryTrace != null;
+
+    private static void Prefix(BulletSim.Bullet __instance, out GlobalPosition __state) =>
+        __state = __instance != null ? __instance.position : default;
 
     private static void Postfix(BulletSim.Bullet __instance, GlobalPosition __state, Transform muzzle, WeaponInfo info, Unit owner,
         bool hasCamera, GlobalPosition cameraPos)
     {
-        if (!WorldFx.CrackArmed || muzzle != null || !hasCamera) return;
-        NearMissCrack.Consider(__state, __instance.position, __instance.velocity, info, owner, cameraPos);
+        if (__instance == null) return;
+        try
+        {
+            if (!WorldFx.CrackArmed || muzzle != null || !hasCamera) return;
+            NearMissCrack.Consider(__state, __instance.position, __instance.velocity, info, owner, cameraPos);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.NearMissCrack", ex); }
     }
 }
 
-[HarmonyPatch(typeof(ExplosionAudioManager.ManagedExplosion), nameof(ExplosionAudioManager.ManagedExplosion.Play))]
+[HarmonyPatch]
 internal static class ExplosionMufflePatch
 {
     private const float CanopyCutoffHz = 3200f;
 
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.ManagedExplosionPlay;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static void Postfix(AudioSource ___audioSource, AudioLowPassFilter ___filter)
     {
-        if (CockpitImmersionService.IsCockpitActive && ___audioSource != null)
+        try
         {
-            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
-            Camera eye = cameraState != null ? cameraState.mainCamera : null;
-            if (eye != null) ExplosionFlash.Report(___audioSource.transform.position, eye.transform.position);
+            if (CockpitImmersionService.IsCockpitActive && ___audioSource != null)
+            {
+                CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+                Camera eye = cameraState != null ? cameraState.mainCamera : null;
+                if (eye != null) ExplosionFlash.Report(___audioSource.transform.position, eye.transform.position);
+            }
+            if (!WorldFx.MuffleArmed || !CockpitImmersionService.IsCockpitActive || ___audioSource == null || ___filter == null) return;
+            ___audioSource.bypassEffects = false;
+            ___filter.cutoffFrequency = Mathf.Min(___filter.cutoffFrequency, CanopyCutoffHz);
         }
-        if (!WorldFx.MuffleArmed || !CockpitImmersionService.IsCockpitActive || ___audioSource == null || ___filter == null) return;
-        ___audioSource.bypassEffects = false;
-        ___filter.cutoffFrequency = Mathf.Min(___filter.cutoffFrequency, CanopyCutoffHz);
+        catch (Exception ex) { PatchGuard.Report("Immersion.ExplosionMuffle", ex); }
     }
 }
 
@@ -347,14 +430,24 @@ internal static class ParkedEnterPatch
 {
     private static void Postfix(PilotParkedState __instance, Pilot pilot)
     {
-        if (WorldFx.ParkedArmed && pilot != null) ParkedAircraft.Enter(__instance, pilot.aircraft);
+        if (__instance == null) return;
+        try
+        {
+            if (WorldFx.ParkedArmed && pilot != null) ParkedAircraft.Enter(__instance, pilot.aircraft);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.ParkedEnter", ex); }
     }
 }
 
 [HarmonyPatch(typeof(PilotParkedState), nameof(PilotParkedState.LeaveState))]
 internal static class ParkedLeavePatch
 {
-    private static void Postfix(PilotParkedState __instance) => ParkedAircraft.Leave(__instance);
+    private static void Postfix(PilotParkedState __instance)
+    {
+        if (__instance == null) return;
+        try { ParkedAircraft.Leave(__instance); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.ParkedLeave", ex); }
+    }
 }
 
 [HarmonyPatch]
@@ -365,23 +458,35 @@ internal static class ParkedNavLightPatch
 
     private static void Prefix(ref bool enabled, Aircraft ___aircraft)
     {
-        if (enabled && ParkedAircraft.IsQuiet(___aircraft)) enabled = false;
+        try
+        {
+            if (enabled && ParkedAircraft.IsQuiet(___aircraft)) enabled = false;
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.ParkedNavLight", ex); }
     }
 }
 
-[HarmonyPatch(typeof(Shockwave), "Start")]
+[HarmonyPatch]
 internal static class NuclearShockwavePatch
 {
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.ShockwaveStart;
+    private static bool Prepare() => TargetMethod() != null;
+
     private static void Postfix(Shockwave __instance, float ___yieldKilotons)
     {
-        if (__instance == null || ___yieldKilotons < BoscaliSummer.Core.Math.NuclearBlastMath.MinYieldKt) return;
-        Vector3 local = __instance.transform.position;
-        Vector3 global = Datum.origin != null ? local.ToGlobalPosition().AsVector3() : local;
-        WeatherState.ReportNuclearFlash(global, ___yieldKilotons, Time.time);
-        CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
-        Camera eye = cams != null ? cams.mainCamera : null;
-        if (eye != null && CockpitImmersionService.IsCockpitActive)
-            ExplosionFlash.ReportNuclear(local, eye.transform.position, ___yieldKilotons);
-        WorldFx.OnNuclearBlast(global, ___yieldKilotons);
+        if (__instance == null) return;
+        try
+        {
+            if (___yieldKilotons < BoscaliSummer.Core.Math.NuclearBlastMath.MinYieldKt) return;
+            Vector3 local = __instance.transform.position;
+            Vector3 global = Datum.origin != null ? local.ToGlobalPosition().AsVector3() : local;
+            WeatherState.ReportNuclearFlash(global, ___yieldKilotons, Time.time);
+            CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+            Camera eye = cams != null ? cams.mainCamera : null;
+            if (eye != null && CockpitImmersionService.IsCockpitActive)
+                ExplosionFlash.ReportNuclear(local, eye.transform.position, ___yieldKilotons);
+            WorldFx.OnNuclearBlast(global, ___yieldKilotons);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.NuclearShockwave", ex); }
     }
 }

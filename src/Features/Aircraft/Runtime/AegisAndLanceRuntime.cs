@@ -19,6 +19,7 @@ internal sealed class AegisService : MonoBehaviour, ISceneService
         DroneRoster.Clear();
         AegisTrigger.Clear();
         AlexService.Reset();
+        ThreatScan.Clear();
     }
 }
 

@@ -37,6 +37,7 @@ internal static class HellInfectionDamage
         internal int Anchor;
     }
 
+    private static readonly Collider[] OverlapScratch = new Collider[2048];
     private static readonly List<Field> Fields = new List<Field>();
     private static readonly Queue<Field> Discovery = new Queue<Field>();
     private static readonly Queue<Job> Preparation = new Queue<Job>();
@@ -59,11 +60,16 @@ internal static class HellInfectionDamage
         if (!GameAccess.IsServer() || zone.Infection == null || zone.SurfaceValid == null) return;
         var field = new Field { Zone = zone, Infection = zone.Infection };
         Vector3 center = zone.Center.ToLocalPosition();
-        field.Scan = Physics.OverlapBox(center + Vector3.up * 100f, new Vector3(zone.Radius, 600f, zone.Radius),
-            Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+        int hitCount = Physics.OverlapBoxNonAlloc(center + Vector3.up * 100f, new Vector3(zone.Radius, 600f, zone.Radius),
+            OverlapScratch, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
         Fields.Add(field);
-        if (field.Scan.Length > 0) Discovery.Enqueue(field);
-        else field.Scan = null;
+        if (hitCount > 0)
+        {
+            field.Scan = new Collider[hitCount];
+            Array.Copy(OverlapScratch, field.Scan, hitCount);
+            Array.Clear(OverlapScratch, 0, hitCount);
+            Discovery.Enqueue(field);
+        }
         AddUnits(field);
     }
 
@@ -84,9 +90,7 @@ internal static class HellInfectionDamage
         if (now >= nextUnits)
         {
             nextUnits = now + 2f;
-            for (int i = Fields.Count - 1; i >= 0; i--)
-                if (Live(Fields[i])) AddUnits(Fields[i]);
-                else Fields.RemoveAt(i);
+            AddUnitsForLiveFields();
         }
         for (int budget = 48; budget > 0 && Discovery.Count > 0 && Stopwatch.GetTimestamp() < end; budget--)
         {
@@ -132,18 +136,52 @@ internal static class HellInfectionDamage
         if (subject == null || Attempted.Contains(subject.GetInstanceID()) || !field.Seen.Add(subject.GetInstanceID())) return;
         Preparation.Enqueue(new Job { Field = field, Subject = subject });
     }
-    private static void AddUnits(Field field)
+    private static void AddUnitsForLiveFields()
     {
-        foreach (Unit unit in UnitRegistry.allUnits) if (unit is Building building) Add(building);
-        if (field.Zone.Base != null && field.Zone.Base.buildings != null) foreach (Building building in field.Zone.Base.buildings) Add(building);
-        void Add(Building building)
+        for (int i = Fields.Count - 1; i >= 0; i--)
+            if (!Live(Fields[i])) Fields.RemoveAt(i);
+        if (Fields.Count == 0) return;
+
+        foreach (Unit unit in UnitRegistry.allUnits)
         {
-            if (building == null) return;
+            if (!(unit is Building building) || building == null) continue;
             GlobalPosition at = building.transform.position.ToGlobalPosition();
             float extra = building.definition != null ? Mathf.Max(256f, Mathf.Max(building.definition.width, building.definition.length)) : 512f;
-            if (Mathf.Abs(at.x - field.Zone.Center.x) <= field.Zone.Radius + extra &&
-                Mathf.Abs(at.z - field.Zone.Center.z) <= field.Zone.Radius + extra) Enqueue(field, building);
+            for (int f = 0; f < Fields.Count; f++)
+                TryAddBuildingAt(Fields[f], building, at, extra);
         }
+
+        for (int f = 0; f < Fields.Count; f++)
+        {
+            Field field = Fields[f];
+            if (field.Zone.Base != null && field.Zone.Base.buildings != null)
+                foreach (Building building in field.Zone.Base.buildings)
+                    TryAddBuilding(field, building);
+        }
+    }
+
+    private static void AddUnits(Field field)
+    {
+        foreach (Unit unit in UnitRegistry.allUnits)
+            if (unit is Building building) TryAddBuilding(field, building);
+        if (field.Zone.Base != null && field.Zone.Base.buildings != null)
+            foreach (Building building in field.Zone.Base.buildings)
+                TryAddBuilding(field, building);
+    }
+
+    private static void TryAddBuilding(Field field, Building building)
+    {
+        if (building == null) return;
+        GlobalPosition at = building.transform.position.ToGlobalPosition();
+        float extra = building.definition != null ? Mathf.Max(256f, Mathf.Max(building.definition.width, building.definition.length)) : 512f;
+        TryAddBuildingAt(field, building, at, extra);
+    }
+
+    private static void TryAddBuildingAt(Field field, Building building, GlobalPosition at, float extra)
+    {
+        if (Mathf.Abs(at.x - field.Zone.Center.x) <= field.Zone.Radius + extra &&
+            Mathf.Abs(at.z - field.Zone.Center.z) <= field.Zone.Radius + extra)
+            Enqueue(field, building);
     }
 
     private static Target Cache(Component subject)

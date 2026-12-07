@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using BepInEx.Configuration;
+using UnityEngine.SceneManagement;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Patches;
 using BoscaliSummer.Features.World.Presentation;
@@ -101,8 +102,11 @@ internal sealed class WorldModule : FeatureModule
         WeatherState.Director.Bind(weather.Hold, weather.Resume, weather.OpenConsole);
         WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value;
 
+        SceneManager.sceneLoaded += OnSceneLoaded;
+
         ctx.OnTeardown(() =>
         {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
             WeatherState.ClearBindings();
             CanopyGlassResolver.ResetForScene();
             HighAltitudeSky.Clear();
@@ -116,7 +120,13 @@ internal sealed class WorldModule : FeatureModule
             MapTerrain.BindMode(null);
             MapScenery.Configure(null);
             MapCatalog.Log = null;
+            MapCatalog.CloseOthers(null, null);
             MapKitCatalog.Close();
         });
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode != LoadSceneMode.Additive) MapCatalog.CloseUnusedIfNotPlaying();
     }
 }

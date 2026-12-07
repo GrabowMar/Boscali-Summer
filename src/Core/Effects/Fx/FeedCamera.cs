@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -40,7 +42,28 @@ internal sealed class FeedCamera
 
     internal static void TrackCameraData(UniversalAdditionalCameraData data)
     {
-        if (data != null) KnownCameraData.Add(data);
+        if (data == null) return;
+        if (KnownCameraData.Count >= 64)
+        {
+            PruneScratch.Clear();
+            foreach (UniversalAdditionalCameraData known in KnownCameraData)
+                if (known == null) PruneScratch.Add(known);
+            for (int i = 0; i < PruneScratch.Count; i++) KnownCameraData.Remove(PruneScratch[i]);
+            PruneScratch.Clear();
+        }
+        KnownCameraData.Add(data);
+    }
+
+    internal static void ReleaseAll()
+    {
+        Lenses.Clear();
+        KnownCameraData.Clear();
+        PruneScratch.Clear();
+        if (noise != null)
+        {
+            UnityEngine.Object.Destroy(noise);
+            noise = null;
+        }
     }
 
     internal static void CollectProtectedStacks(HashSet<VolumeStack> protectedStacks)
@@ -184,10 +207,34 @@ internal sealed class FeedCamera
     public void Release()
     {
         Lenses.Remove(cam);
-        if (cam != null) UnityEngine.Object.Destroy(cam.gameObject);
+        if (cam != null)
+        {
+            cam.enabled = false;
+            if (cam.TryGetComponent(out UniversalAdditionalCameraData data))
+            {
+                KnownCameraData.Remove(data);
+                if (ReferenceEquals(data.volumeStack, stack)) data.volumeStack = null;
+            }
+            UnityEngine.Object.Destroy(cam.gameObject);
+        }
         cam = null;
 
-        if (stack != null && ReferenceEquals(VolumeManager.instance.stack, stack)) VolumeManager.instance.ResetMainStack();
+        if (stack != null)
+        {
+            VolumeManager manager = VolumeManager.instance;
+            if (manager != null)
+            {
+                if (ReferenceEquals(manager.stack, stack)) manager.ResetMainStack();
+                VolumeStack defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStack != null
+                    ? GameRefs.UrpRefs.VolumeManagerDefaultStack.GetValue(manager) as VolumeStack
+                    : null;
+                if (!ReferenceEquals(stack, defaultStack)) stack.Dispose();
+            }
+            else
+            {
+                stack.Dispose();
+            }
+        }
 
         stack = null;
         ours = null;
@@ -227,16 +274,35 @@ internal sealed class FeedCamera
     }
 }
 
-[HarmonyPatch(typeof(UniversalAdditionalCameraData), "GetOrCreateVolumeStack")]
+[HarmonyPatch]
 internal static class FeedStackRecoveryPatch
 {
+    private static MethodBase TargetMethod() => GameRefs.UrpRefs.CameraDataGetOrCreateVolumeStack;
+    private static bool Prepare() => TargetMethod() != null;
+
     [HarmonyPostfix]
     private static void Postfix(UniversalAdditionalCameraData __instance)
     {
-        FeedCamera.TrackCameraData(__instance);
-        VolumeStack stack = __instance.volumeStack;
-        if (stack == null || stack.GetComponent<DepthOfField>() != null) return;
-        __instance.volumeStack = VolumeManager.instance.CreateStack();
-        Plugin.Logger?.LogWarning($"Replaced a disposed VolumeStack on camera '{__instance.name}'.");
+        if (__instance == null) return;
+        try
+        {
+            FeedCamera.TrackCameraData(__instance);
+            VolumeStack stack = __instance.volumeStack;
+            if (stack == null || stack.GetComponent<DepthOfField>() != null) return;
+            VolumeManager manager = VolumeManager.instance;
+            if (manager == null) return;
+            VolumeStack replacement = manager.CreateStack();
+            VolumeStack defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStack != null
+                ? GameRefs.UrpRefs.VolumeManagerDefaultStack.GetValue(manager) as VolumeStack
+                : null;
+            if (ReferenceEquals(manager.stack, stack)) manager.ResetMainStack();
+            __instance.volumeStack = replacement;
+            if (!ReferenceEquals(stack, defaultStack)) stack.Dispose();
+            Plugin.Logger?.LogWarning($"Replaced a disposed VolumeStack on camera '{__instance.name}'.");
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report("FeedStackRecoveryPatch.Postfix", ex);
+        }
     }
 }

@@ -51,6 +51,8 @@ internal sealed class RadioProgram : IDisposable
     public bool IsPlaying => State == Transport.Playing;
     public bool IsPaused => State == Transport.Paused;
     public string LastError { get; private set; }
+    public int ClipGeneration { get; private set; }
+    public int ErrorRevision { get; private set; }
 
     public float Duration =>
         currentClip != null ? currentClip.length : 0f;
@@ -114,6 +116,7 @@ internal sealed class RadioProgram : IDisposable
         if (clip == null || !Prepare())
         {
             LastError = clip == null ? "No clip" : "Mixer unavailable";
+            ErrorRevision++;
             return false;
         }
 
@@ -128,6 +131,7 @@ internal sealed class RadioProgram : IDisposable
         if (string.IsNullOrEmpty(path) || !Prepare())
         {
             LastError = "No file";
+            ErrorRevision++;
             return false;
         }
 
@@ -154,6 +158,7 @@ internal sealed class RadioProgram : IDisposable
             pendingCoroutine = null;
             State = currentClip != null ? Transport.Playing : Transport.Stopped;
             LastError = "Could not open " + title;
+            ErrorRevision++;
             logger?.LogWarning(name + " track open failed: " + e.Message);
             return false;
         }
@@ -226,6 +231,7 @@ internal sealed class RadioProgram : IDisposable
             {
                 State = currentClip != null ? Transport.Playing : Transport.Stopped;
                 LastError = "Skipped unreadable track";
+                ErrorRevision++;
                 logger?.LogWarning(name + " could not decode a local track: " + request.error);
                 return;
             }
@@ -236,6 +242,7 @@ internal sealed class RadioProgram : IDisposable
                 DestroyClip(clip, true);
                 State = currentClip != null ? Transport.Playing : Transport.Stopped;
                 LastError = "Skipped empty track";
+                ErrorRevision++;
                 return;
             }
 
@@ -247,6 +254,7 @@ internal sealed class RadioProgram : IDisposable
             if (generation != loadGeneration) return;
             State = currentClip != null ? Transport.Playing : Transport.Stopped;
             LastError = "Skipped unreadable track";
+            ErrorRevision++;
             logger?.LogWarning(name + " track load failed: " + e.Message);
         }
         finally
@@ -302,6 +310,7 @@ internal sealed class RadioProgram : IDisposable
         currentGain = incomingGain;
         currentSource.volume = Level(currentGain);
         pendingCoroutine = null;
+        ClipGeneration++;
         State = paused ? Transport.Paused : Transport.Playing;
     }
 

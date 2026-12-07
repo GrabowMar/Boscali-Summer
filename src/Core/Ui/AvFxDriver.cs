@@ -81,6 +81,28 @@ public static class AvFxDriver
         Shader.SetGlobalFloat(ShaderIds.NOA_FxTier, (float)Tier);
     }
 
+    internal static void Teardown()
+    {
+        if (updater != null)
+        {
+            UnityEngine.Object.Destroy(updater.gameObject);
+            updater = null;
+        }
+        if (fx != null)
+        {
+            UnityEngine.Object.Destroy(fx);
+            fx = null;
+        }
+        if (glass != null)
+        {
+            UnityEngine.Object.Destroy(glass);
+            glass = null;
+        }
+        GlitchSource = null;
+        Changed = null;
+        kick = 0f;
+    }
+
     private sealed class Updater : MonoBehaviour
     {
         private float glitch, sentGlitch = -1f;

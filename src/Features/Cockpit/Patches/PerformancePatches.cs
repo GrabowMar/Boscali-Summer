@@ -12,8 +12,18 @@ namespace BoscaliSummer.Features.Cockpit.Patches;
 internal static class RemoteTurretSearchPatch
 {
     [HarmonyPrefix]
-    private static bool Prefix() =>
-        !ModuleServices.TryGet(out ClientSavings savings) || savings == null || !savings.SkipTurretSearch;
+    private static bool Prefix()
+    {
+        try
+        {
+            return !ModuleServices.TryGet(out ClientSavings savings) || savings == null || !savings.SkipTurretSearch;
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Cockpit.RemoteTurretSearch", e);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch(typeof(Turret), "FixedUpdate")]
@@ -22,9 +32,18 @@ internal static class SleepingTurretPatch
     [HarmonyPrefix]
     private static bool Prefix(Turret __instance)
     {
-        if (!ModuleServices.TryGet(out ClientSavings savings) || savings == null || !savings.HasSleeping) return true;
-        Unit unit = __instance.GetAttachedUnit();
-        return unit == null || !savings.Sleeping(unit) || unit.IsServer || unit.LocalSim;
+        try
+        {
+            if (__instance == null || !ModuleServices.TryGet(out ClientSavings savings) || savings == null || !savings.HasSleeping)
+                return true;
+            Unit unit = __instance.GetAttachedUnit();
+            return unit == null || !savings.Sleeping(unit) || unit.IsServer || unit.LocalSim;
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Cockpit.SleepingTurret", e);
+            return true;
+        }
     }
 }
 
@@ -32,9 +51,19 @@ internal static class SleepingTurretPatch
 internal static class DistantTracerPatch
 {
     [HarmonyPrefix]
-    private static bool Prefix(bool ___visualOnly, Transform muzzle, bool tracer) =>
-        !___visualOnly || muzzle == null || !ModuleServices.TryGet(out ClientSavings savings) || savings == null ||
-        savings.KeepTracer(muzzle.position, tracer);
+    private static bool Prefix(bool ___visualOnly, Transform muzzle, bool tracer)
+    {
+        try
+        {
+            return !___visualOnly || muzzle == null || !ModuleServices.TryGet(out ClientSavings savings) || savings == null ||
+                savings.KeepTracer(muzzle.position, tracer);
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Cockpit.DistantTracer", e);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch]
@@ -48,8 +77,18 @@ internal static class AudioSourcePlayGuardPatch
     }
 
     [HarmonyPrefix]
-    private static bool Prefix(AudioSource __instance) =>
-        __instance != null && __instance.enabled && BaseGameTuning.ShouldAllowAudioPlay(__instance);
+    private static bool Prefix(AudioSource __instance)
+    {
+        try
+        {
+            return __instance != null && __instance.enabled && BaseGameTuning.ShouldAllowAudioPlay(__instance);
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Cockpit.AudioSourcePlayGuard", e);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch]
@@ -59,7 +98,17 @@ internal static class UnitAudioSpawnCullPatch
     private static bool Prepare() => TargetMethod() != null;
 
     [HarmonyPostfix]
-    private static void Postfix(Unit __instance) => BaseGameTuning.OnUnitAudioAwake(__instance);
+    private static void Postfix(Unit __instance)
+    {
+        try
+        {
+            if (__instance != null) BaseGameTuning.OnUnitAudioAwake(__instance);
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Cockpit.UnitAudioSpawnCull", e);
+        }
+    }
 }
 
 [HarmonyPatch]
@@ -69,5 +118,15 @@ internal static class UnitAudioInitWakePatch
     private static bool Prepare() => TargetMethod() != null;
 
     [HarmonyPostfix]
-    private static void Postfix(Unit __instance) => BaseGameTuning.OnUnitAudioInitialize(__instance);
+    private static void Postfix(Unit __instance)
+    {
+        try
+        {
+            if (__instance != null) BaseGameTuning.OnUnitAudioInitialize(__instance);
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Cockpit.UnitAudioInitWake", e);
+        }
+    }
 }

@@ -37,6 +37,8 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     private string cachedBaseName = "", cachedGrid = "";
     private float cachedBaseDist = float.NaN;
     private int cachedBaseBearing;
+    private float settledEased = float.NaN, settledSide = float.NaN, settledOpacity = float.NaN, settledScale = float.NaN;
+    private Vector3 settledLiftPos;
 
     internal bool? HoldOverride { get; set; }
     internal float? ZoomOverride { get; set; }
@@ -178,29 +180,53 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         float curSide = Mathf.Lerp(map.mapScaleMinimized, targetSide, eased);
         LastSidePx = curSide;
 
-        RectTransform mapRect = map.mapRectTransform;
-        mapRect.sizeDelta = Vector2.one * curSide;
-        map.backgroundRectTransform.sizeDelta = mapRect.sizeDelta + new Vector2(20f, 20f);
-
-        Vector3 liftedCenter = screen.position + Vector3.up * (screen.rect.height * screen.lossyScale.y * CenterLiftShare);
-        map.transform.position = Vector3.Lerp(restWorldPos, liftedCenter, eased);
-
         float opacity = Mathf.Clamp(settings.QuickMapOpacity.Value, 0.20f, 0.90f);
-        if (image != null)
-        {
-            Color c = image.color;
-            c.a = imageAlpha * Mathf.Lerp(1f, opacity, eased);
-            image.color = c;
-        }
-        if (map.mapBackground != null)
-        {
-            map.mapBackground.enabled = true;
-            map.mapBackground.color = new Color(0.015f, 0.045f, 0.035f, Mathf.Clamp(opacity * 0.72f, 0.18f, 0.65f) * eased);
-        }
-
         float targetZoom = ActiveZoom;
         float appliedScale = Mathf.Lerp(savedScale, targetZoom, eased);
-        if (map.mapImage != null) map.mapImage.transform.localScale = Vector3.one * appliedScale;
+        Vector3 liftedCenter = screen.position + Vector3.up * (screen.rect.height * screen.lossyScale.y * CenterLiftShare);
+
+        RectTransform mapRect = map.mapRectTransform;
+        bool frameLayoutSettled = !float.IsNaN(settledEased) && Mathf.Approximately(settledEased, eased) &&
+            Mathf.Abs(settledSide - curSide) < 0.01f && Mathf.Approximately(settledOpacity, opacity) &&
+            Mathf.Approximately(settledScale, appliedScale) && settledLiftPos == liftedCenter;
+
+        if (!frameLayoutSettled)
+        {
+            settledEased = eased;
+            settledSide = curSide;
+            settledOpacity = opacity;
+            settledScale = appliedScale;
+            settledLiftPos = liftedCenter;
+
+            Vector2 nextSize = Vector2.one * curSide;
+            if (mapRect.sizeDelta != nextSize) mapRect.sizeDelta = nextSize;
+            Vector2 nextBgSize = nextSize + new Vector2(20f, 20f);
+            if (map.backgroundRectTransform.sizeDelta != nextBgSize) map.backgroundRectTransform.sizeDelta = nextBgSize;
+
+            Vector3 nextPos = Vector3.Lerp(restWorldPos, liftedCenter, eased);
+            if (map.transform.position != nextPos) map.transform.position = nextPos;
+
+            if (image != null)
+            {
+                float targetAlpha = imageAlpha * Mathf.Lerp(1f, opacity, eased);
+                if (!Mathf.Approximately(image.color.a, targetAlpha))
+                {
+                    Color c = image.color;
+                    c.a = targetAlpha;
+                    image.color = c;
+                }
+            }
+            if (map.mapBackground != null)
+            {
+                if (!map.mapBackground.enabled) map.mapBackground.enabled = true;
+                Color nextBgColor = new Color(0.015f, 0.045f, 0.035f, Mathf.Clamp(opacity * 0.72f, 0.18f, 0.65f) * eased);
+                if (map.mapBackground.color != nextBgColor) map.mapBackground.color = nextBgColor;
+            }
+
+            Vector3 nextScale = Vector3.one * appliedScale;
+            if (map.mapImage != null && map.mapImage.transform.localScale != nextScale)
+                map.mapImage.transform.localScale = nextScale;
+        }
 
         bool useNorth = ActiveNorthUp;
         float heading = aircraft != null ? aircraft.transform.eulerAngles.y : 0f;
@@ -288,6 +314,8 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         ShowOverlays = false;
         showingAirbases = false;
         LastSidePx = 0f;
+        settledEased = settledSide = settledOpacity = settledScale = float.NaN;
+        settledLiftPos = Vector3.zero;
         overlay.Hide();
 
         if (image != null)

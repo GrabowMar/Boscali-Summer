@@ -340,7 +340,7 @@ internal sealed class TerrainSnow
     }
 
     private static readonly string[] Maps = { "_macro_basecolor", "_splat_grass", "_splat_fields", "_splat_lush" };
-    private const int Grid = 256, RaysPerFrame = 2048;
+    private const int Grid = 256, RaysPerFrame = 512;
     private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
     private static readonly int HeightId = Shader.PropertyToID("_SnowHeight");
     private static readonly int RockId = Shader.PropertyToID("_SnowRock");
@@ -354,6 +354,7 @@ internal sealed class TerrainSnow
     private readonly float[] heights = new float[Grid * Grid];
     private Texture2D heightTexture;
     private Material bake;
+    private CommandBuffer commands;
     private Vector2 span;
     private int raysDone;
     private float highest = float.MinValue;
@@ -376,7 +377,9 @@ internal sealed class TerrainSnow
         nextBake = Time.unscaledTime + 1f;
         bakedCover = cover; bakedLine = line;
         bake.SetTexture(HeightId, heightTexture);
-        var commands = new CommandBuffer { name = "Boscali terrain snow" };
+        if (commands == null) commands = new CommandBuffer { name = "Boscali terrain snow" };
+        else commands.Clear();
+        bool drew = false;
         for (int i = grounds.Count - 1; i >= 0; i--)
         {
             Ground ground = grounds[i];
@@ -393,9 +396,10 @@ internal sealed class TerrainSnow
             commands.SetViewport(new Rect(0f, 0f, ground.Baked.width, ground.Baked.height));
             commands.DrawProcedural(Matrix4x4.identity, bake, 0, MeshTopology.Triangles, 3, 1, properties);
             ground.Material.SetTexture(ground.Property, ground.Baked);
+            drew = true;
         }
-        Graphics.ExecuteCommandBuffer(commands);
-        commands.Release();
+        if (drew) Graphics.ExecuteCommandBuffer(commands);
+        commands.Clear();
     }
 
     private void Adopt(Material material)
@@ -413,7 +417,7 @@ internal sealed class TerrainSnow
 
     private static bool Allocate(Ground ground)
     {
-        int limit = ground.Cover ? 2048 : 4096;
+        const int limit = 2048;
         Texture original = ground.Original;
         ground.Baked = new RenderTexture(Mathf.Min(limit, original.width), Mathf.Min(limit, original.height), 0, RenderTextureFormat.ARGB32,
             ground.Cover ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB)
@@ -422,7 +426,14 @@ internal sealed class TerrainSnow
             wrapMode = original.wrapMode, filterMode = FilterMode.Trilinear, anisoLevel = Mathf.Max(original.anisoLevel, 4),
             hideFlags = HideFlags.HideAndDontSave
         };
+        if (!FxRtPool.Own(ground.Baked))
+        {
+            Object.Destroy(ground.Baked);
+            ground.Baked = null;
+            return false;
+        }
         if (ground.Baked.Create()) return true;
+        FxRtPool.Disown(ground.Baked);
         Object.Destroy(ground.Baked);
         ground.Baked = null;
         return false;
@@ -462,7 +473,12 @@ internal sealed class TerrainSnow
         Ground ground = grounds[index];
         if (ground.Material != null && ground.Baked != null && ground.Material.GetTexture(ground.Property) == ground.Baked)
             ground.Material.SetTexture(ground.Property, ground.Original);
-        if (ground.Baked != null) Object.Destroy(ground.Baked);
+        if (ground.Baked != null)
+        {
+            FxRtPool.Disown(ground.Baked);
+            ground.Baked.Release();
+            Object.Destroy(ground.Baked);
+        }
         grounds.RemoveAt(index);
     }
 
@@ -472,7 +488,12 @@ internal sealed class TerrainSnow
         {
             if (ground.Material != null && ground.Baked != null && ground.Material.GetTexture(ground.Property) == ground.Baked)
                 ground.Material.SetTexture(ground.Property, ground.Original);
-            if (ground.Baked != null) Object.Destroy(ground.Baked);
+            if (ground.Baked != null)
+            {
+                FxRtPool.Disown(ground.Baked);
+                ground.Baked.Release();
+                Object.Destroy(ground.Baked);
+            }
             ground.Baked = null;
         }
         bakedCover = -1f; bakedLine = float.NaN;
@@ -482,6 +503,11 @@ internal sealed class TerrainSnow
     {
         Restore();
         grounds.Clear(); seen.Clear();
+        if (commands != null)
+        {
+            commands.Release();
+            commands = null;
+        }
         if (heightTexture != null) Object.Destroy(heightTexture);
         if (bake != null) Object.Destroy(bake);
         heightTexture = null; bake = null;

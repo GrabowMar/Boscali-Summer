@@ -21,7 +21,11 @@ internal static class Sa74SavedLoadoutPatch
 {
     private static void Prefix(Aircraft ___aircraft)
     {
-        if (MissionProfile.AllowsModule("vanguard")) Sa74Store.Sanitize(___aircraft);
+        try
+        {
+            if (MissionProfile.AllowsModule("vanguard")) Sa74Store.Sanitize(___aircraft);
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74SavedLoadoutPatch), ex); }
     }
 }
 [HarmonyPatch(typeof(Missile), nameof(Missile.Detonate))]
@@ -29,7 +33,11 @@ internal static class Sa74DetonatePatch
 {
     private static void Prefix(Missile __instance)
     {
-        if (Sa74Store.Is(__instance) && __instance.TryGetComponent(out Sa74Flight flight)) flight.Impact(__instance);
+        try
+        {
+            if (__instance != null && Sa74Store.Is(__instance) && __instance.TryGetComponent(out Sa74Flight flight)) flight.Impact(__instance);
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74DetonatePatch), ex); }
     }
 }
 [HarmonyPatch(typeof(Spawner), nameof(Spawner.SpawnMissile), new[] { typeof(GameObject), typeof(Vector3), typeof(Quaternion), typeof(Vector3), typeof(Unit), typeof(Unit) })]
@@ -37,7 +45,11 @@ internal static class Sa74ReleasedPatch
 {
     private static void Postfix(Missile __result)
     {
-        if (Sa74Store.Is(__result) && GameAccess.IsServer()) Sa74Net.Released();
+        try
+        {
+            if (Sa74Store.Is(__result) && GameAccess.IsServer()) Sa74Net.Released();
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74ReleasedPatch), ex); }
     }
 }
 [HarmonyPatch]
@@ -48,11 +60,15 @@ internal static class Sa74DetonationReplayPatch
 
     private static bool Prefix(Missile __instance)
     {
-        if (!Sa74Store.Is(__instance)) return true;
-        foreach (Renderer renderer in __instance.GetComponentsInChildren<Renderer>()) renderer.enabled = false;
-        foreach (Collider collider in __instance.GetComponentsInChildren<Collider>()) collider.enabled = false;
-        if (__instance.rb != null) __instance.rb.isKinematic = true;
-        return false;
+        try
+        {
+            if (__instance == null || !Sa74Store.Is(__instance)) return true;
+            foreach (Renderer renderer in __instance.GetComponentsInChildren<Renderer>()) renderer.enabled = false;
+            foreach (Collider collider in __instance.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            if (__instance.rb != null) __instance.rb.isKinematic = true;
+            return false;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74DetonationReplayPatch), ex); return true; }
     }
 }
 
@@ -62,22 +78,30 @@ internal static class Sa74BlastTargetsPatch
     private sealed class StartState { internal Collider[] Buffer; internal float Yield, Power, Radius; }
     private static void Prefix(Shockwave __instance, ref Collider[] ___colliderBuffer, ref float ___yieldKilotons, ref StartState __state)
     {
-        if (__instance.GetComponentInParent<Sa74BlastTag>() == null) return;
-        float radius = Sa74Fallout.ShockRadius;
-        __state = new StartState { Buffer = ___colliderBuffer, Yield = ___yieldKilotons,
-            Power = Mathf.Pow(___yieldKilotons * 1e6f, .3333f), Radius = radius };
-        ___yieldKilotons = Sa74BlastShape.InitializationYield(radius);
+        try
+        {
+            if (__instance == null || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
+            float radius = Sa74Fallout.ShockRadius;
+            __state = new StartState { Buffer = ___colliderBuffer, Yield = ___yieldKilotons,
+                Power = Mathf.Pow(___yieldKilotons * 1e6f, .3333f), Radius = radius };
+            ___yieldKilotons = Sa74BlastShape.InitializationYield(radius);
 
-        Collider[] targets = Physics.OverlapSphere(__instance.transform.position, radius * 2f);
-        ___colliderBuffer = targets.Length > __state.Buffer.Length ? targets : __state.Buffer;
+            Collider[] targets = Physics.OverlapSphere(__instance.transform.position, radius * 2f);
+            ___colliderBuffer = targets.Length > __state.Buffer.Length ? targets : __state.Buffer;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74BlastTargetsPatch), ex); }
     }
     private static void Postfix(StartState __state, ref float ___yieldKilotons, ref float ___blastPower,
         ref float ___blastRadius, ref float ___blastPropagation)
     {
-        if (__state == null) return;
+        try
+        {
+            if (__state == null) return;
 
-        ___yieldKilotons = __state.Yield; ___blastPower = __state.Power;
-        ___blastRadius = __state.Radius; ___blastPropagation = Sa74BlastShape.InitialRadius;
+            ___yieldKilotons = __state.Yield; ___blastPower = __state.Power;
+            ___blastRadius = __state.Radius; ___blastPropagation = Sa74BlastShape.InitialRadius;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74BlastTargetsPatch), ex); }
     }
     private static Exception Finalizer(Shockwave __instance, Exception __exception, StartState __state)
     {
@@ -96,9 +120,13 @@ internal static class Sa74PressureTimingPatch
 {
     private static void Prefix(Shockwave __instance, float ___yieldKilotons, float ___blastTime, ref float ___blastPropagation)
     {
-        if (___yieldKilotons != Sa74Fallout.YieldKilotons || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
+        try
+        {
+            if (__instance == null || ___yieldKilotons != Sa74Fallout.YieldKilotons || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
 
-        ___blastPropagation = Sa74BlastShape.FrontRadius(___blastTime + Time.deltaTime, float.MaxValue) - 340f * Time.deltaTime;
+            ___blastPropagation = Sa74BlastShape.FrontRadius(___blastTime + Time.deltaTime, float.MaxValue) - 340f * Time.deltaTime;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74PressureTimingPatch), ex); }
     }
 }
 
@@ -107,7 +135,11 @@ internal static class Sa74WinterPatch
 {
     private static void Prefix(LevelInfo __instance)
     {
-        if (MissionProfile.AllowsModule("vanguard")) Sa74Fallout.Winter(__instance);
+        try
+        {
+            if (__instance != null && MissionProfile.AllowsModule("vanguard")) Sa74Fallout.Winter(__instance);
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74WinterPatch), ex); }
     }
 }
 
@@ -116,9 +148,13 @@ internal static class Sa74LightningPatch
 {
     private static bool Prefix(Light ___flashLight)
     {
-        if (!NuclearAftermath.Active) return true;
-        if (___flashLight != null && ___flashLight.enabled) ___flashLight.enabled = false;
-        return false;
+        try
+        {
+            if (!NuclearAftermath.Active) return true;
+            if (___flashLight != null && ___flashLight.enabled) ___flashLight.enabled = false;
+            return false;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74LightningPatch), ex); return true; }
     }
 }
 
@@ -127,10 +163,14 @@ internal static class Sa74NativeBlastAudioPatch
 {
     private static bool Prefix(ExplosionAudio __instance)
     {
-        if (!Sa74BlastAudio.OwnsNativeAudio || __instance.GetComponentInParent<Sa74BlastTag>() == null) return true;
-        foreach (AudioSource source in __instance.GetComponentsInChildren<AudioSource>(true)) { source.Stop(); source.enabled = false; }
-        UnityEngine.Object.Destroy(__instance);
-        return false;
+        try
+        {
+            if (__instance == null || !Sa74BlastAudio.OwnsNativeAudio || __instance.GetComponentInParent<Sa74BlastTag>() == null) return true;
+            foreach (AudioSource source in __instance.GetComponentsInChildren<AudioSource>(true)) { source.Stop(); source.enabled = false; }
+            UnityEngine.Object.Destroy(__instance);
+            return false;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74NativeBlastAudioPatch), ex); return true; }
     }
 }
 
@@ -139,7 +179,11 @@ internal static class Sa74BuildingRegistrationPatch
 {
     private static void Postfix(Building __instance)
     {
-        if (MissionProfile.AllowsModule("vanguard")) Sa74Destruction.Register(__instance);
+        try
+        {
+            if (__instance != null && MissionProfile.AllowsModule("vanguard")) Sa74Destruction.Register(__instance);
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74BuildingRegistrationPatch), ex); }
     }
 }
 
@@ -148,6 +192,10 @@ internal static class Sa74MapBuildingRegistrationPatch
 {
     private static void Postfix(MapBuilding __instance, MapBuildingSet buildingSet, int index)
     {
-        if (MissionProfile.AllowsModule("vanguard")) Sa74Destruction.Register(__instance, buildingSet, index);
+        try
+        {
+            if (__instance != null && MissionProfile.AllowsModule("vanguard")) Sa74Destruction.Register(__instance, buildingSet, index);
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Sa74MapBuildingRegistrationPatch), ex); }
     }
 }

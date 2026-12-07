@@ -74,8 +74,12 @@ internal static class SquadDamagePatch
 {
     private static void Postfix(Unit __instance, PersistentID lastDamagedBy, float damageAmount)
     {
-        if (MissionProfile.AllowsModule("squad") && GameAccess.IsServer() && SquadRuntime.Active != null)
-            SquadRuntime.Active.RecordDamage(__instance, lastDamagedBy, damageAmount);
+        try
+        {
+            if (MissionProfile.AllowsModule("squad") && GameAccess.IsServer() && SquadRuntime.Active != null)
+                SquadRuntime.Active.RecordDamage(__instance, lastDamagedBy, damageAmount);
+        }
+        catch (Exception e) { PatchGuard.Report("Squad.RecordDamage", e); }
     }
 }
 
@@ -91,14 +95,25 @@ internal static class SquadKillPatch
 [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
 internal static class SquadPilotDeathPatch
 {
-    private static void Prefix(Pilot __instance, out Player __state) =>
-        __state = !MissionProfile.AllowsModule("squad") || __instance == null || __instance.dead || __instance.aircraft == null
-            ? null : __instance.aircraft.Player;
+    private static void Prefix(Pilot __instance, out Player __state)
+    {
+        __state = null;
+        try
+        {
+            __state = !MissionProfile.AllowsModule("squad") || __instance == null || __instance.dead || __instance.aircraft == null
+                ? null : __instance.aircraft.Player;
+        }
+        catch (Exception e) { PatchGuard.Report("Squad.PilotDeathPrefix", e); }
+    }
 
     private static void Postfix(Pilot __instance, Player __state)
     {
-        if (MissionProfile.AllowsModule("squad") && GameAccess.IsServer() && __state != null && __instance.dead && SquadRuntime.Active != null)
-            SquadRuntime.Active.RecordPilotDeath(__state, __instance);
+        try
+        {
+            if (MissionProfile.AllowsModule("squad") && GameAccess.IsServer() && __state != null && __instance != null && __instance.dead && SquadRuntime.Active != null)
+                SquadRuntime.Active.RecordPilotDeath(__state, __instance);
+        }
+        catch (Exception e) { PatchGuard.Report("Squad.PilotDeathPostfix", e); }
     }
 }
 
@@ -127,7 +142,8 @@ internal static class WingHudTintUpdateColorPatch
     [HarmonyPostfix]
     private static void Postfix(HUDUnitMarker __instance)
     {
-        if (MissionProfile.AllowsModule("wing")) WingHudTint.Apply(__instance);
+        try { if (__instance != null && MissionProfile.AllowsModule("wing")) WingHudTint.Apply(__instance); }
+        catch (Exception e) { PatchGuard.Report("Wing.HudTint", e); }
     }
 }
 
@@ -153,8 +169,12 @@ internal static class WingMapIconColorPatch
     [HarmonyPostfix]
     private static void Postfix(MapIcon __instance)
     {
-        if (MissionProfile.AllowsModule("wing") && __instance is UnitMapIcon u && WingMarkers.RoleOf(u.unit, out _, out _) != WingMarkers.Role.None)
-            WingMapTint.Apply(u);
+        try
+        {
+            if (MissionProfile.AllowsModule("wing") && __instance is UnitMapIcon u && u != null && WingMarkers.RoleOf(u.unit, out _, out _) != WingMarkers.Role.None)
+                WingMapTint.Apply(u);
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.MapIconColor", e); }
     }
 }
 
@@ -164,11 +184,15 @@ internal static class WingShowAirbasePatch
     [HarmonyPostfix]
     internal static void Postfix(ref bool __result)
     {
-        if (__result || !MissionProfile.AllowsModule("wing")) return;
-        if (WmcPanel.Instance != null && WmcPanel.Instance.Visible) { __result = true; return; }
-        WingService w = WingService.Instance;
-        if (w == null) return;
-        foreach (WingMember m in w.Members) if (m.Recovery != null) { __result = true; return; }
+        try
+        {
+            if (__result || !MissionProfile.AllowsModule("wing")) return;
+            if (WmcPanel.Instance != null && WmcPanel.Instance.Visible) { __result = true; return; }
+            WingService w = WingService.Instance;
+            if (w == null) return;
+            foreach (WingMember m in w.Members) if (m.Recovery != null) { __result = true; return; }
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.ShowAirbase", e); }
     }
 }
 
@@ -178,10 +202,14 @@ internal static class WmcMapControlsPatch
     [HarmonyPrefix]
     private static bool Prefix(DynamicMap __instance)
     {
-        if (!MissionProfile.AllowsModule("wing")) return true;
-        bool run = !WmcMapInput.ConsumesNow();
-        if (run) WmcMap.Apply(__instance);
-        return run;
+        try
+        {
+            if (!MissionProfile.AllowsModule("wing")) return true;
+            bool run = !WmcMapInput.ConsumesNow();
+            if (run) WmcMap.Apply(__instance);
+            return run;
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.MapControls", e); return true; }
     }
 }
 
@@ -189,8 +217,11 @@ internal static class WmcMapControlsPatch
 internal static class WmcMapClickIconPatch
 {
     [HarmonyPrefix]
-    private static bool Prefix(UnitMapIcon __instance, MapIcon.ClickSource clickSource) =>
-        !MissionProfile.AllowsModule("wing") || !WmcMapSelection.Take(__instance, clickSource);
+    private static bool Prefix(UnitMapIcon __instance, MapIcon.ClickSource clickSource)
+    {
+        try { return !MissionProfile.AllowsModule("wing") || !WmcMapSelection.Take(__instance, clickSource); }
+        catch (Exception e) { PatchGuard.Report("Wing.MapClickIcon", e); return true; }
+    }
 }
 
 [HarmonyPatch(typeof(AIPilotLandingState), "TouchedDown")]
@@ -201,14 +232,18 @@ internal static class BounceGuard
 
     private static bool Prefix(AIPilotLandingState __instance, bool checkMode)
     {
-        if (!MissionProfile.AllowsModule("wing") || checkMode || WingService.Instance == null) return true;
-        Aircraft a = __instance.aircraft;
-        if (a == null || a.radarAlt <= 1f || a.radarAlt > BounceHeight) return true;
-        if (!WingService.Instance.Landing(a)) return true;
-        if (Held++ % 50 == 0)
-            WingLog.Logger?.LogInfo($"[Recovery] bounce held on the runway: radar alt {a.radarAlt:0.0}, speed {a.speed:0}, " +
-                                   $"takeoff speed {a.GetAircraftParameters().takeoffSpeed:0}");
-        return false;
+        try
+        {
+            if (!MissionProfile.AllowsModule("wing") || checkMode || WingService.Instance == null || __instance == null) return true;
+            Aircraft a = __instance.aircraft;
+            if (a == null || a.radarAlt <= 1f || a.radarAlt > BounceHeight) return true;
+            if (!WingService.Instance.Landing(a)) return true;
+            if (Held++ % 50 == 0)
+                WingLog.Logger?.LogInfo($"[Recovery] bounce held on the runway: radar alt {a.radarAlt:0.0}, speed {a.speed:0}, " +
+                                       $"takeoff speed {a.GetAircraftParameters().takeoffSpeed:0}");
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.BounceGuard", e); return true; }
     }
 }
 
@@ -220,21 +255,31 @@ internal static class EjectGuard
 
     private static bool Prefix(Aircraft __instance)
     {
-        if (!MissionProfile.AllowsModule("wing")) return true;
-        if (logged.Count >= 64) logged.RemoveWhere(a => a == null);
-        if (SpawnService.Instance != null && SpawnService.Instance.IsPending(__instance) && !__instance.disabled)
+        try
         {
+            if (__instance == null || !MissionProfile.AllowsModule("wing")) return true;
+            if (logged.Count >= 64) logged.RemoveWhere(a => a == null);
+            if (SpawnService.Instance != null && SpawnService.Instance.IsPending(__instance) && !__instance.disabled)
+            {
+                Blocked++;
+                if (logged.Add(__instance))
+                {
+                    string unitName = __instance.definition != null ? __instance.definition.unitName : __instance.name;
+                    WingLog.Logger?.LogWarning($"[Ground] blocked a native ejection of {unitName} still spawning in");
+                }
+                return false;
+            }
+            if (WingService.Instance == null || !WingService.Instance.ProtectsFromEjection(__instance)) return true;
+            WingService.Instance.EjectionBlocked(__instance);
             Blocked++;
             if (logged.Add(__instance))
-                WingLog.Logger?.LogWarning($"[Ground] blocked a native ejection of {__instance.definition.unitName} still spawning in");
+            {
+                string unitName = __instance.definition != null ? __instance.definition.unitName : __instance.name;
+                WingLog.Logger?.LogWarning($"[Ground] blocked a native ejection of {unitName} under ground supervision");
+            }
             return false;
         }
-        if (WingService.Instance == null || !WingService.Instance.ProtectsFromEjection(__instance)) return true;
-        WingService.Instance.EjectionBlocked(__instance);
-        Blocked++;
-        if (logged.Add(__instance))
-            WingLog.Logger?.LogWarning($"[Ground] blocked a native ejection of {__instance.definition.unitName} under ground supervision");
-        return false;
+        catch (Exception e) { PatchGuard.Report("Wing.EjectGuard", e); return true; }
     }
 }
 
@@ -243,7 +288,8 @@ internal static class RunwayLockPatch
 {
     private static void Postfix(Airbase.Runway __instance, Aircraft querier, ref bool __result)
     {
-        if (__result && MissionProfile.AllowsModule("wing") && FieldRegistry.LockedAgainst(__instance, querier)) __result = false;
+        try { if (__result && MissionProfile.AllowsModule("wing") && FieldRegistry.LockedAgainst(__instance, querier)) __result = false; }
+        catch (Exception e) { PatchGuard.Report("Wing.RunwayLock", e); }
     }
 }
 
@@ -284,8 +330,12 @@ internal static class WingLuckPatch
     [HarmonyPrefix]
     private static void Prefix(Missile __instance, ref GlobalPosition aimPoint)
     {
-        if (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad"))
-            WingSurvivalPerks.BiasGuidance(__instance, ref aimPoint);
+        try
+        {
+            if (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad"))
+                WingSurvivalPerks.BiasGuidance(__instance, ref aimPoint);
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.Luck", e); }
     }
 }
 
@@ -296,8 +346,12 @@ internal static class WingFlareReflexPatch
     internal static void Prefix(FlareEjector __instance, ref float ___ejectionInterval, out float? __state)
     {
         __state = ___ejectionInterval;
-        if ((MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")) &&
-            WingSurvivalPerks.Has(__instance.aircraft, PilotPerk.Countermeasures)) ___ejectionInterval *= 0.5f;
+        try
+        {
+            if (__instance != null && (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")) &&
+                WingSurvivalPerks.Has(__instance.aircraft, PilotPerk.Countermeasures)) ___ejectionInterval *= 0.5f;
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.FlareReflex", e); }
     }
 
     [HarmonyFinalizer]
@@ -311,8 +365,12 @@ internal static class WingEcmSpecialistPatch
     internal static void Prefix(RadarJammer __instance, ref float ___jammingIntensity, out float? __state)
     {
         __state = ___jammingIntensity;
-        if ((MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")) &&
-            WingSurvivalPerks.Has(__instance.aircraft, PilotPerk.Countermeasures)) ___jammingIntensity *= 2.0f;
+        try
+        {
+            if (__instance != null && (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")) &&
+                WingSurvivalPerks.Has(__instance.aircraft, PilotPerk.Countermeasures)) ___jammingIntensity *= 2.0f;
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.EcmSpecialist", e); }
     }
 
     [HarmonyFinalizer]
@@ -322,11 +380,13 @@ internal static class WingEcmSpecialistPatch
 [HarmonyPatch]
 internal static class WingKillMessagePatch
 {
+    private static bool Prepare() => TargetMethod() != null;
     private static MethodBase TargetMethod() => NativeRpc.KillMessage();
     [HarmonyPrefix]
     private static void Prefix(PersistentID killerID, PersistentID killedID)
     {
-        if (MissionProfile.AllowsModule("wing")) WingKillCredit.Credit(killerID, killedID);
+        try { if (MissionProfile.AllowsModule("wing")) WingKillCredit.Credit(killerID, killedID); }
+        catch (Exception e) { PatchGuard.Report("Wing.KillMessage", e); }
     }
 }
 
@@ -337,52 +397,59 @@ internal static class WingPilotFatalDamagePatch
     private static void Prefix(Pilot __instance, ref float pierceDamage, ref float blastDamage,
         ref float fireDamage, ref float impactDamage, ref float ___hitPoints, byte ___pilotNumber)
     {
-        if (___pilotNumber == 0 && !__instance.dead && !__instance.ejected &&
-            (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")))
-            WingSurvivalPerks.ProtectPilotDamage(__instance.aircraft, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
-        if (!MissionProfile.AllowsModule("wing") || ___pilotNumber != 0 || __instance.dead || __instance.ejected ||
-            ___hitPoints - (pierceDamage + blastDamage + fireDamage + impactDamage) >= 0f) return;
-        WingPilot pilot = WingPilotRoster.Of(__instance.aircraft);
-        if (pilot == null) return;
-        pilot.LossCause = ((pierceDamage > 0f ? "Projectile + " : "") + (blastDamage > 0f ? "Explosion + " : "") +
-            (fireDamage > 0f ? "Fire + " : "") + (impactDamage > 0f ? "Impact / collision + " : "")).TrimEnd(' ', '+');
+        try
+        {
+            if (__instance == null) return;
+            if (___pilotNumber == 0 && !__instance.dead && !__instance.ejected &&
+                (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")))
+                WingSurvivalPerks.ProtectPilotDamage(__instance.aircraft, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
+            if (!MissionProfile.AllowsModule("wing") || ___pilotNumber != 0 || __instance.dead || __instance.ejected ||
+                ___hitPoints - (pierceDamage + blastDamage + fireDamage + impactDamage) >= 0f) return;
+            WingPilot pilot = WingPilotRoster.Of(__instance.aircraft);
+            if (pilot == null) return;
+            pilot.LossCause = ((pierceDamage > 0f ? "Projectile + " : "") + (blastDamage > 0f ? "Explosion + " : "") +
+                (fireDamage > 0f ? "Fire + " : "") + (impactDamage > 0f ? "Impact / collision + " : "")).TrimEnd(' ', '+');
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.PilotFatalDamage", e); }
     }
 }
 
 [HarmonyPatch]
 internal static class WingPilotKillerPatch
 {
+    private static bool Prepare() => TargetMethod() != null;
     private static MethodBase TargetMethod() => NativeRpc.KillMessage();
     [HarmonyPrefix]
     private static void Prefix(PersistentID killerID, PersistentID killedID)
     {
-        if (MissionProfile.AllowsModule("wing")) WingPilotRoster.RecordKiller(killedID, killerID);
+        try { if (MissionProfile.AllowsModule("wing")) WingPilotRoster.RecordKiller(killedID, killerID); }
+        catch (Exception e) { PatchGuard.Report("Wing.PilotKiller", e); }
     }
 }
 
 [HarmonyPatch(typeof(PilotDismounted), "OnStartServer")]
 internal static class SurvivorSpawnPatch
 {
-    [HarmonyPrefix] private static void Prefix(PilotDismounted __instance) { if (MissionProfile.AllowsModule("wing")) WingSearchAndRescue.Track(__instance); }
-    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) { if (MissionProfile.AllowsModule("squad")) WingSquad.OnSurvivorSpawn(__instance); }
+    [HarmonyPrefix] private static void Prefix(PilotDismounted __instance) { try { if (MissionProfile.AllowsModule("wing")) WingSearchAndRescue.Track(__instance); } catch (Exception e) { PatchGuard.Report("Wing.SurvivorTrack", e); } }
+    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) { try { if (MissionProfile.AllowsModule("squad")) WingSquad.OnSurvivorSpawn(__instance); } catch (Exception e) { PatchGuard.Report("Squad.SurvivorSpawn", e); } }
 }
 
 [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.SetPilotState))]
 internal static class SurvivorStatePatch
 {
-    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) => WingSquad.OnSurvivorStateOrDisable(__instance);
+    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) { try { WingSquad.OnSurvivorStateOrDisable(__instance); } catch (Exception e) { PatchGuard.Report("Squad.SurvivorState", e); } }
 }
 
 [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.UnitDisabled))]
 internal static class SurvivorDisabledPatch
 {
-    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) => WingSquad.OnSurvivorStateOrDisable(__instance);
+    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance) { try { WingSquad.OnSurvivorStateOrDisable(__instance); } catch (Exception e) { PatchGuard.Report("Squad.SurvivorDisabled", e); } }
 }
 
 [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.Capture))]
 internal static class SurvivorCapturePatch
 {
-    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance, Unit capturingUnit) => WingSquad.OnSurvivorCapture(__instance, capturingUnit);
+    [HarmonyPostfix] private static void Postfix(PilotDismounted __instance, Unit capturingUnit) { try { WingSquad.OnSurvivorCapture(__instance, capturingUnit); } catch (Exception e) { PatchGuard.Report("Squad.SurvivorCapture", e); } }
 }
 
 [HarmonyPatch(typeof(CombatAI), nameof(CombatAI.ChooseHQTarget))]
@@ -391,7 +458,8 @@ internal static class AceTargetPatch
     [HarmonyPostfix]
     private static void Postfix(Unit searcher, List<WeaponStation> stationList, ref CombatAI.TargetSearchResults __result)
     {
-        if (MissionProfile.AllowsModule("squad")) WingSquad.TrySelectTarget(searcher, stationList, ref __result);
+        try { if (MissionProfile.AllowsModule("squad")) WingSquad.TrySelectTarget(searcher, stationList, ref __result); }
+        catch (Exception e) { PatchGuard.Report("Squad.AceTarget", e); }
     }
 }
 
@@ -455,33 +523,41 @@ internal static class WingTargetPatch
 
     private static void Prefix(Unit searcher, ref List<WeaponStation> stationList)
     {
-        if (MissionProfile.AllowsModule("wing") && searcher is Aircraft a && WingService.Instance != null &&
-            WingService.Instance.FilterStations(a, stationList, filtered)) stationList = filtered;
+        try
+        {
+            if (MissionProfile.AllowsModule("wing") && searcher is Aircraft a && WingService.Instance != null &&
+                WingService.Instance.FilterStations(a, stationList, filtered)) stationList = filtered;
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.TargetPrefix", e); }
     }
 
     private static void Postfix(Unit searcher, List<WeaponStation> stationList, ref CombatAI.TargetSearchResults __result)
     {
-        if (!MissionProfile.AllowsModule("wing") || !(searcher is Aircraft a) || stationList == null || WingService.Instance == null) return;
-        WingService wing = WingService.Instance;
-        if (!confirmed && ReferenceEquals(stationList, filtered)) { confirmed = true; WingLog.Verbose("[Wing] target choice: the filtered station list reaches the postfix"); }
-        Unit target = wing.AssignedTarget(a);
-        if (target == null) { if (__result.target != null) wing.Spread(a, stationList, ref __result); wing.Veto(a, ref __result); return; }
-        WingMember m = wing.MemberOf(a);
-        if (target.disabled || a.NetworkHQ == null || m == null || !wing.AllowsTarget(m, target)) { wing.Veto(a, ref __result); return; }
-        WingDoctrine doctrine = wing.DoctrineFor(m);
-        TrackingInfo tracking = a.NetworkHQ.GetTrackingData(target.persistentID);
-        if (tracking == null || !a.NetworkHQ.IsTargetPositionAccurate(target, WingService.TargetAccuracyMetres)) { wing.Veto(a, ref __result); return; }
-        WeaponStation best = null; float opportunity = 0f;
-        for (int i = 0; i < stationList.Count; i++)
+        try
         {
-            WeaponStation w = stationList[i];
-            if (!WingService.UsableBy(m, doctrine, w)) continue;
-            float value = CombatAI.AnalyzeTarget(w, a, tracking, 0f, -1f, 100f).opportunity;
-            if (value <= opportunity) continue;
-            opportunity = value; best = w;
+            if (!MissionProfile.AllowsModule("wing") || !(searcher is Aircraft a) || stationList == null || WingService.Instance == null) return;
+            WingService wing = WingService.Instance;
+            if (!confirmed && ReferenceEquals(stationList, filtered)) { confirmed = true; WingLog.Verbose("[Wing] target choice: the filtered station list reaches the postfix"); }
+            Unit target = wing.AssignedTarget(a);
+            if (target == null) { if (__result.target != null) wing.Spread(a, stationList, ref __result); wing.Veto(a, ref __result); return; }
+            WingMember m = wing.MemberOf(a);
+            if (target.disabled || a.NetworkHQ == null || m == null || !wing.AllowsTarget(m, target)) { wing.Veto(a, ref __result); return; }
+            WingDoctrine doctrine = wing.DoctrineFor(m);
+            TrackingInfo tracking = a.NetworkHQ.GetTrackingData(target.persistentID);
+            if (tracking == null || !a.NetworkHQ.IsTargetPositionAccurate(target, WingService.TargetAccuracyMetres)) { wing.Veto(a, ref __result); return; }
+            WeaponStation best = null; float opportunity = 0f;
+            for (int i = 0; i < stationList.Count; i++)
+            {
+                WeaponStation w = stationList[i];
+                if (!WingService.UsableBy(m, doctrine, w)) continue;
+                float value = CombatAI.AnalyzeTarget(w, a, tracking, 0f, -1f, 100f).opportunity;
+                if (value <= opportunity) continue;
+                opportunity = value; best = w;
+            }
+            if (best != null) __result = new CombatAI.TargetSearchResults(target, best, opportunity, __result.outOfAmmo);
+            wing.Veto(a, ref __result);
         }
-        if (best != null) __result = new CombatAI.TargetSearchResults(target, best, opportunity, __result.outOfAmmo);
-        wing.Veto(a, ref __result);
+        catch (Exception e) { PatchGuard.Report("Wing.TargetPostfix", e); }
     }
 }
 

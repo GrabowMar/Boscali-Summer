@@ -65,7 +65,13 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
     private CommandBuffer burnMarkCommands;
     private float nextTick;
     private bool topologyDirty;
-    private readonly int[] componentRoots = new int[MaximumFireSites];
+    private int[] componentRoots = new int[MaximumFireSites];
+    private int[] componentMembers = new int[MaximumFireSites];
+    private Vector3[] componentSums = new Vector3[MaximumFireSites];
+    private float[] componentMinX = new float[MaximumFireSites];
+    private float[] componentMaxX = new float[MaximumFireSites];
+    private float[] componentMinZ = new float[MaximumFireSites];
+    private float[] componentMaxZ = new float[MaximumFireSites];
     private readonly Dictionary<long, int> activeForestCells = new Dictionary<long, int>(MaximumFireSites);
     private readonly Queue<PendingCellClear> pendingTreeClears = new Queue<PendingCellClear>(64);
     private readonly float[] clumpBuffer = new float[3 * 48];
@@ -405,13 +411,33 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
         if (topologyDirty) RefreshForestTopology();
     }
 
+    private void EnsureTopologyCapacity(int count)
+    {
+        if (count <= componentRoots.Length) return;
+        int next = Mathf.Max(count, componentRoots.Length * 2);
+        componentRoots = new int[next];
+        componentMembers = new int[next];
+        componentSums = new Vector3[next];
+        componentMinX = new float[next];
+        componentMaxX = new float[next];
+        componentMinZ = new float[next];
+        componentMaxZ = new float[next];
+    }
+
     private void RefreshForestTopology()
     {
         topologyDirty = false;
+        EnsureTopologyCapacity(fires.Count);
         activeForestCells.Clear();
         for (int i = 0; i < fires.Count; i++)
         {
             componentRoots[i] = i;
+            componentMembers[i] = 0;
+            componentSums[i] = Vector3.zero;
+            componentMinX[i] = float.MaxValue;
+            componentMinZ[i] = float.MaxValue;
+            componentMaxX[i] = float.MinValue;
+            componentMaxZ[i] = float.MinValue;
             if (fires[i].Cell != null) activeForestCells[fires[i].Cell.Key] = i;
         }
         for (int i = 0; i < fires.Count; i++)
@@ -434,40 +460,51 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
         {
             FireSite site = fires[i];
             if (site.Cell == null) continue;
-            site.SmokeOwner = ComponentRoot(i) == i;
+            int root = ComponentRoot(i);
+            site.SmokeOwner = root == i;
             if (!site.SmokeOwner)
             {
-                fuelDepotSmokePool.Release(site.BuildingSmoke); site.BuildingSmoke = null;
-                continue;
+                fuelDepotSmokePool.Release(site.BuildingSmoke);
+                site.BuildingSmoke = null;
             }
-            Vector3 sum = Vector3.zero;
-            float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
-            int members = 0;
-            for (int j = 0; j < fires.Count; j++)
+            componentSums[root] += site.Position.ToLocalPosition();
+            componentMembers[root]++;
+            for (int v = 0; v < site.Cell.Count; v++)
             {
-                if (ComponentRoot(j) != i || fires[j].Cell == null) continue;
-                FireSite member = fires[j]; sum += member.Position.ToLocalPosition(); members++;
-                for (int v = 0; v < member.Cell.Count; v++)
-                {
-                    float x = member.Position.x + member.Cell.Vertices[v].X;
-                    float z = member.Position.z + member.Cell.Vertices[v].Z;
-                    minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
-                    minZ = Mathf.Min(minZ, z); maxZ = Mathf.Max(maxZ, z);
-                }
+                float x = site.Position.x + site.Cell.Vertices[v].X;
+                float z = site.Position.z + site.Cell.Vertices[v].Z;
+                if (x < componentMinX[root]) componentMinX[root] = x;
+                if (x > componentMaxX[root]) componentMaxX[root] = x;
+                if (z < componentMinZ[root]) componentMinZ[root] = z;
+                if (z > componentMaxZ[root]) componentMaxZ[root] = z;
             }
-            site.SmokePosition = (sum / Mathf.Max(1, members)).ToGlobalPosition();
-            site.SmokeExtents = new Vector2((maxX - minX) * 0.5f, (maxZ - minZ) * 0.5f);
+        }
+        float now = Time.timeSinceLevelLoad;
+        for (int i = 0; i < fires.Count; i++)
+        {
+            FireSite site = fires[i];
+            if (site.Cell == null || !site.SmokeOwner) continue;
+            int members = componentMembers[i];
+            site.SmokePosition = (componentSums[i] / Mathf.Max(1, members)).ToGlobalPosition();
+            site.SmokeExtents = new Vector2((componentMaxX[i] - componentMinX[i]) * 0.5f, (componentMaxZ[i] - componentMinZ[i]) * 0.5f);
             site.ClusterScale = Mathf.Clamp(1f + Mathf.Sqrt(members - 1) * 0.35f, 1f, 3f);
             site.BuildingSmoke?.SetForestClusterScale(site.ClusterScale);
             site.BuildingSmoke?.SetForestFootprint(site.SmokeExtents);
-            if (site.BuildingSmoke == null) site.NextSmoke = Time.timeSinceLevelLoad;
+            if (site.BuildingSmoke == null) site.NextSmoke = now;
         }
     }
 
     private int ComponentRoot(int index)
     {
-        while (componentRoots[index] != index) index = componentRoots[index];
-        return index;
+        int root = index;
+        while (componentRoots[root] != root) root = componentRoots[root];
+        while (componentRoots[index] != root)
+        {
+            int parent = componentRoots[index];
+            componentRoots[index] = root;
+            index = parent;
+        }
+        return root;
     }
 
     private void QueueScorch(GlobalPosition position, float clusterScale)

@@ -176,8 +176,15 @@ internal static class MfdRailPatch
     [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Maximize))]
     private static void MaximizeHook(DynamicMap __instance)
     {
-        MaximizePostfix(__instance);
-        if (DynamicMap.mapMaximized) OnMaximized?.Invoke();
+        try
+        {
+            MaximizePostfix(__instance);
+            if (DynamicMap.mapMaximized) OnMaximized?.Invoke();
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Command.MfdRailMaximize", e);
+        }
     }
 
     public static void MaximizePostfix(DynamicMap __instance)
@@ -234,11 +241,18 @@ internal static class MfdRailPatch
     [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Minimize))]
     public static void MinimizePostfix(DynamicMap __instance)
     {
-        MfdPanelDock.SyncSurfaceVisibility(__instance == null
-            ? null
-            : MfdPanelInstaller.ResolveMfd(__instance.maximizedMapCanvas));
-        Restore(onMinimize: true, dynamicMap: __instance);
-        OnMinimized?.Invoke();
+        try
+        {
+            MfdPanelDock.SyncSurfaceVisibility(__instance == null
+                ? null
+                : MfdPanelInstaller.ResolveMfd(__instance.maximizedMapCanvas));
+            Restore(onMinimize: true, dynamicMap: __instance);
+            OnMinimized?.Invoke();
+        }
+        catch (System.Exception e)
+        {
+            PatchGuard.Report("Command.MfdRailMinimize", e);
+        }
     }
 
     private static void ResizeMap(DynamicMap dynamicMap, MfdLayout.Columns columns)

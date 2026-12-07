@@ -23,9 +23,11 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     private ManualLogSource log;
     private (bool, RainOwner, bool, bool, bool, bool, OverlapOwner, bool, bool, bool, bool, bool, bool)? applied;
     private float nextTick, nextLink;
-    private bool linkWritten, fogSuppressed, apiLooked;
+    private bool linkWritten, fogSuppressed, apiLooked, pluginsLooked;
+    private BaseUnityPlugin cachedNoAtmo, cachedKrop, cachedField, cachedBoom, cachedShaderNvg, cachedExpansion, cachedUiPlus;
     private MethodInfo apiConditions, apiBase, apiWind, apiTimeOfDay, apiSetFeature, apiClear;
     private PropertyInfo apiFollowingHost;
+    private static bool kellyChecked, kellyInstalledCached;
 
     internal void Configure(CompatibilitySettings compat, ClientSettingsBoard keys, ManualLogSource logger)
     {
@@ -34,23 +36,48 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         log = logger;
     }
 
-    internal static bool KellyInstalled =>
-        ForeignMods.Find(ForeignMods.KellyUnified) != null ||
-        ForeignMods.Find(ForeignMods.KellyKrop) != null || ForeignMods.Find(ForeignMods.KellyAirfield) != null ||
-        ForeignMods.Find(ForeignMods.KellyMissileBoom) != null || ForeignMods.Find(ForeignMods.KellyControls) != null;
+    internal static bool KellyInstalled
+    {
+        get
+        {
+            if (!kellyChecked)
+            {
+                kellyChecked = true;
+                kellyInstalledCached =
+                    ForeignMods.Find(ForeignMods.KellyUnified) != null ||
+                    ForeignMods.Find(ForeignMods.KellyKrop) != null || ForeignMods.Find(ForeignMods.KellyAirfield) != null ||
+                    ForeignMods.Find(ForeignMods.KellyMissileBoom) != null || ForeignMods.Find(ForeignMods.KellyControls) != null;
+            }
+            return kellyInstalledCached;
+        }
+    }
 
     internal static float Conditions(float cover01, float rain01) => Mathf.Clamp01(cover01 * .72f + rain01 * .4f);
+
+    private void EnsurePlugins()
+    {
+        if (pluginsLooked) return;
+        pluginsLooked = true;
+        cachedNoAtmo = ForeignMods.Find(ForeignMods.NoAtmoFx);
+        cachedKrop = ForeignMods.Find(ForeignMods.KellyKrop);
+        cachedField = ForeignMods.Find(ForeignMods.KellyAirfield);
+        cachedBoom = ForeignMods.Find(ForeignMods.KellyMissileBoom);
+        cachedShaderNvg = ForeignMods.Find(ForeignMods.ShaderNightVision);
+        cachedExpansion = ForeignMods.Find(ForeignMods.Expansion2082);
+        cachedUiPlus = ForeignMods.Find(ForeignMods.UiPlus);
+    }
 
     private void Update()
     {
         if (settings == null || Time.unscaledTime < nextTick) return;
         nextTick = Time.unscaledTime + .5f;
+        EnsurePlugins();
 
-        BaseUnityPlugin noAtmo = settings.NoAtmoFxLink.Value ? ForeignMods.Find(ForeignMods.NoAtmoFx) : null;
+        BaseUnityPlugin noAtmo = settings.NoAtmoFxLink.Value && cachedNoAtmo != null ? cachedNoAtmo : null;
         bool kelly = settings.KellyLink.Value;
-        BaseUnityPlugin krop = kelly ? ForeignMods.Find(ForeignMods.KellyKrop) : null;
-        BaseUnityPlugin field = kelly ? ForeignMods.Find(ForeignMods.KellyAirfield) : null;
-        BaseUnityPlugin boom = kelly ? ForeignMods.Find(ForeignMods.KellyMissileBoom) : null;
+        BaseUnityPlugin krop = kelly && cachedKrop != null ? cachedKrop : null;
+        BaseUnityPlugin field = kelly && cachedField != null ? cachedField : null;
+        BaseUnityPlugin boom = kelly && cachedBoom != null ? cachedBoom : null;
         bool kellyDraws = settings.Overlaps.Value == OverlapOwner.Kelly;
 
         ForeignMods.SkyYielded = noAtmo != null && settings.NoAtmoFxSky.Value && Get(noAtmo, "General", "Enabled", true);
@@ -59,10 +86,10 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         ForeignMods.MuffleYielded = krop != null && Get(krop, "01 Audio filters", "First-person cockpit muffling", true);
         ForeignMods.AirfieldYielded = field != null && kellyDraws;
         ForeignMods.MissileBoomYielded = boom != null && kellyDraws;
-        ForeignMods.NvgYielded = ForeignMods.Find(ForeignMods.ShaderNightVision) != null;
+        ForeignMods.NvgYielded = cachedShaderNvg != null;
 
-        BaseUnityPlugin expansion = settings.Expansion2082Link.Value ? ForeignMods.Find(ForeignMods.Expansion2082) : null;
-        BaseUnityPlugin uiPlus = settings.UiPlusLink.Value ? ForeignMods.Find(ForeignMods.UiPlus) : null;
+        BaseUnityPlugin expansion = settings.Expansion2082Link.Value && cachedExpansion != null ? cachedExpansion : null;
+        BaseUnityPlugin uiPlus = settings.UiPlusLink.Value && cachedUiPlus != null ? cachedUiPlus : null;
         ForeignMods.HudYielded = uiPlus != null && settings.UiPlusHud.Value;
         ForeignMods.HudOverlaysYielded = uiPlus != null && settings.UiPlusExtraOverlays.Value;
 
@@ -252,6 +279,8 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         Unlink();
         ForeignMods.ClearYields();
         applied = null;
+        pluginsLooked = false;
+        cachedNoAtmo = cachedKrop = cachedField = cachedBoom = cachedShaderNvg = cachedExpansion = cachedUiPlus = null;
         settings = null;
         board = null;
         log = null;

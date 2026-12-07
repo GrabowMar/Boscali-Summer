@@ -874,10 +874,11 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         Clouds.RemoveAll(c => c.Until <= now || c.Hq == null);
         diverted.RemoveWhere(threat => threat == null || threat.disabled);
-        List<Unit> units = UnitRegistry.allUnits;
-        for (int i = 0; i < units.Count; i++)
+        List<Missile> missiles = ThreatScan.ActiveMissiles();
+        for (int i = 0; i < missiles.Count; i++)
         {
-            if (units[i] is not Missile threat || threat.disabled || threat.NetworkHQ == null ||
+            Missile threat = missiles[i];
+            if (threat == null || threat.disabled || threat.NetworkHQ == null ||
                 !SeductionRule.IsRadarSeeker(threat.GetSeekerType())) continue;
             if (!UnitRegistry.TryGetUnit(threat.targetID, out Unit target) || target is not Aircraft ||
                 target == null || target.disabled || target.NetworkHQ == null || target.NetworkHQ == threat.NetworkHQ) continue;
@@ -941,13 +942,26 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
         return true;
     }
 
+    private static readonly Action<Unit> OnBaitDisabled = OnMissileDisabled;
+
     public static void Launched(Missile missile, Unit launcher)
     {
         if (missile == null || !missile.IsServer) return;
         var bait = new Bait { Missile = missile, Launcher = launcher };
         Baits.Add(bait);
-        missile.onDisableUnit += _ => Down(bait);
+        missile.onDisableUnit += OnBaitDisabled;
         if (IsPlayer(launcher)) MaldxNet.Send(MaldxNet.Airborne, missile, launcher, 0u, 0);
+    }
+
+    private static void OnMissileDisabled(Unit unit)
+    {
+        if (unit != null) unit.onDisableUnit -= OnBaitDisabled;
+        for (int i = Baits.Count - 1; i >= 0; i--)
+        {
+            if (!ReferenceEquals(Baits[i].Missile, unit)) continue;
+            Down(Baits[i]);
+            return;
+        }
     }
 
     private static void Down(Bait bait)
@@ -1050,7 +1064,7 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
             pair.Value.Live(now, live);
             for (int i = 0; i < live.Count; i++)
             {
-                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = live[i] }, out Unit site) || site.disabled)
+                if (!UnitRegistry.TryGetUnit(new PersistentID { Id = live[i] }, out Unit site) || site == null || site.disabled)
                 {
                     pair.Value.Forget(live[i]);
                     continue;

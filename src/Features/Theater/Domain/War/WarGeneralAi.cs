@@ -159,7 +159,7 @@ internal sealed class WarGeneralAi
         WarTheaterRules.TickContracts(model);
         changed |= UpdateFrontSentences(model);
         if (changed && model.Revision == revBefore)
-            model.MarkDirty();
+            model.MarkGeometryDirty();
     }
 
     public void SyncRegiments(WarModel model, IReadOnlyList<WarUnitInput> units)

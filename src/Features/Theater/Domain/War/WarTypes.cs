@@ -50,10 +50,17 @@ internal sealed class Zone
 
 internal sealed class Link
 {
+    private (float X, float Z)[] roadPath;
+    private WarPoint[] cachedSnapshotRoadPoints;
+
     public int Id { get; }
     public int ZoneA { get; }
     public int ZoneB { get; }
-    public (float X, float Z)[] RoadPath { get; set; }
+    public (float X, float Z)[] RoadPath
+    {
+        get => roadPath;
+        set { roadPath = value ?? Array.Empty<(float X, float Z)>(); cachedSnapshotRoadPoints = null; }
+    }
     public float LengthM { get; set; }
     public float SupplyFlow { get; set; }
     public bool IsSeaOrAirFallback { get; set; }
@@ -63,11 +70,21 @@ internal sealed class Link
         float supplyFlow = 1f, bool isSeaOrAirFallback = false, float entrenchProgress = 0f)
     {
         Id = id; ZoneA = zoneA; ZoneB = zoneB;
-        RoadPath = roadPath ?? Array.Empty<(float X, float Z)>();
+        this.roadPath = roadPath ?? Array.Empty<(float X, float Z)>();
         LengthM = lengthM > 0f ? lengthM : 0f;
         SupplyFlow = Zone.Clamp01(supplyFlow);
         IsSeaOrAirFallback = isSeaOrAirFallback;
         EntrenchProgress = Zone.Clamp01(entrenchProgress);
+    }
+
+    internal WarPoint[] GetSnapshotRoadPoints()
+    {
+        if (cachedSnapshotRoadPoints != null) return cachedSnapshotRoadPoints;
+        int nPts = roadPath.Length;
+        if (nPts == 0) return cachedSnapshotRoadPoints = Array.Empty<WarPoint>();
+        var pts = new WarPoint[nPts];
+        for (int p = 0; p < nPts; p++) pts[p] = new WarPoint(roadPath[p].X, roadPath[p].Z);
+        return cachedSnapshotRoadPoints = pts;
     }
 }
 
@@ -105,6 +122,9 @@ internal sealed class Front
 
 internal sealed class FrontLineComponent
 {
+    private WarPoint[] cachedSnapshotPoints;
+    private int[] cachedSnapshotLinkIds;
+
     public int ComponentId { get; }
     public byte SideA { get; }
     public byte SideB { get; }
@@ -115,6 +135,22 @@ internal sealed class FrontLineComponent
     {
         ComponentId = componentId; SideA = sideA; SideB = sideB;
         LinkIds = linkIds ?? Array.Empty<int>(); Points = points ?? Array.Empty<(float X, float Z)>();
+    }
+
+    internal WarPoint[] GetSnapshotPoints()
+    {
+        if (cachedSnapshotPoints != null) return cachedSnapshotPoints;
+        if (Points.Length == 0) return cachedSnapshotPoints = Array.Empty<WarPoint>();
+        var pts = new WarPoint[Points.Length];
+        for (int p = 0; p < Points.Length; p++) pts[p] = new WarPoint(Points[p].X, Points[p].Z);
+        return cachedSnapshotPoints = pts;
+    }
+
+    internal int[] GetSnapshotLinkIds()
+    {
+        if (cachedSnapshotLinkIds != null) return cachedSnapshotLinkIds;
+        if (LinkIds.Length == 0) return cachedSnapshotLinkIds = Array.Empty<int>();
+        return cachedSnapshotLinkIds = (int[])LinkIds.Clone();
     }
 }
 
@@ -141,10 +177,17 @@ internal sealed class Regiment
 
 internal sealed class Offensive
 {
+    private int[] pathZoneIds;
+    private int[] cachedSnapshotPath;
+
     public int Id { get; }
     public byte Side { get; set; }
     public int FrontId { get; set; }
-    public int[] PathZoneIds { get; set; }
+    public int[] PathZoneIds
+    {
+        get => pathZoneIds;
+        set { pathZoneIds = value ?? Array.Empty<int>(); cachedSnapshotPath = null; }
+    }
     public WarOffensivePhase Phase { get; set; }
     public float Progress { get; set; }
     public float BuildUpRemainingS { get; set; }
@@ -153,9 +196,16 @@ internal sealed class Offensive
     public Offensive(int id, byte side, int frontId, int[] pathZoneIds, WarOffensivePhase phase = WarOffensivePhase.BuildUp,
         float progress = 0f, float buildUpRemainingS = 0f, bool isAirAssault = false)
     {
-        Id = id; Side = side; FrontId = frontId; PathZoneIds = ValidatePath(pathZoneIds);
+        Id = id; Side = side; FrontId = frontId; this.pathZoneIds = ValidatePath(pathZoneIds);
         Phase = phase; Progress = Zone.Clamp01(progress);
         BuildUpRemainingS = buildUpRemainingS >= 0f ? buildUpRemainingS : 0f; IsAirAssault = isAirAssault;
+    }
+
+    internal int[] GetSnapshotPathZoneIds()
+    {
+        if (cachedSnapshotPath != null) return cachedSnapshotPath;
+        if (pathZoneIds.Length == 0) return cachedSnapshotPath = Array.Empty<int>();
+        return cachedSnapshotPath = (int[])pathZoneIds.Clone();
     }
 
     private static int[] ValidatePath(int[] path)

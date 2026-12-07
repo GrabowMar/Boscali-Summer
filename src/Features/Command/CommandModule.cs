@@ -132,6 +132,8 @@ internal sealed class CommandModule : FeatureModule
             CommandOverlayState.TacticalLog.Unbind();
             AvConsole.KeyName = null;
             AvConsole.PressKey = null;
+            MapSymbology.Reset();
+            MapMinis.Dispose();
             TacticalLog.Reset();
         });
     }

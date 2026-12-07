@@ -11,22 +11,52 @@ namespace BoscaliSummer.Features.Radio.Patches;
 [HarmonyPatch(typeof(MusicManager), nameof(MusicManager.PlayMusic))]
 internal static class VanillaPlayMusicPatch
 {
-    private static bool Prefix(AudioClip audioClip, bool repeat) =>
-        !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, repeat, 0f, false);
+    private static bool Prefix(AudioClip audioClip, bool repeat)
+    {
+        try
+        {
+            return !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, repeat, 0f, false);
+        }
+        catch (Exception error)
+        {
+            PatchGuard.Report("Radio.VanillaPlayMusic", error);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch(typeof(MusicManager), nameof(MusicManager.CrossFadeMusic))]
 internal static class VanillaCrossFadeMusicPatch
 {
-    private static bool Prefix(AudioClip audioClip, bool repeat, float priority) =>
-        !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, repeat, priority, true);
+    private static bool Prefix(AudioClip audioClip, bool repeat, float priority)
+    {
+        try
+        {
+            return !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, repeat, priority, true);
+        }
+        catch (Exception error)
+        {
+            PatchGuard.Report("Radio.VanillaCrossFadeMusic", error);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch(typeof(MusicManager), nameof(MusicManager.QueueMusicClip))]
 internal static class VanillaQueueMusicPatch
 {
-    private static bool Prefix(AudioClip audioClip, float clipPriority) =>
-        !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, false, clipPriority, true);
+    private static bool Prefix(AudioClip audioClip, float clipPriority)
+    {
+        try
+        {
+            return !MissionProfile.AllowsModule("radio") || RadioManager.AllowVanillaMusic(audioClip, false, clipPriority, true);
+        }
+        catch (Exception error)
+        {
+            PatchGuard.Report("Radio.VanillaQueueMusic", error);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch]
