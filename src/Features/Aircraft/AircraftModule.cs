@@ -26,7 +26,6 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
-            new ModuleMetadata("x76", "X-76 Sprint"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
@@ -37,7 +36,6 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("nightjar", "XF-72 Nightjar"),
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
-            new ModuleMetadata("x76", "X-76 Sprint"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
