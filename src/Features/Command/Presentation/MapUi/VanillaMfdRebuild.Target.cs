@@ -36,6 +36,9 @@ internal static partial class VanillaMfdRebuild
 
         private float nextCandidateScan, echoUntil, confirmDeleteUntil;
         private int cameraStamp = -1, catalogVersion = -1, catalogStamp = -1, activeStamp = -1, sentenceStamp = int.MinValue;
+        private ulong renderedHeldSig, renderedCandSig;
+        private int renderedFilterSig;
+        private bool hasRenderedHeld, hasRenderedCand, hasRenderedFilter;
         private string cameraArmed, activePreset = MfdTargetPresets.Names[0], selectedPreset = "";
         private string echo, confirmDelete, activeCached = TargetPresetLibrary.CustomProfile, sentence = "";
         private EditMode editorMode = EditMode.None;
@@ -127,6 +130,7 @@ internal static partial class VanillaMfdRebuild
         {
             CancelDeleteConfirm();
             CloseEditor();
+            hasRenderedHeld = hasRenderedCand = hasRenderedFilter = false;
             RequestRefresh();
         }
 
@@ -139,6 +143,7 @@ internal static partial class VanillaMfdRebuild
             {
                 SetFilterInput(false);
                 sentenceStamp = int.MinValue;
+                hasRenderedHeld = hasRenderedCand = hasRenderedFilter = false;
                 filterNote.Set("Waiting for the target filters.");
                 return;
             }
@@ -268,9 +273,15 @@ internal static partial class VanillaMfdRebuild
 
             if (Console.CurrentPage == 0)
             {
-                selectedGrid.SetData(selectedUnits.Count,
-                    heldLabelFn, alwaysTrueFn, heldClickFn,
-                    icons: heldIconFn, details: heldDetailFn, subs: heldSubFn);
+                ulong heldSig = ComputeHeldSig();
+                if (!hasRenderedHeld || heldSig != renderedHeldSig)
+                {
+                    renderedHeldSig = heldSig;
+                    hasRenderedHeld = true;
+                    selectedGrid.SetData(selectedUnits.Count,
+                        heldLabelFn, alwaysTrueFn, heldClickFn,
+                        icons: heldIconFn, details: heldDetailFn, subs: heldSubFn);
+                }
             }
             selectedSection.SetCaption(selectedUnits.Count > 0 ? selectedUnits.Count + " HELD · CLICK TO DROP" : "NONE HELD");
 
@@ -305,10 +316,64 @@ internal static partial class VanillaMfdRebuild
                 ScanCandidates();
                 nextCandidateScan = Time.unscaledTime + 0.5f;
             }
-            candidateGrid.SetData(candidates.Count,
-                candLabelFn, candSelectedFn, candClickFn,
-                icons: candIconFn, details: candDetailFn, subs: candSubFn);
-            contactsSection.SetCaption(flying ? candidates.Count + " · NEAREST FIRST · CLICK TO ADD" : "NO AIRCRAFT");
+            ulong candSig = ComputeCandSig(flying);
+            if (!hasRenderedCand || candSig != renderedCandSig)
+            {
+                renderedCandSig = candSig;
+                hasRenderedCand = true;
+                candidateGrid.SetData(candidates.Count,
+                    candLabelFn, candSelectedFn, candClickFn,
+                    icons: candIconFn, details: candDetailFn, subs: candSubFn);
+                contactsSection.SetCaption(flying ? candidates.Count + " · NEAREST FIRST · CLICK TO ADD" : "NO AIRCRAFT");
+            }
+        }
+
+        private static ulong Mix(ulong hash, ulong value) => (hash ^ value) * 1099511628211UL;
+
+        private ulong ComputeHeldSig()
+        {
+            ulong hash = Mix(14695981039346656037UL, (ulong)selectedUnits.Count);
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            CombatHUD hud = SceneSingleton<CombatHUD>.i;
+            bool canRange = map != null && map.HQ != null && hud != null && hud.aircraft != null;
+            GlobalPosition own = canRange ? hud.aircraft.GlobalPosition() : default;
+            for (int i = 0; i < selectedUnits.Count; i++)
+            {
+                Unit u = selectedUnits[i];
+                if (u == null) { hash = Mix(hash, 0UL); continue; }
+                hash = Mix(hash, (ulong)(uint)u.GetInstanceID());
+                hash = Mix(hash, u.disabled ? 1UL : 0UL);
+                hash = Mix(hash, (ulong)(uint)DynamicMap.GetFactionMode(u.NetworkHQ, true));
+                if (canRange && map.HQ.TryGetKnownPosition(u, out GlobalPosition at))
+                {
+                    float km = FastMath.Distance(own, at) / 1000f;
+                    int tenths = float.IsFinite(km) ? Mathf.RoundToInt(km * 10f) : -1;
+                    hash = Mix(hash, (ulong)(uint)tenths);
+                }
+                else
+                {
+                    hash = Mix(hash, 0xFFFFFFFFUL);
+                }
+            }
+            return hash;
+        }
+
+        private ulong ComputeCandSig(bool flying)
+        {
+            ulong hash = Mix(14695981039346656037UL, flying ? 1UL : 0UL);
+            hash = Mix(hash, (ulong)candidates.Count);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                TargetCandidate c = candidates[i];
+                Unit u = c.Unit;
+                hash = Mix(hash, u != null ? (ulong)(uint)u.GetInstanceID() : 0UL);
+                hash = Mix(hash, u != null && u.disabled ? 1UL : 0UL);
+                hash = Mix(hash, u != null && selectedUnits.Contains(u) ? 1UL : 0UL);
+                hash = Mix(hash, (ulong)(uint)Mathf.RoundToInt(c.DistanceKm * 10f));
+                hash = Mix(hash, (ulong)(uint)c.BearingDeg);
+                hash = Mix(hash, (ulong)(uint)(c.Side != null ? StringComparer.Ordinal.GetHashCode(c.Side) : 0));
+            }
+            return hash;
         }
 
         private static string SideWord(Unit unit) => DynamicMap.GetFactionMode(unit.NetworkHQ, true) switch
@@ -507,6 +572,16 @@ internal static partial class VanillaMfdRebuild
         private void RefreshFilter()
         {
             bool hud = cachedPresetHud = selector.toggleFollowHUD.status;
+            int filterSig = activeStamp;
+            filterSig = filterSig * 31 + catalogVersion;
+            filterSig = filterSig * 31 + catalogStamp;
+            filterSig = filterSig * 31 + catalog.Count;
+            filterSig = filterSig * 31 + (activePreset != null ? StringComparer.Ordinal.GetHashCode(activePreset) : 0);
+            filterSig = filterSig * 31 + (selectedPreset != null ? StringComparer.Ordinal.GetHashCode(selectedPreset) : 0);
+            if (hasRenderedFilter && filterSig == renderedFilterSig) return;
+            renderedFilterSig = filterSig;
+            hasRenderedFilter = true;
+
             presetSection.SetCaption(SavedNote());
 
             presetGrid.SetData(catalog.Count + 1,

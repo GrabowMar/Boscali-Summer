@@ -352,6 +352,9 @@ internal sealed class AircraftModule : FeatureModule
             AircraftCapabilityState.Skywell.Unbind();
             AircraftCapabilityState.Drones.Unbind();
             scopeGauges.Unregister();
+            ThreatScan.Clear();
+            SkywellBoard.Clear();
+            SkywellStations.Clear();
         });
     }
 }

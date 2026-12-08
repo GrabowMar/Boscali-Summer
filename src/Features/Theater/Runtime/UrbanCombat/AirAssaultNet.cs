@@ -118,7 +118,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
             !MissionProfile.AllowsModule("urban-combat") || sender == null || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+            !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
         Aircraft aircraft = player.Aircraft;
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != player.HQ) return;
         ulong actorId = PlayerIdentity.Of(player);
@@ -127,10 +127,13 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
         Exfil(aircraft);
     }
 
-    internal void ReceiveEvent(INetworkPlayer _, RopeExfilEvent message)
+    internal void ReceiveEvent(INetworkPlayer sender, RopeExfilEvent message)
     {
+        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = networkManager != null ? networkManager.Client : null;
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat")) return;
+            !MissionProfile.AllowsModule("urban-combat") || client == null || !client.Active || !client.IsConnected ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player)) return;
         if (message.Count == 0 || message.Count > 32 ||
             !float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
             !float.IsFinite(message.Height) || message.Height < 0f || message.Height > 500f)

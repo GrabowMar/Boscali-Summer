@@ -274,13 +274,25 @@ internal sealed class GamemodeNet
         {
             Protocol = r.ReadByte(), Scene = r.ReadPackedUInt32(), Token = r.ReadPackedUInt32(), Mission = r.ReadPackedUInt32()
         };
-        if (v.Protocol != ProtocolVersion) throw new InvalidOperationException("Unsupported gamemode protocol.");
+        if (v.Protocol != ProtocolVersion) return new GamemodeReply { Protocol = 0 };
+        GameModeKind mode = (GameModeKind)r.ReadByte();
+        GamemodePhase phase = (GamemodePhase)r.ReadByte();
+        int leg = r.ReadPackedInt32();
+        int transportingTeam = r.ReadPackedInt32();
+        int score0 = r.ReadPackedInt32();
+        int score1 = r.ReadPackedInt32();
+        int winner = r.ReadPackedInt32();
+        int cargo = r.ReadPackedInt32();
+        float remaining = r.ReadSingle();
+        if (!TryReadText(r, 160, out string route) || !TryReadText(r, 256, out string instruction))
+            return new GamemodeReply { Protocol = 0 };
+
         v.Status = new GamemodeStatus
         {
-            Mode = (GameModeKind)r.ReadByte(), Phase = (GamemodePhase)r.ReadByte(), Leg = r.ReadPackedInt32(),
-            TransportingTeam = r.ReadPackedInt32(), Score0 = r.ReadPackedInt32(), Score1 = r.ReadPackedInt32(),
-            Winner = r.ReadPackedInt32(), Cargo = r.ReadPackedInt32(), Remaining = r.ReadSingle(),
-            Route = ReadText(r, 160), Instruction = ReadText(r, 256)
+            Mode = mode, Phase = phase, Leg = leg,
+            TransportingTeam = transportingTeam, Score0 = score0, Score1 = score1,
+            Winner = winner, Cargo = cargo, Remaining = remaining,
+            Route = route, Instruction = instruction
         };
         GamemodeStatus s = v.Status;
         if (s.Mode < GameModeKind.None || s.Mode > GameModeKind.Heavyweight ||
@@ -288,7 +300,7 @@ internal sealed class GamemodeNet
             s.Leg < 0 || s.Leg > 2 || s.TransportingTeam < -1 || s.TransportingTeam > 1 ||
             s.Winner < -1 || s.Winner > 1 || s.Score0 < 0 || s.Score1 < 0 || s.Cargo < 0 ||
             !float.IsFinite(s.Remaining) || s.Remaining < 0f || s.Remaining > GamemodeRules.FuzzballSeconds)
-            throw new InvalidOperationException("Invalid gamemode snapshot.");
+            return new GamemodeReply { Protocol = 0 };
         return v;
     }
 
@@ -299,17 +311,20 @@ internal sealed class GamemodeNet
         foreach (char c in text) writer.WritePackedUInt32(c);
     }
 
-    private static string ReadText(NetworkReader reader, int limit)
+    private static bool TryReadText(NetworkReader reader, int limit, out string text)
     {
+        text = string.Empty;
         uint count = reader.ReadPackedUInt32();
-        if (count > limit) throw new InvalidOperationException("Gamemode text exceeds its wire limit.");
+        if (count > limit) return false;
+        if (count == 0) return true;
         var chars = new char[(int)count];
         for (int i = 0; i < chars.Length; i++)
         {
             uint code = reader.ReadPackedUInt32();
-            if (code > char.MaxValue) throw new InvalidOperationException("Invalid gamemode text character.");
+            if (code > char.MaxValue) return false;
             chars[i] = (char)code;
         }
-        return new string(chars);
+        text = new string(chars);
+        return true;
     }
 }

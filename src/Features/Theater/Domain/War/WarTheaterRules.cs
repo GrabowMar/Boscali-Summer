@@ -87,9 +87,9 @@ internal static class WarTheaterRules
                 f.CommanderId = f.Id * 100 + f.Side;
                 f.CommanderName = FirstNames[seed % FirstNames.Length] + " " + LastNames[(seed / 16) % LastNames.Length];
                 f.CommanderTrait = (WarCommanderTrait)(1 + (seed % 4));
-                model.MarkDirty();
+                model.MarkGeometryDirty();
             }
-            if (!f.HqAlive && model.GameTime >= f.FrozenUntilGameTime) { f.HqAlive = true; f.FrozenUntilGameTime = 0f; model.MarkDirty(); }
+            if (!f.HqAlive && model.GameTime >= f.FrozenUntilGameTime) { f.HqAlive = true; f.FrozenUntilGameTime = 0f; model.MarkGeometryDirty(); }
             string src = "cmd:front:" + f.Id;
             if (HasEffectSource(model, src)) continue;
             switch (f.CommanderTrait)
@@ -126,7 +126,7 @@ internal static class WarTheaterRules
         if (attackerSide != 0 && attackerSide != target.Side) AdjustMorale(model, attackerSide, 5f);
         string hqName = model.TryGetZone(target.HqZoneId, out Zone z) && !string.IsNullOrEmpty(z.Name) ? z.Name : "Front";
         OpenMilestoneCard(model, target.Side, WarCabinetCardKind.HqLost, hqName);
-        model.MarkDirty();
+        model.MarkGeometryDirty();
     }
 
     public static bool IsFrontPlanFrozen(WarModel model, int frontId)
@@ -267,6 +267,10 @@ internal static class WarTheaterRules
         model.SetWorldEvent(new WarWorldEvent { Id = id, Title = title, Summary = summary, PosterId = poster, TargetSide = targetSide, StartedAt = now, EndsAt = now + dur });
     }
 
+    [ThreadStatic] private static Dictionary<int, string> tTrenchKeys;
+    [ThreadStatic] private static List<byte> tContractSides;
+    [ThreadStatic] private static List<byte> tEventSides;
+
     public static void TickTrenches(WarModel model, float dt)
     {
         if (model == null || dt <= 0f) return;
@@ -286,16 +290,31 @@ internal static class WarTheaterRules
                     holdSpeed = MathF.Max(holdSpeed, Math.Clamp(sm * fm, 0.5f, 4f));
                 }
             }
-            float next = Zone.Clamp01(l.EntrenchProgress + (holdSpeed > 0f ? TrenchBuildPerSec * holdSpeed : -TrenchDecayPerSec) * dt);
+            float prev = l.EntrenchProgress;
+            float next = Zone.Clamp01(prev + (holdSpeed > 0f ? TrenchBuildPerSec * holdSpeed : -TrenchDecayPerSec) * dt);
             model.UpdateLinkEntrench(l.Id, next);
-            string src = "trench:link:" + l.Id;
             if (next >= TrenchThreshold)
             {
+                string src = GetTrenchSourceKey(l.Id);
                 if (!HasEffectSource(model, src))
                     AddEff(model, src, WarEffectTargetKind.Link, l.Id, "defense", WarEffectOp.Multiply, TrenchDefenseFactor, float.PositiveInfinity, "Entrenched Hold");
             }
-            else model.RemoveEffectsBySource(src);
+            else if (prev >= TrenchThreshold)
+            {
+                model.RemoveEffectsBySource(GetTrenchSourceKey(l.Id));
+            }
         }
+    }
+
+    private static string GetTrenchSourceKey(int linkId)
+    {
+        Dictionary<int, string> cache = tTrenchKeys ??= new Dictionary<int, string>(64);
+        if (!cache.TryGetValue(linkId, out string key))
+        {
+            key = "trench:link:" + linkId;
+            cache[linkId] = key;
+        }
+        return key;
     }
 
     public static void TickContracts(WarModel model)
@@ -307,8 +326,11 @@ internal static class WarTheaterRules
             if ((c.Status == WarContractStatus.Completed || c.Status == WarContractStatus.Offered) && model.GameTime >= c.ExpiresAt)
                 model.RemoveContract(c.Id);
         }
-        foreach (byte side in CollectSides(model))
+        List<byte> sides = tContractSides ??= new List<byte>(4);
+        CollectSidesInto(model, sides);
+        for (int sIdx = 0; sIdx < sides.Count; sIdx++)
         {
+            byte side = sides[sIdx];
             int count = 0;
             for (int i = 0; i < model.Contracts.Count; i++)
                 if (model.Contracts[i].Side == side && model.Contracts[i].Status != WarContractStatus.Completed) count++;
@@ -319,7 +341,7 @@ internal static class WarTheaterRules
                 Offensive o = model.Offensives[i];
                 if (o.PathZoneIds.Length == 0) continue;
                 int tzId = o.PathZoneIds[0];
-                if (o.Side == side && model.TryGetZone(tzId, out Zone tz) && tz.Owner != side && !HasTag(model, side, $"sead:{tzId}"))
+                if (o.Side == side && model.TryGetZone(tzId, out Zone tz) && tz.Owner != side && !HasTagId(model, side, "sead:", tzId))
                 {
                     AddContract(model, side, WarContractKind.Sead, tzId, o.FrontId, 0, $"sead:{tzId}",
                         $"SEAD {tz.Name}", $"Suppress defenses at {tz.Name}.", tz.Name, tz.X, tz.Z, Math.Max(2500f, tz.RadiusM), 900, 90, model.GameTime + 600f);
@@ -328,11 +350,11 @@ internal static class WarTheaterRules
                 if (count < 4 && TryFindFeedingLink(model, o.Side, tzId, out Link feed, out Zone a, out Zone b))
                 {
                     bool mine = o.Side == side;
-                    string tag = $"{(mine ? "escort" : "interdict")}:{feed.Id}";
-                    if (!HasTag(model, side, tag))
+                    string prefix = mine ? "escort:" : "interdict:";
+                    if (!HasTagId(model, side, prefix, feed.Id))
                     {
                         AddContract(model, side, mine ? WarContractKind.ConvoyEscort : WarContractKind.ConvoyInterdict,
-                            tzId, o.FrontId, feed.Id, tag, $"{(mine ? "Escort" : "Interdict")} Convoy ({a.Name})",
+                            tzId, o.FrontId, feed.Id, prefix + feed.Id, $"{(mine ? "Escort" : "Interdict")} Convoy ({a.Name})",
                             $"{(mine ? "Protect" : "Cut")} supply convoy {a.Name}-{b.Name}.", a.Name, (a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f,
                             3500f, mine ? 750 : 950, mine ? 75 : 95, model.GameTime + 480f);
                         count++;
@@ -343,7 +365,7 @@ internal static class WarTheaterRules
             for (int i = 0; i < model.Fronts.Count && count < 4; i++)
             {
                 Front ef = model.Fronts[i];
-                if (ef.Side == side || !ef.HqAlive || ef.HqZoneId == 0 || !model.TryGetZone(ef.HqZoneId, out Zone hqz) || HasTag(model, side, $"hq:{ef.Id}")) continue;
+                if (ef.Side == side || !ef.HqAlive || ef.HqZoneId == 0 || !model.TryGetZone(ef.HqZoneId, out Zone hqz) || HasTagId(model, side, "hq:", ef.Id)) continue;
                 AddContract(model, side, WarContractKind.StrikeHq, hqz.Id, ef.Id, 0, $"hq:{ef.Id}",
                     $"Strike Gen. {ef.CommanderName} HQ", $"Destroy enemy Front HQ at {hqz.Name}.", hqz.Name, hqz.X, hqz.Z, 2500f, 1500, 150, model.GameTime + 600f);
                 count++;
@@ -355,8 +377,8 @@ internal static class WarTheaterRules
                 if (string.IsNullOrEmpty(eff.SourceId) || !eff.SourceId.StartsWith("ops:", StringComparison.Ordinal) ||
                     eff.TargetKind != WarEffectTargetKind.Zone || !model.TryGetZone(eff.TargetId, out Zone ez) || ez.Owner != side) continue;
                 if (TryParseOpsEmitterSide(eff.SourceId, out byte emitterSide) && emitterSide == side) continue;
+                if (HasTagConcat(model, side, "hunt:", eff.SourceId) || HasOpsContractForZone(model, side, ez.Id)) continue;
                 string tag = "hunt:" + eff.SourceId;
-                if (HasTag(model, side, tag) || HasOpsContractForZone(model, side, ez.Id)) continue;
                 bool space = IsSpaceOrSof(eff.SourceId);
                 AddContract(model, side, space ? WarContractKind.InterceptAsatSof : WarContractKind.HuntOps, ez.Id, 0, 0, tag,
                     space ? $"Intercept ASAT/SOF ({ez.Name})" : $"Hunt OPS Site ({ez.Name})",
@@ -371,8 +393,11 @@ internal static class WarTheaterRules
         if (model == null || !model.HasGraph || !model.TryGetZone(zoneId, out Zone z)) return;
         string lbl = string.IsNullOrWhiteSpace(sourceLabel) ? "EW Site" : sourceLabel;
         bool space = IsSpaceOrSof(lbl);
-        foreach (byte s in CollectSides(model))
+        List<byte> sides = tEventSides ??= new List<byte>(4);
+        CollectSidesInto(model, sides);
+        for (int sIdx = 0; sIdx < sides.Count; sIdx++)
         {
+            byte s = sides[sIdx];
             if (s == emitterSide) continue;
             string tag = $"ops_alert:{emitterSide}:{zoneId}:{lbl}";
             if (!HasTag(model, s, tag) && !HasOpsContractForZone(model, s, zoneId))
@@ -390,7 +415,9 @@ internal static class WarTheaterRules
     private static void EmitWorldEffect(WarModel model, byte targetSide, string stat, float factor, float until, string label)
     {
         if (targetSide != 0) { AddEff(model, "world_event", WarEffectTargetKind.Side, targetSide, stat, WarEffectOp.Multiply, factor, until, label); return; }
-        foreach (byte side in CollectSides(model)) AddEff(model, "world_event", WarEffectTargetKind.Side, side, stat, WarEffectOp.Multiply, factor, until, label);
+        List<byte> sides = tEventSides ??= new List<byte>(4);
+        CollectSidesInto(model, sides);
+        for (int sIdx = 0; sIdx < sides.Count; sIdx++) AddEff(model, "world_event", WarEffectTargetKind.Side, sides[sIdx], stat, WarEffectOp.Multiply, factor, until, label);
     }
     private static void ResolveMomentumSides(WarModel model, out byte leading, out byte losing)
     {
@@ -430,11 +457,34 @@ internal static class WarTheaterRules
         m.UpsertContract(new WarContract(m.AllocateContractId(), side, kind, zid, fid, lid, tag, title, detail, tname,
             x, z, rad, Math.Max(100, (int)MathF.Round(money * ContractMultiplier(m.GetMorale(side)))), xp, exp));
     private static bool HasTag(WarModel m, byte side, string tag) { for (int i = 0; i < m.Contracts.Count; i++) if (m.Contracts[i].Side == side && string.Equals(m.Contracts[i].SourceTag, tag, StringComparison.Ordinal)) return true; return false; }
+    private static bool HasTagId(WarModel m, byte side, string prefix, int id)
+    {
+        for (int i = 0; i < m.Contracts.Count; i++)
+        {
+            WarContract c = m.Contracts[i];
+            if (c.Side != side || string.IsNullOrEmpty(c.SourceTag) || !c.SourceTag.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            if (int.TryParse(c.SourceTag.AsSpan(prefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed) && parsed == id)
+                return true;
+        }
+        return false;
+    }
+    private static bool HasTagConcat(WarModel m, byte side, string prefix, string suffix)
+    {
+        int expected = prefix.Length + suffix.Length;
+        for (int i = 0; i < m.Contracts.Count; i++)
+        {
+            WarContract c = m.Contracts[i];
+            if (c.Side == side && c.SourceTag != null && c.SourceTag.Length == expected &&
+                c.SourceTag.StartsWith(prefix, StringComparison.Ordinal) && c.SourceTag.EndsWith(suffix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
     private static bool TryFindFeedingLink(WarModel m, byte side, int targetZoneId, out Link link, out Zone za, out Zone zb)
     {
         link = null; za = zb = null;
         for (int i = 0; i < m.Links.Count; i++) { Link l = m.Links[i]; if ((l.ZoneA == targetZoneId || l.ZoneB == targetZoneId) && m.TryGetZone(l.ZoneA, out Zone a) && m.TryGetZone(l.ZoneB, out Zone b) && (a.Owner == side || b.Owner == side)) { link = l; za = a; zb = b; return true; } }
         return false;
     }
-    private static List<byte> CollectSides(WarModel model) { var list = new List<byte>(4); for (int i = 0; i < model.Zones.Count; i++) { byte o = model.Zones[i].Owner; if (o != 0 && !list.Contains(o)) list.Add(o); } list.Sort(); return list; }
+    private static void CollectSidesInto(WarModel model, List<byte> list) { list.Clear(); for (int i = 0; i < model.Zones.Count; i++) { byte o = model.Zones[i].Owner; if (o != 0 && !list.Contains(o)) list.Add(o); } list.Sort(); }
 }

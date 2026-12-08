@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
@@ -143,19 +144,19 @@ internal static class NavalFrontChooseTargetPatch
         bool ___commandedDestination, Unit ___currentTarget)
     {
         NavalFrontService service = NavalFrontService.Active;
-        if (Failed || ___ship == null || service == null ||
+        if (Failed || __instance == null || ___ship == null || service == null ||
             ___ship.weaponStations == null || ___ship.weaponStations.Count == 0 ||
             __instance.state == ShipAI.ShipAIState.launching ||
             __instance.state == ShipAI.ShipAIState.returning ||
             __instance.state == ShipAI.ShipAIState.docking ||
             __instance.state == ShipAI.ShipAIState.docked ||
             __instance.state == ShipAI.ShipAIState.unloading ||
-            __instance.state == ShipAI.ShipAIState.landing ||
-            !service.TryRoute(___ship, ___commandedDestination,
-                ___ship.holdPosition, ___currentTarget != null,
-                out GlobalPosition destination)) return;
+            __instance.state == ShipAI.ShipAIState.landing) return;
         try
         {
+            if (!service.TryRoute(___ship, ___commandedDestination,
+                ___ship.holdPosition, ___currentTarget != null,
+                out GlobalPosition destination)) return;
             __instance.SetDestination(destination);
 
             __instance.state = ShipAI.ShipAIState.navigating;
@@ -163,6 +164,7 @@ internal static class NavalFrontChooseTargetPatch
         catch (Exception exception)
         {
             Failed = true;
+            PatchGuard.Report("TheaterOps.NavalFront", exception);
             Debug.LogWarning("Boscali naval routing disabled: " + exception.GetType().Name);
             Plugin.Logger?.LogWarning("[TheaterOps] naval routing disabled until the scene resets: " + exception.Message);
         }

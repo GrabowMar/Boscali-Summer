@@ -168,13 +168,43 @@ internal static class DroneOrders
 
 internal static class ThreatScan
 {
+    private static readonly List<Missile> activeMissiles = new List<Missile>();
+    private static int cachedFrame = -1;
+    private static int cachedSceneHandle = -1;
+
+    public static void Clear()
+    {
+        activeMissiles.Clear();
+        cachedFrame = -1;
+        cachedSceneHandle = -1;
+    }
+
+    public static List<Missile> ActiveMissiles()
+    {
+        int frame = Time.frameCount;
+        int sceneHandle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        if (cachedFrame != frame || cachedSceneHandle != sceneHandle)
+        {
+            cachedFrame = frame;
+            cachedSceneHandle = sceneHandle;
+            activeMissiles.Clear();
+            List<Unit> units = UnitRegistry.allUnits;
+            for (int i = 0; i < units.Count; i++)
+                if (units[i] is Missile m && m != null && !m.disabled) activeMissiles.Add(m);
+        }
+        return activeMissiles;
+    }
+
     public static void Inbound(Unit host, List<Missile> into)
     {
         into.Clear();
         if (host == null) return;
-        List<Unit> units = UnitRegistry.allUnits;
-        for (int i = 0; i < units.Count; i++)
-            if (units[i] is Missile m && !m.disabled && m.targetID == host.persistentID) into.Add(m);
+        List<Missile> missiles = ActiveMissiles();
+        for (int i = 0; i < missiles.Count; i++)
+        {
+            Missile m = missiles[i];
+            if (m != null && !m.disabled && m.targetID == host.persistentID) into.Add(m);
+        }
     }
 }
 

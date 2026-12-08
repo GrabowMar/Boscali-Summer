@@ -48,6 +48,7 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
     }
 
     private readonly Dictionary<FactionHQ, Field> fields = new Dictionary<FactionHQ, Field>();
+    private readonly List<FactionHQ> deadHqs = new List<FactionHQ>(8);
     private float cellSize;
     private ManualLogSource logger;
 
@@ -94,6 +95,7 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         if (hq == null || map == null || FactionRegistry.airbaseLookup == null) return null;
         if (!fields.TryGetValue(hq, out Field field))
         {
+            PruneDeadFields();
             if (fields.Count >= 8) return null;
 
             field = new Field
@@ -342,9 +344,21 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         return float.IsFinite(hold);
     }
 
+    private void PruneDeadFields()
+    {
+        if (fields.Count == 0) return;
+        deadHqs.Clear();
+        foreach (FactionHQ key in fields.Keys)
+            if (key == null) deadHqs.Add(key);
+        for (int i = 0; i < deadHqs.Count; i++) fields.Remove(deadHqs[i]);
+        deadHqs.Clear();
+    }
+
     public void ResetForScene()
     {
         fields.Clear();
+        deadHqs.Clear();
+        sharedScanCount = 0;
         sharedScanStamp = -1f;
         TheaterFrame.Invalidate();
     }

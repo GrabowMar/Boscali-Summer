@@ -104,7 +104,8 @@ internal sealed class QuickMapOverlay
         if (!Ensure(mapRoot)) return;
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
         if (root.GetSiblingIndex() != mapRoot.childCount - 1) root.SetAsLastSibling();
-        group.alpha = Mathf.Clamp01(alpha);
+        float nextAlpha = Mathf.Clamp01(alpha);
+        if (!Mathf.Approximately(group.alpha, nextAlpha)) group.alpha = nextAlpha;
 
         Color ink = VanillaHudStyle.Ink;
         Color inkHi = VanillaHudStyle.InkHi;
@@ -205,7 +206,7 @@ internal sealed class QuickMapOverlay
     {
         float half = sidePx * 0.5f - Margin;
         float ownY = northUp ? 0f : -sidePx * QuickMapMath.DecenterShare;
-        northLabel.color = inkHi;
+        if (northLabel.color != inkHi) northLabel.color = inkHi;
 
         const float cos45 = 0.70710678f;
         float stepUnit = imperial ? ringStepM / 1852f : ringStepM / 1000f;
@@ -228,8 +229,9 @@ internal sealed class QuickMapOverlay
                 continue;
             }
             if (!lbl.gameObject.activeSelf) lbl.gameObject.SetActive(true);
-            lbl.rectTransform.anchoredPosition = new Vector2(lx, ly);
-            lbl.color = inkDim;
+            Vector2 labelPos = new Vector2(lx, ly);
+            if (lbl.rectTransform.anchoredPosition != labelPos) lbl.rectTransform.anchoredPosition = labelPos;
+            if (lbl.color != inkDim) lbl.color = inkDim;
             float val = stepUnit * (i + 1);
             string text = (Mathf.Round(val)).ToString(CultureInfo.InvariantCulture) + (i == ringCount - 1 ? suffix : "");
             if (lbl.text != text) lbl.text = text;
@@ -245,12 +247,12 @@ internal sealed class QuickMapOverlay
             ? "QUICK MAP  ·  " + mode
             : "QUICK MAP  ·  " + mode + "  ·  " + stepText + "/RING";
         if (!string.Equals(tl, lastTopLeft, StringComparison.Ordinal)) { lastTopLeft = tl; topLeft.text = tl; }
-        topLeft.color = inkHi;
+        if (topLeft.color != inkHi) topLeft.color = inkHi;
 
         string zoomText = QuickMapMath.FormatZoom(appliedScale);
         string tr = string.IsNullOrEmpty(grid) ? zoomText : grid + "  ·  " + zoomText;
         if (!string.Equals(tr, lastTopRight, StringComparison.Ordinal)) { lastTopRight = tr; topRight.text = tr; }
-        topRight.color = ink;
+        if (topRight.color != ink) topRight.color = ink;
 
         int hdg = (((Mathf.RoundToInt(headingDeg) % 360) + 360) % 360);
         string hdgStr = "HDG " + hdg.ToString("000", CultureInfo.InvariantCulture) + "°";
@@ -258,17 +260,17 @@ internal sealed class QuickMapOverlay
             ? hdgStr
             : hdgStr + "  ·  RTB " + nearestBase.ToUpperInvariant() + " " + QuickMapMath.FormatRange(baseDistM, imperial) + " " + baseBearingDeg.ToString("000", CultureInfo.InvariantCulture) + "°";
         if (!string.Equals(bl, lastBottomLeft, StringComparison.Ordinal)) { lastBottomLeft = bl; bottomLeft.text = bl; }
-        bottomLeft.color = ink;
+        if (bottomLeft.color != ink) bottomLeft.color = ink;
 
         const string br = "± ZOOM  ·  N NORTH";
         if (!string.Equals(br, lastBottomRight, StringComparison.Ordinal)) { lastBottomRight = br; bottomRight.text = br; }
-        bottomRight.color = inkDim;
+        if (bottomRight.color != inkDim) bottomRight.color = inkDim;
     }
 
     public void Hide()
     {
         nextTelemetryUpdate = 0f;
-        if (group != null) group.alpha = 0f;
+        if (group != null && group.alpha != 0f) group.alpha = 0f;
         if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
     }
 

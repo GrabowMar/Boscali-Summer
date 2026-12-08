@@ -51,6 +51,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private readonly VanillaMusicHold hold = new VanillaMusicHold();
     private string deckStatus = "Deck stopped";
     private int deckFolder, deckTrack;
+    private int deckLastClipGen = -1, deckCrossfadeClipGen = -1, deckLastErrorRev, deckCrossfadeFailures;
+    private float nextDeckAdvanceAt, nextReceiverAdvanceAt;
     private bool configured, vanillaHeld;
     private AudioClip interruptedVanillaClip, deferredVanillaClip;
     private float interruptedVanillaTime, deferredVanillaPriority, nextVanillaSweep, nextSoundtrackProbe;
@@ -278,8 +280,13 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         {
             ProbeSoundtrack();
             ProgramTick();
-            if (receiver.Finished) NextTrack();
-            AdvanceIfDue(deck, DeckCrossfadeSeconds, AdvanceDeck);
+            if (receiver.Finished && Time.unscaledTime >= nextReceiverAdvanceAt)
+            {
+                int prevErr = receiver.ErrorRevision;
+                NextTrack();
+                nextReceiverAdvanceAt = receiver.ErrorRevision != prevErr ? Time.unscaledTime + 0.5f : 0f;
+            }
+            AdvanceDeckIfDue();
         }
         else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged)) StopAll();
         receiver.SetVolume(Volume);
@@ -449,6 +456,9 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         if (index < 0 || index >= DeckFolderCount) return;
         deckFolder = index;
         deckTrack = 0;
+        nextDeckAdvanceAt = 0f;
+        deckCrossfadeClipGen = -1;
+        deckCrossfadeFailures = 0;
         deckStatus = DeckFolderName(index) + " · " + DeckFolderTrackCount(index) + " track(s)";
     }
 
@@ -497,6 +507,9 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public void DeckStop()
     {
         deck.Stop();
+        nextDeckAdvanceAt = 0f;
+        deckCrossfadeClipGen = -1;
+        deckCrossfadeFailures = 0;
         deckStatus = "Deck stopped";
         SyncVanillaHold();
     }
@@ -838,16 +851,49 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         else DeckNext();
     }
 
-    private static void AdvanceIfDue(RadioProgram program, float crossfade, Action advance)
+    private void AdvanceDeckIfDue()
     {
-        if (program == null || !program.IsPlaying) return;
-        float remaining = program.Duration - program.Elapsed;
-        if (remaining > 0f && crossfade > 0.05f && remaining <= crossfade)
+        if (deck == null || !deck.IsPlaying) return;
+        int clipGen = deck.ClipGeneration;
+        if (clipGen != deckLastClipGen)
         {
-            advance();
-            return;
+            deckLastClipGen = clipGen;
+            deckLastErrorRev = deck.ErrorRevision;
+            deckCrossfadeFailures = 0;
+            nextDeckAdvanceAt = 0f;
         }
-        if (program.Finished) advance();
+        if (deck.ErrorRevision != deckLastErrorRev)
+        {
+            deckLastErrorRev = deck.ErrorRevision;
+            deckCrossfadeFailures++;
+            nextDeckAdvanceAt = Time.unscaledTime + 0.5f;
+        }
+        float remaining = deck.Duration - deck.Elapsed;
+        bool inCrossfade = remaining > 0f && DeckCrossfadeSeconds > 0.05f && remaining <= DeckCrossfadeSeconds;
+        bool finished = deck.Finished;
+        if (!inCrossfade && !finished) return;
+        if (Time.unscaledTime < nextDeckAdvanceAt) return;
+
+        if (!finished && deckCrossfadeClipGen == clipGen)
+        {
+            if (settings.RepeatTrack.Value || deckCrossfadeFailures >= Math.Min(Math.Max(1, DeckTrackCount), 3))
+                return;
+        }
+
+        deckCrossfadeClipGen = clipGen;
+        int errBefore = deck.ErrorRevision;
+        AdvanceDeck();
+        if (deck.ErrorRevision != errBefore)
+        {
+            deckLastErrorRev = deck.ErrorRevision;
+            deckCrossfadeFailures++;
+            nextDeckAdvanceAt = Time.unscaledTime + 0.5f;
+        }
+        else if (finished && deck.Finished)
+        {
+            // No playable track replaced the finished clip synchronously; bound retry rate.
+            nextDeckAdvanceAt = Time.unscaledTime + 0.5f;
+        }
     }
 
     private void SyncVanillaHold()

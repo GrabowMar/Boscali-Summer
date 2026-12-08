@@ -52,6 +52,8 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
     private PhysicMaterial blastPass;
     private Vector3 lastOrigin;
     private bool hasOrigin;
+    private float cachedNearDist = 600f;
+    private float cachedFarDist = 12000f;
 
     // Preallocated segmentation scratch buffers (zero GC per rebuild)
     private readonly TrenchSegmentSpec[] segScratch = new TrenchSegmentSpec[TrenchCurveSegmenter.MaximumSegmentsPerLine];
@@ -84,7 +86,29 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 
     public void Configure(TrenchesSettings config)
     {
+        UnsubscribeSettings();
         settings = config;
+        if (settings != null)
+        {
+            settings.LODDistanceNear.SettingChanged += OnLodSettingChanged;
+            settings.LODDistanceFar.SettingChanged += OnLodSettingChanged;
+        }
+        RefreshLodDistances();
+    }
+
+    private void OnLodSettingChanged(object sender, EventArgs args) => RefreshLodDistances();
+
+    private void RefreshLodDistances()
+    {
+        cachedNearDist = settings != null ? settings.LODDistanceNear.Value : 600f;
+        cachedFarDist = settings != null ? settings.LODDistanceFar.Value : 12000f;
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (settings == null) return;
+        settings.LODDistanceNear.SettingChanged -= OnLodSettingChanged;
+        settings.LODDistanceFar.SettingChanged -= OnLodSettingChanged;
     }
 
     public void ResetForScene()
@@ -109,6 +133,8 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        UnsubscribeSettings();
+        settings = null;
         ResetForScene();
     }
 
@@ -219,8 +245,8 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
         Camera cam = ViewCamera();
         if (cam == null) return;
 
-        float nearDist = settings != null ? settings.LODDistanceNear.Value : 600f;
-        float farDist = settings != null ? settings.LODDistanceFar.Value : 12000f;
+        float nearDist = cachedNearDist;
+        float farDist = cachedFarDist;
         float midDist = Mathf.Max(nearDist * 2f, farDist * 0.22f);
 
         float nearSq = nearDist * nearDist;

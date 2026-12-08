@@ -275,7 +275,7 @@ internal sealed class WarCommandController
             WarPosture.FallBack => $"{label} falling back to preserve force",
             _ => $"{label} posture updated",
         };
-        front.PlanSentence = causal; ai?.RecordAfterAction(order.Side, causal); model.MarkDirty();
+        front.PlanSentence = causal; ai?.RecordAfterAction(order.Side, causal); model.MarkGeometryDirty();
         return new WarOrderResult(true, causal);
     }
 
@@ -293,7 +293,7 @@ internal sealed class WarCommandController
         string targetName = target != null && !string.IsNullOrEmpty(target.Name) ? target.Name : $"Zone {order.ZoneId}";
         string eta = WarGeneralAi.FormatEta(buildupS);
         front.PlanSentence = $"{WarGeneralAi.FormatFrontLabel(model, front, front.Id)} building up for {targetName} ({eta})";
-        model.MarkDirty();
+        model.MarkGeometryDirty();
         return new WarOrderResult(true, $"{targetName} targeted — {eta} build-up started");
     }
 
@@ -310,7 +310,7 @@ internal sealed class WarCommandController
             fr.RegimentIds = ids.Count > 0 ? ids.ToArray() : Array.Empty<int>();
         }
         string destLabel = WarGeneralAi.FormatFrontLabel(model, dest, dest.Id);
-        model.MarkDirty();
+        model.MarkGeometryDirty();
         return new WarOrderResult(true, preview.HasGapWarning ? $"Regiment {reg.Id} moving to {destLabel} (origin front thin)" : $"Regiment {reg.Id} moving to {destLabel}");
     }
 
@@ -327,7 +327,7 @@ internal sealed class WarCommandController
             }
         string label = WarGeneralAi.FormatFrontLabel(model, front, front.Id);
         string detail = order.Aggressiveness switch { WarAggressiveness.Careful => "slower launch, lower losses", WarAggressiveness.Rush => "faster launch, higher losses", _ => "standard launch and losses" };
-        model.MarkDirty();
+        model.MarkGeometryDirty();
         return new WarOrderResult(true, $"{label} set to {order.Aggressiveness} — {detail}");
     }
 

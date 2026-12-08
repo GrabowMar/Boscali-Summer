@@ -389,9 +389,11 @@ internal sealed class MegaplaneDefence : MonoBehaviour
         int tracked = 0;
         Vector3 at = aircraft.transform.position;
         Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : Vector3.zero;
-        foreach (Unit unit in UnitRegistry.allUnits)
+        List<Missile> missiles = ThreatScan.ActiveMissiles();
+        for (int i = 0; i < missiles.Count; i++)
         {
-            if (unit is not Missile missile || missile == null || missile.disabled) continue;
+            Missile missile = missiles[i];
+            if (missile == null || missile.disabled) continue;
             Vector3 offset = missile.transform.position - at;
             if (offset.sqrMagnitude > Range * Range) continue;
             FactionHQ owner = missile.NetworkHQ;

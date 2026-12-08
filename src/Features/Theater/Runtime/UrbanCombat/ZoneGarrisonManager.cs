@@ -1305,23 +1305,33 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         id = 0; roofX = roofZ = 0f;
         if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer()) return false;
         float best = GarrisonMath.FallbackZoneSearchRadius * GarrisonMath.FallbackZoneSearchRadius;
-        for (int i = 0; i < shellCatalogue.Count; i++)
+        Vector3 localCenter = new GlobalPosition(x, 0f, z).ToLocalPosition();
+        float reach = GarrisonMath.FallbackZoneSearchRadius + GarrisonMath.ZoneSearchPadding;
+        GarrisonMath.ShellGridBounds(localCenter.x, localCenter.z, reach, GarrisonMath.ShellGridCellSize,
+            out int minCx, out int maxCx, out int minCz, out int maxCz);
+        for (int cx = minCx; cx <= maxCx; cx++)
+        for (int cz = minCz; cz <= maxCz; cz++)
         {
-            GameObject shell = shellCatalogue[i];
-            if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
-                GarrisonMath.IsCriticalName(shell.name)) continue;
-            Building building = shell.GetComponentInParent<Building>();
-            if (building != null && (building.disabled || building.NetworkHQ != null)) continue;
-            Bounds bounds = GetShellBounds(shell);
-            if (!GarrisonMath.IsShellSizeEligible(bounds.size.x, bounds.size.y, bounds.size.z,
-                RooftopPlacement.MinRoofSpan, RooftopPlacement.MinRoofSpan)) continue;
-            Vector3 global = bounds.center.ToGlobalPosition().AsVector3();
-            float distance = GarrisonMath.FlatDistanceSq(global.x - x, global.z - z);
-            if (distance >= best || !Physics.Raycast(bounds.center + Vector3.up * (bounds.extents.y + 20f), Vector3.down,
-                out RaycastHit hit, 60f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
-                hit.normal.y < 0.95f || hit.point.y <= Datum.LocalSeaY + 1f ||
-                !(hit.collider.transform == shell.transform || hit.collider.transform.IsChildOf(shell.transform))) continue;
-            best = distance; id = shell.GetInstanceID(); roofX = global.x; roofZ = global.z;
+            if (!shellGrid.TryGetValue(GarrisonMath.ShellCellKey(cx, cz), out List<GameObject> cell)) continue;
+            for (int i = 0; i < cell.Count; i++)
+            {
+                GameObject shell = cell[i];
+                if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
+                    GarrisonMath.IsCriticalName(shell.name)) continue;
+                Bounds bounds = GetShellBounds(shell);
+                if (!GarrisonMath.IsShellSizeEligible(bounds.size.x, bounds.size.y, bounds.size.z,
+                    RooftopPlacement.MinRoofSpan, RooftopPlacement.MinRoofSpan)) continue;
+                Vector3 global = bounds.center.ToGlobalPosition().AsVector3();
+                float distance = GarrisonMath.FlatDistanceSq(global.x - x, global.z - z);
+                if (distance >= best) continue;
+                Building building = shell.GetComponentInParent<Building>();
+                if (building != null && (building.disabled || building.NetworkHQ != null)) continue;
+                if (!Physics.Raycast(bounds.center + Vector3.up * (bounds.extents.y + 20f), Vector3.down,
+                    out RaycastHit hit, 60f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
+                    hit.normal.y < 0.95f || hit.point.y <= Datum.LocalSeaY + 1f ||
+                    !(hit.collider.transform == shell.transform || hit.collider.transform.IsChildOf(shell.transform))) continue;
+                best = distance; id = shell.GetInstanceID(); roofX = global.x; roofZ = global.z;
+            }
         }
         return id != 0;
     }

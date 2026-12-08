@@ -22,6 +22,8 @@ internal static class MapCursorCue
     private static TMP_Text rulerText;
     private static string lastPill = "", lastRuler = "";
     private static Color lastPillTone, lastRulerTone;
+    private static RectTransform cachedViewport;
+    private static Canvas cachedCanvas;
 
     internal static void Tick(DynamicMap map)
     {
@@ -39,7 +41,12 @@ internal static class MapCursorCue
         AvQuadBuffer b = vector.Buffer;
         b.Clear();
 
-        Camera uiCam = MapUiPointer.UiCamera(viewport.GetComponentInParent<Canvas>());
+        if (cachedViewport != viewport || cachedCanvas == null)
+        {
+            cachedViewport = viewport;
+            cachedCanvas = viewport.GetComponentInParent<Canvas>();
+        }
+        Camera uiCam = MapUiPointer.UiCamera(cachedCanvas);
         Rect bounds = viewport.rect;
         Vector2 mouseScreen = Input.mousePosition;
         bool hasMouse = RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, mouseScreen, uiCam, out Vector2 mouseLocal);
@@ -211,25 +218,32 @@ internal static class MapCursorCue
         Color border, Color ink, float height, bool centered)
     {
         AvBind.Active(rect, true);
+        float w = rect.sizeDelta.x;
         if (value != lastText)
         {
             lastText = value;
             text.text = value;
+            w = Mathf.Clamp(Mathf.Ceil(AvText.Width(text)) + 14f, 44f, 220f);
+            Vector2 nextSize = new Vector2(w, height);
+            if (rect.sizeDelta != nextSize) rect.sizeDelta = nextSize;
+            if (frame.rectTransform.sizeDelta != nextSize) frame.rectTransform.sizeDelta = nextSize;
         }
-        float w = Mathf.Clamp(Mathf.Ceil(AvText.Width(text)) + 14f, 44f, 220f);
-        rect.sizeDelta = new Vector2(w, height);
-        frame.rectTransform.sizeDelta = new Vector2(w, height);
         if (lastTone != border)
         {
             lastTone = border;
             frame.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.90f), border.WithAlpha(.85f));
             text.color = ink;
         }
+        else if (text.color != ink)
+        {
+            text.color = ink;
+        }
         float x = centered ? targetLocal.x - w * .5f : targetLocal.x;
         float y = centered ? targetLocal.y + height * .5f : targetLocal.y;
         x = Mathf.Clamp(x, bounds.xMin + 6f, bounds.xMax - w - 6f);
         y = Mathf.Clamp(y, bounds.yMin + height + 6f, bounds.yMax - 6f);
-        rect.anchoredPosition = new Vector2(x, y);
+        Vector2 nextPos = new Vector2(x, y);
+        if (rect.anchoredPosition != nextPos) rect.anchoredPosition = nextPos;
     }
 
     private static void Build(RectTransform chrome)
@@ -284,5 +298,7 @@ internal static class MapCursorCue
         pillText = rulerText = null;
         lastPill = lastRuler = "";
         lastPillTone = lastRulerTone = default;
+        cachedViewport = null;
+        cachedCanvas = null;
     }
 }

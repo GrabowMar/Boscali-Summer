@@ -14,13 +14,32 @@ internal static class MapControlsPanelGuardPatch
     [HarmonyAfter("com.marci.boscalisummer.module.wing")]
     private static bool Prefix(DynamicMap __instance)
     {
-        if (MfdMapInteractions.BlockNativeControls(__instance)) return false;
-        if (!MapUiPointer.OverControls()) return true;
-        if (Input.mouseScrollDelta.y != 0f) return false;
-        return !Input.GetMouseButton(0) && !Input.GetMouseButton(1);
+        try
+        {
+            if (__instance == null) return true;
+            if (MfdMapInteractions.BlockNativeControls(__instance)) return false;
+            if (!MapUiPointer.OverControls()) return true;
+            if (Input.mouseScrollDelta.y != 0f) return false;
+            return !Input.GetMouseButton(0) && !Input.GetMouseButton(1);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MapControlsGuard", e);
+            return true;
+        }
     }
 
-    private static void Postfix(DynamicMap __instance) => MfdTerrainRelief.PinNative(__instance);
+    private static void Postfix(DynamicMap __instance)
+    {
+        try
+        {
+            if (__instance != null) MfdTerrainRelief.PinNative(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MapControlsPin", e);
+        }
+    }
 }
 
 [HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.ClickIcon))]
@@ -29,12 +48,21 @@ internal static class MapBoxIconClickGuardPatch
     [HarmonyAfter("com.marci.boscalisummer.module.wing")]
     private static bool Prefix(UnitMapIcon __instance, MapIcon.ClickSource clickSource)
     {
-        if (MfdMapInteractions.BlockIconClick() || ReliefNavigator.BlockIconClick()) return false;
-        bool pointer = clickSource == MapIcon.ClickSource.Mouse;
-        if (!pointer && DynamicMap.mapMaximized &&
-            (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0))) return false;
+        try
+        {
+            if (__instance == null) return true;
+            if (MfdMapInteractions.BlockIconClick() || ReliefNavigator.BlockIconClick()) return false;
+            bool pointer = clickSource == MapIcon.ClickSource.Mouse;
+            if (!pointer && DynamicMap.mapMaximized &&
+                (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0))) return false;
 
-        return !MfdMapInteractions.HandleUnitClick(__instance, pointer);
+            return !MfdMapInteractions.HandleUnitClick(__instance, pointer);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MapBoxIconClickGuard", e);
+            return true;
+        }
     }
 }
 
@@ -43,9 +71,17 @@ internal static class MapCursorPanelGuardPatch
 {
     private static bool Prefix(ref bool __result)
     {
-        if (!MapUiPointer.OverControls()) return true;
-        __result = false;
-        return false;
+        try
+        {
+            if (!MapUiPointer.OverControls()) return true;
+            __result = false;
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MapCursorGuard", e);
+            return true;
+        }
     }
 }
 
@@ -55,8 +91,16 @@ internal static class ExclusionZoneCirclePatch
     [HarmonyPostfix]
     private static void Postfix(DynamicMap __instance)
     {
-        Transform layer = __instance.iconLayer != null ? __instance.iconLayer.transform : null;
-        if (layer != null && layer.childCount > 0) ThreatMapOverlay.AddNativeZone(layer.GetChild(layer.childCount - 1).gameObject);
+        try
+        {
+            if (__instance == null) return;
+            Transform layer = __instance.iconLayer != null ? __instance.iconLayer.transform : null;
+            if (layer != null && layer.childCount > 0) ThreatMapOverlay.AddNativeZone(layer.GetChild(layer.childCount - 1).gameObject);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.ExclusionZoneCircle", e);
+        }
     }
 }
 

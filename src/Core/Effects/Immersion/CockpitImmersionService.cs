@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
@@ -34,12 +35,23 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
     private Vector3 lastAnglesDeg;
     private float cachedMach, cachedTurbulence, cachedGust;
     private int cockpitFrames;
+    private bool wasActive, enabledCached;
 
     public string EffectId => "immersion";
 
     public void Configure(ImmersionSettings value)
     {
+        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
         settings = value;
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged += OnEnabledChanged;
+            enabledCached = settings.Enabled.Value;
+        }
+        else
+        {
+            enabledCached = false;
+        }
         if (settings != null && KneeboardGallery == null)
         {
             KneeboardGallery = new KneeboardGallery(settings, OnKneeboardChanged);
@@ -53,6 +65,9 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         }
         if (CockpitPilot.Live != null) CockpitPilot.Live.Configure(settings, KneeboardGallery);
     }
+
+    private void OnEnabledChanged(object sender, EventArgs e) =>
+        enabledCached = settings != null && settings.Enabled.Value;
 
     private static void OnKneeboardChanged()
     {
@@ -71,6 +86,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
 
     private void OnDestroy()
     {
+        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
         CockpitState.Kneeboard.Unbind();
         if (KneeboardGallery != null) { KneeboardGallery.Release(); KneeboardGallery = null; }
         ReleaseFx();
@@ -106,6 +122,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         FollowingUnit = null;
         cachedMach = cachedTurbulence = cachedGust = 0f;
         lastAnglesDeg = Vector3.zero;
+        wasActive = false;
     }
 
     internal static void OnGunShot(Gun gun)
@@ -172,7 +189,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
 
     private void FixedUpdate()
     {
-        if (GameManager.IsHeadless || settings == null || !settings.Enabled.Value) return;
+        if (GameManager.IsHeadless || settings == null || !enabledCached) return;
         if (IsCockpitActive && FollowingUnit is Aircraft aircraft)
             headMotion.Measure(aircraft, Time.fixedDeltaTime);
     }
@@ -180,11 +197,12 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
     private void Update()
     {
         if (GameManager.IsHeadless) return;
-        if (settings == null || !settings.Enabled.Value)
+        if (settings == null || !enabledCached)
         {
-            ReleaseFx();
+            if (wasActive) ReleaseFx();
             return;
         }
+        wasActive = true;
 
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         FollowingUnit = cam != null ? cam.followingUnit : null;

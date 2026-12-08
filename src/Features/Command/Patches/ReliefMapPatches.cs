@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 using BoscaliSummer.Features.Command.Runtime;
@@ -8,7 +9,17 @@ namespace BoscaliSummer.Features.Command.Patches;
 internal static class MfdReliefGridLabelsPatch
 {
     [HarmonyPostfix]
-    private static void Postfix() => MfdTerrainRelief.RehideNativeGrid();
+    private static void Postfix()
+    {
+        try
+        {
+            MfdTerrainRelief.RehideNativeGrid();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefGridLabels", e);
+        }
+    }
 }
 
 [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.GetCursorCoordinates))]
@@ -17,9 +28,17 @@ internal static class MfdReliefMapCursorPatch
     [HarmonyPrefix]
     private static bool Prefix(DynamicMap __instance, ref GlobalPosition __result)
     {
-        if (!MfdTerrainRelief.TryMapCursor(__instance, out GlobalPosition point)) return true;
-        __result = point;
-        return false;
+        try
+        {
+            if (__instance == null || !MfdTerrainRelief.TryMapCursor(__instance, out GlobalPosition point)) return true;
+            __result = point;
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefMapCursor", e);
+            return true;
+        }
     }
 }
 
@@ -29,7 +48,14 @@ internal static class MfdReliefMapBoundsPatch
     [HarmonyPostfix]
     private static void Postfix(DynamicMap __instance, ref bool __result)
     {
-        if (MfdTerrainRelief.IsDrawing) __result &= MfdTerrainRelief.CursorInTerrain(__instance);
+        try
+        {
+            if (__instance != null && MfdTerrainRelief.IsDrawing) __result &= MfdTerrainRelief.CursorInTerrain(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefMapBounds", e);
+        }
     }
 }
 
@@ -40,8 +66,16 @@ internal static class MfdReliefUnitIconPatch
     [HarmonyAfter("com.marci.boscalisummer.module.wing")]
     private static void Postfix(UnitMapIcon __instance, float mapDisplayFactor)
     {
-        MapSymbology.Apply(__instance, MfdTerrainRelief.IsDrawing);
-        MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
+        try
+        {
+            if (__instance == null) return;
+            MapSymbology.Apply(__instance, MfdTerrainRelief.IsDrawing);
+            MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefUnitIcon", e);
+        }
     }
 }
 
@@ -49,17 +83,35 @@ internal static class MfdReliefUnitIconPatch
 internal static class MfdReliefAirbaseIconPatch
 {
     [HarmonyPrefix]
-    private static void Prefix(ref bool mapMaximized) => mapMaximized |= MapHoldKey.ShowOverlays;
+    private static void Prefix(ref bool mapMaximized)
+    {
+        try
+        {
+            mapMaximized |= MapHoldKey.ShowOverlays;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefAirbaseIconPre", e);
+        }
+    }
 
     [HarmonyPostfix]
     private static void Postfix(AirbaseMapIcon __instance, float mapDisplayFactor)
     {
-        if (!DynamicMap.mapMaximized && MapHoldKey.ShowOverlays &&
-            SceneSingleton<MapOptions>.i != null && SceneSingleton<MapOptions>.i.showAirbaseIcon)
+        try
         {
-            if (__instance.iconImage != null && !__instance.iconImage.enabled) __instance.iconImage.enabled = true;
+            if (__instance == null) return;
+            if (!DynamicMap.mapMaximized && MapHoldKey.ShowOverlays &&
+                SceneSingleton<MapOptions>.i != null && SceneSingleton<MapOptions>.i.showAirbaseIcon)
+            {
+                if (__instance.iconImage != null && !__instance.iconImage.enabled) __instance.iconImage.enabled = true;
+            }
+            MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
         }
-        MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefAirbaseIcon", e);
+        }
     }
 }
 
@@ -67,14 +119,35 @@ internal static class MfdReliefAirbaseIconPatch
 internal static class MfdReliefObjectivePatch
 {
     [HarmonyPostfix]
-    private static void Postfix(ObjectiveMarker __instance) =>
-        MfdTerrainRelief.ProjectMarker(__instance.transform,
-            SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.mapDisplayFactor : 0f);
+    private static void Postfix(ObjectiveMarker __instance)
+    {
+        try
+        {
+            if (__instance == null) return;
+            MfdTerrainRelief.ProjectMarker(__instance.transform,
+                SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.mapDisplayFactor : 0f);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefObjective", e);
+        }
+    }
 }
 
 [HarmonyPatch(typeof(TargetMarker), "Update")]
 internal static class MfdReliefSelectedInfoPatch
 {
     [HarmonyPostfix]
-    private static void Postfix(TargetMarker __instance) => MfdTerrainRelief.FollowIcon(__instance);
+    private static void Postfix(TargetMarker __instance)
+    {
+        try
+        {
+            if (__instance == null) return;
+            MfdTerrainRelief.FollowIcon(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.MfdReliefSelectedInfo", e);
+        }
+    }
 }

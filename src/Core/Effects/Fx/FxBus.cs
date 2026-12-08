@@ -233,10 +233,14 @@ internal static class FxBus
         adaptiveCap = null;
         qualityLevelCount = 0;
         FxRtPool.ReleaseAll();
+        FeedCamera.ReleaseAll();
         FxVoiceBus.Clear();
         VisorSound.Shutdown();
         AvUiSound.Reset();
+        AvFxDriver.Teardown();
         SfxClips.Clear();
+        GlowFx.Release();
+        SmokeFx.Release();
         MaterialPool.ReleaseAll();
         AssetStore.ReleaseAll();
         return failures;

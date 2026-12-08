@@ -69,6 +69,8 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
     {
         MfdRailPatch.Reset();
         MfdTerrainRelief.Reset();
+        MapMinis.Dispose();
+        MapSymbology.Reset();
         MfdMapInteractions.Reset();
         MfdNewsTicker.Reset();
         MapUiAccess.RestoreNativeFeed();

@@ -262,5 +262,6 @@ internal sealed class MfdPageHost : MonoBehaviour, ISceneService
         AvConsole.ClearRegistry();
         AvDisplayGlass.Teardown();
         AvLabelPool.ClearCache();
+        BoscaliSummer.Core.Game.MfdBezel.ClearBoundButtons();
     }
 }

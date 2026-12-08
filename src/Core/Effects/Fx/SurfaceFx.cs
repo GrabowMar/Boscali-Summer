@@ -7,8 +7,19 @@ internal static class GlowFx
 {
     private const string MaterialKey = "BoscaliSummer.Glow";
     private static Texture2D texture;
+    private static Material cached;
 
-    public static Material Glow => Make();
+    public static Material Glow => cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+
+    internal static void Release()
+    {
+        cached = null;
+        if (texture != null)
+        {
+            Object.Destroy(texture);
+            texture = null;
+        }
+    }
 
     private static Material Make()
     {
@@ -30,6 +41,7 @@ internal static class GlowFx
         if (m.HasProperty(ShaderIds.MainTex)) m.SetTexture(ShaderIds.MainTex, Texture);
         if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, new Color(1.6f, 1.6f, 1.6f, 1f));
         if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, new Color(1.6f, 1.6f, 1.6f, 1f));
+        cached = m;
         return m;
     }
 
@@ -64,8 +76,19 @@ internal static class SmokeFx
 {
     private const string MaterialKey = "BoscaliSummer.SmokePuff";
     private static Texture2D puff;
+    private static Material cached;
 
-    public static Material Puff => Make();
+    public static Material Puff => cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+
+    internal static void Release()
+    {
+        cached = null;
+        if (puff != null)
+        {
+            Object.Destroy(puff);
+            puff = null;
+        }
+    }
 
     private static Material Make()
     {
@@ -88,6 +111,7 @@ internal static class SmokeFx
         if (m.HasProperty(ShaderIds.MainTex)) m.SetTexture(ShaderIds.MainTex, Texture);
         if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, Color.white);
         if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, Color.white);
+        cached = m;
         return m;
     }
 

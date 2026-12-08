@@ -206,7 +206,11 @@ internal static class BoscaliMission
     private static class SetMissionPatch
     {
         [HarmonyPrefix]
-        private static void Prefix(Mission mission) => SelectFor(mission);
+        private static void Prefix(Mission mission)
+        {
+            try { SelectFor(mission); }
+            catch (Exception e) { PatchGuard.Report("SetMission", e); }
+        }
     }
 
     [HarmonyPatch(typeof(Mission), nameof(Mission.OnSceneLoaded))]
@@ -215,8 +219,13 @@ internal static class BoscaliMission
         [HarmonyPrefix]
         private static void Prefix(Mission __instance)
         {
-            SelectFor(__instance);
-            BattleSaves.OnSceneLoaded(__instance);
+            if (__instance == null) return;
+            try
+            {
+                SelectFor(__instance);
+                BattleSaves.OnSceneLoaded(__instance);
+            }
+            catch (Exception e) { PatchGuard.Report("MissionSceneLoaded", e); }
         }
     }
 
@@ -226,8 +235,12 @@ internal static class BoscaliMission
         [HarmonyPrefix]
         private static void Prefix((NetworkMission.SyncMission syncMission, NetworkMission.State state, bool stateChangeOnly) tuple)
         {
-            if (tuple.state == NetworkMission.State.Unloaded) PendingMission = answered = null;
-            else if (!tuple.stateChangeOnly) SelectFor(tuple.syncMission.Mission);
+            try
+            {
+                if (tuple.state == NetworkMission.State.Unloaded) PendingMission = answered = null;
+                else if (!tuple.stateChangeOnly) SelectFor(tuple.syncMission.Mission);
+            }
+            catch (Exception e) { PatchGuard.Report("SyncMission", e); }
         }
     }
 
@@ -235,7 +248,11 @@ internal static class BoscaliMission
     private static class StopMissionPatch
     {
         [HarmonyPostfix]
-        private static void Postfix() => PendingMission = answered = null;
+        private static void Postfix()
+        {
+            try { PendingMission = answered = null; }
+            catch (Exception e) { PatchGuard.Report("StopMission", e); }
+        }
     }
 
     [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.LoadFromMission))]
@@ -255,7 +272,13 @@ internal static class BoscaliMission
         try
         {
             one = one ?? new OneGroup();
-            if (Array.IndexOf(__result, one) < 0) __result = __result.Concat(new MissionGroup[] { one }).ToArray();
+            if (Array.IndexOf(__result, one) < 0)
+            {
+                var updated = new MissionGroup[__result.Length + 1];
+                Array.Copy(__result, updated, __result.Length);
+                updated[__result.Length] = one;
+                __result = updated;
+            }
         }
         catch (Exception e) { PatchGuard.Report("MissionGroups", e); }
     }

@@ -132,9 +132,21 @@ internal static class MapCatalog
 
     public static void CloseOthers(MapEntry keep, MapSettingsManager manager)
     {
-        foreach (MapEntry other in All)
+        if (entries == null) return;
+        foreach (MapEntry other in entries)
             if (other != keep && other.Live == null) Unload(other, manager);
     }
+
+    public static void CloseUnusedIfNotPlaying()
+    {
+        if (NetworkSceneSingleton<LevelInfo>.i != null) return;
+        if (GameManager.gameState == GameState.SinglePlayer ||
+            GameManager.gameState == GameState.Multiplayer ||
+            GameManager.gameState == GameState.Editor) return;
+        CloseUnused();
+    }
+
+    public static void CloseUnused() => CloseOthers(null, SceneSingleton<MapSettingsManager>.i);
 
     // The bundle is opened in place inside its .bsa container (path + offset): no copy, and never LoadFromStream, which
     // reads lazily from Unity's native threads with one shared position and corrupted D3D12 texture uploads (2026-11-28/29
@@ -163,8 +175,9 @@ internal static class MapCatalog
 
     private static void Unload(MapEntry entry, MapSettingsManager manager)
     {
-        if (entry.Bundle == null && entry.Template == null && entry.Owned.Count == 0) return;
-        entry.Details.MapImage = entry.Card;
+        if (entry.Bundle == null && entry.Template == null && entry.Owned.Count == 0 &&
+            entry.SceneryInstances.Count == 0 && entry.Field == null && entry.HeightTexture == null && entry.Nodes == null) return;
+        if (entry.Details != null) entry.Details.MapImage = entry.Card;
         if (manager != null && manager.Maps != null && manager.Maps.Any(m => m != null && m.Details == entry.Details))
             manager.Maps = manager.Maps.Where(m => m == null || m.Details != entry.Details).ToArray();
         if (entry.Template != null) Object.Destroy(entry.Template.gameObject);

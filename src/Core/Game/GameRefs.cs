@@ -53,6 +53,9 @@ internal static class GameRefs
         public static readonly FieldInfo PostProcessPassData = UniversalRendererPostProcessPass != null
             ? Reflect.Field(UniversalRendererPostProcessPass.PropertyType, "m_Data")
             : null;
+
+        public static readonly MethodInfo CameraDataGetOrCreateVolumeStack = Reflect.TryMethod(
+            typeof(UniversalAdditionalCameraData), "GetOrCreateVolumeStack");
     }
 
     internal static class NativeCore
@@ -237,6 +240,24 @@ internal static class GameRefs
 
         public static readonly MethodInfo AudioSourcePlayOneShot = Reflect.TryMethod(
             typeof(AudioSource), nameof(AudioSource.PlayOneShot), new[] { typeof(AudioClip), typeof(float) });
+
+        public static readonly MethodInfo CameraCockpitStateUpdateState = Reflect.TryMethod(
+            typeof(CameraCockpitState), "UpdateState");
+
+        public static readonly MethodInfo CameraCockpitStateLeaveState = Reflect.TryMethod(
+            typeof(CameraCockpitState), "LeaveState");
+
+        public static readonly MethodInfo GunSpawnBullet = Reflect.TryMethod(
+            typeof(Gun), "SpawnBullet");
+
+        public static readonly MethodInfo RadarWarningStart = Reflect.TryMethod(
+            typeof(RadarWarning), "Start");
+
+        public static readonly MethodInfo ManagedExplosionPlay = Reflect.TryMethod(
+            typeof(ExplosionAudioManager.ManagedExplosion), nameof(ExplosionAudioManager.ManagedExplosion.Play));
+
+        public static readonly MethodInfo ShockwaveStart = Reflect.TryMethod(
+            typeof(Shockwave), "Start");
     }
 
     internal static class AircraftRefs

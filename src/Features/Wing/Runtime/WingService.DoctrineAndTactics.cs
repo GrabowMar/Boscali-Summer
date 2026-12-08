@@ -126,17 +126,27 @@ internal sealed partial class WingService
         Unit best = null;
         WeaponStation bestStation = null;
         float bestScore = 0f;
+        bool coverOnly = mode == StandingMode.Cover;
+        float rangeSq = range * range;
         foreach (KeyValuePair<PersistentID, TrackingInfo> pair in hq.trackingDatabase)
         {
             TrackingInfo t = pair.Value;
             if (t == null || !t.TryGetUnit(out Unit u) || u == null || u.disabled || u is Missile || u.NetworkHQ == null || u.NetworkHQ == hq) continue;
+            if (coverOnly && !(u is Aircraft)) continue;
             bool air = u.definition != null && u.definition.typeIdentity.air > 0.5f;
-            float fromCover = mode == StandingMode.Cover ? (t.GetPosition().ToVec3() - cover).Length : 0f;
-            if (mode == StandingMode.Cover ? !(u is Aircraft) || fromCover > range : !StandingFire.Allows(allow, air)) continue;
+            if (!coverOnly && !StandingFire.Allows(allow, air)) continue;
             if (!WeaponsFilter.AllowsTarget(doctrine.Weapons, air)) continue;
-            Vector3 to = t.GetPosition() - at;
-            float distance = to.magnitude;
-            if (distance > range || !hq.IsTargetPositionAccurate(u, FireAccuracyMetres)) continue;
+            GlobalPosition pos = t.GetPosition();
+            float fromCover = 0f;
+            if (coverOnly)
+            {
+                fromCover = (pos.ToVec3() - cover).Length;
+                if (fromCover > range) continue;
+            }
+            Vector3 to = pos - at;
+            float sqrDistance = to.sqrMagnitude;
+            if (sqrDistance > rangeSq || !hq.IsTargetPositionAccurate(u, FireAccuracyMetres)) continue;
+            float distance = Mathf.Sqrt(sqrDistance);
             float off = Vector3.Angle(nose, to);
             int committed = 0;
             for (int i = 0; i < others; i++) if (ReferenceEquals(standingOthers[i], u)) committed++;

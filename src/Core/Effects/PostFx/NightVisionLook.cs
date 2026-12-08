@@ -73,8 +73,16 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
     private const float MinAngularSize = 0.0025f;
     private static readonly Color Phosphor = new Color(0.78f, 0.86f, 0.93f), HeatColor = new Color(1f, 0.40f, 0.055f);
 
-    private readonly Dictionary<Unit, NvgPass.HotRenderer[]> renderers = new Dictionary<Unit, NvgPass.HotRenderer[]>();
+    private struct CachedUnit
+    {
+        public NvgPass.HotRenderer[] Parts;
+        public int LastFrame;
+    }
+
+    private readonly Dictionary<Unit, CachedUnit> renderers = new Dictionary<Unit, CachedUnit>(MaxCachedUnits);
     private readonly List<(float Distance, Unit Unit, float Heat)> candidates = new List<(float, Unit, float)>(64);
+    private readonly List<NvgPass.HotRenderer> foundScratch = new List<NvgPass.HotRenderer>(16);
+    private readonly List<Unit> pruneScratch = new List<Unit>(32);
     private readonly HashSet<Renderer> seen = new HashSet<Renderer>();
     private EffectsSettings settings;
     private NvgPass pass;
@@ -119,12 +127,21 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
         Release();
         overlay.Release();
         renderers.Clear();
+        candidates.Clear();
+        foundScratch.Clear();
+        pruneScratch.Clear();
+        seen.Clear();
     }
 
     private void OnDestroy()
     {
         Release();
         overlay.Release();
+        renderers.Clear();
+        candidates.Clear();
+        foundScratch.Clear();
+        pruneScratch.Clear();
+        seen.Clear();
         pass?.Dispose();
         pass = null;
         MaterialPool.Release(PhosphorMatKey);
@@ -335,16 +352,46 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
 
     private NvgPass.HotRenderer[] RenderersOf(Unit unit)
     {
-        if (renderers.TryGetValue(unit, out NvgPass.HotRenderer[] parts)) return parts;
-        if (renderers.Count >= MaxCachedUnits) renderers.Clear();
+        if (renderers.TryGetValue(unit, out CachedUnit cached))
+        {
+            cached.LastFrame = Time.frameCount;
+            renderers[unit] = cached;
+            return cached.Parts;
+        }
+        if (renderers.Count >= MaxCachedUnits) PruneRenderers();
 
-        var found = new List<NvgPass.HotRenderer>();
+        foundScratch.Clear();
         seen.Clear();
-        Collect(unit, found);
+        Collect(unit, foundScratch);
         if (unit.partLookup != null)
-            foreach (UnitPart part in unit.partLookup) if (part != null) Collect(part, found);
-        parts = found.ToArray();
-        renderers[unit] = parts;
+            foreach (UnitPart part in unit.partLookup) if (part != null) Collect(part, foundScratch);
+        NvgPass.HotRenderer[] parts = foundScratch.ToArray();
+        foundScratch.Clear();
+        seen.Clear();
+        renderers[unit] = new CachedUnit { Parts = parts, LastFrame = Time.frameCount };
         return parts;
+    }
+
+    private void PruneRenderers()
+    {
+        pruneScratch.Clear();
+        Unit oldest = null;
+        int oldestFrame = int.MaxValue;
+        foreach (KeyValuePair<Unit, CachedUnit> pair in renderers)
+        {
+            Unit key = pair.Key;
+            if (key == null || key.disabled)
+            {
+                pruneScratch.Add(key);
+            }
+            else if (pair.Value.LastFrame < oldestFrame)
+            {
+                oldestFrame = pair.Value.LastFrame;
+                oldest = key;
+            }
+        }
+        for (int i = 0; i < pruneScratch.Count; i++) renderers.Remove(pruneScratch[i]);
+        pruneScratch.Clear();
+        if (renderers.Count >= MaxCachedUnits && oldest != null) renderers.Remove(oldest);
     }
 }

@@ -80,6 +80,8 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<byte, (int Count, float WindowStart)> sideLossWindows = new Dictionary<byte, (int, float)>(4);
     private readonly HashSet<int> activeTrenchLinkIds = new HashSet<int>();
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
+    private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
+    private readonly Dictionary<int, string> seaObjectiveKeys = new Dictionary<int, string>(16);
     private BuildingDefinition hqBuildingDef;
     private bool hqDefSearched;
     private int prevSidesHash;
@@ -90,6 +92,7 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
     private float[] prevLinkEntrench = Array.Empty<float>();
 
     internal bool HasGraph => model.HasGraph;
+    internal static int ActiveGeometryRevision => Active != null ? Active.model.GeometryRevision : WarState.Revision;
     internal WarModel Model => model;
     internal WarRegimentSteerer Steerer => steerer;
     internal WarSupplyLogistics Supply => supplyLogistics;
@@ -139,6 +142,8 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         sideLossWindows.Clear();
         activeTrenchLinkIds.Clear();
         launchedAirAssaultIds.Clear();
+        sideHqCache.Clear();
+        seaObjectiveKeys.Clear();
         hqBuildingDef = null;
         hqDefSearched = false;
         prevSidesHash = prevContractsHash = prevWorldEventHash = prevFlaresHash = prevFrontMetaHash = 0;
@@ -344,6 +349,7 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
     private void StepServer(float now, float dt)
     {
         int baseRevision = model.Revision;
+        sideHqCache.Clear();
         model.SetGameTime(CurrentMissionTime());
 
         if (!hasCommittedSweep)
@@ -1013,8 +1019,9 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
             if (za.Owner == 0 || zb.Owner == 0 || za.Owner == zb.Owner) continue;
             var mid = new GlobalPosition((za.X + zb.X) * 0.5f, 0f, (za.Z + zb.Z) * 0.5f);
             FactionHQ hqA = FindHqForSide(za.Owner), hqB = FindHqForSide(zb.Owner);
-            if (hqA != null) NavalFrontService.Active.SetObjective(hqA, $"sea:{l.Id}", mid, NavalRole.Patrol);
-            if (hqB != null) NavalFrontService.Active.SetObjective(hqB, $"sea:{l.Id}", mid, NavalRole.Screen);
+            string key = GetSeaObjectiveKey(l.Id);
+            if (hqA != null) NavalFrontService.Active.SetObjective(hqA, key, mid, NavalRole.Patrol);
+            if (hqB != null) NavalFrontService.Active.SetObjective(hqB, key, mid, NavalRole.Screen);
         }
     }
 
@@ -1041,11 +1048,33 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
         }
     }
 
+    private string GetSeaObjectiveKey(int linkId)
+    {
+        if (!seaObjectiveKeys.TryGetValue(linkId, out string key))
+        {
+            key = "sea:" + linkId;
+            seaObjectiveKeys[linkId] = key;
+        }
+        return key;
+    }
+
     private FactionHQ FindHqForSide(byte side)
     {
         if (side == 0) return null;
+        if (sideHqCache.TryGetValue(side, out FactionHQ cached) && cached != null)
+            return cached;
         var hqs = FactionRegistry.GetAllHQs();
-        if (hqs != null) foreach (FactionHQ hq in hqs) if (hq != null && sideMap.SideOf(hq) == side) return hq;
+        if (hqs != null)
+        {
+            foreach (FactionHQ hq in hqs)
+            {
+                if (hq != null && sideMap.SideOf(hq) == side)
+                {
+                    sideHqCache[side] = hq;
+                    return hq;
+                }
+            }
+        }
         return null;
     }
 
@@ -1059,7 +1088,22 @@ internal sealed class WarSpineService : MonoBehaviour, ISceneService
     }
 
     private int ComputeFrontMetaHash() { unchecked { int h = 17; for (int i = 0; i < model.Fronts.Count; i++) { Front f = model.Fronts[i]; h = h * 31 + f.Id + (int)f.Posture * 7 + (int)f.Aggressiveness * 13 + (f.HqAlive ? 1 : 0) + f.CommanderId + (int)f.CommanderTrait * 17 + (int)MathF.Round(f.FrozenUntilGameTime) + (f.PlanSentence != null ? StringComparer.Ordinal.GetHashCode(f.PlanSentence) : 0); } return h; } }
-    private int ComputeSidesHash() { unchecked { WarSideSnapshot[] s = model.ExportSides(); int h = 17 + s.Length; for (int i = 0; i < s.Length; i++) h = h * 31 + s[i].Side + (int)MathF.Round(s[i].Morale * 10f) + (int)s[i].Doctrine * 7 + s[i].Card.Serial * 13 + s[i].Card.ChosenIndex; return h; } }
+    private int ComputeSidesHash()
+    {
+        unchecked
+        {
+            IReadOnlyDictionary<byte, WarSideState> sides = model.SideStates;
+            int h = 17 + sides.Count;
+            foreach (KeyValuePair<byte, WarSideState> kv in sides)
+            {
+                WarSideState st = kv.Value;
+                int serial = st.ActiveCard != null ? st.ActiveCard.Serial : 0;
+                int chosen = st.ActiveCard != null ? st.ActiveCard.ChosenIndex : 0;
+                h = h * 31 + st.Side + (int)MathF.Round(st.Morale * 10f) + (int)st.Doctrine * 7 + serial * 13 + chosen;
+            }
+            return h;
+        }
+    }
     private int ComputeContractsHash() { unchecked { int h = 17 + model.Contracts.Count; for (int i = 0; i < model.Contracts.Count; i++) { WarContract c = model.Contracts[i]; h = h * 31 + c.Id + (int)c.Status * 7 + (int)MathF.Round(c.Progress * 20f) + c.AcceptedByPlayerId.GetHashCode(); } return h; } }
     private int ComputeWorldEventHash() { unchecked { WarWorldEvent ev = model.ActiveWorldEvent; return ev == null ? 0 : 17 + (ev.Id != null ? StringComparer.Ordinal.GetHashCode(ev.Id) : 0) + ev.TargetSide * 31 + (int)MathF.Round(ev.StartedAt); } }
     private int ComputeFlaresHash() { unchecked { int h = 17 + model.Flares.Count * 31; for (int i = 0; i < model.Flares.Count; i++) h = h * 31 + model.Flares[i].ZoneId * 13 + (int)MathF.Round(model.Flares[i].UntilGameTime); return h; } }

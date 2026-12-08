@@ -81,6 +81,7 @@ internal static class SeaTemplates
         NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
         ClientObjectManager objects = manager != null ? manager.ClientObjectManager : null;
         if (objects == null) return;
+        if (tried && objects == registeredWith && !force) return;
         EnsureDefinitions(GameAccess.EncyclopediaOrNull);
         if (!tried) return;
         if (objects == registeredWith && !force) return;

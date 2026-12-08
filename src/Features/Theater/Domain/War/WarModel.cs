@@ -40,6 +40,7 @@ internal sealed class WarModel
     internal int WorldEventSequence;
 
     public int Revision { get; private set; }
+    public int GeometryRevision { get; private set; }
     public float GameTime { get; private set; }
     public bool HasGraph => zones.Count > 0;
 
@@ -78,6 +79,7 @@ internal sealed class WarModel
         WorldEventCooldownUntil = -1f;
         WorldEventSequence = 0;
         GameTime = 0f;
+        GeometryRevision++;
         Revision++;
     }
 
@@ -118,6 +120,7 @@ internal sealed class WarModel
         PopulateZoneLinkIds();
         GameTime = gameTime;
         RebuildFronts(preserveExistingFrontMeta: false);
+        GeometryRevision++;
         Revision++;
     }
 
@@ -138,7 +141,7 @@ internal sealed class WarModel
         bool changed = zone.Owner != newOwner;
         zone.CandidateOwner = 0; zone.CaptureHoldSeconds = 0f;
         if (!changed) return false;
-        zone.Owner = newOwner; RebuildFronts(preserveExistingFrontMeta: true); Revision++;
+        zone.Owner = newOwner; RebuildFronts(preserveExistingFrontMeta: true); GeometryRevision++; Revision++;
         return true;
     }
 
@@ -151,14 +154,24 @@ internal sealed class WarModel
         if (!sc && !pc) return false;
         zone.Strength = cs; zone.Supply = cp;
         if (sc) FrontLineGeometry.BuildFrontComponents(zoneById, links, frontLines);
-        Revision++; return true;
+        GeometryRevision++; Revision++; return true;
     }
 
     public bool StepZoneCapture(int zoneId, byte contenderOwner, float contenderStrength, float ownerStrength, float dtSeconds)
     {
         if (!zoneById.TryGetValue(zoneId, out Zone zone)) return false;
+        byte prevCand = zone.CandidateOwner;
+        bool wasContested = prevCand != zone.Owner && zone.CaptureHoldSeconds > 0f;
         bool flipped = ZoneCaptureRules.StepCapture(zone, contenderOwner, contenderStrength, ownerStrength, dtSeconds);
-        if (flipped) { RebuildFronts(preserveExistingFrontMeta: true); Revision++; }
+        if (flipped) { RebuildFronts(preserveExistingFrontMeta: true); GeometryRevision++; Revision++; }
+        else
+        {
+            bool nowContested = zone.CandidateOwner != zone.Owner && zone.CaptureHoldSeconds > 0f;
+            if (nowContested != wasContested || (nowContested && zone.CandidateOwner != prevCand))
+            {
+                GeometryRevision++; Revision++;
+            }
+        }
         return flipped;
     }
 
@@ -167,7 +180,7 @@ internal sealed class WarModel
         if (!linkById.TryGetValue(linkId, out Link link)) return false;
         float clamped = Zone.Clamp01(supplyFlow);
         if (MathF.Abs(link.SupplyFlow - clamped) <= WarRules.StrengthChangeEpsilon) return false;
-        link.SupplyFlow = clamped; Revision++; return true;
+        link.SupplyFlow = clamped; GeometryRevision++; Revision++; return true;
     }
 
     public void UpsertRegiment(Regiment regiment)
@@ -176,26 +189,26 @@ internal sealed class WarModel
         bool found = false;
         for (int i = 0; i < regiments.Count; i++) if (regiments[i].Id == regiment.Id) { regiments[i] = regiment; found = true; break; }
         if (!found) regiments.Add(regiment);
-        SyncRegimentLinksToFronts(); Revision++;
+        SyncRegimentLinksToFronts(); GeometryRevision++; Revision++;
     }
 
     public bool RemoveRegiment(int regimentId)
     {
         for (int i = 0; i < regiments.Count; i++)
-            if (regiments[i].Id == regimentId) { regiments.RemoveAt(i); SyncRegimentLinksToFronts(); Revision++; return true; }
+            if (regiments[i].Id == regimentId) { regiments.RemoveAt(i); SyncRegimentLinksToFronts(); GeometryRevision++; Revision++; return true; }
         return false;
     }
 
     public void UpsertOffensive(Offensive offensive)
     {
         if (offensive == null) return;
-        for (int i = 0; i < offensives.Count; i++) if (offensives[i].Id == offensive.Id) { offensives[i] = offensive; Revision++; return; }
-        offensives.Add(offensive); Revision++;
+        for (int i = 0; i < offensives.Count; i++) if (offensives[i].Id == offensive.Id) { offensives[i] = offensive; GeometryRevision++; Revision++; return; }
+        offensives.Add(offensive); GeometryRevision++; Revision++;
     }
 
     public bool RemoveOffensive(int offensiveId)
     {
-        for (int i = 0; i < offensives.Count; i++) if (offensives[i].Id == offensiveId) { offensives.RemoveAt(i); Revision++; return true; }
+        for (int i = 0; i < offensives.Count; i++) if (offensives[i].Id == offensiveId) { offensives.RemoveAt(i); GeometryRevision++; Revision++; return true; }
         return false;
     }
 
@@ -303,11 +316,12 @@ internal sealed class WarModel
         if (!linkById.TryGetValue(linkId, out Link link)) return false;
         float clamped = Zone.Clamp01(entrench);
         if (MathF.Abs(link.EntrenchProgress - clamped) <= WarRules.StrengthChangeEpsilon) return false;
-        link.EntrenchProgress = clamped; Revision++; return true;
+        link.EntrenchProgress = clamped; GeometryRevision++; Revision++; return true;
     }
 
     public void SetGameTime(float gameTime) => GameTime = gameTime;
     public void MarkDirty() => Revision++;
+    public void MarkGeometryDirty() { GeometryRevision++; Revision++; }
 
     public void RebuildFrontGeometry() => FrontLineGeometry.BuildFrontComponents(zoneById, links, frontLines);
 
@@ -590,6 +604,7 @@ internal sealed class WarModel
             RebuildFronts(preserveExistingFrontMeta: false);
 
         GameTime = snap.GameTime;
+        GeometryRevision++;
         Revision = snap.Revision;
         cachedViewRevision = -1;
     }
@@ -602,6 +617,7 @@ internal sealed class WarModel
 
         bool ownerChanged = false;
         bool geometryDirty = false;
+        bool mapStaticDirty = delta.FrontsChanged;
 
         if (delta.ZoneDeltas != null)
         {
@@ -609,6 +625,8 @@ internal sealed class WarModel
             {
                 WarZoneDelta zd = delta.ZoneDeltas[i];
                 if (!zoneById.TryGetValue(zd.ZoneId, out Zone z)) continue;
+                bool wasContested = z.CandidateOwner != z.Owner && z.CaptureHoldSeconds > 0f;
+                byte prevCandidate = z.CandidateOwner;
                 if (z.Owner != zd.Owner)
                 {
                     z.Owner = zd.Owner;
@@ -620,9 +638,15 @@ internal sealed class WarModel
                     z.Strength = nextStr;
                     geometryDirty = true;
                 }
-                z.Supply = Zone.Clamp01(zd.Supply);
+                float nextSup = Zone.Clamp01(zd.Supply);
+                if (MathF.Abs(z.Supply - nextSup) > WarRules.StrengthChangeEpsilon)
+                    mapStaticDirty = true;
+                z.Supply = nextSup;
                 z.CaptureHoldSeconds = zd.CaptureHoldSeconds >= 0f ? zd.CaptureHoldSeconds : 0f;
                 z.CandidateOwner = zd.CandidateOwner;
+                bool nowContested = z.CandidateOwner != z.Owner && z.CaptureHoldSeconds > 0f;
+                if (nowContested != wasContested || (nowContested && z.CandidateOwner != prevCandidate))
+                    mapStaticDirty = true;
             }
         }
 
@@ -633,8 +657,13 @@ internal sealed class WarModel
                 WarLinkDelta ld = delta.LinkDeltas[i];
                 if (linkById.TryGetValue(ld.LinkId, out Link l))
                 {
-                    l.SupplyFlow = Zone.Clamp01(ld.SupplyFlow);
-                    l.EntrenchProgress = Zone.Clamp01(ld.EntrenchProgress);
+                    float nextFlow = Zone.Clamp01(ld.SupplyFlow);
+                    float nextEntrench = Zone.Clamp01(ld.EntrenchProgress);
+                    if (MathF.Abs(l.SupplyFlow - nextFlow) > WarRules.StrengthChangeEpsilon ||
+                        MathF.Abs(l.EntrenchProgress - nextEntrench) > WarRules.StrengthChangeEpsilon)
+                        mapStaticDirty = true;
+                    l.SupplyFlow = nextFlow;
+                    l.EntrenchProgress = nextEntrench;
                 }
             }
         }
@@ -657,7 +686,10 @@ internal sealed class WarModel
                 {
                     if (regiments[r].Id == rd.RegimentId)
                     {
-                        regiments[r].Readiness = Zone.Clamp01(rd.Readiness);
+                        float nextReady = Zone.Clamp01(rd.Readiness);
+                        if (MathF.Abs(regiments[r].Readiness - nextReady) > WarRules.StrengthChangeEpsilon)
+                            mapStaticDirty = true;
+                        regiments[r].Readiness = nextReady;
                         regiments[r].EtaSeconds = rd.EtaSeconds >= 0f ? rd.EtaSeconds : 0f;
                         break;
                     }
@@ -674,8 +706,11 @@ internal sealed class WarModel
                 {
                     if (offensives[o].Id == od.OffensiveId)
                     {
+                        float nextProg = Zone.Clamp01(od.Progress);
+                        if (offensives[o].Phase != od.Phase || MathF.Abs(offensives[o].Progress - nextProg) > WarRules.StrengthChangeEpsilon)
+                            mapStaticDirty = true;
                         offensives[o].Phase = od.Phase;
-                        offensives[o].Progress = Zone.Clamp01(od.Progress);
+                        offensives[o].Progress = nextProg;
                         offensives[o].BuildUpRemainingS = od.BuildUpRemainingS >= 0f ? od.BuildUpRemainingS : 0f;
                         break;
                     }
@@ -723,6 +758,8 @@ internal sealed class WarModel
         }
 
         GameTime = delta.GameTime;
+        if (mapStaticDirty || ownerChanged || geometryDirty)
+            GeometryRevision++;
         Revision = delta.NewRevision != 0 ? delta.NewRevision : Revision + 1;
         cachedViewRevision = -1;
         return true;
@@ -801,19 +838,14 @@ internal sealed class WarModel
         {
             Link l = links[i];
             bool contested = zoneById.TryGetValue(l.ZoneA, out Zone za) && zoneById.TryGetValue(l.ZoneB, out Zone zb) && za.Owner != zb.Owner;
-            int nPts = l.RoadPath.Length;
-            var pts = nPts > 0 ? new WarPoint[nPts] : Array.Empty<WarPoint>();
-            for (int p = 0; p < nPts; p++) pts[p] = new WarPoint(l.RoadPath[p].X, l.RoadPath[p].Z);
-            linkViews.Add(new WarLinkView(l.Id, l.ZoneA, l.ZoneB, l.LengthM, l.SupplyFlow, l.IsSeaOrAirFallback, contested, pts, l.EntrenchProgress));
+            linkViews.Add(new WarLinkView(l.Id, l.ZoneA, l.ZoneB, l.LengthM, l.SupplyFlow, l.IsSeaOrAirFallback, contested, l.GetSnapshotRoadPoints(), l.EntrenchProgress));
         }
 
         frontLineViews.Clear();
         for (int i = 0; i < frontLines.Count; i++)
         {
             FrontLineComponent c = frontLines[i];
-            var pts = new WarPoint[c.Points.Length];
-            for (int p = 0; p < c.Points.Length; p++) pts[p] = new WarPoint(c.Points[p].X, c.Points[p].Z);
-            frontLineViews.Add(new WarFrontLineView(c.ComponentId, c.SideA, c.SideB, pts, CloneInts(c.LinkIds)));
+            frontLineViews.Add(new WarFrontLineView(c.ComponentId, c.SideA, c.SideB, c.GetSnapshotPoints(), c.GetSnapshotLinkIds()));
         }
 
         frontViews.Clear();
@@ -835,7 +867,7 @@ internal sealed class WarModel
         for (int i = 0; i < offensives.Count; i++)
         {
             Offensive o = offensives[i];
-            offensiveViews.Add(new WarOffensiveView(o.Id, o.Side, o.FrontId, o.Phase, o.Progress, o.BuildUpRemainingS, o.IsAirAssault, CloneInts(o.PathZoneIds)));
+            offensiveViews.Add(new WarOffensiveView(o.Id, o.Side, o.FrontId, o.Phase, o.Progress, o.BuildUpRemainingS, o.IsAirAssault, o.GetSnapshotPathZoneIds()));
         }
 
         effectViews.Clear();

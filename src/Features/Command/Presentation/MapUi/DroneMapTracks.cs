@@ -86,9 +86,10 @@ internal static class DroneMapTracks
                 markers[index] = (marker, glyph);
             }
         }
-        marker.color = selected ? AvStyleHost.FuiColor("select", AvTheme.Accent)
+        Color tone = selected ? AvStyleHost.FuiColor("select", AvTheme.Accent)
             : AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-        marker.rectTransform.position = world;
+        if (marker.color != tone) marker.color = tone;
+        if (marker.rectTransform.position != world) marker.rectTransform.position = world;
         AvBind.Active(marker, true);
     }
 

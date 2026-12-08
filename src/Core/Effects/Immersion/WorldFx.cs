@@ -22,7 +22,8 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     private readonly MissileBoom boom = new MissileBoom();
     private readonly ArApproach approach = new ArApproach();
     private readonly NuclearCloudBlasts nuclearBlasts = new NuclearCloudBlasts();
-    private bool active, muffle, crackOn, parked;
+    private bool active, wasActive, muffle, crackOn, parked;
+    private bool enabledCached;
     private float cachedLight = 1f;
 
     internal static WorldFx Live { get; private set; }
@@ -33,7 +34,23 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     internal NearMissCrack Crack => crack ??= new NearMissCrack(gameObject);
     public string EffectId => "world-fx";
 
-    internal void Configure(ImmersionSettings value) => settings = value;
+    internal void Configure(ImmersionSettings value)
+    {
+        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
+        settings = value;
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged += OnEnabledChanged;
+            enabledCached = settings.Enabled.Value;
+        }
+        else
+        {
+            enabledCached = false;
+        }
+    }
+
+    private void OnEnabledChanged(object sender, EventArgs e) =>
+        enabledCached = settings != null && settings.Enabled.Value;
 
     internal static void OnNuclearBlast(Vector3 globalPos, float yieldKt)
     {
@@ -64,7 +81,7 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         nuclearBlasts.Reset();
         if (crack != null) crack.Reset();
         LightPoints.Release();
-        muffle = crackOn = parked = false;
+        muffle = crackOn = parked = wasActive = false;
     }
 
     public void ReleaseFx()
@@ -78,6 +95,7 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
 
     private void OnDestroy()
     {
+        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
         ReleaseFx();
         if (Live == this) Live = null;
     }
@@ -86,8 +104,13 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     {
         if (GameManager.IsHeadless) return;
         nuclearBlasts.Tick(Time.time);
-        active = settings != null && settings.Enabled.Value;
-        if (!active) { ResetForScene(); return; }
+        active = settings != null && enabledCached;
+        if (!active)
+        {
+            if (wasActive) ResetForScene();
+            return;
+        }
+        wasActive = true;
 
         CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
         Camera eye = cams != null ? cams.mainCamera : null;

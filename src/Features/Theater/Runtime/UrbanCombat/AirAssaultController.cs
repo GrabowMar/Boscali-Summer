@@ -43,6 +43,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     internal const string HaloMountKey = "AB_Paratroopers_x16";
 
     private const float HaloRampSeconds = 2.5f;
+    private static readonly RaycastHit[] DeckHitScratch = new RaycastHit[16];
+    private static readonly List<MountedTroops> BenchTroopsScratch = new List<MountedTroops>(8);
 
     private UrbanCombatSettings urban;
 
@@ -310,17 +312,31 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         ship = null;
         deck = default;
-        RaycastHit[] hits = Physics.RaycastAll(aircraft.transform.position, Vector3.down, FastRopePlan.RappelMaxHeight + 10f,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-        foreach (RaycastHit hit in hits)
+        int hitCount = Physics.RaycastNonAlloc(aircraft.transform.position, Vector3.down, DeckHitScratch,
+            FastRopePlan.RappelMaxHeight + 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 1; i < hitCount; i++)
         {
-            if (hit.collider.GetComponentInParent<Aircraft>() == aircraft) continue;
+            RaycastHit key = DeckHitScratch[i];
+            int j = i - 1;
+            while (j >= 0 && DeckHitScratch[j].distance > key.distance)
+            {
+                DeckHitScratch[j + 1] = DeckHitScratch[j];
+                j--;
+            }
+            DeckHitScratch[j + 1] = key;
+        }
+        bool found = false;
+        for (int i = 0; i < hitCount; i++)
+        {
+            RaycastHit hit = DeckHitScratch[i];
+            if (hit.collider == null || hit.collider.GetComponentInParent<Aircraft>() == aircraft) continue;
             ship = hit.collider.GetComponentInParent<Ship>();
             deck = hit.point;
-            return ship != null;
+            found = ship != null;
+            break;
         }
-        return false;
+        if (hitCount > 0) Array.Clear(DeckHitScratch, 0, hitCount);
+        return found;
     }
 
     private static bool TryShipBoarding(Aircraft aircraft, Ship ship)
@@ -332,8 +348,18 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private static MountedTroops Bench(Aircraft aircraft)
     {
-        foreach (MountedTroops troops in aircraft.GetComponentsInChildren<MountedTroops>())
-            if (troops.IsAttached() && !IsHalo(troops) && troops.ammo < TroopDeploymentMath.DefaultSquadSize) return troops;
+        BenchTroopsScratch.Clear();
+        aircraft.GetComponentsInChildren(BenchTroopsScratch);
+        for (int i = 0; i < BenchTroopsScratch.Count; i++)
+        {
+            MountedTroops troops = BenchTroopsScratch[i];
+            if (troops != null && troops.IsAttached() && !IsHalo(troops) && troops.ammo < TroopDeploymentMath.DefaultSquadSize)
+            {
+                BenchTroopsScratch.Clear();
+                return troops;
+            }
+        }
+        BenchTroopsScratch.Clear();
         return null;
     }
 

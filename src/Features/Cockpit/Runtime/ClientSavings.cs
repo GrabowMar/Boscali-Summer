@@ -17,7 +17,15 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
     private bool active;
     private bool foreign;
     private readonly Dictionary<Unit, Asleep> asleep = new Dictionary<Unit, Asleep>();
+    private readonly Stack<Asleep> pool = new Stack<Asleep>();
+    private readonly HashSet<Unit> targetSet = new HashSet<Unit>();
+    private readonly List<Unit> staleKeys = new List<Unit>(16);
+    private static readonly List<Renderer> scratchRenderers = new List<Renderer>(32);
+    private static readonly List<ParticleSystem> scratchParticles = new List<ParticleSystem>(16);
+    private static readonly List<Light> scratchLights = new List<Light>(8);
     private int eyeFrame = -1;
+    private int targetFrame = -1;
+    private float nextPrune;
     private Vector3 eye;
     private uint rng = 0xA341316Cu;
     private int cursor;
@@ -43,8 +51,12 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         WakeAll();
+        targetSet.Clear();
+        staleKeys.Clear();
         cursor = 0;
         eyeFrame = -1;
+        targetFrame = -1;
+        nextPrune = 0f;
 
         bool found = Chainloader.PluginInfos.ContainsKey(ForeignGuid);
         if (found && !foreign)
@@ -64,6 +76,9 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
     {
         active = false;
         WakeAll();
+        pool.Clear();
+        targetSet.Clear();
+        staleKeys.Clear();
         settings = null;
     }
 
@@ -91,6 +106,12 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
             Unit unit = units[cursor++];
             if (unit != null) Check(unit, from, cams);
         }
+
+        if (asleep.Count > 0 && Time.unscaledTime >= nextPrune)
+        {
+            nextPrune = Time.unscaledTime + 1f;
+            PruneDead();
+        }
     }
 
     private void Check(Unit unit, Vector3 from, CameraStateManager cams)
@@ -99,7 +120,12 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
         bool far = !unit.disabled && (unit is Aircraft || unit is GroundVehicle || unit is Ship) && !Promoted(unit, cams) &&
             ClientTuningMath.ShouldSleep((unit.transform.position - from).sqrMagnitude, sleeping);
         if (far == sleeping) return;
-        if (far) asleep[unit] = new Asleep(this, unit);
+        if (far)
+        {
+            Asleep state = pool.Count > 0 ? pool.Pop() : new Asleep();
+            state.Sleep(this, unit);
+            asleep[unit] = state;
+        }
         else Wake(unit);
     }
 
@@ -108,19 +134,55 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
         if (!asleep.TryGetValue(unit, out Asleep state)) return;
         asleep.Remove(unit);
         state.Wake();
+        pool.Push(state);
     }
 
-    private static bool Promoted(Unit unit, CameraStateManager cams)
+    private bool Promoted(Unit unit, CameraStateManager cams)
     {
         if (cams.followingUnit == unit || GameManager.IsLocalAircraft(unit)) return true;
-        CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        List<Unit> targets = hud != null ? hud.GetTargetList() : null;
-        return targets != null && targets.Contains(unit);
+        if (targetFrame != Time.frameCount)
+        {
+            targetFrame = Time.frameCount;
+            targetSet.Clear();
+            CombatHUD hud = SceneSingleton<CombatHUD>.i;
+            List<Unit> targets = hud != null ? hud.GetTargetList() : null;
+            if (targets != null)
+            {
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    Unit target = targets[i];
+                    if (target != null) targetSet.Add(target);
+                }
+            }
+        }
+        return targetSet.Contains(unit);
+    }
+
+    private void PruneDead()
+    {
+        staleKeys.Clear();
+        foreach (Unit key in asleep.Keys)
+            if (key == null) staleKeys.Add(key);
+        for (int i = 0; i < staleKeys.Count; i++)
+        {
+            Unit key = staleKeys[i];
+            if (asleep.TryGetValue(key, out Asleep state))
+            {
+                asleep.Remove(key);
+                state.Wake();
+                pool.Push(state);
+            }
+        }
+        staleKeys.Clear();
     }
 
     private void WakeAll()
     {
-        foreach (Asleep state in asleep.Values) state.Wake();
+        foreach (Asleep state in asleep.Values)
+        {
+            state.Wake();
+            pool.Push(state);
+        }
         asleep.Clear();
     }
 
@@ -144,43 +206,83 @@ internal sealed class ClientSavings : MonoBehaviour, ISceneService
 
     private sealed class Asleep
     {
-        private readonly ClientSavings host;
-        private readonly Unit owner;
-        private readonly Renderer[] renderers;
-        private readonly bool[] hidden;
-        private readonly ParticleSystem[] particles;
-        private readonly bool[] playing;
-        private readonly Light[] lights;
-        private readonly bool[] lit;
+        private ClientSavings host;
+        private Unit owner;
+        private readonly List<Renderer> renderers = new List<Renderer>(16);
+        private readonly List<bool> hidden = new List<bool>(16);
+        private readonly List<ParticleSystem> particles = new List<ParticleSystem>(8);
+        private readonly List<bool> playing = new List<bool>(8);
+        private readonly List<Light> lights = new List<Light>(4);
+        private readonly List<bool> lit = new List<bool>(4);
 
-        public Asleep(ClientSavings host, Unit unit)
+        public void Sleep(ClientSavings ownerHost, Unit unit)
         {
-            this.host = host;
+            host = ownerHost;
             owner = unit;
-            renderers = unit.GetComponentsInChildren<Renderer>(true);
-            particles = unit.GetComponentsInChildren<ParticleSystem>(true);
-            lights = unit.GetComponentsInChildren<Light>(true);
-            hidden = new bool[renderers.Length];
-            playing = new bool[particles.Length];
-            lit = new bool[lights.Length];
-            for (int i = 0; i < renderers.Length; i++) hidden[i] = renderers[i].forceRenderingOff;
-            for (int i = 0; i < particles.Length; i++) playing[i] = particles[i].isPlaying;
-            for (int i = 0; i < lights.Length; i++) lit[i] = lights[i].enabled;
-            foreach (Renderer renderer in renderers) renderer.forceRenderingOff = true;
-            foreach (ParticleSystem system in particles) if (system.isPlaying) system.Pause(false);
-            foreach (Light light in lights) light.enabled = false;
+            renderers.Clear();
+            hidden.Clear();
+            particles.Clear();
+            playing.Clear();
+            lights.Clear();
+            lit.Clear();
+
+            scratchRenderers.Clear();
+            unit.GetComponentsInChildren(true, scratchRenderers);
+            for (int i = 0; i < scratchRenderers.Count; i++)
+            {
+                Renderer renderer = scratchRenderers[i];
+                if (renderer == null) continue;
+                renderers.Add(renderer);
+                hidden.Add(renderer.forceRenderingOff);
+                renderer.forceRenderingOff = true;
+            }
+            scratchRenderers.Clear();
+
+            scratchParticles.Clear();
+            unit.GetComponentsInChildren(true, scratchParticles);
+            for (int i = 0; i < scratchParticles.Count; i++)
+            {
+                ParticleSystem system = scratchParticles[i];
+                if (system == null) continue;
+                particles.Add(system);
+                bool activeSystem = system.isPlaying;
+                playing.Add(activeSystem);
+                if (activeSystem) system.Pause(false);
+            }
+            scratchParticles.Clear();
+
+            scratchLights.Clear();
+            unit.GetComponentsInChildren(true, scratchLights);
+            for (int i = 0; i < scratchLights.Count; i++)
+            {
+                Light light = scratchLights[i];
+                if (light == null) continue;
+                lights.Add(light);
+                lit.Add(light.enabled);
+                light.enabled = false;
+            }
+            scratchLights.Clear();
+
             owner.onDisableUnit += host.Wake;
         }
 
         public void Wake()
         {
-            if (owner != null) owner.onDisableUnit -= host.Wake;
-            for (int i = 0; i < renderers.Length; i++)
+            if (owner != null && host != null) owner.onDisableUnit -= host.Wake;
+            for (int i = 0; i < renderers.Count; i++)
                 if (renderers[i] != null) renderers[i].forceRenderingOff = hidden[i];
-            for (int i = 0; i < particles.Length; i++)
+            for (int i = 0; i < particles.Count; i++)
                 if (particles[i] != null && playing[i] && particles[i].isPaused) particles[i].Play(false);
-            for (int i = 0; i < lights.Length; i++)
+            for (int i = 0; i < lights.Count; i++)
                 if (lights[i] != null) lights[i].enabled = lit[i];
+            renderers.Clear();
+            hidden.Clear();
+            particles.Clear();
+            playing.Clear();
+            lights.Clear();
+            lit.Clear();
+            owner = null;
+            host = null;
         }
     }
 }

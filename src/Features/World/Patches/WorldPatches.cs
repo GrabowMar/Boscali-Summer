@@ -9,8 +9,15 @@ namespace BoscaliSummer.Features.World.Patches;
 [HarmonyPatch(typeof(Encyclopedia), "AfterLoad", new Type[] { })]
 internal static class SeaEncyclopediaPatch
 {
-    private static void Prefix(Encyclopedia __instance) =>
-        __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort"));
+    private static void Prefix(Encyclopedia __instance)
+    {
+        try
+        {
+            if (__instance != null && __instance.ships != null)
+                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort"));
+        }
+        catch (Exception e) { PatchGuard.Report("SeaStructures.EncyclopediaPrefix", e); }
+    }
 
     [HarmonyBefore("com.nikkorap.blueprinter")]
     private static void Postfix(Encyclopedia __instance)
@@ -35,11 +42,15 @@ internal static class SeaFacilityCategoryPatch
 {
     private static void Postfix(InfoPanel_Faction __instance, string typeName)
     {
-        if (typeName != "Ships") return;
-        string row = "Item_" + SeaFacility.PlatformType;
-        foreach (InfoPanel_ItemPrefab entry in __instance.GetComponentsInChildren<InfoPanel_ItemPrefab>(true))
-            if (entry.name == row) entry.SetTextIcon(SeaFacility.CategoryLabel,
-                GameAssets.i != null ? GameAssets.i.hangarSprite_helipad : null, fit: true);
+        try
+        {
+            if (__instance == null || typeName != "Ships") return;
+            string row = "Item_" + SeaFacility.PlatformType;
+            foreach (InfoPanel_ItemPrefab entry in __instance.GetComponentsInChildren<InfoPanel_ItemPrefab>(true))
+                if (entry.name == row) entry.SetTextIcon(SeaFacility.CategoryLabel,
+                    GameAssets.i != null ? GameAssets.i.hangarSprite_helipad : null, fit: true);
+        }
+        catch (Exception e) { PatchGuard.Report("SeaStructures.FacilityCategory", e); }
     }
 }
 
@@ -51,14 +62,18 @@ internal static class CloudSeekerPatch
     [HarmonyPostfix]
     private static void Postfix(IRSeeker __instance, Missile ___missile, Unit ___targetUnit, ref bool __result)
     {
-        if (!__result || ___missile == null || !___missile.IsServer || !___missile.LocalSim ||
-            !(___targetUnit is Aircraft aircraft) || aircraft.disabled) return;
-        WeatherManager weather = WeatherManager.Live;
-        if (weather == null || !weather.IsEnabled ||
-            !weather.CloudBetween(___missile.GlobalPosition(), aircraft.GlobalPosition()) ||
-            UnityEngine.Random.value >= BreakChancePerCheck) return;
-        __instance.LoseLock();
-        __result = false;
+        try
+        {
+            if (!__result || __instance == null || ___missile == null || !___missile.IsServer || !___missile.LocalSim ||
+                !(___targetUnit is Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+            WeatherManager weather = WeatherManager.Live;
+            if (weather == null || !weather.IsEnabled ||
+                !weather.CloudBetween(___missile.GlobalPosition(), aircraft.GlobalPosition()) ||
+                UnityEngine.Random.value >= BreakChancePerCheck) return;
+            __instance.LoseLock();
+            __result = false;
+        }
+        catch (Exception e) { PatchGuard.Report("Weather.CloudSeeker", e); }
     }
 }
 
@@ -69,8 +84,13 @@ internal static class RainRadarPatch
     [HarmonyPrefix]
     private static void Prefix(Radar __instance, IRadarReturn radarReturn, ref float dist)
     {
-        WeatherManager weather = WeatherManager.Live;
-        if (weather == null || !weather.IsEnabled || !(radarReturn is Unit target) || target == null) return;
-        dist /= weather.RadarRange(__instance.transform.GlobalPosition(), target.GlobalPosition());
+        try
+        {
+            if (__instance == null) return;
+            WeatherManager weather = WeatherManager.Live;
+            if (weather == null || !weather.IsEnabled || !(radarReturn is Unit target) || target == null) return;
+            dist /= weather.RadarRange(__instance.transform.GlobalPosition(), target.GlobalPosition());
+        }
+        catch (Exception e) { PatchGuard.Report("Weather.RainRadar", e); }
     }
 }

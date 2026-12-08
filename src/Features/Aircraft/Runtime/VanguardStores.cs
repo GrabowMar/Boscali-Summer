@@ -255,7 +255,8 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     {
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return;
-        VanguardLabels.Apply(encyclopedia);
+        WeaponInfo[] allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
+        VanguardLabels.Apply(encyclopedia, allWeaponInfos);
         labelledMounts = encyclopedia.weaponMounts.Count;
         foreach (MissileDefinition def in encyclopedia.missiles)
         {
@@ -265,7 +266,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
             WeaponInfo info = def.unitPrefab != null && def.unitPrefab.TryGetComponent(out Missile missile) ? missile.GetWeaponInfo() : null;
             if (info != null) info.costPerRound = price;
         }
-        foreach (WeaponInfo info in Resources.FindObjectsOfTypeAll<WeaponInfo>())
+        foreach (WeaponInfo info in allWeaponInfos)
         {
             float price = VanguardPrices.Gun(info.name);
             if (price > 0f) info.costPerRound = price;
@@ -318,7 +319,7 @@ internal static class VanguardLabels
 
     public static string MaldXName => Labels["WI_VG_MaldX"].Name;
 
-    public static void Apply(Encyclopedia e)
+    public static void Apply(Encyclopedia e, WeaponInfo[] allWeaponInfos = null)
     {
         foreach (MissileDefinition def in e.missiles)
         {
@@ -338,7 +339,8 @@ internal static class VanguardLabels
             Match count = Count.Match(mount.mountName ?? "");
             mount.mountName = mount.info.weaponName + (count.Success ? count.Value : "");
         }
-        foreach (WeaponInfo info in Resources.FindObjectsOfTypeAll<WeaponInfo>()) Write(info);
+        if (allWeaponInfos == null) allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
+        foreach (WeaponInfo info in allWeaponInfos) Write(info);
     }
 
     private static bool Write(WeaponInfo info)

@@ -161,6 +161,20 @@ internal static class MapMinis
         sentCount = 0;
     }
 
+    internal static void Dispose()
+    {
+        if (holder != null) UnityEngine.Object.Destroy(holder);
+        holder = null;
+        if (mesh != null) UnityEngine.Object.Destroy(mesh);
+        mesh = null;
+        if (material != null) UnityEngine.Object.Destroy(material);
+        material = null;
+        iconShapes.Clear();
+        count = indexCount = 0;
+        sentCount = -1;
+        sentLayout = sentTints = 0;
+    }
+
     private sealed class Draft
     {
         internal readonly List<Vector3> Points = new List<Vector3>(96);
