@@ -1,0 +1,1230 @@
+using System;
+using System.Collections.Generic;
+using NuclearOption.Networking;
+using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Support.Domain;
+
+namespace BoscaliSummer.Features.Support.Runtime;
+
+/// <summary>
+/// Forward operating bases. Every player may found one base (and an AI side with no players gets one), then grow
+/// it a module at a time along the doctrine (<see cref="OpsDoctrine"/>). A module is a stock truck that drives up
+/// from the rear, in through the base's lane and onto its plot (<see cref="OpsBaseLayout"/>), where it unpacks the
+/// plot's field kit. A base's modules are its owner's OPS sites; the battery and the EW truck drive out of the
+/// base for each mission and come back after it.
+/// </summary>
+internal sealed partial class OpsService
+{
+    internal const string TruckUniquePrefix = "BS_OPS_TRK_";
+    internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4;
+    internal const byte ModuleEnRoute = 0, ModuleStanding = 1, ModuleLost = 2, ModuleOut = 3;
+    private const int MaxBasesPerSide = 16;
+    private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f, AiReserve = 25f;
+    private const float SortieOutM = 260f, SortieLingerS = 25f, LeaveDespawnM = 500f;
+    // Off-road pace assumed for ETAs, and how long past one a truck may take before it is placed at its spot.
+    private const float WaypointM = 12f, ParkM = 16f, TruckPaceMps = 6f, StuckSlackS = 60f;
+    // A base's trucks set off one at a time, this far apart; new ones wait their turn in a column at the rear staging spot.
+    private const float DepartGapS = 12f, ColumnGapM = 22f;
+
+    private sealed class BaseTruck
+    {
+        public GroundVehicle Unit;
+        public VehicleDefinition Def;
+        public bool Parked;
+        /// <summary>Waypoints in world space; the last is where the truck stops.</summary>
+        public GlobalPosition[] Route = Array.Empty<GlobalPosition>();
+        public int Leg;
+        public float DueAt, EtaGameTime;
+        /// <summary>Game time the truck sets off while it waits its turn (see <see cref="TakeDepartSlot"/>), 0 once it drives.</summary>
+        public float StartAt;
+        public bool Corrected;
+        /// <summary>Leaving the base for good (dismantled): despawned at the end of the route.</summary>
+        public bool Leaving;
+    }
+
+    private sealed class Sortie
+    {
+        public OpsActionDef Def;
+        public int ZoneId, LinkId, UnitId;
+        public float X, Z, RadiusM, Cost;
+        public string TargetName;
+        public bool IsAi;
+    }
+
+    private sealed class BaseModule
+    {
+        public OpsModule Module;
+        public OpsPlot Plot;
+        public BaseTruck Truck;
+        public byte State;
+        /// <summary>The mission waiting for this truck to reach its firing point.</summary>
+        public Sortie Sortie;
+        /// <summary>Game time a truck out on a mission heads home, if no new one comes in.</summary>
+        public float ReturnAt;
+    }
+
+    // shortcut: a base outlives its owner leaving (it keeps its slot, trucks and sites until destroyed); hand it to the AI or pack it up if abandoned FOBs pile up in long sessions.
+    private sealed class ServerBase
+    {
+        public int Id;
+        public ulong Owner;
+        public string OwnerName = string.Empty;
+        public byte Side;
+        public float X, Z, Heading;
+        public int Seed, ZoneId;
+        public bool Moving;
+        /// <summary>Game time the base's next truck may set off.</summary>
+        public float NextDepartAt;
+        public readonly List<BaseModule> Modules = new List<BaseModule>(10);
+        /// <summary>The base's OPS sites by <see cref="WarOpsSiteKind"/> (none for the satellite).</summary>
+        public readonly ServerSite[] Sites = new ServerSite[6];
+    }
+
+    private readonly List<ServerBase> serverBases = new List<ServerBase>(8);
+    private readonly List<OpsBaseWire> baseCache = new List<OpsBaseWire>(8);
+    private readonly List<OpsPlot> plotScratch = new List<OpsPlot>(10);
+    private readonly List<BaseModule> moduleScratch = new List<BaseModule>(10);
+    private readonly List<OpsSiteRecord> ownerSites = new List<OpsSiteRecord>(8);
+    private readonly byte[] levelScratch = new byte[4];
+    private int nextBaseId = 1, truckSerial;
+    private float nextAiGrowAt;
+
+    /// <summary>Every base the local machine knows (own side's, and the enemy's for the world art; see Tracked).</summary>
+    internal IReadOnlyList<OpsBaseWire> Bases => baseCache;
+
+    internal static ulong LocalOwner() =>
+        GameManager.GetLocalPlayer<Player>(out Player p) && p != null ? PlayerIdentity.Of(p) : PlayerIdentity.None;
+
+    /// <summary>The local player's own base, if they have founded one.</summary>
+    internal bool TryGetOwnBase(out OpsBaseWire wire) => TryGetBase(WarState.LocalSide, LocalOwner(), out wire);
+
+    internal bool TryGetBase(byte side, ulong owner, out OpsBaseWire wire)
+    {
+        for (int i = 0; i < baseCache.Count; i++)
+        {
+            if (baseCache[i].Side != side || baseCache[i].Owner != owner) continue;
+            wire = baseCache[i];
+            return true;
+        }
+        wire = default;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- orders
+
+    /// <summary>A base order from the panel. A client asks the host; the host answers through feedback.</summary>
+    internal bool RequestBaseOrder(byte order, OpsModule module, float x, float z)
+    {
+        if (!IsEnabled || !WarState.Available) return false;
+        byte side = WarState.LocalSide;
+        if (side == 0) return false;
+        if (!GameAccess.IsServer())
+        {
+            bool sent = net != null && net.SendBaseOrder(side, order, (byte)module, x, z);
+            if (sent) Notify(side, HudTone.Info, "Order sent: awaiting host");
+            return sent;
+        }
+        string name = GameManager.GetLocalPlayer<Player>(out Player p) && p != null ? p.GetDisplayName(PlayerNameContext.ChatOrLeaderboard) : "HOST";
+        bool ok = BaseOrderServer(side, LocalOwner(), name, order, (byte)module, x, z, out string sentence);
+        Notify(side, ok ? HudTone.Ready : HudTone.Caution, sentence);
+        return ok;
+    }
+
+    internal bool BaseOrderServer(byte side, ulong owner, string ownerName, byte order, byte module, float x, float z, out string sentence)
+    {
+        if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available || side == 0) { sentence = "OPS offline"; return false; }
+        ServerBase b = FindBase(side, owner);
+        bool ok;
+        switch (order)
+        {
+            case OrderFound:
+                ok = b != null ? Fail("You already have a FOB: move it instead", out sentence) : TryFoundBase(side, owner, ownerName, x, z, out sentence);
+                break;
+            case OrderBuild:
+                ok = b == null ? Fail("Found a FOB first", out sentence)
+                    : !OpsDoctrine.IsValid(module) ? Fail("Unknown module", out sentence)
+                    : TryBuildModule(b, (OpsModule)module, out sentence);
+                break;
+            case OrderRelocate:
+                ok = b == null ? Fail("Found a FOB first", out sentence) : TryRelocateBase(b, x, z, out sentence);
+                break;
+            case OrderDismantle:
+                ok = b == null ? Fail("Found a FOB first", out sentence)
+                    : !OpsDoctrine.IsValid(module) ? Fail("Unknown module", out sentence)
+                    : TryDismantleModule(b, (OpsModule)module, out sentence);
+                break;
+            default:
+                ok = Fail("Unknown order", out sentence);
+                break;
+        }
+        if (ok) MarkDirtyAndSync();
+        return ok;
+    }
+
+    private static bool Fail(string why, out string sentence)
+    {
+        sentence = why;
+        return false;
+    }
+
+    private bool TryFoundBase(byte side, ulong owner, string ownerName, float x, float z, out string sentence)
+    {
+        int onSide = 0;
+        for (int i = 0; i < serverBases.Count; i++) if (serverBases[i].Side == side) onSide++;
+        if (onSide >= MaxBasesPerSide) return Fail("Every FOB slot on this side is taken", out sentence);
+        if (!ForestIndex.SharedCurrent && Time.timeSinceLevelLoad < 30f) return Fail("Surveying the ground: try again in a moment", out sentence);
+        if (!WarState.TryGetPool(side, out WarPoolView pool) || pool.Balance < OpsDefinitions.EffectiveCost(OpsDoctrine.FoundCost, WarState.GetOpsCostFactor(side)))
+            return Fail($"Need {(int)MathF.Ceiling(OpsDefinitions.EffectiveCost(OpsDoctrine.FoundCost, WarState.GetOpsCostFactor(side)))} Pool to found a FOB", out sentence);
+
+        int id = nextBaseId;
+        int seed = (int)(owner * 2654435761UL ^ (ulong)id * 40503UL);
+        // Ground with room to grow to a full base first; cramped ground only when none is near.
+        if (!TrySiteBase(side, x, z, seed, null, OpsBaseLayout.FullBase, out float bx, out float bz, out float heading, out int zoneId) &&
+            !TrySiteBase(side, x, z, seed, null, CommandPostOnly, out bx, out bz, out heading, out zoneId))
+            return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there: pick flat, open ground in your territory", out sentence);
+
+        nextBaseId++;
+        var b = new ServerBase
+        {
+            Id = id, Owner = owner, OwnerName = string.IsNullOrEmpty(ownerName) ? "COMMAND" : ownerName, Side = side,
+            X = bx, Z = bz, Heading = heading, Seed = seed, ZoneId = zoneId,
+        };
+        serverBases.Add(b);
+        var m = new BaseModule { Module = OpsModule.CommandPost, Plot = plotScratch[0] };
+        b.Modules.Add(m);
+        if (!SendTruck(b, m))
+        {
+            serverBases.Remove(b);
+            return Fail("No truck available for the command post", out sentence);
+        }
+        // The pool takes no refunds, so everything that can fail is done before it is paid.
+        if (!WarState.TrySpendPool(side, OpsDoctrine.FoundCost))
+        {
+            Despawn(m);
+            serverBases.Remove(b);
+            return Fail("Not enough Pool", out sentence);
+        }
+        sentence = $"FOB founded near {ResolveZoneName(zoneId)}: command post on its way";
+        logger?.LogInfo($"[Support.Ops] Side-{side} FOB #{id} ({b.OwnerName}) at ({bx:0}, {bz:0}) facing {heading:0}");
+        return true;
+    }
+
+    private bool TryBuildModule(ServerBase b, OpsModule module, out string sentence)
+    {
+        ref readonly OpsModuleDef def = ref OpsDoctrine.Def(module);
+        if (b.Moving) return Fail("The FOB is on the move", out sentence);
+        BaseModule existing = FindModule(b, module);
+        bool rebuild = existing != null && existing.State == ModuleLost;
+        if (existing != null && !rebuild) return Fail(def.Name + " is built", out sentence);
+        if (!rebuild)
+        {
+            byte core = BuiltLevels(b, levelScratch);
+            if (!OpsDoctrine.CanBuild(core, levelScratch, module, out string why)) return Fail(why, out sentence);
+        }
+        float cost = def.Cost * (rebuild ? OpsDoctrine.RebuildFactor : 1f);
+        float eff = OpsDefinitions.EffectiveCost(cost, WarState.GetOpsCostFactor(b.Side));
+        if (!WarState.TryGetPool(b.Side, out WarPoolView pool) || pool.Balance < eff)
+            return Fail($"Need {(int)MathF.Ceiling(eff)} Pool for the {def.Name}", out sentence);
+
+        BaseModule m = existing;
+        if (m == null)
+        {
+            Plots(b, plotScratch);
+            if (!OpsBaseLayout.TryPlan(new OpsTerrain(b.X, b.Z, b.Heading), plotScratch, module, b.Seed, out OpsPlot plot))
+                return Fail("No room left at the FOB: move it to open ground", out sentence);
+            m = new BaseModule { Module = module, Plot = plot };
+        }
+        if (existing == null) b.Modules.Add(m);
+        if (!SendTruck(b, m))
+        {
+            if (existing == null) b.Modules.Remove(m);
+            return Fail("No truck available for the " + def.Name, out sentence);
+        }
+        if (!WarState.TrySpendPool(b.Side, cost))
+        {
+            Despawn(m);
+            if (existing == null) b.Modules.Remove(m);
+            else m.State = ModuleLost;
+            return Fail("Not enough Pool", out sentence);
+        }
+        EnsureSites(b);
+        sentence = $"{def.Name} {(rebuild ? "replacement" : "truck")} on its way ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        return true;
+    }
+
+    private bool TryRelocateBase(ServerBase b, float x, float z, out string sentence)
+    {
+        if (b.Moving) return Fail("The FOB is already moving", out sentence);
+        for (int i = 0; i < b.Modules.Count; i++)
+            if (b.Modules[i].Sortie != null) return Fail("A mission is rolling: move after it", out sentence);
+        float eff = OpsDefinitions.EffectiveCost(OpsDoctrine.RelocateCost, WarState.GetOpsCostFactor(b.Side));
+        if (!WarState.TryGetPool(b.Side, out WarPoolView pool) || pool.Balance < eff)
+            return Fail($"Need {(int)MathF.Ceiling(eff)} Pool to move the FOB", out sentence);
+        int seed = b.Seed * 31 + 7;
+        var modules = new OpsModule[b.Modules.Count];
+        for (int i = 0; i < modules.Length; i++) modules[i] = b.Modules[i].Module;
+        // The whole base moves or none of it: only ground with a plot for every module will do.
+        if (!TrySiteBase(b.Side, x, z, seed, b, modules, out float bx, out float bz, out float heading, out int zoneId))
+            return Fail("No open ground for the whole FOB there", out sentence);
+        if (!WarState.TrySpendPool(b.Side, OpsDoctrine.RelocateCost)) return Fail("Not enough Pool", out sentence);
+
+        b.X = bx;
+        b.Z = bz;
+        b.Heading = heading;
+        b.Seed = seed;
+        b.ZoneId = zoneId;
+        b.Moving = true;
+        moduleScratch.Clear();
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            BaseModule m = b.Modules[i];
+            m.Plot = plotScratch[i];
+            m.ReturnAt = 0f;
+            if (m.State == ModuleLost) continue;
+            m.State = ModuleEnRoute;
+            if (m.Truck != null && m.Truck.Unit != null) moduleScratch.Add(m);
+        }
+        // Routes read every plot (and refill plotScratch), so they come after the whole plan is in. The front plots'
+        // trucks set off first: each later one turns off the lane before reaching a truck already parking.
+        moduleScratch.Sort((p, q) => q.Plot.Z.CompareTo(p.Plot.Z));
+        for (int i = 0; i < moduleScratch.Count; i++)
+        {
+            BaseTruck t = moduleScratch[i].Truck;
+            Route(t, InboundFrom(b, moduleScratch[i], t.Unit.GlobalPosition()), TakeDepartSlot(b));
+        }
+        sentence = $"FOB packing up, moving to {ResolveZoneName(zoneId)}";
+        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} moving to ({bx:0}, {bz:0})");
+        return true;
+    }
+
+    private bool TryDismantleModule(ServerBase b, OpsModule module, out string sentence)
+    {
+        ref readonly OpsModuleDef def = ref OpsDoctrine.Def(module);
+        BaseModule m = FindModule(b, module);
+        if (m == null) return Fail(def.Name + " is not built", out sentence);
+        if (def.IsCore) return Fail("The core track stays: move the FOB instead", out sentence);
+        if (def.Level < OpsDoctrine.MaxLevel && FindModule(b, OpsDoctrine.Branch(def.Family, def.Level + 1)) != null)
+            return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.Branch(def.Family, def.Level + 1)).Name} first", out sentence);
+        if (m.Sortie != null || m.State == ModuleOut) return Fail(def.Name + " is out on a mission", out sentence);
+        b.Modules.Remove(m);
+        if (m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
+        {
+            m.Truck.Leaving = true;
+            Route(m.Truck, LeaveRoute(b, m));
+            leavingTrucks.Add(m.Truck);
+        }
+        sentence = def.Name + " packing up: its slot is free";
+        return true;
+    }
+
+    // ---------------------------------------------------------------- siting
+
+    private static readonly OpsModule[] CommandPostOnly = { OpsModule.CommandPost };
+
+    /// <summary>
+    /// Finds open ground for a base near (<paramref name="cx"/>, <paramref name="cz"/>), or behind the front when
+    /// none is given: own, quiet territory clear of airfields and other bases, with its lane facing the front and a
+    /// plot for each of <paramref name="modules"/>, which leaves the plan in <c>plotScratch</c>, one plot per module.
+    /// </summary>
+    private bool TrySiteBase(byte side, float cx, float cz, int seed, ServerBase self, IReadOnlyList<OpsModule> modules,
+        out float x, out float z, out float heading, out int zoneId)
+    {
+        x = z = heading = 0f;
+        zoneId = 0;
+        if (cx == 0f && cz == 0f)
+        {
+            if (!OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out GlobalPosition auto, out _, out _)) return false;
+            cx = auto.x;
+            cz = auto.z;
+        }
+        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+        if (zones == null || zones.Count == 0) return false;
+        float[] radii = { 0f, 160f, 320f, 520f, 800f, 1150f };
+        for (int r = 0; r < radii.Length; r++)
+        {
+            int steps = r == 0 ? 1 : 12;
+            for (int k = 0; k < steps; k++)
+            {
+                float a = k * (MathF.PI * 2f / steps) + r * 0.37f;
+                float px = cx + MathF.Sin(a) * radii[r], pz = cz + MathF.Cos(a) * radii[r];
+                if (!OwnQuietGround(zones, side, px, pz, out int zone, out float toFront)) continue;
+                if (NearOtherBase(self, px, pz)) continue;
+                if (!OpsBaseLayout.PlanAll(new OpsTerrain(px, pz, toFront), modules, seed, plotScratch)) continue;
+                x = px;
+                z = pz;
+                heading = toFront;
+                zoneId = zone;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Own, uncontested territory (the nearest zone is the side's) away from airfields; the bearing to the front.</summary>
+    private static bool OwnQuietGround(IReadOnlyList<WarZoneView> zones, byte side, float x, float z, out int zoneId, out float toFront)
+    {
+        zoneId = 0;
+        toFront = 0f;
+        float best = float.MaxValue, enemy = float.MaxValue, ex = x, ez = z + 1f;
+        WarZoneView nearest = default;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            WarZoneView zv = zones[i];
+            float dx = zv.X - x, dz = zv.Z - z, d = dx * dx + dz * dz;
+            if (zv.Kind == WarZoneKind.Airbase && d < AirbaseClearM * AirbaseClearM) return false;
+            if (d < best) { best = d; nearest = zv; }
+            if (zv.Owner != 0 && zv.Owner != side && d < enemy) { enemy = d; ex = zv.X; ez = zv.Z; }
+        }
+        if (nearest.Owner != side || nearest.CandidateOwner != 0) return false;
+        zoneId = nearest.Id;
+        toFront = MathF.Atan2(ex - x, ez - z) * Mathf.Rad2Deg;
+        return true;
+    }
+
+    private bool NearOtherBase(ServerBase self, float x, float z)
+    {
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase o = serverBases[i];
+            if (ReferenceEquals(o, self)) continue;
+            float dx = o.X - x, dz = o.Z - z;
+            if (dx * dx + dz * dz < BaseSpacingM * BaseSpacingM) return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- trucks
+
+    private bool SendTruck(ServerBase b, BaseModule m)
+    {
+        ref readonly OpsModuleDef def = ref OpsDoctrine.Def(m.Module);
+        FactionHQ hq = FindHqForSide(b.Side);
+        VehicleDefinition vdef = FindVehicleDef(def.TruckKeys, VehicleType.TRUCK);
+        if (hq == null || vdef == null || vdef.unitPrefab == null || Spawner.i == null) return false;
+        GlobalPosition[] route = InboundRoute(b, m);
+        float start = TakeDepartSlot(b);
+        // Trucks waiting their turn line up behind the staging spot, so none spawns inside another.
+        float back = (start - WarState.GameTime) / DepartGapS * ColumnGapM;
+        // Nowhere to drive up from: the truck sets up on the spot.
+        if (!TryRearSpot(b.Side, b.X, b.Z, back, out GlobalPosition from)) from = route[route.Length - 1];
+        var dir = new Vector3(route[0].x - from.x, 0f, route[0].z - from.z);
+        Quaternion rot = dir.sqrMagnitude > 1f ? Quaternion.LookRotation(dir.normalized) : Quaternion.Euler(0f, b.Heading, 0f);
+        GroundVehicle truck = Spawner.i.SpawnVehicle(vdef.unitPrefab, OnWheels(from, vdef), rot, Vector3.zero, hq,
+            TruckUniquePrefix + b.Side + "_" + b.Id + "_" + (int)m.Module + "_" + (++truckSerial), 1f, true, null);
+        if (truck == null) return false;
+        TakeOrders(truck);
+        m.Truck = new BaseTruck { Unit = truck, Def = vdef };
+        m.State = ModuleEnRoute;
+        Route(m.Truck, route, start);
+        logger?.LogInfo($"[Support.Ops] {vdef.jsonKey} for FOB #{b.Id} {def.Name}: {(int)Dist(from, route[route.Length - 1])} m out");
+        return true;
+    }
+
+    /// <summary>The base's next departure time: its trucks set off one at a time and reach its lane spaced out.</summary>
+    private static float TakeDepartSlot(ServerBase b)
+    {
+        float start = MathF.Max(WarState.GameTime, b.NextDepartAt);
+        b.NextDepartAt = start + DepartGapS;
+        return start;
+    }
+
+    /// <summary>Sets a truck's route; it waits where it stands until <paramref name="startAt"/> (game time), then drives.</summary>
+    private static void Route(BaseTruck t, GlobalPosition[] route, float startAt = 0f)
+    {
+        t.Route = route;
+        t.Leg = 0;
+        t.Parked = false;
+        t.Corrected = false;
+        GlobalPosition at = t.Unit.GlobalPosition();
+        float len = 0f;
+        for (int i = 0; i < route.Length; i++)
+        {
+            len += Dist(at, route[i]);
+            at = route[i];
+        }
+        float eta = len / TruckPaceMps, now = WarState.GameTime, start = MathF.Max(now, startAt);
+        t.StartAt = start > now ? start : 0f;
+        t.EtaGameTime = start + eta;
+        t.DueAt = start + eta * 1.6f + StuckSlackS;
+        if (t.StartAt == 0f && t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(route[0], false);
+    }
+
+    /// <summary>
+    /// Camp trucks drive and park on the base's orders alone. Holding position still drives to a set destination but
+    /// keeps the stock objective and rearm AIs off the truck (on a dedicated server too, where an order has no player);
+    /// the artillery AI would stop or redirect it, so it goes: a battery's fire is its OPS fire missions. So does its
+    /// datalink fire control, which shells any target the HQ knows within range. The gun is stowed and unhooked from
+    /// the deploy parts, which unstow it on parking. A host has already initialized the truck inside SpawnVehicle,
+    /// so it is stowed now, and again at init where that comes later.
+    /// </summary>
+    private static void TakeOrders(GroundVehicle truck)
+    {
+        truck.SetHoldPosition(true);
+        MobileArtilleryAI art = truck.GetComponent<MobileArtilleryAI>();
+        if (art == null) return;
+        truck.onInitialize -= art.MobileArtilleryAI_OnInitialize;
+        UnityEngine.Object.Destroy(art);
+        FireControl fc = truck.GetComponentInChildren<FireControl>();
+        if (fc != null)
+        {
+            truck.onInitialize -= fc.FireControl_OnInitialize;
+            truck.onDisableUnit -= fc.FireControl_OnUnitDisabled;
+            UnityEngine.Object.Destroy(fc);
+        }
+        foreach (GroundVehicle.DeployablePart part in truck.deployableParts) part.turret = null;
+        truck.StowTurrets(true);
+        truck.onInitialize += () => truck.StowTurrets(true);
+    }
+
+    /// <summary>From the rear, through the rear gate, up the lane, off at the plot and forward onto the truck's spot.</summary>
+    private GlobalPosition[] InboundRoute(ServerBase b, BaseModule m)
+    {
+        Plots(b, plotScratch);
+        OpsBaseLayout.LaneEntry(plotScratch, out float ex, out float ez);
+        OpsBaseLayout.TurnOff(m.Plot, out float tx, out float tz);
+        OpsBaseLayout.Approach(m.Plot, out float ax, out float az);
+        OpsBaseLayout.ParkAim(m.Plot, out float px, out float pz);
+        return new[] { World(b, ex, ez), World(b, tx, tz), World(b, ax, az), World(b, px, pz) };
+    }
+
+    /// <summary>
+    /// In through the rear gate from where the truck stands (back from a mission, or the base moved): one not already
+    /// behind the base first drives round the outside of the plots on its own side, never through the base's lane.
+    /// </summary>
+    private GlobalPosition[] InboundFrom(ServerBase b, BaseModule m, GlobalPosition from)
+    {
+        GlobalPosition[] inbound = InboundRoute(b, m);
+        // InboundRoute left the base's plots in plotScratch.
+        OpsBaseLayout.Bounds(plotScratch, out float xl, out float xr, out float zr, out float zf);
+        ToBase(b, from.x, from.z, out float fx, out float fz);
+        if (fz < zr - 12f) return inbound;
+        float ox = fx < 0f ? xl - 18f : xr + 18f;
+        int extra = fz > zf ? 2 : 1;
+        var route = new GlobalPosition[inbound.Length + extra];
+        if (extra == 2) route[0] = World(b, ox, zf + 12f);
+        route[extra - 1] = World(b, ox, zr - 12f);
+        Array.Copy(inbound, 0, route, extra, inbound.Length);
+        return route;
+    }
+
+    /// <summary>Out of the plot onto the lane, out through the front gate, on to <paramref name="end"/>.</summary>
+    private GlobalPosition[] OutRoute(ServerBase b, BaseModule m, GlobalPosition end)
+    {
+        OpsBaseLayout.Merge(m.Plot, out float mx, out float mz);
+        OpsBaseLayout.Exit(out float xx, out float xz);
+        return new[] { World(b, mx, mz), World(b, xx, xz), end };
+    }
+
+    private GlobalPosition[] LeaveRoute(ServerBase b, BaseModule m)
+    {
+        OpsBaseLayout.Exit(out float xx, out float xz);
+        return OutRoute(b, m, World(b, xx, xz + LeaveDespawnM));
+    }
+
+    /// <summary>Drives a truck along its route. True when it has just stopped at the end of it.</summary>
+    private bool StepTruck(ServerBase b, BaseModule m, BaseTruck t)
+    {
+        if (t.Parked || t.Route.Length == 0) return false;
+        if (t.StartAt > 0f)
+        {
+            if (WarState.GameTime < t.StartAt) return false;
+            t.StartAt = 0f;
+            if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[0], false);
+        }
+        GlobalPosition at = t.Unit.GlobalPosition();
+        bool last = t.Leg >= t.Route.Length - 1;
+        float d = Dist(at, t.Route[t.Leg]);
+        if (!last)
+        {
+            if (d <= WaypointM)
+            {
+                t.Leg++;
+                if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[t.Leg], false);
+            }
+            else if (WarState.GameTime >= t.DueAt) return GiveUp(b, m, t);
+            return false;
+        }
+        bool stopped = MathF.Abs(t.Unit.speed) < 1.2f;
+        if (d <= ParkM && stopped || d <= 4f) return true;
+        if (WarState.GameTime >= t.DueAt) return GiveUp(b, m, t);
+        return false;
+    }
+
+    /// <summary>A truck that never makes it: one going home is placed at its spot, any other stops where it is.</summary>
+    private bool GiveUp(ServerBase b, BaseModule m, BaseTruck t)
+    {
+        if (t.Leaving || m.State == ModuleOut || m.Sortie != null) return true;
+        Place(b, m, t);
+        return m.Truck != null;
+    }
+
+    /// <summary>
+    /// A truck that stopped at its plot parks if it stands on its pad; one that stopped crooked or short gets one
+    /// more go, then is placed on the pad so no truck ever stands in the props.
+    /// </summary>
+    private bool TryPark(ServerBase b, BaseModule m, BaseTruck t)
+    {
+        GlobalPosition at = t.Unit.GlobalPosition();
+        ToBase(b, at.x, at.z, out float x, out float z);
+        OpsBaseLayout.TruckSpot(m.Plot, out float sx, out float sz, out float syaw);
+        float yaw = Mathf.DeltaAngle(t.Unit.transform.eulerAngles.y - b.Heading, syaw);
+        if (MathF.Abs(x - sx) <= 2.4f && MathF.Abs(z - sz) <= 6.5f && MathF.Abs(yaw) <= 35f) return true;
+        if (!t.Corrected)
+        {
+            t.Corrected = true;
+            t.DueAt = WarState.GameTime + 25f;
+            if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[t.Route.Length - 1], false);
+            return false;
+        }
+        Place(b, m, t);
+        return m.Truck != null;
+    }
+
+    // shortcut: a truck that cannot reach or square up on its pad is swapped for one parked there; upgrade when stock pathfinding can be asked whether a route exists.
+    private void Place(ServerBase b, BaseModule m, BaseTruck t)
+    {
+        FactionHQ hq = t.Unit.NetworkHQ;
+        OpsBaseLayout.TruckSpot(m.Plot, out float sx, out float sz, out float syaw);
+        GlobalPosition spot = World(b, sx, sz), at = t.Unit.GlobalPosition();
+        int shortM = (int)Dist(at, spot);
+        ToBase(b, at.x, at.z, out float ax, out float az);
+        string name = t.Unit.UniqueName + "_p";
+        DespawnServerUnit(t.Unit);
+        GroundVehicle fresh = Spawner.i != null && hq != null
+            ? Spawner.i.SpawnVehicle(t.Def.unitPrefab, OnWheels(spot, t.Def), Quaternion.Euler(0f, b.Heading + syaw, 0f), Vector3.zero, hq, name, 1f, true, null)
+            : null;
+        if (fresh != null) TakeOrders(fresh);
+        logger?.LogInfo($"[Support.Ops] {t.Def.jsonKey} for FOB #{b.Id} {OpsDoctrine.Def(m.Module).Name} {shortM} m off its pad (stopped at base {ax:0}, {az:0}, leg {t.Leg}): placed on it");
+        t.Unit = fresh;
+        t.Route = new[] { spot };
+        t.Leg = 0;
+        if (fresh == null) m.Truck = null;
+    }
+
+    private static void Despawn(BaseModule m)
+    {
+        if (m.Truck != null && m.Truck.Unit != null) DespawnServerUnit(m.Truck.Unit);
+        m.Truck = null;
+    }
+
+    // ---------------------------------------------------------------- server step
+
+    private readonly List<BaseTruck> leavingTrucks = new List<BaseTruck>(4);
+
+    /// <summary>Moves every base's trucks on, runs sorties, and keeps each base's OPS sites current.</summary>
+    private bool StepBases(float now, float gameTime)
+    {
+        bool dirty = false;
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase b = serverBases[i];
+            bool anyEnRoute = false;
+            for (int k = 0; k < b.Modules.Count; k++)
+            {
+                BaseModule m = b.Modules[k];
+                if (m.State == ModuleLost) continue;
+                BaseTruck t = m.Truck;
+                if (t == null || t.Unit == null || t.Unit.disabled)
+                {
+                    LoseModule(b, m);
+                    dirty = true;
+                    continue;
+                }
+                if (t.Leaving) continue;
+                bool arrived = StepTruck(b, m, t);
+                if (m.Truck == null) { LoseModule(b, m); dirty = true; continue; }
+                if (m.State == ModuleEnRoute)
+                {
+                    anyEnRoute = true;
+                    if (arrived && TryPark(b, m, m.Truck))
+                    {
+                        bool returning = m.ReturnAt > 0f;
+                        m.Truck.Parked = true;
+                        m.State = ModuleStanding;
+                        m.ReturnAt = 0f;
+                        dirty = true;
+                        logger?.LogInfo($"[Support.Ops] FOB #{b.Id} {OpsDoctrine.Def(m.Module).Name} up");
+                        if (!returning && !b.Moving) NotifyOwner(b, HudTone.Ready, $"{OpsDoctrine.Def(m.Module).Name} up at the FOB");
+                    }
+                    else if (m.Truck == null) { LoseModule(b, m); dirty = true; }
+                }
+                else if (m.State == ModuleOut)
+                {
+                    if (m.Sortie != null && (arrived || m.Truck.Parked))
+                    {
+                        m.Truck.Parked = true;
+                        Fire(b, m, now, gameTime);
+                        dirty = true;
+                    }
+                    else if (m.Sortie == null && m.Truck.Parked && gameTime >= m.ReturnAt)
+                    {
+                        m.State = ModuleEnRoute;
+                        Route(m.Truck, InboundFrom(b, m, m.Truck.Unit.GlobalPosition()));
+                        dirty = true;
+                    }
+                    else if (arrived) m.Truck.Parked = true;
+                }
+            }
+            if (b.Moving && !anyEnRoute)
+            {
+                b.Moving = false;
+                dirty = true;
+                NotifyOwner(b, HudTone.Ready, "FOB set up at " + ResolveZoneName(b.ZoneId));
+            }
+            if (SyncBaseSites(b, now, gameTime)) dirty = true;
+        }
+        for (int i = leavingTrucks.Count - 1; i >= 0; i--)
+        {
+            BaseTruck t = leavingTrucks[i];
+            if (t.Unit == null || t.Unit.disabled || t.Parked || WarState.GameTime >= t.DueAt) { DespawnServerUnit(t.Unit); leavingTrucks.RemoveAt(i); continue; }
+            GlobalPosition at = t.Unit.GlobalPosition();
+            if (Dist(at, t.Route[t.Leg]) > WaypointM) continue;
+            if (t.Leg >= t.Route.Length - 1) t.Parked = true;
+            else if (t.Unit.UnitCommand != null) t.Unit.UnitCommand.SetDestination(t.Route[++t.Leg], false);
+        }
+        return dirty;
+    }
+
+    private void LoseModule(ServerBase b, BaseModule m)
+    {
+        if (m.Truck != null && m.Truck.Leaving) return;
+        bool wasUp = m.State == ModuleStanding || m.State == ModuleOut;
+        if (m.Sortie != null)
+        {
+            ServerSite site = b.Sites[(int)m.Sortie.Def.RequiredSite];
+            if (site != null) { site.Record.HasActiveAction = false; site.Record.ActiveActionLabel = string.Empty; site.Record.Stage = 0; }
+            m.Sortie = null;
+        }
+        m.State = ModuleLost;
+        m.Truck = null;
+        string name = OpsDoctrine.Def(m.Module).Name;
+        NotifyOwner(b, HudTone.Warning, wasUp ? $"{name} destroyed at the FOB: rebuild it from OPS" : $"{name} truck lost on the road");
+        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} lost its {name}");
+    }
+
+    /// <summary>
+    /// The base's OPS sites follow its modules: a site stands while the family's first module does, its tier is
+    /// how many of the family's levels stand in a row, and it acts through that first module's truck.
+    /// </summary>
+    private bool SyncBaseSites(ServerBase b, float now, float gameTime)
+    {
+        bool changed = false;
+        for (int kind = 0; kind < b.Sites.Length; kind++)
+        {
+            ServerSite ss = b.Sites[kind];
+            if (ss == null) continue;
+            OpsSiteRecord rec = ss.Record;
+            BaseModule anchor = FindModule(b, AnchorOf((WarOpsSiteKind)kind));
+            if (anchor == null)
+            {
+                RetireSite(b, kind);
+                changed = true;
+                continue;
+            }
+            bool alive = anchor.State != ModuleLost;
+            if (rec.Alive && !alive)
+            {
+                HandleSiteDestroyed(ss, now, gameTime, null);
+                changed = true;
+            }
+            else if (!rec.Alive && alive)
+            {
+                rec.Alive = true;
+                changed = true;
+            }
+            if (!alive) { ss.Unit = null; continue; }
+
+
+            byte tier = StandingLevel(b, rec.Family);
+            bool supplying = false;
+            float until = 0f;
+            for (int k = 0; k < b.Modules.Count; k++)
+            {
+                BaseModule m = b.Modules[k];
+                ref readonly OpsModuleDef d = ref OpsDoctrine.Def(m.Module);
+                if (d.IsCore || d.Family != rec.Family || m.State != ModuleEnRoute || m.ReturnAt > 0f || m.Truck == null) continue;
+                supplying = true;
+                if (m.Truck.EtaGameTime > until) until = m.Truck.EtaGameTime;
+            }
+            byte phase = b.Moving ? WarOpsSiteView.PhaseMoving : supplying ? WarOpsSiteView.PhaseSupply : WarOpsSiteView.PhaseReady;
+            if (tier != rec.Tier || phase != rec.Phase) changed = true;
+            rec.Tier = tier;
+            rec.Phase = phase;
+            rec.PhaseUntil = phase == WarOpsSiteView.PhaseReady ? 0f : until;
+            Unit unit = anchor.Truck != null ? anchor.Truck.Unit : null;
+            ss.Unit = unit;
+            if (unit != null && !unit.disabled)
+            {
+                GlobalPosition p = unit.GlobalPosition();
+                rec.X = p.x;
+                rec.Z = p.z;
+                rec.Health01 = ComputeHealth01(unit);
+            }
+            else
+            {
+                rec.X = b.X;
+                rec.Z = b.Z;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>A dismantled or left-behind branch takes its site with it, quietly: nothing was destroyed.</summary>
+    private void RetireSite(ServerBase b, int kind)
+    {
+        ServerSite ss = b.Sites[kind];
+        b.Sites[kind] = null;
+        OpsSiteRecord rec = ss.Record;
+        bool wasAlive = rec.Alive;
+        rec.Alive = false;
+        rec.HasActiveAction = false;
+        WarState.RemoveEffectsBySource(SourceIdFor(rec));
+        if (wasAlive) GetHandler(rec.Family)?.OnSiteDestroyed(rec.Id); // handlers look the site up: it leaves the lists after
+        serverSites.Remove(ss);
+        domainSites.Remove(rec);
+    }
+
+    /// <summary>Creates the base's OPS site for each family it has started.</summary>
+    private void EnsureSites(ServerBase b)
+    {
+        for (int kind = 0; kind < b.Sites.Length; kind++)
+        {
+            if (kind == (int)WarOpsSiteKind.Satellite || b.Sites[kind] != null) continue;
+            if (FindModule(b, AnchorOf((WarOpsSiteKind)kind)) == null) continue;
+            OpsSiteRecord rec = RegisterSite(b.Side, (WarOpsSiteKind)kind, b.ZoneId, null, b.X, b.Z, tracksUnit: false);
+            rec.BaseId = b.Id;
+            rec.Tier = 0;
+            rec.Phase = WarOpsSiteView.PhaseSupply;
+            ServerSite ss = FindServerSite(rec.Id);
+            ss.Base = b;
+            b.Sites[kind] = ss;
+        }
+    }
+
+    internal static OpsModule AnchorOf(WarOpsSiteKind kind) => kind switch
+    {
+        WarOpsSiteKind.Artillery => OpsModule.Battery,
+        WarOpsSiteKind.LaunchPad => OpsModule.GroundStation,
+        WarOpsSiteKind.EwTruck => OpsModule.EwDetachment,
+        WarOpsSiteKind.DataCenter => OpsModule.NetworkCell,
+        WarOpsSiteKind.SofCamp => OpsModule.TeamHide,
+        _ => OpsModule.CommandPost,
+    };
+
+    /// <summary>Trucks that leave the base to work: the battery and the EW detachment.</summary>
+    private static bool Sorties(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;
+
+    // ---------------------------------------------------------------- sorties
+
+    /// <summary>
+    /// Sends the site's truck out of the base to fire on the target; the mission runs, and is paid for, when it gets
+    /// there. A truck already out and idle fires from where it stands; one heading home turns straight round.
+    /// </summary>
+    private WarOpsResult StartSortie(ServerSite ss, in OpsActionDef def, float cost, int zoneId, int linkId, int unitId,
+        float tx, float tz, float radiusM, string targetName, bool isAi)
+    {
+        ServerBase b = ss.Base;
+        BaseModule m = FindModule(b, AnchorOf(def.RequiredSite));
+        if (m == null || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) return new WarOpsResult(false, $"{def.Label} unavailable — truck lost");
+        if (m.State == ModuleEnRoute && !m.Truck.Parked && m.ReturnAt <= 0f) return new WarOpsResult(false, $"{def.Label} unavailable — truck still on the road");
+        bool homeward = m.State == ModuleEnRoute && m.ReturnAt > 0f;
+
+        m.Sortie = new Sortie
+        {
+            Def = def, ZoneId = zoneId, LinkId = linkId, UnitId = unitId, X = tx, Z = tz, RadiusM = radiusM,
+            TargetName = targetName, IsAi = isAi, Cost = cost,
+        };
+        bool idleOut = m.State == ModuleOut && m.Truck.Parked;
+        m.State = ModuleOut;
+        float gameTime = WarState.GameTime;
+        OpsSiteRecord rec = ss.Record;
+        rec.HasActiveAction = true;
+        rec.ActiveAction = def.ActionId;
+        rec.ActiveActionLabel = def.Label;
+        rec.ActiveTargetZoneId = zoneId;
+        rec.ActiveTargetX = tx;
+        rec.ActiveTargetZ = tz;
+        rec.ActiveTargetRadiusM = radiusM;
+        rec.Stage = 1;
+        string truck = def.RequiredSite == WarOpsSiteKind.Artillery ? "Battery" : "EW truck";
+        if (idleOut)
+        {
+            rec.ActiveUntilGameTime = gameTime + def.DurationS;
+            return new WarOpsResult(true, $"{truck} laying on {targetName}");
+        }
+        GlobalPosition firePoint = FirePoint(b, tx, tz);
+        Route(m.Truck, homeward ? new[] { firePoint } : OutRoute(b, m, firePoint));
+        m.ReturnAt = 0f;
+        rec.ActiveUntilGameTime = m.Truck.EtaGameTime + def.DurationS;
+        return new WarOpsResult(true, $"{truck} rolling out to {targetName} ({(int)MathF.Ceiling(m.Truck.EtaGameTime - gameTime)}s to its firing point)");
+    }
+
+    /// <summary>Open ground a short drive past the front gate, towards the target.</summary>
+    private GlobalPosition FirePoint(ServerBase b, float tx, float tz)
+    {
+        OpsBaseLayout.Exit(out float ex, out float ez);
+        GlobalPosition exit = World(b, ex, ez);
+        float dx = tx - exit.x, dz = tz - exit.z, n = MathF.Sqrt(dx * dx + dz * dz);
+        if (n < 1f) { dx = 0f; dz = 1f; n = 1f; }
+        float px = exit.x + dx / n * SortieOutM, pz = exit.z + dz / n * SortieOutM;
+        return TryFindSpawnSpot(px, pz, out GlobalPosition spot, 0f, 60f) ? spot : exit;
+    }
+
+    private void Fire(ServerBase b, BaseModule m, float now, float gameTime)
+    {
+        Sortie s = m.Sortie;
+        m.Sortie = null;
+        ServerSite ss = b.Sites[(int)s.Def.RequiredSite];
+        if (ss == null) return;
+        OpsSiteRecord site = ss.Record;
+        Unit unit = m.Truck.Unit;
+        var ctx = new OpsActionContext(this, b.Side, FindHqForSide(b.Side), s.Def, site, unit, s.ZoneId, s.LinkId, s.UnitId,
+            s.X, s.Z, s.RadiusM, s.TargetName, gameTime, now, s.IsAi, SourceIdFor(site));
+        IOpsFamilyHandler handler = GetHandler(s.Def.Family);
+        string sentence = string.Empty;
+        site.Stage = 0;
+        bool ok = handler != null ? handler.TryExecute(ctx, out sentence) : ApplyDefault(ctx, out sentence);
+        if (ok && !WarState.TrySpendPool(b.Side, s.Cost))
+        {
+            WarState.RemoveEffectsBySource(SourceIdFor(site));
+            ok = false;
+            sentence = $"{s.Def.Label} scrubbed: not enough Pool";
+        }
+        if (!ok)
+        {
+            site.HasActiveAction = false;
+            site.ActiveActionLabel = string.Empty;
+            m.ReturnAt = gameTime;
+            BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind),
+                string.IsNullOrEmpty(sentence) ? $"{s.Def.Label} failed on {s.TargetName}" : sentence, s.IsAi, HudTone.Caution);
+            return;
+        }
+        OpsDoctrineState state = DoctrineState(b);
+        site.ActiveUntilGameTime = MathF.Max(gameTime + s.Def.DurationS, site.ActiveUntilGameTime);
+        site.CooldownUntilGameTime = gameTime + s.Def.CooldownS * OpsDoctrine.CooldownFactor(state);
+        m.ReturnAt = site.ActiveUntilGameTime + SortieLingerS;
+        RebuildActiveJams(gameTime);
+        BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, s.IsAi, HudTone.Ready);
+        logger?.LogInfo($"[Support.Ops] Side {b.Side} FOB #{b.Id} {s.Def.Label} on {s.TargetName} from its firing point");
+    }
+
+    private static bool ApplyDefault(in OpsActionContext ctx, out string sentence)
+    {
+        ApplyDefaultZoneEffect(ctx);
+        sentence = $"{ctx.Def.Label} active on {ctx.TargetName} ({(int)MathF.Round(ctx.Def.DurationS)}s)";
+        return true;
+    }
+
+    // ---------------------------------------------------------------- AI commanders
+
+    /// <summary>
+    /// A side without players gets an AI-run base, grown one module at a time along the side's doctrine while the
+    /// pool keeps a reserve for missions; lost modules are rebuilt first.
+    /// </summary>
+    private bool GrowAiBases(float now)
+    {
+        if (now < nextAiGrowAt) return false;
+        nextAiGrowAt = now + AiGrowEveryS;
+        bool changed = false;
+        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+        if (zones == null) return false;
+        int doneMask = 0;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            byte side = zones[i].Owner;
+            if (side == 0 || side >= 32 || (doneMask & (1 << side)) != 0) continue;
+            doneMask |= 1 << side;
+            FactionHQ hq = FindHqForSide(side);
+            if (hq == null || hq.GetPlayers(false).Count > 0) continue;
+            ServerBase b = FindBase(side, PlayerIdentity.None);
+            if (b == null)
+            {
+                if (TryFoundBase(side, PlayerIdentity.None, "AI COMMAND", 0f, 0f, out _)) changed = true;
+                continue;
+            }
+            if (b.Moving || !WarState.TryGetPool(side, out WarPoolView pool)) continue;
+            bool busy = false;
+            BaseModule lost = null;
+            for (int k = 0; k < b.Modules.Count; k++)
+            {
+                if (b.Modules[k].State == ModuleEnRoute && b.Modules[k].ReturnAt <= 0f) busy = true;
+                if (b.Modules[k].State == ModuleLost && lost == null) lost = b.Modules[k];
+            }
+            if (busy) continue;
+            OpsModule next;
+            if (lost != null) next = lost.Module;
+            else
+            {
+                byte core = BuiltLevels(b, levelScratch);
+                if (!OpsDoctrine.TryNextAiModule(side, core, levelScratch, out next)) continue;
+            }
+            float cost = OpsDoctrine.Def(next).Cost * (lost != null ? OpsDoctrine.RebuildFactor : 1f);
+            if (pool.Balance < OpsDefinitions.EffectiveCost(cost, WarState.GetOpsCostFactor(side)) + AiReserve) continue;
+            if (TryBuildModule(b, next, out _)) changed = true;
+        }
+        return changed;
+    }
+
+    // ---------------------------------------------------------------- doctrine views
+
+    private static BaseModule FindModule(ServerBase b, OpsModule module)
+    {
+        for (int i = 0; i < b.Modules.Count; i++) if (b.Modules[i].Module == module) return b.Modules[i];
+        return null;
+    }
+
+    private ServerBase FindBase(byte side, ulong owner)
+    {
+        for (int i = 0; i < serverBases.Count; i++)
+            if (serverBases[i].Side == side && serverBases[i].Owner == owner) return serverBases[i];
+        return null;
+    }
+
+    /// <summary>Levels built per family (lost ones too, they keep their slot); returns the core level built.</summary>
+    private static byte BuiltLevels(ServerBase b, byte[] levels)
+    {
+        Array.Clear(levels, 0, levels.Length);
+        byte core = 0;
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            ref readonly OpsModuleDef d = ref OpsDoctrine.Def(b.Modules[i].Module);
+            if (d.IsCore) { if (d.Level > core) core = d.Level; }
+            else if (d.Level > levels[(int)d.Family]) levels[(int)d.Family] = d.Level;
+        }
+        return core;
+    }
+
+    /// <summary>How many of a family's levels stand in a row from the first: a lost module cuts the ones above it.</summary>
+    private static byte StandingLevel(ServerBase b, WarOpsFamily family)
+    {
+        byte level = 0;
+        for (int l = 1; l <= OpsDoctrine.MaxLevel; l++)
+        {
+            BaseModule m = FindModule(b, OpsDoctrine.Branch(family, l));
+            if (m == null || m.State == ModuleLost || m.State == ModuleEnRoute && m.ReturnAt <= 0f) break;
+            level = (byte)l;
+        }
+        return level;
+    }
+
+    private static OpsDoctrineState DoctrineState(ServerBase b)
+    {
+        byte core = 0;
+        for (int l = 1; l <= OpsDoctrine.MaxLevel; l++)
+        {
+            BaseModule m = FindModule(b, OpsDoctrine.Core(l));
+            if (m == null || m.State != ModuleStanding) break;
+            core = (byte)l;
+        }
+        int built = 0;
+        for (int i = 0; i < b.Modules.Count; i++) if (!OpsDoctrine.Def(b.Modules[i].Module).IsCore) built++;
+        return new OpsDoctrineState(core, StandingLevel(b, WarOpsFamily.Fires), StandingLevel(b, WarOpsFamily.Space),
+            StandingLevel(b, WarOpsFamily.Cyber), StandingLevel(b, WarOpsFamily.Sof), (byte)built);
+    }
+
+    /// <summary>A family's mission cost factor at the owner's base: a level-3 branch is a specialist's.</summary>
+    private float[] FamilyCostFactors(ServerBase b)
+    {
+        var f = new float[4];
+        OpsDoctrineState s = b != null ? DoctrineState(b) : default;
+        for (int i = 0; i < 4; i++) f[i] = OpsDoctrine.CostFactor(s, (WarOpsFamily)i);
+        return f;
+    }
+
+    private static void Plots(ServerBase b, List<OpsPlot> into)
+    {
+        into.Clear();
+        for (int i = 0; i < b.Modules.Count; i++) into.Add(b.Modules[i].Plot);
+    }
+
+    // ---------------------------------------------------------------- space helpers
+
+    internal static GlobalPosition World(float originX, float originZ, float heading, float x, float z)
+    {
+        float r = heading * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
+        var p = new GlobalPosition(originX + x * c + z * s, 0f, originZ - x * s + z * c);
+        return PathfindingAgent.RaycastTerrain(p, out RaycastHit hit) ? hit.point.ToGlobalPosition() : p;
+    }
+
+    private static GlobalPosition World(ServerBase b, float x, float z) => World(b.X, b.Z, b.Heading, x, z);
+
+    private static void ToBase(ServerBase b, float wx, float wz, out float x, out float z)
+    {
+        float r = b.Heading * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
+        float dx = wx - b.X, dz = wz - b.Z;
+        x = dx * c - dz * s;
+        z = dx * s + dz * c;
+    }
+
+    /// <summary>Where a base's ASAT lifts off: the launch complex's erector rail.</summary>
+    internal bool TryGetAsatRail(int siteId, out Vector3 local)
+    {
+        local = default;
+        ServerSite ss = FindServerSite(siteId);
+        ServerBase b = ss != null ? ss.Base : null;
+        BaseModule m = b != null ? FindModule(b, OpsModule.LaunchComplex) : null;
+        if (m == null || m.State != ModuleStanding) return false;
+        OpsBaseLayout.AsatRail(m.Plot, out float x, out float z);
+        local = World(b, x, z).ToLocalPosition();
+        return true;
+    }
+
+    /// <summary>Where a base's SOF helicopter lifts: the air cell's landing zone, else the team's hide.</summary>
+    internal bool TryGetSofLift(int siteId, out GlobalPosition at)
+    {
+        at = default;
+        ServerSite ss = FindServerSite(siteId);
+        ServerBase b = ss != null ? ss.Base : null;
+        BaseModule m = b != null ? FindModule(b, OpsModule.AirCell) : null;
+        if (m == null || m.State != ModuleStanding) return false;
+        OpsBaseLayout.LandingZone(m.Plot, out float x, out float z);
+        at = World(b, x, z);
+        return true;
+    }
+
+    /// <summary>Supply comes up from the rear: open ground behind the base, away from the nearest hostile zone.</summary>
+    private static bool TryRearSpot(byte side, float x, float z, float back, out GlobalPosition spot)
+    {
+        float dx = 0f, dz = -1f, best = float.MaxValue;
+        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            WarZoneView e = zones[i];
+            if (e.Owner == 0 || e.Owner == side) continue;
+            float ex = x - e.X, ez = z - e.Z, d = ex * ex + ez * ez;
+            if (d < best && d > 1f) { best = d; float n = MathF.Sqrt(d); dx = ex / n; dz = ez / n; }
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            float r = 1100f - k * 350f + back;
+            if (TryFindSpawnSpot(x + dx * r, z + dz * r, out spot, 0f, 120f)) return true;
+        }
+        spot = default;
+        return false;
+    }
+
+    /// <summary>A ground point raised by the vehicle's spawn offset, as the stock VehicleDepot spawns: at the bare
+    /// ground point the wheels start inside the terrain and the truck can sink or stick.</summary>
+    private static GlobalPosition OnWheels(GlobalPosition ground, VehicleDefinition def) => ground + Vector3.up * (def.spawnOffset.y + 0.2f);
+
+    private static float Dist(GlobalPosition a, GlobalPosition b)
+    {
+        float dx = a.x - b.x, dz = a.z - b.z;
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    private static void Notify(byte side, HudTone tone, string msg)
+    {
+        if (string.IsNullOrEmpty(msg) || side == 0 || side != WarState.LocalSide) return;
+        WarState.RecordCausalFeedback(msg, WarState.GameTime);
+        if (HudBus.Bound) HudBus.Notice("support", tone, msg, null);
+    }
+
+    private static void NotifyOwner(ServerBase b, HudTone tone, string msg)
+    {
+        if (b.Owner == PlayerIdentity.None || b.Owner != LocalOwner()) return;
+        Notify(b.Side, tone, msg);
+    }
+
+    internal static void DespawnServerUnit(Unit unit)
+    {
+        if (unit == null) return;
+        NetworkManagerNuclearOption netMgr = GameAccess.NetworkManagerOrNull;
+        var som = netMgr != null ? netMgr.ServerObjectManager : null;
+        if (som != null && unit.Identity != null)
+            som.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
+        else if (unit.gameObject != null)
+            UnityEngine.Object.Destroy(unit.gameObject);
+    }
+
+    // ---------------------------------------------------------------- views
+
+    /// <summary>A base is on a faction's map once it tracks any of the base's trucks.</summary>
+    private static bool IsTrackedBy(FactionHQ hq, ServerBase b)
+    {
+        if (hq == null) return false;
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            BaseTruck t = b.Modules[i].Truck;
+            if (t != null && t.Unit != null && !t.Unit.disabled && hq.trackingDatabase.ContainsKey(t.Unit.persistentID)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsTrackedBy(FactionHQ hq, ServerSite ss) =>
+        ss.Base != null ? IsTrackedBy(hq, ss.Base)
+        : hq != null && ss.Unit != null && !ss.Unit.disabled && hq.trackingDatabase.ContainsKey(ss.Unit.persistentID);
+
+    /// <summary>Every base, as a peer on <paramref name="peerSide"/> sees it: enemy bases carry Tracked only once found.</summary>
+    internal OpsBaseWire[] ExportBasesForSide(byte peerSide)
+    {
+        if (serverBases.Count == 0) return Array.Empty<OpsBaseWire>();
+        FactionHQ peerHq = FindHqForSide(peerSide);
+        var list = new OpsBaseWire[serverBases.Count];
+        for (int i = 0; i < serverBases.Count; i++)
+            list[i] = WireOf(serverBases[i], serverBases[i].Side == peerSide || IsTrackedBy(peerHq, serverBases[i]));
+        return list;
+    }
+
+    private static OpsBaseWire WireOf(ServerBase b, bool tracked)
+    {
+        var modules = new OpsModuleWire[b.Modules.Count];
+        float until = 0f;
+        for (int i = 0; i < b.Modules.Count; i++)
+        {
+            BaseModule m = b.Modules[i];
+            BaseTruck t = m.Truck;
+            bool homeward = m.State == ModuleEnRoute && m.ReturnAt > 0f;
+            float eta = m.State == ModuleEnRoute && !homeward && t != null ? t.EtaGameTime : 0f;
+            if (eta > until) until = eta;
+            modules[i] = new OpsModuleWire
+            {
+                // A truck heading home from a mission still counts as standing, as it does on the host.
+                Module = (byte)m.Module, State = homeward ? ModuleOut : m.State, PlotSide = m.Plot.Side, PlotZ = m.Plot.Z, PlotShift = m.Plot.Shift, PlotYaw = m.Plot.Yaw,
+                TruckId = t != null && t.Unit != null ? t.Unit.persistentID.Id : 0u, Eta = eta,
+            };
+        }
+        var sites = new int[b.Sites.Length];
+        for (int k = 0; k < sites.Length; k++) sites[k] = b.Sites[k] != null ? b.Sites[k].Record.Id : 0;
+        return new OpsBaseWire
+        {
+            Id = b.Id, Owner = b.Owner, OwnerName = b.OwnerName, Side = b.Side, X = b.X, Z = b.Z, Heading = b.Heading,
+            Seed = b.Seed, ZoneId = b.ZoneId, Moving = b.Moving, Tracked = tracked, Until = until, Doctrine = DoctrineState(b),
+            Modules = modules, SiteIds = sites,
+        };
+    }
+
+    private void RebuildBaseCache()
+    {
+        baseCache.Clear();
+        OpsBaseWire[] all = ExportBasesForSide(WarState.LocalSide);
+        for (int i = 0; i < all.Length; i++) baseCache.Add(all[i]);
+    }
+
+    /// <summary>The sites a player calls OPS through: their own base's, and their side's satellite.</summary>
+    private List<OpsSiteRecord> SitesOf(byte side, int baseId)
+    {
+        ownerSites.Clear();
+        for (int i = 0; i < domainSites.Count; i++)
+        {
+            OpsSiteRecord r = domainSites[i];
+            if (r.Side == side && (r.Kind == WarOpsSiteKind.Satellite || baseId != 0 && r.BaseId == baseId)) ownerSites.Add(r);
+        }
+        return ownerSites;
+    }
+
+    /// <summary>Client side: the local player's base id and its sites' ids, to filter the synced sites.</summary>
+    private int LocalBaseId(byte side)
+    {
+        if (!TryGetBase(side, LocalOwner(), out OpsBaseWire own)) return 0;
+        for (int i = 0; i < domainSites.Count; i++)
+        {
+            OpsSiteRecord r = domainSites[i];
+            r.BaseId = 0;
+            for (int k = 0; k < own.SiteIds.Length; k++) if (own.SiteIds[k] == r.Id && r.Id != 0) r.BaseId = own.Id;
+        }
+        return own.Id;
+    }
+}

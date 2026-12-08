@@ -777,7 +777,8 @@ internal static class MegaplaneGlazing
                 MeshRenderer hullNear = null;
                 if (nodes.TryGetValue("Fuselage_Cockpit", out Transform hull) && hull != null)
                     hull.TryGetComponent(out hullNear);
-                MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear);
+                nodes.TryGetValue("BridgeCrown", out Transform crown);
+                MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear, crown);
             }
         }
 
@@ -887,10 +888,12 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
     [SerializeField] private Renderer extCanopy;
     [SerializeField] private Renderer intCanopy;
     [SerializeField] private Renderer hullNear;
+    [SerializeField] private Transform crown;
+    private readonly List<Renderer> crownParts = new List<Renderer>();
     private bool synced;
     private bool lastInCockpit;
 
-    internal static void Attach(GameObject host, Aircraft aircraft, Renderer extCanopy, Renderer intCanopy, Renderer hullNear)
+    internal static void Attach(GameObject host, Aircraft aircraft, Renderer extCanopy, Renderer intCanopy, Renderer hullNear, Transform crown)
     {
         if (host == null) return;
         var sync = host.AddComponent<MegaplaneCockpitViewSync>();
@@ -898,6 +901,17 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
         sync.extCanopy = extCanopy;
         sync.intCanopy = intCanopy;
         sync.hullNear = hullNear;
+        sync.crown = crown;
+    }
+
+    // The cockpit camera draws the hull's layer within 5 m over the layer-0 cabin, so the crown skin above the deck
+    // (and the damage marks built on its first hit) showed through the cabin roof on a look back.
+    private void ShowCrown(bool show)
+    {
+        if (crown == null) return;
+        crown.GetComponentsInChildren(true, crownParts);
+        for (int i = 0; i < crownParts.Count; i++)
+            if (crownParts[i].enabled != show) crownParts[i].enabled = show;
     }
 
     private void LateUpdate()
@@ -910,6 +924,7 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
         if (intCanopy != null && intCanopy.enabled != inCockpit) intCanopy.enabled = inCockpit;
         if (inCockpit && cam.mainCamera != null && cam.mainCamera.nearClipPlane > CockpitNearClip)
             cam.mainCamera.nearClipPlane = CockpitNearClip;
+        if (inCockpit || lastInCockpit) ShowCrown(!inCockpit);   // every cockpit frame: damage marks can appear any time
 
         if (synced && inCockpit == lastInCockpit) return;
         synced = true;

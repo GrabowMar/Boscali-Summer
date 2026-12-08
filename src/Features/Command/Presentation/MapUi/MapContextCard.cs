@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 internal static class MapContextCard
 {
     private const float Width = 276f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;
+    private const float Lead = 22f;
 
     private const int HalfChars = 17;
 
@@ -26,8 +27,8 @@ internal static class MapContextCard
     }
 
     private static RectTransform root;
-    private static AvFrame back;
-    private static Image rail, split;
+    private static AvFrame back, pin;
+    private static Image rail, split, leader;
     private static TMP_Text title, kind;
     private static readonly List<TMP_Text> keys = new List<TMP_Text>(12), values = new List<TMP_Text>(12), groups = new List<TMP_Text>(4);
     private static readonly List<Row> rows = new List<Row>(16);
@@ -86,7 +87,7 @@ internal static class MapContextCard
                 group = a.Group;
                 TMP_Text g = Slot(groups, labels++, AvTextRole.Micro);
                 g.text = group;
-                g.color = AvStyleHost.FuiColor("muted", AvTheme.Dim);
+                g.color = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
                 MfdChromeLay.Place(g.rectTransform, new Rect(12f, -top, Inner - 4f, GroupH - 2f));
                 top += GroupH;
             }
@@ -104,10 +105,15 @@ internal static class MapContextCard
         float height = top + 5f;
         root.sizeDelta = new Vector2(Width, height);
         MfdChromeLay.Place(back.rectTransform, new Rect(0f, 0f, Width, height));
-        MfdChromeLay.Place(rail.rectTransform, new Rect(1f, -6f, 3f, height - 12f));
+        MfdChromeLay.Place(rail.rectTransform, new Rect(1f, -10f, 3f, height - 20f));
         if (ToCanvas(parent, screen, out Vector2 at))
-            root.anchoredPosition = new Vector2(Mathf.Clamp(at.x + 10f, 6f, parent.rect.width - Width - 6f),
-                Mathf.Clamp(at.y - 10f, height + 6f, parent.rect.height - 6f));
+        {
+            bool flip = at.x + Lead + Width + 6f > parent.rect.width;
+            var corner = new Vector2(Mathf.Clamp(flip ? at.x - Lead - Width : at.x + Lead, 6f, parent.rect.width - Width - 6f),
+                Mathf.Clamp(at.y - Lead, height + 6f, parent.rect.height - 6f));
+            root.anchoredPosition = corner;
+            Pin(at - corner, new Vector2(flip ? Width : 0f, 0f), tone);
+        }
         root.SetAsLastSibling();
     }
 
@@ -137,9 +143,13 @@ internal static class MapContextCard
         AvLay.Nest(root, true);
         root.anchorMin = root.anchorMax = Vector2.zero;
         root.pivot = new Vector2(0f, 1f);
-        back = MfdChromeLay.Panel(root, "Back", new Rect(0f, 0f, Width, 100f),
-            AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.97f),
-            AvStyleHost.FuiColor("frame", AvTheme.Frame), AvChamfer.Diagonal(6f));
+        leader = AvLay.Solid(root, "Leader", Color.clear);
+        pin = AvFrame.Add(root, "Pin", default);
+        pin.Radius = 5f;
+        pin.Stroke = 1.5f;
+        pin.Fill = false;
+        back = MfdChromeLay.Glass(root, "Back");
+        MfdChromeLay.Place(back.rectTransform, new Rect(0f, 0f, Width, 100f));
         rail = MfdChromeLay.Rule(root, "Tone", new Rect(1f, -6f, 3f, 80f), Color.clear);
         title = AvText.Make(root, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
         MfdChromeLay.Place(title.rectTransform, new Rect(12f, -4f, Inner - 4f, 18f));
@@ -149,7 +159,26 @@ internal static class MapContextCard
         MfdChromeLay.Place(kind.rectTransform, new Rect(12f, -21f, Inner - 4f, 12f));
         AvText.Fit(kind, false);
         split = MfdChromeLay.Rule(root, "Split", new Rect(8f, -40f, Inner, 1f), AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
-        title.raycastTarget = kind.raycastTarget = rail.raycastTarget = split.raycastTarget = false;
+        title.raycastTarget = kind.raycastTarget = rail.raycastTarget = split.raycastTarget = leader.raycastTarget = false;
+    }
+
+    // A ring on the picked point and a hairline leader from it to the card's near corner.
+    private static void Pin(Vector2 point, Vector2 corner, Color tone)
+    {
+        Vector2 run = corner - point;
+        RectTransform line = leader.rectTransform;
+        line.anchorMin = line.anchorMax = new Vector2(0f, 1f);
+        line.pivot = new Vector2(0f, .5f);
+        line.anchoredPosition = point;
+        line.sizeDelta = new Vector2(run.magnitude, 1.5f);
+        line.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(run.y, run.x) * Mathf.Rad2Deg);
+        leader.color = tone.WithAlpha(.85f);
+        RectTransform ring = pin.rectTransform;
+        ring.anchorMin = ring.anchorMax = new Vector2(0f, 1f);
+        ring.pivot = new Vector2(.5f, .5f);
+        ring.anchoredPosition = point;
+        ring.sizeDelta = new Vector2(10f, 10f);
+        pin.Paint(Color.clear, tone);
     }
 
     private static TMP_Text Slot(List<TMP_Text> pool, int index, AvTextRole role)
@@ -178,7 +207,8 @@ internal static class MapContextCard
         {
             var row = new Row();
             row.Rect = AvLay.Child(root, "Action " + rows.Count);
-            row.Back = AvFrame.Add(row.Rect, "Back", AvChamfer.Diagonal(3f));
+            row.Back = AvFrame.Add(row.Rect, "Back", default);
+            row.Back.Radius = 6f;
             AvLay.Fill(row.Back.rectTransform);
             row.Icon = AvIcons.Make(row.Rect, AvIcon.Target, 15f, Color.white);
             MfdChromeLay.Place(row.Icon.rectTransform, new Rect(6f, -4f, 16f, 16f));

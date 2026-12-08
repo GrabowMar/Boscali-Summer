@@ -86,6 +86,17 @@ internal sealed class ThirdPersonHudCluster
 
     public bool FlightShown => builtActive && flightShown;
 
+    private float symW, symH;
+    private Color symInk;
+    private RectF symTarget, symMissile;
+
+    /// <summary>Repaints the bank pointer and slip ball between reads, on the layout the last Present placed.</summary>
+    public void Steer(float bankDeg, float slipDeg)
+    {
+        if (root == null || !FlightShown || symW <= 0f) return;
+        PaintSymbols(symW, symH, symInk, symTarget, bankDeg, slipDeg, true, symMissile);
+    }
+
     public bool TargetCardShown => builtActive && card.Active;
 
     internal Transform Root => root;
@@ -364,7 +375,10 @@ internal sealed class ThirdPersonHudCluster
         PresentMissileCard(missileRect, ink, units);
 
         MissileFeedCamera.CardOnScreen = !(missile.Active && !(root.gameObject.activeInHierarchy && (HudLayer.Over == null || HudLayer.Over.Group == null || HudLayer.Over.Group.alpha > 0.01f)));
-        PaintSymbols(screenW, screenH, ink, cameraTexture != null ? targetRect : default, f.BankDeg, f.SlipDeg, active, missileFeed != null ? missileRect : default);
+        symW = screenW; symH = screenH; symInk = ink;
+        symTarget = cameraTexture != null ? targetRect : default;
+        symMissile = missileFeed != null ? missileRect : default;
+        PaintSymbols(screenW, screenH, ink, symTarget, f.BankDeg, f.SlipDeg, active, symMissile);
     }
 
     private static void Style(Box box, Color ink, Color? lit)

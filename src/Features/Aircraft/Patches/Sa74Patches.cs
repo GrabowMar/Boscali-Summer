@@ -122,9 +122,10 @@ internal static class Sa74PressureTimingPatch
     {
         try
         {
-            if (__instance == null || ___yieldKilotons != Sa74Fallout.YieldKilotons || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
+            if (__instance == null || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
 
-            ___blastPropagation = Sa74BlastShape.FrontRadius(___blastTime + Time.deltaTime, float.MaxValue) - 340f * Time.deltaTime;
+            float yieldKt = ___yieldKilotons > 0f ? ___yieldKilotons : Sa74BlastShape.DefaultYieldKt;
+            ___blastPropagation = Sa74BlastShape.FrontRadius(___blastTime + Time.deltaTime, yieldKt, float.MaxValue) - 340f * Time.deltaTime;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sa74PressureTimingPatch), ex); }
     }

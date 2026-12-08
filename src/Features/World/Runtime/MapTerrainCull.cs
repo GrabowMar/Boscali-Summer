@@ -24,6 +24,8 @@ internal sealed class MapTerrainCull : IDisposable
     private readonly CommandBuffer commands = new CommandBuffer { name = "Map terrain cull" };
     private readonly Plane[] planes = new Plane[6];
     private readonly Vector4[] planeVectors = new Vector4[6];
+    private readonly Action<AsyncGPUReadbackRequest> feedbackHandler;
+    private readonly bool isReflection;
     private RenderParams render;
     internal readonly Camera Camera;
     internal int LastFrame;
@@ -35,10 +37,12 @@ internal sealed class MapTerrainCull : IDisposable
     {
         this.terrain = terrain;
         Camera = camera;
-        PixelError = MaxPixelError = camera.cameraType == CameraType.Reflection ? 8f : 2f;
+        isReflection = camera.cameraType == CameraType.Reflection;
+        feedbackHandler = Feedback;
+        PixelError = MaxPixelError = isReflection ? 8f : 2f;
         const GraphicsBuffer.Target Structured = GraphicsBuffer.Target.Structured;
         state = new GraphicsBuffer(Structured, 1, 16) { name = "TerrainCullState" };
-        dispatch = new GraphicsBuffer(Structured | GraphicsBuffer.Target.IndirectArguments, 1, 12) { name = "TerrainCullDispatch" };
+        dispatch = new GraphicsBuffer(Structured | GraphicsBuffer.Target.IndirectArguments, 2, 12) { name = "TerrainCullDispatch" };
         args = new GraphicsBuffer(Structured | GraphicsBuffer.Target.IndirectArguments, 1, GraphicsBuffer.IndirectDrawIndexedArgs.size) { name = "TerrainDrawArgs" };
         workA = new GraphicsBuffer(Structured, WorkCap, 8) { name = "TerrainWorkA" };
         workB = new GraphicsBuffer(Structured, WorkCap, 8) { name = "TerrainWorkB" };
@@ -56,7 +60,7 @@ internal sealed class MapTerrainCull : IDisposable
             camera = camera,
             layer = PhysicsLayers.Statics,
             renderingLayerMask = 3,
-            shadowCastingMode = ShadowCastingMode.On,
+            shadowCastingMode = isReflection ? ShadowCastingMode.Off : ShadowCastingMode.On,
             receiveShadows = true,
             matProps = props,
         };
@@ -118,8 +122,8 @@ internal sealed class MapTerrainCull : IDisposable
         commands.SetComputeBufferParam(cs, k, VisibleId, visible);
         commands.SetComputeBufferParam(cs, k, LodMapId, lodMap);
         commands.SetComputeBufferParam(cs, k, SeamsId, seams);
-        commands.DispatchCompute(cs, k, VisibleCap / 64, 1, 1);
-        commands.RequestAsyncReadback(state, Feedback);
+        commands.DispatchCompute(cs, k, dispatch, 12);
+        if (!isReflection) commands.RequestAsyncReadback(state, feedbackHandler);
         context.ExecuteCommandBuffer(commands);
 
         render.matProps.SetVector(OriginId, origin);

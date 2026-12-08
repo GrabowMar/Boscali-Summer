@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Theater.Domain.War;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -1160,6 +1161,79 @@ internal static class WarSpineTests
             }
             TestRunner.AssertEqual(1, opsCount, "TickContracts + EmitOpsContract deduplicate per-zone OPS contracts");
             TestRunner.Assert(sawIntercept, "hostile SOF tag classifies as InterceptAsatSof");
+        });
+
+        TestRunner.Run("WarIntel splits modifiers by side, merges copies, tallies forces and orders offensives", () =>
+        {
+            var zones = new[]
+            {
+                new WarZoneView(1, "Home Base", WarZoneKind.Airbase, 0f, 0f, 1000f, 1, 1, 0.8f, 0.9f, 0f),
+                new WarZoneView(2, "Crossroads", WarZoneKind.Town, 3000f, 0f, 800f, 1, 1, 0.5f, 0.5f, 0f),
+                new WarZoneView(3, "Depot", WarZoneKind.Factory, 6000f, 0f, 800f, 2, 2, 0.6f, 0.4f, 0f),
+                new WarZoneView(4, "Far Field", WarZoneKind.Airbase, 9000f, 0f, 1000f, 2, 2, 0.6f, 0.4f, 0f),
+            };
+            var links = new[] { new WarLinkView(7, 2, 3, 3000f, 1f, false, true, null) };
+            var fronts = new[]
+            {
+                new WarFrontView(10, 1, 1, WarPosture.Hold, 1, 2, WarAggressiveness.Balanced, "", 1, 1, "Ade", WarCommanderTrait.Engineer),
+                new WarFrontView(11, 1, 1, WarPosture.Attack, 2, 1, WarAggressiveness.Rush, "", 1, 1, "Bo", WarCommanderTrait.Engineer),
+                new WarFrontView(20, 1, 2, WarPosture.Hold, 3, 3, WarAggressiveness.Careful, "", 1, 1, "Cy", WarCommanderTrait.Spearhead),
+            };
+            var regiments = new[]
+            {
+                new WarRegimentView(100, 1, 10, WarRegimentRole.Line, 1f, 2, 0, 0f, 12),
+                new WarRegimentView(101, 1, 11, WarRegimentRole.Strike, 0.5f, 1, 0, 0f, 8),
+                new WarRegimentView(200, 2, 20, WarRegimentRole.Line, 0.4f, 3, 0, 0f, 10),
+            };
+            var offensives = new[]
+            {
+                new WarOffensiveView(1, 1, 11, WarOffensivePhase.Attack, 0.42f, 0f, false, new[] { 2, 3, 4 }),
+                new WarOffensiveView(2, 2, 20, WarOffensivePhase.BuildUp, 0f, 65f, true, new[] { 2 }),
+                new WarOffensiveView(3, 2, 20, WarOffensivePhase.Cooldown, 0f, 0f, false, new[] { 1 }),
+            };
+            var effects = new[]
+            {
+                new WarEffectView(1, "cmd:front:10", WarEffectTargetKind.Front, 10, "trench_speed", WarEffectOp.Multiply, 1.25f, float.PositiveInfinity, "Engineer (+25% Trench)"),
+                new WarEffectView(2, "cmd:front:11", WarEffectTargetKind.Front, 11, "trench_speed", WarEffectOp.Multiply, 1.25f, float.PositiveInfinity, "Engineer (+25% Trench)"),
+                new WarEffectView(3, "cmd:front:20", WarEffectTargetKind.Front, 20, "attack_power", WarEffectOp.Multiply, 1.2f, float.PositiveInfinity, "Spearhead (+20% Atk)"),
+                new WarEffectView(4, "trench:link:7", WarEffectTargetKind.Link, 7, "defense", WarEffectOp.Multiply, 1.3f, float.PositiveInfinity, "Entrenched Hold"),
+                new WarEffectView(5, "ops:1:space", WarEffectTargetKind.Side, 2, "recon", WarEffectOp.Add, 1f, 160f, "Recon Pass"),
+                new WarEffectView(6, "world_event", WarEffectTargetKind.Side, 1, "supply", WarEffectOp.Multiply, 0.7f, 50f, "Expired Shortage"),
+            };
+            var snap = new WarSnapshotView(1, 100f, zones, links, null, fronts, regiments, offensives, effects);
+
+            TestRunner.AssertEqual((byte)2, WarIntel.EnemyOf(in snap, 1), "enemy side");
+            WarSideTally us = WarIntel.Tally(in snap, 1), them = WarIntel.Tally(in snap, 2);
+            TestRunner.AssertEqual(2, us.Zones, "own zones");
+            TestRunner.AssertEqual(1, us.Airbases, "own airbases");
+            TestRunner.AssertEqual(20, us.Units, "own units");
+            TestRunner.AssertEqual(1, us.Offensives, "own live offensives");
+            TestRunner.AssertNear(0.75f, us.Readiness01, 0.001f, "own readiness");
+            TestRunner.AssertEqual(1, them.Offensives, "cooldown offensive not counted");
+
+            var mods = new List<WarModifierRow>();
+            WarIntel.CollectModifiers(in snap, 1, 2, mods);
+            TestRunner.AssertEqual(4, mods.Count, "2 own rows + 2 enemy rows, expired dropped");
+            TestRunner.AssertEqual("ENGINEER (+25% TRENCH)", mods[0].Label, "own rows sorted by label");
+            TestRunner.AssertEqual(2, mods[0].Copies, "two Engineer fronts merge into one row");
+            TestRunner.AssertEqual("+25% TRENCH SPEED", mods[0].Effect, "multiply effect text");
+            TestRunner.AssertEqual("ENTRENCHED HOLD", mods[1].Label, "contested link counts as ours");
+            TestRunner.Assert(!mods[1].OnEnemy && mods[2].OnEnemy && mods[3].OnEnemy, "enemy rows come last");
+            TestRunner.AssertEqual("RECON PASS", mods[2].Label, "our op on the enemy side");
+            TestRunner.AssertEqual("+1 RECON", mods[2].Effect, "add effect text");
+            TestRunner.AssertEqual("SPEARHEAD (+20% ATK)", mods[3].Label, "enemy commander trait");
+            TestRunner.AssertEqual("PERM", WarIntel.TtlText(mods[0].Until, 100f), "infinite effect is permanent");
+            TestRunner.AssertEqual("1:00", WarIntel.TtlText(mods[2].Until, 100f), "timed effect counts down");
+
+            var offs = new List<WarOffensiveRow>();
+            WarIntel.CollectOffensives(in snap, 1, offs);
+            TestRunner.AssertEqual(2, offs.Count, "cooldown offensive hidden");
+            TestRunner.Assert(!offs[0].Ours && offs[1].Ours, "enemy offensive listed first");
+            TestRunner.AssertEqual("CROSSROADS · AIR", offs[0].Objective, "enemy air assault on our zone");
+            TestRunner.AssertEqual("STAGING", offs[0].Phase, "build-up phase");
+            TestRunner.AssertEqual("1:05", offs[0].Progress, "build-up countdown");
+            TestRunner.AssertEqual(3, offs[1].TargetZoneId, "target skips zones already held");
+            TestRunner.AssertEqual("42%", offs[1].Progress, "assault progress");
         });
 
         TestRunner.EndSuite();

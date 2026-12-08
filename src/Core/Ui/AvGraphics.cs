@@ -11,9 +11,12 @@ public sealed class AvFrame : MaskableGraphic
     public float Stroke = 0.8f;
     public float Bracket;
     public bool Fill = true;
+    public float Radius;
+    public float Shadow;
     public Color FillColor = new Color(0f, 0f, 0f, 0.5f);
     public Color StrokeColor = Color.white;
     public Color BracketColor = Color.white;
+    public Color ShadowColor = new Color(0f, 0f, 0f, 0.4f);
 
     public static AvFrame Add(RectTransform parent, string name, AvChamfer chamfer)
     {
@@ -44,6 +47,7 @@ public sealed class AvFrame : MaskableGraphic
         vh.Clear();
         Rect r = GetPixelAdjustedRect();
         if (r.width <= 0f || r.height <= 0f) return;
+        if (Radius > 0f) { Rounded(vh, r); return; }
         float s = StrokeColor.a > 0f ? Mathf.Clamp(Stroke, 0f, .5f * Mathf.Min(r.width, r.height)) : 0f;
         if (Fill && FillColor.a > 0f)
             AvMesh.Quad(vh, r.xMin + s, r.yMin + s, r.xMax - s, r.yMax - s, FillColor);
@@ -62,6 +66,48 @@ public sealed class AvFrame : MaskableGraphic
             AvMesh.Quad(vh, r.xMax - L, r.yMin, r.xMax, r.yMin + t, BracketColor);
             AvMesh.Quad(vh, r.xMax - t, r.yMin + t, r.xMax, r.yMin + L, BracketColor);
         }
+    }
+
+    private void Rounded(VertexHelper vh, Rect r)
+    {
+        float radius = Mathf.Min(Radius, .5f * Mathf.Min(r.width, r.height));
+        float s = StrokeColor.a > 0f ? Mathf.Clamp(Stroke, 0f, radius) : 0f;
+        int arc = Mathf.Clamp(Mathf.CeilToInt(radius * .5f), 2, 12);
+        if (Shadow > 0f && ShadowColor.a > 0f) Ring(vh, r, radius, arc, -Shadow, 0f, ShadowColor.WithAlpha(0f), ShadowColor);
+        if (Fill && FillColor.a > 0f)
+        {
+            int start = vh.currentVertCount, n = 4 * (arc + 1);
+            vh.AddVert(new Vector3(r.center.x, r.center.y), FillColor, Vector4.zero);
+            for (int k = 0; k < n; k++) vh.AddVert(Edge(r, radius, arc, k, s), FillColor, Vector4.zero);
+            for (int k = 0; k < n; k++) vh.AddTriangle(start, start + 1 + k, start + 1 + (k + 1) % n);
+        }
+        if (s > 0f) Ring(vh, r, radius, arc, 0f, s, StrokeColor, StrokeColor);
+    }
+
+    private static void Ring(VertexHelper vh, Rect r, float radius, int arc, float outer, float inner, Color outerColor, Color innerColor)
+    {
+        int start = vh.currentVertCount, n = 4 * (arc + 1);
+        for (int k = 0; k < n; k++)
+        {
+            vh.AddVert(Edge(r, radius, arc, k, outer), outerColor, Vector4.zero);
+            vh.AddVert(Edge(r, radius, arc, k, inner), innerColor, Vector4.zero);
+        }
+        for (int k = 0; k < n; k++)
+        {
+            int a = start + 2 * k, b = start + 2 * ((k + 1) % n);
+            vh.AddTriangle(a, a + 1, b + 1);
+            vh.AddTriangle(a, b + 1, b);
+        }
+    }
+
+    // Point k of the rounded outline, inset by `inset` (negative grows it); corners run BL, BR, TR, TL.
+    private static Vector3 Edge(Rect r, float radius, int arc, int k, float inset)
+    {
+        int corner = k / (arc + 1), step = k % (arc + 1);
+        float cx = corner == 0 || corner == 3 ? r.xMin + radius : r.xMax - radius;
+        float cy = corner < 2 ? r.yMin + radius : r.yMax - radius;
+        float angle = (180f + 90f * corner + 90f * step / arc) * Mathf.Deg2Rad, reach = Mathf.Max(0f, radius - inset);
+        return new Vector3(cx + Mathf.Cos(angle) * reach, cy + Mathf.Sin(angle) * reach);
     }
 }
 

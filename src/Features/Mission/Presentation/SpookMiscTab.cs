@@ -86,7 +86,7 @@ internal sealed class SpookConsole
         string hint = slot % 4 == 3
             ? Whispers[(slot / 4) % Whispers.Length]
             : SpookMenu.SpawnBlocked(GameAccess.IsServer())
-                ? "Only the host can summon. Your defeats still count."
+                ? "Only the host can summon. Kaiju defeats count for every pilot; other encounters are solo only."
                 : "Banishing ends an encounter without recording a defeat.";
         foreach (var message in messages)
             message.Value.Set(message.Key == messagePage && now < lineUntil ? line : message.Key == menuPage ? hint : "", AvState.Info);

@@ -9,7 +9,7 @@ namespace BoscaliSummer.Core.Game
         {
             "fire-and-destruction", "urban-combat", "player-spawn-priority", "squad", "progression", "support",
             "dynamic-operations", "high-command", "theater-ops", "air-survival", "trenches", "events",
-            "weather", "vanguard", "strategic-command", "combat", "sea"
+            "weather", "vanguard", "strategic-command", "combat", "sea", "tuning"
         };
 
         private static HashSet<string> disabled = new HashSet<string>(StringComparer.Ordinal);
@@ -22,7 +22,7 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsCore(string id) =>
             id == "mission-profile" || id == "scenario" || id == "gamemodes" || id == "pmc" || id == "session" || id == "hud" || id == "performance" ||
-            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "effects" || id == "cockpit" || id == "strategic" ||
+            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "x76" || id == "kr37" || id == "effects" || id == "cockpit" || id == "strategic" ||
             id == "maps";
 
         public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;

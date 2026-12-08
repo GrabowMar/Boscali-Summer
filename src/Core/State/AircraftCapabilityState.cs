@@ -398,6 +398,109 @@ internal static class AircraftCapabilityState
         }
     }
 
+    internal static class X76
+    {
+        private static Func<bool> active;
+        private static Func<int> mode;
+        private static Func<string> phase;
+        private static Func<bool> hoistDeployed;
+        private static Func<string> hoistBlock;
+        private static Func<bool> rampOpen;
+        private static Func<string> rampBlock;
+        private static Action<int> setMode;
+        private static Action toggleHoist;
+        private static Action toggleRamp;
+
+        public static bool Available => active != null;
+        public static bool Active => active != null && active();
+        public static int Mode => mode != null ? mode() : 0;
+        public static string Phase => phase != null ? phase() : string.Empty;
+        public static bool HoistDeployed => hoistDeployed != null && hoistDeployed();
+        public static string HoistBlock => hoistBlock != null ? hoistBlock() : null;
+        public static bool RampOpen => rampOpen != null && rampOpen();
+        public static string RampBlock => rampBlock != null ? rampBlock() : null;
+        public static void SetMode(int value) => setMode?.Invoke(value);
+        public static void ToggleHoist() => toggleHoist?.Invoke();
+        public static void ToggleRamp() => toggleRamp?.Invoke();
+
+        public static void Bind(
+            Func<bool> onActive,
+            Func<int> onMode,
+            Func<string> onPhase,
+            Func<bool> onHoistDeployed,
+            Func<string> onHoistBlock,
+            Func<bool> onRampOpen,
+            Func<string> onRampBlock,
+            Action<int> onSetMode,
+            Action onToggleHoist,
+            Action onToggleRamp)
+        {
+            active = onActive;
+            mode = onMode;
+            phase = onPhase;
+            hoistDeployed = onHoistDeployed;
+            hoistBlock = onHoistBlock;
+            rampOpen = onRampOpen;
+            rampBlock = onRampBlock;
+            setMode = onSetMode;
+            toggleHoist = onToggleHoist;
+            toggleRamp = onToggleRamp;
+        }
+
+        public static void Unbind()
+        {
+            active = hoistDeployed = rampOpen = null;
+            mode = null;
+            phase = hoistBlock = rampBlock = null;
+            setMode = null;
+            toggleHoist = toggleRamp = null;
+        }
+    }
+
+    internal static class Kr37
+    {
+        private static Func<bool> isActive;
+        private static Func<bool> getWingFolded;
+        private static Func<string> getWingFoldBlock;
+        private static Action toggleWingFold;
+        private static Func<float> getNozzleDeg;
+        private static Func<bool> isAfterburnerLocked;
+
+        public static bool Available => isActive != null;
+        public static bool Active => isActive != null && isActive();
+        public static bool WingFolded => getWingFolded != null && getWingFolded();
+        public static string WingFoldBlocked => getWingFoldBlock?.Invoke();
+        public static float NozzleDeg => getNozzleDeg != null ? getNozzleDeg() : 0f;
+        public static bool AfterburnerLocked => isAfterburnerLocked != null && isAfterburnerLocked();
+        public static void ToggleWingFold() => toggleWingFold?.Invoke();
+
+        public static void Bind(
+            Func<bool> onActive,
+            Func<bool> onWingFolded,
+            Func<string> onWingFoldBlock,
+            Action onToggleWingFold,
+            Func<float> onNozzleDeg,
+            Func<bool> onAfterburnerLocked)
+        {
+            isActive = onActive;
+            getWingFolded = onWingFolded;
+            getWingFoldBlock = onWingFoldBlock;
+            toggleWingFold = onToggleWingFold;
+            getNozzleDeg = onNozzleDeg;
+            isAfterburnerLocked = onAfterburnerLocked;
+        }
+
+        public static void Unbind()
+        {
+            isActive = null;
+            getWingFolded = null;
+            getWingFoldBlock = null;
+            toggleWingFold = null;
+            getNozzleDeg = null;
+            isAfterburnerLocked = null;
+        }
+    }
+
     public static void ResetForScene()
     {
     }
@@ -408,11 +511,13 @@ internal static class AircraftCapabilityState
         OrbitalCapableProvider = null;
         OrbitalBoosterFittedProvider = null;
         Skylark.Unbind();
+        X76.Unbind();
         Skywell.Unbind();
         CarrierBay.Unbind();
         Groza.Unbind();
         TargetCycle.Unbind();
         Gigafly.Unbind();
+        Kr37.Unbind();
         Drones.Unbind();
     }
 }

@@ -16,19 +16,22 @@ internal static partial class MfdTerrainRelief
     private const float MiniMoveMetres = 3f;
 
     private const float MiniBeat = .2f, MiniSweep = 1f;
+    // A rebuild for moved units writes a quarter of the minis per frame; in one go it was ~22k vertices and 0.7 ms.
+    private const int MiniSlices = 4, MiniSliceFloor = 64;
     private static float nextMinis, lastMinis, minisSize;
     private static bool minisShown, minisMoved, minisForce;
     private static readonly Dictionary<UnitMapIcon, int> miniKinds = new Dictionary<UnitMapIcon, int>();
+    private static readonly List<KeyValuePair<MapIcon, IconFix>> miniQueue = new List<KeyValuePair<MapIcon, IconFix>>(512);
+    private static readonly List<Image> newlyGhosted = new List<Image>(64);
+    private static int miniCursor = -1, miniStep;
 
     private static HashSet<Image> ghosted = new HashSet<Image>();
     private static HashSet<Image> nextGhosted = new HashSet<Image>();
 
-    private static void RedrawMinis()
-    {
-        minisForce = true;
-        renderDirty = true;
-    }
+    private static void RedrawMinis() => minisForce = true;
 
+    // Selection rebuilds every mini in one frame. A zoom rescales the mesh in place, and finishes any pass in progress at
+    // the new size. Units moving start a sliced pass, and the mesh (with the 2D icons it hides) changes at its last slice.
     private static bool UpdateMinis()
     {
         if (!MapSymbology.Enabled || CommandSettings.Current?.MapMinis3D?.Value != true)
@@ -42,8 +45,20 @@ internal static partial class MfdTerrainRelief
         }
 
         float time = Time.unscaledTime, size = camera.orthographicSize * MapSymbology.SizeFactor();
-        bool rebuild = minisForce || !Mathf.Approximately(size, minisSize) || (minisMoved && time >= nextMinis);
-        if (!rebuild)
+        bool now = minisForce || minisSize <= 0f;
+        if (!now && !Mathf.Approximately(size, minisSize))
+        {
+            MapMinis.Rescale(size / minisSize);
+            minisSize = size;
+            if (miniCursor < 0)
+            {
+                MapMinis.End();
+                return true;
+            }
+            now = true;
+        }
+        else if (now || (miniCursor < 0 && minisMoved && time >= nextMinis)) StartMinis(time, size);
+        else if (miniCursor < 0)
         {
             if (time >= lastMinis + MiniSweep)
             {
@@ -53,6 +68,15 @@ internal static partial class MfdTerrainRelief
             }
             return false;
         }
+        int end = now ? miniQueue.Count : Mathf.Min(miniQueue.Count, miniCursor + miniStep);
+        for (; miniCursor < end; miniCursor++) WriteMini(miniQueue[miniCursor].Key, miniQueue[miniCursor].Value);
+        if (miniCursor < miniQueue.Count) return false;
+        FinishMinis();
+        return true;
+    }
+
+    private static void StartMinis(float time, float size)
+    {
         nextMinis = time + MiniBeat;
         lastMinis = time;
         minisSize = size;
@@ -60,38 +84,50 @@ internal static partial class MfdTerrainRelief
         minisMoved = minisForce = false;
         MapMinis.Begin(sceneRoot.transform, TerrainLayer);
         nextGhosted.Clear();
-        foreach (KeyValuePair<MapIcon, IconFix> entry in iconFixes)
+        newlyGhosted.Clear();
+        miniQueue.Clear();
+        foreach (KeyValuePair<MapIcon, IconFix> entry in iconFixes) miniQueue.Add(entry);
+        miniStep = Mathf.Max(MiniSliceFloor, (miniQueue.Count + MiniSlices - 1) / MiniSlices);
+        miniCursor = 0;
+    }
+
+    private static void WriteMini(MapIcon key, IconFix fix)
+    {
+        if (key == null || !(key is UnitMapIcon icon) || icon.iconImage == null) return;
+        Image image = icon.iconImage;
+        if (!image.isActiveAndEnabled || !MiniKind(icon, out MapGlyph glyph)) return;
+        float ground = GroundHeight(fix.X, fix.Z);
+        float lift = fix.Airborne
+            ? AirLift(fix.Altitude, ground) : 0f;
+        Vector2 forward = Vector2.up;
+        if (headings.TryGetValue(icon, out HeadingMark mark))
         {
-            if (entry.Key == null || !(entry.Key is UnitMapIcon icon) || icon.iconImage == null) continue;
-            Image image = icon.iconImage;
-            if (!image.isActiveAndEnabled || !MiniKind(icon, out MapGlyph glyph)) continue;
-            IconFix fix = entry.Value;
-            float ground = GroundHeight(fix.X, fix.Z);
-            float lift = fix.Airborne
-                ? AirLift(fix.Altitude, ground) : 0f;
-            Vector2 forward = Vector2.up;
-            if (headings.TryGetValue(icon, out HeadingMark mark))
-            {
-                float heading = mark.Native * Mathf.Deg2Rad;
-                forward = new Vector2(-Mathf.Sin(heading), Mathf.Cos(heading));
-            }
-            float length = size * MiniLength * (selectedSet.Contains(icon) ? 1.16f : 1f);
-            Vector3 at = ModelAt(fix.X, ground + SurfaceClearance + lift, fix.Z);
-
-            Sprite own = glyph == MapGlyph.Aircraft && icon.unit != null && icon.unit.definition != null
-                ? icon.unit.definition.mapIcon : null;
-            if (!MapMinis.Add(own, glyph, at, forward, length, image.color, lift <= .5f)) continue;
-            nextGhosted.Add(image);
-
-            if (!ghosted.Contains(image)) image.canvasRenderer.SetAlpha(0f);
+            float heading = mark.Native * Mathf.Deg2Rad;
+            forward = new Vector2(-Mathf.Sin(heading), Mathf.Cos(heading));
         }
+        float length = minisSize * MiniLength * (selectedSet.Contains(icon) ? 1.16f : 1f);
+        Vector3 at = ModelAt(fix.X, ground + SurfaceClearance + lift, fix.Z);
+
+        Sprite own = glyph == MapGlyph.Aircraft && icon.unit != null && icon.unit.definition != null
+            ? icon.unit.definition.mapIcon : null;
+        if (!MapMinis.Add(own, glyph, at, forward, length, image.color, lift <= .5f)) return;
+        nextGhosted.Add(image);
+        if (!ghosted.Contains(image)) newlyGhosted.Add(image);
+    }
+
+    private static void FinishMinis()
+    {
+        miniCursor = -1;
+        miniQueue.Clear();
         MapMinis.End();
+        foreach (Image image in newlyGhosted)
+            if (image != null) image.canvasRenderer.SetAlpha(0f);
+        newlyGhosted.Clear();
         foreach (Image image in ghosted)
             if (image != null && !nextGhosted.Contains(image)) image.canvasRenderer.SetAlpha(1f);
         HashSet<Image> spare = ghosted;
         ghosted = nextGhosted;
         nextGhosted = spare;
-        return true;
     }
 
     private static bool MiniKind(UnitMapIcon icon, out MapGlyph glyph)
@@ -121,6 +157,9 @@ internal static partial class MfdTerrainRelief
         minisShown = false;
         minisForce = true;
         nextMinis = 0f;
+        miniCursor = -1;
+        miniQueue.Clear();
+        newlyGhosted.Clear();
         MapMinis.Clear();
         foreach (Image image in ghosted) if (image != null) image.canvasRenderer.SetAlpha(1f);
         ghosted.Clear();
@@ -188,7 +227,11 @@ internal static partial class MfdTerrainRelief
         bool selected = selectedSet.Contains(icon);
         if (bulk) symbol.localScale = fix.NativeScale;
 
-        if (!(icon is UnitMapIcon framed && MapSymbology.Fit(framed, selected)))
+        Vector3 unit = Vector3.zero;
+        bool fitted = icon is UnitMapIcon framed && MapSymbology.Fit(framed, selected, out unit);
+        fix.Unit = unit;
+        fix.Overview = MapSymbology.Overview();
+        if (!fitted)
         {
             RectTransform symbolRect = symbol as RectTransform;
             float pixels = symbolRect != null
@@ -216,9 +259,29 @@ internal static partial class MfdTerrainRelief
                 mark.Projected = projected;
             }
         }
-        PlaceStem(icon, symbol, groundPoint, parentPoint, lift > .5f);
+        fix.Stem = PlaceStem(icon, symbol, groundPoint, parentPoint, lift > .5f);
         if (icon is UnitMapIcon plated) MapSymbology.Sync(plated);
         if (icon is AirbaseMapIcon airbase) SyncAirbaseMark(airbase);
+    }
+
+    // A zoom or pan scales and shifts the whole projection, so an icon's last full placement (heading, size, plate) still
+    // holds and only its position moves, with the glyph growth that follows the zoom: a few native writes instead of ~20.
+    private static void MoveProjectedIcon(MapIcon icon, IconFix fix, float overview)
+    {
+        Transform symbol = icon.iconImage.transform;
+        Matrix4x4 toParent = ToParent(symbol.parent);
+        Vector3 at = toParent.MultiplyPoint3x4(ModelAt(fix.X, GroundHeight(fix.X, fix.Z) + SurfaceClearance, fix.Z));
+        at.z = fix.Depth;
+        symbol.localPosition = at;
+        bool grows = fix.Unit != Vector3.zero;
+        if (grows) symbol.localScale = fix.Unit * overview;
+        if (!(icon is UnitMapIcon plated)) return;
+        MapSymbology.Follow(plated, parentToWorld.MultiplyPoint3x4(at), grows ? overview / fix.Overview : 1f);
+        if (fix.LookEpoch != lookEpoch) return;
+        // Stamped like a full placement, so vanilla's next re-send of this icon takes the Unchanged fast path.
+        fix.Epoch = placeEpoch;
+        fix.OutPosition = at;
+        if (grows) fix.OutScale = fix.Unit * overview;
     }
 
     private static void SyncAirbaseMark(AirbaseMapIcon icon)
@@ -376,6 +439,23 @@ internal static partial class MfdTerrainRelief
         }
     }
 
+    private static readonly HashSet<int> haloedObjectives = new HashSet<int>();
+    private static readonly Color HaloInk = new Color(.01f, .04f, .06f, .8f);
+
+    // Vanilla legacy text sits straight on busy relief: a thin dark halo keeps it legible (map labelling practice, 2026-12-07).
+    internal static void Halo(Text text)
+    {
+        if (text == null || text.GetComponent<Outline>() != null) return;
+        Outline halo = text.gameObject.AddComponent<Outline>();
+        halo.effectColor = HaloInk;
+        halo.effectDistance = new Vector2(1f, -1f);
+    }
+
+    internal static void HaloObjective(ObjectiveMarker marker)
+    {
+        if (marker != null && haloedObjectives.Add(marker.GetInstanceID())) Halo(marker.GetComponentInChildren<Text>(true));
+    }
+
     internal static void FollowIcon(TargetMarker marker)
     {
         if (!IsDrawing || marker == null || marker.Icon == null || marker.Icon.iconImage == null) return;
@@ -416,7 +496,8 @@ internal static partial class MfdTerrainRelief
                 labels.Text[i].enabled = show && labels.InitiallyEnabled[i];
     }
 
-    private static void PlaceStem(MapIcon icon, Transform symbol, Vector3 ground,
+    // Returns whether the icon wants a stem (even past the stem cap), which also lifts a ground icon off its foot.
+    private static bool PlaceStem(MapIcon icon, Transform symbol, Vector3 ground,
         Vector3 projected, bool airborne)
     {
         bool show = airborne || icon is AirbaseMapIcon || selectedSet.Contains(icon);
@@ -428,7 +509,7 @@ internal static partial class MfdTerrainRelief
                 if (mark.Foot != null) Object.Destroy(mark.Foot.gameObject);
                 stems.Remove(icon);
             }
-            if (!show || stems.Count >= MaximumStems) return;
+            if (!show || stems.Count >= MaximumStems) return show;
             mark = new StemMark();
             mark.Line = MakeStemPart(symbol.parent, "NOAvionics.MapStem", 0);
             mark.Foot = MakeStemPart(symbol.parent, "NOAvionics.MapFoot", 1);
@@ -441,7 +522,7 @@ internal static partial class MfdTerrainRelief
         }
         AvBind.Active(mark.Line, show);
         AvBind.Active(mark.Foot, show);
-        if (!show) return;
+        if (!show) return false;
         float scale = Mathf.Max(.001f, Mathf.Abs(symbol.parent.lossyScale.x));
         Vector3 tip = airborne ? projected : ground + Vector3.up * (12f / scale);
         Vector3 span = tip - ground;
@@ -458,6 +539,7 @@ internal static partial class MfdTerrainRelief
         Color tone = icon.iconImage.color;
         mark.Line.color = tone.WithAlpha(.72f);
         mark.Foot.color = tone.WithAlpha(.95f);
+        return true;
     }
 
     private static Image MakeStemPart(Transform parent, string name, int sibling)

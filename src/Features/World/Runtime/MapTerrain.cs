@@ -26,6 +26,7 @@ internal sealed class MapTerrain : MonoBehaviour
     internal static bool LateDraw;
 
     private readonly Dictionary<Camera, MapTerrainCull> cameras = new Dictionary<Camera, MapTerrainCull>();
+    private readonly List<Camera> evictKeys = new List<Camera>();
     private Texture2D height;
     private bool ownsHeight;
     private Material material;
@@ -243,7 +244,7 @@ internal sealed class MapTerrain : MonoBehaviour
     {
         bool wanted = camera.cameraType == CameraType.Game || camera.cameraType == CameraType.Reflection;
         if (Nodes == null || !wanted || (camera.cullingMask & (1 << PhysicsLayers.Statics)) == 0) return;
-        Stopwatch clock = Stopwatch.StartNew();
+        long startTicks = Stopwatch.GetTimestamp();
         try
         {
             if (!cameras.TryGetValue(camera, out MapTerrainCull cull))
@@ -256,7 +257,7 @@ internal sealed class MapTerrain : MonoBehaviour
             cull.Cull(context, Datum.originPosition, sun != null ? sun.transform.forward : Vector3.down, shadowDistance);
             if (!LateDraw) cull.Draw();
             cull.LastFrame = Time.frameCount;
-            double ms = clock.Elapsed.TotalMilliseconds;
+            double ms = (Stopwatch.GetTimestamp() - startTicks) * (1000.0 / Stopwatch.Frequency);
             cull.Frames++;
             cull.CullMs += ms;
             cull.CullMaxMs = Math.Max(cull.CullMaxMs, ms);
@@ -287,11 +288,23 @@ internal sealed class MapTerrain : MonoBehaviour
             if (oldest == null || cull.LastFrame < oldest.LastFrame) oldest = cull;
         }
         if (!stale && !(makeRoom && oldest != null)) return;
-        foreach (var pair in cameras.Where(p => p.Value.Camera == null || Time.frameCount - p.Value.LastFrame > 120 || (makeRoom && !stale && p.Value == oldest)).ToList())
+        evictKeys.Clear();
+        foreach (KeyValuePair<Camera, MapTerrainCull> pair in cameras)
         {
-            cameras.Remove(pair.Key);
-            pair.Value.Dispose();
+            MapTerrainCull cull = pair.Value;
+            if (cull.Camera == null || Time.frameCount - cull.LastFrame > 120 || (makeRoom && !stale && cull == oldest))
+                evictKeys.Add(pair.Key);
         }
+        for (int i = 0; i < evictKeys.Count; i++)
+        {
+            Camera key = evictKeys[i];
+            if (cameras.TryGetValue(key, out MapTerrainCull cull))
+            {
+                cameras.Remove(key);
+                cull.Dispose();
+            }
+        }
+        evictKeys.Clear();
     }
 
     private void OnDestroy()

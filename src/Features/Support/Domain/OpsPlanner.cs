@@ -24,9 +24,20 @@ internal sealed class OpsSiteRecord
     public float ActiveTargetX;
     public float ActiveTargetZ;
     public float ActiveTargetRadiusM;
+    /// <summary>Multi-step mission stage, see <see cref="WarOpsSiteView.Stage"/>.</summary>
+    public byte Stage;
+    /// <summary>The FOB branch's standing level (<see cref="OpsDoctrine"/>). The satellite counts as full tier.</summary>
+    public byte Tier = OpsDefinitions.MaxTier;
+    /// <summary>The FOB the site belongs to; 0 for the satellite.</summary>
+    public int BaseId;
+    /// <summary>See <see cref="WarOpsSiteView.Phase"/>.</summary>
+    public byte Phase;
+    public float PhaseUntil;
 
-    public WarOpsSiteView ToView() => new WarOpsSiteView(
-        Id, Side, Kind, Family, ZoneId, X, Z, Health01, Alive, ActiveActionLabel);
+    public WarOpsSiteView ToView(float rebuildAt = 0f, bool rebuildPriority = false) => new WarOpsSiteView(
+        Id, Side, Kind, Family, ZoneId, X, Z, Health01, Alive, ActiveActionLabel,
+        HasActiveAction ? ActiveUntilGameTime : 0f, CooldownUntilGameTime, rebuildAt, rebuildPriority,
+        ActiveTargetX, ActiveTargetZ, HasActiveAction ? Stage : (byte)0, Tier, Phase, PhaseUntil);
 }
 
 internal static class OpsPlanner
@@ -94,6 +105,14 @@ internal static class OpsPlanner
                 continue;
             }
 
+            int tier = TierOf(sites, s);
+            if (tier < def.MinTier)
+            {
+                if (inRangeBusy == null)
+                    unavailableReason = tier > 0 ? "Needs " + OpsDoctrine.Def(OpsDoctrine.UnlockOf(def)).Name : s.Kind == WarOpsSiteKind.Satellite ? "Uplink offline" : "Setting up";
+                continue;
+            }
+
             if (s.HasActiveAction && gameTime < s.ActiveUntilGameTime)
             {
                 float rem = s.ActiveUntilGameTime - gameTime;
@@ -125,6 +144,19 @@ internal static class OpsPlanner
         return false;
     }
 
+    /// <summary>The satellite is tasked through the launch site's uplink, so it works at that camp's tier.</summary>
+    public static int TierOf(IReadOnlyList<OpsSiteRecord> sites, OpsSiteRecord site)
+    {
+        if (site.Kind != WarOpsSiteKind.Satellite) return site.Tier;
+        int best = 0;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            OpsSiteRecord s = sites[i];
+            if (s != null && s.Side == site.Side && s.Alive && s.Kind == WarOpsSiteKind.LaunchPad && s.Tier > best) best = s.Tier;
+        }
+        return best;
+    }
+
     public static void ComputeActionsAt(
         IReadOnlyList<OpsSiteRecord> sites,
         byte side,
@@ -137,7 +169,8 @@ internal static class OpsPlanner
         bool isHostileOrContested,
         List<WarOpsActionChoice> results,
         bool m5Only = false,
-        float costFactor = 1f)
+        float costFactor = 1f,
+        float[] familyCostFactor = null)
     {
         results.Clear();
         if (sites == null || side == 0) return;
@@ -153,7 +186,8 @@ internal static class OpsPlanner
             if (!IsContextuallyEligible(def.ActionId, isHostileOrContested)) continue;
             if (!HasInRangeSite(sites, side, def.RequiredSite, def.RangeM, targetX, targetZ)) continue;
 
-            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor);
+            float factor = costFactor * FamilyFactor(familyCostFactor, def.Family);
+            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, factor);
             bool siteReady = TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out _, out string siteReason);
             bool hasPool = poolBalance >= effectiveCost;
             bool available = siteReady && hasPool;
@@ -169,7 +203,7 @@ internal static class OpsPlanner
                 def.CooldownS,
                 def.RangeM,
                 available,
-                FormatPreview(def, targetName, available, reason, costFactor));
+                FormatPreview(def, targetName, available, reason, factor));
             candidates.Add(new ScoredChoice(choice, score));
         }
 
@@ -211,7 +245,8 @@ internal static class OpsPlanner
         out int resolvedZoneId,
         out float targetX,
         out float targetZ,
-        float costFactor = 1f)
+        float costFactor = 1f,
+        float[] familyCostFactor = null)
     {
         actionId = default;
         resolvedZoneId = targetZoneId;
@@ -235,7 +270,7 @@ internal static class OpsPlanner
         for (int i = 0; i < all.Count; i++)
         {
             OpsActionDef def = all[i];
-            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor);
+            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor * FamilyFactor(familyCostFactor, def.Family));
             if (!def.Enabled || poolBalance < effectiveCost) continue;
             if (def.ActionId == WarOpsActionId.AsatLaunch && !enemyHasSat) continue;
             if (HasActiveEffectOnZone(snap.Effects, resolvedZoneId, def.EffectTag, gameTime)) continue;
@@ -256,6 +291,10 @@ internal static class OpsPlanner
         actionId = bestAction;
         return true;
     }
+
+    /// <summary>A FOB's per-family mission cost factor (<see cref="OpsDoctrine.CostFactor"/>); 1 without one.</summary>
+    public static float FamilyFactor(float[] familyCostFactor, WarOpsFamily family) =>
+        familyCostFactor != null && (uint)family < (uint)familyCostFactor.Length ? familyCostFactor[(int)family] : 1f;
 
     private static bool IsContextuallyEligible(WarOpsActionId id, bool isHostileOrContested)
     {

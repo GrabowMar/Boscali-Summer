@@ -7,6 +7,7 @@ using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Support.Domain;
 using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Visuals;
@@ -22,8 +23,8 @@ internal static class SpaceBundleCache
         if (!loaded)
         {
             loaded = true;
-            Load("BoscaliSummer.Support.space-models.bundle", "Pad_Tier1", "Sat_Optical", "Sat_Radar", "Asat_Ground");
-            Load("BoscaliSummer.Support.ops-compounds.bundle", "OpsCompound_uplink");
+            Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground");
+            Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
         }
         if (string.IsNullOrEmpty(prefabName) || !prefabs.TryGetValue(prefabName, out GameObject src) || src == null) return null;
         GameObject go = parent != null ? UnityEngine.Object.Instantiate(src, parent, false) : UnityEngine.Object.Instantiate(src);
@@ -88,30 +89,19 @@ internal sealed class SpaceVisuals : MonoBehaviour
         return Active;
     }
 
-    internal static void ComputeOrbitalGroundPoint(byte side, float gameTime, out float wx, out float wz)
+    /// <summary>Ground point under the side's satellite; false between passes, when the track is off the theater.</summary>
+    internal static bool ComputeOrbitalGroundPoint(byte side, float gameTime, out float wx, out float wz)
     {
         Vector2 span = TheaterFrame.Resolve();
-        ComputeOrbitUv(side, gameTime, out float u, out float v, out _);
-        wx = (u - 0.5f) * span.x; wz = (0.5f - v) * span.y;
+        return OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out wx, out wz);
     }
 
-    private static void ComputeOrbitUv(byte side, float gameTime, out float u, out float v, out float altKm)
+    private static bool ComputeSkyDirection(byte side, float gameTime, GlobalPosition eye, Vector2 span, out Vector3 dir)
     {
-        bool primary = side <= 1;
-        altKm = primary ? 540f : 620f;
-        float incRad = (primary ? 58f : 102f) * Mathf.Deg2Rad;
-        float theta = (gameTime / (primary ? 140f : 165f)) * (Mathf.PI * 2f) + side * 1.45f;
-        float along = Mathf.Sin(theta), cross = Mathf.Cos(theta * 0.5f) * 0.22f;
-        float ux = Mathf.Cos(incRad), uy = Mathf.Sin(incRad);
-        u = Mathf.Repeat(0.5f + along * ux * 0.42f - cross * uy + 0.08f * (side - 1), 1f);
-        v = Mathf.Clamp(0.5f + along * uy * 0.36f + cross * ux, 0.08f, 0.92f);
-    }
-
-    private static Vector3 ComputeSkyDirection(byte side, float gameTime, GlobalPosition eye, Vector2 span)
-    {
-        ComputeOrbitUv(side, gameTime, out float u, out float v, out float altKm);
-        Vector3 delta = new Vector3((u - 0.5f) * span.x - eye.x, 1000f * altKm - eye.y, (0.5f - v) * span.y - eye.z);
-        return delta.sqrMagnitude > 1f ? delta.normalized : new Vector3(0.2f, 1f, 0.2f).normalized;
+        bool overhead = OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out float gx, out float gz);
+        Vector3 delta = new Vector3(gx - eye.x, (side <= 1 ? 540000f : 620000f) - eye.y, gz - eye.z);
+        dir = delta.sqrMagnitude > 1f ? delta.normalized : new Vector3(0.2f, 1f, 0.2f).normalized;
+        return overhead;
     }
 
     internal void TriggerKillFlash(byte enemySide)
@@ -212,13 +202,13 @@ internal sealed class SpaceVisuals : MonoBehaviour
 
             bool hostile = localSide != 0 && site.Side != localSide;
             SkyOrbiter orbiter = GetOrBuildOrbiter(site.Id, site.Side, hostile);
-            Vector3 dir = ComputeSkyDirection(site.Side, gameTime, eye, span);
+            bool overhead = ComputeSkyDirection(site.Side, gameTime, eye, span, out Vector3 dir);
             orbiter.Direction = dir;
             lastSatDir[site.Id] = dir;
 
             if (orbiter.Root != null)
             {
-                orbiter.Root.gameObject.SetActive(true);
+                orbiter.Root.gameObject.SetActive(overhead);
                 orbiter.Root.position = cam.transform.position + dir * DisplayRange;
                 if (orbiter.Wings != null)
                 {
@@ -362,87 +352,6 @@ internal sealed class SpaceVisuals : MonoBehaviour
         CameraStateManager mgr = SceneSingleton<CameraStateManager>.i;
         return mgr != null ? mgr.mainCamera : Camera.main;
     }
-}
-
-internal sealed class SpacePadArt : MonoBehaviour, IDamageable
-{
-    private const string ModelName = "BoscaliSpacePadComplex";
-    internal static readonly Vector3 DeckOffset = new Vector3(0f, 0f, 14f);
-    internal static readonly Vector3 DishOffset = new Vector3(-14f, 0f, 4f);
-
-    private Unit ownerUnit;
-    private UnitPart part;
-    private BoxCollider deckCollider;
-    private GameObject padModel, dishModel;
-    private Light beacon;
-    private bool launchActive;
-    private float nextSyncAt;
-
-    internal static void Attach(Unit unit)
-    {
-        if (unit == null || unit.disabled || unit.UniqueName == null ||
-            !unit.UniqueName.StartsWith(SpaceOpsHandler.PadUniquePrefix, StringComparison.Ordinal) ||
-            unit.transform.Find(ModelName) != null) return;
-        var go = new GameObject(ModelName);
-        go.transform.SetParent(unit.transform, false);
-        Vector3 deckPos = unit.transform.position + DeckOffset;
-        if (GroundPlacement.DryGround(deckPos, out Vector3 ground)) deckPos = ground;
-        go.transform.SetPositionAndRotation(deckPos, Quaternion.identity);
-        go.AddComponent<SpacePadArt>().Build(unit);
-    }
-
-    private void Build(Unit unit)
-    {
-        ownerUnit = unit;
-        part = unit.GetComponent<UnitPart>();
-        if (part == null) part = unit.GetComponentInChildren<UnitPart>();
-        if (part != null)
-        {
-            gameObject.layer = part.gameObject.layer;
-            deckCollider = gameObject.AddComponent<BoxCollider>();
-            deckCollider.center = new Vector3(0f, 0.3f, 0f); deckCollider.size = new Vector3(16f, 0.6f, 16f);
-        }
-        unit.onDisableUnit += OnUnitDisabled;
-        if (GameManager.IsHeadless || Application.isBatchMode) return;
-
-        padModel = SpaceBundleCache.Spawn("Pad_Tier1", transform, "SpaceLaunchPad");
-        dishModel = SpaceBundleCache.Spawn("OpsCompound_uplink", transform, "SpaceUplinkDish");
-        if (dishModel != null) dishModel.transform.localPosition = DishOffset - DeckOffset;
-        var bGo = new GameObject("PadLaunchBeacon");
-        bGo.transform.SetParent(transform, false); bGo.transform.localPosition = new Vector3(-5.2f, 15f, 0.5f);
-        beacon = bGo.AddComponent<Light>();
-        beacon.type = LightType.Point; beacon.color = new Color(1f, 0.58f, 0.14f); beacon.range = 42f; beacon.enabled = false;
-    }
-
-    private void Update()
-    {
-        if (GameManager.IsHeadless || Application.isBatchMode || ownerUnit == null || ownerUnit.disabled) return;
-        if (launchActive && beacon != null) { beacon.enabled = true; beacon.intensity = 4f + 7f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f)); }
-        else if (beacon != null && beacon.enabled) beacon.enabled = false;
-        if (Time.unscaledTime < nextSyncAt) return;
-        nextSyncAt = Time.unscaledTime + 0.5f;
-        launchActive = false;
-        if (!WarState.Available) return;
-        IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
-        Vector3 pos = ownerUnit.transform.position;
-        for (int i = 0; i < sites.Count; i++)
-        {
-            WarOpsSiteView s = sites[i];
-            if (s.Kind == WarOpsSiteKind.LaunchPad && s.Alive && (s.X - pos.x) * (s.X - pos.x) + (s.Z - pos.z) * (s.Z - pos.z) <= 2500f * 2500f &&
-                string.Equals(s.ActiveActionLabel, "ASAT LAUNCH", StringComparison.Ordinal)) { launchActive = true; break; }
-        }
-    }
-
-    private void OnUnitDisabled(Unit _) { if (deckCollider != null) deckCollider.enabled = false; if (beacon != null) beacon.enabled = false; if (padModel != null) padModel.SetActive(false); if (dishModel != null) dishModel.SetActive(false); }
-    private void OnDestroy() { if (ownerUnit != null) ownerUnit.onDisableUnit -= OnUnitDisabled; if (padModel != null) Destroy(padModel); if (dishModel != null) Destroy(dishModel); }
-    public void TakeDamage(float p, float b, float a, float f, float i, PersistentID d) { if (part != null) part.TakeDamage(p, b, a, f, i, d); }
-    public void ApplyDamage(float p, float b, float f, float i) { if (part != null) part.ApplyDamage(p, b, f, i); }
-    public void TakeShockwave(Vector3 o, float op, float bp) { if (part != null) part.TakeShockwave(o, op, bp); }
-    public void Detach(Vector3 v, Vector3 r) { if (part != null) part.Detach(v, r); }
-    public ArmorProperties GetArmorProperties() => part != null ? part.GetArmorProperties() : default;
-    public Unit GetUnit() => ownerUnit;
-    public float GetMass() => part != null ? part.GetMass() : 0f;
-    public Transform GetTransform() => part != null ? part.GetTransform() : transform;
 }
 
 /// <summary>Stock networked missile body driven along an interceptable orbital ASAT ascent curve.</summary>

@@ -49,8 +49,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private static readonly Rgba CyberCyanColor = new Rgba(0.18f, 0.92f, 1.00f, 0.92f);
     private static readonly Rgba SofGreenColor = new Rgba(0.32f, 0.96f, 0.58f, 0.92f);
     private static readonly Rgba TrenchColor = new Rgba(0.88f, 0.80f, 0.56f, 0.88f);
-    private static readonly Rgba OrbitColor = new Rgba(0.56f, 0.88f, 1.00f, 0.45f);
-    private static readonly Rgba FiresRingColor = new Rgba(1.00f, 0.58f, 0.22f, 0.52f);
 
     private readonly Dictionary<int, int> zoneIndexById = new Dictionary<int, int>(64);
     private readonly Dictionary<int, int> linkIndexById = new Dictionary<int, int>(128);
@@ -96,7 +94,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private AvVector animVector;
     private bool wasVisible, lastProjected, pendingZoomSettle, animWasNonEmpty;
     private bool lastLayerEnabled = true, lastShowFronts = true, lastShowOperation = true, lastShowSorties = true;
-    private int lastWarRevision = -1, lastPreviewRevision = -1, lastOpsRevision = -1, lastProjectionRevision = -1;
+    private int lastWarRevision = -1, lastPreviewRevision = -1, lastProjectionRevision = -1;
     private ulong lastFrontTraceHash;
     private float lastScreenScale = -1f, lastFactor = -1f, nextZoomRebuildAt, nextAnimRebuildAt;
     private FactionHQ lastHq;
@@ -111,7 +109,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         mapRoot = null; vector = null; animVector = null;
         wasVisible = lastProjected = pendingZoomSettle = animWasNonEmpty = false;
         lastLayerEnabled = lastShowFronts = lastShowOperation = lastShowSorties = true;
-        lastWarRevision = lastPreviewRevision = lastOpsRevision = lastProjectionRevision = -1;
+        lastWarRevision = lastPreviewRevision = lastProjectionRevision = -1;
         lastFrontTraceHash = 0UL;
         lastScreenScale = lastFactor = -1f; nextZoomRebuildAt = nextAnimRebuildAt = 0f;
         lastHq = null; lastCausalShown = string.Empty;
@@ -145,7 +143,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         float factor = map.mapDisplayFactor, screenScale = Mathf.Abs(mapRoot.lossyScale.x);
         if (!float.IsFinite(screenScale) || screenScale < 0.001f || (!projected && (!float.IsFinite(factor) || factor <= 1e-6f))) { HideLayer(); return; }
 
-        int warGeoRev = WarSpineService.ActiveGeometryRevision, previewRev = WarState.PreviewRevision, opsRev = WarState.OpsRevision;
+        int warGeoRev = WarSpineService.ActiveGeometryRevision, previewRev = WarState.PreviewRevision;
         string causal = IsCausalFresh(WarState.GameTime) ? WarState.LastCausalSentence : string.Empty;
         FactionHQ hq = map.HQ;
         FactionHQ traceHq = hq;
@@ -169,7 +167,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             (Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.0005f, lastScreenScale * 0.008f) ||
              Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.008f));
 
-        bool meshDirty = !wasVisible || warGeoRev != lastWarRevision || previewRev != lastPreviewRevision || opsRev != lastOpsRevision ||
+        bool meshDirty = !wasVisible || warGeoRev != lastWarRevision || previewRev != lastPreviewRevision ||
                          projected != lastProjected || projRev != lastProjectionRevision || hq != lastHq ||
                          frontTraceHash != lastFrontTraceHash ||
                          layerEnabled != lastLayerEnabled || showFronts != lastShowFronts ||
@@ -191,7 +189,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         {
             if (meshDirty) pendingZoomSettle = false;
             wasVisible = true;
-            lastWarRevision = warGeoRev; lastPreviewRevision = previewRev; lastOpsRevision = opsRev;
+            lastWarRevision = warGeoRev; lastPreviewRevision = previewRev;
             lastProjected = projected; lastProjectionRevision = projRev;
             lastHq = hq;
             lastFrontTraceHash = frontTraceHash;
@@ -299,7 +297,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 DrawZones(buf, zones, projected, factor, px, localSide);
                 DrawFrontHqStars(buf, snapshot.Fronts, zones, snapshot.GameTime, projected, factor, px, localSide);
             }
-            if (showSorties) DrawOpsSitesStatic(buf, WarState.OpsSites, snapshot.GameTime, projected, factor, px, localSide);
             if (showOperation) DrawRegiments(buf, snapshot.Regiments, zones, projected, factor, px, localSide);
         }
         vector.Commit();
@@ -342,7 +339,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             {
                 DrawActiveEffects(buf, snapshot.Effects, zones, snapshot.GameTime, projected, factor, px, now);
                 DrawBattleFlares(buf, snapshot.BattleFlares, snapshot.GameTime, projected, factor, px, localSide, now);
-                DrawOpsSitePulses(buf, WarState.OpsSites, projected, factor, px, now);
             }
         }
 
@@ -1154,70 +1150,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             float wave = Mathf.Repeat(now * 1.4f + i * 0.31f, 1f);
             AvStrokes.Ring(buf, cx, cy, (5f + wave * 15f) * px, 12, 1.5f * px, SideColor(fl.Side, localSide).WithAlpha((1f - wave) * 0.92f));
             AvStrokes.Cross(buf, cx, cy, 4.5f * px, 1.3f * px, AttackCoreColor.WithAlpha(0.88f));
-        }
-    }
-
-    private static void DrawOpsSitesStatic(AvQuadBuffer buf, IReadOnlyList<WarOpsSiteView> sites, float gameTime, bool projected, float factor, float px, byte localSide)
-    {
-        bool showFiresRing = MapPicker.IsOwner("boscali.str.ops");
-        for (int i = 0; i < sites.Count && !showFiresRing; i++)
-            if (sites[i].Kind == WarOpsSiteKind.Artillery && sites[i].Alive && !string.IsNullOrEmpty(sites[i].ActiveActionLabel)) showFiresRing = true;
-
-        byte viewer = localSide != 0 ? localSide : (byte)1;
-        for (int i = 0; i < sites.Count && !buf.Overflowed; i++)
-        {
-            WarOpsSiteView site = sites[i];
-            if (!TryProject(projected, factor, site.X, site.Z, out float cx, out float cy)) continue;
-            Rgba col = site.Alive ? SideColor(site.Side, localSide) : NeutralColor.WithAlpha(0.45f);
-            float w = 1.6f * px;
-
-            if (site.Kind == WarOpsSiteKind.EwTruck || site.Kind == WarOpsSiteKind.DataCenter)
-            { AvStrokes.Diamond(buf, cx, cy, 6.2f * px, w + px, CasingColor); AvStrokes.Diamond(buf, cx, cy, 6.2f * px, w, col); AvStrokes.Arc(buf, cx, cy, 9.2f * px, 35f, 145f, 4, 1.3f * px, col); }
-            else if (site.Kind == WarOpsSiteKind.Artillery || site.Kind == WarOpsSiteKind.LaunchPad)
-            {
-                AvStrokes.Chevron(buf, cx, cy, 7.0f * px, 90f, w, col); AvStrokes.Line(buf, cx - 4f * px, cy - 3.5f * px, cx + 4f * px, cy - 3.5f * px, w, col);
-                if (site.Kind == WarOpsSiteKind.Artillery && site.Alive && site.Side == viewer && showFiresRing && TryProject(projected, factor, site.X + 24000f, site.Z, out float rx, out float ry))
-                    AvStrokes.DashedRing(buf, cx, cy, Mathf.Max(18f * px, Mathf.Sqrt((rx - cx) * (rx - cx) + (ry - cy) * (ry - cy))), 32, 0.55f, 1.25f * px, FiresRingColor);
-            }
-            else if (site.Kind == WarOpsSiteKind.Satellite)
-            {
-                DrawSatelliteOrbit(buf, site.Side, gameTime, projected, factor, px, col);
-                AvStrokes.Cross(buf, cx, cy, 6.2f * px, w, col);
-            }
-            else DrawRectOutline(buf, cx, cy, 5.2f * px, 5.2f * px, w, col);
-
-            if (!site.Alive)
-            { Rgba dead = HostileColor.WithAlpha(0.75f); AvStrokes.Line(buf, cx - 5f * px, cy - 5f * px, cx + 5f * px, cy + 5f * px, 1.4f * px, dead); AvStrokes.Line(buf, cx - 5f * px, cy + 5f * px, cx + 5f * px, cy - 5f * px, 1.4f * px, dead); }
-        }
-    }
-
-    private static void DrawOpsSitePulses(AvQuadBuffer buf, IReadOnlyList<WarOpsSiteView> sites, bool projected, float factor, float px, float now)
-    {
-        float pulse = 0.6f + 0.4f * Mathf.Sin(now * 5f);
-        for (int i = 0; i < sites.Count && !buf.Overflowed; i++)
-        {
-            WarOpsSiteView site = sites[i];
-            if (site.Kind != WarOpsSiteKind.Satellite) continue;
-            if (!TryProject(projected, factor, site.X, site.Z, out float cx, out float cy)) continue;
-            AvStrokes.Ring(buf, cx, cy, (8.5f + 2f * pulse) * px, 12, 1.1f * px, OrbitColor.WithAlpha(0.75f * pulse));
-        }
-    }
-
-    private static void DrawSatelliteOrbit(AvQuadBuffer buf, byte side, float gameTime, bool projected, float factor, float px, Rgba col)
-    {
-        Vector2 span = TheaterFrame.Resolve();
-        bool primary = side <= 1;
-        float period = primary ? 140f : 165f, incRad = (primary ? 58f : 102f) * Mathf.Deg2Rad, ux = Mathf.Cos(incRad), uy = Mathf.Sin(incRad);
-        Rgba arcCol = MixRgb(OrbitColor, col, 0.45f).WithAlpha(0.38f);
-        bool hasPrev = false; float prevX = 0f, prevY = 0f;
-        for (int s = 0; s <= 20 && !buf.Overflowed; s++)
-        {
-            float theta = ((gameTime - 45f + 4.5f * s) / period) * (Mathf.PI * 2f) + side * 1.45f;
-            float along = Mathf.Sin(theta), cross = Mathf.Cos(theta * 0.5f) * 0.22f;
-            float u = Mathf.Repeat(0.5f + along * ux * 0.42f - cross * uy + 0.08f * (side - 1), 1f), v = Mathf.Clamp(0.5f + along * uy * 0.36f + cross * ux, 0.08f, 0.92f);
-            if (!TryProject(projected, factor, (u - 0.5f) * span.x, (0.5f - v) * span.y, out float mx, out float my)) { hasPrev = false; continue; }
-            if (hasPrev && (s & 1) == 0) AvStrokes.Line(buf, prevX, prevY, mx, my, 1.1f * px, arcCol);
-            prevX = mx; prevY = my; hasPrev = true;
         }
     }
 

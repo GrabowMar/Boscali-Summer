@@ -1,0 +1,835 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Airframes.Domain;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace BoscaliSummer.Features.Airframes.Runtime;
+
+internal sealed class Kr37Propulsion : MonoBehaviour
+{
+    private const float FoldRatePerSec = 0.55f;
+    private const float LouvresOpenDeg = 55f;
+    private const float LiftDoorsOpenDeg = 82f;
+    private const float LiftVanesDeflectDeg = 18f;
+    private const float FanMaxRpmSpeed = 1440f;
+    private const float ParasiticDuctLossN = 4300f; // 5% of 86 kN dry per engine -> activates Turbojet hover AB lockout
+
+    [SerializeField] private Aircraft aircraft;
+    [SerializeField] private Turbojet[] engines;
+    [SerializeField] private Transform[] seg1Bearings;
+    [SerializeField] private Transform[] seg2Bearings;
+    [SerializeField] private Transform[] seg3Bearings;
+    [SerializeField] private Transform[] nozzleThrustTransforms;
+    [SerializeField] private Transform[] liftFanRotors;
+    [SerializeField] private Transform[] liftFanThrusts;
+    [SerializeField] private Transform[] liftLouvres;
+    [SerializeField] private Transform[] liftDoors;
+    [SerializeField] private Transform[] liftVanes;
+    [SerializeField] private Transform[] rcsThrusters;
+    [SerializeField] private Transform wingOutL;
+    [SerializeField] private Transform wingOutR;
+    [SerializeField] private ControlSurface aileronL;
+    [SerializeField] private ControlSurface aileronR;
+    [SerializeField] private float foldSignL = 1f;
+    [SerializeField] private float foldSignR = -1f;
+    [SerializeField] private Vector3[] nozzleCruiseLocalPos;
+    [SerializeField] private Vector3[] nozzleHoverLocalPos;
+
+    private Quaternion wingOutRestL = Quaternion.identity;
+    private Quaternion wingOutRestR = Quaternion.identity;
+    private Quaternion[] seg1Rest = { Quaternion.identity, Quaternion.identity };
+    private Quaternion[] seg2Rest = { Quaternion.identity, Quaternion.identity };
+    private Quaternion[] seg3Rest = { Quaternion.identity, Quaternion.identity };
+    private Vector3 centerOfMassLocal;
+    private float lastCoMTime = -10f;
+    private float swivelPos;
+    private float doorPos;
+    private float wingFoldFraction;
+    private bool targetWingFolded;
+    private string cachedFoldBlock;
+
+    internal Aircraft Owner => aircraft;
+
+    public float NozzleAngleDeg => swivelPos * 90f;
+    public float SwivelPosition => swivelPos;
+    public bool LiftDoorsOpen => doorPos > 0.5f;
+    public float LiftDoorPosition => doorPos;
+    public float LiftLouvrePosition => swivelPos;
+    public bool AfterburnerLocked
+    {
+        get
+        {
+            if (aircraft == null) return false;
+            ControlInputs inp = aircraft.GetInputs();
+            return Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1);
+        }
+    }
+    public bool WingFolded => targetWingFolded;
+    public float WingFoldFraction => wingFoldFraction;
+    public string WingFoldBlockedReason => cachedFoldBlock;
+
+    public void SetCustomAxis1(float value)
+    {
+        if (aircraft == null) return;
+        ControlInputs inp = aircraft.GetInputs();
+        if (inp != null) inp.customAxis1 = Mathf.Clamp(value, 0f, 1f);
+    }
+
+    public bool SetWingFold(bool folded)
+    {
+        if (aircraft == null) return false;
+        RefreshFoldBlock();
+        if (folded && !string.IsNullOrEmpty(cachedFoldBlock)) return false;
+        if (targetWingFolded == folded) return true;
+        targetWingFolded = folded;
+        Kr37Net.SendIntent(aircraft, Kr37Net.FoldAction, folded ? (byte)1 : (byte)0);
+        return true;
+    }
+
+    internal void ToggleWingFold() => SetWingFold(!targetWingFolded);
+
+    internal void ApplyAuthoritativeWingFold(bool folded)
+    {
+        if (folded)
+        {
+            RefreshFoldBlock();
+            if (!string.IsNullOrEmpty(cachedFoldBlock)) return;
+        }
+        targetWingFolded = folded;
+    }
+
+    internal void ApplyRemoteWingFold(bool folded) => targetWingFolded = folded;
+
+    private void Awake()
+    {
+        if (aircraft == null) aircraft = GetComponent<Aircraft>();
+        if (wingOutL != null) wingOutRestL = wingOutL.localRotation;
+        if (wingOutR != null) wingOutRestR = wingOutR.localRotation;
+        CacheBearingRest(seg1Bearings, seg1Rest);
+        CacheBearingRest(seg2Bearings, seg2Rest);
+        CacheBearingRest(seg3Bearings, seg3Rest);
+    }
+
+    private static void CacheBearingRest(Transform[] bearings, Quaternion[] dest)
+    {
+        if (bearings == null) return;
+        for (int i = 0; i < bearings.Length && i < dest.Length; i++)
+        {
+            if (bearings[i] != null) dest[i] = bearings[i].localRotation;
+        }
+    }
+
+    private void OnEnable()
+    {
+        if (!Kr37Net.Active.Contains(this)) Kr37Net.Active.Add(this);
+    }
+
+    private void OnDisable() => Kr37Net.Active.Remove(this);
+
+    private void Update()
+    {
+        if (aircraft == null) return;
+        RefreshFoldBlock();
+
+        ControlInputs inp = aircraft.GetInputs();
+        float throttle = inp != null ? inp.throttle : 0f;
+        bool airborne = aircraft.radarAlt > 1.2f && !aircraft.gearDeployed;
+        if (Kr37Domain.ShouldAutoUnfold(targetWingFolded, airborne, aircraft.gearDeployed, throttle, aircraft.speed))
+        {
+            if (aircraft.LocalSim)
+            {
+                targetWingFolded = false;
+                if (GameAccess.IsServer()) Kr37Net.Broadcast(aircraft);
+            }
+        }
+
+        float target = targetWingFolded ? 1f : 0f;
+        if (!Mathf.Approximately(wingFoldFraction, target))
+        {
+            wingFoldFraction = Mathf.MoveTowards(wingFoldFraction, target, FoldRatePerSec * Time.deltaTime);
+            ApplyWingFoldVisual();
+        }
+
+        bool lockAilerons = wingFoldFraction > 0.05f;
+        if (aileronL != null) aileronL.SetLocked(lockAilerons);
+        if (aileronR != null) aileronR.SetLocked(lockAilerons);
+    }
+
+    private void RefreshFoldBlock()
+    {
+        if (aircraft == null) { cachedFoldBlock = "UNAVAILABLE"; return; }
+        bool airborne = aircraft.radarAlt > 1.2f;
+        cachedFoldBlock = Kr37Domain.EvaluateWingFoldBlock(airborne, aircraft.speed, aircraft.gearDeployed);
+    }
+
+    private void ApplyWingFoldVisual()
+    {
+        float deg = wingFoldFraction * Kr37Domain.WingFoldAngleDeg;
+        if (wingOutL != null)
+            wingOutL.localRotation = wingOutRestL * Quaternion.Euler(0f, 0f, foldSignL * deg);
+        if (wingOutR != null)
+            wingOutR.localRotation = wingOutRestR * Quaternion.Euler(0f, 0f, foldSignR * deg);
+    }
+
+    internal static bool IsKr37Swivel(SwivelDuctSystem swivel) =>
+        swivel != null && swivel.GetComponent<Kr37Propulsion>() != null;
+
+    internal void DriveFixedUpdate(SwivelDuctSystem swivel)
+    {
+        if (aircraft == null || swivel == null) return;
+
+        if (aircraft.LocalSim && GameRefs.AircraftRefs.SwivelLocalSimFixedUpdate != null)
+            GameRefs.AircraftRefs.SwivelLocalSimFixedUpdate.Invoke(swivel, null);
+
+        ControlInputs inputs = aircraft.GetInputs();
+        float targetSwivel = Mathf.Clamp01(1f - inputs.customAxis1);
+        float swSpeed = ReadFloat(GameRefs.AircraftRefs.SwivelSpeed, swivel, 0.42f);
+        swivelPos += Mathf.Clamp(targetSwivel - swivelPos, -swSpeed * Time.fixedDeltaTime, swSpeed * Time.fixedDeltaTime);
+        GameRefs.AircraftRefs.SwivelPosition?.SetValue(swivel, swivelPos);
+        GameRefs.AircraftRefs.SwivelPositionPrev?.SetValue(swivel, swivelPos);
+
+        // Interlock lift doors open until nozzles finish returning near horizontal so rear pitch moment never goes unopposed.
+        float targetDoors = (inputs.customAxis1 < 0.98f || swivelPos > 0.03f) ? 1f : 0f;
+        float drSpeed = ReadFloat(GameRefs.AircraftRefs.SwivelThrustDoorSpeed, swivel, 0.8f);
+        doorPos += Mathf.Clamp(targetDoors - doorPos, -drSpeed * Time.fixedDeltaTime, drSpeed * Time.fixedDeltaTime);
+        GameRefs.AircraftRefs.SwivelThrustDoorPosition?.SetValue(swivel, doorPos);
+
+        Apply3BsmBearings(swivelPos * 90f, inputs.yaw);
+        ApplyMovingPanels(swivelPos);
+        ApplyThrustDoors(doorPos);
+
+        StabilizeVtolAttitude(inputs, swivelPos, out float effPitch, out float effRoll, out float effYaw);
+        ApplyLiftFans(effPitch, doorPos, swivelPos);
+        ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
+    }
+
+    private void StabilizeVtolAttitude(ControlInputs inputs, float swivelAmount, out float effPitch, out float effRoll, out float effYaw)
+    {
+        effPitch = inputs.pitch;
+        effRoll = inputs.roll;
+        effYaw = inputs.yaw;
+        bool activeTransition = swivelAmount > 0.03f || (aircraft.speed < 48f && doorPos > 0.05f);
+        if (!activeTransition || aircraft.rb == null) return;
+
+        Vector3 localAngVel = aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity);
+        effYaw = Mathf.Clamp(inputs.yaw - localAngVel.y * 1.2f, -1f, 1f);
+
+        if (aircraft.IsAutoHoverEnabled())
+        {
+            // Nuclear Option polarity: inputs.pitch < 0 = nose UP (-localAngVel.x); inputs.roll > 0 = roll RIGHT (-localAngVel.z).
+            effPitch = Mathf.Clamp(inputs.pitch - localAngVel.x * 1.4f, -1f, 1f);
+            effRoll = Mathf.Clamp(inputs.roll + localAngVel.z * 1.4f, -1f, 1f);
+            return;
+        }
+
+        float bankSin = Vector3.Dot(aircraft.transform.right, Vector3.up);
+        float targetBankSin = -Mathf.Clamp(inputs.roll, -1f, 1f) * 0.35f;
+        effRoll = Mathf.Clamp(inputs.roll + (bankSin - targetBankSin) * 3.0f + localAngVel.z * 2.0f, -1f, 1f);
+
+        if (aircraft.radarAlt < 0.8f && aircraft.speed < 8f && inputs.throttle < 0.4f) return;
+
+        float pitchSin = Vector3.Dot(aircraft.transform.forward, Vector3.up);
+        float noseUpStick = -Mathf.Clamp(inputs.pitch, -1f, 1f);
+        bool vtoMode = swivelAmount > 0.6f && aircraft.speed < 35f;
+        float targetPitchSin;
+        if (vtoMode)
+        {
+            targetPitchSin = noseUpStick * 0.26f;
+        }
+        else if (inputs.customAxis1 > 0.8f && aircraft.speed < 48f && aircraft.radarAlt >= 0.8f)
+        {
+            // Hold >= +2 deg nose attitude during VTO->Forward transition until wingborne airspeed builds.
+            targetPitchSin = Mathf.Clamp(noseUpStick * 0.5f, 0.035f, 0.21f);
+        }
+        else if (aircraft.radarAlt < 0.5f && aircraft.speed < 36f)
+        {
+            targetPitchSin = Mathf.Clamp(noseUpStick * 0.15f, 0f, 0.052f);
+        }
+        else
+        {
+            targetPitchSin = Mathf.Clamp(noseUpStick * 0.85f, 0.04f, 0.21f); // +2.3..+12.1 deg STO climb attitude
+        }
+        float posGain = vtoMode ? 3.0f : 2.8f;
+        float rateGain = vtoMode ? 2.2f : 1.6f;
+        float noseUpErr = (targetPitchSin - pitchSin) * posGain + localAngVel.x * rateGain;
+        effPitch = Mathf.Clamp(inputs.pitch - noseUpErr, -1f, 1f);
+    }
+
+    private void Apply3BsmBearings(float thetaDeg, float yawInput)
+    {
+        Kr37Domain.BearingAngles anglesL = Kr37Domain.Compute3BsmAngles(thetaDeg, isPort: true);
+        Kr37Domain.BearingAngles anglesR = Kr37Domain.Compute3BsmAngles(thetaDeg, isPort: false);
+        Kr37Domain.BearingAngles cruiseL = Kr37Domain.Compute3BsmAngles(0f, isPort: true);
+        Kr37Domain.BearingAngles cruiseR = Kr37Domain.Compute3BsmAngles(0f, isPort: false);
+
+        if (seg1Bearings != null)
+        {
+            if (seg1Bearings.Length > 0 && seg1Bearings[0] != null)
+                seg1Bearings[0].localRotation = seg1Rest[0] * Quaternion.AngleAxis(anglesL.Phi1Deg - cruiseL.Phi1Deg, Vector3.forward);
+            if (seg1Bearings.Length > 1 && seg1Bearings[1] != null)
+                seg1Bearings[1].localRotation = seg1Rest[1] * Quaternion.AngleAxis(anglesR.Phi1Deg - cruiseR.Phi1Deg, Vector3.forward);
+        }
+        if (seg2Bearings != null)
+        {
+            if (seg2Bearings.Length > 0 && seg2Bearings[0] != null)
+                seg2Bearings[0].localRotation = seg2Rest[0] * Quaternion.AngleAxis(anglesL.Phi2Deg - cruiseL.Phi2Deg, Vector3.forward);
+            if (seg2Bearings.Length > 1 && seg2Bearings[1] != null)
+                seg2Bearings[1].localRotation = seg2Rest[1] * Quaternion.AngleAxis(anglesR.Phi2Deg - cruiseR.Phi2Deg, Vector3.forward);
+        }
+        if (seg3Bearings != null)
+        {
+            float yawDelta = yawInput * 6f;
+            if (seg3Bearings.Length > 0 && seg3Bearings[0] != null)
+                seg3Bearings[0].localRotation = seg3Rest[0] * Quaternion.AngleAxis((anglesL.Phi3Deg - cruiseL.Phi3Deg) + yawDelta, Vector3.forward);
+            if (seg3Bearings.Length > 1 && seg3Bearings[1] != null)
+                seg3Bearings[1].localRotation = seg3Rest[1] * Quaternion.AngleAxis((anglesR.Phi3Deg - cruiseR.Phi3Deg) + yawDelta, Vector3.forward);
+        }
+
+        // Keep nozzle thrust vectors independent of Nozzleseg3/Turbojet.vectoringTransforms and shift centroid to X_N=15.15 in STO/hover.
+        if (nozzleThrustTransforms != null)
+        {
+            Quaternion nozzleRot = aircraft.transform.rotation * Quaternion.Euler(-thetaDeg, 0f, 0f);
+            float centroidT = Mathf.Clamp01(thetaDeg / 32f);
+            for (int i = 0; i < nozzleThrustTransforms.Length; i++)
+            {
+                Transform nt = nozzleThrustTransforms[i];
+                if (nt == null) continue;
+                if (nozzleCruiseLocalPos != null && nozzleHoverLocalPos != null &&
+                    i < nozzleCruiseLocalPos.Length && i < nozzleHoverLocalPos.Length)
+                {
+                    nt.localPosition = Vector3.Lerp(nozzleCruiseLocalPos[i], nozzleHoverLocalPos[i], centroidT);
+                }
+                nt.rotation = nozzleRot;
+            }
+        }
+    }
+
+    private void ApplyMovingPanels(float amount)
+    {
+        if (liftLouvres == null) return;
+        Vector3 euler = new Vector3(-amount * LouvresOpenDeg, 0f, 0f);
+        for (int i = 0; i < liftLouvres.Length; i++)
+        {
+            if (liftLouvres[i] != null) liftLouvres[i].localEulerAngles = euler;
+        }
+    }
+
+    private void ApplyThrustDoors(float doorAmount)
+    {
+        if (liftDoors != null)
+        {
+            if (liftDoors.Length > 0 && liftDoors[0] != null)
+                liftDoors[0].localEulerAngles = new Vector3(0f, 0f, -doorAmount * LiftDoorsOpenDeg);
+            if (liftDoors.Length > 1 && liftDoors[1] != null)
+                liftDoors[1].localEulerAngles = new Vector3(0f, 0f, doorAmount * LiftDoorsOpenDeg);
+        }
+        if (liftVanes != null)
+        {
+            Vector3 vaneEuler = new Vector3(doorAmount * LiftVanesDeflectDeg, 0f, 0f);
+            for (int i = 0; i < liftVanes.Length; i++)
+            {
+                if (liftVanes[i] != null) liftVanes[i].localEulerAngles = vaneEuler;
+            }
+        }
+    }
+
+    private void ApplyLiftFans(float pitchInput, float doorsOpenAmount, float swivelAmount)
+    {
+        if (engines == null || engines.Length == 0) return;
+
+        if (doorsOpenAmount <= 0f)
+        {
+            for (int i = 0; i < engines.Length; i++)
+                if (engines[i] != null) engines[i].SetParasiticLoss(0f);
+            return;
+        }
+
+        if (Time.timeSinceLevelLoad - lastCoMTime >= 0.2f && aircraft.rb != null)
+        {
+            lastCoMTime = Time.timeSinceLevelLoad;
+            centerOfMassLocal = aircraft.transform.InverseTransformPoint(aircraft.GetCenterOfMass());
+        }
+
+        float totalRearThrust = 0f;
+        float avgRpmRatio = 0f;
+        int activeEngines = 0;
+        for (int i = 0; i < engines.Length; i++)
+        {
+            Turbojet jet = engines[i];
+            if (jet == null) continue;
+            jet.SetParasiticLoss(ParasiticDuctLossN * swivelAmount);
+            totalRearThrust += jet.GetThrust();
+            avgRpmRatio += jet.GetRPMRatio();
+            activeEngines++;
+        }
+        if (activeEngines > 0) avgRpmRatio /= activeEngines;
+
+        if (liftFanRotors != null)
+        {
+            float spinDelta = FanMaxRpmSpeed * avgRpmRatio * Time.fixedDeltaTime;
+            for (int i = 0; i < liftFanRotors.Length; i++)
+            {
+                if (liftFanRotors[i] != null) liftFanRotors[i].Rotate(Vector3.up, spinDelta, Space.Self);
+            }
+        }
+
+        if (liftFanThrusts == null || liftFanThrusts.Length == 0 || aircraft.rb == null) return;
+
+        // Balance total rear vertical nozzle moment cleanly across the 4 lift fans (17.01*3.69 == 16.72*3.76).
+        Vector3 worldCom = aircraft.transform.TransformPoint(centerOfMassLocal);
+        float rearMomentX = 0f;
+        if (nozzleThrustTransforms != null && nozzleThrustTransforms.Length > 0 && activeEngines > 0)
+        {
+            float perNozzle = totalRearThrust / nozzleThrustTransforms.Length;
+            for (int i = 0; i < nozzleThrustTransforms.Length; i++)
+            {
+                Transform nt = nozzleThrustTransforms[i];
+                if (nt == null) continue;
+                Vector3 moment = Vector3.Cross(perNozzle * nt.forward, -(nt.position - worldCom));
+                rearMomentX += aircraft.transform.InverseTransformVector(moment).x;
+            }
+        }
+
+        float sumArmX = 0f;
+        for (int i = 0; i < liftFanThrusts.Length; i++)
+        {
+            Transform ft = liftFanThrusts[i];
+            if (ft == null) continue;
+            Vector3 moment = Vector3.Cross(ft.forward, -(ft.position - worldCom));
+            sumArmX += aircraft.transform.InverseTransformVector(moment).x;
+        }
+
+        // Balance pitch moment cleanly: rearMomentX (>0) and sumArmX (<0) share sign relation rearMomentX + F * sumArmX = 0.
+        // Nuclear Option pitch polarity: pitchInput < 0 = nose UP -> noseUpInput > 0 adds lift-fan thrust with 20% trim headroom.
+        float maxFanN = Kr37Domain.LiftFanThrustKn * 1000f;
+        float maxPeakFanN = maxFanN * 1.20f;
+        float baseFanForceN = Mathf.Abs(sumArmX) > 0.1f ? Mathf.Clamp(-rearMomentX / sumArmX, 0f, maxFanN) : 0f;
+        float noseUpInput = -pitchInput;
+        float pitchTrim = doorsOpenAmount * noseUpInput * 12000f * avgRpmRatio;
+
+        for (int i = 0; i < liftFanThrusts.Length; i++)
+        {
+            Transform ft = liftFanThrusts[i];
+            if (ft == null) continue;
+            float forceN = Mathf.Clamp(baseFanForceN + pitchTrim, 0f, maxPeakFanN);
+            aircraft.rb.AddForceAtPosition(forceN * ft.forward, ft.position);
+        }
+    }
+
+    private void ApplyRcsThrusters(float pitchCmd, float rollCmd, float yawCmd, float swivelAmount)
+    {
+        bool transitionRcs = swivelAmount >= 0.05f || (aircraft.speed < 48f && doorPos > 0.05f);
+        if (rcsThrusters == null || !transitionRcs || aircraft.speed > 139f || aircraft.rb == null) return;
+        float avgThrustRatio = 0f;
+        int count = 0;
+        if (engines != null)
+        {
+            for (int i = 0; i < engines.Length; i++)
+            {
+                if (engines[i] == null) continue;
+                avgThrustRatio += engines[i].GetThrustRatio();
+                count++;
+            }
+        }
+        if (count > 0) avgThrustRatio /= count;
+        float scale = Mathf.Clamp01(Mathf.Max(swivelAmount, doorPos * 0.5f) * 1.8f) * Mathf.Max(0.25f, avgThrustRatio);
+        // Indices: 0=Nose (bidirectional pitch: NO pitchCmd < 0 = nose UP), 1=Wing_L (+roll), 2=Wing_R (-roll), 3=Boom_L (+yaw), 4=Boom_R (-yaw)
+        ApplyBidirectionalRcs(0, -pitchCmd * 16000f * scale);
+        ApplySingleRcs(1, rollCmd * 12000f * scale);
+        ApplySingleRcs(2, -rollCmd * 12000f * scale);
+        ApplySingleRcs(3, yawCmd * 8500f * scale);
+        ApplySingleRcs(4, -yawCmd * 8500f * scale);
+    }
+
+    private void ApplyBidirectionalRcs(int idx, float signedForceN)
+    {
+        if (idx >= rcsThrusters.Length || rcsThrusters[idx] == null) return;
+        if (Mathf.Abs(signedForceN) > 1f)
+            aircraft.rb.AddForceAtPosition(signedForceN * rcsThrusters[idx].forward, rcsThrusters[idx].position);
+    }
+
+    private void ApplySingleRcs(int idx, float signedForceN)
+    {
+        if (idx >= rcsThrusters.Length || rcsThrusters[idx] == null) return;
+        float force = Mathf.Max(0f, signedForceN);
+        if (force > 0f) aircraft.rb.AddForceAtPosition(force * rcsThrusters[idx].forward, rcsThrusters[idx].position);
+    }
+
+    internal static void EnforceHoverAfterburnerLockout(Turbojet jet)
+    {
+        if (jet == null || GameRefs.AircraftRefs.TurbojetAircraft == null) return;
+        Aircraft ac = GameRefs.AircraftRefs.TurbojetAircraft.GetValue(jet) as Aircraft;
+        if (ac == null || !Kr37Template.Is(ac)) return;
+        ControlInputs inp = ac.GetInputs();
+        if (inp == null || !Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1)) return;
+
+        GameRefs.AircraftRefs.TurbojetAfterburnerOn?.SetValue(jet, false);
+        object nozObj = GameRefs.AircraftRefs.TurbojetNozzles?.GetValue(jet);
+        if (nozObj is JetNozzle[] nozzles)
+        {
+            for (int i = 0; i < nozzles.Length; i++)
+            {
+                JetNozzle n = nozzles[i];
+                if (n == null || n.afterburners == null) continue;
+                for (int a = 0; a < n.afterburners.Length; a++)
+                    if (n.afterburners[a] != null) n.afterburners[a].afterburnerAmount = 0f;
+            }
+        }
+    }
+
+    internal static void Refit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
+    {
+        if (aircraft == null) return;
+        Transform root = aircraft.transform;
+
+        Turbojet[] donorJets = aircraft.GetComponentsInChildren<Turbojet>(true);
+        if (donorJets == null || donorJets.Length == 0)
+            throw new InvalidOperationException("KR-37 donor SmallFighter1 missing Turbojet.");
+
+        Turbojet protoJet = donorJets[0];
+        JetNozzle protoNozzle = protoJet.GetComponentInChildren<JetNozzle>(true);
+
+        AeroPart engPartL = ResolveAeroPart(nodes, "BS_KR37_Engine_L", aircraft);
+        AeroPart engPartR = ResolveAeroPart(nodes, "BS_KR37_Engine_R", aircraft);
+        AeroPart liftBayPart = ResolveAeroPart(nodes, "BS_KR37_LiftBay", aircraft);
+
+        Transform nozTfL = FindNode(nodes, "Nozzle_Thrust_L", engPartL.transform);
+        Transform nozTfR = FindNode(nodes, "Nozzle_Thrust_R", engPartR.transform);
+        // Reparent Nozzle_Thrust_L/R directly under Engine_L/R so 3BSM bearing rotations and Turbojet.vectoringTransforms cannot twist thrust.
+        nozTfL.SetParent(engPartL.transform, true);
+        nozTfR.SetParent(engPartR.transform, true);
+        nozTfL.rotation = root.rotation;
+        nozTfR.rotation = root.rotation;
+        Vector3 cruiseLocalL = nozTfL.localPosition;
+        Vector3 cruiseLocalR = nozTfR.localPosition;
+        Vector3 hoverLocalL = cruiseLocalL + Vector3.forward * 0.40f;
+        Vector3 hoverLocalR = cruiseLocalR + Vector3.forward * 0.40f;
+
+        // Reuse donor port jet on Engine_L, stripping unrelated donor children before cloning Engine_R.
+        for (int i = 1; i < donorJets.Length; i++)
+            if (donorJets[i] != null) Object.DestroyImmediate(donorJets[i].gameObject);
+
+        foreach (AeroPart strayAero in protoJet.GetComponentsInChildren<AeroPart>(true))
+            if (strayAero != null) Object.DestroyImmediate(strayAero);
+        foreach (Collider strayCol in protoJet.GetComponentsInChildren<Collider>(true))
+            if (strayCol != null) Object.DestroyImmediate(strayCol);
+
+        for (int c = protoJet.transform.childCount - 1; c >= 0; c--)
+        {
+            Transform child = protoJet.transform.GetChild(c);
+            if (child != null && child.GetComponentInChildren<AudioSource>(true) == null)
+                Object.DestroyImmediate(child.gameObject);
+        }
+
+        protoJet.transform.SetParent(engPartL.transform, false);
+        protoJet.transform.localPosition = Vector3.zero;
+        protoJet.transform.rotation = root.rotation;
+        protoJet.name = "Turbojet_L";
+
+        Turbojet jetR = Object.Instantiate(protoJet, engPartR.transform, false);
+        jetR.name = "Turbojet_R";
+        jetR.transform.localPosition = Vector3.zero;
+        jetR.transform.rotation = root.rotation;
+
+        JetNozzle nozL = BindNozzle(protoJet, engPartL, nozTfL, FindNodeOrNull(nodes, "BS_KR37_Afterburner_L"), protoNozzle);
+        JetNozzle nozR = BindNozzle(jetR, engPartR, nozTfR, FindNodeOrNull(nodes, "BS_KR37_Afterburner_R"), protoNozzle);
+
+        ConfigureTurbojet(protoJet, aircraft, engPartL, nozL, nozTfL);
+        ConfigureTurbojet(jetR, aircraft, engPartR, nozR, nozTfR);
+
+        // Keep SwivelDuctSystem on aircraft root GameObject so it remains parented with Kr37Propulsion after SetComplexPhysics().
+        SwivelDuctSystem swivel = aircraft.GetComponent<SwivelDuctSystem>();
+        if (swivel == null)
+        {
+            foreach (SwivelDuctSystem old in aircraft.GetComponentsInChildren<SwivelDuctSystem>(true))
+                if (old != null && old.gameObject != aircraft.gameObject) Object.DestroyImmediate(old);
+            swivel = aircraft.gameObject.AddComponent<SwivelDuctSystem>();
+        }
+
+        GameRefs.AircraftRefs.SwivelAircraft?.SetValue(swivel, aircraft);
+        GameRefs.AircraftRefs.SwivelMaxAirspeed?.SetValue(swivel, 139f);
+        GameRefs.AircraftRefs.SwivelSpeed?.SetValue(swivel, 0.42f);
+        GameRefs.AircraftRefs.SwivelThrustDoorSpeed?.SetValue(swivel, 0.8f);
+        GameRefs.AircraftRefs.SwivelShortLandingSpeed?.SetValue(swivel, 52f);
+        GameRefs.AircraftRefs.SwivelShortTakeoffSpeed?.SetValue(swivel, 62f);
+
+        Transform[] seg1 = { FindNodeOrNull(nodes, "BS_KR37_NozzleSeg1_L"), FindNodeOrNull(nodes, "BS_KR37_NozzleSeg1_R") };
+        Transform[] seg2 = { FindNodeOrNull(nodes, "BS_KR37_NozzleSeg2_L"), FindNodeOrNull(nodes, "BS_KR37_NozzleSeg2_R") };
+        Transform[] seg3 = { FindNodeOrNull(nodes, "BS_KR37_NozzleSeg3_L"), FindNodeOrNull(nodes, "BS_KR37_NozzleSeg3_R") };
+        Transform[] rotors =
+        {
+            FindNodeOrNull(nodes, "BS_KR37_LiftFan_1"), FindNodeOrNull(nodes, "BS_KR37_LiftFan_2"),
+            FindNodeOrNull(nodes, "BS_KR37_LiftFan_3"), FindNodeOrNull(nodes, "BS_KR37_LiftFan_4"),
+        };
+        Transform[] fanThrusts =
+        {
+            FindNodeOrNull(nodes, "LiftJet_Thrust_1"), FindNodeOrNull(nodes, "LiftJet_Thrust_2"),
+            FindNodeOrNull(nodes, "LiftJet_Thrust_3"), FindNodeOrNull(nodes, "LiftJet_Thrust_4"),
+        };
+        Transform[] louvres =
+        {
+            FindNodeOrNull(nodes, "BS_KR37_LiftLouvre_1"), FindNodeOrNull(nodes, "BS_KR37_LiftLouvre_2"),
+            FindNodeOrNull(nodes, "BS_KR37_LiftLouvre_3"), FindNodeOrNull(nodes, "BS_KR37_LiftLouvre_4"),
+            FindNodeOrNull(nodes, "BS_KR37_LiftLouvre_5"), FindNodeOrNull(nodes, "BS_KR37_LiftLouvre_6"),
+        };
+        Transform[] doors = { FindNodeOrNull(nodes, "BS_KR37_LiftDoor_L"), FindNodeOrNull(nodes, "BS_KR37_LiftDoor_R") };
+        Transform[] vanes =
+        {
+            FindNodeOrNull(nodes, "BS_KR37_LiftVane_1"), FindNodeOrNull(nodes, "BS_KR37_LiftVane_2"),
+            FindNodeOrNull(nodes, "BS_KR37_LiftVane_3"), FindNodeOrNull(nodes, "BS_KR37_LiftVane_4"),
+        };
+        Transform[] rcs =
+        {
+            FindNodeOrNull(nodes, "RCS_Nose"),
+            FindNodeOrNull(nodes, "RCS_Wing_L"),
+            FindNodeOrNull(nodes, "RCS_Wing_R"),
+            FindNodeOrNull(nodes, "RCS_Boom_L"),
+            FindNodeOrNull(nodes, "RCS_Boom_R"),
+        };
+
+        // LiftFan force vector points UP (+Y, slight forward reaction to 5 deg aft exhaust cant).
+        Quaternion liftThrustRot = root.rotation * Quaternion.LookRotation((Vector3.up + Vector3.forward * 0.0875f).normalized, -Vector3.forward);
+        for (int i = 0; i < fanThrusts.Length; i++)
+            if (fanThrusts[i] != null) fanThrusts[i].rotation = liftThrustRot;
+
+        // Orient RCS puffers so .forward matches each channel's positive reaction axis.
+        if (rcs[0] != null) rcs[0].rotation = root.rotation * Quaternion.LookRotation(Vector3.up, -Vector3.forward);
+        if (rcs[1] != null) rcs[1].rotation = root.rotation * Quaternion.LookRotation(Vector3.up, -Vector3.forward);
+        if (rcs[2] != null) rcs[2].rotation = root.rotation * Quaternion.LookRotation(Vector3.up, -Vector3.forward);
+        if (rcs[3] != null) rcs[3].rotation = root.rotation * Quaternion.LookRotation(Vector3.left, Vector3.up);
+        if (rcs[4] != null) rcs[4].rotation = root.rotation * Quaternion.LookRotation(Vector3.right, Vector3.up);
+
+        PopulateSwivelArrays(swivel, seg1, seg2, seg3, liftBayPart, fanThrusts, nozTfL, nozTfR, rotors, protoJet, jetR, louvres, doors, vanes, rcs, aircraft);
+
+        Kr37Propulsion prop = aircraft.gameObject.AddComponent<Kr37Propulsion>();
+        prop.aircraft = aircraft;
+        prop.engines = new[] { protoJet, jetR };
+        prop.seg1Bearings = seg1;
+        prop.seg2Bearings = seg2;
+        prop.seg3Bearings = seg3;
+        prop.nozzleThrustTransforms = new[] { nozTfL, nozTfR };
+        prop.nozzleCruiseLocalPos = new[] { cruiseLocalL, cruiseLocalR };
+        prop.nozzleHoverLocalPos = new[] { hoverLocalL, hoverLocalR };
+        prop.liftFanRotors = rotors;
+        prop.liftFanThrusts = fanThrusts;
+        prop.liftLouvres = louvres;
+        prop.liftDoors = doors;
+        prop.liftVanes = vanes;
+        prop.rcsThrusters = rcs;
+        prop.wingOutL = FindNodeOrNull(nodes, "BS_KR37_Wing_Out_L");
+        prop.wingOutR = FindNodeOrNull(nodes, "BS_KR37_Wing_Out_R");
+        AeroPart ailL = ResolveAeroPart(nodes, "BS_KR37_Aileron_L", aircraft);
+        AeroPart ailR = ResolveAeroPart(nodes, "BS_KR37_Aileron_R", aircraft);
+        prop.aileronL = ailL != null ? ailL.GetComponent<ControlSurface>() : null;
+        prop.aileronR = ailR != null ? ailR.GetComponent<ControlSurface>() : null;
+        prop.foldSignL = ComputeUpwardFoldSign(prop.wingOutL, FindNodeOrNull(nodes, "BS_KR37_WingtipRod_L"), root, fallbackSign: 1f);
+        prop.foldSignR = ComputeUpwardFoldSign(prop.wingOutR, FindNodeOrNull(nodes, "BS_KR37_WingtipRod_R"), root, fallbackSign: -1f);
+
+        if (parameters != null)
+        {
+            parameters.verticalLanding = true;
+            parameters.shortLandingSpeed = 52f;
+        }
+    }
+
+    private static float ComputeUpwardFoldSign(Transform wingOut, Transform wingtip, Transform root, float fallbackSign)
+    {
+        if (wingOut == null || wingtip == null || root == null) return fallbackSign;
+        Vector3 localTip = wingOut.InverseTransformPoint(wingtip.position);
+        Vector3 posTip = Quaternion.Euler(0f, 0f, 95f) * localTip;
+        Vector3 negTip = Quaternion.Euler(0f, 0f, -95f) * localTip;
+        Vector3 worldPos = wingOut.parent != null
+            ? wingOut.parent.TransformPoint(wingOut.localPosition + wingOut.localRotation * posTip)
+            : wingOut.TransformPoint(posTip);
+        Vector3 worldNeg = wingOut.parent != null
+            ? wingOut.parent.TransformPoint(wingOut.localPosition + wingOut.localRotation * negTip)
+            : wingOut.TransformPoint(negTip);
+        return root.InverseTransformPoint(worldPos).y >= root.InverseTransformPoint(worldNeg).y ? 1f : -1f;
+    }
+
+    private static JetNozzle BindNozzle(Turbojet jet, AeroPart part, Transform thrustTf, Transform afterburnerVis, JetNozzle template)
+    {
+        JetNozzle existing = jet.GetComponentInChildren<JetNozzle>(true);
+        if (existing == null && template != null)
+        {
+            existing = Object.Instantiate(template, thrustTf, false);
+            existing.name = "JetNozzle";
+        }
+        if (existing == null) return null;
+
+        existing.transform.SetParent(thrustTf, false);
+        existing.transform.localPosition = Vector3.zero;
+        existing.transform.localRotation = Quaternion.identity;
+        existing.part = part;
+        existing.turbojet = jet;
+        existing.engine = jet.gameObject;
+        existing.thrustTransform = thrustTf;
+        existing.thrustProportion = 1f;
+        existing.vectorTransforms = Array.Empty<Transform>();
+        if (existing.afterburners != null && existing.afterburners.Length > 0 && existing.afterburners[0] != null)
+        {
+            existing.afterburners[0].thrust = (Kr37Domain.RearJetReheatThrustKn - Kr37Domain.RearJetDryThrustKn) * 1000f;
+            existing.afterburners[0].thrustDirection = thrustTf;
+            if (afterburnerVis != null && afterburnerVis.TryGetComponent(out Renderer abRen))
+                existing.afterburners[0].flameRenderer = abRen;
+        }
+        return existing;
+    }
+
+    private static void ConfigureTurbojet(Turbojet jet, Aircraft aircraft, AeroPart part, JetNozzle nozzle, Transform thrustTf)
+    {
+        jet.maxThrust = Kr37Domain.RearJetDryThrustKn * 1000f;
+        GameRefs.AircraftRefs.TurbojetAircraft?.SetValue(jet, aircraft);
+        GameRefs.AircraftRefs.TurbojetNozzles?.SetValue(jet, nozzle != null ? new[] { nozzle } : Array.Empty<JetNozzle>());
+        GameRefs.AircraftRefs.TurbojetVectoringTransforms?.SetValue(jet, Array.Empty<Transform>());
+        GameRefs.AircraftRefs.TurbojetCriticalParts?.SetValue(jet, new UnitPart[] { part });
+        GameRefs.AircraftRefs.TurbojetControlInputs?.SetValue(jet, aircraft.GetInputs());
+        float maxRpm = Mathf.Max(1f, jet.GetMaxRPM());
+        float curStartup = ReadFloat(GameRefs.AircraftRefs.TurbojetStartupRate, jet, 0f);
+        float curSpool = ReadFloat(GameRefs.AircraftRefs.TurbojetSpoolRate, jet, 0f);
+        GameRefs.AircraftRefs.TurbojetStartupRate?.SetValue(jet, Mathf.Max(curStartup, maxRpm * 0.25f));
+        GameRefs.AircraftRefs.TurbojetSpoolRate?.SetValue(jet, Mathf.Max(curSpool, maxRpm * 0.35f));
+    }
+
+    private static void PopulateSwivelArrays(
+        SwivelDuctSystem swivel,
+        Transform[] seg1, Transform[] seg2, Transform[] seg3,
+        AeroPart liftBayPart, Transform[] fanThrusts, Transform nozTfL, Transform nozTfR,
+        Transform[] rotors, Turbojet jetL, Turbojet jetR,
+        Transform[] louvres, Transform[] doors, Transform[] vanes, Transform[] rcs, Aircraft aircraft)
+    {
+        // 6 Bearings (NozzleSeg1/2/3_L/R)
+        if (GameRefs.AircraftRefs.SwivelBearingType != null && GameRefs.AircraftRefs.SwivelBearings != null)
+        {
+            var bearings = Array.CreateInstance(GameRefs.AircraftRefs.SwivelBearingType, 6);
+            Transform[] tfs = { seg1[0], seg1[1], seg2[0], seg2[1], seg3[0], seg3[1] };
+            for (int i = 0; i < 6; i++)
+            {
+                object b = Activator.CreateInstance(GameRefs.AircraftRefs.SwivelBearingType);
+                GameRefs.AircraftRefs.BearingTransform?.SetValue(b, tfs[i]);
+                GameRefs.AircraftRefs.BearingMinAngles?.SetValue(b, Vector3.zero);
+                GameRefs.AircraftRefs.BearingMaxAngles?.SetValue(b, new Vector3(0f, 0f, 90f));
+                GameRefs.AircraftRefs.BearingYawFactor?.SetValue(b, i >= 4 ? new Vector3(0f, 0f, 6f) : Vector3.zero);
+                GameRefs.AircraftRefs.BearingUseCurve?.SetValue(b, false);
+                bearings.SetValue(b, i);
+            }
+            GameRefs.AircraftRefs.SwivelBearings.SetValue(swivel, bearings);
+        }
+
+        // 4 LiftFans
+        if (GameRefs.AircraftRefs.SwivelLiftFanType != null && GameRefs.AircraftRefs.SwivelLiftFans != null)
+        {
+            var fans = Array.CreateInstance(GameRefs.AircraftRefs.SwivelLiftFanType, 4);
+            for (int i = 0; i < 4; i++)
+            {
+                object f = Activator.CreateInstance(GameRefs.AircraftRefs.SwivelLiftFanType);
+                GameRefs.AircraftRefs.LiftFanPart?.SetValue(f, liftBayPart);
+                GameRefs.AircraftRefs.LiftFanThrustTransform?.SetValue(f, fanThrusts[i]);
+                GameRefs.AircraftRefs.LiftFanNozzleThrustTransform?.SetValue(f, (i % 2 == 0) ? nozTfL : nozTfR);
+                GameRefs.AircraftRefs.LiftFanBladeTransform?.SetValue(f, rotors[i]);
+                GameRefs.AircraftRefs.LiftFanJet?.SetValue(f, (i % 2 == 0) ? jetL : jetR);
+                GameRefs.AircraftRefs.LiftFanThrustProportion?.SetValue(f, 0.25f);
+                GameRefs.AircraftRefs.LiftFanPitchFactor?.SetValue(f, 6500f);
+                GameRefs.AircraftRefs.LiftFanParasiticLoss?.SetValue(f, ParasiticDuctLossN);
+                GameRefs.AircraftRefs.LiftFanRotateSpeed?.SetValue(f, FanMaxRpmSpeed);
+                fans.SetValue(f, i);
+            }
+            GameRefs.AircraftRefs.SwivelLiftFans.SetValue(swivel, fans);
+        }
+
+        // 6 MovingPanels (LiftLouvre_1..6)
+        if (GameRefs.AircraftRefs.SwivelMovingPanelType != null && GameRefs.AircraftRefs.SwivelMovingPanels != null)
+        {
+            var panels = Array.CreateInstance(GameRefs.AircraftRefs.SwivelMovingPanelType, louvres.Length);
+            for (int i = 0; i < louvres.Length; i++)
+            {
+                object p = Activator.CreateInstance(GameRefs.AircraftRefs.SwivelMovingPanelType);
+                GameRefs.AircraftRefs.MovingPanelTransform?.SetValue(p, louvres[i]);
+                GameRefs.AircraftRefs.MovingPanelMinRotation?.SetValue(p, Vector3.zero);
+                GameRefs.AircraftRefs.MovingPanelMaxRotation?.SetValue(p, new Vector3(-LouvresOpenDeg, 0f, 0f));
+                GameRefs.AircraftRefs.MovingPanelExtraDrag?.SetValue(p, 0.04f);
+                GameRefs.AircraftRefs.MovingPanelUnitPart?.SetValue(p, liftBayPart);
+                panels.SetValue(p, i);
+            }
+            GameRefs.AircraftRefs.SwivelMovingPanels.SetValue(swivel, panels);
+        }
+
+        // 6 ThrustDoors (LiftDoor_L/R + LiftVane_1..4)
+        if (GameRefs.AircraftRefs.SwivelThrustDoorType != null && GameRefs.AircraftRefs.SwivelThrustDoors != null)
+        {
+            var list = Array.CreateInstance(GameRefs.AircraftRefs.SwivelThrustDoorType, 6);
+            Transform[] doorTfs = { doors[0], doors[1], vanes[0], vanes[1], vanes[2], vanes[3] };
+            Vector3[] maxAngles =
+            {
+                new Vector3(0f, 0f, -LiftDoorsOpenDeg),
+                new Vector3(0f, 0f, LiftDoorsOpenDeg),
+                new Vector3(LiftVanesDeflectDeg, 0f, 0f),
+                new Vector3(LiftVanesDeflectDeg, 0f, 0f),
+                new Vector3(LiftVanesDeflectDeg, 0f, 0f),
+                new Vector3(LiftVanesDeflectDeg, 0f, 0f),
+            };
+            for (int i = 0; i < 6; i++)
+            {
+                object d = Activator.CreateInstance(GameRefs.AircraftRefs.SwivelThrustDoorType);
+                GameRefs.AircraftRefs.ThrustDoorTransform?.SetValue(d, doorTfs[i]);
+                GameRefs.AircraftRefs.ThrustDoorMinAngle?.SetValue(d, Vector3.zero);
+                GameRefs.AircraftRefs.ThrustDoorMaxAngle?.SetValue(d, maxAngles[i]);
+                list.SetValue(d, i);
+            }
+            GameRefs.AircraftRefs.SwivelThrustDoors.SetValue(swivel, list);
+        }
+
+        // 5 RCS Thrusters
+        if (GameRefs.AircraftRefs.SwivelThrusterType != null && GameRefs.AircraftRefs.SwivelThrusters != null)
+        {
+            var thrusters = Array.CreateInstance(GameRefs.AircraftRefs.SwivelThrusterType, rcs.Length);
+            UnitPart rootPart = aircraft.GetComponent<UnitPart>();
+            for (int i = 0; i < rcs.Length; i++)
+            {
+                object t = Activator.CreateInstance(GameRefs.AircraftRefs.SwivelThrusterType);
+                GameRefs.AircraftRefs.ThrusterJet?.SetValue(t, i % 2 == 0 ? jetL : jetR);
+                GameRefs.AircraftRefs.ThrusterPart?.SetValue(t, rootPart);
+                GameRefs.AircraftRefs.ThrusterThrustTransform?.SetValue(t, rcs[i]);
+                GameRefs.AircraftRefs.ThrusterMaxThrust?.SetValue(t, 11000f);
+                GameRefs.AircraftRefs.ThrusterRollFactor?.SetValue(t, i == 1 ? -1f : i == 2 ? 1f : 0f);
+                GameRefs.AircraftRefs.ThrusterMinSwivel?.SetValue(t, 0.25f);
+                GameRefs.AircraftRefs.ThrusterMinAlt?.SetValue(t, 0f);
+                GameRefs.AircraftRefs.ThrusterMaxSpeed?.SetValue(t, 139f);
+                thrusters.SetValue(t, i);
+            }
+            GameRefs.AircraftRefs.SwivelThrusters.SetValue(swivel, thrusters);
+        }
+    }
+
+    private static float ReadFloat(FieldInfo field, object obj, float fallback)
+    {
+        if (field == null || obj == null) return fallback;
+        object val = field.GetValue(obj);
+        return val is float f ? f : fallback;
+    }
+
+    private static AeroPart ResolveAeroPart(Dictionary<string, Transform> nodes, string name, Aircraft aircraft)
+    {
+        if (nodes != null && nodes.TryGetValue(name, out Transform t) && t != null)
+        {
+            AeroPart part = t.GetComponentInParent<AeroPart>(true);
+            if (part != null) return part;
+        }
+        return aircraft.GetComponent<AeroPart>();
+    }
+
+    private static Transform FindNode(Dictionary<string, Transform> nodes, string key, Transform fallbackParent)
+    {
+        if (nodes != null && nodes.TryGetValue(key, out Transform t) && t != null) return t;
+        var go = new GameObject(key);
+        go.transform.SetParent(fallbackParent, false);
+        if (nodes != null) nodes[key] = go.transform;
+        return go.transform;
+    }
+
+    private static Transform FindNodeOrNull(Dictionary<string, Transform> nodes, string key) =>
+        nodes != null && nodes.TryGetValue(key, out Transform t) ? t : null;
+}

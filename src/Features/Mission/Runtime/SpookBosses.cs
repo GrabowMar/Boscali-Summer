@@ -1,6 +1,7 @@
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using UnityEngine;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -55,8 +56,13 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
 
     public static SpookConfig Settings { get; private set; }
 
+    private const float HudPollInterval = 0.25f;
+
     private int creditedGen = -1;
     private KaijuDirector watched;
+    private HudLineHandle hudLine;
+    private float nextHudPoll;
+    private bool hudHasText;
 
     public void Configure(SpookConfig spookSettings, ManualLogSource logger)
     {
@@ -70,6 +76,9 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         creditedGen = -1;
+        nextHudPoll = 0f;
+        hudHasText = false;
+        hudLine?.Clear();
         GhostSide.Forget();
         HellSide.Side.Forget();
     }
@@ -77,6 +86,8 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
     private void OnDestroy()
     {
         ResetForScene();
+        hudLine?.Release();
+        hudLine = null;
         if (watched != null) watched.Defeated -= OnKaijuDefeated;
         watched = null;
         FallenAce.Defeated -= OnAceDefeated;
@@ -97,7 +108,36 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
             watched = boss;
         }
         if (boss != null && boss.Dead) CreditKaiju(boss.Generation);
+
+        float now = Time.unscaledTime;
+        if (now < nextHudPoll) return;
+        nextHudPoll = now + HudPollInterval;
+        PollHud();
     }
+
+    private void PollHud()
+    {
+        if (TryReadActiveHud(out string title, out string detail, out float bar, out HudTone tone))
+        {
+            if (!HudBus.Bound) return;
+            if (hudLine == null) hudLine = HudBus.Acquire(this, "spook", "anomaly");
+            if (hudLine == null) return;
+            hudLine.Set(tone, title, detail, bar);
+            hudHasText = true;
+            return;
+        }
+        if (hudHasText && hudLine != null)
+        {
+            hudLine.Clear();
+            hudHasText = false;
+        }
+    }
+
+    private static bool TryReadActiveHud(out string title, out string detail, out float bar, out HudTone tone) =>
+        KaijuDirector.TryReadHud(out title, out detail, out bar, out tone) ||
+        HellGate.TryReadHud(out title, out detail, out bar, out tone) ||
+        FallenAce.TryReadHud(out title, out detail, out bar, out tone) ||
+        GigaflyBoss.TryReadHud(out title, out detail, out bar, out tone);
 
     private void OnKaijuDefeated() => CreditKaiju(KaijuDirector.Instance != null ? KaijuDirector.Instance.Generation : -1);
 
@@ -148,7 +188,14 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         string line = boss == SpookBoss.Kaiju ? kaiju.Summon() : boss == SpookBoss.HellsArmy ? HellGate.Spawn()
             : boss == SpookBoss.Gigafly ? GigaflyBoss.Spawn() : FallenAce.Spawn(Settings);
 
-        if (Active == boss) SpookAudio.Play(boss == SpookBoss.Kaiju ? SpookAudio.Wake : boss == SpookBoss.HellsArmy ? SpookAudio.Gate : SpookAudio.Ace, 1f);
+        if (Active == boss)
+        {
+            string cue = boss == SpookBoss.Kaiju ? SpookAudio.Wake
+                : boss == SpookBoss.HellsArmy ? SpookAudio.Gate
+                : boss == SpookBoss.Gigafly && SfxClips.Get(SpookAudio.Gigafly) != null ? SpookAudio.Gigafly
+                : SpookAudio.Ace;
+            SpookAudio.Play(cue, 1f);
+        }
         return line;
     }
 

@@ -75,6 +75,13 @@ internal static partial class MfdTerrainRelief
     private static int lastControlBakeRevision = -1;
     private static bool cameraWasMoving;
     private static float nextIconRefresh;
+    // Bumped when anything every icon's placement depends on changes; a cached placement is only reused within one epoch.
+    private static int placeEpoch;
+    // Bumped by every full icon pass: between two, a zoom or pan keeps each icon's look and only moves it.
+    private static int lookEpoch;
+    private static Matrix4x4 lookToUi;
+    private static float placedIconSize = -1f, nextPlaceRefresh;
+    private static bool placedSymbols;
     private static GameObject sceneRoot;
     private static readonly List<Mesh> meshes = new List<Mesh>(18);
     private static readonly List<MeshCollider> colliders = new List<MeshCollider>(17);
@@ -94,6 +101,18 @@ internal static partial class MfdTerrainRelief
         internal float X, Z, Depth, Altitude;
         internal bool Airborne;
         internal Vector3 NativeScale;
+        // What vanilla handed the last full placement and what it produced: a still icon only gets its transform back.
+        internal int Epoch = -1;
+        internal Vector3 KeyPosition, KeyScale, OutPosition, OutScale;
+        internal Quaternion KeyRotation, OutRotation;
+        internal Color KeyColor;
+        internal bool KeyShown, KeySelected;
+        // What a zoom or pan keeps of the last full placement: the glyph scale per unit of MapSymbology.Overview (zero
+        // when the zoom never resizes it), that overview, whether a stem showed, and the look epoch Remember saw.
+        internal Vector3 Unit;
+        internal float Overview;
+        internal bool Stem;
+        internal int LookEpoch = -1;
     }
 
     private static GameObject mapImageSource;
@@ -143,7 +162,7 @@ internal static partial class MfdTerrainRelief
     private static readonly HashSet<MapIcon> selectedSet = new HashSet<MapIcon>();
     private static int selectedSeen = -1;
 
-    private static Matrix4x4 modelToUi, modelToImage, modelToParent;
+    private static Matrix4x4 modelToUi, modelToImage, modelToParent, parentToWorld;
     private static Transform fastParent;
 
     private static Vector4 modelDepth;
@@ -167,12 +186,17 @@ internal static partial class MfdTerrainRelief
     private static Material gridMaterial;
     private static readonly Color32 MinorGrid = new Color32(88, 125, 132, 36);
     private static readonly Color32 MajorGrid = new Color32(112, 150, 158, 72);
-    private static readonly Color32 BorderGrid = new Color32(138, 196, 206, 135);
+    // The relief runs on past the edge under a veil; a crisp, light line marks where the data ends (2026-12-07).
+    private static readonly Color32 BorderGrid = new Color32(132, 176, 184, 120);
     private static Material waterMaterial;
+    private static Material veilMaterial;
     private static Texture2D styleTexture;
     private static Camera camera;
     private static RenderTexture texture;
     private static RawImage view;
+    // Minis have their own overlay, so a unit moving redraws a few thousand triangles, not the 1.5M-triangle relief.
+    private static RenderTexture minisTexture;
+    private static RawImage minisView;
     private static AircraftTrailGraphic aircraftTrails;
     private static float nextTrailSample;
     private static Image nativeImage;
@@ -369,24 +393,24 @@ internal static partial class MfdTerrainRelief
         if (!ready && !LoadHeightfield()) return;
         bool opening = sceneRoot == null || !sceneRoot.activeSelf;
 
-        if ((sceneRoot == null || tilesBuilt < TileCount) && !BuildScene()) return;
+        if ((sceneRoot == null || tilesBuilt < BuildSteps || pendingBakes.Count > 0) && !BuildScene()) return;
         AvBind.Active(sceneRoot, true);
-        if (view == null || view.transform.parent != map.mapBackground.transform)
+        if (view == null || minisView == null || view.transform.parent != map.mapBackground.transform)
         {
             if (view != null) Object.Destroy(view.gameObject);
-            var ui = new GameObject("NOAvionics.IntelligenceTerrain", typeof(RectTransform), typeof(RawImage));
-            ui.transform.SetParent(map.mapBackground.transform, false);
-            view = ui.GetComponent<RawImage>();
-            AvLay.Fill(view.rectTransform);
-            view.raycastTarget = false;
-            view.texture = texture;
+            if (minisView != null) Object.Destroy(minisView.gameObject);
+            view = RawLayer("NOAvionics.IntelligenceTerrain", map.mapBackground.transform, texture);
+            minisView = RawLayer("NOAvionics.MapMinisLayer", map.mapBackground.transform, minisTexture);
             view.transform.SetAsFirstSibling();
+            minisView.transform.SetSiblingIndex(1);
         }
         else
         {
             AvBind.Active(view, true);
+            AvBind.Active(minisView, true);
             view.enabled = true;
             if (view.texture != texture) view.texture = texture;
+            if (minisView.texture != minisTexture) minisView.texture = minisTexture;
         }
         if (aircraftTrails == null || aircraftTrails.transform.parent != map.mapBackground.transform)
         {
@@ -413,9 +437,11 @@ internal static partial class MfdTerrainRelief
         }
         image.enabled = true;
         drawingFrame = -1;
-        AvBind.Color(view, Color.white.WithAlpha(
-            Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value)));
+        Color reliefTint = Color.white.WithAlpha(Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value));
+        AvBind.Color(view, reliefTint);
+        AvBind.Color(minisView, reliefTint);
         if (view.transform.GetSiblingIndex() != 0) view.transform.SetAsFirstSibling();
+        if (minisView.transform.GetSiblingIndex() != 1) minisView.transform.SetSiblingIndex(1);
 
         selectedSet.Clear();
         for (int i = 0; i < map.selectedIcons.Count && i < MaximumIcons; i++)
@@ -428,7 +454,11 @@ internal static partial class MfdTerrainRelief
         bool cameraMoved = UpdateViewportCamera(map);
         HideNativeGrid();
         CaptureFieldLayers();
-        if (UpdateMinis()) renderDirty = true;
+        // Only the camera fallback still bakes the minis into the terrain; the direct path redraws just their overlay.
+        bool minisChanged = UpdateMinis();
+        if (minisChanged && directBroken) renderDirty = true;
+        bool minisOn = minisShown && !directBroken;
+        if (minisView.enabled != minisOn) minisView.enabled = minisOn;
 
         bool throttleMoving = cameraMoved && cameraWasMoving && Time.unscaledTime < nextMovingRender;
         bool renderNow = renderDirty || (cameraMoved && !throttleMoving);
@@ -453,11 +483,15 @@ internal static partial class MfdTerrainRelief
             lastCameraSize = camera.orthographicSize;
             lastCameraAspect = camera.aspect;
         }
-        else if (cameraMoved)
+        else
         {
-            camera.transform.SetLocalPositionAndRotation(lastCameraPosition, lastCameraRotation);
-            camera.orthographicSize = lastCameraSize;
-            camera.aspect = lastCameraAspect;
+            if (cameraMoved)
+            {
+                camera.transform.SetLocalPositionAndRotation(lastCameraPosition, lastCameraRotation);
+                camera.orthographicSize = lastCameraSize;
+                camera.aspect = lastCameraAspect;
+            }
+            if (minisChanged) DrawMinis();
         }
         Matrix4x4 imageTransform = map.mapImage.transform.localToWorldMatrix;
         Matrix4x4 viewportTransform = map.mapBackground.transform.localToWorldMatrix;
@@ -468,10 +502,33 @@ internal static partial class MfdTerrainRelief
 
         if (opening && map.mapIcons != null)
             foreach (MapIcon icon in map.mapIcons) ProjectIcon(icon, map.mapDisplayFactor);
-        if (renderNow || hierarchyMoved || selectionChanged || Time.unscaledTime >= nextIconRefresh)
+        // Vanilla re-places every icon within five frames and every objective marker each second, so a still view only
+        // needs the sweep that drops destroyed icons' stems; the full pass (about a millisecond) waits for the view to move.
+        bool viewChanged = renderNow || hierarchyMoved || selectionChanged;
+        float iconSize = MapSymbology.SizeFactor();
+        bool symbols = MapSymbology.Enabled;
+        bool lookChanged = opening || iconSize != placedIconSize || symbols != placedSymbols;
+        // The one-second refresh bounds how long an input the cache key misses could leave an icon stale.
+        if (viewChanged || lookChanged || Time.unscaledTime >= nextPlaceRefresh)
         {
-            ReprojectCachedIcons();
-            ReprojectCachedMarkers();
+            placeEpoch++;
+            placedIconSize = iconSize;
+            placedSymbols = symbols;
+            nextPlaceRefresh = Time.unscaledTime + 1f;
+        }
+        // A zoom or pan only scales and shifts the projection, so icons keep the look of their last full pass and move.
+        bool move = viewChanged && poseExact && !lookChanged && !hierarchyMoved && !selectionChanged &&
+            Scaled(modelToUi, lookToUi);
+        if (lookChanged || (viewChanged && !move))
+        {
+            lookEpoch++;
+            // A look change with the view still reaches icons only as vanilla re-sends them: the next move must be full.
+            lookToUi = viewChanged && poseExact ? modelToUi : default;
+        }
+        if (viewChanged || Time.unscaledTime >= nextIconRefresh)
+        {
+            ReprojectCachedIcons(place: viewChanged, move);
+            if (viewChanged) ReprojectCachedMarkers();
             nextIconRefresh = Time.unscaledTime + .2f;
         }
         lastImageTransform = imageTransform;
@@ -483,9 +540,40 @@ internal static partial class MfdTerrainRelief
         MfdMapOrbitControls.Tick(map);
     }
 
+    private static RawImage RawLayer(string name, Transform parent, Texture content)
+    {
+        var ui = new GameObject(name, typeof(RectTransform), typeof(RawImage));
+        ui.transform.SetParent(parent, false);
+        var image = ui.GetComponent<RawImage>();
+        AvLay.Fill(image.rectTransform);
+        image.raycastTarget = false;
+        image.texture = content;
+        return image;
+    }
+
+    private static RenderTexture ReliefTarget(string name, int width, int height) =>
+        new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { name = name, filterMode = FilterMode.Bilinear };
+
+    private static void DrawMinis()
+    {
+        RenderTexture before = RenderTexture.active;
+        try
+        {
+            if (minisTexture == null || camera == null || (!minisTexture.IsCreated() && !minisTexture.Create())) return;
+            DrawDirect(terrain: false);
+        }
+        catch (Exception error)
+        {
+            directBroken = true;
+            renderDirty = true;
+            Plugin.Logger.LogWarning("[MAP] Direct minis draw failed, rendering through the camera: " + error.Message);
+        }
+        finally { RenderTexture.active = before; }
+    }
+
     private static bool RenderTerrain()
     {
-        if (texture == null || camera == null) return false;
+        if (texture == null || minisTexture == null || camera == null) return false;
         SetHaze();
         if (!directBroken)
         {
@@ -493,7 +581,8 @@ internal static partial class MfdTerrainRelief
             try
             {
                 if (!texture.IsCreated() && !texture.Create()) return false;
-                DrawDirect();
+                if (!minisTexture.IsCreated() && !minisTexture.Create()) return false;
+                DrawDirect(terrain: true);
                 return true;
             }
             catch (Exception error)
@@ -545,11 +634,47 @@ internal static partial class MfdTerrainRelief
         set { directBroken = value; renderDirty = true; }
     }
 
-    private static void DrawDirect()
+    private static void DrawDirect(bool terrain)
     {
         drawCommands ??= new CommandBuffer { name = "NOAvionics.ReliefDraw" };
         CommandBuffer commands = drawCommands;
         commands.Clear();
+        for (int i = 0; i < FogKeywords.Length; i++)
+        {
+            fogWasOn[i] = Shader.IsKeywordEnabled(FogKeywords[i]);
+            if (fogWasOn[i]) commands.DisableShaderKeyword(FogKeywords[i]);
+        }
+        Renderer minis = MapMinis.Renderer;
+        if (terrain) AppendTerrain(commands, minis);
+
+        commands.SetRenderTarget(minisTexture);
+        commands.ClearRenderTarget(true, true, Color.clear);
+        if (minis != null && !MapMinis.Empty)
+        {
+            commands.SetViewProjectionMatrices(camera.worldToCameraMatrix, camera.projectionMatrix);
+            commands.DrawRenderer(minis, minis.sharedMaterial, 0, PassOf(minis.sharedMaterial));
+        }
+        for (int i = 0; i < FogKeywords.Length; i++)
+            if (fogWasOn[i]) commands.EnableShaderKeyword(FogKeywords[i]);
+
+        bool fog = RenderSettings.fog;
+        RenderSettings.fog = false;
+        try { Graphics.ExecuteCommandBuffer(commands); }
+        finally { RenderSettings.fog = fog; }
+    }
+
+    private static int PassOf(Material material)
+    {
+        if (!drawPasses.TryGetValue(material, out int pass))
+        {
+            pass = Mathf.Max(0, material.FindPass("ForwardLit"));
+            drawPasses.Add(material, pass);
+        }
+        return pass;
+    }
+
+    private static void AppendTerrain(CommandBuffer commands, Renderer minis)
+    {
         sceneRoot.GetComponentsInChildren(false, sceneRenderers);
         drawOrder.Clear();
         drawDepth.Clear();
@@ -559,7 +684,7 @@ internal static partial class MfdTerrainRelief
         for (int i = 0; i < sceneRenderers.Count; i++)
         {
             Renderer renderer = sceneRenderers[i];
-            if (!renderer.enabled || renderer.gameObject.layer != TerrainLayer) continue;
+            if (!renderer.enabled || renderer.gameObject.layer != TerrainLayer || ReferenceEquals(renderer, minis)) continue;
             Bounds bounds = renderer.bounds;
             if (!GeometryUtility.TestPlanesAABB(drawPlanes, bounds)) continue;
             Material material = renderer.sharedMaterial;
@@ -578,28 +703,11 @@ internal static partial class MfdTerrainRelief
         Color clear = QualitySettings.activeColorSpace == ColorSpace.Linear ? camera.backgroundColor.linear : camera.backgroundColor;
         commands.ClearRenderTarget(true, true, clear);
         commands.SetViewProjectionMatrices(camera.worldToCameraMatrix, camera.projectionMatrix);
-        for (int i = 0; i < FogKeywords.Length; i++)
-        {
-            fogWasOn[i] = Shader.IsKeywordEnabled(FogKeywords[i]);
-            if (fogWasOn[i]) commands.DisableShaderKeyword(FogKeywords[i]);
-        }
         for (int i = 0; i < drawOrder.Count; i++)
         {
             Material material = drawOrder[i].sharedMaterial;
-            if (!drawPasses.TryGetValue(material, out int pass))
-            {
-                pass = Mathf.Max(0, material.FindPass("ForwardLit"));
-                drawPasses.Add(material, pass);
-            }
-            commands.DrawRenderer(drawOrder[i], material, 0, pass);
+            commands.DrawRenderer(drawOrder[i], material, 0, PassOf(material));
         }
-        for (int i = 0; i < FogKeywords.Length; i++)
-            if (fogWasOn[i]) commands.EnableShaderKeyword(FogKeywords[i]);
-
-        bool fog = RenderSettings.fog;
-        RenderSettings.fog = false;
-        try { Graphics.ExecuteCommandBuffer(commands); }
-        finally { RenderSettings.fog = fog; }
     }
 
     private static bool UpdateViewportCamera(DynamicMap map)
@@ -628,19 +736,18 @@ internal static partial class MfdTerrainRelief
             renderWidth = Mathf.Min(widthLimit, Mathf.RoundToInt(640f * aspect));
             renderHeight = Mathf.RoundToInt(renderWidth / aspect);
         }
-        if (texture == null || texture.width != renderWidth || texture.height != renderHeight)
+        if (texture == null || minisTexture == null || texture.width != renderWidth || texture.height != renderHeight)
         {
             if (texture != null) { texture.Release(); Object.Destroy(texture); }
-            texture = new RenderTexture(renderWidth, renderHeight, 24, RenderTextureFormat.ARGB32)
-            {
-                name = "NOAvionics.IntelligenceTerrain",
-                filterMode = FilterMode.Bilinear
-            };
+            if (minisTexture != null) { minisTexture.Release(); Object.Destroy(minisTexture); }
+            texture = ReliefTarget("NOAvionics.IntelligenceTerrain", renderWidth, renderHeight);
+            minisTexture = ReliefTarget("NOAvionics.MapMinis", renderWidth, renderHeight);
             camera.targetTexture = texture;
             view.texture = texture;
+            minisView.texture = minisTexture;
             renderDirty = true;
         }
-        else if (!texture.IsCreated()) renderDirty = true;
+        else if (!texture.IsCreated() || !minisTexture.IsCreated()) renderDirty = true;
         camera.aspect = aspect;
         if (Mathf.Abs(aspect - lastCameraAspect) > .001f) renderDirty = true;
 
@@ -663,6 +770,11 @@ internal static partial class MfdTerrainRelief
         {
             view.enabled = false;
             if (park) AvBind.Active(view, false);
+        }
+        if (minisView != null)
+        {
+            minisView.enabled = false;
+            if (park) AvBind.Active(minisView, false);
         }
         drawingFrame = -1;
         cursorSampleValid = false;
@@ -758,6 +870,8 @@ internal static partial class MfdTerrainRelief
         {
             if (view != null) Object.Destroy(view.gameObject);
             view = null;
+            if (minisView != null) Object.Destroy(minisView.gameObject);
+            minisView = null;
             if (aircraftTrails != null) Object.Destroy(aircraftTrails.gameObject);
             aircraftTrails = null;
         }
@@ -775,15 +889,20 @@ internal static partial class MfdTerrainRelief
 
         if (sceneRoot != null) sceneRoot.SetActive(false);
         if (texture != null) texture.Release();
+        if (minisTexture != null) minisTexture.Release();
     }
 
     internal static void Release()
     {
         Restore();
+        WaitForBakes();
         if (sceneRoot != null) Object.Destroy(sceneRoot);
         sceneRoot = null;
         foreach (Mesh mesh in meshes) if (mesh != null) Object.Destroy(mesh);
         meshes.Clear();
+        pyramid = null;
+        ringSea = null;
+        borderDry = null;
         colliders.Clear();
         controlRenderers.Clear();
         if (groundMaterial != null) Object.Destroy(groundMaterial);
@@ -791,9 +910,11 @@ internal static partial class MfdTerrainRelief
         if (seaControlMaterial != null) Object.Destroy(seaControlMaterial);
         if (gridMaterial != null) Object.Destroy(gridMaterial);
         if (waterMaterial != null) Object.Destroy(waterMaterial);
-        groundMaterial = controlMaterial = seaControlMaterial = gridMaterial = waterMaterial = null;
+        if (veilMaterial != null) Object.Destroy(veilMaterial);
+        groundMaterial = controlMaterial = seaControlMaterial = gridMaterial = waterMaterial = veilMaterial = null;
         if (texture != null) { texture.Release(); Object.Destroy(texture); }
-        texture = null;
+        if (minisTexture != null) { minisTexture.Release(); Object.Destroy(minisTexture); }
+        texture = minisTexture = null;
         renderRequest.destination = null;
         camera = null;
         drawingFrame = -1;

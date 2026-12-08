@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,6 +19,9 @@ internal static class RadGhostLook
 
         public static readonly Profile HellVehicle = new Profile
             { NoiseScale = 0.35f, FarDistance = 3000f, EmberRate = 150f, EmberScale = 1.5f, Hell = true };
+
+        public static readonly Profile HellBuilding = new Profile
+            { NoiseScale = 0.07f, FarDistance = 12000f, EmberRate = 14f, EmberScale = 3f, Hell = true };
     }
 
     internal sealed class Handle
@@ -26,8 +30,15 @@ internal static class RadGhostLook
         private readonly List<Renderer> renderers = new List<Renderer>();
         private readonly List<Material[]> originals = new List<Material[]>();
         private readonly Material material;
+        private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         private readonly ParticleSystem embers;
         private readonly float rate;
+        private readonly bool isRadGhost;
+        private float strength = 1f;
+        private float shimmerCm;
+        private float emberMultiplier = 1f;
+        private Color phaseTint = Color.white;
+        private Vector4 anchorPos;
         private bool removed;
 
         public bool Alive => !removed && Root != null;
@@ -36,15 +47,12 @@ internal static class RadGhostLook
         {
             Root = root;
             rate = profile.EmberRate;
-            Shader shader = profile.Hell ? SpookAssets.Hellfire : SpookAssets.RadGhost;
-            if (shader != null)
-            {
-                material = new Material(shader) { name = profile.Hell ? "BoscaliSummer.Hellfire" : "BoscaliSummer.RadGhost" };
-                material.SetFloat(NoiseScaleId, profile.NoiseScale);
-                material.SetFloat(ScanDensityId, profile.ScanDensity);
-                material.SetFloat(ShimmerId, profile.ShimmerCm);
-                material.SetFloat(FarId, profile.FarDistance);
-            }
+            shimmerCm = profile.ShimmerCm;
+            isRadGhost = !profile.Hell;
+            material = GetSharedMaterial(profile);
+            Vector3 rootPos = root.transform.position;
+            anchorPos = new Vector4(rootPos.x, rootPos.y, rootPos.z, 0f);
+
             Renderer largest = null;
             float best = -1f;
             foreach (Renderer r in RenderersOf(root))
@@ -62,30 +70,77 @@ internal static class RadGhostLook
                 r.sharedMaterials = ghost;
             }
             if (largest != null) embers = Embers(largest, root.transform, profile);
+            ApplyProperties();
         }
 
-        public void SetStrength(float strength)
+        public void SetStrength(float value)
         {
-            strength = Mathf.Clamp01(strength);
-            if (material != null) material.SetFloat(StrengthId, strength);
+            strength = Mathf.Clamp01(value);
+            ApplyProperties();
+            UpdateEmbers();
+        }
+
+        public void SetPhaseTint(Color tint)
+        {
+            phaseTint = tint;
+            ApplyProperties();
+        }
+
+        public void SetAnchor(Vector3 pos)
+        {
+            anchorPos = new Vector4(pos.x, pos.y, pos.z, 0f);
+            ApplyProperties();
+        }
+
+        internal void SetVisualBoost(float shimmer, float emberScale)
+        {
+            shimmerCm = shimmer;
+            emberMultiplier = Mathf.Max(0f, emberScale);
+            ApplyProperties();
+            UpdateEmbers();
+        }
+
+        private void UpdateEmbers()
+        {
             if (embers == null) return;
             ParticleSystem.EmissionModule emission = embers.emission;
-            emission.rateOverTime = rate * strength * FxBus.Scales.Particles;
+            emission.rateOverTime = rate * strength * emberMultiplier * FxBus.Scales.Particles;
+        }
+
+        private void ApplyProperties()
+        {
+            if (removed || material == null) return;
+            block.SetFloat(StrengthId, strength);
+            if (isRadGhost)
+            {
+                block.SetColor(PhaseTintId, phaseTint);
+                block.SetVector(AnchorPosId, anchorPos);
+                block.SetFloat(ShimmerId, shimmerCm);
+            }
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null) r.SetPropertyBlock(block);
+            }
         }
 
         public void Remove()
         {
+            if (removed) return;
             removed = true;
             for (int i = 0; i < renderers.Count; i++)
             {
-                if (renderers[i] == null) continue;
+                Renderer r = renderers[i];
+                if (r == null) continue;
 
-                foreach (Material worn in renderers[i].sharedMaterials)
-                    if (worn != null && worn != material && material != null && worn.shader == material.shader) UnityEngine.Object.Destroy(worn);
-                renderers[i].sharedMaterials = originals[i];
+                foreach (Material worn in r.sharedMaterials)
+                    if (worn != null && worn != material && material != null && worn.shader == material.shader)
+                        UnityEngine.Object.Destroy(worn);
+                r.SetPropertyBlock(null);
+                r.sharedMaterials = originals[i];
             }
             renderers.Clear();
-            if (material != null) UnityEngine.Object.Destroy(material);
+            originals.Clear();
             if (embers != null) UnityEngine.Object.Destroy(embers.gameObject);
             Live.Remove(this);
         }
@@ -96,18 +151,59 @@ internal static class RadGhostLook
     private static readonly int ShimmerId = Shader.PropertyToID("_ShimmerScale");
     private static readonly int FarId = Shader.PropertyToID("_FarDistance");
     private static readonly int StrengthId = Shader.PropertyToID("_Strength");
+    private static readonly int PhaseTintId = Shader.PropertyToID("_PhaseTint");
+    private static readonly int AnchorPosId = Shader.PropertyToID("_AnchorPos");
     private static readonly List<Handle> Live = new List<Handle>();
+    private static readonly Dictionary<Profile, Material> SharedMaterials = new Dictionary<Profile, Material>();
+    private static readonly List<Renderer> ScanScratch = new List<Renderer>();
+    private static readonly List<Renderer> PartScanScratch = new List<Renderer>();
+    private static readonly string[] EffectWords =
+    {
+        "muzzle", "flash", "flame", "exhaust", "trail", "tracer", "smoke", "spark", "beam",
+        "afterburner", "burner", "jetwash", "flare", "chaff"
+    };
+    private static Material glowMaterial;
     private static Gradient emberColour, fireColour;
+
+    private static Material GlowMaterial => glowMaterial != null ? glowMaterial : (glowMaterial = GlowFx.Glow);
+
+    private static Material GetSharedMaterial(Profile profile)
+    {
+        if (SharedMaterials.TryGetValue(profile, out Material mat) && mat != null) return mat;
+        Shader shader = profile.Hell ? SpookAssets.Hellfire : SpookAssets.RadGhost;
+        if (shader == null) return null;
+        mat = new Material(shader)
+        {
+            name = profile.Hell ? "BoscaliSummer.Hellfire" : "BoscaliSummer.RadGhost",
+            enableInstancing = true
+        };
+        mat.SetFloat(NoiseScaleId, profile.NoiseScale);
+        mat.SetFloat(FarId, profile.FarDistance);
+        if (!profile.Hell)
+        {
+            mat.SetFloat(ScanDensityId, profile.ScanDensity);
+            mat.SetFloat(ShimmerId, profile.ShimmerCm);
+        }
+        SharedMaterials[profile] = mat;
+        return mat;
+    }
+
+    internal static Handle Find(GameObject root)
+    {
+        if (root == null) return null;
+        for (int i = Live.Count - 1; i >= 0; i--)
+        {
+            Handle h = Live[i];
+            if (!h.Alive) h.Remove();
+            else if (h.Root == root) return h;
+        }
+        return null;
+    }
 
     public static Handle Apply(GameObject root, Profile profile, float strength = 1f)
     {
         if (root == null || profile == null) return null;
-        Handle found = null;
-        for (int i = Live.Count - 1; i >= 0; i--)
-        {
-            if (!Live[i].Alive) Live[i].Remove();
-            else if (Live[i].Root == root) found = Live[i];
-        }
+        Handle found = Find(root);
         if (found == null)
         {
             found = new Handle(root, profile);
@@ -141,16 +237,90 @@ internal static class RadGhostLook
         for (int i = Live.Count - 1; i >= 0; i--) Live[i].Remove();
     }
 
+    internal static void ReleaseCaches()
+    {
+        RemoveAll();
+        foreach (Material mat in SharedMaterials.Values)
+            if (mat != null) UnityEngine.Object.Destroy(mat);
+        SharedMaterials.Clear();
+        glowMaterial = null;
+        emberColour = null;
+        fireColour = null;
+    }
+
     internal static List<Renderer> RenderersOf(GameObject root)
     {
         var found = new List<Renderer>();
-        root.GetComponentsInChildren(true, found);
-        if (!root.TryGetComponent(out Unit unit) || unit.partLookup == null) return found;
-        foreach (UnitPart part in unit.partLookup)
-            if (part != null && !part.transform.IsChildOf(root.transform))
-                foreach (Renderer r in part.GetComponentsInChildren<Renderer>(true))
-                    if (!found.Contains(r)) found.Add(r);
+        ScanScratch.Clear();
+        root.GetComponentsInChildren(true, ScanScratch);
+        Aircraft aircraft = root.GetComponent<Aircraft>();
+        Renderer[] cockpitRenderers = aircraft != null ? aircraft.cockpitRenderers : null;
+
+        for (int i = 0; i < ScanScratch.Count; i++)
+            TryAddRenderer(found, ScanScratch[i], cockpitRenderers, aircraft != null);
+
+        if (root.TryGetComponent(out Unit unit) && unit.partLookup != null)
+        {
+            for (int i = 0; i < unit.partLookup.Count; i++)
+            {
+                UnitPart part = unit.partLookup[i];
+                if (part == null || part.transform.IsChildOf(root.transform)) continue;
+                PartScanScratch.Clear();
+                part.GetComponentsInChildren(true, PartScanScratch);
+                for (int j = 0; j < PartScanScratch.Count; j++)
+                {
+                    Renderer r = PartScanScratch[j];
+                    if (!found.Contains(r)) TryAddRenderer(found, r, cockpitRenderers, aircraft != null);
+                }
+            }
+        }
+        ScanScratch.Clear();
+        PartScanScratch.Clear();
         return found;
+    }
+
+    private static void TryAddRenderer(List<Renderer> found, Renderer r, Renderer[] cockpitRenderers, bool isAircraft)
+    {
+        if (r == null || !(r is MeshRenderer || r is SkinnedMeshRenderer)) return;
+        int layer = r.gameObject.layer;
+        if (layer == PhysicsLayers.Effects || layer == PhysicsLayers.Cockpit ||
+            layer == PhysicsLayers.HUD || layer == PhysicsLayers.UI) return;
+        if (cockpitRenderers != null)
+        {
+            for (int i = 0; i < cockpitRenderers.Length; i++)
+                if (cockpitRenderers[i] == r) return;
+        }
+        if (isAircraft && r.GetComponentInParent<Pilot>(true) != null) return;
+        if (Effect(r) || DebugGeometry(r.transform)) return;
+        found.Add(r);
+    }
+
+    private static bool DebugGeometry(Transform transform)
+    {
+        for (int depth = 0; transform != null && depth < 24; depth++, transform = transform.parent)
+        {
+            string name = transform.name;
+            if (name.Contains("debug", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("marker", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("selection", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("gizmo", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("arrow", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("OpsCompound_", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private static bool Effect(Renderer renderer)
+    {
+        if (renderer.gameObject.layer == PhysicsLayers.Effects || renderer.GetComponentInParent<ParticleSystem>(true) != null) return true;
+        Transform transform = renderer.transform;
+        for (int depth = 0; transform != null && depth < 24; depth++, transform = transform.parent)
+        {
+            string name = transform.name;
+            for (int i = 0; i < EffectWords.Length; i++)
+                if (name.Contains(EffectWords[i], StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     private static Mesh MeshOf(Renderer r) => r is SkinnedMeshRenderer skinned ? skinned.sharedMesh
@@ -235,7 +405,7 @@ internal static class RadGhostLook
         shrink.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.3f));
 
         ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = GlowFx.Glow;
+        renderer.sharedMaterial = GlowMaterial;
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;

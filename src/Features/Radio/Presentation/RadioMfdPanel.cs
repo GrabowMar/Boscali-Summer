@@ -101,6 +101,7 @@ internal sealed class RadioMfdPanel : MfdPage
 
     protected override void Compose(AvConsole console)
     {
+        console.FillHeight = true; // the receiver fits its preset rows to the viewport, so it must keep the full height
         BuildReceiver(Console.Page(TabReceiver));
         BuildDeck(Console.Page(TabDeck));
         BuildChannels(Console.Page(TabChannels));

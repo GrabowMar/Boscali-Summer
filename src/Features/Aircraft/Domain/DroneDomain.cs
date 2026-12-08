@@ -7,6 +7,8 @@ namespace BoscaliSummer.Features.Airframes.Domain;
 
 internal enum DroneWeapon : byte { None, Gun, Guided }
 
+internal enum DroneQuarry : byte { None, Air, Ground }
+
 internal static class DroneLink
 {
     public const float FullRangeM = 12000f, MaxRangeM = 40000f;
@@ -50,6 +52,15 @@ internal static class DroneLink
             default: return "";
         }
     }
+
+    // What a steered drone can mark: aircraft and missiles for the AA airframes, ground units for the strikers, nothing for decoys and cargo.
+    public static DroneQuarry Quarry(VanguardRole role, bool manta) => role switch
+    {
+        VanguardRole.Drone => manta ? DroneQuarry.Ground : DroneQuarry.Air,
+        VanguardRole.Sentinel => DroneQuarry.Air,
+        VanguardRole.Gunship or VanguardRole.Scout or VanguardRole.Glider => DroneQuarry.Ground,
+        _ => DroneQuarry.None,
+    };
 
     public static string Callsign(VanguardRole role, int ordinal) => Type(role) + " " + Mathf.Max(1, ordinal);
 

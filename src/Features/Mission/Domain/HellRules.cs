@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Mission.Domain;
@@ -11,7 +12,7 @@ internal static class HellControl
 
     internal static float Advance(float progress, int attackers, int defenders, float seconds)
     {
-        if (!float.IsFinite(seconds) || seconds <= 0f) return progress;
+        if (!float.IsFinite(seconds) || seconds <= 0f || attackers == defenders) return progress;
         float rate = attackers > defenders ? 1f / CaptureSeconds : -1f / ReclaimSeconds;
         return Math.Max(0f, Math.Min(1f, progress + rate * Math.Min(seconds, 2f)));
     }
@@ -35,8 +36,12 @@ internal static class HellRules
     public const int Wardens = 4;
     public const float WardenRing = 360f;
     public const int Anchors = 3;
-    public const float EntryHeight = 45f;
-    public const float DimensionRadius = 14000f;
+    public const float EntryHeight = 180f;
+    public const float EntryFloor = -40f;
+    public const float EntryRadiusFactor = 1.15f;
+    public const float ReentryCooldown = 3f;
+    public const float DimensionRadius = 7500f;
+    public const float DimensionCeiling = 8000f;
 
     private static readonly int[] BaseSize = { 6, 8, 6, 12 };
     private static readonly int[] BaseAir = { 0, 1, 2, 3 };
@@ -67,8 +72,6 @@ internal static class HellRules
 
     public static int AirSize(int index) => Theme(index) == HellTheme.Scouts ? 0 : BaseAir[(int)Theme(index)] + Lap(index) / 2;
 
-    public static int ToSpawn(int index, int alive) => Math.Max(0, Math.Min(Size(index), MaxAlive - alive));
-
     public static int AirToSpawn(int index, int airborne) => Math.Max(0, Math.Min(AirSize(index), MaxAir - airborne));
 
     public static float Delay(int index) => WaveSeconds + (Theme(index) == HellTheme.Horde ? BreatherSeconds : 0f);
@@ -79,9 +82,54 @@ internal static class HellRules
     public static int InvasionToSpawn(int index, int alive, int heldBases, int brokenAnchors) =>
         Math.Max(0, Math.Min(MaxAlive - alive, Math.Min(MaxWave, Size(index) + Math.Min(4, Math.Max(0, heldBases)) * 2) - Math.Max(0, brokenAnchors) * 2));
 
-    public static bool EnteredRift(float previousHeight, float height, float across, float radius) =>
-        previousHeight > EntryHeight && height <= EntryHeight && height >= -10f &&
-        previousHeight - height < 500f && across < radius * 0.9f;
+    public static bool EnteredRift(float height, float across, float radius) =>
+        float.IsFinite(height) && float.IsFinite(across) && float.IsFinite(radius) && radius > 0f &&
+        across >= 0f && across <= radius * EntryRadiusFactor &&
+        height >= EntryFloor && height <= EntryHeight;
+
+    public static void PickFarCorner(float mapW, float mapH, float gateX, float gateZ,
+        IReadOnlyList<(float x, float z)> airbases, float radius, out float cx, out float cz)
+    {
+        float halfX = float.IsFinite(mapW) && mapW > 200f ? mapW * 0.5f : 40000f;
+        float halfZ = float.IsFinite(mapH) && mapH > 200f ? mapH * 0.5f : 40000f;
+        float minHalf = Math.Min(halfX, halfZ);
+        float r = float.IsFinite(radius) && radius > 0f ? radius : DimensionRadius;
+        float inset = Math.Clamp(r * 1.08f, minHalf * 0.2f, minHalf * 0.48f);
+        float gx = float.IsFinite(gateX) ? gateX : 0f;
+        float gz = float.IsFinite(gateZ) ? gateZ : 0f;
+
+        float bestScore = float.NegativeInfinity;
+        cx = halfX - inset;
+        cz = halfZ - inset;
+
+        for (int i = 0; i < 4; i++)
+        {
+            float sx = (i & 1) == 0 ? -1f : 1f;
+            float sz = (i & 2) == 0 ? -1f : 1f;
+            float x = sx * (halfX - inset);
+            float z = sz * (halfZ - inset);
+            float distFromGate = MathF.Sqrt((x - gx) * (x - gx) + (z - gz) * (z - gz));
+            float minAirbase = float.PositiveInfinity;
+            if (airbases != null)
+            {
+                for (int j = 0; j < airbases.Count; j++)
+                {
+                    (float ax, float az) = airbases[j];
+                    if (!float.IsFinite(ax) || !float.IsFinite(az)) continue;
+                    float d = MathF.Sqrt((x - ax) * (x - ax) + (z - az) * (z - az));
+                    if (d < minAirbase) minAirbase = d;
+                }
+            }
+            if (!float.IsFinite(minAirbase)) minAirbase = 0f;
+            float score = minAirbase * 1.5f + distFromGate;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                cx = x;
+                cz = z;
+            }
+        }
+    }
 
     public static bool DimensionWon(int brokenAnchors) => brokenAnchors >= Anchors;
 
@@ -98,7 +146,4 @@ internal static class HellRules
     public static string[] AirRoster(HellTheme theme) => AirNames[(int)theme];
 
     public static string Banner(int index) => "WAVE " + (index + 1) + " · " + Theme(index).ToString().ToUpperInvariant();
-
-    public static bool Crossed(float wasAlong, float along, float across, float radius) =>
-        across <= radius && (wasAlong > 0f) != (along > 0f) && Math.Abs(along - wasAlong) < 500f;
 }

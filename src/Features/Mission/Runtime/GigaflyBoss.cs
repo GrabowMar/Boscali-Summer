@@ -11,6 +11,7 @@ internal static class GigaflyBoss
 {
     internal const string Name = "GIGAFLY";
     private const string Key = "BS_Gigafly";
+    private const float WreckRetentionSeconds = 8f;
 
     public static event Action Defeated;
 
@@ -18,6 +19,10 @@ internal static class GigaflyBoss
 
     public static bool Alive { get; private set; }
 
+    public static bool HasWreck => wreck != null;
+
+    private static Aircraft wreck;
+    private static float wreckDestroyAt = float.NegativeInfinity;
     private static int serial;
 
     // Found by key only: the airframe belongs to the Aircraft feature and may be switched off.
@@ -43,6 +48,7 @@ internal static class GigaflyBoss
         string why = CannotSpawn();
         if (why != null) return why;
         if (Alive) Dismiss();
+        else ClearWreck(destroy: true);
         FactionHQ ghost = GhostSide.Ensure();
         if (ghost == null) return Name + ": NO GHOST SIDE";
         GameManager.GetLocalAircraft(out Aircraft host);
@@ -57,7 +63,7 @@ internal static class GigaflyBoss
             -ahead * MissionUnitOps.CruiseSpeed(definition));
         if (fly == null)
         {
-            FallenAce.Retire();
+            ReleaseGhostSideIfEmpty();
             return Name + ": SPAWN FAILED";
         }
         Current = fly;
@@ -71,22 +77,39 @@ internal static class GigaflyBoss
 
     public static string Dismiss()
     {
-        if (!Alive) return "NO BOSS";
+        bool wasAlive = Alive;
         Aircraft fly = Current;
+        bool hadWreck = wreck != null;
+        if (!wasAlive && !hadWreck) return "NO BOSS";
         Forget();
-        if (fly != null && !fly.disabled)
-        {
-            try { MissionUnitOps.DespawnUnit(fly); }
-            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] GIGAFLY despawn: " + e.Message); }
-        }
-        FallenAce.Retire();
-        return Name + " DISMISSED";
+        if (fly != null) Despawn(fly);
+        ClearWreck(destroy: true);
+        ReleaseGhostSideIfEmpty();
+        return wasAlive ? Name + " DISMISSED" : "NO BOSS";
     }
 
     internal static void Forget()
     {
         Alive = false;
         Current = null;
+    }
+
+    internal static void ForgetAll()
+    {
+        Forget();
+        ClearWreck(destroy: false);
+    }
+
+    internal static void TickWreck(float now)
+    {
+        if (wreck == null)
+        {
+            wreckDestroyAt = float.NegativeInfinity;
+            return;
+        }
+        if (now < wreckDestroyAt) return;
+        ClearWreck(destroy: true);
+        ReleaseGhostSideIfEmpty();
     }
 
     // Server only, from GigaflyDirector.
@@ -98,21 +121,92 @@ internal static class GigaflyBoss
         {
             Plugin.Logger.LogWarning("[Spooktober] GIGAFLY aircraft vanished (not by a kill); the boss is gone.");
             Forget();
-            FallenAce.Retire();
+            ReleaseGhostSideIfEmpty();
             return;
         }
-        if (fly.disabled) Defeat();
+        if (fly.disabled) Defeat(fly);
     }
 
-    private static void Defeat()
+    internal static bool TryReadHud(out string title, out string detail, out float bar, out HudTone tone)
+    {
+        Aircraft fly = Current;
+        if (!Alive || fly == null || fly.disabled)
+        {
+            title = detail = null;
+            bar = -1f;
+            tone = HudTone.Info;
+            return false;
+        }
+        float hull = 1f;
+        if (fly.partLookup != null)
+        {
+            float sum = 0f;
+            int count = 0;
+            foreach (UnitPart part in fly.partLookup)
+            {
+                if (part == null) continue;
+                sum += part.IsDetached() ? 0f : Mathf.Clamp01(part.hitPoints / 100f);
+                count++;
+            }
+            if (count > 0) hull = sum / count;
+        }
+        else if (fly.partDamageTracker != null)
+        {
+            hull = 1f - Mathf.Clamp01(fly.partDamageTracker.GetDetachedRatio());
+        }
+        string rangeText = "";
+        if (GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled)
+        {
+            float km = Vector3.Distance(host.transform.position, fly.transform.position) / 1000f;
+            rangeText = " · " + km.ToString("0.0") + " KM";
+        }
+        title = Name;
+        detail = "HULL " + Mathf.RoundToInt(hull * 100f) + "%" + rangeText;
+        bar = hull;
+        tone = hull < 0.35f ? HudTone.Warning : HudTone.Caution;
+        return true;
+    }
+
+    private static void Defeat(Aircraft fly)
     {
         Plugin.Logger.LogInfo("[Spooktober] GIGAFLY defeated.");
         FallenAce.Announce(Name + " DOWN");
         Taunt("death", "BZZT... SIGNAL LOST. GOOD FLYING.");
         Forget();
-        FallenAce.Retire();
+        if (fly != null)
+        {
+            wreck = fly;
+            wreckDestroyAt = Time.time + WreckRetentionSeconds;
+        }
+        else
+        {
+            ReleaseGhostSideIfEmpty();
+        }
         try { Defeated?.Invoke(); }
         catch (Exception e) { Plugin.Logger.LogError("[Spooktober] GIGAFLY defeat listener: " + e); }
+    }
+
+    private static void ClearWreck(bool destroy)
+    {
+        Aircraft pending = wreck;
+        wreck = null;
+        wreckDestroyAt = float.NegativeInfinity;
+        if (destroy && pending != null) Despawn(pending);
+    }
+
+    private static void Despawn(Aircraft fly)
+    {
+        try { MissionUnitOps.DespawnUnit(fly); }
+        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] GIGAFLY despawn: " + e.Message); }
+    }
+
+    private static void ReleaseGhostSideIfEmpty()
+    {
+        if (!GhostSide.Made || FallenAce.Alive) return;
+        if (UnitRegistry.allUnits != null)
+            foreach (Unit unit in UnitRegistry.allUnits)
+                if (unit != null && GhostSide.IsGhost(unit.NetworkHQ)) return;
+        GhostSide.Forget();
     }
 
     private static Loadout Preset(AircraftDefinition definition)
@@ -132,6 +226,8 @@ internal static class GigaflyBoss
 
 internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
 {
+    private const int MaxConsecutiveErrors = 3;
+
     private static readonly string[] Chatter =
     {
         "BZZZ. YOU FLY LIKE A MOTH.",
@@ -141,32 +237,34 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
     };
 
     private float nextSecond, nextTaunt;
-    private int taunts;
-    private bool failed;
+    private int taunts, errorCount;
 
     public void ResetForScene()
     {
-        GigaflyBoss.Forget();
+        GigaflyBoss.ForgetAll();
         nextTaunt = 0f;
         taunts = 0;
+        errorCount = 0;
     }
 
-    private void OnDestroy() => GigaflyBoss.Forget();
+    private void OnDestroy() => GigaflyBoss.ForgetAll();
 
     private void Update()
     {
         if (!GameAccess.IsServer()) return;
-        if (GigaflyBoss.Alive && GhostSide.RemoteClients())
+        if ((GigaflyBoss.Alive || GigaflyBoss.HasWreck) && GhostSide.RemoteClients())
         {
-            GigaflyBoss.Dismiss();
-            Plugin.Logger.LogWarning("[Spooktober] GIGAFLY left: a remote player joined (GHOST is single player only for now).");
-            FallenAce.Announce("GIGAFLY LEFT: A PLAYER JOINED");
+            Evict();
             return;
         }
+        try { GigaflyBoss.TickWreck(Time.time); }
+        catch (Exception e) { HandleError(e); }
+
         if (!GigaflyBoss.Alive)
         {
             nextTaunt = 0f;
             taunts = 0;
+            if (!GigaflyBoss.HasWreck) errorCount = 0;
             return;
         }
         try
@@ -174,15 +272,38 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
             GigaflyBoss.Frame();
             Aircraft fly = GigaflyBoss.Current;
             float now = Time.time;
-            if (fly == null || fly.disabled || now < nextSecond) return;
+            if (fly == null || fly.disabled || now < nextSecond)
+            {
+                errorCount = 0;
+                return;
+            }
             nextSecond = now + 1f;
             Tick(fly, now);
+            errorCount = 0;
         }
         catch (Exception e)
         {
-            if (!failed) Plugin.Logger.LogError("[Spooktober] GIGAFLY director: " + e);
-            failed = true;
+            HandleError(e);
         }
+    }
+
+    private void HandleError(Exception e)
+    {
+        errorCount++;
+        if (errorCount == 1) Plugin.Logger.LogError("[Spooktober] GIGAFLY director: " + e);
+        if (errorCount < MaxConsecutiveErrors) return;
+        Plugin.Logger.LogError("[Spooktober] GIGAFLY director failed repeatedly; dismissing boss.");
+        errorCount = 0;
+        GigaflyBoss.Dismiss();
+    }
+
+    private static void Evict()
+    {
+        bool flying = GigaflyBoss.Alive;
+        GigaflyBoss.Dismiss();
+        if (!flying) return;
+        Plugin.Logger.LogWarning("[Spooktober] GIGAFLY left: a remote player joined (GHOST is single player only for now).");
+        FallenAce.Announce("GIGAFLY LEFT: A PLAYER JOINED");
     }
 
     private void Tick(Aircraft fly, float now)

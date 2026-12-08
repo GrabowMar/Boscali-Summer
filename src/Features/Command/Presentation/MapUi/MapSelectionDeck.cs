@@ -53,6 +53,7 @@ internal static class MapSelectionDeck
 
     internal static void Tick(DynamicMap map)
     {
+        if (MfdColumnFold.CardsHidden) { Hide(); return; } // HIDE CARDS clears the map, so no stand-alone deck either
         RectTransform viewport = map.mapBackground.rectTransform;
         bool docked = MfdMapControls.Shown;
         RectTransform mapChrome = ChromeLayer(viewport);
@@ -104,7 +105,7 @@ internal static class MapSelectionDeck
         lastHostile = hostile;
         lastOwn = own;
         count.text = AvNum.Fixed(total, 0) + (total == 1 ? " TRACK" : " TRACKS");
-        count.color = total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("muted", AvTheme.Dim);
+        count.color = total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         int other = total - hostile - own;
         split.text = total == 0 ? "NOTHING SELECTED"
             : Tinted(hostile + " HOSTILE", AvStyleHost.FuiColor("danger", AvTheme.Alert)) + "  ·  " +
@@ -158,7 +159,7 @@ internal static class MapSelectionDeck
             back = MfdChromeLay.Panel(root, "Back", new Rect(0f, 0f, Width, HeadH),
                 AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.96f),
                 AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.9f), AvChamfer.Diagonal(5f));
-        Color muted = AvStyleHost.FuiColor("muted", AvTheme.Dim);
+        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
 
         count = Text(root, "Count", AvTextRole.DataStrong, "", new Rect(Pad + 2f, -5f, 100f, 20f), muted);
         split = Text(root, "Split", AvTextRole.DataSmall, "", new Rect(Pad + 106f, -6f, Width - Pad - 106f - 34f, 18f), muted);

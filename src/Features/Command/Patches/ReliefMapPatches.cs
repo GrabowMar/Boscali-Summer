@@ -124,6 +124,7 @@ internal static class MfdReliefObjectivePatch
         try
         {
             if (__instance == null) return;
+            MfdTerrainRelief.HaloObjective(__instance);
             MfdTerrainRelief.ProjectMarker(__instance.transform,
                 SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.mapDisplayFactor : 0f);
         }

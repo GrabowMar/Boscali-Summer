@@ -75,7 +75,9 @@ public sealed class AvControl : MonoBehaviour
         return c;
     }
 
-    private static string ClassesFor(string cssClass, AvButtonStyle style) => cssClass + (style == AvButtonStyle.Primary ? " primary" : style == AvButtonStyle.Quiet ? " quiet"
+    // Tab draws as the tab bar's own tabs; Toggle is a control whose Latched state carries on/off.
+    private static string ClassesFor(string cssClass, AvButtonStyle style) => style == AvButtonStyle.Tab ? "tab"
+        : cssClass + (style == AvButtonStyle.Primary ? " primary" : style == AvButtonStyle.Quiet ? " quiet"
         : style == AvButtonStyle.Danger ? " danger" : "");
 
     public void SetStyle(AvButtonStyle style)

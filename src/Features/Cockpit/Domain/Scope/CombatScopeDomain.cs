@@ -158,6 +158,9 @@ internal static class ThreatMath
 
     public const int FullTags = 2;
 
+    // Ranks past this keep their spoke and diamond but no tag: eight tags round a 130 px scope buried the ones that matter.
+    public const int Tags = 5;
+
     public const float SpokeNearM = 5000f, SpokeFarM = 60000f;
 
     public static float SpokeIn(float rangeM)

@@ -77,12 +77,20 @@ public sealed class TerrainField
         int side = ColliderSide;
         rows = Math.Min(rows, side - row0);
         var band = new float[rows, side];
+        FillColliderRows(row0, rows, band);
+        return band;
+    }
+
+    /// <summary>Fills a caller-owned <paramref name="band"/> buffer with collider rows to avoid per-band allocations.</summary>
+    public void FillColliderRows(int row0, int rows, float[,] band)
+    {
+        int side = ColliderSide;
+        rows = Math.Min(rows, side - row0);
         for (int r = 0; r < rows; r++)
         {
             int j = Math.Min(row0 + r, Res - 1) * Res;
             for (int i = 0; i < side; i++) band[r, i] = Samples[j + Math.Min(i, Res - 1)] / 65535f;
         }
-        return band;
     }
 
     /// <summary>

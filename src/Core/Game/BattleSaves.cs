@@ -242,7 +242,7 @@ namespace BoscaliSummer.Core.Game
 
         // Units a Boscali module (or a boss side that will not exist on load) raises and tracks itself: saved as plain
         // units they would come back unowned and the module would raise a second set beside them.
-        private static readonly string[] ModuleOwned = { "BoscaliSummer:", "SEA#", "HELL:", "FALLEN-ACE" };
+        private static readonly string[] ModuleOwned = { "BoscaliSummer:", "SEA#", "HELL:", "FALLEN-ACE", "GIGAFLY-" };
 
         private static void Forget(JToken node, HashSet<string> gone)
         {

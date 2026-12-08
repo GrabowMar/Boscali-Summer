@@ -154,6 +154,16 @@ internal static class UiPureTests
                 TestRunner.AssertNear(viaCss.A, direct.A, 0.005f, $"Custom role '{role}' A");
             }
 
+            // TACTICAL is a fixed palette kept in code: it must parse clean and carry its own glass values
+            AvStyleSheet tacticalSheet = AvStyleSheet.Parse(AvThemes.TacticalPalette);
+            TestRunner.AssertEqual(0, tacticalSheet.Errors.Count, "TACTICAL palette parses with zero errors");
+            AvPalette tactical = AvPalette.FromSheet(tacticalSheet, Accent, Friendly, Warning, Alert, Hostile, Neutral, Selected);
+            foreach (string role in roles)
+                TestRunner.Assert(tactical.TryRole(role, out _), $"TACTICAL resolves role '{role}'");
+            TestRunner.AssertNear(0x0A / 255f, tactical.Ground.R, 1e-4f, "TACTICAL ground R");
+            TestRunner.AssertNear(0xD1 / 255f, tactical.Ground.A, 1e-4f, "TACTICAL ground alpha");
+            TestRunner.AssertNear(0xCB / 255f, tactical.Select.G, 1e-4f, "TACTICAL select G");
+
             // GlassTint clamping & contrast lift check
             AvPalette clampLow = AvPalette.FromCustom(40f, 200f, -2f, Accent, Friendly, Warning, Alert, Hostile, Neutral, Selected);
             AvPalette zeroTint = AvPalette.FromCustom(40f, 200f, 0f, Accent, Friendly, Warning, Alert, Hostile, Neutral, Selected);

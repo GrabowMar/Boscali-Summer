@@ -54,7 +54,7 @@ namespace BoscaliSummer.Core.Game
             return Finite(point);
         }
 
-        private static bool ObstructsAirfield(Vector3 point, float clearance)
+        internal static bool ObstructsAirfield(Vector3 point, float clearance)
         {
             if (FactionRegistry.airbaseLookup == null) return false;
             foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)

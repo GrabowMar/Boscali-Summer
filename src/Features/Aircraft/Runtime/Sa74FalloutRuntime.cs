@@ -1,12 +1,13 @@
-using System.Collections.Generic;
-using System.Reflection;
 using System;
-using UnityEngine.Rendering.Universal;
-using UnityEngine.Rendering;
+using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Core.Effects.Fx;
-using BoscaliSummer.Core.Effects;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using NuclearOption.Effects;
@@ -17,8 +18,10 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 {
     internal const float YieldKilotons = 74000f;
+    internal const float DefaultYieldKilotons = 74000f;
     internal const float CraterRadius = 3200f;
     internal const int MaxSites = 16;
+
     internal sealed class Site
     {
         internal uint Id;
@@ -26,17 +29,23 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         internal float Started;
         internal float GroundClearance;
         internal uint Owner;
+        internal float YieldKilotons;
+        internal float BurstHeightM;
+        internal bool IsWaterBurst;
+        internal float WindDirX;
+        internal float WindDirZ;
     }
+
     internal static Sa74Fallout Instance { get; private set; }
     internal static readonly List<Site> Sites = new List<Site>();
     internal static uint Epoch = 1;
     internal static int Events;
     private static uint nextId;
     private static uint lastReceivedId;
-    private static readonly HashSet<string> MushroomCurveFields = new HashSet<string>
-        { "horizontalSizeOverTime", "riseRateOverTime", "sizeOverTime", "radiusOverTime", "startSizeOverTime" };
+
     private readonly Sa74FalloutTerrain terrain = new Sa74FalloutTerrain();
     private readonly List<GameObject> blasts = new List<GameObject>();
+    private readonly List<GameObject> vfxHosts = new List<GameObject>();
     private GameObject dressing, ashRoot;
     private VolumeProfile profile;
     private Volume volume;
@@ -69,10 +78,11 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private bool winterCaptured;
 
     // At night the scene is already dark: most of the ash darkening is eased off so it stays playable without NVG.
-    internal float AtmosphereExposure => -(darkBlend * 1.5f + fireBlend * .6f * (1f - darkBlend)) * (1f - .75f * nightBlend);
+    internal float AtmosphereExposure => -(darkBlend * 0.68f + fireBlend * .24f * (1f - darkBlend)) * (1f - .75f * nightBlend);
 
     private void Awake() => Instance = this;
     internal static bool Active => Sites.Count != 0;
+
     internal static float ShockRadius
     {
         get
@@ -83,14 +93,29 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             return Sa74BlastShape.Radius(span.x, span.y);
         }
     }
-    internal static float FrontRadius(float age) => Sa74BlastShape.FrontRadius(age, ShockRadius);
 
-    internal static void Detonate(Vector3 position, Unit source)
+    internal static float FrontRadius(float age) => Sa74BlastShape.FrontRadius(age, DefaultYieldKilotons, ShockRadius);
+    internal static float FrontRadius(float age, float yieldKt) => Sa74BlastShape.FrontRadius(age, yieldKt, ShockRadius);
+
+    internal static void Detonate(Vector3 position, Unit source, float yieldKt = DefaultYieldKilotons, float burstHeightM = 0f)
     {
         if (!GameAccess.IsServer() || Instance == null || Datum.origin == null || !Finite(position)) return;
+        float safeYield = float.IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKilotons;
+        float safeBurstH = float.IsFinite(burstHeightM) && burstHeightM >= 0f ? burstHeightM : 0f;
+        ResolveWind(out float windX, out float windZ);
+
         Events++;
-        var site = new Site { Id = ++nextId, Position = position.ToGlobalPosition(), Started = Time.time,
-            Owner = source != null ? source.persistentID.Id : 0 };
+        var site = new Site
+        {
+            Id = ++nextId,
+            Position = position.ToGlobalPosition(),
+            Started = Time.time,
+            Owner = source != null ? source.persistentID.Id : 0,
+            YieldKilotons = safeYield,
+            BurstHeightM = safeBurstH,
+            WindDirX = windX,
+            WindDirZ = windZ
+        };
 
         if (Sites.Count < MaxSites) Sites.Add(site);
         Sa74Exposure.Apply(position, ShockRadius, new PersistentID { Id = site.Owner });
@@ -101,16 +126,56 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     internal static bool Finite(Vector3 p) => !float.IsNaN(p.x) && !float.IsNaN(p.y) && !float.IsNaN(p.z) &&
         !float.IsInfinity(p.x) && !float.IsInfinity(p.y) && !float.IsInfinity(p.z) && p.sqrMagnitude < 1e14f;
 
-    internal static void Receive(uint epoch, uint id, Vector3 global, float age, uint owner, int events)
+    internal static void Receive(uint epoch, uint id, Vector3 global, float age, uint owner, int events,
+        float yieldKt = DefaultYieldKilotons, float burstHeightM = 0f)
     {
         if (Instance == null || Datum.origin == null || !Finite(global) || id == 0 || age < 0f || age > 864000f) return;
         if (Epoch != epoch) { Instance.Clear(); Epoch = epoch; }
         Events = Math.Max(Events, events);
         if (Sites.Exists(s => s.Id == id) || (Sites.Count >= MaxSites && id <= lastReceivedId)) return;
         lastReceivedId = Math.Max(lastReceivedId, id);
-        var site = new Site { Id = id, Position = new GlobalPosition(global), Started = Time.time - age, Owner = owner };
+
+        float safeYield = float.IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKilotons;
+        float safeBurstH = float.IsFinite(burstHeightM) && burstHeightM >= 0f ? burstHeightM : 0f;
+        ResolveWind(out float windX, out float windZ);
+
+        var site = new Site
+        {
+            Id = id,
+            Position = new GlobalPosition(global),
+            Started = Time.time - age,
+            Owner = owner,
+            YieldKilotons = safeYield,
+            BurstHeightM = safeBurstH,
+            WindDirX = windX,
+            WindDirZ = windZ
+        };
         if (Sites.Count < MaxSites) Sites.Add(site);
         Instance.ApplySite(site, age < 2f);
+    }
+
+    internal static void ClearForCheat()
+    {
+        if (Instance == null) return;
+        Instance.Clear();
+        unchecked { Epoch++; }
+    }
+
+    private static void ResolveWind(out float windX, out float windZ)
+    {
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        Vector3 wind = level != null ? level.windVelocity : Vector3.zero;
+        float len = Mathf.Sqrt(wind.x * wind.x + wind.z * wind.z);
+        if (len > 0.05f)
+        {
+            windX = wind.x / len;
+            windZ = wind.z / len;
+        }
+        else
+        {
+            windX = 0.8f;
+            windZ = 0.6f;
+        }
     }
 
     private void ApplySite(Site site, bool explosion)
@@ -119,21 +184,41 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         float age = Mathf.Max(0f, Time.time - site.Started);
         RadioAftermath.Observe(Epoch, site.Id, Time.time, age);
         NuclearAftermath.Observe(Epoch, site.Id, site.Position.x, site.Position.y, site.Position.z, Time.time, age);
+
         Vector3 at = site.Position.ToLocalPosition();
-        site.GroundClearance = Sa74FalloutTerrain.GroundClearance(at);
-        if (explosion) NativeBlast(at, site.Owner, site.Id, site.GroundClearance);
+        Sa74FalloutTerrain.SampleSurface(at, out float surfaceY, out bool isWaterSurface);
+        site.GroundClearance = Mathf.Max(0f, at.y - surfaceY);
+        Sa74BlastZones zones = Sa74BlastShape.ZoneRadii(site.YieldKilotons, site.BurstHeightM);
+        site.IsWaterBurst = isWaterSurface && (site.BurstHeightM <= 1500f || site.GroundClearance <= zones.FireballMax * 0.9f);
+
+        if (explosion)
+        {
+            WeatherState.ReportNuclearFlash(site.Position.AsVector3(), site.YieldKilotons, Time.time);
+            NativeBlast(site, at);
+        }
         else
         {
             var detailBlasts = SceneSingleton<NuclearOption.Effects.BlastManager>.i;
             if (detailBlasts != null) detailBlasts.AddBlast(site.Position, ShockRadius * .5f);
         }
-        terrain.Scar(at, CraterRadius);
+
+        if (!Application.isBatchMode && age < Sa74BlastShape.MaximumVisualAge)
+        {
+            var vfxHost = new GameObject("SA-74N Thermonuclear VFX / " + site.Id);
+            vfxHost.transform.SetParent(Datum.origin, false);
+            vfxHost.transform.position = new Vector3(at.x, surfaceY, at.z);
+            Sa74ThermonuclearVfx vfx = vfxHost.AddComponent<Sa74ThermonuclearVfx>();
+            vfx.Initialize(site, surfaceY);
+            vfxHosts.Add(vfxHost);
+        }
+
+        terrain.Scar(at, zones, site, surfaceY, isWaterSurface);
         CaptureWinter();
         if (!Application.isBatchMode) EnsureDressing();
         Sa74BlastAudio.Observe(site, explosion);
     }
 
-    private void NativeBlast(Vector3 at, uint owner, uint siteId, float groundClearance)
+    private void NativeBlast(Site site, Vector3 at)
     {
         Missile donor = null;
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
@@ -147,111 +232,50 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         Missile.Warhead warhead = donor != null ? donor.warhead : null;
         if (warhead != null)
         {
-            bool surface = groundClearance <= 120f;
+            bool surface = site.GroundClearance <= 120f;
             effect = surface ? warhead.terrainEffect : warhead.airEffect;
             if (effect == null) effect = surface ? warhead.airEffect : warhead.terrainEffect;
         }
+
         GameObject blast = effect != null ? UnityEngine.Object.Instantiate(effect, Datum.origin) : new GameObject("SA-74N blast");
         if (effect == null) blast.transform.SetParent(Datum.origin, false);
-        blast.name = "SA-74N FLASHBACK / 74 Mt";
-        bool waterContact = at.y < Datum.LocalSeaY + 1f;
+        blast.name = "SA-74N FLASHBACK / " + Mathf.RoundToInt(site.YieldKilotons * 0.001f) + " Mt";
+        bool waterContact = site.IsWaterBurst && at.y < Datum.LocalSeaY + 1f;
         Vector3 visualPosition = at;
         if (waterContact) visualPosition.y = Datum.LocalSeaY + 8f;
         blast.transform.SetPositionAndRotation(visualPosition, Quaternion.LookRotation(Vector3.up));
-        Sa74NativeGround.Prepare(blast, YieldKilotons, !waterContact && groundClearance <= 120f);
+        Sa74NativeGround.Prepare(blast, site.YieldKilotons, !site.IsWaterBurst && site.GroundClearance <= 120f);
 
-        if (donor != null)
+        // Disable vanilla donor MushroomCloud, BaseCloud particles, lights, and flares; Sa74ThermonuclearVfx owns visuals.
+        foreach (MushroomCloud cloud in blast.GetComponentsInChildren<MushroomCloud>(true))
+            if (cloud != null) cloud.enabled = false;
+        foreach (MonoBehaviour component in blast.GetComponentsInChildren<MonoBehaviour>(true))
+            if (component != null && component.GetType().Name == "LightAnimation") component.enabled = false;
+        foreach (Light light in blast.GetComponentsInChildren<Light>(true))
+            if (light != null) { light.enabled = false; light.intensity = 0f; }
+        foreach (LensFlareComponentSRP flare in blast.GetComponentsInChildren<LensFlareComponentSRP>(true))
+            if (flare != null) flare.enabled = false;
+        foreach (ParticleSystem particles in blast.GetComponentsInChildren<ParticleSystem>(true))
         {
-            float scale = Mathf.Pow(YieldKilotons * 1e6f / donor.blastYield, 1f / 3f);
-            foreach (ParticleSystem particles in blast.GetComponentsInChildren<ParticleSystem>(true))
-            {
-                var main = particles.main;
-                main.startSizeMultiplier *= scale;
-                main.startSpeedMultiplier *= scale;
-                var shape = particles.shape;
-                if (shape.enabled) shape.scale *= scale;
-            }
-
-            foreach (MonoBehaviour component in blast.GetComponentsInChildren<MonoBehaviour>(true))
-                if (component != null && component.GetType().Name == "LightAnimation") component.enabled = false;
-            foreach (Light light in blast.GetComponentsInChildren<Light>(true)) { light.enabled = false; light.intensity = 0f; }
-            foreach (MushroomCloud cloud in blast.GetComponentsInChildren<MushroomCloud>(true))
-            {
-                cloud.yield = YieldKilotons * 1e6f;
-                ScaleMushroom(cloud, scale);
-                BrightenFireball(cloud);
-            }
+            if (particles == null) continue;
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var emission = particles.emission;
+            emission.enabled = false;
         }
-        blast.AddComponent<Sa74BlastTag>().SiteId = siteId;
+        foreach (Renderer renderer in blast.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null) continue;
+            renderer.enabled = false;
+            if (renderer.name == "BaseCloud") renderer.gameObject.SetActive(false);
+        }
+
+        blast.AddComponent<Sa74BlastTag>().SiteId = site.Id;
         Shockwave shockwave = blast.GetComponentInChildren<Shockwave>(true);
-        blast.AddComponent<Sa74NativeGroundLifetime>().Initialize(shockwave, siteId);
+        blast.AddComponent<Sa74NativeGroundLifetime>().Initialize(shockwave, site.Id);
         if (shockwave == null) shockwave = blast.AddComponent<Shockwave>();
-        shockwave.SetOwner(new PersistentID { Id = owner }, YieldKilotons);
+        shockwave.SetOwner(new PersistentID { Id = site.Owner }, site.YieldKilotons);
         blasts.Add(blast);
-        UnityEngine.Object.Destroy(blast, Sa74BlastShape.ArrivalSeconds(ShockRadius) + 45f);
-    }
-
-    private static void ScaleMushroom(MushroomCloud cloud, float scale)
-    {
-        Visit(cloud);
-        void Visit(object owner)
-        {
-            if (owner == null) return;
-            foreach (FieldInfo field in owner.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-            {
-                object value = field.GetValue(owner);
-                if (value == null) continue;
-                if (field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(Optional<>))
-                    value = field.FieldType.GetProperty("Value")?.GetValue(value, null);
-                if (value is AnimationCurve curve && MushroomCurveFields.Contains(field.Name))
-                {
-                    Keyframe[] keys = curve.keys;
-                    for (int i = 0; i < keys.Length; i++)
-                    {
-                        keys[i].value *= scale; keys[i].inTangent *= scale; keys[i].outTangent *= scale;
-                    }
-                    curve.keys = keys;
-                }
-                else if (value != null && value.GetType().DeclaringType == typeof(MushroomCloud)) Visit(value);
-            }
-        }
-    }
-
-    private static void BrightenFireball(MushroomCloud cloud)
-    {
-        cloud.lensFlareIntensity = AnimationCurve.Constant(0f, 1f, 0f);
-        MushroomCloud.Fireball fireball = cloud.fireball.Value;
-        if (fireball == null) return;
-        MeshRenderer renderer = fireball.renderer;
-        float unitRadius = .5f;
-        MeshFilter filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
-        if (filter != null && filter.sharedMesh != null)
-        {
-            Vector3 extents = filter.sharedMesh.bounds.extents;
-            unitRadius = Mathf.Max(.01f, Mathf.Max(extents.x, Mathf.Max(extents.y, extents.z)));
-            if (renderer.transform.parent != null) unitRadius *= Mathf.Abs(renderer.transform.parent.lossyScale.x);
-        }
-        unitRadius = Mathf.Max(.01f, unitRadius);
-        var size = new AnimationCurve();
-        float[] times = { 0f, .06f, .45f, 2f, 5.8f, 10f, 18f, 30f, 60f, 95f };
-        float[] radii = { 10f, 420f, 1400f, 3640f, 4870f, 5000f, 5300f, 5000f, 3800f, 0f };
-        var emission = new AnimationCurve();
-        for (int i = 0; i < times.Length; i++)
-        {
-            size.AddKey(new Keyframe(times[i], radii[i] / unitRadius));
-            emission.AddKey(new Keyframe(times[i], 95f * Sa74Flash.Pulse(times[i])));
-        }
-        fireball.sizeOverTime = size;
-        fireball.emitOverTime = emission;
-        var color = new Gradient();
-        color.SetKeys(new[] {
-            new GradientColorKey(new Color(2.3f, 2.4f, 2.5f), 0f),
-            new GradientColorKey(new Color(2.2f, 2.08f, 1.65f), .09f),
-            new GradientColorKey(new Color(1.6f, .95f, .24f), .24f),
-            new GradientColorKey(new Color(.8f, .23f, .04f), .55f),
-            new GradientColorKey(new Color(.12f, .05f, .02f), 1f)
-        }, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-        fireball.colorOverTime = color;
+        UnityEngine.Object.Destroy(blast, Sa74BlastShape.ArrivalSeconds(ShockRadius, site.YieldKilotons) + 45f);
     }
 
     private float WinterStrength()
@@ -312,7 +336,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         radiationGrain.response.Override(.65f);
         radiationGrain.intensity.Override(0f);
         radiationVignette = profile.Add<Vignette>();
-        radiationVignette.color.Override(Color.black); radiationVignette.smoothness.Override(.55f);
+        radiationVignette.color.Override(new Color(0.06f, 0.07f, 0.10f)); radiationVignette.smoothness.Override(.78f);
         radiationVignette.intensity.Override(0f);
         volume = dressing.AddComponent<Volume>();
         volume.isGlobal = true;
@@ -372,7 +396,14 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         ashVelocity = ash.velocityOverLifetime;
         ashVelocity.enabled = true;
         ashVelocity.space = ParticleSystemSimulationSpace.World;
+        var zeroCurve = new ParticleSystem.MinMaxCurve(0f, 0f);
+        ashVelocity.x = zeroCurve;
         ashVelocity.y = new ParticleSystem.MinMaxCurve(-2.6f, -1.3f);
+        ashVelocity.z = zeroCurve;
+        ashVelocity.orbitalX = zeroCurve;
+        ashVelocity.orbitalY = zeroCurve;
+        ashVelocity.orbitalZ = zeroCurve;
+        ashVelocity.radial = zeroCurve;
 
         var noise = ash.noise;
         noise.enabled = true;
@@ -420,8 +451,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (wind.sqrMagnitude < 9f) wind = new Vector3(3f, 0f, 1.2f);
         float light = level != null ? Mathf.Clamp(level.GetAmbientLight() * 2.5f, .18f, 1f) : 1f;
         ashMain.startColor = new Color(.44f * light, .40f * light, .34f * light, falloutBlend * .82f);
-        ashVelocity.x = wind.x;
-        ashVelocity.z = wind.z;
+        ashVelocity.x = new ParticleSystem.MinMaxCurve(wind.x, wind.x);
+        ashVelocity.z = new ParticleSystem.MinMaxCurve(wind.z, wind.z);
         ashEmission.rateOverTimeMultiplier = falloutBlend * FxBus.Scales.Particles;
     }
 
@@ -450,14 +481,16 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         beforeAmbient = RenderSettings.ambientIntensity;
         hazeSun = level != null ? level.sun : null;
         if (hazeSun != null) beforeSun = hazeSun.intensity;
-        // Thick dirty haze (about 5 km to 1/e at full winter), capped at .0005 so you can still fly.
-        writtenFog = Mathf.Min(Mathf.Max(.0005f, beforeFog * (1f - winterBlend)), Mathf.Lerp(beforeFog, .0002f, winterBlend) + .00008f * fireBlend);
+        // Gentle twilight ash haze without creating a hard horizontal fog stripe at the horizon.
+        writtenFog = Mathf.Min(Mathf.Max(.00035f, beforeFog * (1f - winterBlend * .7f)), Mathf.Lerp(beforeFog, .00012f, winterBlend) + .000035f * fireBlend);
         RenderSettings.fogDensity = writtenFog;
         // Weather's clouds read fogColor before this runs (order 100 < 2000): keep the fog near theirs so far clouds don't
         // seam against the terrain at the horizon; the red dusk lives in the grade and the sky tint.
         float fogLuminance = Luminance(beforeFogColor);
-        Color ashFog = new Color(fogLuminance * .58f, fogLuminance * .50f, fogLuminance * .41f, beforeFogColor.a);
-        writtenFogColor = Color.Lerp(beforeFogColor, ashFog, darkBlend * .5f);
+        Color slateFog = new Color(fogLuminance * .48f, fogLuminance * .46f, fogLuminance * .48f, beforeFogColor.a);
+        Color warmFog = new Color(fogLuminance * .60f, fogLuminance * .46f, fogLuminance * .38f, beforeFogColor.a);
+        Color ashFog = Color.Lerp(slateFog, warmFog, fireBlend * .35f);
+        writtenFogColor = Color.Lerp(beforeFogColor, ashFog, darkBlend * .42f);
         RenderSettings.fogColor = writtenFogColor;
         float ease = 1f - .7f * nightBlend;
         writtenAmbient = beforeAmbient * (1f - (.3f * darkBlend + .15f * fireBlend) * ease);
@@ -469,25 +502,38 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             {
                 if (!falloutSkybox.HasProperty(SkyColours[i])) continue;
                 Color native = beforeSkyColours[i];
-                float luminance = Luminance(native), skyGlow = Mathf.Max(luminance, .3f);
-                Color dirty = new Color(luminance * .30f, luminance * .26f, luminance * .21f, native.a);
-                Color ember = new Color(.70f * skyGlow, .28f * skyGlow, .09f * skyGlow, native.a);
-                falloutSkybox.SetColor(SkyColours[i], Color.Lerp(Color.Lerp(native, dirty, darkBlend * .95f), ember, fireBlend * .6f));
+                bool isZenith = i == 0 || i == 2;
+                float luminance = Luminance(native);
+                float lumFloor = Mathf.Max(luminance, isZenith ? 0.36f : 0.42f);
+                float skyGlow = Mathf.Max(luminance, 0.34f);
+                // Smooth slate-indigo zenith twilight grading into dusty amber horizon so top corners never crush to black.
+                Color dirty = isZenith
+                    ? new Color(lumFloor * .28f, lumFloor * .30f, lumFloor * .40f, native.a)
+                    : new Color(lumFloor * .40f, lumFloor * .36f, lumFloor * .34f, native.a);
+                Color ember = isZenith
+                    ? new Color(.42f * skyGlow, .24f * skyGlow, .20f * skyGlow, native.a)
+                    : new Color(.62f * skyGlow, .34f * skyGlow, .22f * skyGlow, native.a);
+                Color dustMix = Color.Lerp(native, dirty, darkBlend * (isZenith ? .74f : .84f));
+                falloutSkybox.SetColor(SkyColours[i], Color.Lerp(dustMix, ember, fireBlend * (isZenith ? .28f : .36f)));
             }
     }
 
     private void CreateGeiger()
     {
         crackle = SfxClips.Get("sa74-geiger");
-        if (crackle == null) return;
-        geiger = dressing.AddComponent<AudioSource>();
-        geiger.clip = crackle; geiger.loop = true; geiger.playOnAwake = false; geiger.spatialBlend = 0f;
-        geiger.volume = .12f; geiger.priority = 150;
+        if (crackle != null)
+        {
+            geiger = dressing.AddComponent<AudioSource>();
+            geiger.clip = crackle; geiger.loop = true; geiger.playOnAwake = false; geiger.spatialBlend = 0f;
+            geiger.volume = .12f; geiger.priority = 150;
+        }
         AudioClip bed = SfxClips.Get("sa74-aftermath");
-        if (bed == null) return;
-        wasteland = dressing.AddComponent<AudioSource>();
-        wasteland.clip = bed; wasteland.loop = true; wasteland.playOnAwake = false; wasteland.spatialBlend = 0f;
-        wasteland.volume = 0f; wasteland.priority = 140;
+        if (bed != null)
+        {
+            wasteland = dressing.AddComponent<AudioSource>();
+            wasteland.clip = bed; wasteland.loop = true; wasteland.playOnAwake = false; wasteland.spatialBlend = 0f;
+            wasteland.volume = 0f; wasteland.priority = 140;
+        }
     }
 
     private void LateUpdate()
@@ -503,81 +549,134 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (camera == null) camera = Camera.main;
         bool nv = GameAccess.TryGetNightVisionState(out _, out bool night) && night;
         if (volume != null) volume.enabled = !nv;
-        float nearest = float.MaxValue, illumination = 0f, ember = 0f;
+        bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+
+        Vector3 observerGlobal = camera != null ? camera.transform.position.ToGlobalPosition().AsVector3() : Vector3.zero;
+        float nearest = float.MaxValue, illumination = 0f, ember = 0f, actinicMix = 0f, maxPlume = 0f;
         Vector3 source = Vector3.zero, emberSource = Vector3.zero;
+        Site bestFlashSite = null;
+        float bestFlashPulse = 0f, bestFlashAge = 100f;
         flashExposure = thermalPulse = fireBlend = 0f;
-        foreach (Site site in Sites)
+
+        for (int i = 0; i < Sites.Count; i++)
         {
+            Site site = Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
-            float pulse = Sa74Flash.Pulse(age);
+            float pulse = Sa74Flash.DoubleFlash(age, site.YieldKilotons);
+            float ion = Sa74Flash.IonHalo(age);
+            if (pulse > bestFlashPulse && age < 25f)
+            {
+                bestFlashPulse = pulse;
+                bestFlashSite = site;
+                bestFlashAge = age;
+            }
             thermalPulse = Mathf.Max(thermalPulse, pulse);
             float fire = Sa74Flash.Firestorm(age);
             fireBlend = Mathf.Max(fireBlend, fire);
             if (camera == null) continue;
+
             Vector3 from = site.Position.ToLocalPosition() + Vector3.up * 500f;
             Vector3 toward = from - camera.transform.position;
             float distance = toward.magnitude;
             nearest = Mathf.Min(nearest, distance);
             float range = Sa74Flash.Range(distance);
             float light = pulse * range;
-            if (light > illumination) { illumination = light; source = from; }
+            if (light > illumination)
+            {
+                illumination = light;
+                source = from;
+                actinicMix = ion;
+            }
+
             // The burning ground lights the underside of the ash from the site's direction.
             float glow = fire * Sa74Flash.Range(distance * .4f) * .35f;
             if (glow > ember) { ember = glow; emberSource = from; }
             float glare = light * Sa74Flash.Facing(Vector3.Dot(camera.transform.forward, toward.normalized));
-            flashExposure = Mathf.Max(flashExposure, glare * Sa74Flash.GlareGain(age));
+            float gainCap = age < 0.35f ? 3.8f : 0.85f;
+            float exposureSample = Mathf.Min(glare * Sa74Flash.GlareGain(age) * (age < 0.35f ? 0.32f : 0.16f), gainCap);
+            flashExposure = Mathf.Max(flashExposure, exposureSample);
+
+            float plume = Sa74Plume.Exposure01(observerGlobal.x - site.Position.x, observerGlobal.z - site.Position.z,
+                site.WindDirX, site.WindDirZ, site.YieldKilotons, age);
+            maxPlume = Mathf.Max(maxPlume, plume);
         }
+
+        if (bestFlashSite != null && bestFlashPulse > 0.005f)
+            WeatherState.ReportNuclearFlash(bestFlashSite.Position.AsVector3(), bestFlashSite.YieldKilotons, bestFlashSite.Started);
+
+        if (reducedFlashes)
+        {
+            flashExposure *= 0.16f;
+            illumination *= 0.28f;
+            actinicMix = 0f;
+        }
+
         winterBlend = WinterStrength();
         float oldest = 0f;
-        foreach (Site site in Sites) oldest = Mathf.Max(oldest, Time.time - site.Started);
+        for (int i = 0; i < Sites.Count; i++) oldest = Mathf.Max(oldest, Time.time - Sites[i].Started);
         falloutBlend = Sa74Flash.Fallout(oldest);
         darkBlend = Mathf.Max(.55f * falloutBlend, winterBlend);
         wastelandLevel = Mathf.Max(Mathf.SmoothStep(0f, 1f, (oldest - 12f) / 40f), darkBlend);
 
         radiationStrength = Mathf.Pow(Mathf.Clamp01(1f - nearest / ShockRadius), 2f);
+        float combinedRadiation = Mathf.Clamp01(Mathf.Max(radiationStrength, maxPlume * 0.95f));
+
         LevelInfo levelNow = NetworkSceneSingleton<LevelInfo>.i;
         Light sunNow = levelNow != null ? levelNow.sun : null;
         nightBlend = sunNow != null ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.08f, .15f, -sunNow.transform.forward.y)) : 0f;
         AftermathHaze(levelNow);
         Snowfall(camera, levelNow);
+        terrain.UpdateScars();
+
         if (grade != null)
         {
             grade.postExposure.Override(flashExposure + AtmosphereExposure);
 
-            // Grey-brown ash winter, overlaid early by a red-orange firestorm dusk.
-            Color filter = Color.Lerp(Color.white, new Color(.80f, .76f, .66f), darkBlend);
-            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .60f, .36f), fireBlend * .8f));
-            grade.contrast.Override((18f * darkBlend + 10f * fireBlend) * (1f - .6f * nightBlend));
-            grade.saturation.Override(-55f * darkBlend + 12f * fireBlend * (1f - darkBlend));
-            balance.temperature.Override(-12f * darkBlend + 40f * fireBlend); balance.tint.Override(-10f * darkBlend + 8f * fireBlend);
+            // Grey-brown ash winter with balanced warm firestorm dusk so anvil whites, blue lightning & embers keep contrast.
+            Color filter = Color.Lerp(Color.white, new Color(.84f, .81f, .76f), darkBlend);
+            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .74f, .52f), fireBlend * .40f));
+            grade.contrast.Override((12f * darkBlend + 8f * fireBlend) * (1f - .6f * nightBlend));
+            grade.saturation.Override(-34f * darkBlend + 10f * fireBlend * (1f - darkBlend));
+            balance.temperature.Override(-12f * darkBlend + 22f * fireBlend); balance.tint.Override(-6f * darkBlend + 4f * fireBlend);
 
-            radiationGrainBase = .05f * radiationStrength;
+            radiationGrainBase = .05f * combinedRadiation;
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
-            radiationVignette.intensity.Override((.32f * darkBlend + .14f * fireBlend) * (1f - .5f * nightBlend) + .10f * radiationStrength);
+            radiationVignette.intensity.Override((.14f * darkBlend + .06f * fireBlend) * (1f - .5f * nightBlend) + .08f * combinedRadiation);
             bloom.active = illumination > .008f;
-            bloom.intensity.Override(illumination * (thermalPulse > .5f ? 4f : 1.5f));
+            float bloomCap = bestFlashAge < 0.35f ? 2.6f : 1.05f;
+            float bloomAmount = Mathf.Min(illumination * (thermalPulse > .5f ? 1.55f : 1.10f), bloomCap);
+            if (reducedFlashes) bloomAmount = Mathf.Min(bloomAmount, 0.70f);
+            bloom.intensity.Override(bloomAmount);
         }
+
         if (flashLight != null)
         {
             bool flash = illumination > .008f, glowing = !flash && ember > .008f;
             Vector3 lightSource = flash ? source : emberSource;
             flashLight.enabled = flash || glowing;
-            flashLight.intensity = flash ? illumination * 9f : ember * 2.5f;
-            flashLight.color = flash ? new Color(1f, .91f, .73f) : new Color(1f, .42f, .16f);
+            float lightCap = bestFlashAge < 0.35f ? 6.5f : 2.6f;
+            flashLight.intensity = flash ? Mathf.Min(illumination * 3.8f, lightCap) : Mathf.Min(ember * 2.2f, 2.5f);
+            // Peak 1: actinic blue-white -> Peak 2: warm white-gold -> firestorm crimson-orange underglow.
+            Color actinic = new Color(0.74f, 0.90f, 1.0f);
+            Color warmGold = new Color(1.0f, 0.91f, 0.72f);
+            Color emberGlow = new Color(1.0f, 0.38f, 0.14f);
+            flashLight.color = flash ? Color.Lerp(warmGold, actinic, Mathf.Clamp01(actinicMix * 1.4f)) : emberGlow;
             if (camera != null && (flash || glowing) && (camera.transform.position - lightSource).sqrMagnitude > .001f)
                 flashLight.transform.rotation = Quaternion.LookRotation(camera.transform.position - lightSource);
         }
+
         if (geiger != null)
         {
             if (SoundManager.i != null) geiger.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-            geiger.volume = .015f + .27f * radiationStrength;
-            geiger.pitch = .9f + .4f * radiationStrength;
-            if (radiationStrength > .005f)
+            geiger.volume = .015f + .30f * combinedRadiation;
+            geiger.pitch = .90f + .45f * combinedRadiation;
+            if (combinedRadiation > .005f)
             {
                 if (!geiger.isPlaying && geiger.outputAudioMixerGroup != null && FxVoiceBus.TryStartLoop("sa74-geiger")) geiger.Play();
             }
             else if (geiger.isPlaying) { geiger.Stop(); FxVoiceBus.EndLoop("sa74-geiger"); }
         }
+
         if (wasteland != null)
         {
             if (SoundManager.i != null) wasteland.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
@@ -591,6 +690,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     }
 
     public void ResetForScene() { Clear(); unchecked { Epoch++; } }
+
     internal void Clear()
     {
         Sa74Destruction.Reset();
@@ -610,6 +710,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         winterCaptured = false; winterLevel = null;
         foreach (GameObject blast in blasts) if (blast != null) UnityEngine.Object.Destroy(blast);
         blasts.Clear();
+        foreach (GameObject vfxHost in vfxHosts) if (vfxHost != null) UnityEngine.Object.Destroy(vfxHost);
+        vfxHosts.Clear();
+        Sa74ThermonuclearVfx.ResetShared();
         if (dressing != null) UnityEngine.Object.Destroy(dressing);
         if (ashRoot != null) UnityEngine.Object.Destroy(ashRoot);
         if (profile != null) { foreach (VolumeComponent component in profile.components) UnityEngine.Object.Destroy(component); UnityEngine.Object.Destroy(profile); }
@@ -621,6 +724,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         nextId = 0;
         lastReceivedId = 0;
     }
+
     private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
 }
 
@@ -640,48 +744,98 @@ internal sealed class Sa74MoonCookieLift : MonoBehaviour
 
 internal sealed class Sa74FalloutTerrain
 {
+    private const string VfxBundleName = "BoscaliSummer.Vanguard.sa74n-vfx.bundle";
+    private const int ScarAngularSegs = 96;
+    private const int ScarRadialRings = 64;
+
+    private static readonly int PropSootColor = Shader.PropertyToID("_SootColor");
+    private static readonly int PropAshColor = Shader.PropertyToID("_AshColor");
+    private static readonly int PropEmberColor = Shader.PropertyToID("_EmberColor");
+    private static readonly int PropEmberGlow = Shader.PropertyToID("_EmberGlow");
+    private static readonly int PropCraterFrac = Shader.PropertyToID("_CraterFrac");
+    private static readonly int PropRimFrac = Shader.PropertyToID("_RimFrac");
+    private static readonly int PropIsAirburst = Shader.PropertyToID("_IsAirburst");
+    private static readonly int PropIsWater = Shader.PropertyToID("_IsWater");
+    private static readonly int PropAge = Shader.PropertyToID("_Age");
+    private static readonly int PropOpacity = Shader.PropertyToID("_Opacity");
+    private static readonly RaycastHit[] sampleHits = new RaycastHit[32];
+
     private sealed class Patch
     {
         internal TerrainData Data;
         internal int X, Z;
         internal float[,] Before, Written;
     }
-    private readonly List<Patch> patches = new List<Patch>();
-    private readonly List<GameObject> scars = new List<GameObject>();
+
     private sealed class MeshPatch
     {
         internal MeshFilter Filter;
         internal MeshCollider Collider;
         internal Mesh Before, Written;
     }
+
+    private sealed class ScarVisual
+    {
+        internal Sa74Fallout.Site Site;
+        internal GameObject Host;
+        internal Mesh Mesh;
+        internal Material Material;
+        internal bool IsCustomShader;
+    }
+
+    private readonly List<Patch> patches = new List<Patch>();
     private readonly List<MeshPatch> meshPatches = new List<MeshPatch>();
+    private readonly List<ScarVisual> scars = new List<ScarVisual>();
     private int strikes;
 
-    internal static bool TryGroundBurst(Vector3 center, out Vector3 ground)
+    internal static void SampleSurface(Vector3 center, out float surfaceY, out bool isWater)
     {
-        ground = center;
-        if (center.y <= Datum.LocalSeaY + 1f) return false;
+        float sea = Datum.LocalSeaY;
+        surfaceY = sea;
+        isWater = true;
+
         TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
-        RaycastHit[] hits = Physics.RaycastAll(center + Vector3.up * 150f, Vector3.down, 1000f,
+        Vector3 origin = new Vector3(center.x, Mathf.Max(center.y, sea) + 4500f, center.z);
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, sampleHits, 24000f,
             PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-        float nearest = float.MaxValue;
-        foreach (RaycastHit hit in hits)
+        float bestLand = float.NegativeInfinity;
+        for (int i = 0; i < count; i++)
         {
-            if (hit.point.y <= Datum.LocalSeaY + .2f || Mathf.Abs(center.y - hit.point.y) > 120f) continue;
-            if (!IsGround(hit.collider, heightMap) || hit.distance >= nearest) continue;
-            nearest = hit.distance; ground = hit.point;
+            RaycastHit hit = sampleHits[i];
+            if (hit.collider == null || !IsGround(hit.collider, heightMap)) continue;
+            if (hit.point.y > bestLand) bestLand = hit.point.y;
         }
-        return nearest != float.MaxValue;
+
+        if (float.IsNegativeInfinity(bestLand))
+        {
+            foreach (Terrain t in Terrain.activeTerrains)
+            {
+                if (t == null || t.terrainData == null) continue;
+                Vector3 local = center - t.transform.position;
+                Vector3 sz = t.terrainData.size;
+                if (local.x < 0f || local.z < 0f || local.x > sz.x || local.z > sz.z) continue;
+                float h = t.SampleHeight(center) + t.transform.position.y;
+                if (h > bestLand) bestLand = h;
+            }
+        }
+
+        if (!float.IsNegativeInfinity(bestLand) && bestLand > sea + 0.15f)
+        {
+            surfaceY = bestLand;
+            isWater = false;
+        }
+    }
+
+    internal static bool TrySampleGround(Vector3 center, out float groundY, out bool isWater)
+    {
+        SampleSurface(center, out groundY, out isWater);
+        return true;
     }
 
     internal static float GroundClearance(Vector3 center)
     {
-        float surface = Datum.LocalSeaY;
-        TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
-        foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 2f, Vector3.down, 20000f,
-            PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-            if (hit.point.y <= center.y + 1f && hit.point.y > surface && IsGround(hit.collider, heightMap)) surface = hit.point.y;
-        return Mathf.Max(0f, center.y - surface);
+        SampleSurface(center, out float surfaceY, out _);
+        return Mathf.Max(0f, center.y - surfaceY);
     }
 
     private static bool IsGround(Collider collider, TerrainHeightMap heightMap)
@@ -694,75 +848,66 @@ internal sealed class Sa74FalloutTerrain
         return false;
     }
 
-    internal void Scar(Vector3 center, float radius)
+    internal void Scar(Vector3 center, Sa74BlastZones zones, Sa74Fallout.Site site, float surfaceY, bool isWaterSurface)
     {
-        if (strikes >= Sa74Fallout.MaxSites) return;
-        if (!TryGroundBurst(center, out Vector3 ground))
-        {
-            return;
-        }
+        if (strikes >= Sa74Fallout.MaxSites || site == null) return;
         strikes++;
-        center = ground;
 
-        foreach (Terrain terrain in Terrain.activeTerrains)
+        Vector3 groundCenter = new Vector3(center.x, surfaceY, center.z);
+        float craterRadius = zones.Crater;
+        bool canExcavate = !isWaterSurface && craterRadius > 1f && site.BurstHeightM <= 1.8f * zones.FireballMax;
+
+        if (canExcavate)
         {
-            TerrainData data = terrain.terrainData;
-            if (data == null || data.heightmapResolution < 3 || data.size.y <= 0f) continue;
-            Vector3 local = center - terrain.transform.position;
-            if (local.x + radius < 0f || local.z + radius < 0f || local.x - radius > data.size.x || local.z - radius > data.size.z) continue;
-
-            if (Mathf.Abs(terrain.SampleHeight(center) + terrain.transform.position.y - center.y) > 500f) continue;
-            int resolution = data.heightmapResolution;
-            int x = Mathf.Clamp(Mathf.FloorToInt((local.x - radius) / data.size.x * (resolution - 1)), 0, resolution - 1);
-            int z = Mathf.Clamp(Mathf.FloorToInt((local.z - radius) / data.size.z * (resolution - 1)), 0, resolution - 1);
-            int maxX = Mathf.Clamp(Mathf.CeilToInt((local.x + radius) / data.size.x * (resolution - 1)), 0, resolution - 1);
-            int maxZ = Mathf.Clamp(Mathf.CeilToInt((local.z + radius) / data.size.z * (resolution - 1)), 0, resolution - 1);
-            int width = maxX - x + 1, height = maxZ - z + 1;
-            if (width <= 1 || height <= 1) continue;
-
-            // 2049 samples a side is ~32 MB of before/after per strike; a higher-res tile stays untouched, loudly.
-            if (width > 2049 || height > 2049)
+            foreach (Terrain terrain in Terrain.activeTerrains)
             {
-                Plugin.Logger?.LogWarning("[Vanguard] SA-74N crater skipped on terrain " + terrain.name + ": " + width + "x" + height + " samples");
-                continue;
-            }
-            float[,] before = data.GetHeights(x, z, width, height);
-            var after = (float[,])before.Clone();
-            for (int row = 0; row < height; row++)
-                for (int col = 0; col < width; col++)
+                TerrainData data = terrain.terrainData;
+                if (data == null || data.heightmapResolution < 3 || data.size.y <= 0f) continue;
+                Vector3 local = groundCenter - terrain.transform.position;
+                if (local.x + craterRadius < 0f || local.z + craterRadius < 0f || local.x - craterRadius > data.size.x || local.z - craterRadius > data.size.z) continue;
+
+                if (Mathf.Abs(terrain.SampleHeight(groundCenter) + terrain.transform.position.y - groundCenter.y) > 500f) continue;
+                int resolution = data.heightmapResolution;
+                int x = Mathf.Clamp(Mathf.FloorToInt((local.x - craterRadius) / data.size.x * (resolution - 1)), 0, resolution - 1);
+                int z = Mathf.Clamp(Mathf.FloorToInt((local.z - craterRadius) / data.size.z * (resolution - 1)), 0, resolution - 1);
+                int maxX = Mathf.Clamp(Mathf.CeilToInt((local.x + craterRadius) / data.size.x * (resolution - 1)), 0, resolution - 1);
+                int maxZ = Mathf.Clamp(Mathf.CeilToInt((local.z + craterRadius) / data.size.z * (resolution - 1)), 0, resolution - 1);
+                int width = maxX - x + 1, height = maxZ - z + 1;
+                if (width <= 1 || height <= 1) continue;
+
+                // 2049 samples a side is ~32 MB of before/after per strike; a higher-res tile stays untouched, loudly.
+                if (width > 2049 || height > 2049)
                 {
-                    float dx = (x + col) * data.size.x / (resolution - 1) - local.x;
-                    float dz = (z + row) * data.size.z / (resolution - 1) - local.z;
-                    float distance = Mathf.Sqrt(dx * dx + dz * dz) / radius;
-                    if (distance >= 1f) continue;
-                    float original = terrain.transform.position.y + before[row, col] * data.size.y;
-                    after[row, col] = Mathf.Clamp01((CraterSurface(original, center.y, distance) - terrain.transform.position.y) / data.size.y);
+                    Plugin.Logger?.LogWarning("[Vanguard] SA-74N crater skipped on terrain " + terrain.name + ": " + width + "x" + height + " samples");
+                    continue;
                 }
-            patches.Add(new Patch { Data = data, X = x, Z = z, Before = before, Written = after });
-            data.SetHeightsDelayLOD(x, z, after);
-            data.SyncHeightmap();
+                float[,] before = data.GetHeights(x, z, width, height);
+                var after = (float[,])before.Clone();
+                for (int row = 0; row < height; row++)
+                    for (int col = 0; col < width; col++)
+                    {
+                        float dx = (x + col) * data.size.x / (resolution - 1) - local.x;
+                        float dz = (z + row) * data.size.z / (resolution - 1) - local.z;
+                        float distance = Mathf.Sqrt(dx * dx + dz * dz) / craterRadius;
+                        if (distance >= 1f) continue;
+                        float angle = Mathf.Atan2(dz, dx);
+                        float original = terrain.transform.position.y + before[row, col] * data.size.y;
+                        float sculpted = Sa74CraterMath.SurfaceHeight(original, groundCenter.y, Datum.LocalSeaY,
+                            distance, angle, site.YieldKilotons, site.BurstHeightM, site.Id);
+                        after[row, col] = Mathf.Clamp01((sculpted - terrain.transform.position.y) / data.size.y);
+                    }
+                patches.Add(new Patch { Data = data, X = x, Z = z, Before = before, Written = after });
+                data.SetHeightsDelayLOD(x, z, after);
+                data.SyncHeightmap();
+            }
+            ExcavateMeshes(groundCenter, craterRadius, site.YieldKilotons, site.BurstHeightM, site.Id);
+            Physics.SyncTransforms();
         }
-        ExcavateMeshes(center, radius);
-        Physics.SyncTransforms();
-        MakeScorch(center, radius * 2.2f, radius * 1.15f);
+
+        if (!Application.isBatchMode) BuildRadialScarMesh(groundCenter, zones, site, isWaterSurface);
     }
 
-    // Broad flat-floored basin: 80 m floor out to .45R, smoothstep walls to .82R, 20 m rim at .84R, ejecta skirt to R.
-    private static float CraterSurface(float original, float ground, float distance)
-    {
-        float sea = Datum.LocalSeaY;
-        if (original <= sea) return original; // never raise seabed or lake beds into land
-        float wall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.45f, .82f, distance));
-        float bowl = -80f * (1f - wall);
-        float rim = 20f * Mathf.Exp(-Mathf.Pow((distance - .84f) / .08f, 2f));
-        float blend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, 1f, distance));
-        // Floor stays above the sea plane, or the ocean surface shows through and the basin reads as flooded.
-        // Min(original, ...): shoreline already below sea+6 is left alone instead of being raised into a step.
-        float target = Mathf.Max(ground + bowl + rim, Mathf.Min(original, sea + 6f));
-        return Mathf.Lerp(original, target, blend);
-    }
-
-    private void ExcavateMeshes(Vector3 center, float radius)
+    private void ExcavateMeshes(Vector3 center, float radius, float yieldKt, float burstHeightM, uint seed)
     {
         TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
         var physicMaterials = new HashSet<PhysicMaterial>();
@@ -823,14 +968,14 @@ internal sealed class Sa74FalloutTerrain
             Vector3[] normals = copy.normals;
             var untouched = new bool[points.Length];
             int changed = 0;
-            // No height cut: CraterSurface is continuous in x/z, so the old |dy| > 600 cut only tore seams on hillsides.
             for (int i = 0; i < points.Length; i++)
             {
                 Vector3 world = transform.TransformPoint(points[i]);
                 float dx = world.x - center.x, dz = world.z - center.z;
                 float distance = Mathf.Sqrt(dx * dx + dz * dz) / radius;
                 if (distance >= 1f) { untouched[i] = true; continue; }
-                world.y = CraterSurface(world.y, center.y, distance);
+                float angle = Mathf.Atan2(dz, dx);
+                world.y = Sa74CraterMath.SurfaceHeight(world.y, center.y, Datum.LocalSeaY, distance, angle, yieldKt, burstHeightM, seed);
                 points[i] = transform.InverseTransformPoint(world);
                 changed++;
             }
@@ -848,6 +993,186 @@ internal sealed class Sa74FalloutTerrain
             vertexBudget -= source.vertexCount;
             return copy;
         }
+    }
+
+    private void BuildRadialScarMesh(Vector3 groundCenter, Sa74BlastZones zones, Sa74Fallout.Site site, bool isWaterSurface)
+    {
+        if (Datum.origin == null) return;
+
+        bool isWater = site.IsWaterBurst || isWaterSurface;
+        bool isAirburst = !isWater && (zones.Crater <= 1f || site.BurstHeightM > 1200f);
+        float scarRadius = isWater
+            ? Mathf.Clamp(zones.FireballMax * 2.4f, 3000f, 14000f)
+            : isAirburst
+                ? Mathf.Clamp(Mathf.Max(zones.FireballMax * 2.2f, zones.Thermal3rdDeg * 0.45f), 3200f, 16000f)
+                : Mathf.Clamp(Mathf.Max(zones.Crater * 3.0f, zones.Thermal3rdDeg * 0.42f), 2800f, 16000f);
+
+        int cols = ScarAngularSegs + 1;
+        int rows = ScarRadialRings + 1;
+        var verts = new Vector3[cols * rows];
+        var norms = new Vector3[cols * rows];
+        var uvs = new Vector2[cols * rows];
+        var tris = new int[ScarAngularSegs * ScarRadialRings * 6];
+        float sea = Datum.LocalSeaY;
+
+        var rawTerrainHeights = isWater ? null : new float[cols * rows];
+        for (int rIdx = 0; rIdx <= ScarRadialRings; rIdx++)
+        {
+            float t = (float)rIdx / ScarRadialRings;
+            // Cluster radial rings tightly inside 0..0.45R so crater wall & rim terrain contours conform without wedging.
+            float rNorm = Mathf.Pow(t, 1.55f);
+            float rMeters = rNorm * scarRadius;
+            for (int aIdx = 0; aIdx <= ScarAngularSegs; aIdx++)
+            {
+                float angle = (float)aIdx / ScarAngularSegs * Mathf.PI * 2f;
+                float cosA = Mathf.Cos(angle), sinA = Mathf.Sin(angle);
+                float dx = rMeters * cosA;
+                float dz = rMeters * sinA;
+                float vy;
+                if (isWater)
+                {
+                    vy = sea - groundCenter.y + 0.8f + rNorm * 1.4f;
+                }
+                else
+                {
+                    SampleSurface(new Vector3(groundCenter.x + dx, groundCenter.y, groundCenter.z + dz), out float sampledY, out bool ptWater);
+                    float terrainY = ptWater ? sea : sampledY;
+                    rawTerrainHeights[aIdx * rows + rIdx] = terrainY;
+                    vy = (terrainY - groundCenter.y) + 2.2f + rNorm * 3.5f;
+                }
+                int idx = aIdx * rows + rIdx;
+                verts[idx] = new Vector3(dx, vy, dz);
+                norms[idx] = Vector3.up;
+                uvs[idx] = new Vector2(0.5f + 0.5f * rNorm * cosA, 0.5f + 0.5f * rNorm * sinA);
+            }
+        }
+
+        if (rawTerrainHeights != null)
+        {
+            // Slope-aware clearance lift across neighboring grid samples prevents hilly ridges between rings from poking through.
+            for (int aIdx = 0; aIdx <= ScarAngularSegs; aIdx++)
+            {
+                int aPrev = aIdx > 0 ? aIdx - 1 : ScarAngularSegs - 1;
+                int aNext = aIdx < ScarAngularSegs ? aIdx + 1 : 1;
+                for (int rIdx = 0; rIdx <= ScarRadialRings; rIdx++)
+                {
+                    int idx = aIdx * rows + rIdx;
+                    float h = rawTerrainHeights[idx];
+                    float maxNeighbor = h;
+                    if (rIdx > 0) maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aIdx * rows + (rIdx - 1)]);
+                    if (rIdx < ScarRadialRings) maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aIdx * rows + (rIdx + 1)]);
+                    maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aPrev * rows + rIdx]);
+                    maxNeighbor = Mathf.Max(maxNeighbor, rawTerrainHeights[aNext * rows + rIdx]);
+                    float ridgeDelta = Mathf.Max(0f, maxNeighbor - h);
+                    float slopeLift = Mathf.Clamp(ridgeDelta * 0.48f, 0f, 18f);
+                    Vector3 v = verts[idx];
+                    v.y += slopeLift;
+                    verts[idx] = v;
+                }
+            }
+        }
+
+        int k = 0;
+        for (int aIdx = 0; aIdx < ScarAngularSegs; aIdx++)
+        {
+            for (int rIdx = 0; rIdx < ScarRadialRings; rIdx++)
+            {
+                int a = aIdx * rows + rIdx;
+                int b = (aIdx + 1) * rows + rIdx;
+                int c = (aIdx + 1) * rows + (rIdx + 1);
+                int d = aIdx * rows + (rIdx + 1);
+                tris[k++] = a; tris[k++] = c; tris[k++] = b;
+                tris[k++] = a; tris[k++] = d; tris[k++] = c;
+            }
+        }
+
+        var mesh = new Mesh
+        {
+            name = "Sa74_GroundScar_" + site.Id,
+            vertices = verts,
+            normals = norms,
+            uv = uvs,
+            triangles = tris,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        mesh.RecalculateBounds();
+        Bounds bnd = mesh.bounds;
+        bnd.Expand(new Vector3(200f, 400f, 200f));
+        mesh.bounds = bnd;
+        mesh.UploadMeshData(true);
+
+        Material mat = CreateGroundScarMaterial(site.Id, zones, scarRadius, isAirburst, isWater, out bool isCustom);
+        var host = new GameObject("SA-74N ground scar / " + site.Id);
+        host.transform.SetParent(Datum.origin, false);
+        host.transform.SetPositionAndRotation(groundCenter, Quaternion.identity);
+        host.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer rnd = host.AddComponent<MeshRenderer>();
+        rnd.sharedMaterial = mat;
+        rnd.shadowCastingMode = ShadowCastingMode.Off;
+        rnd.receiveShadows = false;
+        rnd.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+
+        var entry = new ScarVisual { Site = site, Host = host, Mesh = mesh, Material = mat, IsCustomShader = isCustom };
+        scars.Add(entry);
+        ApplyScarEntryProps(entry);
+    }
+
+    private static Material CreateGroundScarMaterial(uint siteId, Sa74BlastZones zones, float scarRadius,
+        bool isAirburst, bool isWater, out bool isCustom)
+    {
+        Shader shader = AssetStore.Shader(VfxBundleName, "Boscali/Sa74GroundScar");
+        isCustom = false;
+        Material mat;
+        if (MaterialPool.IsUsable(shader))
+        {
+            mat = new Material(shader) { name = "Sa74_GroundScar_" + siteId, hideFlags = HideFlags.HideAndDontSave };
+            isCustom = true;
+            float craterFrac = zones.Crater > 1f ? Mathf.Clamp(zones.Crater / scarRadius, 0.06f, 0.42f) : 0.14f;
+            float rimFrac = Mathf.Clamp(craterFrac * 1.48f, craterFrac + 0.08f, 0.65f);
+            mat.SetColor(PropSootColor, new Color(0.045f, 0.040f, 0.036f, 1f));
+            mat.SetColor(PropAshColor, new Color(0.28f, 0.25f, 0.21f, 1f));
+            mat.SetColor(PropEmberColor, new Color(4.2f, 1.25f, 0.18f, 1f));
+            mat.SetFloat(PropCraterFrac, craterFrac);
+            mat.SetFloat(PropRimFrac, rimFrac);
+            mat.SetFloat(PropIsAirburst, isAirburst ? 1f : 0f);
+            mat.SetFloat(PropIsWater, isWater ? 1f : 0f);
+            Texture2D fbm = Sa74ThermonuclearVfx.GetFbmTexture();
+            if (fbm != null && mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.NoiseTex)) mat.SetTexture(BoscaliSummer.Core.Effects.ShaderIds.NoiseTex, fbm);
+        }
+        else
+        {
+            Shader fallback = Shader.Find("Universal Render Pipeline/Unlit");
+            if (fallback == null) fallback = Shader.Find("Sprites/Default");
+            mat = new Material(fallback) { name = "Sa74_GroundScarFallback_" + siteId, hideFlags = HideFlags.HideAndDontSave };
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent - 20;
+            if (mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.Surface)) mat.SetFloat(BoscaliSummer.Core.Effects.ShaderIds.Surface, 1f);
+            if (mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.SrcBlend)) mat.SetFloat(BoscaliSummer.Core.Effects.ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.DstBlend)) mat.SetFloat(BoscaliSummer.Core.Effects.ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.ZWrite)) mat.SetFloat(BoscaliSummer.Core.Effects.ShaderIds.ZWrite, 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            Color c = isWater ? new Color(0.25f, 0.38f, 0.40f, 0.45f) : new Color(0.08f, 0.07f, 0.06f, 0.78f);
+            if (mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.BaseColor)) mat.SetColor(BoscaliSummer.Core.Effects.ShaderIds.BaseColor, c);
+            if (mat.HasProperty(BoscaliSummer.Core.Effects.ShaderIds.Color)) mat.SetColor(BoscaliSummer.Core.Effects.ShaderIds.Color, c);
+        }
+        return mat;
+    }
+
+    internal void UpdateScars()
+    {
+        for (int i = 0; i < scars.Count; i++) ApplyScarEntryProps(scars[i]);
+    }
+
+    private static void ApplyScarEntryProps(ScarVisual entry)
+    {
+        if (entry == null || entry.Material == null || entry.Site == null || !entry.IsCustomShader) return;
+        float age = Mathf.Max(0f, Time.time - entry.Site.Started);
+        float opacity = Scalar.SmoothStep(0.35f, 2.5f, age);
+        if (entry.Site.IsWaterBurst) opacity *= 1f - Scalar.SmoothStep(180f, 900f, age);
+        float ember = entry.Site.IsWaterBurst ? 0f : Sa74Firestorm.EmberGlow(age);
+        entry.Material.SetFloat(PropAge, age);
+        entry.Material.SetFloat(PropEmberGlow, ember);
+        entry.Material.SetFloat(PropOpacity, opacity);
     }
 
     private static void RefreshHeightMap(MeshRenderer renderer)
@@ -900,37 +1225,11 @@ internal sealed class Sa74FalloutTerrain
             copy.bounds = source.bounds;
             return copy;
         }
-        catch (System.Exception e)
+        catch (Exception e)
         {
             if (copy != null) UnityEngine.Object.Destroy(copy);
             Plugin.Logger?.LogWarning("[Vanguard] SA-74N terrain tile readback: " + e.Message);
             return null;
-        }
-    }
-
-    private void MakeScorch(Vector3 center, float radius, float coreRadius)
-    {
-        GameObject prefab = GameAssets.i != null ? GameAssets.i.scorchMarkDecal : null;
-        if (prefab == null || Sa74NativeGround.SootMaterial == null) return;
-        GameObject root = UnityEngine.Object.Instantiate(prefab, Datum.origin, false);
-        root.name = "SA-74N persistent native soot";
-        root.transform.SetPositionAndRotation(center, Quaternion.LookRotation(Vector3.up));
-        if (!root.TryGetComponent<DecalProjector>(out var projector)) { UnityEngine.Object.Destroy(root); return; }
-        Soot(projector, radius);
-        // Second projector stacked over the basin (child, so it is destroyed with the root): reads near-black from altitude.
-        GameObject core = UnityEngine.Object.Instantiate(prefab, root.transform, false);
-        core.name = "SA-74N soot core";
-        core.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        if (core.TryGetComponent<DecalProjector>(out var coreProjector)) Soot(coreProjector, coreRadius);
-        scars.Add(root);
-
-        static void Soot(DecalProjector decal, float size)
-        {
-            decal.material = Sa74NativeGround.SootMaterial;
-            decal.size = new Vector3(size * 2f, size * 2f, 3000f);
-            decal.drawDistance = 90000f;
-            decal.fadeScale = .1f;
-            decal.fadeFactor = 1f;
         }
     }
 
@@ -967,10 +1266,16 @@ internal sealed class Sa74FalloutTerrain
                 patch.Data.SetHeightsDelayLOD(patch.X, patch.Z, current);
                 patch.Data.SyncHeightmap();
             }
-            catch (System.Exception e) { Plugin.Logger?.LogWarning("[Vanguard] SA-74N terrain restore: " + e.Message); }
+            catch (Exception e) { Plugin.Logger?.LogWarning("[Vanguard] SA-74N terrain restore: " + e.Message); }
         }
         patches.Clear();
-        foreach (GameObject scar in scars) if (scar != null) UnityEngine.Object.Destroy(scar);
+        for (int i = 0; i < scars.Count; i++)
+        {
+            ScarVisual entry = scars[i];
+            if (entry.Host != null) UnityEngine.Object.Destroy(entry.Host);
+            if (entry.Mesh != null) UnityEngine.Object.Destroy(entry.Mesh);
+            if (entry.Material != null) UnityEngine.Object.Destroy(entry.Material);
+        }
         scars.Clear();
         strikes = 0;
     }
@@ -1194,7 +1499,7 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     private void Demolish(Front front, ref int budget, ref int checks)
     {
         if (!GameAccess.IsServer() || !front.Sorted) return;
-        float radius = Sa74Fallout.FrontRadius(Time.time - front.Site.Started);
+        float radius = Sa74Fallout.FrontRadius(Time.time - front.Site.Started, front.Site.YieldKilotons);
         while (front.Next < front.Buildings.Count && checks-- > 0 && budget > 0)
         {
             Candidate candidate = front.Buildings[front.Next];
@@ -1227,30 +1532,33 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     private void ClearOneForestBatch()
     {
         DetailRenderer detail = SceneSingleton<DetailRenderer>.i;
-        if (detail == null || forests.Count == 0) return;
-        DetailRenderer.ArgBuffer arguments = detail.argHelper;
+        bool hasVanillaTrees = detail != null && forests.Count > 0;
+        DetailRenderer.ArgBuffer arguments = hasVanillaTrees ? detail.argHelper : default;
         for (int visited = 0; visited < fronts.Count; visited++)
         {
             Front front = fronts[forestCursor++ % fronts.Count];
-            float radius = Sa74Fallout.FrontRadius(Time.time - front.Site.Started);
+            float radius = Sa74Fallout.FrontRadius(Time.time - front.Site.Started, front.Site.YieldKilotons);
             bool complete = radius >= Sa74Fallout.ShockRadius;
             if (radius <= front.ClearedRadius || (!complete && radius - front.ClearedRadius < ForestStep && front.ClearedRadius > 0f)) continue;
-            if (clearCommands == null) clearCommands = new CommandBuffer { name = "SA-74N advancing forest front" };
-            clearCommands.Clear();
-            int commands = 0;
-            for (int i = 0; i < forests.Count; i++)
+            Sa74ControlState.NotifySceneryBlast(front.Site.Position.AsVector3(), radius);
+            if (hasVanillaTrees)
             {
-                Forest forest = forests[i];
-                if (forest.Renderer == null || !forest.Buffer.IsValid()) continue;
-                float scale = forest.Renderer.clearTreeRadiusMultiplier;
-                if (scale <= 0f) continue;
-                DetailRenderer.RendererOffsets offsets = arguments.GetRenderer(forest.Renderer.ArgIndex);
-                if (offsets.Buffer == null || !offsets.Buffer.IsValid()) continue;
-                forest.Renderer.ClearTrees(clearCommands, offsets, new BlastManager.DetailBlast(front.Site.Position, radius / scale));
-                commands++;
+                if (clearCommands == null) clearCommands = new CommandBuffer { name = "SA-74N advancing forest front" };
+                clearCommands.Clear();
+                int commands = 0;
+                for (int i = 0; i < forests.Count; i++)
+                {
+                    Forest forest = forests[i];
+                    if (forest.Renderer == null || !forest.Buffer.IsValid()) continue;
+                    float scale = forest.Renderer.clearTreeRadiusMultiplier;
+                    if (scale <= 0f) continue;
+                    DetailRenderer.RendererOffsets offsets = arguments.GetRenderer(forest.Renderer.ArgIndex);
+                    if (offsets.Buffer == null || !offsets.Buffer.IsValid()) continue;
+                    forest.Renderer.ClearTrees(clearCommands, offsets, new BlastManager.DetailBlast(front.Site.Position, radius / scale));
+                    commands++;
+                }
+                if (commands > 0) Graphics.ExecuteCommandBuffer(clearCommands);
             }
-            if (commands == 0) return;
-            Graphics.ExecuteCommandBuffer(clearCommands);
             front.ClearedRadius = radius;
             break;
         }

@@ -13,12 +13,12 @@ internal static class MfdNewsTicker
     private const string RootName = "NOAvionics.NewsTicker";
     private const string ChromeName = "Chrome";
     private const string ViewportName = "Viewport";
-    private const float DefaultHeight = 30f;
     private const float MinimumBadgeWidth = 124f;
     private const float LoopGap = 64f;
     private const float DefaultSpeed = 45f;
     private const float UrgentFlashSeconds = 8f;
     private const float HeadlineHoldSeconds = 1.5f;
+    private const float PageSeconds = 6f;
 
     private static CommandSettings settings;
     private static RectTransform root;
@@ -44,6 +44,7 @@ internal static class MfdNewsTicker
     private static float lastSeenUrgentTime = -1f;
     private static float alertUntil;
     private static float holdUntil;
+    private static float pageClock;
     private static bool alertVisualsClear;
     private static string lastFiled;
 
@@ -107,11 +108,22 @@ internal static class MfdNewsTicker
         if (speed <= 0f) speed = DefaultSpeed;
 
         float dt = Time.unscaledDeltaTime;
-        if (now >= holdUntil) xOffset -= speed * dt;
+        // The pointer holds the wire so a line can be read (2026-12-07); reduced motion turns it a page at a time instead.
+        bool held = now < holdUntil || MapUiPointer.Contains(root, Input.mousePosition);
+        if (!AvFxDriver.ReducedMotion)
+        {
+            if (!held) xOffset -= speed * dt;
+        }
+        else if (held || viewport == null) pageClock = 0f;
+        else if ((pageClock += dt) >= PageSeconds)
+        {
+            pageClock = 0f;
+            xOffset -= Mathf.Max(LoopGap, viewport.rect.width - LoopGap);
+        }
 
         if (totalCycleDistance > 0f && xOffset <= -totalCycleDistance)
         {
-            xOffset += totalCycleDistance;
+            xOffset = AvFxDriver.ReducedMotion ? 0f : xOffset + totalCycleDistance;
             feed.OnMarqueeCycleComplete();
             RefreshMarqueeText();
             holdUntil = now + HeadlineHoldSeconds;
@@ -139,6 +151,7 @@ internal static class MfdNewsTicker
 
         if (root != null)
         {
+            MapUiPointer.Unregister(root);
             root.gameObject.SetActive(false);
             root.name = RootName + ".Retired";
             UnityEngine.Object.Destroy(root.gameObject);
@@ -161,6 +174,7 @@ internal static class MfdNewsTicker
         currentMarqueeString = "";
         alertVisualsClear = false;
         holdUntil = 0f;
+        pageClock = 0f;
     }
 
     public static void Reset()
@@ -170,13 +184,7 @@ internal static class MfdNewsTicker
         lastFiled = null;
     }
 
-    private static Rect ResolveArea(MfdLayout.Columns columns)
-    {
-        float top = columns.Canvas.y * 0.5f - MfdLayout.Margin;
-        float height = DefaultHeight;
-        float left = columns.Map.x, right = columns.Canvas.x * 0.5f - MfdLayout.Margin;
-        return new Rect(left, top, right - left, height);
-    }
+    private static Rect ResolveArea(MfdLayout.Columns columns) => columns.Status;
 
     private static void EnsureRoot(Canvas canvas)
     {
@@ -199,6 +207,7 @@ internal static class MfdNewsTicker
         }
 
         AvLay.Nest(root, false);
+        MapUiPointer.Register(root);
     }
 
     private static void PlaceRoot(Rect area)
@@ -223,34 +232,29 @@ internal static class MfdNewsTicker
         chrome.SetParent(root, worldPositionStays: false);
         AvLay.Fill(chrome, 0f);
 
-        var area = new Rect(0f, 0f, size.x, size.y);
-        AvFrame backing = MfdChromeLay.Panel(chrome, "Backing", area,
-            AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.94f),
-            AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.55f),
-            AvChamfer.Diagonal(6f));
-        backing.Bracket = 7f;
-        backing.BracketColor = AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.8f);
+        AvFrame backing = MfdChromeLay.Glass(chrome, "Backing");
+        AvLay.Fill(backing.rectTransform);
         alertRail = MfdChromeLay.Rule(chrome, "AlertRail",
-            new Rect(badgeWidth, -size.y + 2f, size.x - badgeWidth, 2f),
+            new Rect(badgeWidth + 8f, -(size.y - 9f), Mathf.Max(0f, size.x - badgeWidth - 8f - MfdLayout.CardRadius), 2f),
             AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.30f));
 
-        MfdChromeLay.Rule(chrome, "BadgeDivider", new Rect(badgeWidth, 0f, 1f, size.y),
-            AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.60f));
+        MfdChromeLay.Rule(chrome, "BadgeDivider", new Rect(badgeWidth, -10f, 1f, Mathf.Max(0f, size.y - 20f)),
+            AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
 
         var badgeGo = new GameObject("Badge", typeof(RectTransform));
         var badgeRt = badgeGo.GetComponent<RectTransform>();
         badgeRt.SetParent(root, worldPositionStays: false);
-        MfdChromeLay.Place(badgeRt, new Rect(8f, 0f, badgeWidth - 12f, size.y));
+        MfdChromeLay.Place(badgeRt, new Rect(12f, 0f, badgeWidth - 16f, size.y));
 
-        badgeIcon = AvIcons.Make(badgeRt, AvIcon.Antenna, 10f, AvStyleHost.FuiColor("select", AvTheme.Accent));
-        MfdChromeLay.Place(badgeIcon.rectTransform, new Rect(2f, -(size.y - 10f) * 0.5f, 10f, 10f));
+        badgeIcon = AvIcons.Make(badgeRt, AvIcon.Antenna, 12f, AvStyleHost.FuiColor("select", AvTheme.Accent));
+        MfdChromeLay.Place(badgeIcon.rectTransform, new Rect(0f, -(size.y - 12f) * 0.5f, 12f, 12f));
 
         badgeLabel = AvText.Make(badgeRt, "Badge", AvTextRole.Label, "THEATER WIRE", TextAlignmentOptions.MidlineLeft);
-        MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(18f, 0f, 112f, size.y));
+        MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(18f, 0f, badgeWidth - 34f, size.y));
         badgeLabel.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
 
         float viewportX = badgeWidth + 10f;
-        float viewportWidth = Mathf.Max(0f, size.x - viewportX - 8f);
+        float viewportWidth = Mathf.Max(0f, size.x - viewportX - 12f);
 
         var viewportGo = new GameObject(ViewportName, typeof(RectTransform), typeof(Image), typeof(RectMask2D));
         viewport = viewportGo.GetComponent<RectTransform>();
@@ -273,6 +277,7 @@ internal static class MfdNewsTicker
         labelA.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         labelA.enableWordWrapping = false;
         labelA.overflowMode = TextOverflowModes.Overflow;
+        FadeAtClip(labelA);
 
         var goB = new GameObject("MarqueeTextB", typeof(RectTransform));
         contentB = goB.GetComponent<RectTransform>();
@@ -286,10 +291,14 @@ internal static class MfdNewsTicker
         labelB.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         labelB.enableWordWrapping = false;
         labelB.overflowMode = TextOverflowModes.Overflow;
+        FadeAtClip(labelB);
 
         xOffset = 0f;
         RefreshMarqueeText();
     }
+
+    // TMP fades glyphs at the viewport's clip rect itself; RectMask2D.softness never reaches the game's TMP shader.
+    private static void FadeAtClip(TMP_Text label) => label.fontMaterial.SetFloat(ShaderUtilities.ID_MaskSoftnessX, 28f);
 
     private static void RefreshMarqueeText()
     {
@@ -339,7 +348,7 @@ internal static class MfdNewsTicker
         }
 
         alertVisualsClear = false;
-        float pulse = 0.5f + 0.5f * Mathf.Sin(now * 7f);
+        float pulse = AvFxDriver.ReducedMotion ? 1f : 0.5f + 0.5f * Mathf.Sin(now * 7f);
         Color danger = AvStyleHost.FuiColor("danger", AvTheme.Alert);
         if (badgeIcon != null)
         {

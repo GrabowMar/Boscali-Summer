@@ -1,25 +1,29 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Mission.Domain;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
 internal sealed class HellPortal
 {
+    private const int GridSide = 25;
     private static readonly List<HellPortal> Open = new List<HellPortal>();
+    private static readonly int ExtentScaleId = Shader.PropertyToID("_ExtentScale");
+    private static readonly int GroundMeshId = Shader.PropertyToID("_GroundMesh");
+
     public readonly GameObject Root;
     public readonly float Radius;
     private readonly Material material;
     private readonly Mesh surfaceMesh;
-    private readonly Transform surface;
-    private readonly HellPortalGround ground;
-    private readonly List<ParticleSystem> effects = new List<ParticleSystem>(4);
-    private static Gradient ashColour, cinderColour;
+    private readonly List<ParticleSystem> effects = new List<ParticleSystem>(3);
+    private static Gradient ashColour, emberColour, waveColour;
+
     public float Scale { get; private set; } = 1f;
     internal bool IsDimensionExit { get; set; }
-    internal bool AuthoredEffects { get; private set; }
     internal int ParticleBudget { get; private set; }
     internal int EffectSystems => effects.Count;
 
@@ -29,35 +33,31 @@ internal sealed class HellPortal
         Root = new GameObject("HellPortal");
         if (Datum.origin != null) Root.transform.SetParent(Datum.origin, true);
         Root.transform.SetPositionAndRotation(worldPos, facing);
-        ground = new HellPortalGround();
+
         Shader shader = SpookAssets.HellPortal;
         if (shader != null)
         {
             var disc = new GameObject("Abyss");
             disc.transform.SetParent(Root.transform, false);
-            surface = disc.transform;
-
             surfaceMesh = BuildSurface();
             disc.AddComponent<MeshFilter>().sharedMesh = surfaceMesh;
             material = new Material(shader) { name = "BoscaliSummer.HellPortal" };
-            material.SetFloat("_GroundMesh", 1f);
-            material.SetFloat("_ExtentScale", HellRules.MaxGateScale);
+            if (material.HasProperty(GroundMeshId)) material.SetFloat(GroundMeshId, 1f);
+            if (material.HasProperty(ExtentScaleId)) material.SetFloat(ExtentScaleId, 1f);
             MeshRenderer r = disc.AddComponent<MeshRenderer>();
             r.sharedMaterial = material;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
         }
-        ground.Open(worldPos, Radius);
+
+        BuildCrown();
 
         try
         {
-            if (!AuthoredAtmosphere())
-            {
-                FallingAsh(Radius);
-                Cinders(Radius);
-            }
+            AshColumn();
+            RisingEmbers();
         }
-        catch (System.Exception e) { Plugin.Logger.LogWarning("[Spooktober] hell rift atmosphere: " + e.Message); }
+        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] hell rift atmosphere: " + e.Message); }
     }
 
     public void SetScale(float scale)
@@ -65,76 +65,106 @@ internal sealed class HellPortal
         if (Root == null) return;
         Scale = Mathf.Clamp(scale, 1f, HellRules.MaxGateScale);
         Root.transform.localScale = Vector3.one * Scale;
-
-        if (surface != null) surface.localScale = Vector3.one / Scale;
-        if (material != null) material.SetFloat("_ExtentScale", HellRules.MaxGateScale / Scale);
-        ground.Open(Root.transform.position, Radius * Scale);
     }
 
     private Mesh BuildSurface()
     {
-        const int side = 129;
-        var vertices = new Vector3[side * side];
+        var vertices = new Vector3[GridSide * GridSide];
         var uv = new Vector2[vertices.Length];
-        var triangles = new int[(side - 1) * (side - 1) * 6];
-        float extent = Radius * HellRules.MaxGateScale;
-        for (int z = 0; z < side; z++)
-            for (int x = 0; x < side; x++)
+        var triangles = new int[(GridSide - 1) * (GridSide - 1) * 6];
+        for (int z = 0; z < GridSide; z++)
+            for (int x = 0; x < GridSide; x++)
             {
-                int i = z * side + x;
-                uv[i] = new Vector2(x / (float)(side - 1), z / (float)(side - 1));
-                Vector3 world = Root.transform.TransformPoint(new Vector3((uv[i].x * 2f - 1f) * extent, 0f,
-                    (uv[i].y * 2f - 1f) * extent));
+                int i = z * GridSide + x;
+                float u = x / (float)(GridSide - 1);
+                float v = z / (float)(GridSide - 1);
+                uv[i] = new Vector2(u, v);
+
+                float nx = u * 2f - 1f;
+                float nz = v * 2f - 1f;
+                float rNorm = Mathf.Sqrt(nx * nx + nz * nz);
+                Vector3 world = Root.transform.TransformPoint(new Vector3(nx * Radius, 0f, nz * Radius));
                 Vector3 from = new Vector3(world.x, Root.transform.position.y + 750f, world.z);
-                world.y = HellTerritory.Surface(from, out RaycastHit hit, out bool _) ? hit.point.y + .5f :
-                    Root.transform.position.y - 2.5f;
+                float groundY = SampleSurface(from, out float hitY) ? hitY + 0.6f : Root.transform.position.y - 2.5f;
+                float skirt = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.84f, 1f, rNorm)) * 12f;
+                world.y = groundY - skirt;
                 vertices[i] = Root.transform.InverseTransformPoint(world);
-                if (x == side - 1 || z == side - 1) continue;
-                int t = (z * (side - 1) + x) * 6;
-                triangles[t] = i; triangles[t + 1] = i + side; triangles[t + 2] = i + 1;
-                triangles[t + 3] = i + 1; triangles[t + 4] = i + side; triangles[t + 5] = i + side + 1;
+
+                if (x == GridSide - 1 || z == GridSide - 1) continue;
+                int t = (z * (GridSide - 1) + x) * 6;
+                triangles[t] = i;
+                triangles[t + 1] = i + GridSide;
+                triangles[t + 2] = i + 1;
+                triangles[t + 3] = i + 1;
+                triangles[t + 4] = i + GridSide;
+                triangles[t + 5] = i + GridSide + 1;
             }
-        HellGroundEnvelope.Raise(vertices, null, side, Root.transform.localToWorldMatrix,
-            Root.transform.position.y + 750f, .5f);
-        var mesh = new Mesh { name = "HellRiftTerrainEnvelope", vertices = vertices, uv = uv, triangles = triangles };
+        var mesh = new Mesh { name = "HellRiftVortexDisc", vertices = vertices, uv = uv, triangles = triangles };
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         return mesh;
     }
 
+    private void BuildCrown()
+    {
+        Mesh crownMesh = SpookAssets.Mesh("hell_gate_ring");
+        if (crownMesh == null) return;
+        var crown = new GameObject("GateCrown", typeof(MeshFilter), typeof(MeshRenderer));
+        crown.transform.SetParent(Root.transform, false);
+        crown.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+        crown.transform.localScale = Vector3.one * Radius;
+        crown.GetComponent<MeshFilter>().sharedMesh = crownMesh;
+        MeshRenderer r = crown.GetComponent<MeshRenderer>();
+        r.sharedMaterials = crownMesh.subMeshCount <= 2 ? SpookAssets.MatterMaterials2 : SpookAssets.MatterMaterials;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = true;
+    }
+
+    private static bool SampleSurface(Vector3 from, out float y)
+    {
+        y = 0f;
+        for (int i = 0; i < 6 && Physics.Raycast(from, Vector3.down, out RaycastHit hit, 1800f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore); i++)
+        {
+            if (hit.collider != null &&
+                (HellDimension.IsSurface(hit.collider) || GameAssets.i == null || hit.collider.sharedMaterial == GameAssets.i.terrainMaterial))
+            {
+                y = hit.point.y;
+                return true;
+            }
+            from = hit.point + Vector3.down * 0.05f;
+        }
+        return false;
+    }
+
     public void Shockwave()
     {
         if (Root == null || Datum.origin == null) return;
-        Material ashMaterial = SmokeFx.Puff;
-        if (ashMaterial == null) return;
-        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftDisturbance", Datum.origin, 1f, 96, AshColour);
+        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftShockwave", Datum.origin, 1f, 72, WaveColour);
         ps.gameObject.SetActive(false);
-        ps.transform.SetPositionAndRotation(Root.transform.position, Quaternion.Euler(90f, 0f, 0f));
+        ps.transform.SetPositionAndRotation(Root.transform.position + Vector3.up * 4f, Quaternion.Euler(-90f, 0f, 0f));
         ParticleSystem.MainModule main = ps.main;
         main.loop = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 4f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(.4f, 1.4f);
-        main.startSize = new ParticleSystem.MinMaxCurve(.4f, 1.1f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 3.0f);
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(2.8f, 5.8f);
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Circle;
-        shape.radius = Radius * Scale * .85f;
-        shape.radiusThickness = .25f;
-        ParticleSystem.VelocityOverLifetimeModule fall = ps.velocityOverLifetime;
-        fall.space = ParticleSystemSimulationSpace.Local;
-        fall.x = new ParticleSystem.MinMaxCurve(0f, 0f);
-        fall.y = new ParticleSystem.MinMaxCurve(0f, 0f);
-        fall.z = new ParticleSystem.MinMaxCurve(.25f, .75f);
-        fall.radial = new ParticleSystem.MinMaxCurve(-2f, -1f);
+        shape.radius = Radius * Scale * 0.85f;
+        shape.radiusThickness = 0.08f;
+        ParticleSystem.VelocityOverLifetimeModule expand = ps.velocityOverLifetime;
+        expand.space = ParticleSystemSimulationSpace.Local;
+        expand.x = new ParticleSystem.MinMaxCurve(0f, 0f);
+        expand.y = new ParticleSystem.MinMaxCurve(0f, 0f);
+        expand.z = new ParticleSystem.MinMaxCurve(6f, 14f);
+        expand.radial = new ParticleSystem.MinMaxCurve(45f, 85f);
         ParticleSystem.EmissionModule emission = ps.emission;
         emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(48 * FxBus.Scales.Particles)) });
-        ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = ashMaterial;
-        renderer.minParticleSize = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Max(4, Mathf.RoundToInt(48f * FxBus.Scales.Particles))) });
+        ps.GetComponent<ParticleSystemRenderer>().minParticleSize = 0.002f;
         ps.gameObject.SetActive(true);
         ps.Play();
-        Object.Destroy(ps.gameObject, 4.5f);
+        Object.Destroy(ps.gameObject, 3.5f);
     }
 
     public bool Alive => Root != null;
@@ -146,122 +176,50 @@ internal sealed class HellPortal
         return portal;
     }
 
-    public void Close()
+    public void Close(bool playFx = true)
     {
-        ground.Close();
-        if (Root != null && Application.isPlaying) Shockwave();
+        if (playFx && Root != null && Application.isPlaying) Shockwave();
         if (material != null) Object.Destroy(material);
         if (surfaceMesh != null) Object.Destroy(surfaceMesh);
         if (Root != null) Object.Destroy(Root);
         Open.Remove(this);
     }
 
-    public static void CloseAll() { for (int i = Open.Count - 1; i >= 0; i--) Open[i].Close(); }
+    public static void CloseAll(bool playFx = false)
+    {
+        for (int i = Open.Count - 1; i >= 0; i--) Open[i].Close(playFx);
+    }
+
     public static int Count => Open.Count;
     public static IReadOnlyList<HellPortal> All => Open;
     public static HellPortal First => Open.Count > 0 ? Open[0] : null;
 
-    private bool AuthoredAtmosphere()
+    private void AshColumn()
     {
-        GameObject prefab = SpookAssets.PortalParticles;
-        Material smoke = SmokeFx.Puff, sparks = GlowFx.Glow;
-        if (prefab == null || smoke == null || sparks == null) return false;
-        var holder = new GameObject("RQL Hell Rift Atmosphere");
-        holder.SetActive(false);
-        holder.transform.SetParent(Root.transform, false);
-        holder.transform.localScale = Vector3.one * (Radius / 145f);
-        try
-        {
-            GameObject instance = Object.Instantiate(prefab, holder.transform, false);
-            instance.name = "HellPortalParticles";
-            instance.SetActive(true);
-            ParticleSystem[] systems = instance.GetComponentsInChildren<ParticleSystem>(true);
-            if (systems.Length != 4) throw new System.InvalidOperationException("Authored rift must contain four particle systems");
-            float quality = Mathf.Clamp01(FxBus.Scales.Particles);
-            var found = new HashSet<string>();
-            foreach (ParticleSystem ps in systems)
-            {
-                ps.gameObject.SetActive(true);
-                int cap = ps.name == "Smoke" ? 96 : ps.name == "Ash" ? 120 : ps.name == "Cinders" ? 32 : ps.name == "Arcs" ? 12 : 0;
-                if (cap == 0 || !found.Add(ps.name)) throw new System.InvalidOperationException("Unexpected rift emitter " + ps.name);
-                ParticleSystem.MainModule main = ps.main;
-                main.playOnAwake = false;
-                main.simulationSpace = ParticleSystemSimulationSpace.Local;
-                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-                main.maxParticles = Mathf.Max(1, Mathf.FloorToInt(cap * quality));
-                bool smoky = ps.name == "Smoke" || ps.name == "Ash";
-                ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-                renderer.sharedMaterial = smoky ? smoke : sparks;
-                renderer.trailMaterial = renderer.sharedMaterial;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.lightProbeUsage = LightProbeUsage.Off;
-                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                renderer.minParticleSize = 0f;
-                ParticleSystem.EmissionModule emission = ps.emission;
-                emission.rateOverTimeMultiplier *= quality;
-                emission.rateOverDistanceMultiplier *= quality;
-                ParticleSystem.CollisionModule collision = ps.collision; collision.enabled = false;
-                ParticleSystem.TriggerModule triggers = ps.trigger; triggers.enabled = false;
-                ParticleSystem.LightsModule lights = ps.lights; lights.enabled = false;
-                ParticleSystem.SubEmittersModule subEmitters = ps.subEmitters; subEmitters.enabled = false;
-                ParticleSystem.VelocityOverLifetimeModule pull = ps.velocityOverLifetime;
-                pull.enabled = true;
-                pull.space = ParticleSystemSimulationSpace.Local;
-                pull.x = new ParticleSystem.MinMaxCurve(0f, 0f);
-                pull.z = new ParticleSystem.MinMaxCurve(0f, 0f);
-                pull.y = ps.name == "Smoke" ? new ParticleSystem.MinMaxCurve(-1.1f, -.4f)
-                    : ps.name == "Ash" ? new ParticleSystem.MinMaxCurve(-2.8f, -1.2f) : new ParticleSystem.MinMaxCurve(-.5f, .5f);
-                pull.radial = ps.name == "Smoke" ? new ParticleSystem.MinMaxCurve(-16f, -8f)
-                    : ps.name == "Arcs" ? new ParticleSystem.MinMaxCurve(-70f, -35f) : new ParticleSystem.MinMaxCurve(-10f, -4f);
-                ParticleSystem.ColorOverLifetimeModule tint = ps.colorOverLifetime;
-                tint.enabled = true;
-                tint.color = ps.name == "Smoke" ? SmokeColour : ps.name == "Ash" ? AshColour : ps.name == "Arcs" ? ArcColour : CinderColour;
-                if (ps.name == "Smoke") ps.transform.localPosition += Vector3.up * 9f;
-                effects.Add(ps);
-                ParticleBudget += main.maxParticles;
-            }
-            AuthoredEffects = true;
-            holder.SetActive(true);
-            foreach (ParticleSystem effect in effects) effect.Play(false);
-            return true;
-        }
-        catch (System.Exception error)
-        {
-            holder.SetActive(false);
-            Object.Destroy(holder);
-            effects.Clear(); ParticleBudget = 0; AuthoredEffects = false;
-            Plugin.Logger.LogWarning("[Spooktober] authored rift atmosphere: " + error.Message);
-            return false;
-        }
-    }
-
-    private void FallingAsh(float radius)
-    {
-        Material ashMaterial = SmokeFx.Puff;
-        if (ashMaterial == null) return;
-        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftAsh", Root.transform, 1f, 80, AshColour);
+        Material puff = SmokeFx.Puff;
+        if (puff == null) return;
+        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftAshColumn", Root.transform, 1f, 96, AshColour);
         ps.gameObject.SetActive(false);
-        ps.transform.SetLocalPositionAndRotation(Vector3.up * (radius * .07f), Quaternion.Euler(90f, 0f, 0f));
+        ps.transform.SetLocalPositionAndRotation(Vector3.up * 6f, Quaternion.Euler(-90f, 0f, 0f));
         ParticleSystem.MainModule main = ps.main;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(3f, 5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(.25f, .7f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(6f, 10f);
+        main.startSize = new ParticleSystem.MinMaxCurve(7f, 18f);
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Circle;
-        shape.radius = radius * .86f;
-        shape.radiusThickness = .25f;
-        ParticleSystem.VelocityOverLifetimeModule fall = ps.velocityOverLifetime;
-        fall.space = ParticleSystemSimulationSpace.Local;
-        fall.x = new ParticleSystem.MinMaxCurve(0f, 0f);
-        fall.y = new ParticleSystem.MinMaxCurve(0f, 0f);
-        fall.z = new ParticleSystem.MinMaxCurve(1.2f, 2.5f);
-        fall.radial = new ParticleSystem.MinMaxCurve(-radius * .04f, -radius * .02f);
+        shape.radius = Radius * 0.72f;
+        shape.radiusThickness = 0.35f;
+        ParticleSystem.VelocityOverLifetimeModule rise = ps.velocityOverLifetime;
+        rise.space = ParticleSystemSimulationSpace.Local;
+        rise.x = new ParticleSystem.MinMaxCurve(-2f, 2f);
+        rise.y = new ParticleSystem.MinMaxCurve(-2f, 2f);
+        rise.z = new ParticleSystem.MinMaxCurve(18f, 36f);
+        rise.radial = new ParticleSystem.MinMaxCurve(-6f, 2f);
         ParticleSystem.NoiseModule noise = ps.noise;
-        noise.strength = .12f;
+        noise.strength = 2.5f;
         ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = ashMaterial;
-        renderer.minParticleSize = 0f;
+        renderer.sharedMaterial = puff;
+        renderer.minParticleSize = 0.002f;
         ParticleSystem.EmissionModule emission = ps.emission;
         emission.rateOverTime = 12f * FxBus.Scales.Particles;
         ps.gameObject.SetActive(true);
@@ -270,41 +228,39 @@ internal sealed class HellPortal
         ParticleBudget += main.maxParticles;
     }
 
-    private void Cinders(float radius)
+    private void RisingEmbers()
     {
-        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftCinders", Root.transform, 1f, 12, CinderColour);
+        ParticleSystem ps = RadGhostLook.NewEmbers("HellRiftEmbers", Root.transform, 1f, 96, EmberColour);
         ps.gameObject.SetActive(false);
-        ps.transform.SetLocalPositionAndRotation(Vector3.up * 2f, Quaternion.Euler(90f, 0f, 0f));
+        ps.transform.SetLocalPositionAndRotation(Vector3.up * 4f, Quaternion.Euler(-90f, 0f, 0f));
         ParticleSystem.MainModule main = ps.main;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3f);
-        main.startSize = new ParticleSystem.MinMaxCurve(.12f, .25f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 3.6f);
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Circle;
-        shape.radius = radius * .84f;
-        shape.radiusThickness = .3f;
-        ParticleSystem.VelocityOverLifetimeModule fall = ps.velocityOverLifetime;
-        fall.space = ParticleSystemSimulationSpace.Local;
-        fall.x = new ParticleSystem.MinMaxCurve(0f, 0f);
-        fall.y = new ParticleSystem.MinMaxCurve(0f, 0f);
-        fall.z = new ParticleSystem.MinMaxCurve(.5f, 1f);
-        fall.radial = new ParticleSystem.MinMaxCurve(-radius * .05f, -radius * .025f);
+        shape.radius = Radius * 0.78f;
+        shape.radiusThickness = 0.3f;
+        ParticleSystem.VelocityOverLifetimeModule rise = ps.velocityOverLifetime;
+        rise.space = ParticleSystemSimulationSpace.Local;
+        rise.x = new ParticleSystem.MinMaxCurve(-3f, 3f);
+        rise.y = new ParticleSystem.MinMaxCurve(-3f, 3f);
+        rise.z = new ParticleSystem.MinMaxCurve(24f, 52f);
+        rise.radial = new ParticleSystem.MinMaxCurve(-8f, -2f);
         ParticleSystem.NoiseModule noise = ps.noise;
-        noise.strength = .1f;
-        ps.GetComponent<ParticleSystemRenderer>().minParticleSize = 0f;
+        noise.strength = 3f;
+        ps.GetComponent<ParticleSystemRenderer>().minParticleSize = 0.002f;
         ParticleSystem.EmissionModule emission = ps.emission;
-        emission.rateOverTime = 1.25f * FxBus.Scales.Particles;
+        emission.rateOverTime = 16f * FxBus.Scales.Particles;
         ps.gameObject.SetActive(true);
         ps.Play();
         effects.Add(ps);
         ParticleBudget += main.maxParticles;
     }
 
-    private static Gradient AshColour => ashColour ?? (ashColour = DustGradient(new Color(.075f, .065f, .06f), .42f));
-    private static Gradient smokeColour, arcColour;
-    private static Gradient SmokeColour => smokeColour ?? (smokeColour = DustGradient(new Color(.035f, .027f, .024f), .38f));
-    private static Gradient CinderColour => cinderColour ?? (cinderColour = DustGradient(new Color(.8f, .03f, .008f), .65f));
-    private static Gradient ArcColour => arcColour ?? (arcColour = DustGradient(new Color(1.5f, .022f, .005f), .75f));
+    private static Gradient AshColour => ashColour ?? (ashColour = DustGradient(new Color(.14f, .10f, .09f), .45f));
+    private static Gradient EmberColour => emberColour ?? (emberColour = DustGradient(new Color(1.1f, .32f, .06f), .85f));
+    private static Gradient WaveColour => waveColour ?? (waveColour = DustGradient(new Color(1.3f, .52f, .10f), .90f));
 
     private static Gradient DustGradient(Color color, float alpha)
     {

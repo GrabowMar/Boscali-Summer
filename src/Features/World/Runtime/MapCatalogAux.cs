@@ -23,22 +23,41 @@ internal static class MapKitCatalog
     private static AssetBundle bundle;
     private static AssetBundle instanceBundle;
     private static Shader instanceShader;
+    private static ComputeShader instanceCullShader;
     private static GameObject root;
     private static KitManifest manifest;
     private static bool tried, dressed;
     private static bool triedInstanceShader;
 
+    private static void LoadInstanceBundle()
+    {
+        if (triedInstanceShader) return;
+        triedInstanceShader = true;
+        instanceBundle = AssetStore.OpenBundle(MapCatalog.Prefix + "scenery-instancing.bundle", MaxBytes);
+        if (instanceBundle == null) return;
+        Shader shader = instanceBundle.LoadAsset<Shader>("Assets/Map/SceneryInstancing/MapSceneryInstanced.shader");
+        instanceShader = shader != null && shader.isSupported ? shader : null;
+        ComputeShader cull = instanceBundle.LoadAsset<ComputeShader>("Assets/Map/SceneryInstancing/SceneryCull.compute");
+        if (cull != null && SystemInfo.supportsComputeShaders
+            && cull.HasKernel("CSCullSingle") && cull.HasKernel("CSCullSplit") && cull.HasKernel("CSCullLod3"))
+            instanceCullShader = cull;
+    }
+
     public static Shader InstanceShader
     {
         get
         {
-            if (triedInstanceShader) return instanceShader;
-            triedInstanceShader = true;
-            instanceBundle = AssetStore.OpenBundle(MapCatalog.Prefix + "scenery-instancing.bundle", MaxBytes);
-            if (instanceBundle == null) return null;
-            Shader shader = instanceBundle.LoadAsset<Shader>("Assets/Map/SceneryInstancing/MapSceneryInstanced.shader");
-            instanceShader = shader != null && shader.isSupported ? shader : null;
+            LoadInstanceBundle();
             return instanceShader;
+        }
+    }
+
+    public static ComputeShader InstanceCullShader
+    {
+        get
+        {
+            LoadInstanceBundle();
+            return instanceCullShader;
         }
     }
 
@@ -135,6 +154,7 @@ internal static class MapKitCatalog
         bundle = null;
         instanceBundle = null;
         instanceShader = null;
+        instanceCullShader = null;
         triedInstanceShader = false;
         root = null;
         manifest = null;

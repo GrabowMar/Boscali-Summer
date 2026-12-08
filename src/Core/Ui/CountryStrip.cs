@@ -2,15 +2,16 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+// MSN header metrics: the local faction's funds and where its side stands in the theater war.
 internal static class CountryStrip
 {
     public static AvMetric[] Mount(AvConsole console)
     {
-        AvMetric[] t = console.Metrics("WAR SUPPORT", "DOCTRINE", "FUNDS", "PLANTS");
-        AvHelpTip.Attach(t[0].Rect.gameObject, "War support, 0-100: earned by fighting (sorties, captures; losses drain it) and spent on decisions. Under 25 no BOLD and two fewer AI jets, over 75 two more. Why it moved is on FAC POLITICS.");
-        AvHelpTip.Attach(t[1].Rect.gameObject, "The doctrine the war cabinet chose and its rank (the rank rises by itself). Chosen once on EVN DISPATCH; its decisions are on FAC POLITICS.");
-        AvHelpTip.Attach(t[2].Rect.gameObject, "Your faction's funds. Waves, convoys, factories and support are paid from them; FAC ECONOMY shows where they go.");
-        AvHelpTip.Attach(t[3].Rect.gameObject, "Factories your faction runs, out of the slots it has. Built and spent on FAC ECONOMY.");
+        AvMetric[] t = console.Metrics("FUNDS", "MORALE", "DOCTRINE", "TERRITORY");
+        AvHelpTip.Attach(t[0].Rect.gameObject, "Your faction's funds. Waves, convoys and support are paid from them; FAC ECONOMY breaks them down.");
+        AvHelpTip.Attach(t[1].Rect.gameObject, "Home-front morale, 0-100. Captures and won contracts raise it, losses drain it; under 50 contracts pay less. More on FAC POLITICS.");
+        AvHelpTip.Attach(t[2].Rect.gameObject, "The theater doctrine in force. It is enacted on THEATER › CHAIN OF COMMAND.");
+        AvHelpTip.Attach(t[3].Rect.gameObject, "Theater zones your side holds, out of every zone on the map.");
         console.Ticker.Add(-1, AvTickRate.Slow, () => Refresh(t));
         Refresh(t);
         return t;
@@ -18,28 +19,37 @@ internal static class CountryStrip
 
     private static void Refresh(AvMetric[] t)
     {
-        NationView n = TheaterState.TryGetNationView(out NationView view) ? view : null;
-        if (n == null)
+        if (!GameAccess.TryGetLocalFaction(out FactionHQ own)) t[0].Set("—", "NO HQ", 0f, AvState.Inert);
+        else t[0].Set(AvNum.Money(own.factionFunds), own.factionFunds < 0f ? "OWED" : "", 0f, own.factionFunds < 0f ? AvState.Caution : AvState.Ready);
+
+        byte side = WarState.Available ? WarState.LocalSide : (byte)0;
+        if (side == 0)
         {
-            t[0].Set("—", "OFF", 0f, AvState.Inert);
-            t[1].Set("—", "OFF", 0f, AvState.Inert);
-        }
-        else
-        {
-            float ws = n.WarSupport;
-            string last = n.Moves.Count > 0 ? (n.Moves[0].Delta > 0f ? "+" : "") + AvNum.Fixed(n.Moves[0].Delta, 0) : "";
-            t[0].Set(AvNum.Fixed(ws, 0), last, ws / 100f, ws < 25f ? AvState.Danger : ws > 75f ? AvState.Ready : AvState.Caution);
-            t[1].Set(n.Doctrine == Doctrine.None ? "NONE YET" : Doctrines.Name(n.Doctrine), n.Doctrine == Doctrine.None ? "" : "RANK " + n.Rank,
-                n.Rank / 3f, n.Doctrine == Doctrine.None ? AvState.Inert : AvState.Info);
+            for (int i = 1; i < t.Length; i++) t[i].Set("—", "OFF", 0f, AvState.Inert);
+            return;
         }
 
-        bool hq = GameAccess.TryGetLocalFaction(out FactionHQ own);
-        if (!hq) t[2].Set("—", "NO HQ", 0f, AvState.Inert);
-        else t[2].Set(AvNum.Money(own.factionFunds), own.factionFunds < 0f ? "OWED" : "", 0f, own.factionFunds < 0f ? AvState.Caution : AvState.Ready);
+        float morale = WarState.GetMorale(side);
+        t[1].Set(AvNum.Fixed(morale, 0), morale >= 80f ? "MOBILIZED" : morale >= 50f ? "STEADY" : morale >= 25f ? "WEARY" : "CRISIS",
+            morale / 100f, morale >= 50f ? AvState.Ready : morale >= 25f ? AvState.Caution : AvState.Danger);
 
-        int plants = 0;
-        if (n != null) foreach (PlantView p in n.Plants) if (p.Kind != LineKind.Construction) plants++;
-        if (n == null) t[3].Set("—", "OFF", 0f, AvState.Inert);
-        else t[3].Set(plants + "/" + n.Slots, n.Building ? "BUILDING" : "", n.Slots > 0 ? plants / (float)n.Slots : 0f, AvState.Ready);
+        WarDoctrine doc = WarState.GetDoctrine(side);
+        t[2].Set(doc switch
+        {
+            WarDoctrine.TotalWar => "TOTAL WAR",
+            WarDoctrine.Fortress => "FORTRESS",
+            WarDoctrine.ShadowWar => "SHADOW WAR",
+            _ => "NONE",
+        }, "", doc == WarDoctrine.None ? 0f : 1f, doc == WarDoctrine.None ? AvState.Inert : AvState.Info);
+
+        int held = 0, total = 0;
+        WarSnapshotView snap = WarState.Snapshot;
+        if (snap.Zones != null)
+        {
+            total = snap.Zones.Count;
+            for (int i = 0; i < total; i++) if (snap.Zones[i].Owner == side) held++;
+        }
+        float share = total > 0 ? held / (float)total : 0f;
+        t[3].Set(held + "/" + total, "ZONES", share, share >= 0.5f ? AvState.Ready : AvState.Caution);
     }
 }

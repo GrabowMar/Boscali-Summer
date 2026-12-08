@@ -36,7 +36,7 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
     - `Presentation/` — MFD panels (`MfdPage`), HUD overlays, and `AvionicsUi` views.
     - `Patches/` — Targeted `[HarmonyPatch]` classes registered by `<Feature>Module.cs`.
     - `Visuals/` (optional) — Shader/mesh helpers. There is no `Assets/` folder: asset files are not in this repo.
-- **Assets (`assets/*.bsa`, never embedded)**: sources and the manifest live in the kit (`nomodkit/mods/boscalisummer/assets/`, `assets.toml`: source file -> logical name, 25 packs). `nomod asset pack` (run by `nomod build`) writes `assets/*.bsa`; the csproj copies them beside the DLL. `nomod package` merges `assets/*.bsa` into a single self-contained `BoscaliSummer.dll` player release via the `BSAPACK1` PE overlay (zero `EmbeddedResource`), while dev builds keep `assets/*.bsa` loose beside the 7 MB DLL. At runtime `Plugin.Awake` calls `AssetStore.Mount()`, `src/Core/Assets/BsaIndex.cs` mounts the overlay (or falls back to adjacent `*.bsa` containers), and code reads by logical name only through `src/Core/Effects/AssetStore.cs` (`Bytes`, `Text`, `Open`, `Bundle`, `Texture`, `Wav`, ...). Format: `nomodkit/docs/bsa.md`.
+- **Assets (`assets/*.bsa`, never embedded)**: sources and the manifest live in the kit (`nomodkit/mods/boscalisummer/assets/`, `assets.toml`: source file -> logical name; each aircraft's pack is declared in its own `nomodkit/mods/boscalisummer/aircraft/<id>/aircraft.toml`, which `assets.toml` includes). `nomod asset pack` (run by `nomod build`) writes `assets/*.bsa`; the csproj copies them beside the DLL. `nomod package` merges `assets/*.bsa` into a single self-contained `BoscaliSummer.dll` player release via the `BSAPACK1` PE overlay (zero `EmbeddedResource`), while dev builds keep `assets/*.bsa` loose beside the 7 MB DLL. At runtime `Plugin.Awake` calls `AssetStore.Mount()`, `src/Core/Assets/BsaIndex.cs` mounts the overlay (or falls back to adjacent `*.bsa` containers), and code reads by logical name only through `src/Core/Effects/AssetStore.cs` (`Bytes`, `Text`, `Open`, `Bundle`, `Texture`, `Wav`, ...). Format: `nomodkit/docs/bsa.md`.
 
 ## Hard Invariants
 
@@ -54,7 +54,7 @@ Offline tests run on `net8.0` via `tests/BoscaliSummer.Tests/` with zero network
 8. **Hot-Loop & Allocation Hygiene**: Never call `FindObjectsOfType*`, `FindObjectOfType*`, `Resources.FindObjectsOfTypeAll*`, or `GameObject.Find`, and avoid LINQ / `.ToArray()` allocations inside `Update`, `LateUpdate`, or `FixedUpdate`.
 9. **Deterministic Teardown**: Every singleton, static cache, `Core.State` binding, and `NetHub.ClientAuthenticated` handler installed in `FeatureModule.Install(ModuleContext ctx)` must register cleanup in `ctx.OnTeardown(...)`.
 10. **Version Parity**: `<Version>` in `BoscaliSummer.csproj` must match `Plugin.PluginVersion` in `src/Plugin.cs` (enforced by `CheckPluginVersionMatchesCsproj`).
-11. **No Embedded Assets**: Never add an asset `EmbeddedResource` to the csproj (only the licence/notice texts are embedded); add a line to the kit's `assets.toml`. Logical names are stable ids: moving a source file must not change its name.
+11. **No Embedded Assets**: Never add an asset `EmbeddedResource` to the csproj (only the licence/notice texts are embedded); add a line to the kit's `assets.toml` (an aircraft's: its `aircraft/<id>/aircraft.toml`). Logical names are stable ids: moving a source file must not change its name.
 
 ## Shortcut Marker Rule
 

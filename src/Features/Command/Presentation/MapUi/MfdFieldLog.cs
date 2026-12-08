@@ -1,6 +1,7 @@
 using System.Text;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Patches;
@@ -8,19 +9,25 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
+// The feed card (top right): the tactical log, newest first, filtered to everything, combat or the wire.
 internal static class MfdFieldLog
 {
-    private const float HeadH = 32f, BodyH = 120f, Pad = 8f;
+    private const float HeadH = 40f, BodyH = 128f, Pad = 10f, FilterW = 64f, FilterGap = 2f;
     private const int Lines = 8;
+    private static readonly string[] FilterNames = { "ALL", "COMBAT", "WIRE" };
 
     private static RectTransform root;
     private static AvFrame back;
     private static TMP_Text caption, body;
     private static AvControl fold;
+    private static readonly AvControl[] filters = new AvControl[3];
     private static bool folded;
+    private static int filter;
     private static int revision = int.MinValue;
     private static float width = -1f;
     private static readonly StringBuilder text = new StringBuilder(1024);
+
+    internal static bool Hidden { get; set; }
 
     internal static float Height => folded ? HeadH : HeadH + BodyH;
 
@@ -28,17 +35,19 @@ internal static class MfdFieldLog
 
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
-        if (canvas == null || columns.Log.width <= 0f) { Hide(); return; }
+        if (canvas == null || columns.Log.width <= 0f || columns.Log.height <= 0f) { Hide(); return; }
         if (root == null || root.parent != canvas.transform) Build((RectTransform)canvas.transform);
         root.anchoredPosition = MfdLayout.TopLeftOf(columns.Log);
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        root.SetAsLastSibling();
+        MfdChromeLay.PaintGlass(back);
         float w = columns.Log.width;
         if (Mathf.Abs(w - width) > 0.5f) { width = w; Apply(); revision = int.MinValue; }
     }
 
     internal static void Tick(DynamicMap map)
     {
-        if (!MfdRailPatch.IsApplied || MfdColumnFold.Folded) { Hide(); return; }
+        if (!MfdRailPatch.IsApplied || Hidden || MfdColumnFold.CardsHidden) { Hide(); return; }
         if (!Shown || folded) return;
 
         int now = TacticalLog.Revision;
@@ -47,25 +56,36 @@ internal static class MfdFieldLog
         Fill();
     }
 
+    private static bool Passes(TacticalLogEntry entry) =>
+        filter == 0 ||
+        (filter == 1 ? entry.Category == TacticalLogEntry.Air || entry.Category == TacticalLogEntry.Ground
+                     : entry.Category == TacticalLogEntry.News);
+
     private static void Fill()
     {
         text.Length = 0;
         var entries = TacticalLog.Entries;
-        int total = entries.Count;
+        int total = entries.Count, matched = 0, shown = 0;
         float fitW = body.rectTransform.rect.width, fitH = BodyH - Pad;
-        for (int i = 0; i < total && i < Lines; i++)
+        bool full = false;
+        for (int i = 0; i < total; i++)
         {
+            if (!Passes(entries[i])) continue;
+            matched++;
+            if (full || shown >= Lines) continue;
             int mark = text.Length;
-            if (i > 0) text.Append('\n');
+            if (shown > 0) text.Append('\n');
             text.Append(LogLine.Rich(entries[i]));
-
-            if (i > 0 && body.GetPreferredValues(text.ToString(), fitW, 0f).y > fitH) { text.Length = mark; break; }
+            if (shown > 0 && body.GetPreferredValues(text.ToString(), fitW, 0f).y > fitH) { text.Length = mark; full = true; continue; }
+            shown++;
         }
-        if (total == 0)
+        if (matched == 0)
             text.Append("<color=#").Append(LogLine.StampHex).Append('>')
-                .Append("NO LINES YET · KILLS, CAPTURES, CHAT, THE RADIO AND THE WIRE FILE HERE").Append("</color>");
+                .Append(filter == 0 ? "NO LINES YET · KILLS, CAPTURES, CHAT, THE RADIO AND THE WIRE FILE HERE"
+                    : filter == 1 ? "NO COMBAT LINES YET · KILLS AND LOSSES FILE HERE"
+                    : "NO WIRE LINES YET · THEATER NEWS FILES HERE").Append("</color>");
         body.text = text.ToString();
-        AvText.Set(caption, AvNum.Fixed(total, 0) + " LINES · NEWEST FIRST");
+        AvText.Set(caption, AvNum.Fixed(matched, 0) + (matched == 1 ? " LINE" : " LINES"));
     }
 
     private static void Build(RectTransform layer)
@@ -75,21 +95,29 @@ internal static class MfdFieldLog
         AvLay.Nest(root, true);
         root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
         root.pivot = new Vector2(0f, 1f);
-        back = MfdChromeLay.Panel(root, "Back", new Rect(0f, 0f, AvTokens.PanelWidth, Height),
-            AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.92f),
-            AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.9f), AvChamfer.Diagonal(5f));
+        back = MfdChromeLay.Glass(root, "Back");
         back.raycastTarget = true;
 
         Color key = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
         TMP_Text icon = AvIcons.Make(root, AvIcon.ListDetails, AvGridTokens.IconHead, key);
-        MfdChromeLay.Place(icon.rectTransform, new Rect(Pad, -(HeadH - 14f) * 0.5f, 14f, 14f));
-        TMP_Text title = Label("Title", AvTextRole.Head, "FIELD LOG", AvInk.Ink);
-        MfdChromeLay.Place(title.rectTransform, new Rect(Pad + 20f, 0f, 76f, HeadH));
+        MfdChromeLay.Place(icon.rectTransform, new Rect(Pad + 2f, -(HeadH - 14f) * 0.5f, 14f, 14f));
+        icon.raycastTarget = false;
+        TMP_Text title = Label("Title", AvTextRole.Head, "FEED", AvInk.Ink);
+        MfdChromeLay.Place(title.rectTransform, new Rect(Pad + 22f, 0f, 48f, HeadH));
         caption = Label("Caption", AvTextRole.Micro, "", AvStyleHost.FuiColor("ink-dim", AvTheme.Dim));
+
+        for (int i = 0; i < filters.Length; i++)
+        {
+            int index = i;
+            filters[i] = AvControl.Make(root, new AvControl.Spec(FilterNames[i], () => SetFilter(index), AvButtonStyle.Quiet));
+            filters[i].SingleLine();
+            filters[i].Bracket = 0f;
+            filters[i].Help = "Show every line, only kills and losses, or only the theater wire.";
+        }
 
         fold = AvControl.Make(root, new AvControl.Spec("", Fold, AvButtonStyle.Quiet, AvIcon.ChevronUp));
         fold.Bracket = 0f;
-        fold.Help = "Fold the field log to its header, or open it again.";
+        fold.Help = "Fold the feed to its header, or open it again.";
 
         body = AvText.Make(root, "Body", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
         body.richText = true;
@@ -100,6 +128,7 @@ internal static class MfdFieldLog
         MapUiPointer.Register(root);
         revision = int.MinValue;
         width = -1f;
+        Latch();
     }
 
     private static TMP_Text Label(string name, AvTextRole role, string value, Color color)
@@ -114,17 +143,33 @@ internal static class MfdFieldLog
     private static void Apply()
     {
         if (root == null) return;
-        float w = width > 0f ? width : AvTokens.PanelWidth, h = Height;
+        float w = width > 0f ? width : MfdLayout.SideWidth, h = Height;
         root.sizeDelta = new Vector2(w, h);
-        back.rectTransform.sizeDelta = new Vector2(w, h);
-        float foldX = w - HeadH;
-        MfdChromeLay.Place(fold.Rect, new Rect(foldX, 0f, HeadH, HeadH));
-        float captionX = Pad + 100f;
-        MfdChromeLay.Place(caption.rectTransform, new Rect(captionX, 0f, Mathf.Max(0f, foldX - 6f - captionX), HeadH));
+        AvLay.Fill(back.rectTransform);
+        float foldX = w - Pad - 28f;
+        MfdChromeLay.Place(fold.Rect, new Rect(foldX, -(HeadH - 28f) * 0.5f, 28f, 28f));
+        float filterX = foldX - 6f - FilterNames.Length * (FilterW + FilterGap) + FilterGap;
+        for (int i = 0; i < filters.Length; i++)
+            MfdChromeLay.Place(filters[i].Rect, new Rect(filterX + i * (FilterW + FilterGap), -(HeadH - 28f) * 0.5f, FilterW, 28f));
+        float captionX = Pad + 74f;
+        MfdChromeLay.Place(caption.rectTransform, new Rect(captionX, 0f, Mathf.Max(0f, filterX - 6f - captionX), HeadH));
         MfdChromeLay.Place(body.rectTransform, new Rect(Pad + 2f, -HeadH, w - 2f * Pad - 2f, BodyH - Pad));
         body.gameObject.SetActive(!folded);
-        if (folded) AvText.Set(caption, "EXPAND TO READ");
+        if (folded) AvText.Set(caption, "FOLDED");
         fold.SetIcon(folded ? AvIcon.ChevronDown : AvIcon.ChevronUp);
+    }
+
+    private static void SetFilter(int index)
+    {
+        filter = index;
+        Latch();
+        revision = int.MinValue;
+    }
+
+    private static void Latch()
+    {
+        for (int i = 0; i < filters.Length; i++)
+            if (filters[i] != null) filters[i].Latched = i == filter;
     }
 
     private static void Fold()
@@ -151,6 +196,7 @@ internal static class MfdFieldLog
         back = null;
         caption = body = null;
         fold = null;
+        for (int i = 0; i < filters.Length; i++) filters[i] = null;
         revision = int.MinValue;
         width = -1f;
     }

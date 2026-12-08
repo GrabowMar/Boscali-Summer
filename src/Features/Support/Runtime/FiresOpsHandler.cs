@@ -16,13 +16,11 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     internal const string SmokeEmpPrefix = "BS_FIRES:SMOKEEMP:";
 
     private const int BarrageRounds = 8, MaxDetectEntries = 128;
-    private const float BarrageIntervalS = 1.1f, BarrageAltM = 2800f, BarrageSpeed = 680f;
-    private const float RodAltM = 8500f, RodSpeed = 1700f;
-    private const float SmokeAltM = 3200f, SmokeSpeed = 1100f, SmokeAirburstM = 450f;
+    private const float BarrageIntervalS = 1.1f, SmokeAirburstM = 450f;
+    // Arc shape: mean ground speed (m/s) and apex height as a fraction of range.
+    private const float ShellSpeed = 900f, ShellApex = 0.25f, RodSpeed = 1100f, RodApex = 0.35f;
     private const float SmokeDetectDelayS = 5.0f, SmokeVisualCapM = 550f;
 
-    private static readonly string[] ArtilleryKeys =
-        { "HLT Mobile Artillery", "MSV MLRS", "FRCV-SPG", "MSV Ballistic Missile Launcher", "CRV-L Serval Mortar" };
     private static readonly string[] PreferredWords = { "heavy", "penetrator", "ballistic", "rocket" };
 
     internal static FiresOpsHandler Active { get; private set; }
@@ -51,7 +49,6 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
     private OpsService ops;
     private Encyclopedia cachedEncyclopedia;
-    private VehicleDefinition artilleryDef;
     private MissileDefinition ballisticDef;
     private float nextDetectPruneAt;
 
@@ -65,7 +62,6 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         ops = opsService;
         Active = this;
-        if (ops != null) ops.RegisterSiteFactory(WarOpsSiteKind.Artillery, SpawnArtillerySite);
     }
 
     public void Reset()
@@ -73,7 +69,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         DestroyTrackedMissiles(0);
         salvos.Clear(); activeMissiles.Clear(); smokeZones.Clear();
         detectDelays.Clear(); detectPruneKeys.Clear();
-        cachedEncyclopedia = null; artilleryDef = null; ballisticDef = null;
+        cachedEncyclopedia = null; ballisticDef = null;
         nextDetectPruneAt = 0f; BlockedSensorDetections = 0; DispatchedMissiles = 0;
         FiresVisuals.Reset();
     }
@@ -82,7 +78,6 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         if (ops == null || !GameAccess.IsServer() || !WarState.Available) return;
         EnsureDefs();
-        EnsureAllFactionsHaveBattery();
         TickSalvos(now);
         float gt = WarState.GameTime;
         for (int i = smokeZones.Count - 1; i >= 0; i--)
@@ -101,15 +96,18 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     public bool TryExecute(OpsActionContext ctx, out string causalSentence)
     {
         causalSentence = string.Empty;
-        if (ops == null || ctx.Site == null || !ctx.Site.Alive) return false;
+        if (ops == null || ctx.Site == null || !ctx.Site.Alive || ctx.SiteUnit == null || ctx.SiteUnit.disabled) return false;
         EnsureDefs();
-        return ctx.Def.ActionId switch
+        bool fired = ctx.Def.ActionId switch
         {
             WarOpsActionId.Barrage => ExecuteBarrage(ctx, out causalSentence),
             WarOpsActionId.PrecisionStrike => ExecutePrecisionStrike(ctx, out causalSentence),
             WarOpsActionId.SmokeEmp => ExecuteSmokeEmp(ctx, out causalSentence),
             _ => false,
         };
+        // Counter-battery radar tracks the shells back to the guns.
+        if (fired) OpsService.RevealToEnemies(ctx.OwnerHq, ctx.SiteUnit);
+        return fired;
     }
 
     internal bool EvaluateSensorDegradation(TargetDetector detector, Unit target)
@@ -179,12 +177,8 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         OpsService.ApplyDefaultZoneEffect(ctx);
         ResolvePrecisionTarget(ctx, out Unit targetUnit, out GlobalPosition impactGlobal, out string targetDesc);
-        Vector3 impactLocal = impactGlobal.ToLocalPosition();
-        if (ctx.SiteUnit != null && !ctx.SiteUnit.disabled)
-            FiresVisuals.TriggerBatteryFire(ctx.SiteUnit.transform.position, impactLocal);
-        SpawnGuidedMissile(ctx.Site.Id, ctx.OwnerHq, impactLocal + Vector3.up * RodAltM, Vector3.down * RodSpeed,
-            targetUnit, impactGlobal, RodPrefix + ctx.Site.Id, false, 0f, 20f);
-        causalSentence = $"Kinetic precision strike inbound on {targetDesc} in {ctx.TargetName}";
+        FireFromBattery(ctx.Site.Id, ctx.OwnerHq, ctx.SiteUnit, targetUnit, impactGlobal, RodPrefix + ctx.Site.Id, false, 0f, RodSpeed, RodApex);
+        causalSentence = $"Guided round inbound on {targetDesc} in {ctx.TargetName}";
         return true;
     }
 
@@ -199,10 +193,8 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
             RadiusSq = radius * radius, UntilGameTime = ctx.GameTime + ctx.Def.DurationS,
         });
         Vector3 ground = SnapTerrainLocal(ctx.TargetX, ctx.TargetZ);
-        if (ctx.SiteUnit != null && !ctx.SiteUnit.disabled)
-            FiresVisuals.TriggerBatteryFire(ctx.SiteUnit.transform.position, ground);
-        SpawnGuidedMissile(ctx.Site.Id, ctx.OwnerHq, ground + Vector3.up * SmokeAltM, Vector3.down * SmokeSpeed,
-            null, ground.ToGlobalPosition(), SmokeEmpPrefix + ctx.Site.Id + ":" + Mathf.RoundToInt(radius), true, ground.y + SmokeAirburstM, 12f);
+        FireFromBattery(ctx.Site.Id, ctx.OwnerHq, ctx.SiteUnit, null, ground.ToGlobalPosition(),
+            SmokeEmpPrefix + ctx.Site.Id + ":" + Mathf.RoundToInt(radius), true, ground.y + SmokeAirburstM, ShellSpeed, ShellApex);
         causalSentence = $"Smoke/EMP screen deployed over {ctx.TargetName} ({(int)MathF.Round(ctx.Def.DurationS)}s)";
         return true;
     }
@@ -226,32 +218,33 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         int idx = salvo.FiredCount;
         if ((uint)idx >= (uint)salvo.Targets.Length) return;
-        GlobalPosition targetGlobal = salvo.Targets[idx];
-        Vector3 targetLocal = targetGlobal.ToLocalPosition();
-        Vector3 batteryLocal = batteryUnit != null && !batteryUnit.disabled ? batteryUnit.transform.position : targetLocal - Vector3.forward * 1000f;
-        if (batteryUnit != null && !batteryUnit.disabled) FiresVisuals.TriggerBatteryFire(batteryLocal, targetLocal);
-        Vector3 az = targetLocal - batteryLocal; az.y = 0f;
-        az = az.sqrMagnitude > 1f ? az.normalized : Vector3.forward;
-        Vector3 releaseLocal = targetLocal - az * 900f + Vector3.up * BarrageAltM;
-        Vector3 diveDir = (targetLocal - releaseLocal).normalized;
-        SpawnGuidedMissile(salvo.SiteId, salvo.OwnerHq, releaseLocal, diveDir * BarrageSpeed,
-            null, targetGlobal, BarragePrefix + salvo.SiteId + ":" + idx, false, 0f, 16f);
+        FireFromBattery(salvo.SiteId, salvo.OwnerHq, batteryUnit, null, salvo.Targets[idx],
+            BarragePrefix + salvo.SiteId + ":" + idx, false, 0f, ShellSpeed, ShellApex);
     }
 
-    private void SpawnGuidedMissile(
-        int siteId, FactionHQ ownerHq, Vector3 releaseLocal, Vector3 velocity,
-        Unit targetUnit, GlobalPosition impactGlobal, string uniqueName, bool isAirburst, float burstYLocal, float maxLifeS)
+    /// <summary>A real round leaves the battery muzzle and flies a ballistic arc to the impact point.</summary>
+    private void FireFromBattery(
+        int siteId, FactionHQ ownerHq, Unit battery, Unit targetUnit, GlobalPosition impactGlobal,
+        string uniqueName, bool isAirburst, float burstYLocal, float speedMps, float apexFraction)
     {
-        if (Spawner.i == null || ballisticDef == null || ballisticDef.unitPrefab == null) return;
-        Quaternion rot = velocity.sqrMagnitude > 0.1f ? Quaternion.LookRotation(velocity.normalized) : Quaternion.LookRotation(Vector3.down);
+        if (battery == null || battery.disabled || Spawner.i == null || ballisticDef == null || ballisticDef.unitPrefab == null) return;
+        Vector3 muzzle = battery.transform.position + Vector3.up * 25f;
+        Vector3 impact = impactGlobal.ToLocalPosition();
+        FiresVisuals.TriggerBatteryFire(battery.transform.position, impact);
+        float range = Vector3.Distance(muzzle, impact);
+        float flightS = Mathf.Clamp(range / speedMps, 8f, 26f);
+        float apexM = Mathf.Clamp(range * apexFraction, 1500f, 9000f);
+        Vector3 velocity = FiresGuidedRound.ArcVelocity(muzzle, impact, 0f, flightS, apexM);
+
         Missile m = Spawner.i.SpawnSavedMissile(
-            ballisticDef.unitPrefab, releaseLocal.ToGlobalPosition(), rot, ownerHq, string.Empty, string.Empty, velocity, uniqueName);
+            ballisticDef.unitPrefab, muzzle.ToGlobalPosition(), Quaternion.LookRotation(velocity.normalized), ownerHq,
+            string.Empty, string.Empty, velocity, uniqueName);
         if (m == null) return;
         if (targetUnit != null && !targetUnit.disabled) m.SetTarget(targetUnit);
         if (m.seeker is InertialSeekerShell iss) { iss.useDatalink = false; iss.useLaser = false; iss.knownPos = impactGlobal; if (targetUnit != null) iss.targetUnit = targetUnit; }
         else if (m.seeker is BallisticMissileGuidance bmg) { bmg.knownPos = impactGlobal; if (targetUnit != null) bmg.targetUnit = targetUnit; }
         m.SetAimpoint(impactGlobal, Vector3.zero); m.Arm();
-        m.gameObject.AddComponent<FiresGuidedRound>().Configure(targetUnit, impactGlobal, isAirburst, burstYLocal, maxLifeS);
+        m.gameObject.AddComponent<FiresGuidedRound>().Configure(targetUnit, muzzle.ToGlobalPosition(), impactGlobal, isAirburst, burstYLocal, flightS, apexM);
         activeMissiles.Add((siteId, m));
         DispatchedMissiles++;
     }
@@ -333,41 +326,10 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         }
     }
 
-    private void EnsureAllFactionsHaveBattery()
-    {
-        if (artilleryDef == null || Spawner.i == null) return;
-        var hqs = FactionRegistry.GetAllHQs(); if (hqs == null) return;
-        foreach (FactionHQ hq in hqs)
-        {
-            if (hq == null) continue;
-            byte side = ops.SideOf(hq);
-            if (side != 0 && !ops.HasSiteOfKind(side, WarOpsSiteKind.Artillery) && !ops.IsReplenishPending(side, WarOpsSiteKind.Artillery)) SpawnArtillerySite(side, 0);
-        }
-    }
-
-    private bool SpawnArtillerySite(byte side, int preferredZoneId)
-    {
-        EnsureDefs();
-        if (ops == null || artilleryDef == null || artilleryDef.unitPrefab == null || Spawner.i == null) return false;
-        FactionHQ hq = ops.FindHqForSide(side); if (hq == null) return false;
-        WarZoneView zone = default;
-        bool haveZone = preferredZoneId > 0 && WarState.TryGetZone(preferredZoneId, out zone) && zone.Owner == side;
-        if (!haveZone) haveZone = OpsService.TryPickFrontSpawnZone(WarState.Snapshot, side, out zone);
-        if (!haveZone || !OpsService.TryFindSpawnSpot(zone.X, zone.Z, out GlobalPosition pos, 160f, 140f)) return false;
-
-        GroundVehicle unit = Spawner.i.SpawnVehicle(artilleryDef.unitPrefab, pos, Quaternion.identity, Vector3.zero, hq, "BS_OPS_ARTY_" + side + "_" + zone.Id, 1f, true, null);
-        if (unit == null) return false;
-        unit.SetHoldPosition(true);
-        OpsSiteRecord rec = ops.RegisterSite(side, WarOpsSiteKind.Artillery, zone.Id, unit, pos.x, pos.z, tracksUnit: true);
-        ops.Logger?.LogInfo($"[Support.Fires] Spawned side-{side} artillery battery #{rec.Id} near {zone.Name}");
-        return true;
-    }
-
     private void EnsureDefs()
     {
         Encyclopedia enc = Encyclopedia.i; if (enc == null || ReferenceEquals(enc, cachedEncyclopedia)) return;
         cachedEncyclopedia = enc;
-        artilleryDef = OpsService.FindVehicleDef(ArtilleryKeys, VehicleType.ART, VehicleType.MBT);
         ballisticDef = ResolveBallisticDef(enc);
     }
 
@@ -410,38 +372,47 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     private static bool InRadiusSq(float x, float z, float cx, float cz, float rSq) { float dx = x - cx, dz = z - cz; return dx * dx + dz * dz <= rSq; }
 }
 
+/// <summary>Flies an OPS round along a parabola from the muzzle to its (possibly moving) target.</summary>
 [DefaultExecutionOrder(250)]
 internal sealed class FiresGuidedRound : MonoBehaviour
 {
     private Missile missile;
     private Unit targetUnit;
-    private GlobalPosition fallbackTarget;
-    private float expireAt, burstYLocal;
+    private GlobalPosition start, fallbackTarget;
+    private float launchedAt, flightS, apexM, burstYLocal;
     private bool isAirburst;
 
-    public void Configure(Unit target, GlobalPosition impact, bool isAirburst, float burstYLocal, float maxLifeS)
+    public void Configure(Unit target, GlobalPosition muzzle, GlobalPosition impact, bool isAirburst, float burstYLocal, float flightS, float apexM)
     {
-        missile = GetComponent<Missile>(); targetUnit = target; fallbackTarget = impact;
-        this.isAirburst = isAirburst; this.burstYLocal = burstYLocal; expireAt = Time.time + maxLifeS;
+        missile = GetComponent<Missile>(); targetUnit = target; start = muzzle; fallbackTarget = impact;
+        this.isAirburst = isAirburst; this.burstYLocal = burstYLocal;
+        this.flightS = Mathf.Max(1f, flightS); this.apexM = apexM; launchedAt = Time.time;
     }
+
+    /// <summary>Position on the arc at fraction t of the flight: chord lerp plus a 4·apex·t(1-t) lift.</summary>
+    internal static Vector3 ArcPoint(Vector3 from, Vector3 to, float t, float apexM) =>
+        Vector3.LerpUnclamped(from, to, t) + Vector3.up * (4f * apexM * t * (1f - t));
+
+    internal static Vector3 ArcVelocity(Vector3 from, Vector3 to, float t, float flightS, float apexM) =>
+        (to - from + Vector3.up * (4f * apexM * (1f - 2f * t))) / flightS;
 
     private void FixedUpdate()
     {
         if (missile == null || missile.disabled || !GameAccess.IsServer()) return;
-        if (Time.time >= expireAt) { missile.Detonate(Vector3.down, false, false); return; }
+        Rigidbody body = missile.rb;
+        if (body == null) return;
         if (!missile.IsTangible() && missile.timeSinceSpawn > 0.25f) missile.SetTangible(true);
         GlobalPosition goal = targetUnit != null && !targetUnit.disabled ? targetUnit.GlobalPosition() : fallbackTarget;
         missile.SetAimpoint(goal, Vector3.zero);
-        Rigidbody body = missile.rb;
-        if (body == null) return;
-        if (isAirburst && body.position.y <= burstYLocal) { missile.Detonate(Vector3.down, false, false); return; }
-        Vector3 delta = goal.ToLocalPosition() - body.position;
-        float spd = body.velocity.magnitude;
-        if (delta.sqrMagnitude > 4f && spd > 10f)
-        {
-            Vector3 dir = delta.normalized;
-            body.velocity = dir * spd;
-            body.MoveRotation(Quaternion.LookRotation(dir));
-        }
+
+        float t = (Time.time - launchedAt) / flightS;
+        if (t >= 1f) { missile.Detonate(Vector3.down, false, false); return; }
+        Vector3 from = start.ToLocalPosition(), to = goal.ToLocalPosition();
+        Vector3 pos = ArcPoint(from, to, t, apexM);
+        if (isAirburst && t > 0.5f && pos.y <= burstYLocal) { missile.Detonate(Vector3.down, false, false); return; }
+        Vector3 vel = ArcVelocity(from, to, t, flightS, apexM);
+        body.position = pos;
+        body.velocity = vel;
+        if (vel.sqrMagnitude > 1f) body.MoveRotation(Quaternion.LookRotation(vel));
     }
 }

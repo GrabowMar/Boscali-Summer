@@ -695,6 +695,24 @@ internal readonly struct WarOpsSiteView
     public readonly float Health01;
     public readonly bool Alive;
     public readonly string ActiveActionLabel;
+    /// <summary>Game times (WarState.GameTime); 0 = none.</summary>
+    public readonly float ActiveUntil;
+    public readonly float CooldownUntil;
+    /// <summary>Game time a destroyed site is replaced; 0 = no rebuild pending.</summary>
+    public readonly float RebuildAt;
+    public readonly bool RebuildPriority;
+    public readonly float TargetX;
+    public readonly float TargetZ;
+    /// <summary>Multi-step mission stage (SOF: 1 inbound, 2 on target; satellite: 1 tasked, 2 imaging); 0 = none.</summary>
+    public readonly byte Stage;
+    /// <summary>Trucks parked at a ground site's camp (0-3); actions unlock by tier.</summary>
+    public readonly byte Tier;
+    /// <summary><see cref="PhaseReady"/>, <see cref="PhaseSupply"/> (a truck is driving in) or <see cref="PhaseMoving"/>.</summary>
+    public readonly byte Phase;
+    /// <summary>Game time the inbound truck or the move should be done; 0 = none.</summary>
+    public readonly float PhaseUntil;
+
+    public const byte PhaseReady = 0, PhaseSupply = 1, PhaseMoving = 2;
 
     public WarOpsSiteView(
         int id,
@@ -706,7 +724,17 @@ internal readonly struct WarOpsSiteView
         float z,
         float health01,
         bool alive,
-        string activeActionLabel)
+        string activeActionLabel,
+        float activeUntil = 0f,
+        float cooldownUntil = 0f,
+        float rebuildAt = 0f,
+        bool rebuildPriority = false,
+        float targetX = 0f,
+        float targetZ = 0f,
+        byte stage = 0,
+        byte tier = 0,
+        byte phase = 0,
+        float phaseUntil = 0f)
     {
         Id = id;
         Side = side;
@@ -718,6 +746,16 @@ internal readonly struct WarOpsSiteView
         Health01 = health01;
         Alive = alive;
         ActiveActionLabel = activeActionLabel ?? string.Empty;
+        ActiveUntil = activeUntil;
+        CooldownUntil = cooldownUntil;
+        RebuildAt = rebuildAt;
+        RebuildPriority = rebuildPriority;
+        TargetX = targetX;
+        TargetZ = targetZ;
+        Stage = stage;
+        Tier = tier;
+        Phase = phase;
+        PhaseUntil = phaseUntil;
     }
 }
 

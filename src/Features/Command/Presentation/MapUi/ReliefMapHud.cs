@@ -9,6 +9,7 @@ internal static class ReliefMapHud
 {
     private const float PillW = 234f, PillH = 28f;
     private const float ScaleW = 360f, ScaleH = 42f;
+    private const float Bleed = 10f; // the map background runs this far past each canvas edge
     private static readonly float[] NiceKm = { .5f, 1f, 2f, 5f, 10f, 20f, 25f, 50f, 100f };
 
     private static RectTransform pillRoot, scaleRoot;
@@ -185,12 +186,11 @@ internal static class ReliefMapHud
 
         pillRoot = AvLay.Child(chrome, "NOAvionics.ReliefViewPill");
         pillRoot.anchorMin = pillRoot.anchorMax = pillRoot.pivot = new Vector2(1f, 1f);
-        pillRoot.anchoredPosition = new Vector2(-10f, -10f);
+        pillRoot.anchoredPosition = new Vector2(-(Bleed + MfdLayout.Edge + MfdLayout.SideWidth + MfdLayout.Gap), -(Bleed + MfdLayout.CardsTop));
         pillRoot.sizeDelta = new Vector2(PillW, PillH);
 
-        pillFrame = AvFrame.Add(pillRoot, "Back", AvChamfer.Diagonal(4f));
+        pillFrame = MfdChromeLay.Glass(pillRoot, "Back", 8f);
         AvLay.Fill(pillFrame.rectTransform);
-        pillFrame.Stroke = 1f;
         pillFrame.raycastTarget = true;
 
         float x = 5f;
@@ -209,7 +209,7 @@ internal static class ReliefMapHud
 
         scaleRoot = AvLay.Child(chrome, "NOAvionics.ReliefScaleHud");
         scaleRoot.anchorMin = scaleRoot.anchorMax = scaleRoot.pivot = new Vector2(1f, 0f);
-        scaleRoot.anchoredPosition = new Vector2(-12f, 48f);
+        scaleRoot.anchoredPosition = new Vector2(-(Bleed + MfdLayout.Edge), Bleed + MfdLayout.Edge + MfdLayout.BottomHeight + MfdLayout.Gap);
         scaleRoot.sizeDelta = new Vector2(ScaleW, ScaleH);
 
         scaleVector = AvVector.Create(scaleRoot, "ScaleBar", 24);
@@ -246,10 +246,9 @@ internal static class ReliefMapHud
 
     private static void Restyle()
     {
-        if (pillFrame != null) pillFrame.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.90f),
-            AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.88f));
+        MfdChromeLay.PaintGlass(pillFrame);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        Color dim = AvStyleHost.FuiColor("muted", AvTheme.Dim);
+        Color dim = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         if (zoomLabel != null) zoomLabel.color = dim;
         if (scaleLabel != null) scaleLabel.color = ink;
         if (cursorLabel != null) cursorLabel.color = ink.WithAlpha(.92f);

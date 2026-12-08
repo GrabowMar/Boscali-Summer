@@ -21,6 +21,8 @@ internal static class CoreStateRegistry
         LandingZoneState.ResetForScene();
         ObservationState.ResetForScene();
         WarState.ResetForScene();
+        Sa74ControlState.ResetForScene();
+        NuclearCloudPlumes.Clear();
     }
 
     public static void ClearAllBindings()
@@ -43,5 +45,7 @@ internal static class CoreStateRegistry
         LandingZoneState.ClearBindings();
         ObservationState.ClearBindings();
         WarState.ClearBindings();
+        Sa74ControlState.ClearBindings();
+        NuclearCloudPlumes.Clear();
     }
 }

@@ -243,21 +243,29 @@ internal static class WeatherState
         private static CloudNoiseReader noiseReader;
         private static Predicate<Camera> resolvedCheck;
         private static CloudLightReader lightReader;
+        private static Func<bool> activeCheck;
 
         public static bool Available => noiseReader != null || lightReader != null;
+        public static bool IsActive => activeCheck != null && activeCheck();
 
-        public static void Bind(CloudNoiseReader noise, Predicate<Camera> hasResolved, CloudLightReader light)
+        public static void Bind(CloudNoiseReader noise, Predicate<Camera> hasResolved, CloudLightReader light, Func<bool> isActive = null)
         {
             noiseReader = noise;
             resolvedCheck = hasResolved;
             lightReader = light;
+            if (isActive != null) activeCheck = isActive;
         }
+
+        public static void BindActive(Func<bool> isActive) => activeCheck = isActive;
+
+        public static void UnbindActive() => activeCheck = null;
 
         public static void Unbind()
         {
             noiseReader = null;
             resolvedCheck = null;
             lightReader = null;
+            activeCheck = null;
         }
 
         public static byte[] GetNoise(out int size)

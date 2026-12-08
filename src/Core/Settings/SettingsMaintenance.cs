@@ -35,6 +35,7 @@ internal static class SettingsMaintenance
     private static readonly HashSet<ConfigDefinition> SavedContent = new HashSet<ConfigDefinition>
     {
         new ConfigDefinition("Spooktober", "Progress"),
+        new ConfigDefinition("Spooktober", "GigaflyBeaten"),
         new ConfigDefinition("Command", "TargetPresets"),
         new ConfigDefinition("Command", "TargetPresetSlots"),
         new ConfigDefinition("Loadout", "SavedTemplates"),

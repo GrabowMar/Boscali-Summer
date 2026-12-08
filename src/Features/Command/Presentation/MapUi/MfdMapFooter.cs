@@ -13,7 +13,7 @@ internal static class MfdMapFooter
     private const string ChromeName = "Chrome";
     private const string InstrumentsSlotName = "InstrumentsSlot";
     private const string ContextSlotName = "ContextSlot";
-    private const float FooterInset = 6f;
+    private const float FooterInset = 8f;
     private const float RowGap = 4f;
 
     private sealed class RectSnapshot
@@ -305,6 +305,7 @@ internal static class MfdMapFooter
         {
             if (footer != null)
             {
+                MapUiPointer.Unregister(footer);
                 footer.gameObject.SetActive(false);
                 footer.name = FooterName + ".Retired";
                 Object.Destroy(footer.gameObject);
@@ -371,11 +372,9 @@ internal static class MfdMapFooter
             if (footer.GetComponent<CanvasRenderer>() == null) footer.gameObject.AddComponent<CanvasRenderer>();
             background = footer.gameObject.AddComponent<AvFrame>();
         }
-        background.Chamfer = AvChamfer.All(0f);
         background.Fill = true;
-        background.Stroke = 0f;
-        background.raycastTarget = false;
-        background.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceInert), Color.clear);
+        MfdChromeLay.Glaze(background);
+        MapUiPointer.Register(footer);
 
         chrome = FindOrCreateLayer(footer, ChromeName);
         instrumentsSlot = FindOrCreateLayer(footer, InstrumentsSlotName);
@@ -404,24 +403,12 @@ internal static class MfdMapFooter
             Object.Destroy(chrome.GetChild(i).gameObject);
 
         chromeSize = size;
-        var area = new Rect(0f, 0f, size.x, size.y);
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        Color frame = AvStyleHost.FuiColor("frame", AvTheme.Frame);
-        AvFrame outline = MfdChromeLay.Outline(chrome, "FooterOutline", area, AvStyleHost.FuiColor("hairline", AvTheme.Hairline), AvChamfer.All(0f));
-        outline.Bracket = 8f;
-        outline.BracketColor = select.WithAlpha(0.8f);
-        MfdChromeLay.Rule(chrome, "FooterRule", new Rect(1f, 0f, size.x - 2f, 2f), select.WithAlpha(0.30f));
-
-        if (size.x >= 300f)
-            for (int i = 0; i < 7; i++)
-                MfdChromeLay.Rule(chrome, "Uplink " + i, new Rect(size.x - 59f + i * 7f, -1f, 4f, 2f),
-                    i >= 5 ? select.WithAlpha(.8f) : frame.WithAlpha(.75f));
+        Color frame = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
 
         if (size.y < 90f)
         {
             float dividerX = FooterInset + (size.x - FooterInset * 2f - RowGap) * 0.50f + RowGap * 0.5f;
-            MfdChromeLay.Rule(chrome, "Divider", new Rect(dividerX, -FooterInset, 1f, size.y - FooterInset * 2f),
-                frame.WithAlpha(0.55f));
+            MfdChromeLay.Rule(chrome, "Divider", new Rect(dividerX, -FooterInset - 4f, 1f, size.y - FooterInset * 2f - 8f), frame);
         }
         else
         {
@@ -429,8 +416,7 @@ internal static class MfdMapFooter
             float contextHeight = Mathf.Min(48f, innerHeight * 0.52f);
             float dividerY = -(FooterInset + Mathf.Max(0f, innerHeight - contextHeight) + RowGap * 0.5f);
             MfdChromeLay.Rule(chrome, "Divider",
-                new Rect(FooterInset, dividerY, Mathf.Max(0f, size.x - FooterInset * 2f), 1f),
-                frame.WithAlpha(0.55f));
+                new Rect(FooterInset, dividerY, Mathf.Max(0f, size.x - FooterInset * 2f), 1f), frame);
         }
     }
 

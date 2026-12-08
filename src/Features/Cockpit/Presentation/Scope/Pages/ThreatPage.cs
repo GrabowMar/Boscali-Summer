@@ -248,7 +248,7 @@ internal sealed class ThreatPage : ScopePageBase
             for (int i = 0; i < d.EmitterCount; i++)
             {
                 int rank = ThreatMath.Rank(d.Emitters, d.EmitterCount, i); bool full = rank < ThreatMath.FullTags;
-                if (full == (pass == 0)) Spoke(g, d.Emitters[i], full);
+                if (full == (pass == 0)) Spoke(g, d.Emitters[i], full, rank < ThreatMath.Tags);
             }
         BeamArrow(g);
 
@@ -308,7 +308,7 @@ internal sealed class ThreatPage : ScopePageBase
         g.Tri(nx, ny, 0f, 4f, Ink);
     }
 
-    private void Spoke(ScopeCanvas g, in ThreatEmitter e, bool full)
+    private void Spoke(ScopeCanvas g, in ThreatEmitter e, bool full, bool tag)
     {
         bool lockOn = e.Lock;
         ScopeTone tone = lockOn ? Red : Amber;
@@ -320,7 +320,7 @@ internal sealed class ThreatPage : ScopePageBase
         g.Line(x0, y0, x1, y1, tone, a, lockOn ? 2f : 1f, lockOn ? 0f : 5f, lockOn ? 0f : 3f, -now * 10f);
         g.Diamond(tx, ty, 4f, tone, true, a);
         if (lockOn && e.AgeS < 0.7f) g.Ring(tx, ty, 3f + 22f * CueTimeline.EaseOut(e.AgeS / 0.7f), Hi, 1f - e.AgeS / 0.7f);
-        if (!full && near >= 0) return;
+        if (!tag || (!full && near >= 0)) return;
         At(b, R + 1f, out float attx, out float atty);
         int own = keep.Count, k = leaderCount;
         if (k >= leaders.Length) return;

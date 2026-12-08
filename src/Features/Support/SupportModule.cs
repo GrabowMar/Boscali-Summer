@@ -5,6 +5,7 @@ using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Support.Patches;
 using BoscaliSummer.Features.Support.Presentation;
 using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support;
 
@@ -20,13 +21,11 @@ internal sealed class SupportModule : FeatureModule
         typeof(CyberShareBlockPatch),
         typeof(SofGroundUnitDisabledPatch),
         typeof(SofAircraftDisabledPatch),
-        typeof(SofHeliWaypointPatch),
         typeof(FiresMissileStartPatch),
         typeof(FiresMissileRpcDetonatePatch),
         typeof(FiresMissileAuthorityPatch),
         typeof(FiresSensorDegradePatch),
         typeof(FiresSmokeRadarRangePatch),
-        typeof(SpaceLaunchPadArtPatch),
         typeof(SpaceOrbitalClientStartPatch),
         typeof(SpaceOrbitalDetonatePatch),
         typeof(SpaceOrbitalMotionPatch),
@@ -66,8 +65,8 @@ internal sealed class SupportModule : FeatureModule
             OpsNet.WriteCallRequest, OpsNet.ReadCallRequest, opsNet.ReceiveCallRequest, null);
         ctx.AddNetMessage<OpsCallReplyMessage>(
             OpsNet.WriteCallReply, OpsNet.ReadCallReply, null, opsNet.ReceiveCallReply);
-        ctx.AddNetMessage<OpsRebuildRequestMessage>(
-            OpsNet.WriteRebuildRequest, OpsNet.ReadRebuildRequest, opsNet.ReceiveRebuildRequest, null);
+        ctx.AddNetMessage<OpsBaseOrderMessage>(
+            OpsNet.WriteBaseOrder, OpsNet.ReadBaseOrder, opsNet.ReceiveBaseOrder, null);
 
         if (ctx.Net != null)
         {
@@ -78,6 +77,10 @@ internal sealed class SupportModule : FeatureModule
         ctx.OnTeardown(() => NetHub.ClientStateChanged -= opsNet.OnClientState);
 
         if (!Application.isBatchMode)
+        {
             ctx.AddMfdPage(new OpsSitesPanel(enabled));
+            ctx.AddSceneService<OpsMapLayer>(59);
+            ctx.AddSceneService<OpsBaseVisual>(60);
+        }
     }
 }

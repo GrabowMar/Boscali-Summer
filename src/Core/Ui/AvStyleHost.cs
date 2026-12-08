@@ -17,8 +17,8 @@ public static class AvStyleHost
     private static int paletteGen = -1;
     private static int paletteLiveRev = -1;
 
-    private static readonly AvPalette[] staticPreviews = new AvPalette[8];
-    private static readonly bool[] staticPreviewReady = new bool[8];
+    private static readonly AvPalette[] staticPreviews = new AvPalette[AvThemes.Names.Length];
+    private static readonly bool[] staticPreviewReady = new bool[AvThemes.Names.Length];
     private static int staticPreviewLiveRev = -1;
 
     private static readonly Dictionary<string, string[]> stateClasses =
@@ -122,7 +122,10 @@ public static class AvStyleHost
     }
 
     public static string PaletteText(AvThemeId id) =>
-        ReadFile(AvThemes.OverrideFile(id)) ?? (id == AvThemeId.Custom ? CustomPalette : AssetStore.Text(AvThemes.PaletteResource(id)));
+        ReadFile(AvThemes.OverrideFile(id)) ?? (id == AvThemeId.Custom ? CustomPalette : PackedPalette(id));
+
+    private static string PackedPalette(AvThemeId id) =>
+        id == AvThemeId.Tactical ? AvThemes.TacticalPalette : AssetStore.Text(AvThemes.PaletteResource(id));
 
     public static AvPalette PreviewPalette(AvThemeId id)
     {
@@ -148,8 +151,7 @@ public static class AvStyleHost
         }
         if (!staticPreviewReady[idx])
         {
-            string text = ReadFile(AvThemes.OverrideFile((AvThemeId)idx))
-                ?? AssetStore.Text(AvThemes.PaletteResource((AvThemeId)idx));
+            string text = ReadFile(AvThemes.OverrideFile((AvThemeId)idx)) ?? PackedPalette((AvThemeId)idx);
             staticPreviews[idx] = FromSheetWithLive(AvStyleSheet.Parse(text ?? ""));
             staticPreviewReady[idx] = true;
         }

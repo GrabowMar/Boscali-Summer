@@ -6,24 +6,6 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
-internal enum SeatStep : byte
-{
-    Verbs = 0,
-    PickFront = 1,
-    PickPosture = 2,
-    PickTarget = 3,
-    PickRegiment = 4,
-    PickDestFront = 5,
-    PickAggressiveness = 6,
-    Appoint = 7,
-}
-
-internal enum OpsStep : byte
-{
-    PickZone = 0,
-    PickAction = 1,
-}
-
 internal readonly struct StrFrontSitrepRow
 {
     public readonly int FrontId;
@@ -44,36 +26,18 @@ internal readonly struct StrFrontSitrepRow
     }
 }
 
-internal readonly struct StrOpsSiteRow
-{
-    public readonly int ZoneId;
-    public readonly string SiteLabel;
-    public readonly string ZoneName;
-    public readonly string StatusText;
-    public readonly string HealthText;
-    public readonly AvState State;
-
-    public StrOpsSiteRow(int zoneId, string siteLabel, string zoneName, string statusText, string healthText, AvState state)
-    {
-        ZoneId = zoneId;
-        SiteLabel = siteLabel ?? string.Empty;
-        ZoneName = zoneName ?? string.Empty;
-        StatusText = statusText ?? string.Empty;
-        HealthText = healthText ?? string.Empty;
-        State = state;
-    }
-}
-
 internal sealed class StrGeneralSeatScratch
 {
     public readonly List<WarFrontView> Fronts = new List<WarFrontView>(8);
     public readonly List<WarRegimentView> Regiments = new List<WarRegimentView>(16);
+    public readonly List<WarRegimentView> FrontRegiments = new List<WarRegimentView>(8);
     public readonly List<WarZoneView> Zones = new List<WarZoneView>(16);
-    public readonly List<WarZoneView> OpsZones = new List<WarZoneView>(16);
-    public readonly List<WarOpsActionChoice> OpsActions = new List<WarOpsActionChoice>(4);
     public readonly List<StrFrontSitrepRow> FrontRows = new List<StrFrontSitrepRow>(8);
-    public readonly List<StrOpsSiteRow> SiteRows = new List<StrOpsSiteRow>(16);
-    public readonly List<WarEffectView> ActiveEffects = new List<WarEffectView>(16);
+    public readonly List<StrFrontSitrepRow> DestRows = new List<StrFrontSitrepRow>(8);
+    public readonly List<WarFrontView> EnemyFronts = new List<WarFrontView>(8);
+    public readonly List<StrFrontSitrepRow> EnemyFrontRows = new List<StrFrontSitrepRow>(8);
+    public readonly List<WarOffensiveRow> Offensives = new List<WarOffensiveRow>(8);
+    public readonly List<WarModifierRow> Modifiers = new List<WarModifierRow>(16);
     public readonly List<int> ZoneIds = new List<int>(16);
     public readonly Dictionary<int, int> ZoneIndexById = new Dictionary<int, int>(64);
     public readonly Dictionary<int, int> LinkIndexById = new Dictionary<int, int>(128);
@@ -167,6 +131,15 @@ internal static class StrGeneralSeatModel
         WarRegimentRole.Strike => "STRIKE",
         WarRegimentRole.Reserve => "RESV",
         _ => "LINE",
+    };
+
+    public static string ZoneKindLabel(WarZoneKind kind) => kind switch
+    {
+        WarZoneKind.Airbase => "AIRBASE",
+        WarZoneKind.Factory => "FACTORY",
+        WarZoneKind.Port => "PORT",
+        WarZoneKind.OpsSite => "OPS SITE",
+        _ => "TOWN",
     };
 
     public static int PickDefaultFrontId(in WarSnapshotView snap, byte side, int preferredFrontId)
@@ -409,116 +382,6 @@ internal static class StrGeneralSeatModel
         return found;
     }
 
-    public static bool TryFindZoneById(in WarSnapshotView snap, int zoneId, out WarZoneView zone)
-    {
-        zone = default;
-        if (zoneId == 0) return false;
-        if (snap.Zones != null)
-        {
-            for (int i = 0; i < snap.Zones.Count; i++)
-            {
-                if (snap.Zones[i].Id == zoneId)
-                {
-                    zone = snap.Zones[i];
-                    return true;
-                }
-            }
-        }
-        return WarState.TryGetZone(zoneId, out zone);
-    }
-
-    public static bool HasAnyOpsAtZone(byte side, in WarZoneView zone, bool availableOnly)
-    {
-        if (side == 0 || zone.Id == 0) return false;
-        IReadOnlyList<WarOpsActionChoice> actions = WarState.GetOpsActionsAt(side, zone.Id, 0, 0, zone.X, zone.Z);
-        if (actions == null || actions.Count == 0) return false;
-        if (!availableOnly) return true;
-        for (int i = 0; i < actions.Count; i++)
-        {
-            if (actions[i].Available) return true;
-        }
-        return false;
-    }
-
-    public static bool HasAvailableOpsAtZone(byte side, in WarSnapshotView snap, int zoneId) =>
-        TryFindZoneById(in snap, zoneId, out WarZoneView zone) &&
-        HasAnyOpsAtZone(side, in zone, availableOnly: true);
-
-    public static void CollectOpsTargetZones(in WarSnapshotView snap, byte side, List<WarZoneView> into)
-    {
-        into.Clear();
-        if (side == 0 || snap.Zones == null) return;
-
-        for (int i = 0; i < snap.Zones.Count; i++)
-        {
-            WarZoneView z = snap.Zones[i];
-            if (HasAnyOpsAtZone(side, in z, availableOnly: true))
-                into.Add(z);
-        }
-
-        if (into.Count == 0)
-        {
-            for (int i = 0; i < snap.Zones.Count; i++)
-            {
-                WarZoneView z = snap.Zones[i];
-                if (HasAnyOpsAtZone(side, in z, availableOnly: false))
-                    into.Add(z);
-            }
-        }
-
-        into.Sort((a, b) =>
-        {
-            int ha = a.Owner != side ? 0 : 1;
-            int hb = b.Owner != side ? 0 : 1;
-            int c = ha.CompareTo(hb);
-            return c != 0 ? c : a.Id.CompareTo(b.Id);
-        });
-    }
-
-    public static void CollectOpsActionsAtZone(
-        byte side,
-        in WarZoneView zone,
-        List<WarOpsActionChoice> into,
-        int maxCount = 4)
-    {
-        into.Clear();
-        if (side == 0 || zone.Id == 0 || maxCount <= 0) return;
-
-        IReadOnlyList<WarOpsActionChoice> raw = WarState.GetOpsActionsAt(side, zone.Id, 0, 0, zone.X, zone.Z);
-        if (raw == null || raw.Count == 0) return;
-
-        // Pick one available action per family first so all 4 OPS families stay represented.
-        for (int fam = 0; fam < 4 && into.Count < maxCount; fam++)
-        {
-            for (int i = 0; i < raw.Count; i++)
-            {
-                if (raw[i].Available && (int)raw[i].Family == fam)
-                {
-                    into.Add(raw[i]);
-                    break;
-                }
-            }
-        }
-
-        for (int i = 0; i < raw.Count && into.Count < maxCount; i++)
-        {
-            if (raw[i].Available && !ContainsAction(into, raw[i].ActionId))
-                into.Add(raw[i]);
-        }
-
-        if (into.Count > 0) return;
-
-        for (int i = 0; i < raw.Count && into.Count < maxCount; i++)
-            into.Add(raw[i]);
-    }
-
-    private static bool ContainsAction(List<WarOpsActionChoice> list, WarOpsActionId id)
-    {
-        for (int i = 0; i < list.Count; i++)
-            if (list[i].ActionId == id) return true;
-        return false;
-    }
-
     public static string CommanderTraitText(WarCommanderTrait trait) => trait switch
     {
         WarCommanderTrait.Spearhead => "SPEARHEAD (+20% ATK)",
@@ -534,6 +397,14 @@ internal static class StrGeneralSeatModel
         WarDoctrine.Fortress => "FORTRESS",
         WarDoctrine.ShadowWar => "SHADOW WAR",
         _ => "NONE",
+    };
+
+    public static string DoctrineEffect(WarDoctrine doc) => doc switch
+    {
+        WarDoctrine.TotalWar => "2 offensives at once · high-tempo push",
+        WarDoctrine.Fortress => "2x trench speed · +35% front defense",
+        WarDoctrine.ShadowWar => "-30% OPS pool cost · covert posture",
+        _ => "No doctrine enacted",
     };
 
     public static string DoctrineArtKey(WarDoctrine doc) => doc switch
@@ -560,15 +431,6 @@ internal static class StrGeneralSeatModel
         return sum > 0.01f ? Math.Clamp(friendly / sum, 0.05f, 0.95f) : 0.5f;
     }
 
-    public static string OpsActionButtonLabel(in WarOpsActionChoice choice)
-    {
-        string label = string.IsNullOrWhiteSpace(choice.Label)
-            ? choice.ActionId.ToString().ToUpperInvariant()
-            : choice.Label.Trim().ToUpperInvariant();
-        int cost = (int)Math.Round(choice.Cost);
-        return cost > 0 ? label + " · " + cost : label;
-    }
-
     public static string FormatCommanderName(string rawName)
     {
         if (string.IsNullOrWhiteSpace(rawName)) return "COMMANDER";
@@ -576,81 +438,6 @@ internal static class StrGeneralSeatModel
         if (upper.StartsWith("GEN.", StringComparison.Ordinal) || upper.StartsWith("GEN ", StringComparison.Ordinal))
             return upper;
         return "GEN. " + upper;
-    }
-
-    public static string OpsFamilyLabel(WarOpsFamily family) => family switch
-    {
-        WarOpsFamily.Fires => "FIRES",
-        WarOpsFamily.Space => "SPACE",
-        WarOpsFamily.Cyber => "CYBER",
-        WarOpsFamily.Sof => "SOF",
-        _ => "OPS",
-    };
-
-    public static string OpsSiteKindLabel(WarOpsSiteKind kind) => kind switch
-    {
-        WarOpsSiteKind.Artillery => "ARTILLERY",
-        WarOpsSiteKind.LaunchPad => "LAUNCH PAD",
-        WarOpsSiteKind.Satellite => "SATELLITE",
-        WarOpsSiteKind.EwTruck => "EW UNIT",
-        WarOpsSiteKind.DataCenter => "CYBER NODE",
-        WarOpsSiteKind.SofCamp => "SOF BASE",
-        _ => "OPS SITE",
-    };
-
-    public static void ComputeSideOverview(
-        in WarSnapshotView snap,
-        byte side,
-        out float avgSupply01,
-        out float avgReadiness01,
-        out int activeOffensives,
-        out int ownedZones,
-        out int totalZones)
-    {
-        avgSupply01 = 0f;
-        avgReadiness01 = 0f;
-        activeOffensives = 0;
-        ownedZones = 0;
-        totalZones = snap.Zones != null ? snap.Zones.Count : 0;
-
-        if (side == 0) return;
-
-        if (snap.Zones != null)
-        {
-            float supplySum = 0f;
-            for (int i = 0; i < snap.Zones.Count; i++)
-            {
-                WarZoneView z = snap.Zones[i];
-                if (z.Owner != side) continue;
-                ownedZones++;
-                supplySum += Math.Clamp(z.Supply, 0f, 1f);
-            }
-            if (ownedZones > 0) avgSupply01 = supplySum / ownedZones;
-        }
-
-        if (snap.Regiments != null)
-        {
-            int regCount = 0;
-            float rdySum = 0f;
-            for (int i = 0; i < snap.Regiments.Count; i++)
-            {
-                WarRegimentView r = snap.Regiments[i];
-                if (r.Side != side) continue;
-                regCount++;
-                rdySum += Math.Clamp(r.Readiness, 0f, 1f);
-            }
-            if (regCount > 0) avgReadiness01 = rdySum / regCount;
-        }
-
-        if (snap.Offensives != null)
-        {
-            for (int i = 0; i < snap.Offensives.Count; i++)
-            {
-                WarOffensiveView off = snap.Offensives[i];
-                if (off.Side == side && off.Phase != WarOffensivePhase.Cooldown)
-                    activeOffensives++;
-            }
-        }
     }
 
     public static void CollectFrontSitrep(
@@ -691,75 +478,6 @@ internal static class StrGeneralSeatModel
 
             if (st == AvState.Info && f.Posture == WarPosture.FallBack) st = AvState.Caution;
             into.Add(new StrFrontSitrepRow(f.Id, frontName, posture, tempo, force, st));
-        }
-    }
-
-    public static void CollectOpsSiteRows(
-        in WarSnapshotView snap,
-        byte side,
-        List<StrOpsSiteRow> into,
-        out int aliveCount,
-        out int totalCount,
-        out float avgHealth01)
-    {
-        into.Clear();
-        aliveCount = 0;
-        totalCount = 0;
-        avgHealth01 = 0f;
-        if (side == 0) return;
-
-        IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
-        if (sites == null || sites.Count == 0) return;
-
-        float healthSum = 0f;
-        for (int i = 0; i < sites.Count; i++)
-        {
-            WarOpsSiteView s = sites[i];
-            if (s.Side != side) continue;
-            totalCount++;
-            float hp = s.Alive ? Math.Clamp(s.Health01, 0f, 1f) : 0f;
-            if (s.Alive)
-            {
-                aliveCount++;
-                healthSum += hp;
-            }
-
-            string zoneName = ZoneName(in snap, s.ZoneId);
-            if (string.IsNullOrEmpty(zoneName)) zoneName = "SECTOR";
-            else zoneName = zoneName.ToUpperInvariant();
-
-            bool busy = s.Alive && !string.IsNullOrWhiteSpace(s.ActiveActionLabel);
-            string status = !s.Alive ? "DESTROYED" : busy ? s.ActiveActionLabel.Trim().ToUpperInvariant() : "READY";
-            string hpText = s.Alive ? AvNum.PercentWhole(hp) : "0%";
-            AvState st = !s.Alive ? AvState.Danger : busy ? AvState.Ready : hp < 0.5f ? AvState.Caution : AvState.Info;
-            into.Add(new StrOpsSiteRow(s.ZoneId, OpsSiteKindLabel(s.Kind), zoneName, status, hpText, st));
-        }
-
-        if (aliveCount > 0) avgHealth01 = healthSum / aliveCount;
-        into.Sort((a, b) =>
-        {
-            int ra = a.State == AvState.Danger ? 2 : a.State == AvState.Ready ? 0 : 1;
-            int rb = b.State == AvState.Danger ? 2 : b.State == AvState.Ready ? 0 : 1;
-            int c = ra.CompareTo(rb);
-            return c != 0 ? c : string.Compare(a.SiteLabel, b.SiteLabel, StringComparison.Ordinal);
-        });
-    }
-
-    public static void CollectActiveEffects(
-        in WarSnapshotView snap,
-        List<WarEffectView> into,
-        out int liveCount)
-    {
-        into.Clear();
-        liveCount = 0;
-        if (snap.Effects == null) return;
-        float now = snap.GameTime;
-        for (int i = 0; i < snap.Effects.Count; i++)
-        {
-            WarEffectView e = snap.Effects[i];
-            if (e.UntilGameTime > 0f && e.UntilGameTime <= now) continue;
-            liveCount++;
-            into.Add(e);
         }
     }
 

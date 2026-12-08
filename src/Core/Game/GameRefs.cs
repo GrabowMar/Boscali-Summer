@@ -88,6 +88,16 @@ internal static class GameRefs
         public static readonly AccessTools.FieldRef<object, AudioSource[]> MissileMotorAudioSources =
             Reflect.FieldRef<AudioSource[]>(MissileMotorType, "audioSources");
 
+        public static readonly FieldInfo MissileMotorActivated = Reflect.Field(MissileMotorType, "activated");
+
+        public static readonly FieldInfo MissileMotorDelayTimer = Reflect.Field(MissileMotorType, "delayTimer");
+
+        public static readonly FieldInfo MissileMotorBurnTime = Reflect.Field(MissileMotorType, "burnTime");
+
+        public static readonly MethodInfo MissileMotorActivate = Reflect.TryMethod(MissileMotorType, "Activate", new[] { typeof(Missile) });
+
+        public static readonly FieldInfo MissileMotors = Reflect.Field(typeof(Missile), "motors");
+
         public static readonly MethodInfo MissileRpcDetonate = FindMethodByPrefix(
             typeof(Missile), "UserCode_RpcDetonate_");
 
@@ -123,6 +133,12 @@ internal static class GameRefs
             ThreatListMissileAlarmType, "Setup");
 
         public static readonly Type NavLightType = AccessTools.Inner(typeof(NavLights), "NavLight");
+
+        public static readonly FieldInfo NavLightsList = Reflect.Field(typeof(NavLights), "navLights");
+
+        public static readonly FieldInfo NavLightPart = Reflect.Field(NavLightType, "part");
+
+        public static readonly FieldInfo NavLightRenderer = Reflect.Field(NavLightType, "renderer");
 
         public static readonly MethodInfo NavLightToggle = Reflect.TryMethod(NavLightType, "Toggle");
 
@@ -272,6 +288,9 @@ internal static class GameRefs
             Reflect.TryMethod(typeof(Aircraft), "UnitDisabled", new[] { typeof(bool), typeof(bool) })
             ?? Reflect.TryMethod(typeof(Aircraft), "UnitDisabled");
 
+        public static readonly MethodInfo AircraftSetComplexPhysics = Reflect.TryMethod(
+            typeof(Aircraft), nameof(Aircraft.SetComplexPhysics), Type.EmptyTypes);
+
         public static readonly MethodInfo AircraftUseFuel = Reflect.TryMethod(
             typeof(Aircraft), nameof(Aircraft.UseFuel));
 
@@ -280,6 +299,13 @@ internal static class GameRefs
 
         public static readonly MethodInfo AircraftSelectionMenuSpawnPreview = Reflect.TryMethod(
             typeof(AircraftSelectionMenu), "SpawnPreview");
+
+        public static readonly MethodInfo AircraftSelectionMenuInitialize = Reflect.TryMethod(
+            typeof(AircraftSelectionMenu), nameof(AircraftSelectionMenu.Initialize),
+            new[] { typeof(NuclearOption.Networking.Player), typeof(Airbase) });
+
+        public static readonly MethodInfo CombatHudSetAircraft = Reflect.TryMethod(
+            typeof(CombatHUD), nameof(CombatHUD.SetAircraft), new[] { typeof(Aircraft) });
 
         public static readonly MethodInfo ControlsFilterFilter = Reflect.TryMethod(typeof(ControlsFilter), "Filter");
 
@@ -416,6 +442,103 @@ internal static class GameRefs
 
         public static readonly FieldInfo SarhSeekerTargetTransform = Reflect.Field(
             typeof(SARHSeeker), "targetTransform");
+
+        public static readonly Type SwivelDuctModeType = AccessTools.Inner(typeof(SwivelDuctSystem), "SwivelDuctMode");
+        public static readonly Type SwivelBearingType = AccessTools.Inner(typeof(SwivelDuctSystem), "Bearing");
+        public static readonly Type SwivelLiftFanType = AccessTools.Inner(typeof(SwivelDuctSystem), "LiftFan");
+        public static readonly Type SwivelMovingPanelType = AccessTools.Inner(typeof(SwivelDuctSystem), "MovingPanel");
+        public static readonly Type SwivelThrustDoorType = AccessTools.Inner(typeof(SwivelDuctSystem), "ThrustDoor");
+        public static readonly Type SwivelThrusterType = AccessTools.Inner(typeof(SwivelDuctSystem), "Thruster");
+
+        public static readonly FieldInfo SwivelAircraft = Reflect.Field(typeof(SwivelDuctSystem), "aircraft");
+        public static readonly FieldInfo SwivelBearings = Reflect.Field(typeof(SwivelDuctSystem), "bearings");
+        public static readonly FieldInfo SwivelLiftFans = Reflect.Field(typeof(SwivelDuctSystem), "liftFans");
+        public static readonly FieldInfo SwivelMovingPanels = Reflect.Field(typeof(SwivelDuctSystem), "movingPanels");
+        public static readonly FieldInfo SwivelThrustDoors = Reflect.Field(typeof(SwivelDuctSystem), "thrustDoors");
+        public static readonly FieldInfo SwivelThrusters = Reflect.Field(typeof(SwivelDuctSystem), "thrusters");
+        public static readonly FieldInfo SwivelMaxAirspeed = Reflect.Field(typeof(SwivelDuctSystem), "maxSwivelAirspeed");
+        public static readonly FieldInfo SwivelSpeed = Reflect.Field(typeof(SwivelDuctSystem), "swivelSpeed");
+        public static readonly FieldInfo SwivelThrustDoorSpeed = Reflect.Field(typeof(SwivelDuctSystem), "thrustDoorSpeed");
+        public static readonly FieldInfo SwivelShortLandingSpeed = Reflect.Field(typeof(SwivelDuctSystem), "shortLandingSpeed");
+        public static readonly FieldInfo SwivelShortTakeoffSpeed = Reflect.Field(typeof(SwivelDuctSystem), "shortTakeoffSpeed");
+        public static readonly FieldInfo SwivelPosition = Reflect.Field(typeof(SwivelDuctSystem), "swivelPosition");
+        public static readonly FieldInfo SwivelPositionPrev = Reflect.Field(typeof(SwivelDuctSystem), "swivelPositionPrev");
+        public static readonly FieldInfo SwivelThrustDoorPosition = Reflect.Field(typeof(SwivelDuctSystem), "thrustDoorPosition");
+        public static readonly FieldInfo SwivelInputs = Reflect.Field(typeof(SwivelDuctSystem), "inputs");
+        public static readonly MethodInfo SwivelLocalSimFixedUpdate = Reflect.TryMethod(typeof(SwivelDuctSystem), "LocalSimFixedUpdate", Type.EmptyTypes);
+        public static readonly MethodInfo SwivelFixedUpdate = Reflect.TryMethod(typeof(SwivelDuctSystem), "FixedUpdate", Type.EmptyTypes);
+
+        public static readonly FieldInfo BearingTransform = Reflect.Field(SwivelBearingType, "transform");
+        public static readonly FieldInfo BearingMinAngles = Reflect.Field(SwivelBearingType, "minAngles");
+        public static readonly FieldInfo BearingMaxAngles = Reflect.Field(SwivelBearingType, "maxAngles");
+        public static readonly FieldInfo BearingYawFactor = Reflect.Field(SwivelBearingType, "yawFactor");
+        public static readonly FieldInfo BearingAdjustmentCurve = Reflect.Field(SwivelBearingType, "adjustmentCurve");
+        public static readonly FieldInfo BearingUseCurve = Reflect.Field(SwivelBearingType, "useCurve");
+
+        public static readonly FieldInfo LiftFanPart = Reflect.Field(SwivelLiftFanType, "part");
+        public static readonly FieldInfo LiftFanThrustTransform = Reflect.Field(SwivelLiftFanType, "thrustTransform");
+        public static readonly FieldInfo LiftFanNozzleThrustTransform = Reflect.Field(SwivelLiftFanType, "nozzleThrustTransform");
+        public static readonly FieldInfo LiftFanBladeTransform = Reflect.Field(SwivelLiftFanType, "bladeTransform");
+        public static readonly FieldInfo LiftFanJet = Reflect.Field(SwivelLiftFanType, "jet");
+        public static readonly FieldInfo LiftFanThrustProportion = Reflect.Field(SwivelLiftFanType, "thrustProportion");
+        public static readonly FieldInfo LiftFanPitchFactor = Reflect.Field(SwivelLiftFanType, "pitchFactor");
+        public static readonly FieldInfo LiftFanParasiticLoss = Reflect.Field(SwivelLiftFanType, "parasiticLoss");
+        public static readonly FieldInfo LiftFanRotateSpeed = Reflect.Field(SwivelLiftFanType, "rotateSpeed");
+
+        public static readonly FieldInfo MovingPanelTransform = Reflect.Field(SwivelMovingPanelType, "transform");
+        public static readonly FieldInfo MovingPanelMinPosition = Reflect.Field(SwivelMovingPanelType, "minPosition");
+        public static readonly FieldInfo MovingPanelMaxPosition = Reflect.Field(SwivelMovingPanelType, "maxPosition");
+        public static readonly FieldInfo MovingPanelMinRotation = Reflect.Field(SwivelMovingPanelType, "minRotation");
+        public static readonly FieldInfo MovingPanelMaxRotation = Reflect.Field(SwivelMovingPanelType, "maxRotation");
+        public static readonly FieldInfo MovingPanelExtraDrag = Reflect.Field(SwivelMovingPanelType, "extraDrag");
+        public static readonly FieldInfo MovingPanelUnitPart = Reflect.Field(SwivelMovingPanelType, "unitPart");
+
+        public static readonly FieldInfo ThrustDoorTransform = Reflect.Field(SwivelThrustDoorType, "transform");
+        public static readonly FieldInfo ThrustDoorMinAngle = Reflect.Field(SwivelThrustDoorType, "minAngle");
+        public static readonly FieldInfo ThrustDoorMaxAngle = Reflect.Field(SwivelThrustDoorType, "maxAngle");
+
+        public static readonly FieldInfo ThrusterJet = Reflect.Field(SwivelThrusterType, "jet");
+        public static readonly FieldInfo ThrusterPart = Reflect.Field(SwivelThrusterType, "part");
+        public static readonly FieldInfo ThrusterThrustTransform = Reflect.Field(SwivelThrusterType, "thrustTransform");
+        public static readonly FieldInfo ThrusterMaxThrust = Reflect.Field(SwivelThrusterType, "maxThrust");
+        public static readonly FieldInfo ThrusterRollFactor = Reflect.Field(SwivelThrusterType, "rollFactor");
+        public static readonly FieldInfo ThrusterMinSwivel = Reflect.Field(SwivelThrusterType, "minSwivel");
+        public static readonly FieldInfo ThrusterMinAlt = Reflect.Field(SwivelThrusterType, "minAlt");
+        public static readonly FieldInfo ThrusterMaxSpeed = Reflect.Field(SwivelThrusterType, "maxSpeed");
+
+        public static readonly FieldInfo TurbojetNozzles = Reflect.Field(typeof(Turbojet), "nozzles");
+        public static readonly FieldInfo TurbojetVectoringTransforms = Reflect.Field(typeof(Turbojet), "vectoringTransforms");
+        public static readonly FieldInfo TurbojetCriticalParts = Reflect.Field(typeof(Turbojet), "criticalParts");
+        public static readonly FieldInfo TurbojetThrottleRemap = Reflect.Field(typeof(Turbojet), "throttleRemap");
+        public static readonly FieldInfo TurbojetThrustVectoring = Reflect.Field(typeof(Turbojet), "thrustVectoring");
+        public static readonly FieldInfo TurbojetThrustVectoringGain = Reflect.Field(typeof(Turbojet), "thrustVectoringGain");
+        public static readonly FieldInfo TurbojetThrustVectoringMaxAirspeed = Reflect.Field(typeof(Turbojet), "thrustVectoringMaxAirspeed");
+        public static readonly FieldInfo TurbojetMinDensity = Reflect.Field(typeof(Turbojet), "minDensity");
+        public static readonly FieldInfo TurbojetSplitThrustFactor = Reflect.Field(typeof(Turbojet), "splitThrustFactor");
+        public static readonly FieldInfo TurbojetTurbineAudio = Reflect.Field(typeof(Turbojet), "turbineAudio");
+        public static readonly FieldInfo TurbojetTurbineMaxPitch = Reflect.Field(typeof(Turbojet), "turbineMaxPitch");
+        public static readonly FieldInfo TurbojetMinRPM = Reflect.Field(typeof(Turbojet), "minRPM");
+        public static readonly FieldInfo TurbojetMaxRPM = Reflect.Field(typeof(Turbojet), "maxRPM");
+        public static readonly FieldInfo TurbojetSpoolRate = Reflect.Field(typeof(Turbojet), "spoolRate");
+        public static readonly FieldInfo TurbojetStartupRate = Reflect.Field(typeof(Turbojet), "startupRate");
+        public static readonly FieldInfo TurbojetFuelConsumptionMin = Reflect.Field(typeof(Turbojet), "fuelConsumptionMin");
+        public static readonly FieldInfo TurbojetFuelConsumptionMax = Reflect.Field(typeof(Turbojet), "fuelConsumptionMax");
+        public static readonly FieldInfo TurbojetDamageThreshold = Reflect.Field(typeof(Turbojet), "damageThreshold");
+        public static readonly FieldInfo TurbojetFailureMessage = Reflect.Field(typeof(Turbojet), "failureMessage");
+        public static readonly FieldInfo TurbojetFailureMessageAudio = Reflect.Field(typeof(Turbojet), "failureMessageAudio");
+        public static readonly FieldInfo TurbojetParasiticThrustLoss = Reflect.Field(typeof(Turbojet), "parasiticThrustLoss");
+        public static readonly FieldInfo TurbojetAfterburnerOn = Reflect.Field(typeof(Turbojet), "afterburnerOn");
+        public static readonly FieldInfo TurbojetControlInputs = Reflect.Field(typeof(Turbojet), "controlInputs");
+        public static readonly FieldInfo TurbojetAircraft = Reflect.Field(typeof(Turbojet), "aircraft");
+        public static readonly MethodInfo TurbojetFixedUpdate = Reflect.TryMethod(typeof(Turbojet), "FixedUpdate", Type.EmptyTypes);
+
+        public static readonly FieldInfo MountedMissileRailLength = Reflect.Field(typeof(MountedMissile), "railLength");
+        public static readonly FieldInfo MountedMissileRailSpeed = Reflect.Field(typeof(MountedMissile), "railSpeed");
+        public static readonly FieldInfo MountedMissileRailDelay = Reflect.Field(typeof(MountedMissile), "railDelay");
+        public static readonly FieldInfo MountedMissileDoorOpenDuration = Reflect.Field(typeof(MountedMissile), "doorOpenDuration");
+        public static readonly FieldInfo MountedMissileBayDoors = Reflect.Field(typeof(MountedMissile), "bayDoors");
+        public static readonly MethodInfo MountedMissileFire = Reflect.TryMethod(typeof(MountedMissile), nameof(MountedMissile.Fire));
+        public static readonly MethodInfo MountedMissileRearm = Reflect.TryMethod(typeof(MountedMissile), nameof(MountedMissile.Rearm));
     }
 
     internal static class TheaterAndAiRefs
@@ -616,6 +739,11 @@ internal static class GameRefs
         Check(NativeCore.MissileMotorParticleSystems, "Missile.Motor.particleSystems", missing);
         Check(NativeCore.MissileMotorTrailEmitters, "Missile.Motor.trailEmitters", missing);
         Check(NativeCore.MissileMotorAudioSources, "Missile.Motor.audioSources", missing);
+        CheckFieldType(NativeCore.MissileMotorActivated, typeof(bool), "Missile.Motor.activated", missing);
+        CheckFieldType(NativeCore.MissileMotorDelayTimer, typeof(float), "Missile.Motor.delayTimer", missing);
+        CheckFieldType(NativeCore.MissileMotorBurnTime, typeof(float), "Missile.Motor.burnTime", missing);
+        Check(NativeCore.MissileMotorActivate, "Missile.Motor.Activate", missing);
+        Check(NativeCore.MissileMotors, "Missile.motors", missing);
         Check(NativeCore.MissileRpcDetonate, "Missile.UserCode_RpcDetonate_*", missing);
         Check(NativeCore.MissileStartMissile, "Missile.StartMissile", missing);
         Check(NativeCore.MissileOnStartClient, "Missile.OnStartClient", missing);
@@ -630,6 +758,9 @@ internal static class GameRefs
         Check(NativeCore.MissileNetworkTransformApplySnapshot, "MissileNetworkTransform.ApplySnapshot", missing);
         Check(NativeCore.ThreatListMissileAlarmSetup, "ThreatList.MissileAlarm.Setup", missing);
         Check(NativeCore.NavLightToggle, "NavLights.NavLight.Toggle", missing);
+        Check(NativeCore.NavLightsList, "NavLights.navLights", missing);
+        CheckFieldType(NativeCore.NavLightPart, typeof(UnitPart), "NavLights.NavLight.part", missing);
+        CheckFieldType(NativeCore.NavLightRenderer, typeof(Renderer), "NavLights.NavLight.renderer", missing);
         Check(NativeCore.SoundManagerPlayInterfaceOneShot, "SoundManager.PlayInterfaceOneShot", missing);
         Check(NativeCore.SoundManagerPlayInterface, "SoundManager.PlayInterface", missing);
         Check(NativeCore.SoundManagerPlayMenuOneShot, "SoundManager.PlayMenuOneShot", missing);
@@ -675,9 +806,12 @@ internal static class GameRefs
         Check(AircraftRefs.AircraftRpcDamage, "Aircraft.UserCode_RpcDamage_*", missing);
         Check(AircraftRefs.AircraftRpcJettisonCanopy, "Aircraft.UserCode_RpcJettisonCanopy_*", missing);
         Check(AircraftRefs.AircraftUnitDisabled, "Aircraft.UnitDisabled", missing);
+        Check(AircraftRefs.AircraftSetComplexPhysics, "Aircraft.SetComplexPhysics", missing);
         Check(AircraftRefs.AircraftUseFuel, "Aircraft.UseFuel", missing);
         Check(AircraftRefs.AircraftSetTurretVector, "Aircraft.SetTurretVector", missing);
         Check(AircraftRefs.AircraftSelectionMenuSpawnPreview, "AircraftSelectionMenu.SpawnPreview", missing);
+        Check(AircraftRefs.AircraftSelectionMenuInitialize, "AircraftSelectionMenu.Initialize", missing);
+        Check(AircraftRefs.CombatHudSetAircraft, "CombatHUD.SetAircraft", missing);
         Check(AircraftRefs.ControlsFilterFilter, "ControlsFilter.Filter", missing);
         Check(AircraftRefs.ControlsFilterToggleAutoHover, "ControlsFilter.ToggleAutoHover", missing);
         CheckFieldType(AircraftRefs.ControlsFilterAircraft, typeof(Aircraft), "ControlsFilter.aircraft", missing);
@@ -725,6 +859,102 @@ internal static class GameRefs
         Check(AircraftRefs.HardpointSpawnMount, "Hardpoint.SpawnMount", missing);
         Check(AircraftRefs.AutopilotPlaneAutoAim, "AutopilotPlane.AutoAim", missing);
         Check(AircraftRefs.SarhSeekerTargetTransform, "SARHSeeker.targetTransform", missing);
+
+        Check(AircraftRefs.SwivelDuctModeType, "SwivelDuctSystem.SwivelDuctMode", missing);
+        Check(AircraftRefs.SwivelBearingType, "SwivelDuctSystem.Bearing", missing);
+        Check(AircraftRefs.SwivelLiftFanType, "SwivelDuctSystem.LiftFan", missing);
+        Check(AircraftRefs.SwivelMovingPanelType, "SwivelDuctSystem.MovingPanel", missing);
+        Check(AircraftRefs.SwivelThrustDoorType, "SwivelDuctSystem.ThrustDoor", missing);
+        Check(AircraftRefs.SwivelThrusterType, "SwivelDuctSystem.Thruster", missing);
+        CheckFieldType(AircraftRefs.SwivelAircraft, typeof(Aircraft), "SwivelDuctSystem.aircraft", missing);
+        Check(AircraftRefs.SwivelBearings, "SwivelDuctSystem.bearings", missing);
+        Check(AircraftRefs.SwivelLiftFans, "SwivelDuctSystem.liftFans", missing);
+        Check(AircraftRefs.SwivelMovingPanels, "SwivelDuctSystem.movingPanels", missing);
+        Check(AircraftRefs.SwivelThrustDoors, "SwivelDuctSystem.thrustDoors", missing);
+        Check(AircraftRefs.SwivelThrusters, "SwivelDuctSystem.thrusters", missing);
+        CheckFieldType(AircraftRefs.SwivelMaxAirspeed, typeof(float), "SwivelDuctSystem.maxSwivelAirspeed", missing);
+        CheckFieldType(AircraftRefs.SwivelSpeed, typeof(float), "SwivelDuctSystem.swivelSpeed", missing);
+        CheckFieldType(AircraftRefs.SwivelThrustDoorSpeed, typeof(float), "SwivelDuctSystem.thrustDoorSpeed", missing);
+        CheckFieldType(AircraftRefs.SwivelShortLandingSpeed, typeof(float), "SwivelDuctSystem.shortLandingSpeed", missing);
+        CheckFieldType(AircraftRefs.SwivelShortTakeoffSpeed, typeof(float), "SwivelDuctSystem.shortTakeoffSpeed", missing);
+        CheckFieldType(AircraftRefs.SwivelPosition, typeof(float), "SwivelDuctSystem.swivelPosition", missing);
+        CheckFieldType(AircraftRefs.SwivelPositionPrev, typeof(float), "SwivelDuctSystem.swivelPositionPrev", missing);
+        CheckFieldType(AircraftRefs.SwivelThrustDoorPosition, typeof(float), "SwivelDuctSystem.thrustDoorPosition", missing);
+        Check(AircraftRefs.SwivelInputs, "SwivelDuctSystem.inputs", missing);
+        Check(AircraftRefs.SwivelLocalSimFixedUpdate, "SwivelDuctSystem.LocalSimFixedUpdate", missing);
+        Check(AircraftRefs.SwivelFixedUpdate, "SwivelDuctSystem.FixedUpdate", missing);
+
+        CheckFieldType(AircraftRefs.BearingTransform, typeof(Transform), "SwivelDuctSystem.Bearing.transform", missing);
+        CheckFieldType(AircraftRefs.BearingMinAngles, typeof(Vector3), "SwivelDuctSystem.Bearing.minAngles", missing);
+        CheckFieldType(AircraftRefs.BearingMaxAngles, typeof(Vector3), "SwivelDuctSystem.Bearing.maxAngles", missing);
+        CheckFieldType(AircraftRefs.BearingYawFactor, typeof(Vector3), "SwivelDuctSystem.Bearing.yawFactor", missing);
+        CheckFieldType(AircraftRefs.BearingAdjustmentCurve, typeof(AnimationCurve), "SwivelDuctSystem.Bearing.adjustmentCurve", missing);
+        CheckFieldType(AircraftRefs.BearingUseCurve, typeof(bool), "SwivelDuctSystem.Bearing.useCurve", missing);
+
+        CheckFieldType(AircraftRefs.LiftFanPart, typeof(UnitPart), "SwivelDuctSystem.LiftFan.part", missing);
+        CheckFieldType(AircraftRefs.LiftFanThrustTransform, typeof(Transform), "SwivelDuctSystem.LiftFan.thrustTransform", missing);
+        CheckFieldType(AircraftRefs.LiftFanNozzleThrustTransform, typeof(Transform), "SwivelDuctSystem.LiftFan.nozzleThrustTransform", missing);
+        CheckFieldType(AircraftRefs.LiftFanBladeTransform, typeof(Transform), "SwivelDuctSystem.LiftFan.bladeTransform", missing);
+        CheckFieldType(AircraftRefs.LiftFanJet, typeof(Turbojet), "SwivelDuctSystem.LiftFan.jet", missing);
+        CheckFieldType(AircraftRefs.LiftFanThrustProportion, typeof(float), "SwivelDuctSystem.LiftFan.thrustProportion", missing);
+        CheckFieldType(AircraftRefs.LiftFanPitchFactor, typeof(float), "SwivelDuctSystem.LiftFan.pitchFactor", missing);
+        CheckFieldType(AircraftRefs.LiftFanParasiticLoss, typeof(float), "SwivelDuctSystem.LiftFan.parasiticLoss", missing);
+        CheckFieldType(AircraftRefs.LiftFanRotateSpeed, typeof(float), "SwivelDuctSystem.LiftFan.rotateSpeed", missing);
+
+        CheckFieldType(AircraftRefs.MovingPanelTransform, typeof(Transform), "SwivelDuctSystem.MovingPanel.transform", missing);
+        CheckFieldType(AircraftRefs.MovingPanelMinPosition, typeof(Vector3), "SwivelDuctSystem.MovingPanel.minPosition", missing);
+        CheckFieldType(AircraftRefs.MovingPanelMaxPosition, typeof(Vector3), "SwivelDuctSystem.MovingPanel.maxPosition", missing);
+        CheckFieldType(AircraftRefs.MovingPanelMinRotation, typeof(Vector3), "SwivelDuctSystem.MovingPanel.minRotation", missing);
+        CheckFieldType(AircraftRefs.MovingPanelMaxRotation, typeof(Vector3), "SwivelDuctSystem.MovingPanel.maxRotation", missing);
+        CheckFieldType(AircraftRefs.MovingPanelExtraDrag, typeof(float), "SwivelDuctSystem.MovingPanel.extraDrag", missing);
+        CheckFieldType(AircraftRefs.MovingPanelUnitPart, typeof(UnitPart), "SwivelDuctSystem.MovingPanel.unitPart", missing);
+
+        CheckFieldType(AircraftRefs.ThrustDoorTransform, typeof(Transform), "SwivelDuctSystem.ThrustDoor.transform", missing);
+        CheckFieldType(AircraftRefs.ThrustDoorMinAngle, typeof(Vector3), "SwivelDuctSystem.ThrustDoor.minAngle", missing);
+        CheckFieldType(AircraftRefs.ThrustDoorMaxAngle, typeof(Vector3), "SwivelDuctSystem.ThrustDoor.maxAngle", missing);
+
+        CheckFieldType(AircraftRefs.ThrusterJet, typeof(Turbojet), "SwivelDuctSystem.Thruster.jet", missing);
+        CheckFieldType(AircraftRefs.ThrusterPart, typeof(UnitPart), "SwivelDuctSystem.Thruster.part", missing);
+        CheckFieldType(AircraftRefs.ThrusterThrustTransform, typeof(Transform), "SwivelDuctSystem.Thruster.thrustTransform", missing);
+        CheckFieldType(AircraftRefs.ThrusterMaxThrust, typeof(float), "SwivelDuctSystem.Thruster.maxThrust", missing);
+        CheckFieldType(AircraftRefs.ThrusterRollFactor, typeof(float), "SwivelDuctSystem.Thruster.rollFactor", missing);
+        CheckFieldType(AircraftRefs.ThrusterMinSwivel, typeof(float), "SwivelDuctSystem.Thruster.minSwivel", missing);
+        CheckFieldType(AircraftRefs.ThrusterMinAlt, typeof(float), "SwivelDuctSystem.Thruster.minAlt", missing);
+        CheckFieldType(AircraftRefs.ThrusterMaxSpeed, typeof(float), "SwivelDuctSystem.Thruster.maxSpeed", missing);
+
+        Check(AircraftRefs.TurbojetNozzles, "Turbojet.nozzles", missing);
+        Check(AircraftRefs.TurbojetVectoringTransforms, "Turbojet.vectoringTransforms", missing);
+        Check(AircraftRefs.TurbojetCriticalParts, "Turbojet.criticalParts", missing);
+        CheckFieldType(AircraftRefs.TurbojetThrottleRemap, typeof(Vector2), "Turbojet.throttleRemap", missing);
+        CheckFieldType(AircraftRefs.TurbojetThrustVectoring, typeof(Vector3), "Turbojet.thrustVectoring", missing);
+        CheckFieldType(AircraftRefs.TurbojetThrustVectoringGain, typeof(Vector3), "Turbojet.thrustVectoringGain", missing);
+        CheckFieldType(AircraftRefs.TurbojetThrustVectoringMaxAirspeed, typeof(float), "Turbojet.thrustVectoringMaxAirspeed", missing);
+        CheckFieldType(AircraftRefs.TurbojetMinDensity, typeof(float), "Turbojet.minDensity", missing);
+        CheckFieldType(AircraftRefs.TurbojetSplitThrustFactor, typeof(float), "Turbojet.splitThrustFactor", missing);
+        CheckFieldType(AircraftRefs.TurbojetTurbineAudio, typeof(AudioSource), "Turbojet.turbineAudio", missing);
+        CheckFieldType(AircraftRefs.TurbojetTurbineMaxPitch, typeof(float), "Turbojet.turbineMaxPitch", missing);
+        CheckFieldType(AircraftRefs.TurbojetMinRPM, typeof(float), "Turbojet.minRPM", missing);
+        CheckFieldType(AircraftRefs.TurbojetMaxRPM, typeof(float), "Turbojet.maxRPM", missing);
+        CheckFieldType(AircraftRefs.TurbojetSpoolRate, typeof(float), "Turbojet.spoolRate", missing);
+        CheckFieldType(AircraftRefs.TurbojetStartupRate, typeof(float), "Turbojet.startupRate", missing);
+        CheckFieldType(AircraftRefs.TurbojetFuelConsumptionMin, typeof(float), "Turbojet.fuelConsumptionMin", missing);
+        CheckFieldType(AircraftRefs.TurbojetFuelConsumptionMax, typeof(float), "Turbojet.fuelConsumptionMax", missing);
+        CheckFieldType(AircraftRefs.TurbojetDamageThreshold, typeof(float), "Turbojet.damageThreshold", missing);
+        CheckFieldType(AircraftRefs.TurbojetFailureMessage, typeof(string), "Turbojet.failureMessage", missing);
+        CheckFieldType(AircraftRefs.TurbojetFailureMessageAudio, typeof(AudioClip), "Turbojet.failureMessageAudio", missing);
+        CheckFieldType(AircraftRefs.TurbojetParasiticThrustLoss, typeof(float), "Turbojet.parasiticThrustLoss", missing);
+        CheckFieldType(AircraftRefs.TurbojetAfterburnerOn, typeof(bool), "Turbojet.afterburnerOn", missing);
+        Check(AircraftRefs.TurbojetControlInputs, "Turbojet.controlInputs", missing);
+        CheckFieldType(AircraftRefs.TurbojetAircraft, typeof(Aircraft), "Turbojet.aircraft", missing);
+        Check(AircraftRefs.TurbojetFixedUpdate, "Turbojet.FixedUpdate", missing);
+
+        CheckFieldType(AircraftRefs.MountedMissileRailLength, typeof(float), "MountedMissile.railLength", missing);
+        CheckFieldType(AircraftRefs.MountedMissileRailSpeed, typeof(float), "MountedMissile.railSpeed", missing);
+        CheckFieldType(AircraftRefs.MountedMissileRailDelay, typeof(float), "MountedMissile.railDelay", missing);
+        CheckFieldType(AircraftRefs.MountedMissileDoorOpenDuration, typeof(float), "MountedMissile.doorOpenDuration", missing);
+        CheckFieldType(AircraftRefs.MountedMissileBayDoors, typeof(BayDoor[]), "MountedMissile.bayDoors", missing);
+        Check(AircraftRefs.MountedMissileFire, "MountedMissile.Fire", missing);
+        Check(AircraftRefs.MountedMissileRearm, "MountedMissile.Rearm", missing);
 
         Check(TheaterAndAiRefs.HangarGetAvailableAircraft, "Hangar.GetAvailableAircraft", missing);
         Check(TheaterAndAiRefs.HangarCanSpawnAircraft, "Hangar.CanSpawnAircraft", missing);

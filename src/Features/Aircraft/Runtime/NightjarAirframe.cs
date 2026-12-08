@@ -89,6 +89,7 @@ internal static class NightjarTemplate
         AlignWingPylons(aircraft);
         NightjarBays.Install(aircraft);
         NightjarBooster.Install(aircraft, Definition);
+        NightjarCloak.Install(aircraft);
     }
 
     internal static void IncludeInHangar(Hangar hangar)
@@ -153,6 +154,8 @@ internal static class NightjarTemplate
         foreach (Turbojet engine in engines)
         {
             engine.maxThrust *= 1.12f;
+            // Fixed slot nozzles, as on the SR-72 studies: no thrust vectoring in physics or on the hidden petals.
+            engine.thrustVectoring = Vector3.zero;
             engine.maxSpeed = UnboostedTopSpeed;
             engine.minDensity = 0.001f;
             engine.altitudeThrust = new AnimationCurve(new Keyframe(0, 1f), new Keyframe(9000, 1f),

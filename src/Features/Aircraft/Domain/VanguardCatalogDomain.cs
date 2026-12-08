@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
-internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Screen, Sentinel, Gunship, Scout, Lander }
+internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Screen, Sentinel, Gunship, Scout, Lander, Asat }
 
 internal static class VanguardKeys
 {
@@ -31,6 +31,8 @@ internal static class VanguardKeys
     public const string WatchtowerMount = "VG_Watchtower";
     public const string Manta = "VG_Manta";
     public const string MantaMount = "VG_Manta_Wing";
+    public const string Apogee = "VG_Apogee";
+    public const string ApogeeMount = "VG_Apogee_Rail";
 
     public static bool IsGunDrone(VanguardRole role) => role == VanguardRole.Sentinel || role == VanguardRole.Gunship;
 
@@ -54,6 +56,7 @@ internal static class VanguardKeys
             case AleX: return VanguardRole.Screen;
             case Kestrel: return VanguardRole.Scout;
             case Hamilcar: return VanguardRole.Lander;
+            case Apogee: return VanguardRole.Asat;
             default: return VanguardRole.None;
         }
     }
@@ -77,6 +80,7 @@ internal static class VanguardPrices
             case VanguardKeys.Kestrel: return 1.2f;
             case VanguardKeys.Hamilcar: return 2f;
             case VanguardKeys.Manta: return 6f;
+            case VanguardKeys.Apogee: return 4f;
             default: return 0f;
         }
     }

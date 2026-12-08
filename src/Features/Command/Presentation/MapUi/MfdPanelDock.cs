@@ -11,6 +11,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 internal static class MfdPanelDock
 {
     public const string DockName = "NOAvionics.PanelDock";
+    private const string GlassName = "NOAvionics.PanelGlass";
 
     private sealed class Docked
     {
@@ -50,6 +51,7 @@ internal static class MfdPanelDock
     }
 
     private static RectTransform dock;
+    private static AvFrame glass;
     private static readonly List<Docked> docked = new List<Docked>();
     private static readonly List<RectTransform> slots = new List<RectTransform>();
     private sealed class ConsoleSize
@@ -59,6 +61,7 @@ internal static class MfdPanelDock
         public float Height;
     }
     private static readonly List<ConsoleSize> consoleSizes = new List<ConsoleSize>();
+    private static float fullHeight, dockWidth;
 
     public static RectTransform Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
@@ -81,29 +84,21 @@ internal static class MfdPanelDock
         dock.anchorMin = dock.anchorMax = new Vector2(0.5f, 0.5f);
         dock.pivot = new Vector2(0f, 1f);
 
-        float footerBottom = -columns.Canvas.y * 0.5f + MfdLayout.Margin;
-        float dockHeight = Mathf.Max(columns.Panel.height, columns.Panel.y - footerBottom);
-        dock.sizeDelta = new Vector2(columns.Panel.width, dockHeight);
+        fullHeight = columns.Panel.height;
+        dockWidth = columns.Panel.width;
         dock.anchoredPosition = MfdLayout.TopLeftOf(columns.Panel);
         dock.localScale = Vector3.one;
-
-        for (int i = 0; i < slots.Count; i++)
-        {
-            if (slots[i] != null) slots[i].sizeDelta = dock.sizeDelta;
-        }
-        for (int i = 0; i < consoleSizes.Count; i++)
-            if (consoleSizes[i].Console.Root != null) consoleSizes[i].Console.SetHeight(dockHeight);
-        for (int i = 0; i < docked.Count; i++)
-            if (docked[i].Screen != null && docked[i].Screen.isActive)
-                AlignToBottom(docked[i].Screen, docked[i].Screen.transform.parent as RectTransform);
+        Resize(FittedHeight(), force: true);
 
         if (dock.TryGetComponent<Image>(out var bg))
         {
             bg.raycastTarget = false;
             bg.enabled = false;
         }
+        RoundCorners(dock);
 
         dock.SetAsLastSibling();
+        EnsureGlass(canvas);
         MfdFieldLog.Ensure(canvas, columns);
 
         return dock;
@@ -316,8 +311,92 @@ internal static class MfdPanelDock
         }
     }
 
+    // The dock hugs the open page, so a short page leaves the map clear below it instead of an empty card.
+    internal static void FitToPage()
+    {
+        if (dock != null && fullHeight > 0f) Resize(FittedHeight(), force: false);
+    }
+
+    private static float FittedHeight()
+    {
+        for (int i = 0; i < docked.Count; i++)
+        {
+            MFDScreen screen = docked[i].Screen;
+            if (screen == null || !screen.isActive || !IsDocked(screen)) continue;
+            for (int c = 0; c < consoleSizes.Count; c++)
+                if (consoleSizes[c].Screen == screen && consoleSizes[c].Console.Root != null)
+                    return consoleSizes[c].Console.FitHeight(fullHeight);
+            return fullHeight;
+        }
+        return fullHeight;
+    }
+
+    // Only the open page's console relayouts; a hidden one takes the dock height when it is shown (FitConsoles).
+    private static void Resize(float height, bool force)
+    {
+        if (!force && Mathf.Abs(dock.sizeDelta.y - height) < .5f) return;
+        dock.sizeDelta = new Vector2(dockWidth, height);
+        for (int i = 0; i < slots.Count; i++)
+            if (slots[i] != null) slots[i].sizeDelta = dock.sizeDelta;
+        for (int i = 0; i < consoleSizes.Count; i++)
+        {
+            ConsoleSize size = consoleSizes[i];
+            if (size.Console.Root != null && size.Screen != null && size.Screen.isActive) size.Console.SetHeight(height);
+        }
+        for (int i = 0; i < docked.Count; i++)
+            if (docked[i].Screen != null && docked[i].Screen.isActive)
+                AlignToBottom(docked[i].Screen, docked[i].Screen.transform.parent as RectTransform);
+        if (glass != null) glass.rectTransform.sizeDelta = dock.sizeDelta;
+    }
+
     public static bool ContainsScreenPoint(Vector2 screenPoint) =>
-        MapUiPointer.Contains(dock, screenPoint);
+        PageOpen() && MapUiPointer.Contains(dock, screenPoint);
+
+    // A rounded stencil clips the docked page to the card shape.
+    private static void RoundCorners(RectTransform target)
+    {
+        if (target.GetComponent<Mask>() != null || target.GetComponent<Graphic>() != null) return;
+        AvFrame shape = target.gameObject.AddComponent<AvFrame>();
+        shape.Radius = MfdLayout.CardRadius;
+        shape.Stroke = 0f;
+        shape.raycastTarget = false;
+        shape.Paint(Color.white, Color.clear);
+        target.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+    }
+
+    // Shadow and hairline ring drawn over the dock; the page keeps its own ground.
+    private static void EnsureGlass(Canvas canvas)
+    {
+        if (glass == null || glass.transform.parent != canvas.transform)
+        {
+            if (glass != null) Object.Destroy(glass.gameObject);
+            glass = MfdChromeLay.Glass((RectTransform)canvas.transform, GlassName);
+            glass.Fill = false;
+        }
+        RectTransform rt = glass.rectTransform;
+        rt.anchorMin = rt.anchorMax = dock.anchorMin;
+        rt.pivot = dock.pivot;
+        rt.anchoredPosition = dock.anchoredPosition;
+        rt.sizeDelta = dock.sizeDelta;
+        rt.localScale = Vector3.one;
+        rt.SetAsLastSibling();
+        SyncGlass();
+    }
+
+    internal static void SyncGlass()
+    {
+        if (glass == null) return;
+        bool on = dock != null && dock.gameObject.activeInHierarchy && dock.rect.width > 1f && PageOpen();
+        if (glass.gameObject.activeSelf != on) glass.gameObject.SetActive(on);
+        if (on) MfdChromeLay.PaintGlass(glass);
+    }
+
+    private static bool PageOpen()
+    {
+        for (int i = 0; i < docked.Count; i++)
+            if (docked[i].Screen != null && docked[i].Screen.isActive && IsDocked(docked[i].Screen)) return true;
+        return false;
+    }
 
     private static void AlignToBottom(MFDScreen screen, RectTransform slot)
     {
@@ -352,7 +431,9 @@ internal static class MfdPanelDock
         if (!attached) VanillaMfdRebuild.OnShown(screen);
 
         FitConsoles(screen);
+        FitToPage();
         AlignToBottom(screen, slot);
+        SyncGlass();
     }
 
     public static void DockModScreens(VirtualMFD mfd)
@@ -440,8 +521,11 @@ internal static class MfdPanelDock
             for (int i = 0; i < slots.Count; i++)
                 AvBind.Active(slots[i], false);
             AvBind.Active(dock, false);
+            if (glass != null) glass.gameObject.SetActive(false);
             return;
         }
+        if (glass != null) Object.Destroy(glass.gameObject);
+        glass = null;
 
         for (int i = 0; i < slots.Count; i++)
             if (slots[i] != null) Object.Destroy(slots[i].gameObject);

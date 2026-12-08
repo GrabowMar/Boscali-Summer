@@ -45,18 +45,24 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     internal int TargetCount => lockCandidates.Count;
     internal int TargetIndex => lockCandidates.IndexOf(Lock) + 1;
     internal bool CanCycleWeapon => hasGun && hasGuided;
+    internal bool CanTarget => Current != null && quarry != DroneQuarry.None;
+    internal float MuzzleSpeed { get; private set; }
+    internal float LinkQuality => Current != null && home != null
+        ? DroneLink.Quality(FastMath.Distance(home.GlobalPosition(), Current.GlobalPosition()), WatchtowerPod.LinkScale(home)) : 0f;
     internal string WeaponWord => Weapon == DroneWeapon.Gun ? (HasPortGun ? "PORT CANNON" : "CANNON")
         : Weapon == DroneWeapon.Guided ? (RemoraBoard.IsManta(Current) ? "AGM" : "AAM") : string.Empty;
     internal Transform WeaponMount => weaponMount;
     internal Vector3 GunDirection => gunship != null || sentry != null ? weaponMount.forward : Current.transform.forward;
     internal bool HasPortGun => gunship != null;
+    private Vector3 AimAxis => Weapon == DroneWeapon.Gun ? GunDirection : Current.transform.forward;
     private Transform weaponMount;
     private GlaiveDrone gunship;
     private SentinelDrone sentry;
     private bool hasGun, hasGuided;
+    private DroneQuarry quarry;
     private DroneWeapon queuedTrigger;
     private Unit held;
-    private float nextLock;
+    private float nextLock, gunReach;
     private readonly List<Unit> lockCandidates = new List<Unit>();
 
     private readonly Dictionary<Missile, Sample> samples = new Dictionary<Missile, Sample>();
@@ -123,17 +129,15 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     {
         if (hasGun && hasGuided) Weapon = Weapon == DroneWeapon.Gun ? DroneWeapon.Guided : DroneWeapon.Gun;
         queuedTrigger = DroneWeapon.None;
-        Lock = held = null;
-        LockReady = false;
-        lockCandidates.Clear();
+        // The pilot's pick carries over; the next send judges it again for the new weapon.
         nextLock = 0f;
     }
 
-    // Steps the guided weapon's target: the next one off the nose, and past the last back to automatic.
+    // Steps the marked target, whatever the weapon: the next one off the weapon's axis, and past the last back to automatic.
     internal void NextTarget()
     {
-        if (Current == null || Weapon != DroneWeapon.Guided) return;
-        VanguardFlight.PilotTargets(Current, lockCandidates);
+        if (!CanTarget) return;
+        VanguardFlight.PilotTargets(Current, quarry, AimAxis, lockCandidates);
         int count = lockCandidates.Count, at = lockCandidates.IndexOf(Lock);
         if (held == null) held = count == 0 ? null : lockCandidates[at == 0 && count > 1 ? 1 : 0];
         else held = at + 1 < count ? lockCandidates[at + 1] : null;
@@ -143,14 +147,18 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     private void RefreshLock()
     {
         nextLock = Time.unscaledTime + 0.2f;
-        VanguardFlight.PilotTargets(Current, lockCandidates);
+        Vector3 axis = AimAxis;
+        VanguardFlight.PilotTargets(Current, quarry, axis, lockCandidates);
         if (held != null && !lockCandidates.Contains(held)) held = null;
         GlobalPosition point = default;
-        Unit pick = held != null ? held : VanguardFlight.PickPilotLock(Current, lockCandidates, out point);
-        bool known = pick != null && (held == null || VanguardFlight.Lockable(Current, pick, out point));
-        LockReady = known && VanguardFlight.InPilotCone(Current, pick, point);
-        // Automatic only offers what can be fired at now; a held target stays marked so the pilot can turn onto it.
-        Lock = known && (held != null || LockReady) ? pick : null;
+        Unit pick = held != null ? held : VanguardFlight.PickPilotLock(Current, quarry, axis, lockCandidates, out point);
+        bool known = pick != null && (held == null || VanguardFlight.Lockable(Current, quarry, pick, out point));
+        bool ahead = known && VanguardFlight.InPilotCone(Current, axis, pick, point);
+        // Guided rounds need it ahead, the gun within reach; a drone without either only marks it.
+        LockReady = Weapon == DroneWeapon.Guided ? ahead
+            : Weapon == DroneWeapon.Gun && known && (point - Current.GlobalPosition()).sqrMagnitude <= gunReach * gunReach;
+        // Automatic only offers what is ahead now; a held target stays marked so the pilot can turn onto it.
+        Lock = known && (held != null || ahead) ? pick : null;
         LockPoint = point;
     }
 
@@ -256,8 +264,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         else if (fire) queuedTrigger = Weapon;
         if (now < nextSend) return;
         nextSend = now + SendInterval;
-        if (Weapon == DroneWeapon.Guided && now >= nextLock) RefreshLock();
-        else if (Weapon != DroneWeapon.Guided) Lock = null;
+        if (CanTarget && now >= nextLock) RefreshLock();
         uint target = Lock != null && !Lock.disabled ? Lock.persistentID.Id : 0u;
         if (VanguardNet.SendDroneControls(Current, axes, Throttle, queuedTrigger, target))
         {
@@ -286,11 +293,15 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         gunship = Current.GetComponent<GlaiveDrone>();
         sentry = Current.GetComponent<SentinelDrone>();
         VanguardRole role = assignment.Role;
-        Gun gun = role == VanguardRole.Drone && !RemoraBoard.IsManta(Current) ? Current.GetComponentInChildren<Gun>(true) : null;
+        bool manta = RemoraBoard.IsManta(Current);
+        Gun gun = gunship != null || sentry != null || (role == VanguardRole.Drone && !manta) ? Current.GetComponentInChildren<Gun>(true) : null;
         weaponMount = gunship != null ? gunship.PilotMuzzle : sentry != null ? sentry.PilotMuzzle : gun != null ? gun.transform : null;
         hasGun = weaponMount != null;
         hasGuided = role == VanguardRole.Drone;
         Weapon = hasGun ? DroneWeapon.Gun : hasGuided ? DroneWeapon.Guided : DroneWeapon.None;
+        MuzzleSpeed = gun != null ? gun.info.muzzleVelocity : 1100f;
+        gunReach = gunship != null ? GlaiveProfile.GunRange : sentry != null ? SentinelProfile.GunRange : RemoraArcher.GunRange;
+        quarry = DroneLink.Quarry(role, manta);
         nextSend = nextLock = 0f;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map != null) map.Minimize();
@@ -575,53 +586,55 @@ internal sealed partial class VanguardFlight
     private void TickPilotWeapons()
     {
         DroneWeapon trigger = DronePilot.Trigger(missile, out Unit chosen);
-        if (role == VanguardRole.Sentinel) { if (sentinel != null) sentinel.TickPiloted(trigger == DroneWeapon.Gun); return; }
-        if (role == VanguardRole.Gunship) { if (gunDrone != null) gunDrone.TickPiloted(trigger == DroneWeapon.Gun); return; }
+        DroneQuarry quarry = DroneLink.Quarry(role, manta);
+        // The pilot's mark counts only while it is still fair game; gun rounds take it for their proximity fuse.
+        if (!Lockable(missile, quarry, chosen, out GlobalPosition known)) chosen = null;
+        if (role == VanguardRole.Sentinel) { if (sentinel != null) sentinel.TickPiloted(trigger == DroneWeapon.Gun, chosen); return; }
+        if (role == VanguardRole.Gunship) { if (gunDrone != null) gunDrone.TickPiloted(trigger == DroneWeapon.Gun, chosen); return; }
         if (role != VanguardRole.Drone) return;
 
         float now = Time.timeSinceLevelLoad;
         if (trigger == DroneWeapon.Gun && GunUsable &&
             RemoraArcher.CanGun(true, 0f, 0f, gunAmmo, now - lastGunShot, gunShots))
-            FireRemoraGun(now, null);
+            FireRemoraGun(now, chosen);
         if (trigger != DroneWeapon.Guided || now < nextPilotLock) return;
         nextPilotLock = now + 0.2f;
         // The pilot's own pick wins; a missing or stale one falls back to the nearest target on the nose.
         Unit locked = chosen;
-        if (!Lockable(missile, locked, out GlobalPosition known)) locked = FindPilotLock(missile, droneGrid, out known);
+        if (locked == null) locked = FindPilotLock(missile, quarry, droneGrid, out known);
         if (locked != null) TryDroneShot(locked, known - missile.GlobalPosition(), manual: true);
     }
 
-    private static float PilotRange(Missile drone) => RemoraBoard.IsManta(drone) ? MantaRules.FireRange : RemoraArcher.FireRange;
+    private static float PilotRange(DroneQuarry quarry) => quarry == DroneQuarry.Ground ? MantaRules.FireRange : RemoraArcher.FireRange;
 
-    internal static bool InPilotCone(Missile drone, Unit target, GlobalPosition known) =>
-        Vector3.Angle(drone.transform.forward, known - drone.GlobalPosition()) <=
+    internal static bool InPilotCone(Missile drone, Vector3 axis, Unit target, GlobalPosition known) =>
+        Vector3.Angle(axis, known - drone.GlobalPosition()) <=
         (RemoraBoard.IsManta(drone) ? MantaRules.FireCone : target is Missile ? RemoraArcher.DefenceCone : RemoraArcher.FireCone);
 
-    // One rule for what a piloted drone may shoot, shared by the pilot's HUD and the host that fires.
-    internal static bool Lockable(Missile drone, Unit candidate, out GlobalPosition known)
+    // One rule for what a piloted drone may mark and shoot, shared by the pilot's HUD and the host that fires.
+    internal static bool Lockable(Missile drone, DroneQuarry quarry, Unit candidate, out GlobalPosition known)
     {
         known = default;
         FactionHQ faction = drone.NetworkHQ;
-        if (faction == null || !Hostile(candidate, faction)) return false;
-        bool fits = RemoraBoard.IsManta(drone) ? IsGroundTarget(candidate) : candidate is Aircraft || candidate is Missile;
-        float range = PilotRange(drone);
+        if (quarry == DroneQuarry.None || faction == null || !Hostile(candidate, faction)) return false;
+        bool fits = quarry == DroneQuarry.Ground ? IsGroundTarget(candidate) : candidate is Aircraft || candidate is Missile;
+        float range = PilotRange(quarry);
         return fits && faction.TryGetKnownPosition(candidate, out known) &&
             (known - drone.GlobalPosition()).sqrMagnitude <= range * range;
     }
 
-    // Leaves every lockable target in the list, nearest the nose first.
-    internal static void PilotTargets(Missile drone, List<Unit> candidates)
+    // Leaves every markable target in the list, nearest the given axis first.
+    internal static void PilotTargets(Missile drone, DroneQuarry quarry, Vector3 axis, List<Unit> candidates)
     {
         GlobalPosition position = drone.GlobalPosition();
-        Vector3 forward = drone.transform.forward;
-        BattlefieldGrid.GetUnitsInRangeNonAlloc(position, PilotRange(drone), candidates);
+        BattlefieldGrid.GetUnitsInRangeNonAlloc(position, PilotRange(quarry), candidates);
         lockAngles.Clear();
         int kept = 0;
         for (int i = 0; i < candidates.Count; i++)
         {
             Unit candidate = candidates[i];
-            if (!Lockable(drone, candidate, out GlobalPosition known)) continue;
-            float angle = Vector3.Angle(forward, known - position);
+            if (!Lockable(drone, quarry, candidate, out GlobalPosition known)) continue;
+            float angle = Vector3.Angle(axis, known - position);
             int at = kept;
             while (at > 0 && lockAngles[at - 1] > angle) at--;
             lockAngles.Insert(at, angle);
@@ -632,16 +645,17 @@ internal sealed partial class VanguardFlight
         candidates.RemoveRange(kept, candidates.Count - kept);
     }
 
-    internal static Unit FindPilotLock(Missile drone, List<Unit> candidates, out GlobalPosition aim)
+    internal static Unit FindPilotLock(Missile drone, DroneQuarry quarry, List<Unit> candidates, out GlobalPosition aim)
     {
-        PilotTargets(drone, candidates);
-        return PickPilotLock(drone, candidates, out aim);
+        Vector3 nose = drone.transform.forward;
+        PilotTargets(drone, quarry, nose, candidates);
+        return PickPilotLock(drone, quarry, nose, candidates, out aim);
     }
 
-    internal static Unit PickPilotLock(Missile drone, List<Unit> candidates, out GlobalPosition aim)
+    internal static Unit PickPilotLock(Missile drone, DroneQuarry quarry, Vector3 axis, List<Unit> candidates, out GlobalPosition aim)
     {
         foreach (Unit candidate in candidates)
-            if (Lockable(drone, candidate, out aim) && InPilotCone(drone, candidate, aim))
+            if (Lockable(drone, quarry, candidate, out aim) && InPilotCone(drone, axis, candidate, aim))
                 return candidate;
         aim = default;
         return null;

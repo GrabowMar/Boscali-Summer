@@ -1,6 +1,6 @@
 namespace BoscaliSummer.Core.Ui.Pure;
 
-public enum AvThemeId { Portal, Steel, Ace, Phosphor, FieldOps, Amber, Glass, NightOps, Custom }
+public enum AvThemeId { Portal, Steel, Ace, Phosphor, FieldOps, Amber, Glass, NightOps, Custom, Tactical }
 
 public static class AvThemes
 {
@@ -13,8 +13,20 @@ public static class AvThemes
 
     public static readonly string[] Names =
     {
-        "PORTAL", "STEEL", "ACE", "PHOSPHOR", "FIELD OPS", "AMBER CRT", "GLASS MFD", "NIGHT OPS", "CUSTOM",
+        "PORTAL", "STEEL", "ACE", "PHOSPHOR", "FIELD OPS", "AMBER CRT", "GLASS MFD", "NIGHT OPS", "CUSTOM", "TACTICAL",
     };
+
+    // shortcut: fixed palette kept in code like CUSTOM, not packed into core-ui.bsa; move it to the kit's avionics.*.avss when the bundle is next repacked.
+    public const string TacticalPalette =
+        "/* Tactical · command-table glass: smoked navy cards over the map, cyan press, green ready. */\n:root {\n" +
+        "  ground:          #0A0F15 d1;\n  surface:         #131B24 f2;\n  surface-raised:  #1A242F f5;\n" +
+        "  surface-inert:   #0D131A e6;\n  surface-sunken:  #080C11 e6;\n  hairline:        #2A3745 d0;\n" +
+        "  frame:           #3A4B5D e0;\n  ink:             #E8EEF4;\n  ink-dim:         #A8B5C2;\n" +
+        "  ink-muted:       #8A9AA9;\n  key:             #4FCBF2;\n  select:          #4FCBF2;\n" +
+        "  ready:           #45DDA0;\n  caution:         #F6BC4A;\n  effort:          #F6BC4A;\n" +
+        "  danger:          #FF6B66;\n  info:            #6AA6FF;\n  inert:           #22303D a6;\n" +
+        "  friendly:        friendly;\n  hostile:         hostile;\n" +
+        "}\n";
 
     public static string CustomPalette(float keyHue, float glassHue, float glassTint)
     {
@@ -69,6 +81,7 @@ public static class AvThemes
         switch (id)
         {
             case AvThemeId.Custom: return "custom";
+            case AvThemeId.Tactical: return "tactical";
             case AvThemeId.Steel: return "steel";
             case AvThemeId.Ace: return "ace";
             case AvThemeId.Phosphor: return "phosphor";

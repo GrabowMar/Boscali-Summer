@@ -180,7 +180,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     }
 
     public bool PilotCanSwitchWeapon => Flown != null && Flown.CanCycleWeapon;
-    public bool PilotCanTarget => Flown != null && Flown.Weapon == DroneWeapon.Guided;
+    public bool PilotCanTarget => Flown != null && Flown.CanTarget;
     public bool PilotChase => Flown != null && Flown.ThirdPerson;
     public void PilotSwitchWeapon() { if (Flown != null) { Flown.CycleWeapon(); AvUiSound.Play(AvUiCue.Press); } }
     public void PilotNextTarget() { if (Flown != null) { Flown.NextTarget(); AvUiSound.Play(AvUiCue.Press); } }
@@ -576,10 +576,12 @@ internal sealed class DroneFlightView : MonoBehaviour, ISceneService
 internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
 {
     private const CursorFlags HudPointer = (CursorFlags)(1 << 16);
+    private const float ImpactHorizon = 4f;
     private static readonly Color ButtonFill = new Color32(12, 23, 22, 235);
 
     private RectTransform surface, attitude, ladder, instruments;
-    private TMP_Text speed, altitude, heading, throttle, verticalSpeed, stores, target, keys, viewMode, sight, lockMark, returnHint;
+    private TMP_Text speed, altitude, heading, throttle, verticalSpeed, stores, target, keys, viewMode, sight, lockMark, returnHint,
+        pathMark, leadMark, offScreen, link, warning;
     private DroneAttitudeLadder attitudeInk;
     private Image returnButton;
     private DroneControlSettings bindings;
@@ -588,11 +590,11 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
     private bool pointer, returnPressed;
     private float nextReadout;
     private bool? shownMetric;
-    private int shownSpeed, shownAltitude, shownHeading, shownThrottle, shownVerticalSpeed;
+    private int shownSpeed, shownAltitude, shownHeading, shownThrottle, shownVerticalSpeed, shownLink, shownRange;
     private DroneWeapon shownWeapon;
     private int shownAmmo = -1;
     private Unit shownLock;
-    private bool shownSearching;
+    private bool shownSearching, shownWeak;
     private int shownTargetState = -1;
     private KeyCode shownReturnKey;
 
@@ -644,9 +646,20 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             ? mount.position + pilot.GunDirection * 800f
             : body.position + body.forward * 800f;
         Project(sight, camera, aim);
-        Unit locked = pilot.Weapon == DroneWeapon.Guided && pilot.Lock != null && !pilot.Lock.disabled ? pilot.Lock : null;
-        if (locked != null) Project(lockMark, camera, pilot.LockPoint.ToLocalPosition());
-        else SetActive(lockMark.gameObject, false);
+        Vector3 velocity = drone.rb != null ? drone.rb.velocity : Vector3.zero;
+        if (velocity.sqrMagnitude > 1f) Project(pathMark, camera, body.position + velocity.normalized * 800f);
+        else SetActive(pathMark.gameObject, false);
+        Unit locked = pilot.Lock != null && !pilot.Lock.disabled ? pilot.Lock : null;
+        Vector3 lockAt = locked != null ? pilot.LockPoint.ToLocalPosition() : Vector3.zero;
+        bool boxed = locked != null && Project(lockMark, camera, lockAt);
+        if (locked == null) SetActive(lockMark.gameObject, false);
+        SetActive(offScreen.gameObject, locked != null && !boxed);
+        if (locked != null && !boxed) PointTo(camera, lockAt);
+        // The gun's lead: put the sight in it to hit. Rounds inherit the drone's velocity, so only the closing velocity counts.
+        if (pilot.Weapon == DroneWeapon.Gun && mount != null && locked != null && pilot.LockReady)
+            Project(leadMark, camera, mount.position + SentinelProfile.Lead(locked.transform.position - mount.position,
+                (locked.rb != null ? locked.rb.velocity : Vector3.zero) - velocity, pilot.MuzzleSpeed, Physics.gravity));
+        else SetActive(leadMark.gameObject, false);
 
         bool horizon = !pilot.ThirdPerson && !pilot.GunView;
         SetActive(attitude.gameObject, horizon);
@@ -697,6 +710,22 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             AvText.Set(heading, bearing.ToString("000"));
         }
         SetNumber(throttle, ref shownThrottle, pilot.Throttle * 100f, "THR {0:0}%", unitsChanged);
+        // The link drops at its edge and the drone flies on without the pilot, so warn on the last fifth.
+        float quality = pilot.LinkQuality;
+        bool weak = quality < 0.2f;
+        AvBind.Color(link, weak ? palette.Alert : clear);
+        SetNumber(link, ref shownLink, quality * 100f, weak ? "LINK WEAK {0:0}%" : "LINK {0:0}%", unitsChanged || weak != shownWeak);
+        shownWeak = weak;
+        float toGround = SecondsToGround(drone.transform.position, velocity, speedMs);
+        float toTarget = locked != null ? SecondsToTarget(drone.transform.position, velocity, locked) : float.PositiveInfinity;
+        bool onTarget = toTarget < ImpactHorizon && toTarget <= toGround + 0.5f;
+        float impactIn = onTarget ? toTarget : toGround;
+        SetActive(warning.gameObject, impactIn < ImpactHorizon);
+        if (impactIn < ImpactHorizon)
+        {
+            AvBind.Color(warning, onTarget ? palette.Warning : palette.Alert);
+            warning.SetText(onTarget ? "IMPACT {0:0.0} S" : "PULL UP {0:0.0} S", impactIn);
+        }
         float vertical = velocity.y * (metric ? 10f : 196.85f);
         int roundedVertical = Mathf.RoundToInt(vertical);
         if (unitsChanged || shownVerticalSpeed != roundedVertical)
@@ -715,19 +744,23 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             string weapon = pilot.WeaponWord;
             AvText.Set(stores, weapon.Length > 0 ? weapon + "  " + ammo : "UNARMED");
         }
-        bool searching = pilot.Weapon == DroneWeapon.Guided;
-        int targetState = (pilot.TargetHeld ? 1 : 0) | (ready ? 2 : 0) | pilot.TargetIndex << 2 | pilot.TargetCount << 12;
+        bool searching = pilot.CanTarget;
+        int range = locked != null ? Mathf.RoundToInt(FastMath.Distance(pilot.LockPoint, drone.GlobalPosition()) / 100f) : 0;
+        int targetState = (pilot.TargetHeld ? 1 : 0) | (ready ? 2 : 0) | pilot.TargetIndex << 2 | pilot.TargetCount << 12 | (int)pilot.Weapon << 28;
 
-        if (!ReferenceEquals(shownLock, locked) || shownSearching != searching || shownTargetState != targetState)
+        if (!ReferenceEquals(shownLock, locked) || shownSearching != searching || shownTargetState != targetState || shownRange != range)
         {
             shownLock = locked;
             shownSearching = searching;
             shownTargetState = targetState;
-            // HELD is the pilot's own pick, AUTO the nearest on the nose; TRACK means turn onto it before it can be fired at.
+            shownRange = range;
+            // HELD is the pilot's own pick, AUTO the nearest ahead; TRACK means turn onto it, or close in, before it can be fired at.
+            string state = pilot.Weapon == DroneWeapon.None ? "MARK  " : !ready ? "TRACK  " : pilot.Weapon == DroneWeapon.Gun ? "IN RANGE  " : "LOCK  ";
             AvText.Set(target, locked != null
-                ? (pilot.TargetHeld ? "HELD " : "AUTO ") + (ready ? "LOCK  " : "TRACK  ") + locked.unitName.ToUpperInvariant() +
-                    "  " + pilot.TargetIndex + "/" + pilot.TargetCount
-                : searching ? (pilot.TargetCount > 0 ? "SEARCHING  " + pilot.TargetCount + " OFF NOSE" : "SEARCHING") : string.Empty);
+                ? (pilot.TargetHeld ? "HELD " : "AUTO ") + state + locked.unitName.ToUpperInvariant() +
+                    "  " + AvNum.Fixed(range / 10f, 1) + " KM  " + pilot.TargetIndex + "/" + pilot.TargetCount
+                : searching ? (pilot.TargetCount > 0 ? "SEARCHING  " + pilot.TargetCount + (pilot.HasPortGun ? " OFF GUN" : " OFF NOSE") : "SEARCHING")
+                : string.Empty);
         }
         KeyCode key = bindings != null ? bindings.Release.Value : KeyCode.Backspace;
         if (shownReturnKey != key)
@@ -740,11 +773,40 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
 
     private string Legend(DronePilot pilot)
     {
-        if (bindings == null || pilot.Weapon == DroneWeapon.None) return string.Empty;
-        string legend = "FIRE " + KeyName(bindings.Fire.Value);
-        if (pilot.CanCycleWeapon) legend += "   WEAPON " + KeyName(bindings.CycleWeapon.Value);
-        if (pilot.Weapon == DroneWeapon.Guided) legend += "   TARGET " + KeyName(bindings.NextTarget.Value);
-        return legend;
+        if (bindings == null) return string.Empty;
+        string legend = pilot.Weapon == DroneWeapon.None ? string.Empty : "FIRE " + KeyName(bindings.Fire.Value) + "   ";
+        if (pilot.CanCycleWeapon) legend += "WEAPON " + KeyName(bindings.CycleWeapon.Value) + "   ";
+        if (pilot.CanTarget) legend += "TARGET " + KeyName(bindings.NextTarget.Value);
+        return legend.TrimEnd();
+    }
+
+    // Seconds until the drone's straight path meets terrain, a structure or the sea.
+    // shortcut: a straight line, no turn or gravity, so a hard pull can still show PULL UP briefly; curve it if pilots call it false.
+    private static float SecondsToGround(Vector3 from, Vector3 velocity, float speed)
+    {
+        if (speed < 1f) return float.PositiveInfinity;
+        float seconds = velocity.y < 0f ? (from.y - Datum.LocalSeaY) / -velocity.y : float.PositiveInfinity;
+        return Physics.Raycast(from, velocity, out RaycastHit hit, speed * ImpactHorizon, (int)PhysicsLayers.StaticsMask)
+            ? Mathf.Min(seconds, hit.distance / speed) : seconds;
+    }
+
+    // Seconds to the drone's closest pass on the marked target, when that pass would strike it.
+    private static float SecondsToTarget(Vector3 from, Vector3 velocity, Unit target)
+    {
+        Vector3 to = target.transform.position - from;
+        Vector3 closing = velocity - (target.rb != null ? target.rb.velocity : Vector3.zero);
+        float t = Vector3.Dot(to, closing) / Mathf.Max(closing.sqrMagnitude, 1f), reach = target.maxRadius + 10f;
+        return t > 0f && (to - closing * t).sqrMagnitude <= reach * reach ? t : float.PositiveInfinity;
+    }
+
+    // An arrow on an ellipse round the sight, turned towards a marked target that is off screen or behind.
+    private void PointTo(Camera camera, Vector3 world)
+    {
+        Vector3 local = camera.transform.InverseTransformPoint(world);
+        Vector2 way = new Vector2(local.x, local.y);
+        way = way.sqrMagnitude > 1e-4f ? way.normalized : Vector2.down;
+        offScreen.rectTransform.anchoredPosition = new Vector2(way.x * 400f, way.y * 150f);
+        offScreen.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg);
     }
 
     private static string KeyName(KeyCode key) => key == KeyCode.Mouse0 ? "LMB" : key == KeyCode.Mouse1 ? "RMB" :
@@ -816,8 +878,13 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         stores = Label(instruments, "Selected weapon", string.Empty, 20f, 330f, 465f, 234f);
         target = Label(instruments, "Target", string.Empty, 16f, 450f, 465f, 205f);
         keys = Label(instruments, "Weapon keys", string.Empty, 13f, 450f, 465f, 179f);
+        link = Label(instruments, "Link", string.Empty, 17f, 260f, -465f, 234f);
+        warning = Label(instruments, "Impact warning", string.Empty, 24f, 300f, 0f, -110f);
         sight = Label(instruments, "Sight", "+", 27f, 90f, 0f, 0f);
+        pathMark = Label(instruments, "Flight path", "-o-", 22f, 90f, 0f, 0f);
         lockMark = Label(instruments, "Lock", "<   >", 27f, 90f, 0f, 0f);
+        leadMark = Label(instruments, "Gun lead", "(   )", 27f, 90f, 0f, 0f);
+        offScreen = Label(instruments, "Target direction", ">", 34f, 60f, 0f, 0f);
 
         RectTransform menu = Rect(surface, "Aircraft handback", new Vector2(344f, 61f), new Vector2(0f, 33f));
         menu.anchorMin = menu.anchorMax = menu.pivot = new Vector2(0.5f, 0f);
@@ -859,7 +926,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         return label;
     }
 
-    private void Project(TMP_Text marker, Camera camera, Vector3 world)
+    private bool Project(TMP_Text marker, Camera camera, Vector3 world)
     {
         Vector3 point = camera.WorldToScreenPoint(world);
         Vector2 local = default;
@@ -867,6 +934,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             RectTransformUtility.ScreenPointToLocalPointInRectangle(instruments, point, null, out local);
         SetActive(marker.gameObject, visible);
         if (visible) marker.rectTransform.anchoredPosition = local;
+        return visible;
     }
 
     private static void SetActive(GameObject item, bool visible)

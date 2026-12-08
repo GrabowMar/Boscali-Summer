@@ -252,7 +252,7 @@ internal static class MegaplaneTemplate
             crew.transform.position -= aircraft.cockpit.transform.forward * BodySetback;
 
         aircraft.exteriorRenderers = Array.Empty<Renderer>();
-        // The main panel leans back to face the eye (nomodkit mods/boscalisummer/tools/Megaplane/flightdeck.py TILT); sockets carry no rotation.
+        // The main panel leans back to face the eye (nomodkit mods/boscalisummer/aircraft/megaplane/tools/flightdeck.py TILT); sockets carry no rotation.
         foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
             if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
         var displays = new List<Renderer>(15);

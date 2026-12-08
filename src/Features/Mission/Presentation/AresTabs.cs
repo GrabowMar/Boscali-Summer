@@ -268,6 +268,7 @@ internal sealed class AresTabs : IMiscTab
         quick.Controls[0].Help = "Repairs, rearms and refuels your aircraft now.";
 
         BuildHuntingWing(page, flow);
+        BuildSa74Section(page, flow, console);
 
         flow.Section(AvIcon.Terminal, "DEV", "THIS MACHINE");
         AvCellGrid dev = flow.Grid(2);
@@ -308,6 +309,38 @@ internal sealed class AresTabs : IMiscTab
             actions.Controls[0].Interactable = installed;
             actions.Controls[1].Interactable = WingRosterState.ClearDebugWings != null;
             if (!installed) result.Set("Enable Wing/Squad and restart to install Squad.", AvState.Caution);
+        }
+        Refresh();
+        flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
+    }
+
+    private void BuildSa74Section(int page, AvFlow flow, AvConsole console)
+    {
+        flow.Section(AvIcon.Rocket, "SA-74N FLASHBACK · ICBM", "HOST ONLY");
+        AvSegmented mode = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74ModeNames, () => host.Sa74ModeIndex, v => host.Sa74ModeIndex = v));
+        AvSegmented burst = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74BurstNames, () => host.Sa74BurstIndex, v => host.Sa74BurstIndex = v));
+        AvSegmented yield = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74YieldNames, () => host.Sa74YieldIndex, v => host.Sa74YieldIndex = v));
+        AvButtons actions = flow.Buttons(
+            Button("LAUNCH ICBM", Pick("SA74 LAUNCH", host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
+            Button("ABORT", () => host.AbortSa74(), AvIcon.X),
+            Button("CLEAR FALLOUT", () => host.ClearSa74(), AvIcon.Trash, AvButtonStyle.Quiet));
+        PickButton(console, flow, page, actions.Controls[0], "SA74 LAUNCH");
+        actions.Controls[0].Help = "Arms the tactical map to launch or detonate an SA-74N warhead at the clicked coordinates.";
+        actions.Controls[1].Help = "Terminates all in-flight SA-74N ICBMs before impact.";
+        actions.Controls[2].Help = "Clears all SA-74N aftermath sites, craters, and winter effects.";
+        AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.Micro) { MinHeight = 14f });
+
+        void Refresh()
+        {
+            mode.Refresh();
+            burst.Refresh();
+            yield.Refresh();
+            bool available = Sa74ControlState.Available;
+            actions.Controls[0].Interactable = available;
+            actions.Controls[1].Interactable = available && Sa74ControlState.ActiveLaunchCount > 0;
+            actions.Controls[2].Interactable = available && (Sa74ControlState.SiteCount > 0 || Sa74ControlState.ActiveLaunchCount > 0);
+            status.Set(available ? Sa74ControlState.StatusSummary : "Enable Vanguard to arm SA-74N Flashback.",
+                available ? (Sa74ControlState.ActiveLaunchCount > 0 ? AvState.Caution : AvState.Info) : AvState.Inert);
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);

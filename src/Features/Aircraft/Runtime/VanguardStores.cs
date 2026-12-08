@@ -294,7 +294,9 @@ internal static class VanguardLabels
         ["WI_VG_Remora"] = new Label("XQ-58V Remora", "XQ-58V", "Remora"),
         ["WI_VG_RemoraGun"] = new Label("20mm Drone Cannon", "GUN 20MM", null),
         ["WI_VG_Manta"] = new Label("XQ-90 Manta", "XQ-90", "Manta"),
-        ["WI_VG_Sa74N"] = new Label("SA-74N Flashback", "SA-74N", "Sa74N"),
+        [ApogeeRules.Info] = new Label("ASAT-79 Apogee", "ASAT-79", "Apogee"),
+        ["WI_VG_Sa74N"] = new Label("SA-74N Flashback", "SA-74N", "Sa74N",
+            "Heavy three-stage strategic ICBM delivering a 15-74 Mt thermonuclear warhead in airburst or surface burst mode."),
         ["WI_VG_HawcX"] = new Label("HGV-20 Hawc", "HGV-20", "HawcX",
             "Boost-glide strike vehicle. During glide or dive, designate a nearby replacement target when the scope shows RETASK. The plasma sheath interrupts retasking."),
         ["WI_VG_AegisDart"] = new Label("AIM-14 Aegis", "AIM-14", "AegisPod"),
@@ -367,9 +369,9 @@ internal static class VanguardLabels
 
 internal static class StoreArt
 {
-    public const string Torch = "Torch", Sunspear = "Sunspear", Stormcell = "Stormcell", Watchtower = "Watchtower", Manta = "Manta";
+    public const string Torch = "Torch", Sunspear = "Sunspear", Stormcell = "Stormcell", Watchtower = "Watchtower", Manta = "Manta", Apogee = "Apogee";
     private const string Resource = "BoscaliSummer.Vanguard.vanguard-stores.bundle";
-    private static readonly string[] Names = { Torch, Sunspear, Stormcell, Watchtower, Manta };
+    private static readonly string[] Names = { Torch, Sunspear, Stormcell, Watchtower, Manta, Apogee };
     private static Dictionary<string, GameObject> prefabs;
 
     public static GameObject Prefab(string name)
@@ -440,7 +442,7 @@ internal static class StoreArt
             AssetBundle bundle = AssetStore.Bundle(Resource, 64 * 1024 * 1024);
             if (bundle == null)
             {
-                Debug.LogWarning("[Vanguard] vanguard-stores.bundle is not embedded or unreadable; stores keep their vanilla parts (nomodkit/mods/boscalisummer/tools/Compile-VanguardStoreArt.ps1)");
+                Debug.LogWarning("[Vanguard] vanguard-stores.bundle is not embedded or unreadable; stores keep their vanilla parts (nomodkit/mods/boscalisummer/aircraft/vanguard/tools/Compile-VanguardStoreArt.ps1)");
                 return found;
             }
             foreach (GameObject go in bundle.LoadAllAssets<GameObject>())

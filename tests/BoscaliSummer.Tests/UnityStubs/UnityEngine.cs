@@ -201,12 +201,14 @@ namespace UnityEngine
             return (float)System.Math.Acos(dot) * Mathf.Rad2Deg;
         }
         public static Vector3 RotateTowards(Vector3 current, Vector3 target, float maxRadiansDelta, float maxMagnitudeDelta) => target;
+        public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude;
     }
 
     public struct Vector4
     {
         public float x, y, z, w;
         public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Vector4 zero => new Vector4(0f, 0f, 0f, 0f);
     }
 
     public struct Quaternion
@@ -293,6 +295,10 @@ namespace UnityEngine
 
     public sealed class Sprite : Object { }
     public sealed class Texture2D : Object { }
+    public sealed class Camera : Behaviour { }
+    public sealed class MeshRenderer : Component { }
+    public sealed class Mesh : Object { }
+    public sealed class LODGroup : Component { }
 
     public static class Time
     {

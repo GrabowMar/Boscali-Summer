@@ -42,6 +42,8 @@ internal static partial class MenuGame
         Guarded(w, "targets", ReadTargets);
         Guarded(w, "support", ReadSupport);
         Guarded(w, "skylark", ReadSkylark);
+        Guarded(w, "x76", ReadX76);
+        Guarded(w, "kr37", ReadKr37);
         Guarded(w, "radio", ReadRadio);
         Guarded(w, "comms", ReadComms);
         Guarded(w, "wing", ReadWing);

@@ -1,0 +1,224 @@
+using System;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Airframes.Domain;
+
+namespace BoscaliSummer.Tests.Suites;
+
+internal static class Sa74DomainTests
+{
+    public static void Run()
+    {
+        TestRunner.BeginSuite("15. SA-74N ICBM & H-Bomb Domain Math");
+
+        TestRunner.Run("Sa74BlastShape legacy compat and BurstHeightMeters presets", () =>
+        {
+            float r = Sa74BlastShape.Radius(163840f, 81920f);
+            TestRunner.Assert(Math.Abs(r - 90112f) < 0.1f, "Map radius must exceed half longest side");
+            TestRunner.AssertEqual(4000f, Sa74BlastShape.BurstHeightMeters(0), "Airburst height");
+            TestRunner.AssertEqual(1200f, Sa74BlastShape.BurstHeightMeters(1), "LowAirburst height");
+            TestRunner.AssertEqual(0f, Sa74BlastShape.BurstHeightMeters(2), "Surface height");
+            TestRunner.Assert(Math.Abs(Sa74BlastShape.FrontRadius(Sa74BlastShape.ArrivalSeconds(r), r) - r) < 0.1f, "Legacy arrival inverse");
+        });
+
+        TestRunner.Run("Sa74BlastShape yield-scaled FrontRadius is monotonic and ArrivalSeconds is accurate inverse", () =>
+        {
+            float[] yields = { 15000f, 50000f, 74000f };
+            foreach (float y in yields)
+            {
+                float prev = 0f;
+                for (float t = 0f; t <= 200f; t += 2f)
+                {
+                    float r = Sa74BlastShape.FrontRadius(t, y, 120000f);
+                    TestRunner.Assert(r >= prev, $"FrontRadius monotonic at y={y}, t={t}");
+                    prev = r;
+                }
+                foreach (float d in new[] { 2000f, 12000f, 35000f, 75000f })
+                {
+                    float arrival = Sa74BlastShape.ArrivalSeconds(d, y);
+                    float back = Sa74BlastShape.FrontRadius(arrival, y, 200000f);
+                    TestRunner.Assert(Math.Abs(back - d) < 1f, $"Arrival inverse mismatch at y={y}, d={d}: got {back}");
+                }
+            }
+            TestRunner.Assert(Sa74BlastShape.FrontRadius(10f, 74000f, 200000f) > Sa74BlastShape.FrontRadius(10f, 15000f, 200000f),
+                "Higher yield expands shock faster");
+        });
+
+        TestRunner.Run("Sa74BlastShape OverpressurePsi Mach-stem enhancement and ZoneRadii consistency", () =>
+        {
+            float air15 = Sa74BlastShape.OverpressurePsi(15000f, 74000f, 4000f);
+            float surf15 = Sa74BlastShape.OverpressurePsi(15000f, 74000f, 0f);
+            TestRunner.Assert(air15 > surf15 * 1.4f, $"Optimal airburst should exhibit Mach stem enhancement ({air15} vs {surf15})");
+
+            Sa74BlastZones zones = Sa74BlastShape.ZoneRadii(74000f, 4000f);
+            TestRunner.Assert(zones.FireballMax > 4000f && zones.FireballMax < 6000f, "74 Mt fireball ~4.9 km");
+            TestRunner.Assert(zones.Severe20Psi < zones.Moderate5Psi && zones.Moderate5Psi < zones.Light1Psi,
+                "Overpressure zone radii ordered 20psi < 5psi < 1psi");
+            TestRunner.Assert(Math.Abs(Sa74BlastShape.OverpressurePsi(zones.Moderate5Psi, 74000f, 4000f) - 5f) < 0.05f,
+                "ZoneRadii.Moderate5Psi matches OverpressurePsi == 5");
+            TestRunner.Assert(zones.MachTriplePoint > 2000f, "Airburst has Mach triple point");
+            TestRunner.AssertEqual(0f, Sa74BlastShape.ZoneRadii(74000f, 0f).MachTriplePoint, "Surface burst has no Mach triple point");
+        });
+
+        TestRunner.Run("Sa74Flash DoubleFlash Bhangmeter curve and IonHalo timing", () =>
+        {
+            TestRunner.AssertEqual(0f, Sa74Flash.DoubleFlash(-1f, 74000f), "Negative age gives 0");
+            TestRunner.Assert(Sa74Flash.DoubleFlash(0.01f, 74000f) > 0.78f, "Prompt peak 1");
+            TestRunner.Assert(Sa74Flash.DoubleFlash(0.18f, 74000f) < 0.15f, "Shock-opaque dip");
+            TestRunner.Assert(Sa74Flash.DoubleFlash(5.8f, 74000f) > 0.8f, "74 Mt Peak 2 around 5.8s");
+            TestRunner.Assert(Sa74Flash.DoubleFlash(2.9f, 15000f) > Sa74Flash.DoubleFlash(2.9f, 74000f),
+                "15 Mt reaches Peak 2 earlier via W^0.44 scaling");
+            TestRunner.Assert(Sa74Flash.DoubleFlash(120f, 74000f) < 0.005f, "Radiative cooling decay");
+            TestRunner.Assert(Sa74Flash.IonHalo(0.05f) > 0.5f && Sa74Flash.IonHalo(0.45f) == 0f, "N2 IonHalo 0..0.45s");
+        });
+
+        TestRunner.Run("Sa74CloudKinematics 74 Mt stratospheric cap/anvil, Wilson dome, and Mach stem", () =>
+        {
+            Sa74CloudSample airEarly = Sa74CloudKinematics.Evaluate(8f, 74000f, 4000f);
+            TestRunner.Assert(airEarly.WilsonAlpha > 0.3f && airEarly.WilsonRadius > 4000f, "Wilson dome active early");
+            TestRunner.Assert(airEarly.MachAlpha > 0.1f && airEarly.MachHeight > 0f, "Airburst produces Mach stem");
+            TestRunner.Assert(airEarly.StemBaseGap > 100f, "Early airburst has stem base gap");
+
+            Sa74CloudSample mature = Sa74CloudKinematics.Evaluate(240f, 74000f, 0f);
+            float capTop = mature.CapAltitude + mature.CapHeight * 0.5f;
+            TestRunner.Assert(capTop >= 24000f && capTop <= 34000f, $"74 Mt cap top should be 24-34 km (got {capTop})");
+            TestRunner.Assert(mature.AnvilRadius >= 11000f && mature.AnvilRadius <= 18000f, $"74 Mt soaring anvil radius 11-18 km (got {mature.AnvilRadius})");
+            TestRunner.Assert(mature.StemRadius >= 1700f && mature.StemRadius <= 2200f, $"74 Mt slender stem radius 1.7-2.2 km (got {mature.StemRadius})");
+            float anvilRatio = mature.AnvilRadius / mature.StemRadius;
+            TestRunner.Assert(anvilRatio >= 4f && anvilRatio <= 8f, $"74 Mt anvil-to-stem ratio 4-8x (got {anvilRatio})");
+            TestRunner.Assert(mature.PedestalHeight >= 2200f && mature.PedestalHeight <= 3400f, $"74 Mt base-surge pedestal height 2.2-3.4 km (got {mature.PedestalHeight})");
+            TestRunner.Assert(mature.PedestalRadius >= 6500f && mature.PedestalRadius <= 10000f, $"74 Mt base-surge pedestal radius 6.5-10 km (got {mature.PedestalRadius})");
+            TestRunner.Assert(mature.OvershootHeight > 3500f && mature.OvershootRadius > 3000f && mature.OvershootRadius < mature.CapRadius,
+                "Distinct central overshooting dome atop cap");
+            TestRunner.AssertEqual(0f, mature.StemBaseGap, "Surface burst has zero stem gap");
+            TestRunner.AssertEqual(0f, mature.MachAlpha, "Surface burst has zero Mach stem wall");
+            TestRunner.Assert(mature.RollTurns > airEarly.RollTurns, "Toroidal RollTurns advances over time");
+
+            Sa74CloudSample surf25 = Sa74CloudKinematics.Evaluate(25f, 74000f, 0f);
+            TestRunner.Assert(surf25.CapRadius > surf25.FireballRadius * 1.15f,
+                $"At t=25s CapRadius must widen well past FireballRadius ({surf25.CapRadius} vs {surf25.FireballRadius})");
+            TestRunner.Assert(surf25.PedestalHeight >= 2200f, $"At t=25s pedestal already bridges base ({surf25.PedestalHeight})");
+
+            Sa74CloudSample air15 = Sa74CloudKinematics.Evaluate(15f, 74000f, 4000f);
+            TestRunner.Assert(air15.CapRadius > air15.FireballRadius && air15.StemBaseGap < 1000f && air15.PedestalHeight >= 2000f,
+                $"Airburst t=15s cap/stem/pedestal bridge ground to cap (cap={air15.CapRadius}, fb={air15.FireballRadius}, gap={air15.StemBaseGap}, ped={air15.PedestalHeight})");
+
+            Sa74CloudSample airMid = Sa74CloudKinematics.Evaluate(50f, 74000f, 4000f);
+            Sa74CloudSample airLate = Sa74CloudKinematics.Evaluate(240f, 74000f, 4000f);
+            TestRunner.Assert(airMid.StemBaseGap < 50f && airLate.StemBaseGap > 200f,
+                $"Airburst stem connects early then lifts late (mid={airMid.StemBaseGap}, late={airLate.StemBaseGap})");
+        });
+
+        TestRunner.Run("Sa74CraterMath excavation, central rebound, seabed and high-airburst preservation", () =>
+        {
+            float seabed = Sa74CraterMath.SurfaceHeight(-25f, 10f, 0f, 0.2f, 0.5f, 74000f, 0f, 42u);
+            TestRunner.AssertEqual(-25f, seabed, "Seabed stays untouched");
+
+            float highAir = Sa74CraterMath.SurfaceHeight(50f, 50f, 0f, 0.2f, 0.5f, 74000f, 10000f, 42u);
+            TestRunner.AssertEqual(50f, highAir, "High airburst (>1.8*fireballMax) leaves terrain untouched");
+
+            float center = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0f, 0f, 74000f, 0f, 42u);
+            float inner = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0.22f, 0f, 74000f, 0f, 42u);
+            float rimA = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0.83f, 0.1f, 74000f, 0f, 42u);
+            float rimB = Sa74CraterMath.SurfaceHeight(150f, 150f, 0f, 0.83f, 1.3f, 74000f, 0f, 42u);
+            TestRunner.Assert(inner < 150f && center > inner, "Parabolic bowl with subtle central rebound peak");
+            TestRunner.Assert(rimA > 150f && Math.Abs(rimA - rimB) > 0.1f, "Angular harmonic rim uplift and roughness");
+        });
+
+        TestRunner.Run("Sa74Plume Exposure01 aligns downwind and attenuates crosswind/upwind", () =>
+        {
+            float downwind = Sa74Plume.Exposure01(18000f, 0f, 1f, 0f, 74000f, 300f);
+            float upwind = Sa74Plume.Exposure01(-18000f, 0f, 1f, 0f, 74000f, 300f);
+            float crosswind = Sa74Plume.Exposure01(18000f, 18000f, 1f, 0f, 74000f, 300f);
+            TestRunner.Assert(downwind > 0.3f, $"Downwind exposure should be high (got {downwind})");
+            TestRunner.Assert(downwind > upwind * 5f, "Downwind far exceeds upwind");
+            TestRunner.Assert(downwind > crosswind * 3f, "Downwind far exceeds crosswind");
+        });
+
+        TestRunner.Run("Sa74Trajectory FullArc, Terminal, and Instant phases, apogee, and staging", () =>
+        {
+            var fullSpec = new Sa74TrajectorySpec(new Vec3(-75000f, 50f, 0f), new Vec3(0f, 20f, 0f), 0, 4000f, 74000f);
+            Sa74TrajectorySample s0 = Sa74Trajectory.Evaluate(fullSpec, 0.5f);
+            Sa74TrajectorySample s1 = Sa74Trajectory.Evaluate(fullSpec, 10f);
+            Sa74TrajectorySample s2 = Sa74Trajectory.Evaluate(fullSpec, 36f);
+            Sa74TrajectorySample sApogee = Sa74Trajectory.Evaluate(fullSpec, 52.5f);
+            Sa74TrajectorySample sReentry = Sa74Trajectory.Evaluate(fullSpec, 76f);
+            Sa74TrajectorySample sEnd = Sa74Trajectory.Evaluate(fullSpec, 85f);
+
+            TestRunner.AssertEqual(Sa74IcbmPhase.ColdLaunch, s0.Phase, "ColdLaunch phase");
+            TestRunner.Assert(!s0.Stage1Detached && s0.PlumeThrust01 == 0f, "Cold launch unlit before 1.1s");
+            TestRunner.AssertEqual(Sa74IcbmPhase.Stage1Boost, s1.Phase, "Stage1Boost phase");
+            TestRunner.AssertEqual(Sa74IcbmPhase.Stage2Ascent, s2.Phase, "Stage2Ascent phase");
+            TestRunner.Assert(s2.Stage1Detached && s2.FairingDetached && !s2.Stage2Detached, "Stage 1 & fairing detached at 36s");
+            TestRunner.Assert(sApogee.AltitudeM > 34000f && sApogee.AltitudeM < 38000f, $"Apogee ~36 km (got {sApogee.AltitudeM})");
+            TestRunner.AssertEqual(Sa74IcbmPhase.TerminalReentry, sReentry.Phase, "TerminalReentry phase");
+            TestRunner.Assert(sReentry.Stage3Detached && sReentry.PlasmaHeat01 > 0.2f, "Reentry plasma active");
+            TestRunner.AssertEqual(Sa74IcbmPhase.Impact, sEnd.Phase, "Impact at 85s");
+            TestRunner.Assert(Math.Abs(sEnd.Pos.Y - 4020f) < 1f && Math.Abs(sEnd.TimeToImpactS) < 0.01f, "Hits burst target");
+
+            var termSpec = new Sa74TrajectorySpec(new Vec3(-32000f, 38000f, 0f), new Vec3(0f, 10f, 0f), 1, 0f, 74000f);
+            Sa74TrajectorySample tStart = Sa74Trajectory.Evaluate(termSpec, 0f);
+            Sa74TrajectorySample tEnd = Sa74Trajectory.Evaluate(termSpec, 22f);
+            TestRunner.AssertEqual(Sa74IcbmPhase.TerminalReentry, tStart.Phase, "Terminal starts in reentry");
+            TestRunner.Assert(Math.Abs(tStart.AltitudeM - 38000f) < 1f, "Terminal starts at 38 km");
+            TestRunner.AssertEqual(Sa74IcbmPhase.Impact, tEnd.Phase, "Terminal impacts at 22s");
+
+            var instSpec = new Sa74TrajectorySpec(new Vec3(0f, 0f, 0f), new Vec3(100f, 5f, 200f), 2, 1200f, 50000f);
+            Sa74TrajectorySample inst = Sa74Trajectory.Evaluate(instSpec, 0f);
+            TestRunner.AssertEqual(Sa74IcbmPhase.Impact, inst.Phase, "Instant mode impacts immediately");
+            TestRunner.Assert(Math.Abs(inst.Pos.Y - 1205f) < 0.1f, "Instant mode preserves burst height");
+        });
+
+        TestRunner.Run("NuclearCloudPlumes Publish, Clear, MaxPlumes cap, and HasYoungPlume", () =>
+        {
+            NuclearCloudPlumes.Clear();
+            TestRunner.AssertEqual(0, NuclearCloudPlumes.Current.Length, "Cleared plumes empty");
+            TestRunner.Assert(!NuclearCloudPlumes.HasYoungPlume, "Cleared plumes have no young plume");
+
+            VolumetricMushroomPlume MakePlume(float age) => new VolumetricMushroomPlume(
+                100f, 10f, -200f, age,
+                22000f, 9500f, 7000f, 14000f,
+                5000f, 4200f, 1950f, 0f,
+                3000f, 8600f, 1.5f, 0.7f,
+                6000f, 4500f, 4.0f, 1.0f,
+                1f, 0f, 0f, 0f,
+                0.5f, 0.2f, 1.0f);
+
+            NuclearCloudPlumes.Publish(new[] { MakePlume(12f), MakePlume(80f) }, 7);
+            TestRunner.AssertEqual(2, NuclearCloudPlumes.Current.Length, "Publish preserves active plume count");
+            TestRunner.AssertEqual(7, NuclearCloudPlumes.Revision, "Publish records revision");
+            TestRunner.Assert(NuclearCloudPlumes.HasYoungPlume, "Age 12s < 35s marks HasYoungPlume");
+
+            NuclearCloudPlumes.Publish(new[] { MakePlume(35f), MakePlume(50f), MakePlume(90f), MakePlume(120f), MakePlume(150f) }, 8);
+            TestRunner.AssertEqual(NuclearCloudPlumes.MaxPlumes, NuclearCloudPlumes.Current.Length, "Publish clamps to MaxPlumes = 4");
+            TestRunner.Assert(!NuclearCloudPlumes.HasYoungPlume, "Ages >= 35s clear HasYoungPlume");
+
+            NuclearCloudPlumes.Clear();
+            TestRunner.AssertEqual(0, NuclearCloudPlumes.Current.Length, "Clear empties snapshot");
+            TestRunner.AssertEqual(0, NuclearCloudPlumes.Revision, "Clear resets revision");
+            TestRunner.Assert(!NuclearCloudPlumes.HasYoungPlume, "Clear resets HasYoungPlume");
+        });
+
+        TestRunner.Run("WeatherState.CloudVolume.IsActive delegate lifecycle", () =>
+        {
+            WeatherState.CloudVolume.Unbind();
+            TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "IsActive false when unbound");
+
+            bool flag = false;
+            WeatherState.CloudVolume.Bind(null, null, null, () => flag);
+            TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "IsActive reflects false predicate");
+            flag = true;
+            TestRunner.Assert(WeatherState.CloudVolume.IsActive, "IsActive reflects true predicate");
+
+            WeatherState.CloudVolume.UnbindActive();
+            TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "IsActive false after UnbindActive");
+
+            WeatherState.CloudVolume.BindActive(() => true);
+            TestRunner.Assert(WeatherState.CloudVolume.IsActive, "BindActive activates check");
+            WeatherState.CloudVolume.Unbind();
+            TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "Unbind clears active check");
+        });
+
+        TestRunner.EndSuite();
+    }
+}

@@ -46,6 +46,13 @@ namespace BoscaliSummer.Core.Game
 
         internal static ForestIndex Shared => shared ?? (shared = new ForestIndex());
 
+        /// <summary>The shared index holds the loaded scene's trees; Ready alone still describes the previous
+        /// scene for the frames before this scene's rebuild starts.</summary>
+        internal static bool SharedCurrent => shared != null && shared.Ready && !sharedBuilding && sharedScene == SceneKey();
+
+        private static int SceneKey() => Datum.origin != null ? Datum.origin.GetInstanceID()
+            : UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+
         internal static void ResetShared()
         {
             sharedBuilding = false;
@@ -63,8 +70,7 @@ namespace BoscaliSummer.Core.Game
         internal static IEnumerator EnsureShared(float requestedCellSize)
         {
             ForestIndex idx = Shared;
-            int sceneKey = Datum.origin != null ? Datum.origin.GetInstanceID()
-                : UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            int sceneKey = SceneKey();
             if (sharedScene == sceneKey && (idx.Ready || sharedBuilding))
             {
                 while (sharedBuilding && sharedScene == sceneKey) yield return null;

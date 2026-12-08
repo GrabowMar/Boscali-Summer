@@ -13,7 +13,9 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 internal static class NightjarVisuals
 {
-    private const string Resource = "BoscaliSummer.Nightjar.Mesh";
+    // shortcut: the refit mesh (NightjarGear_ rig) ships beside the old one so main's code keeps loading
+    // BoscaliSummer.Nightjar.Mesh; once this branch is merged, give the refit that name and drop the old file.
+    private const string Resource = "BoscaliSummer.Nightjar.MeshRefit";
 
     // The native skin and its LODs are hidden individually. Keep the donor's
     // pilots and effects. The authored undercarriage carries its own braces and lamps.
@@ -70,6 +72,7 @@ internal static class NightjarVisuals
         Bounds cleanBounds = default;
         bool hasCleanBounds = false;
         var near = new List<Renderer>();
+        var skin = new List<Renderer>();
         var far = new List<Renderer>();
         var damage = new List<NightjarDamage.Panel>();
         var assets = root.gameObject.AddComponent<NightjarVisualAssets>();
@@ -79,6 +82,7 @@ internal static class NightjarVisuals
         using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
         if (reader.ReadUInt32() != 0x34524A4E) throw new InvalidDataException("Unknown Nightjar mesh format.");
         int outletCount = reader.ReadInt32();
+        var legs = new Dictionary<string, (Vector3 Position, Vector3 Scale)>();
         for (int i = 0; i < outletCount; i++)
         {
             string name = reader.ReadString();
@@ -88,12 +92,18 @@ internal static class NightjarVisuals
                 NightjarMechanism.Install(name, position, scale.x, root, nodes);
                 continue;
             }
+            if (name.StartsWith("NightjarGear_", StringComparison.Ordinal))
+            {
+                legs.Add(name, (position, scale));
+                continue;
+            }
             Transform exit = Child(name, name.StartsWith("Nozzle_", StringComparison.Ordinal) ? booster : root);
             exit.localPosition = position;
             exit.localScale = scale;
             nodes.Add(name, exit);
         }
-        AlignJetEffects(aircraft, nodes);
+        NightjarUndercarriage.Install(aircraft, legs, nodes);
+        AlignJetEffects(aircraft, nodes, assets);
         int materialCount = reader.ReadInt32();
         var materials = new Material[materialCount];
         var finPaintMaterials = new bool[materialCount];
@@ -189,6 +199,7 @@ internal static class NightjarVisuals
             fitting.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = fitting.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
+            skin.Add(renderer);
             if (parent == booster.name) continue;
             // Keep the outermost lens of each kind: the wingtip or the nose strut pod pair.
             if (!damaged && lamps[materialIndex] is string lamp &&
@@ -201,7 +212,7 @@ internal static class NightjarVisuals
                 damage.Add(NightjarDamage.Prepare(renderer, nodes[parent], condition, nodes));
                 if (detail) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            else if (!parent.StartsWith("wheel_", StringComparison.Ordinal) && !parent.StartsWith("gear_", StringComparison.Ordinal))
+            else if (!parent.StartsWith("NightjarGear_", StringComparison.Ordinal))
             {
                 if (hasCleanBounds) cleanBounds.Encapsulate(mesh.bounds);
                 else cleanBounds = mesh.bounds;
@@ -209,7 +220,9 @@ internal static class NightjarVisuals
             }
             near.Add(renderer);
             if (!detail) far.Add(renderer);
-            if (parent == "cockpit" || parent == "canopyHinge") exteriorView.Add(renderer);
+            // The stowed nose leg shares the cockpit volume, like the nose well around it.
+            if (parent == "cockpit" || parent == "canopyHinge" || parent.StartsWith("NightjarGear_F_", StringComparison.Ordinal))
+                exteriorView.Add(renderer);
         }
         assets.Own(litLamps.Values);
         RefitLights(aircraft, lenses, litLamps);
@@ -225,11 +238,13 @@ internal static class NightjarVisuals
         lod.SetLODs(new[] { new LOD(.065f, near.ToArray()), new LOD(.00065f, far.ToArray()) });
         lod.localReferencePoint = cleanBounds.center;
         lod.size = cleanBounds.size.z;
+        if (!GameManager.IsHeadless) NightjarCloakSkin.Install(root.gameObject, aircraft, skin.ToArray(), cleanBounds);
         return cleanBounds;
     }
 
     // The donor records still light the KR-67's wingtips and nose strut lamp, which float off this
-    // airframe. Hand them the Nightjar lenses and move their glow objects onto those lenses.
+    // airframe. Hand the wingtip records the Nightjar lenses and move their glow objects onto those lenses.
+    // The Nightjar nose leg carries no lamp, so the strut flare is switched off for good.
     private static void RefitLights(Aircraft aircraft, Dictionary<string, (MeshRenderer Lens, Vector3 Center)> lenses,
         Dictionary<string, Material> lit)
     {
@@ -238,11 +253,16 @@ internal static class NightjarVisuals
         Transform root = aircraft.transform;
         foreach (NavLights.NavLight record in manager.navLights)
         {
+            if (record.renderer != null && record.renderer.name == "gearLight_F")
+            {
+                foreach (GameObject effect in record.objects) if (effect != null) effect.SetActive(false);
+                record.objects = Array.Empty<GameObject>();
+                continue;
+            }
             string lamp = record.renderer == null ? null : record.renderer.name switch
             {
                 "navlight_L" => "Nav red",
                 "navlight_R" => "Nav green",
-                "gearLight_F" => "Taxi lamp",
                 _ => null
             };
             if (lamp == null || !lenses.TryGetValue(lamp, out var fit)) continue;
@@ -291,71 +311,54 @@ internal static class NightjarVisuals
         }
     }
 
-    private static void AlignJetEffects(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    private static void AlignJetEffects(Aircraft aircraft, Dictionary<string, Transform> nodes, NightjarVisualAssets assets)
     {
-        // The Ifrit tilts thrustTransform and its petals for thrust vectoring. The Nightjar exits are fixed,
-        // so the fitted flames hang above them and only the physics thrust keeps vectoring.
+        // The Ifrit's round, ringed afterburner and its twin-petal glow never fit the Nightjar's single fixed slot, and
+        // the petal glow lit the Apogee outlet below it. The stage keeps the sound, IR and fuel; its emitters stay hidden
+        // and each slot shows a flat sheet plume instead. The slots are fixed, so the airframe also drops thrust vectoring.
         var vectoring = new HashSet<Transform>();
         foreach (Turbojet engine in aircraft.GetComponentsInChildren<Turbojet>(true))
             if (engine.vectoringTransforms != null) vectoring.UnionWith(engine.vectoringTransforms);
+        Mesh jet = null;
+        Material flame = null;
         foreach (JetNozzle nozzle in aircraft.GetComponentsInChildren<JetNozzle>(true))
         {
             Transform thrust = nozzle.thrustTransform;
             if (thrust == null || nozzle.afterburners == null) continue;
             string side = aircraft.transform.InverseTransformPoint(thrust.position).x < 0f ? "L" : "R";
             Transform aperture = nodes["JetExit_" + side];
-            Vector3 displacement = aperture.position - thrust.position;
-            // The authored opening carries the new width and height in its scale.
-            // Fit the stock emission that was seated in the original Nightjar slot.
-            Vector3 fit = new Vector3(aperture.localScale.x / 1.155f, aperture.localScale.y / .218f, 1f);
-            var replacements = new Dictionary<Renderer, MeshRenderer>();
             foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
             {
                 if (stage == null) continue;
-                if (FitEmission(stage.flameRenderer, "Nightjar jet flame") is MeshRenderer flame)
-                    stage.flameRenderer = flame;
-                if (FitEmission(stage.nozzleGlowRenderer, "Nightjar nozzle glow") is MeshRenderer glow)
-                    stage.nozzleGlowRenderer = glow;
-                else if (stage.nozzleGlowRenderer != null && stage.nozzleGlowRenderer.transform != thrust)
-                    stage.nozzleGlowRenderer.transform.position += displacement;
+                if (stage.flameRenderer != null) stage.flameRenderer.forceRenderingOff = true;
+                if (stage.nozzleGlowRenderer != null) stage.nozzleGlowRenderer.forceRenderingOff = true;
             }
             if (nozzle.heatHaze.system != null && nozzle.heatHaze.system.transform != thrust)
             {
                 Transform haze = nozzle.heatHaze.system.transform;
                 haze.SetParent(Fixed(haze), true);
-                haze.position += displacement;
+                haze.position += aperture.position - thrust.position;
             }
-
-            Transform Fixed(Transform effect)
+            if (GameManager.IsHeadless) continue;
+            if (jet == null)
             {
-                Transform mount = effect;
-                for (Transform t = effect; t != null; t = t.parent)
-                    if (vectoring.Contains(t)) mount = t.parent;
-                return mount;
+                jet = NightjarJetMesh.Build();
+                Texture2D texture = NightjarJetMesh.Texture(afterburner: true);
+                flame = new Material(GlowFx.Glow) { name = "Nightjar afterburner emission" };
+                foreach (string key in new[] { "_BaseMap", "_MainTex" })
+                    if (flame.HasProperty(key)) flame.SetTexture(key, texture);
+                assets.OwnJet(jet, texture, flame);
             }
+            // Hung on the fixed native nozzle, so damage visibility still carries the plume.
+            NightjarSlotPlume.Install(nozzle, aperture, Fixed(thrust), jet, flame);
+        }
 
-            MeshRenderer FitEmission(Renderer source, string name)
-            {
-                if (source is not MeshRenderer original || !original.TryGetComponent(out MeshFilter filter)) return null;
-                if (replacements.TryGetValue(original, out MeshRenderer cached)) return cached;
-                // Set the cross-section in aircraft coordinates, then hang the emitter on the fixed
-                // native nozzle so damage visibility still carries the art but vectoring does not.
-                Transform frame = Child("Nightjar jet aperture", original.transform);
-                frame.SetPositionAndRotation(aperture.position, aircraft.transform.rotation);
-                Transform visual = Child(name, frame);
-                visual.SetPositionAndRotation(original.transform.position + displacement, original.transform.rotation);
-                frame.localScale = fit;
-                frame.SetParent(Fixed(original.transform), true);
-                visual.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
-                MeshRenderer renderer = visual.gameObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = original.sharedMaterials;
-                renderer.shadowCastingMode = original.shadowCastingMode;
-                renderer.receiveShadows = original.receiveShadows;
-                renderer.enabled = original.enabled;
-                original.forceRenderingOff = true;
-                replacements.Add(original, renderer);
-                return renderer;
-            }
+        Transform Fixed(Transform effect)
+        {
+            Transform mount = effect;
+            for (Transform t = effect; t != null; t = t.parent)
+                if (vectoring.Contains(t)) mount = t.parent;
+            return mount;
         }
     }
     private static Transform Child(string name, Transform parent)
@@ -382,6 +385,7 @@ internal sealed class NightjarVisualAssets : MonoBehaviour
     private Texture2D heatMask;
     private Texture2D coatingNormal;
     private List<Material> extraMaterials;
+    private Object[] jet;
 
     internal void Bind(List<Mesh> meshList, Material[] materialList, Texture2D coatingTexture)
     {
@@ -391,6 +395,8 @@ internal sealed class NightjarVisualAssets : MonoBehaviour
     }
 
     internal void Own(IEnumerable<Material> extra) => extraMaterials = new List<Material>(extra);
+
+    internal void OwnJet(params Object[] generated) => jet = generated;
 
     internal Texture2D GetFinPaint()
     {
@@ -413,6 +419,9 @@ internal sealed class NightjarVisualAssets : MonoBehaviour
         if (extraMaterials != null)
             foreach (Material material in extraMaterials) if (material != null) Object.Destroy(material);
         extraMaterials = null;
+        if (jet != null)
+            foreach (Object asset in jet) if (asset != null) Object.Destroy(asset);
+        jet = null;
         if (coating != null) Object.Destroy(coating);
         if (finPaint != null) Object.Destroy(finPaint);
         if (finNormal != null) Object.Destroy(finNormal);
@@ -541,12 +550,13 @@ internal static class NightjarJetMesh
 
     // The lower atlas is the side view of the gas sheet. The upper band is the glowing
     // aperture seen looking directly up the nozzle. Both dissolve to transparent at the edge.
-    internal static Texture2D Texture()
+    // The Apogee rocket burns blue-violet; the turbine afterburner in the main slots burns orange.
+    internal static Texture2D Texture(bool afterburner = false)
     {
         const int width = 256, height = 128;
         var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
         {
-            name = "Apogee exhaust emission",
+            name = afterburner ? "Nightjar afterburner emission" : "Apogee exhaust emission",
             wrapMode = TextureWrapMode.Clamp,
             filterMode = FilterMode.Trilinear
         };
@@ -556,15 +566,15 @@ internal static class NightjarJetMesh
             {
                 float u = (x + .5f) / width, v = (y + .5f) / height;
                 pixels[y * width + x] = v < ExitBand
-                    ? Shear(u, 2f * v / ExitBand - 1f)
-                    : Aperture(2f * u - 1f, 2f * (v - ExitBand) / (1f - ExitBand) - 1f);
+                    ? Shear(u, 2f * v / ExitBand - 1f, afterburner)
+                    : Aperture(2f * u - 1f, 2f * (v - ExitBand) / (1f - ExitBand) - 1f, afterburner);
             }
         texture.SetPixels32(pixels);
         texture.Apply(true, true);
         return texture;
     }
 
-    private static Color Shear(float along, float across)
+    private static Color Shear(float along, float across, bool afterburner)
     {
         float noise = Mathf.PerlinNoise(along * 5.2f + 2.73f, across * 1.65f + 7.1f);
         float centre = Mathf.Sin(7.8f * along) * .06f * along;
@@ -572,20 +582,27 @@ internal static class NightjarJetMesh
         float edge = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, .99f, lateral));
         float hot = Mathf.Exp(-lateral * lateral * 47f) * Mathf.Pow(1f - along, 2.4f);
         float gate = Mathf.Exp(-along * 13f);
-        var gas = Color.Lerp(new Color(.29f, .64f, 1f), new Color(.48f, .35f, .97f), along * .75f + .2f);
-        gas = Color.Lerp(gas, new Color(.76f, .91f, 1f), gate * .62f);
-        gas = Color.Lerp(gas, new Color(1f, .68f, .38f), hot * .7f);
-        // Uneven translucent shear and a pair of broad intensity variations, with no discrete shock rings.
+        var gas = afterburner
+            ? Color.Lerp(new Color(1f, .52f, .17f), new Color(.86f, .25f, .08f), along * .9f)
+            : Color.Lerp(new Color(.29f, .64f, 1f), new Color(.48f, .35f, .97f), along * .75f + .2f);
+        gas = Color.Lerp(gas, afterburner ? new Color(1f, .9f, .66f) : new Color(.76f, .91f, 1f), gate * .62f);
+        gas = Color.Lerp(gas, afterburner ? new Color(1f, .97f, .86f) : new Color(1f, .68f, .38f), hot * .7f);
+        // Uneven translucent shear and a pair of broad intensity variations. The flat afterburner adds faint
+        // shock bands across the sheet near the slot; the rocket has no discrete shock rings.
         float ripple = .92f + .08f * Mathf.Cos(12.5f * along + noise * 2f);
+        if (afterburner) ripple *= 1f - .3f * (1f - along) * Mathf.Pow(.5f - .5f * Mathf.Cos(along * 34f), 2f);
         float fade = Mathf.Pow(1f - along, 1.48f);
         gas.a = edge * ripple * fade * (.46f + .30f * noise + .23f * hot);
         return gas;
     }
 
-    private static Color Aperture(float x, float y)
+    private static Color Aperture(float x, float y, bool afterburner)
     {
         float edge = Mathf.Pow(Mathf.Abs(x), 3f) + Mathf.Pow(Mathf.Abs(y), 3f);
-        var color = Color.Lerp(new Color(.57f, .79f, 1f), new Color(.82f, .88f, .98f), Mathf.Exp(-3f * x * x - 5f * y * y));
+        float core = Mathf.Exp(-3f * x * x - 5f * y * y);
+        var color = afterburner
+            ? Color.Lerp(new Color(1f, .5f, .16f), new Color(1f, .92f, .74f), core)
+            : Color.Lerp(new Color(.57f, .79f, 1f), new Color(.82f, .88f, .98f), core);
         color.a = .71f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edge)));
         return color;
     }
@@ -651,6 +668,57 @@ internal static class NightjarJetMesh
             faces.Add(a); faces.Add(b); faces.Add(c);
             faces.Add(c); faces.Add(b); faces.Add(d);
         }
+    }
+}
+
+// Drives one fixed slot's sheet plume from the donor afterburner stage, which still owns the sound, IR and fuel.
+internal sealed class NightjarSlotPlume : MonoBehaviour
+{
+    [SerializeField] private JetNozzle nozzle;
+    [SerializeField] private MeshRenderer jet;
+    [SerializeField] private Vector3 slot;
+    private MaterialPropertyBlock tint;
+    private bool lit;
+
+    internal static void Install(JetNozzle nozzle, Transform aperture, Transform mount, Mesh mesh, Material material)
+    {
+        // Seated on the exit marker so the unit plume takes the slot's width and height, then hung on the mount.
+        var emitter = new GameObject("Nightjar slot plume");
+        emitter.layer = mount.gameObject.layer;
+        emitter.transform.SetParent(aperture, false);
+        emitter.transform.SetParent(mount, true);
+        emitter.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = emitter.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.lightProbeUsage = LightProbeUsage.Off;
+        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        renderer.enabled = false;
+        var plume = emitter.AddComponent<NightjarSlotPlume>();
+        plume.nozzle = nozzle;
+        plume.jet = renderer;
+        plume.slot = emitter.transform.localScale;
+    }
+
+    private void LateUpdate()
+    {
+        float power = 0f;
+        if (nozzle != null && nozzle.afterburners != null)
+            foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
+                if (stage != null) power = Mathf.Max(power, stage.afterburnerAmount);
+        bool on = power > .01f;
+        if (on != lit) jet.enabled = lit = on;
+        if (!on) return;
+        float phase = Time.time * 19f + slot.x * 3.1f;
+        float flicker = Mathf.Sin(phase) * .02f + Mathf.Sin(phase * 1.73f) * .015f;
+        transform.localScale = new Vector3(slot.x, slot.y, slot.z * (.35f + .65f * power) * (1f + flicker));
+        if (tint == null) tint = new MaterialPropertyBlock();
+        float intensity = (1.9f + flicker * 2f) * Mathf.Sqrt(power);
+        var hot = new Color(intensity, intensity, intensity, .9f * power);
+        tint.SetColor(ShaderIds.BaseColor, hot);
+        tint.SetColor(ShaderIds.Color, hot);
+        jet.SetPropertyBlock(tint);
     }
 }
 
@@ -856,6 +924,115 @@ internal sealed class NightjarControlSurface : MonoBehaviour
     }
 }
 
+// The donor LandingGear keeps the physics, timing, doors and break-off. Each Nightjar leg folds about its own
+// trunnion, shortens, turns in its casing and swivels the axle so the wheel lies flat in its well. The authoring
+// tools hold the same motion (landing_gear.pose), and gear_check.py sweeps it against the airframe.
+internal sealed class NightjarUndercarriage : MonoBehaviour
+{
+    [SerializeField] private LandingGear gear;
+    [SerializeField] private Transform slide, axle, wheel, nativeWheel;
+    [SerializeField] private Quaternion rest, fold, turn, camber, nativeWheelRest;
+    [SerializeField] private Vector3 slideRest, up, spinAxis;
+    [SerializeField] private float pull, reach, hand;
+
+    internal static void Install(Aircraft aircraft, Dictionary<string, (Vector3 Position, Vector3 Scale)> markers,
+        Dictionary<string, Transform> nodes)
+    {
+        Transform root = aircraft.transform;
+        foreach (LandingGear gear in aircraft.GetComponentsInChildren<LandingGear>(true))
+        {
+            float x = root.InverseTransformPoint(gear.gearHinge.position).x;
+            string key = "NightjarGear_" + (Mathf.Abs(x) < .5f ? "F" : x < 0f ? "L" : "R") + "_";
+            if (!markers.TryGetValue(key + "pivot", out var pivot) || !markers.TryGetValue(key + "slide", out var end) ||
+                !markers.TryGetValue(key + "axle", out var axle) || !markers.TryGetValue(key + "wheel", out var wheel) ||
+                gear.wheels == null || gear.wheels.Length == 0)
+                throw new InvalidDataException("Missing Nightjar undercarriage for " + key);
+            Transform Node(string part, Transform parent, Vector3 position)
+            {
+                Transform node = new GameObject(key + part).transform;
+                node.SetParent(parent, false);
+                node.gameObject.layer = parent.gameObject.layer;
+                node.SetPositionAndRotation(root.TransformPoint(position), root.rotation);
+                nodes.Add(node.name, node);
+                return node;
+            }
+            Transform trunnion = Node("pivot", gear.gearHinge.parent, pivot.Position);
+            var leg = trunnion.gameObject.AddComponent<NightjarUndercarriage>();
+            leg.gear = gear;
+            leg.slide = Node("slide", trunnion, end.Position);
+            leg.axle = Node("axle", leg.slide, axle.Position);
+            leg.wheel = Node("wheel", leg.axle, wheel.Position);
+            leg.rest = trunnion.localRotation;
+            leg.slideRest = leg.slide.localPosition;
+            leg.nativeWheel = gear.wheels[0];
+            leg.nativeWheelRest = leg.nativeWheel.localRotation;
+            // The donor's starboard gear hangs under a mirrored parent, so every frame below is worked in the
+            // trunnion's own axes. The nodes under it share those axes at rest.
+            Vector3 Local(Vector3 point) => trunnion.InverseTransformPoint(root.TransformPoint(point));
+            Vector3 Along(Vector3 direction) => trunnion.InverseTransformVector(root.TransformVector(direction));
+            leg.spinAxis = trunnion.InverseTransformVector(leg.nativeWheel.TransformVector(Vector3.right)).normalized;
+            // A positive turn in a mirrored frame is the opposite physical turn: match the donor's wheel spin and steering.
+            leg.hand = Mathf.Sign(leg.nativeWheel.localToWorldMatrix.determinant * trunnion.localToWorldMatrix.determinant);
+
+            // landing_gear.frames, redone in these axes. The markers carry the stowed offset (pivot),
+            // the stowed axle direction (slide) and the axle (axle).
+            Vector3 down = Local(end.Position) - Local(pivot.Position), axis = down.normalized, stow = Along(pivot.Scale);
+            Vector3 axleDirection = Along(axle.Scale).normalized;
+            leg.fold = Quaternion.FromToRotation(axis, stow.normalized);
+            Vector3 target = Quaternion.Inverse(leg.fold) * Along(end.Scale).normalized;
+            Vector3 square = Vector3.ProjectOnPlane(axleDirection, axis).normalized;
+            float tilt = Vector3.Angle(target, axis) * Mathf.Deg2Rad;
+            leg.camber = Quaternion.FromToRotation(axleDirection, axis * Mathf.Cos(tilt) + square * Mathf.Sin(tilt));
+            Vector3 level = Vector3.ProjectOnPlane(target, axis).normalized;
+            leg.turn = Quaternion.AngleAxis(Mathf.Atan2(Vector3.Dot(axis, Vector3.Cross(square, level)),
+                Vector3.Dot(square, level)) * Mathf.Rad2Deg, axis);
+            leg.pull = down.magnitude - stow.magnitude;
+            leg.up = -axis;
+            // The donor wheel rises straight up; the splayed piston slides farther for the same height.
+            leg.reach = 1f / Mathf.Max(.5f, (pivot.Position - end.Position).normalized.y);
+        }
+    }
+
+    private void Awake()
+    {
+        if (gear != null) gear.onGearBreak += Break;
+    }
+
+    private void OnDestroy()
+    {
+        if (gear != null) gear.onGearBreak -= Break;
+    }
+
+    // The donor throws its hinge off as a loose rigidbody and removes it 20 s later; the fitted leg goes with it.
+    private void Break(LandingGear broken)
+    {
+        broken.onGearBreak -= Break;
+        transform.SetParent(broken.gearHinge, true);
+        enabled = false;
+    }
+
+    private void LateUpdate()
+    {
+        if (gear == null) return;
+        float t = Mathf.Clamp01(gear.foldAmount), swing = Smooth(.1f, .55f, t);
+        transform.localRotation = rest * Quaternion.Slerp(Quaternion.identity, fold, Smooth(.2f, 1f, t));
+        float lift = Mathf.Clamp(gear.compressionDistance, 0f, gear.suspensionTravel) * reach;
+        slide.localPosition = slideRest + up * (pull * Smooth(0f, .35f, t) + lift);
+        // Nose steering centres before the leg starts turning into its well.
+        slide.localRotation = Quaternion.Slerp(Quaternion.identity, turn, swing) *
+            Quaternion.AngleAxis(hand * gear.steeringAngle * (1f - Smooth(0f, .1f, t)), up);
+        axle.localRotation = Quaternion.Slerp(Quaternion.identity, camber, swing);
+        Quaternion spin = Quaternion.Inverse(nativeWheelRest) * nativeWheel.localRotation;
+        wheel.localRotation = Quaternion.AngleAxis(hand * 2f * Mathf.Atan2(spin.x, spin.w) * Mathf.Rad2Deg, spinAxis);
+    }
+
+    private static float Smooth(float a, float b, float x)
+    {
+        float k = Mathf.Clamp01((x - a) / (b - a));
+        return k * k * (3f - 2f * k);
+    }
+}
+
 internal sealed class NightjarMovingVisuals : MonoBehaviour
 {
     [SerializeField] private Aircraft aircraft;
@@ -881,9 +1058,8 @@ internal sealed class NightjarMovingVisuals : MonoBehaviour
         {
             Renderer r = renderers[i];
             if (r.name == "EjectionSeat") seatList.Add(r);
-            if (r is MeshRenderer && r.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null && (
-                r.name.StartsWith("Nightjar wheel_", StringComparison.Ordinal) ||
-                r.name.StartsWith("Nightjar gear_", StringComparison.Ordinal)))
+            if (r is MeshRenderer && r.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null &&
+                r.name.StartsWith("Nightjar NightjarGear_", StringComparison.Ordinal))
                 gearList.Add(r);
         }
         visibility.ejectionSeat = seatList.ToArray();
@@ -894,8 +1070,9 @@ internal sealed class NightjarMovingVisuals : MonoBehaviour
     {
         CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
         bool inside = camera != null && camera.currentState == camera.cockpitState && camera.followingUnit == aircraft;
-        // The seated Ifrit crew and folded wheels extend above the Nightjar outer skin.
-        // The native renderer.enabled flags still handle cockpit view, LODs and ejection.
+        // The seated Ifrit crew extends above the Nightjar outer skin. The stowed legs sit behind
+        // closed doors, so they stop drawing. The native renderer.enabled flags still handle cockpit view,
+        // LODs and ejection.
         bool ejected = aircraft.HasEjected();
         Apply(crew, !inside && !ejected, ref crewHidden);
         // The Nightjar pressure cell supplies its own seat while occupied.

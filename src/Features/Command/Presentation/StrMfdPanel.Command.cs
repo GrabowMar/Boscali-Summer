@@ -1,176 +1,436 @@
-using System;
+using System.Collections.Generic;
 using System.Globalization;
-using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-internal sealed partial class StrMfdPanel : MfdPage
+// COMMAND tab: pick a front, then set posture/tempo, launch an offensive or move a regiment; watch both sides' offensives.
+internal sealed partial class StrMfdPanel
 {
+    private enum OrderMode : byte { None, Offensive, Move }
+
+    private static readonly string[] PostureChoices = { "HOLD", "ATTACK", "FALL BACK" };
+    private static readonly string[] TempoChoices = { "CAREFUL", "BALANCED", "RUSH" };
+
+    private AvNote planNote;
+    private AvTable<StrFrontSitrepRow> frontTable;
+    private AvCard frontCard;
+    private AvKeyHeader frontHeader;
+    private AvRow commanderRow;
+    private AvNote seatHint;
+    private AvSegmented postureStrip;
+    private AvSegmented tempoStrip;
+    private AvButtons modeBar;
+    private AvTable<WarZoneView> targetTable;
+    private AvButtons airAssaultBar;
+    private AvTable<WarRegimentView> moveRegimentTable;
+    private AvTable<StrFrontSitrepRow> destTable;
+    private AvNote previewNote;
+    private AvButtons confirmBar;
+    private AvTable<WarOffensiveRow> offensiveTable;
+
+    private OrderMode mode;
+    private int selectedZoneId;
+    private int selectedRegimentId;
+    private int selectedDestFrontId;
+    private bool airAssault;
+    private bool hasStaged;
+    private WarOrder stagedOrder;
+    private WarOrderPreview stagedPreview;
+
     private void ComposeCommandTab(AvConsole console)
     {
-        AvFlow cmdPage = console.Page(TabCommand);
-        cmdStats = AvStatRow.AddTo(cmdPage, "MORALE", "OPS COST", "DOCTRINE");
-        cmdStats.SetHelp(0, "Faction war morale affecting combat endurance.");
-        cmdStats.SetHelp(1, "Current OPS pool cost multiplier from active doctrine.");
-        cmdStats.SetHelp(2, "Active theater-wide strategic doctrine.");
+        AvFlow page = console.Page(TabCommand);
+        planNote = Live(TabCommand, page.Add(new AvNote(page.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = false, MinHeight = 20f }));
 
-        cmdCard = cmdPage.Add(new AvCard(cmdPage.Content, cmdPage.Ticker, cmdPage.Inner, null, brackets: true));
-        AvFlow cf = cmdCard.Flow;
-        cmdHeader = cf.Add(new AvKeyHeader(
-            cf.Content, AvIcon.Crown, "FRONT COMMANDER",
-            new AvControl.Spec(string.Empty, OnNextFrontClicked, AvButtonStyle.Quiet, AvIcon.ChevronRight)));
-        cmdHeader[0].Help = "Cycle friendly front commanders.";
+        frontTable = Live(TabCommand, page.Add(new AvTable<StrFrontSitrepRow>(page.Content, page.Ticker, 4, FrontColumns(),
+            rowState: r => r.State,
+            rowHelp: r => "Give orders to front " + r.Name + ".")));
+        frontTable.EmptyText = "NO ACTIVE FRONTS";
+        frontTable.RowClicked += (_, row) => SelectFront(row.FrontId);
 
-        cmdCardRow = cf.Add(new AvRow(cf.Content, OnNextFrontClicked));
-        cmdCardRow.Help = "Front commander, trait bonus, and HQ status.";
+        frontCard = Live(TabCommand, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, null, brackets: true)));
+        AvFlow f = frontCard.Flow;
+        frontHeader = f.Add(new AvKeyHeader(f.Content, AvIcon.Flag, "FRONT"));
+        commanderRow = f.Add(new AvRow(f.Content));
+        commanderRow.Help = "The front commander, the bonus their trait gives, and whether the front HQ still stands.";
+        seatHint = f.Add(new AvNote(f.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true, MinHeight = 18f });
 
-        cmdActionBar = cf.Buttons(
-            new AvControl.Spec("NEXT FRONT", OnNextFrontClicked, AvButtonStyle.Default, AvIcon.ChevronRight),
-            new AvControl.Spec("PING FRONT HQ", OnPingFrontHqClicked, AvButtonStyle.Default, AvIcon.Focus2));
-        cmdActionBar.MinHeight = 30f;
-        cmdActionBar.Controls[0].SingleLine();
-        cmdActionBar.Controls[0].Help = "Select the next friendly front commander.";
-        cmdActionBar.Controls[1].SingleLine();
-        cmdActionBar.Controls[1].Help = "Focus the tactical map on this front's HQ.";
+        postureStrip = f.Add(new AvSegmented(f.Content, "POSTURE", PostureChoices, PostureIndex, i => StagePosture((WarPosture)i)));
+        postureStrip.Options[0].Help = "Hold: dig in and build trenches on the line.";
+        postureStrip.Options[1].Help = "Attack: the front pushes into the enemy line.";
+        postureStrip.Options[2].Help = "Fall back: give ground to save the regiments.";
+        tempoStrip = f.Add(new AvSegmented(f.Content, "TEMPO", TempoChoices, TempoIndex, i => StageTempo((WarAggressiveness)i)));
+        tempoStrip.Options[0].Help = "Careful: slower launches, fewer losses.";
+        tempoStrip.Options[1].Help = "Balanced: standard launches and losses.";
+        tempoStrip.Options[2].Help = "Rush: fastest launches, heavier losses.";
 
-        docCard = cmdPage.Add(new AvCard(cmdPage.Content, cmdPage.Ticker, cmdPage.Inner, null, brackets: true));
-        AvFlow df = docCard.Flow;
-        docSection = df.Section(AvIcon.Crest, "THEATER DOCTRINE", "THEATER-WIDE");
-        for (int i = 0; i < DoctrineCount; i++)
+        modeBar = f.Buttons(
+            new AvControl.Spec("LAUNCH OFFENSIVE", () => ToggleMode(OrderMode.Offensive), AvButtonStyle.Default, AvIcon.Target),
+            new AvControl.Spec("MOVE REGIMENT", () => ToggleMode(OrderMode.Move), AvButtonStyle.Default, AvIcon.ChartArrows));
+        modeBar.Controls[0].SingleLine();
+        modeBar.Controls[0].Help = "Pick an enemy zone up to three zones past this front and preview the offensive.";
+        modeBar.Controls[1].SingleLine();
+        modeBar.Controls[1].Help = "Send one of this front's regiments to another front.";
+
+        targetTable = f.Add(new AvTable<WarZoneView>(f.Content, f.Ticker, 5, new[]
         {
-            WarDoctrine d = DoctrineOrder[i];
-            docRows[i] = df.Add(new AvRow(df.Content));
-            docRows[i].BadgeSlot = true;
-            docButtons[i] = docRows[i].AddTrailing(new AvControl.Spec("ENACT", () => OnDoctrineClicked(d), AvButtonStyle.Primary));
-            docButtons[i].SingleLine();
-        }
-        cmdNote = df.Add(new AvNote(df.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true, MinHeight = 18f });
+            new AvColumn<WarZoneView>("TARGET", ZoneTitle, weight: 1.5f),
+            new AvColumn<WarZoneView>("TYPE", z => StrGeneralSeatModel.ZoneKindLabel(z.Kind), fixedWidth: 70f),
+            new AvColumn<WarZoneView>("HELD BY", z => z.Owner == 0 ? "NEUTRAL" : "ENEMY", fixedWidth: 64f,
+                state: z => z.Owner == 0 ? AvState.Info : AvState.Danger),
+            new AvColumn<WarZoneView>("STR", z => AvNum.PercentWhole(z.Strength), align: TextAlignmentOptions.MidlineRight, fixedWidth: 44f),
+        }, rowHelp: z => "Preview an offensive on " + ZoneTitle(z) + "."));
+        targetTable.EmptyText = "NO ENEMY ZONE IN REACH OF THIS FRONT";
+        targetTable.RowClicked += (_, z) => StageOffensive(z.Id);
 
-        console.Orders(TabCommand, "Inspect front commanders, ping front HQs, or enact a theater-wide doctrine.");
+        airAssaultBar = f.Buttons(new AvControl.Spec("AIR ASSAULT", OnAirAssaultToggled, AvButtonStyle.Toggle, AvIcon.Helicopter));
+        airAssaultBar.Controls[0].SingleLine();
+        airAssaultBar.Controls[0].Help = "Open the offensive with a helicopter assault wave.";
+
+        moveRegimentTable = f.Add(new AvTable<WarRegimentView>(f.Content, f.Ticker, 4, RegimentColumns(withStatus: false),
+            rowState: r => ReadinessState(r.Readiness),
+            rowHelp: r => "Move regiment " + r.Id.ToString(CultureInfo.InvariantCulture) + "."));
+        moveRegimentTable.EmptyText = "NO REGIMENT ON THIS FRONT";
+        moveRegimentTable.RowClicked += (_, r) =>
+        {
+            ClearStaged();
+            selectedRegimentId = r.Id;
+            Refresh();
+        };
+
+        destTable = f.Add(new AvTable<StrFrontSitrepRow>(f.Content, f.Ticker, 4, FrontColumns(),
+            rowState: r => r.State,
+            rowHelp: r => "Preview the move to front " + r.Name + "."));
+        destTable.EmptyText = "NO OTHER FRONT TO MOVE TO";
+        destTable.RowClicked += (_, r) => StageMove(r.FrontId);
+
+        previewNote = f.Add(new AvNote(f.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true, MinHeight = 18f });
+        confirmBar = f.Buttons(
+            new AvControl.Spec("CONFIRM ORDER", OnConfirmClicked, AvButtonStyle.Primary, AvIcon.Check),
+            new AvControl.Spec("CANCEL", CancelOrder, AvButtonStyle.Quiet, AvIcon.X));
+        confirmBar.Controls[0].SingleLine();
+        confirmBar.Controls[0].Help = "Send the previewed order to the front.";
+        confirmBar.Controls[1].SingleLine();
+        confirmBar.Controls[1].Help = "Drop this order.";
+
+        AvCard offensiveCard = Live(TabCommand, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "OFFENSIVES", brackets: true)));
+        AvFlow of = offensiveCard.Flow;
+        offensiveTable = of.Add(new AvTable<WarOffensiveRow>(of.Content, of.Ticker, 4, new[]
+        {
+            new AvColumn<WarOffensiveRow>("OBJECTIVE", r => r.Objective, weight: 1.6f),
+            new AvColumn<WarOffensiveRow>("SIDE", r => r.Ours ? "OURS" : "ENEMY", fixedWidth: 58f,
+                state: r => r.Ours ? AvState.Ready : AvState.Danger),
+            new AvColumn<WarOffensiveRow>("PHASE", r => r.Phase, fixedWidth: 70f),
+            new AvColumn<WarOffensiveRow>("PROG", r => r.Progress, align: TextAlignmentOptions.MidlineRight, fixedWidth: 52f),
+        },
+            rowState: r => r.Ours ? AvState.Ready : AvState.Danger,
+            rowHelp: r => (r.Ours ? "Our offensive on " : "Enemy offensive on ") + r.Objective + ". Click to show it on the map."));
+        offensiveTable.EmptyText = "NO OFFENSIVE UNDER WAY";
+        offensiveTable.RowClicked += (_, r) => FocusZone(r.TargetZoneId);
+
+        console.Orders(TabCommand,
+            "Pick a front in the table or on the map. With the command seat you set its posture and tempo, launch an offensive or move a regiment, then confirm.");
     }
 
-    private void RenderCommandPage(in WarSnapshotView snap, byte side)
+    private void ClearCommandParts()
     {
-        int morale = Mathf.RoundToInt(WarState.GetMorale(side));
-        float costFactor = WarState.GetOpsCostFactor(side);
-        int costPct = Mathf.RoundToInt(costFactor * 100f);
-        WarDoctrine activeDoc = WarState.GetDoctrine(side);
-
-        cmdStats.Set(
-            0,
-            morale.ToString(CultureInfo.InvariantCulture) + "%",
-            morale >= 65 ? "HIGH" : morale >= 40 ? "STEADY" : "LOW",
-            morale >= 65 ? AvState.Ready : morale >= 40 ? AvState.Info : AvState.Caution,
-            morale / 100f);
-        cmdStats.Set(
-            1,
-            costPct.ToString(CultureInfo.InvariantCulture) + "%",
-            costFactor < 0.99f ? "DISCOUNT" : "STANDARD",
-            costFactor < 0.99f ? AvState.Ready : AvState.Info);
-        cmdStats.Set(
-            2,
-            StrGeneralSeatModel.DoctrineLabel(activeDoc),
-            activeDoc != WarDoctrine.None ? "ENACTED" : "UNSET",
-            activeDoc != WarDoctrine.None ? AvState.Ready : AvState.Inert);
-
-        int frontCount = scratch.Fronts.Count;
-        int frontPos = 0;
-        WarFrontView front = default;
-        for (int i = 0; i < frontCount; i++)
-        {
-            if (scratch.Fronts[i].Id == selectedFrontId) { front = scratch.Fronts[i]; frontPos = i + 1; break; }
-        }
-
-        cmdHeader.SetTitle("FRONT COMMANDER");
-        cmdHeader.SetCaption(frontCount > 0 ? frontPos + "/" + frontCount + " FRONTS" : "NO FRONT");
-        cmdHeader[0].Interactable = frontCount > 1;
-
-        bool hqFrozen = false;
-        string frontName = "NO FRONT";
-        if (front.Id != 0)
-        {
-            string cmdName = StrGeneralSeatModel.FormatCommanderName(front.CommanderName);
-            frontName = StrGeneralSeatModel.FrontLabel(in snap, front);
-            string trait = StrGeneralSeatModel.CommanderTraitText(front.CommanderTrait);
-            float freezeLeft = Mathf.Max(0f, front.FrozenUntilGameTime - snap.GameTime);
-            hqFrozen = !front.HqAlive || freezeLeft > 0.5f;
-            string hqState = hqFrozen
-                ? "HQ LOST · " + Mathf.CeilToInt(freezeLeft).ToString(CultureInfo.InvariantCulture) + "s"
-                : "HQ ACTIVE";
-            cmdCardRow.Set(cmdName, frontName + " · " + trait, hqState, hqFrozen ? AvState.Danger : AvState.Ready);
-            cmdCardRow.Interactable = frontCount > 1;
-            cmdActionBar.Controls[0].Interactable = frontCount > 1;
-            cmdActionBar.Controls[1].Interactable = front.HqZoneId > 0;
-        }
-        else
-        {
-            cmdCardRow.Set("NO ACTIVE FRONT", "Awaiting theater graph", string.Empty, AvState.Inert);
-            cmdCardRow.Interactable = false;
-            cmdActionBar.Controls[0].Interactable = false;
-            cmdActionBar.Controls[1].Interactable = false;
-        }
-
-        string docLabel = StrGeneralSeatModel.DoctrineLabel(activeDoc);
-        docSection.SetCaption(docLabel);
-        for (int i = 0; i < DoctrineCount; i++)
-        {
-            WarDoctrine d = DoctrineOrder[i];
-            bool isOn = d == activeDoc;
-            Sprite art = NationArt.Get(StrGeneralSeatModel.DoctrineArtKey(d));
-            docRows[i].SetBadge(art != null ? art.texture : null);
-            docRows[i].Set(StrGeneralSeatModel.DoctrineLabel(d), DoctrineEffects[i], string.Empty, isOn ? AvState.Ready : AvState.Info);
-            docRows[i].Armed = isOn;
-            docButtons[i].Label = isOn ? "ACTIVE" : "ENACT";
-            docButtons[i].SetStyle(isOn ? AvButtonStyle.Quiet : AvButtonStyle.Primary);
-            docButtons[i].Latched = isOn;
-            docButtons[i].Interactable = !isOn;
-            docButtons[i].Help = isOn
-                ? StrGeneralSeatModel.DoctrineLabel(d) + " is currently active."
-                : "Enact " + StrGeneralSeatModel.DoctrineLabel(d) + " (" + DoctrineEffects[i] + ").";
-        }
-
-        BindPlanStrip(cmdNote, in snap, side, "Select doctrine or ping front HQ");
-
-        if (hqFrozen)
-            Console.Footer.Set("FRONT " + frontName + " HQ LOST · DOCTRINE: " + docLabel, AvState.Caution);
-        else
-            Console.Footer.Set("FRONT " + frontName + " · DOCTRINE: " + docLabel, AvState.Ready);
+        planNote = null;
+        frontTable = null;
+        frontCard = null;
+        frontHeader = null;
+        commanderRow = null;
+        seatHint = null;
+        postureStrip = null;
+        tempoStrip = null;
+        modeBar = null;
+        targetTable = null;
+        airAssaultBar = null;
+        moveRegimentTable = null;
+        destTable = null;
+        previewNote = null;
+        confirmBar = null;
+        offensiveTable = null;
     }
 
-    private void OnNextFrontClicked()
+    private void RenderCommandPage(in WarSnapshotView snap, WarSeatView seat, byte side, bool seated)
     {
-        if (scratch.Fronts.Count <= 1) return;
-        int cur = 0;
-        for (int i = 0; i < scratch.Fronts.Count; i++)
-            if (scratch.Fronts[i].Id == selectedFrontId) { cur = i; break; }
-        selectedFrontId = scratch.Fronts[(cur + 1) % scratch.Fronts.Count].Id;
-        AvUiSound.Play(AvUiCue.Press);
-        Refresh();
-    }
+        BindPlanStrip(planNote, in snap, side, "The AI general is holding the line");
 
-    private void OnPingFrontHqClicked()
-    {
+        StrGeneralSeatModel.CollectFrontSitrep(in snap, side, scratch.Fronts, scratch.FrontRows);
+        frontTable.SetItems(scratch.FrontRows);
+        frontTable.SelectedIndex = RowIndex(scratch.FrontRows, selectedFrontId);
+
         WarFrontView front = FindFront(selectedFrontId);
-        if (front.Id == 0 || front.HqZoneId == 0) return;
-        if (!WarState.TryGetZone(front.HqZoneId, out WarZoneView hz)) return;
-        CommandOverlayState.MapProjection.Focus(hz.X, hz.Z);
-        AvUiSound.Play(AvUiCue.Press);
+        bool hasFront = front.Id != 0;
+        bool canOrder = seated && hasFront;
+        if (!canOrder && (mode != OrderMode.None || hasStaged)) ClearDraft();
+
+        frontCard.SetShown(hasFront);
+        if (hasFront)
+        {
+            frontHeader.SetTitle(StrGeneralSeatModel.FrontLabel(in snap, front));
+            frontHeader.SetCaption(StrGeneralSeatModel.PostureLabel(front.Posture) + " · " + StrGeneralSeatModel.AggressivenessLabel(front.Aggressiveness));
+            string hq = HqStatus(in front, snap.GameTime, out AvState hqState);
+            commanderRow.Set(StrGeneralSeatModel.FormatCommanderName(front.CommanderName),
+                StrGeneralSeatModel.CommanderTraitText(front.CommanderTrait) + " · " +
+                front.RegimentCount.ToString(CultureInfo.InvariantCulture) + " REGIMENTS",
+                hq, hqState);
+            seatHint.Set(canOrder ? string.Empty
+                : !seat.HasPlayerSeat ? "AI GENERAL IN COMMAND · TAKE THE SEAT TO GIVE ORDERS"
+                : "SEAT HELD BY " + seat.HolderName.ToUpperInvariant() + " · ORDERS LOCKED",
+                AvState.Caution);
+        }
+
+        postureStrip.SetShown(canOrder);
+        tempoStrip.SetShown(canOrder);
+        modeBar.SetShown(canOrder);
+        if (canOrder)
+        {
+            postureStrip.Refresh();
+            tempoStrip.Refresh();
+            modeBar.Controls[0].Latched = mode == OrderMode.Offensive;
+            modeBar.Controls[1].Latched = mode == OrderMode.Move;
+        }
+
+        bool offensive = canOrder && mode == OrderMode.Offensive;
+        targetTable.SetShown(offensive);
+        airAssaultBar.SetShown(offensive);
+        if (offensive)
+        {
+            StrGeneralSeatModel.CollectReachableEnemyZones(in snap, side, front.Id, scratch, scratch.Zones);
+            targetTable.SetItems(scratch.Zones);
+            int sel = -1;
+            for (int i = 0; i < scratch.Zones.Count; i++) if (scratch.Zones[i].Id == selectedZoneId) { sel = i; break; }
+            targetTable.SelectedIndex = sel;
+            airAssaultBar.Controls[0].Latched = airAssault;
+            EnsureTargetPicker();
+        }
+        else DisarmTargetPicker();
+
+        bool move = canOrder && mode == OrderMode.Move;
+        moveRegimentTable.SetShown(move);
+        if (move)
+        {
+            scratch.FrontRegiments.Clear();
+            int sel = -1;
+            for (int i = 0; i < scratch.Regiments.Count; i++)
+            {
+                if (scratch.Regiments[i].FrontId != front.Id) continue;
+                if (scratch.Regiments[i].Id == selectedRegimentId) sel = scratch.FrontRegiments.Count;
+                scratch.FrontRegiments.Add(scratch.Regiments[i]);
+            }
+            if (sel < 0 && selectedRegimentId != 0) { ClearStaged(); selectedRegimentId = 0; }
+            moveRegimentTable.SetItems(scratch.FrontRegiments);
+            moveRegimentTable.SelectedIndex = sel;
+
+            scratch.DestRows.Clear();
+            for (int i = 0; i < scratch.FrontRows.Count; i++)
+                if (scratch.FrontRows[i].FrontId != front.Id) scratch.DestRows.Add(scratch.FrontRows[i]);
+            destTable.SetItems(scratch.DestRows);
+            destTable.SelectedIndex = RowIndex(scratch.DestRows, selectedDestFrontId);
+        }
+        destTable.SetShown(move && selectedRegimentId != 0);
+
+        AvState previewState = AvState.Inert;
+        previewNote.Set(canOrder ? PreviewText(out previewState) : string.Empty, previewState);
+        confirmBar.SetShown(canOrder && hasStaged);
+        confirmBar.Controls[0].Interactable = hasStaged && stagedPreview.Valid;
+
+        WarIntel.CollectOffensives(in snap, side, scratch.Offensives);
+        offensiveTable.SetItems(scratch.Offensives);
+
+        UpdateCommandFooter(seat, seated);
     }
 
-    private void OnDoctrineClicked(WarDoctrine doctrine)
+    private string PreviewText(out AvState state)
     {
-        if (!WarState.Available) return;
-        WarOrderResult res = WarState.SetDoctrine(doctrine);
-        lastOrderAccepted = res.Accepted;
-        AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
+        state = AvState.Info;
+        if (hasStaged)
+        {
+            state = !stagedPreview.Valid || stagedPreview.HasGapWarning ? AvState.Caution : AvState.Ready;
+            string line = stagedPreview.SummaryLine;
+            if (stagedPreview.Valid && stagedPreview.Verb == WarVerbKind.Posture && stagedPreview.OddsRatio > 0f)
+                line += " · " + AvNum.Fixed(stagedPreview.OddsRatio, 1) + "x ODDS";
+            return line;
+        }
+        if (mode == OrderMode.Offensive) return "Pick the target in the list, or click it on the map";
+        if (mode == OrderMode.Move) return selectedRegimentId == 0 ? "Pick the regiment to move" : "Pick the front it moves to";
+        return string.Empty;
+    }
+
+    private void UpdateCommandFooter(WarSeatView seat, bool seated)
+    {
+        if (mode == OrderMode.Offensive && MapPicker.IsBusy)
+            Console.Footer.Set(MapPicker.Prompt, AvState.Caution);
+        else if (!seat.HasPlayerSeat)
+            Console.Footer.Set("AI GENERAL IN COMMAND", AvState.Inert);
+        else if (!seated)
+            Console.Footer.Set("SEAT HELD BY " + seat.HolderName.ToUpperInvariant(), AvState.Caution);
+        else if (hasStaged)
+            Console.Footer.Set(stagedPreview.Valid ? "ORDER READY · CONFIRM TO SEND IT" : "ORDER NOT POSSIBLE · CHANGE IT",
+                stagedPreview.Valid ? AvState.Ready : AvState.Caution);
+        else
+            Console.Footer.Set("YOU HAVE COMMAND · PICK A FRONT AND AN ORDER", AvState.Ready);
+    }
+
+    private bool StagedFor(WarVerbKind verb, int frontId) =>
+        hasStaged && stagedOrder.Verb == verb && stagedOrder.FrontId == frontId;
+
+    private int PostureIndex()
+    {
+        WarFrontView f = FindFront(selectedFrontId);
+        if (f.Id == 0) return -1;
+        return (int)(StagedFor(WarVerbKind.Posture, f.Id) ? stagedOrder.Posture : f.Posture);
+    }
+
+    private int TempoIndex()
+    {
+        WarFrontView f = FindFront(selectedFrontId);
+        if (f.Id == 0) return -1;
+        return (int)(StagedFor(WarVerbKind.Aggressiveness, f.Id) ? stagedOrder.Aggressiveness : f.Aggressiveness);
+    }
+
+    private void StagePosture(WarPosture posture)
+    {
+        WarFrontView f = FindFront(selectedFrontId);
+        if (f.Id == 0) return;
+        ClearStaged();
+        mode = OrderMode.None;
+        if (posture == f.Posture) { Refresh(); return; }
+        Stage(new WarOrder { Side = WarState.LocalSide, Verb = WarVerbKind.Posture, FrontId = f.Id, Posture = posture });
+    }
+
+    private void StageTempo(WarAggressiveness tempo)
+    {
+        WarFrontView f = FindFront(selectedFrontId);
+        if (f.Id == 0) return;
+        ClearStaged();
+        mode = OrderMode.None;
+        if (tempo == f.Aggressiveness) { Refresh(); return; }
+        Stage(new WarOrder { Side = WarState.LocalSide, Verb = WarVerbKind.Aggressiveness, FrontId = f.Id, Aggressiveness = tempo });
+    }
+
+    private void StageOffensive(int zoneId)
+    {
+        if (zoneId == 0 || selectedFrontId == 0) return;
+        mode = OrderMode.Offensive;
+        selectedZoneId = zoneId;
+        Stage(new WarOrder { Side = WarState.LocalSide, Verb = WarVerbKind.Offensive, FrontId = selectedFrontId, ZoneId = zoneId, IsAirAssault = airAssault });
+    }
+
+    private void StageMove(int destFrontId)
+    {
+        if (selectedRegimentId == 0 || destFrontId == 0) return;
+        selectedDestFrontId = destFrontId;
+        Stage(new WarOrder { Side = WarState.LocalSide, Verb = WarVerbKind.Reassign, RegimentId = selectedRegimentId, TargetFrontId = destFrontId });
+    }
+
+    private void Stage(WarOrder order)
+    {
+        stagedOrder = order;
+        hasStaged = true;
+        RecomputeStagedPreview();
         Refresh();
     }
 
+    private void RecomputeStagedPreview()
+    {
+        stagedPreview = WarState.PreviewOrder(stagedOrder);
+        WarState.SetActivePreview(stagedPreview);
+    }
+
+    private void ToggleMode(OrderMode next)
+    {
+        ClearStaged();
+        selectedRegimentId = 0;
+        mode = mode == next ? OrderMode.None : next;
+        Refresh();
+    }
+
+    private void OnAirAssaultToggled()
+    {
+        airAssault = !airAssault;
+        if (selectedZoneId != 0) StageOffensive(selectedZoneId);
+        else Refresh();
+    }
+
+    private void OnConfirmClicked()
+    {
+        if (!hasStaged || !stagedPreview.Valid) return;
+        WarOrderResult result = WarState.SubmitOrder(stagedOrder);
+        Feedback(result, AvUiCue.Confirm);
+        if (result.Accepted)
+        {
+            DisarmTargetPicker();
+            ClearDraft();
+        }
+        Refresh();
+    }
+
+    private void CancelOrder()
+    {
+        DisarmTargetPicker();
+        ClearDraft();
+        Refresh();
+    }
+
+    private void ClearStaged()
+    {
+        hasStaged = false;
+        stagedOrder = default;
+        stagedPreview = default;
+        selectedZoneId = 0;
+        selectedDestFrontId = 0;
+        WarState.ClearActivePreview();
+    }
+
+    private void ClearDraft()
+    {
+        ClearStaged();
+        mode = OrderMode.None;
+        selectedRegimentId = 0;
+        airAssault = false;
+    }
+
+    private static AvColumn<StrFrontSitrepRow>[] FrontColumns() => new[]
+    {
+        new AvColumn<StrFrontSitrepRow>("FRONT", r => r.Name, weight: 1.4f),
+        new AvColumn<StrFrontSitrepRow>("STATUS", r => r.PostureText, fixedWidth: 82f, state: r => r.State),
+        new AvColumn<StrFrontSitrepRow>("TEMPO", r => r.TempoText, fixedWidth: 74f),
+        new AvColumn<StrFrontSitrepRow>("FORCE", r => r.ForceText, align: TextAlignmentOptions.MidlineRight, fixedWidth: 56f),
+    };
+
+    private static AvColumn<WarRegimentView>[] RegimentColumns(bool withStatus)
+    {
+        var name = new AvColumn<WarRegimentView>("REGIMENT", r => "REG " + r.Id.ToString(CultureInfo.InvariantCulture), weight: 1f);
+        var role = new AvColumn<WarRegimentView>("ROLE", r => StrGeneralSeatModel.RoleLabel(r.Role), fixedWidth: 52f);
+        var ready = new AvColumn<WarRegimentView>("READY", r => AvNum.PercentWhole(r.Readiness), align: TextAlignmentOptions.MidlineRight,
+            fixedWidth: 52f, state: r => ReadinessState(r.Readiness));
+        var units = new AvColumn<WarRegimentView>("UNITS", r => r.UnitCount.ToString(CultureInfo.InvariantCulture),
+            align: TextAlignmentOptions.MidlineRight, fixedWidth: 46f);
+        if (!withStatus) return new[] { name, role, ready, units };
+        var status = new AvColumn<WarRegimentView>("STATUS", r => r.EtaSeconds > 0.5f
+            ? "EN ROUTE " + AvNum.Clock(Mathf.Ceil(r.EtaSeconds))
+            : r.Role == WarRegimentRole.Reserve ? "IN RESERVE" : "ON THE LINE", fixedWidth: 104f,
+            state: r => r.EtaSeconds > 0.5f ? AvState.Caution : AvState.Info);
+        return new[] { name, role, ready, units, status };
+    }
+
+    private static string ZoneTitle(WarZoneView z) =>
+        string.IsNullOrEmpty(z.Name) ? "ZONE " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name.ToUpperInvariant();
+
+    private static AvState ReadinessState(float readiness) =>
+        readiness >= 0.65f ? AvState.Ready : readiness >= 0.35f ? AvState.Info : AvState.Caution;
+
+    private static int RowIndex(List<StrFrontSitrepRow> rows, int frontId)
+    {
+        for (int i = 0; i < rows.Count; i++) if (rows[i].FrontId == frontId) return i;
+        return -1;
+    }
 }

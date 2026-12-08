@@ -27,6 +27,7 @@ Four support families tied directly to live map sites — destroying a site take
 - **VS-4 Skylark:** rebuilt cockpit tub, HOTAS, seat and canopy.
 - **KY-44 Groza:** role presets, improved auto-aiming and radial target cycling, welded mesh and LOD fixes, and canopy wipers.
 - **Vanguard:** realistic 3D/PBR store and blueprint models and updated icons.
+- **ASAT-79 Apogee** is back as a Vanguard store on ARM1 stations, with its own two-stage model: zoom-climb above 8.5 km, faster than Mach 1, 20–75° nose-up, and fire. The booster and the clamshell shroud drop away, and at 30 km the kill vehicle destroys the hostile satellite. Fired outside that envelope it self-destructs.
 - **Gigafly anomaly:** hangar toggle under **MISC > SPOOKTOBER**, AK turret, and native URP/Lit visuals.
 
 ### 🖥️ Rebuilt UI & smoother frames
