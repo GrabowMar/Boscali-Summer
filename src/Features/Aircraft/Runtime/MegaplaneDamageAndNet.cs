@@ -149,12 +149,10 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         {
             AeroPart part = parts[i];
             index[part] = i;
-            string n = part.name;
             Transform above = part.transform.parent;
             AeroPart holder = above != null ? above.GetComponentInParent<AeroPart>(true) : null;
             if (holder != null && holder.gameObject != gameObject) mount[part] = holder;
             part.onPartDetached += Separate;
-            if (n == "fuselage_F" || n.StartsWith("wing2_") || n.StartsWith("gearbay_")) part.onParentDetached += LoseMount;
             part.onApplyDamage += e => dirty.Add(part);
         }
         // Lift, pitch and yaw come from the Groza's own surfaces: each hitbox mesh's planform, at its span station.
@@ -162,7 +160,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         {
             if (box.Owner == null || !index.TryGetValue(box.Owner, out int i) || !box.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) continue;
             string n = mf.name;
-            Bounds local = Planform(mf);
+            Bounds local = InFrame(transform, mf.transform, mf.sharedMesh.bounds);
             float area = local.size.x * local.size.z;
             if (n.StartsWith("Wing_") || n.StartsWith("Flap_") || n.StartsWith("Aileron_"))
             {
@@ -188,12 +186,12 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         }
     }
 
-    private Bounds Planform(MeshFilter mf)
+    // A node's local box as a box in another frame's axes (its eight corners).
+    internal static Bounds InFrame(Transform frame, Transform node, Bounds b)
     {
-        Bounds b = mf.sharedMesh.bounds;
-        var local = new Bounds(transform.InverseTransformPoint(mf.transform.TransformPoint(b.center)), Vector3.zero);
+        var local = new Bounds(frame.InverseTransformPoint(node.TransformPoint(b.center)), Vector3.zero);
         for (int c = 0; c < 8; c++)
-            local.Encapsulate(transform.InverseTransformPoint(mf.transform.TransformPoint(b.center +
+            local.Encapsulate(frame.InverseTransformPoint(node.TransformPoint(b.center +
                 Vector3.Scale(b.extents, new Vector3((c & 1) * 2 - 1, (c >> 1 & 1) * 2 - 1, (c >> 2) * 2 - 1)))));
         return local;
     }
@@ -331,21 +329,37 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         if (fx == null) fx = GetComponent<MegaplaneFx>();
         if (fx != null) fx.Breaking(part);
         aircraft.DetachPart(part.id, v, pos - aircraft.transform.position);
+        LoseMounts();
     }
 
-    private void LoseMount(UnitPart part)
+    // Held by a section they do not hang from in the part tree: islands kept on the root (stable part IDs) and the tail
+    // booms (aft-fuselage children built onto the wing roots). They go when it goes, and fall with it.
+    private static readonly (string part, string host)[] Hung = {
+        ("pod4_L", "wing2_L"), ("pod4_R", "wing2_R"), ("innerFlap_L", "gearbay_L"), ("innerFlap_R", "gearbay_R"),
+        ("noseAssist_L", "fuselage_F"), ("noseAssist_R", "fuselage_F"), ("nozzle_L", "engine_L"), ("nozzle_R", "engine_R")
+    };
+
+    // From Break, not the native detach event: a dedicated server never runs the detach (RpcBreakPart needs a client).
+    private void LoseMounts()
     {
-        if (!aircraft.IsServer) return;
-        if (part.name == "fuselage_F")
-        {
-            foreach (AeroPart panel in forebody) Break(panel);
-            foreach (AeroPart mounted in parts)
-                if (mounted != null && (mounted.name == "noseAssist_L" || mounted.name == "noseAssist_R")) Break(mounted);
-        }
-        if (part.name == "wing2_L" || part.name == "wing2_R")
-            Break(FindPart("pod4_" + part.name[part.name.Length - 1]));
-        if (part.name == "gearbay_L" || part.name == "gearbay_R")
-            Break(FindPart("innerFlap_" + part.name[part.name.Length - 1]));
+        if (Lost("fuselage_F")) foreach (AeroPart panel in forebody) Break(panel);
+        // The tailplane bridges both fin tips: losing either tears it free, to fall on its own (joined to one side it
+        // would sweep through the other fin).
+        if (Lost("vstab1_L") || Lost("vstab1_R")) Break(FindPart("hstab"));
+        foreach (var (part, host) in Hung) if (Lost(host)) Break(FindPart(part));
+    }
+
+    private bool Lost(string name)
+    {
+        AeroPart p = FindPart(name);
+        return p != null && Gone(p);
+    }
+
+    // The section a separating part was held by and left with, if any.
+    private AeroPart HostOf(UnitPart part)
+    {
+        foreach (var (name, host) in Hung) if (name == part.name && Lost(host)) return FindPart(host);
+        return null;
     }
 
     private void Separate(UnitPart part)
@@ -357,6 +371,8 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
             if (!set.Contains(hull))
                 foreach (Collider c in piece) Physics.IgnoreCollision(c, hull);
         ScaleEffects(part.transform);
+        // Forebody panels carry their own release aerodynamics.
+        if (!part.TryGetComponent(out MegaplaneForebodyPanel _)) part.gameObject.AddComponent<MegaplaneDebris>().Host = HostOf(part);
 
         // The snap of the joint: a jolt toward the lost side, as large as the share of the airframe that left.
         if (aircraft.LocalSim && aircraft.rb != null && !aircraft.rb.isKinematic)
@@ -479,6 +495,86 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
 
 // Marks a breakaway piece cut from a host section's art (MegaplaneTemplate.Fragments): light, effects kept small.
 internal sealed class MegaplaneFragment : MonoBehaviour { }
+
+// A separated section, on every peer that runs the detach. Native AeroPart.Detach gives it a body but leaves the parts
+// riding on it bound to the hull's body (their air loads and blasts kept pushing the hull), and brakes all debris with one
+// linear drag (2 g at cruise, 65 m/s terminal for a fence and a whole wing alike). Here riders follow the piece, a part
+// leaving with the section that held it (MegaplaneDamage.Hung) joins that section's body, and the air pushes on the
+// piece's own box faces: dense pods drop, broad panels flutter, and a pressure centre ahead of the middle turns anything
+// edge-on across the flow, so pieces tumble about their own centre of mass.
+internal sealed class MegaplaneDebris : MonoBehaviour
+{
+    // Flat-plate faces (Cd ~1), the pressure centre a fifth of the box toward the leading faces; the cap keeps light trim stable.
+    // shortcut: one bounding box per piece, so an L-shaped one (a wing root with its boom) falls slower than its shape
+    // would; give each joined section its own box if such pieces visibly float.
+    private const float Lead = .2f, MaxDecel = 30f, JoinWindow = .5f;
+    internal AeroPart Host;
+    internal float Mass { get; private set; }
+    private Rigidbody body;
+    private Vector3 center, size, faces;
+    private float born;
+
+    private void FixedUpdate()
+    {
+        if (body == null)
+        {
+            if (!TryGetComponent(out body)) return; // AeroPart.Detach adds it right after onPartDetached
+            born = Time.time;
+            body.drag = 0f;
+            Measure();
+        }
+        if (Host != null && Time.time - born < JoinWindow && Join()) return;
+        if (body.isKinematic || body.IsSleeping()) return;
+
+        Vector3 middle = transform.TransformPoint(center);
+        Vector3 v = body.GetPointVelocity(middle);
+        float speed = v.magnitude;
+        if (speed < 1f) return;
+        Vector3 flow = transform.InverseTransformDirection(v) / speed;
+        Vector3 push = -Vector3.Scale(faces, Vector3.Scale(flow, new Vector3(Mathf.Abs(flow.x), Mathf.Abs(flow.y), Mathf.Abs(flow.z))));
+        float q = .5f * LevelInfo.GetAirDensity(middle.GlobalY()) * speed * speed;
+        Vector3 force = Vector3.ClampMagnitude(transform.TransformDirection(push) * q, Mass * MaxDecel);
+        body.AddForceAtPosition(force, transform.TransformPoint(center + Vector3.Scale(flow, size) * Lead));
+    }
+
+    // Riders onto this body, its mass back to the sum of its parts, its box from the colliders it carries.
+    internal void Measure()
+    {
+        float mass = 0f;
+        foreach (UnitPart rider in GetComponentsInChildren<UnitPart>(true))
+        {
+            rider.rb = body;
+            mass += rider.mass;
+        }
+        Mass = Mathf.Max(mass, 1f);
+        body.mass = Mass;
+        var box = new Bounds();
+        bool any = false;
+        foreach (MeshCollider c in GetComponentsInChildren<MeshCollider>())
+        {
+            if (!c.enabled || c.sharedMesh == null) continue;
+            Bounds b = MegaplaneDamage.InFrame(transform, c.transform, c.sharedMesh.bounds);
+            if (any) box.Encapsulate(b); else box = b;
+            any = true;
+        }
+        center = box.center;
+        size = box.size;
+        faces = new Vector3(size.y * size.z, size.x * size.z, size.x * size.y);
+    }
+
+    // Island and section left in the same breakup: they fall as the one body they were.
+    private bool Join()
+    {
+        if (!Host.IsDetached()) return false;
+        Rigidbody hostBody = Host.GetComponentInParent<Rigidbody>();
+        if (hostBody == null || hostBody == body || !hostBody.TryGetComponent(out MegaplaneDebris piece)) return false;
+        transform.SetParent(Host.transform, true);
+        DestroyImmediate(body);
+        if (piece.body != null) piece.Measure();
+        Destroy(this);
+        return true;
+    }
+}
 
 [NetworkMessage]
 internal struct MegaplaneDamageSeed
