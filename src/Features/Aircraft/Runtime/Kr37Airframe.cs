@@ -961,33 +961,37 @@ internal sealed class Kr37CollisionFilter : MonoBehaviour
     {
         if (aircraft != null && (colliders == null || colliders.Length < 2))
             colliders = aircraft.GetComponentsInChildren<Collider>(true);
-        if (colliders == null || colliders.Length < 2) return;
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            Collider a = colliders[i];
-            if (a == null) continue;
-            for (int j = i + 1; j < colliders.Length; j++)
-            {
-                Collider b = colliders[j];
-                if (b != null && a != b) Physics.IgnoreCollision(a, b, true);
-            }
-        }
+        // Stores (drop tanks, bay missiles) spawn after the prefab and parts unparent at runtime, so gather from every live part too.
+        var all = new HashSet<Collider>(colliders ?? Array.Empty<Collider>());
+        if (aircraft != null && aircraft.partLookup != null)
+            foreach (UnitPart part in aircraft.partLookup)
+                if (part != null) all.UnionWith(part.GetComponentsInChildren<Collider>(true));
+        all.Remove(null);
+        if (all.Count < 2) return;
+        var list = new List<Collider>(all);
+        for (int i = 0; i < list.Count; i++)
+            for (int j = i + 1; j < list.Count; j++)
+                Physics.IgnoreCollision(list[i], list[j], true);
     }
 }
 
 internal static class Kr37Hangars
 {
+    private static readonly string[] BayKeys = { "Darkreach", "QuadVTOL1" };
+
     internal static void Include(Hangar hangar)
     {
         AircraftDefinition aircraft = Kr37Template.Definition;
         AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
         if (aircraft == null || available == null) return;
 
-        bool allowed = MissionProfile.AllowsModule(Kr37Template.Subsystem);
+        // Fighter shelter doors close on the 19 m hull and snap the radome and booms, so only bays sized for a Darkreach or a Tarantula take it.
+        bool allowed = MissionProfile.AllowsModule(Kr37Template.Subsystem) &&
+                       Array.Exists(available, d => d != null && Array.IndexOf(BayKeys, d.jsonKey) >= 0);
         int index = Array.IndexOf(available, aircraft);
         if (allowed)
         {
-            if (index >= 0 || !Array.Exists(available, d => d != null && d.jsonKey == Kr37Template.DonorKey)) return;
+            if (index >= 0) return;
             Array.Resize(ref available, available.Length + 1);
             available[available.Length - 1] = aircraft;
             hangar.availableAircraft = available;

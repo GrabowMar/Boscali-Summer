@@ -56,6 +56,26 @@ internal static class Kr37SetComplexPhysicsPatch
     }
 }
 
+// Loadout stores spawn after the airframe; without this a drop tank or bay missile collides with the hull and snaps its joints.
+[HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.SpawnWeapons))]
+internal static class Kr37SpawnWeaponsPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(Aircraft ___aircraft)
+    {
+        try
+        {
+            if (___aircraft == null || !Kr37Template.Is(___aircraft)) return;
+            if (___aircraft.TryGetComponent(out Kr37CollisionFilter filter) && filter != null)
+                filter.IgnoreInternalContacts();
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Kr37SpawnWeaponsPatch), e);
+        }
+    }
+}
+
 [HarmonyPatch]
 internal static class Kr37NozzleGaugePatch
 {
