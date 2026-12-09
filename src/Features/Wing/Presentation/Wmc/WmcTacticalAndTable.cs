@@ -1162,7 +1162,7 @@ internal sealed class WmcCommandCard : AvPart
 
 internal sealed class WmcScopeBar : AvPart
 {
-    private const float KeyW = 44f, AllW = 40f, ChipMax = 112f, ChipGap = 4f, ListBtnW = 54f, ButtonH = 28f, ListBtnH = 26f;
+    private const float KeyW = 44f, AllW = 40f, ChipMax = 112f, ChipGap = 4f, ListBtnW = 28f, ButtonH = 28f, ListBtnH = 26f;
     private readonly TMP_Text key;
     private readonly AvControl allChip, listToggle;
     private readonly AvControl[] elementChips = new AvControl[ElementRoster.MaxElements];
@@ -1180,9 +1180,11 @@ internal sealed class WmcScopeBar : AvPart
         allChip = MakePill("ALL", PickAll, "Orders go to the whole wing.");
         for (int e = 0; e < elementChips.Length; e++)
         { int k = e; elementChips[e] = MakePill(ElementRoster.Letter(e), () => PickElement(k), null); elementChips[e].gameObject.SetActive(false); }
-        listToggle = AvControl.Make(Rect, new AvControl.Spec("List −", onListToggle, AvButtonStyle.Quiet));
+        listToggle = AvControl.Make(Rect, new AvControl.Spec("", onListToggle, AvButtonStyle.Quiet, AvIcon.ListDetails));
         listToggle.SingleLine(); listToggle.Bracket = 0f; listToggle.Help = "Show or hide the flight list.";
         listToggle.SetRadius(0f);
+        listToggle.SetGlyphSize(14f);
+        listToggle.Latched = true;
         Restyle();
     }
 
@@ -1195,7 +1197,7 @@ internal sealed class WmcScopeBar : AvPart
         return c;
     }
 
-    public void SetCollapsed(bool collapsed) => listToggle.Label = collapsed ? "List +" : "List −";
+    public void SetCollapsed(bool collapsed) => listToggle.Latched = !collapsed;
     public override float Measure(float w) => 30f;
 
     public override void Place(AvSlot slot)

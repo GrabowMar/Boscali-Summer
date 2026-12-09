@@ -284,6 +284,7 @@ internal sealed partial class CommsMfdPanel
 
         public readonly PenSwatch[] Swatches;
         public readonly AvControl[] Widths;
+        private readonly Image[] widthBars;
         private readonly TMP_Text inkKey, lineKey;
         private float widthsX;
 
@@ -301,10 +302,21 @@ internal sealed partial class CommsMfdPanel
                 Swatches[i].Clicked += () => pickInk(ink);
             }
             Widths = new AvControl[widthNames.Length];
+            widthBars = new Image[widthNames.Length];
             for (int i = 0; i < widthNames.Length; i++)
             {
                 int w = i;
-                Widths[i] = AvControl.Make(Rect, new AvControl.Spec(widthNames[i], () => pickWidth(w)));
+                Widths[i] = AvControl.Make(Rect, new AvControl.Spec("", () => pickWidth(w)));
+                Widths[i].SetRadius(0f);
+                Widths[i].Help = widthNames[i] + " line width.";
+                Image bar = AvLay.Solid(Widths[i].Rect, "StrokeBar", Color.white);
+                bar.raycastTarget = false;
+                float strokeH = i == 0 ? 1.5f : i == 1 ? 3f : 5f;
+                RectTransform br = bar.rectTransform;
+                br.anchorMin = br.anchorMax = br.pivot = new Vector2(0.5f, 0.5f);
+                br.sizeDelta = new Vector2(18f, strokeH);
+                br.anchoredPosition = Vector2.zero;
+                widthBars[i] = bar;
             }
             Restyle();
         }
@@ -333,12 +345,29 @@ internal sealed partial class CommsMfdPanel
             AvLay.Place(lineKey.rectTransform, widthsX, 0f, Mathf.Max(0f, s.W - widthsX), KeyH);
         }
 
+        public void SetWidth(int selected)
+        {
+            if (Widths == null) return;
+            for (int i = 0; i < Widths.Length; i++)
+            {
+                bool on = i == selected;
+                Widths[i].Latched = on;
+                if (widthBars[i] != null)
+                    widthBars[i].color = on ? AvInk.Select : AvInk.Ink;
+            }
+        }
+
         public override void Restyle()
         {
             inkKey.color = lineKey.color = AvInk.Muted;
             if (Swatches == null) return;
             foreach (PenSwatch s in Swatches) s.Restyle();
-            foreach (AvControl w in Widths) w.Restyle();
+            for (int i = 0; i < Widths.Length; i++)
+            {
+                Widths[i].Restyle();
+                if (widthBars[i] != null)
+                    widthBars[i].color = Widths[i].Latched ? AvInk.Select : AvInk.Ink;
+            }
         }
     }
 

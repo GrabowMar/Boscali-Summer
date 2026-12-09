@@ -148,14 +148,14 @@ internal sealed class WmcPanel : MfdPage, IWingService
         headerTelemetry = AvText.Make(console.Root, "Telemetry", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(headerTelemetry, false);
         headerTelemetry.overflowMode = TextOverflowModes.Ellipsis;
-        AvLay.Place(headerTelemetry.rectTransform, 108f, 11f, AvTokens.PanelWidth - 16f - 156f - 12f - 108f, 18f);
+        AvLay.Place(headerTelemetry.rectTransform, 108f, 11f, AvTokens.PanelWidth - 16f - 102f - 12f - 108f, 18f);
         headerTelemetry.color = AvInk.Dim;
         console.Ticker.Register(new AvRestyleHook(() =>
         {
             if (headerTelemetry != null) headerTelemetry.color = headerStale ? AvInk.State(AvState.Danger) : AvInk.Dim;
         }));
         fitBar = new WmcCameraBar(console.Root, () => fitStep, PressCamera);
-        console.HeaderRight(fitBar, 156f);
+        console.HeaderRight(fitBar, 102f);
         SetFit(WmcMap.Following ? 2 : 0);
     }
 
@@ -420,7 +420,7 @@ internal sealed class WmcCameraBar : AvPart
     public WmcCameraBar(RectTransform parent, Func<int> getter, Action<int> set)
     {
         Rect = AvLay.Child(parent, "CameraBar");
-        seg = AvSegmented.Strip(Rect, new[] { "Fit", "All", "Follow" }, getter, set);
+        seg = AvSegmented.IconStrip(Rect, new[] { AvIcon.Maximize, AvIcon.World, AvIcon.CurrentLocation }, getter, set, 14.5f);
         string[] tips = { "Frame your aircraft and wing on the map.", "Show the whole map.", "Follow your aircraft on the map." };
         for (int i = 0; i < seg.Options.Length; i++) seg.Options[i].Help = tips[i];
     }

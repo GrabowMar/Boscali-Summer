@@ -1251,9 +1251,10 @@ internal static partial class VanillaMfdRebuild
             public ReachStripPart(RectTransform parent, Action<int> setRange, Action toggleReach)
             {
                 Rect = AvLay.Child(parent, "ReachStrip");
-                reachButton = AvControl.Make(Rect, new AvControl.Spec("Reach", toggleReach, AvButtonStyle.Toggle, AvIcon.Target), "pill");
+                reachButton = AvControl.Make(Rect, new AvControl.Spec("", toggleReach, AvButtonStyle.Toggle, AvIcon.Target), "pill");
                 reachButton.SingleLine();
                 reachButton.SetRadius(0f);
+                reachButton.SetGlyphSize(14.5f);
                 reachButton.Help = "Reach: list only contacts the selected weapon can engage right now.";
                 divider = AvLay.Solid(Rect, "Divider", GlassKit.Hairline());
                 string[] labels = { "All", "10 km", "25 km", "50 km", "100 km" };
@@ -1272,7 +1273,7 @@ internal static partial class VanillaMfdRebuild
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                float reachW = Mathf.Clamp(reachButton.PreferredWidth, 68f, 88f);
+                float reachW = 30f;
                 AvLay.Place(reachButton.Rect, 0f, 0f, reachW, RowH);
                 float sepX = reachW + 6f;
                 AvLay.Place(divider.rectTransform, sepX, 6f, 1f, RowH - 12f);

@@ -85,21 +85,27 @@ internal sealed partial class CommsMfdPanel
         var drawCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, brackets: false));
         AvFlow f = drawCard.Flow;
 
-        var deck = f.Add(new AvButtonGrid(f.Content, 4, AvGridTokens.Row, 6f));
+        var deck = f.Add(new AvButtonGrid(f.Content, 11, AvGridTokens.Row, 2f));
         toolButtons = new AvControl[ToolRow.Length + 2];
         for (int i = 0; i < ToolRow.Length; i++)
         {
             CommsTool tool = ToolRow[i];
-            toolButtons[i] = deck.Add(new AvControl.Spec(ToolLabel(tool), () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]));
+            toolButtons[i] = deck.Add(new AvControl.Spec("", () => comms.ToggleTool(tool), AvButtonStyle.Default, ToolIcons[i]));
+            toolButtons[i].SetGlyphSize(15f);
+            toolButtons[i].SetRadius(0f);
             toolButtons[i].Help = ToolTips[i];
         }
-        toolButtons[ToolRow.Length] = deck.Add(new AvControl.Spec("Undo", () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
+        toolButtons[ToolRow.Length] = deck.Add(new AvControl.Spec("", () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
+        toolButtons[ToolRow.Length].SetGlyphSize(15f);
+        toolButtons[ToolRow.Length].SetRadius(0f);
         toolButtons[ToolRow.Length].Help = "Undo: take back your most recent mark.";
-        toolButtons[ToolRow.Length + 1] = deck.Add(new AvControl.Spec("Tool off", () =>
+        toolButtons[ToolRow.Length + 1] = deck.Add(new AvControl.Spec("", () =>
         {
             comms.SetTool(CommsTool.None);
             comms.ClearMeasure();
         }, AvButtonStyle.Quiet, AvIcon.X));
+        toolButtons[ToolRow.Length + 1].SetGlyphSize(15f);
+        toolButtons[ToolRow.Length + 1].SetRadius(0f);
         toolButtons[ToolRow.Length + 1].Help = "Tool off: give the map back its normal clicks. ESC does the same.";
 
         var inks = new Color[CommsCatalog.Pens.Length];
@@ -153,7 +159,7 @@ internal sealed partial class CommsMfdPanel
         for (int i = 0; i < ToolRow.Length; i++) toolButtons[i].Latched = tool == ToolRow[i];
         if (pingGrid != null) pingGrid.SetSelected(tool == CommsTool.Ping ? pingKind : -1);
         for (int i = 0; i < penRow.Swatches.Length; i++) penRow.Swatches[i].Selected = penInk == i;
-        for (int i = 0; i < penRow.Widths.Length; i++) penRow.Widths[i].Latched = penWidth == i;
+        penRow.SetWidth(penWidth);
 
         if (tool != shownTool || (tool == CommsTool.Ping && pingKind != shownPingKind))
         {

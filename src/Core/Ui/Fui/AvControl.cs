@@ -22,6 +22,7 @@ public sealed class AvControl : MonoBehaviour
     private AvHit hit;
     private string classes, baseClass;
     private bool hover, pressed, latched, armed, interactable = true, iconRight, iconOnly;
+    private float customGlyphSize;
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
     private AvHelpTip tip;
@@ -139,11 +140,19 @@ public sealed class AvControl : MonoBehaviour
     public AvUiCue Cue { get => cue; set { cue = value; hit.Cue = value; } }
     public TMP_Text Glyph => glyph;
 
+    public void SetGlyphSize(float size)
+    {
+        customGlyphSize = size;
+        if (glyph != null && size > 0f) glyph.fontSize = size;
+        hasCachedW = false;
+    }
+
     public void SetIcon(AvIcon icon)
     {
         if (glyph != null && icon != AvIcon.None)
         {
-            AvIcons.Set(glyph, icon, baseClass == "tab" ? 12f : AvGridTokens.IconInline);
+            float size = customGlyphSize > 0f ? customGlyphSize : (baseClass == "tab" ? 12f : AvGridTokens.IconInline);
+            AvIcons.Set(glyph, icon, size);
             glyph.color = text.color;
             hasCachedW = false;
         }
@@ -253,13 +262,22 @@ public sealed class AvControl : MonoBehaviour
             frame.Radius = 0f;
             frame.SetVerticesDirty();
         }
+        bool hasGlyphColorOverride = false;
+        if (iconOnly && interactable && !accent.HasValue && (latched || armed))
+        {
+            Color selectInk = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            back = Color.Lerp(back, selectInk, hover ? 0.24f : 0.16f);
+            edge = Color.Lerp(edge, selectInk, 0.72f);
+            ink = Color.Lerp(Color.white, selectInk, 0.28f);
+            hasGlyphColorOverride = true;
+        }
         frame.Stroke = edge.a > 0f ? 1f : 0f;
         frame.Paint(back, edge);
         text.color = ink;
         if (!isTab && (latched || (hover && interactable)))
         {
             Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-            frame.SetBracket(4f, select.WithAlpha(0.35f));
+            frame.SetBracket(4f, select.WithAlpha(hasGlyphColorOverride ? 0.55f : 0.35f));
         }
         else
         {

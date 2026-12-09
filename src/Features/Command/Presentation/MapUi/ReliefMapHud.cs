@@ -13,15 +13,20 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 internal static class ReliefMapHud
 {
     private const float Inset = 12f;
-    private const float ViewH = 34f;
-    private const float LegendH = 38f;
+    private const float ViewH = 36f;
+    private const float LegendH = 36f;
     private const float TelemetryH = 26f;
     private const float TelemetryMinW = 408f;
     private const float BtnH = 26f;
-    private const float TiltW = 46f;
-    private const float TiltLiveW = 70f;
-    private const float FollowW = 62f;
-    private const float HelpW = 26f;
+    private const float IconBtnW = 28f;
+    private const float IconGap = 3f;
+    private const float ZoomWellW = 40f;
+    private const float TiltW = 28f;
+    private const float TiltLiveW = 56f;
+    private const float FollowW = 28f;
+    private const float HelpW = 28f;
+    private const float LegendShapesW = 92f;
+    private const float LegendScaleX = 104f;
     private const float PopoverW = 364f;
     private const float PopoverH = 82f;
 
@@ -30,14 +35,14 @@ internal static class ReliefMapHud
     private static readonly char[] telBuf = new char[160];
 
     private static RectTransform viewRoot, legendRoot, telemetryRoot, helpPopover;
-    private static AvFrame viewFrame, legendFrame, telemetryFrame, helpFrame;
+    private static AvFrame viewFrame, zoomWell, legendFrame, telemetryFrame, helpFrame;
     private static AvControl northBtn, topBtn, fitBtn, zoomOutBtn, zoomInBtn, tiltBtn, followBtn, helpBtn;
     private static Image sep1, sep2, legendSep;
-    private static TMP_Text needle, zoomLabel;
+    private static TMP_Text needle, zoomLabel, tiltPitchLabel;
     private static float tiltStartX;
 
-    private static AvVector compassVector, legendVector, scaleVector;
-    private static TMP_Text oursLabel, enemyLabel, neutralLabel, unknownLabel, scaleLabel, telemetryLabel;
+    private static AvVector compassVector, topVector, tiltVector, legendVector, scaleVector;
+    private static TMP_Text scaleLabel, telemetryLabel;
     private static TMP_Text helpHeader;
     private static readonly TMP_Text[] helpKeys = new TMP_Text[8];
     private static readonly TMP_Text[] helpDescs = new TMP_Text[8];
@@ -235,8 +240,15 @@ internal static class ReliefMapHud
         {
             lastTiltedLabel = tilted;
             lastTiltLabelDeg = pitchDeg;
-            tiltBtn.Label = tilted ? "3D " + AvNum.Fixed(pitchDeg, 0) + "°" : "3D";
+            if (tiltPitchLabel != null)
+            {
+                tiltPitchLabel.gameObject.SetActive(tilted);
+                if (tilted) AvText.Set(tiltPitchLabel, AvNum.Fixed(pitchDeg, 0) + "°");
+            }
+            RedrawTiltVector(drawing, tilted);
         }
+        RedrawTopVector(drawing, topDown);
+
         if (tilted != lastTiltedLayout)
         {
             lastTiltedLayout = tilted;
@@ -245,9 +257,6 @@ internal static class ReliefMapHud
 
         followBtn.Interactable = ownAlive;
         followBtn.Latched = following;
-        followBtn.Help = ownAlive
-            ? (drawing ? "Follow your aircraft on the map." : "Center and follow your aircraft on the 2D map.")
-            : "Follow your aircraft on the map (no active ownship).";
 
         helpBtn.Latched = helpOpen;
         int zoom10 = Mathf.RoundToInt(zoom * 10f);
@@ -265,12 +274,12 @@ internal static class ReliefMapHud
         float cy = -(ViewH - BtnH) * 0.5f;
         float tw = tilted ? TiltLiveW : TiltW;
         MfdChromeLay.Place(tiltBtn.Rect, new Rect(x, cy, tw, BtnH));
-        x += tw + 2f;
+        x += tw + IconGap;
         MfdChromeLay.Place(followBtn.Rect, new Rect(x, cy, FollowW, BtnH));
-        x += FollowW + 2f;
+        x += FollowW + IconGap;
         MfdChromeLay.Place(helpBtn.Rect, new Rect(x, cy, HelpW, BtnH));
-        x += HelpW + 2f;
-        viewRoot.sizeDelta = new Vector2(x + 2f, ViewH);
+        x += HelpW + 6f;
+        viewRoot.sizeDelta = new Vector2(x, ViewH);
     }
 
     private static void RefreshScaleAndTelemetry(DynamicMap map, bool drawing, Aircraft own)
@@ -564,27 +573,27 @@ internal static class ReliefMapHud
         Rgba unknown = AvStyleHost.FuiColor("caution", AvTheme.Warning).ToRgba();
 
         float cy = LegendH * 0.5f;
-        // Ours: 13x9 blue rect with translucent fill + center pip
-        DrawSolidRect(b, 12f, cy - 4.5f, 13f, 9f, ours.WithAlpha(0.20f));
-        DrawRectOutline(b, 12f, cy - 4.5f, 13f, 9f, 1.5f, ours);
-        DrawSolidRect(b, 17.5f, cy - 1f, 2f, 2f, ours);
+        // Ours: 12x9 blue rect with translucent fill + center pip
+        DrawSolidRect(b, 12f, cy - 4.5f, 12f, 9f, ours.WithAlpha(0.22f));
+        DrawRectOutline(b, 12f, cy - 4.5f, 12f, 9f, 1.5f, ours);
+        DrawSolidRect(b, 17f, cy - 1f, 2f, 2f, ours);
 
         // Enemy: red diamond with translucent fill + center pip
-        b.Add(75f, cy, 70f, cy + 5f, 65f, cy, 70f, cy - 5f,
-            enemy.WithAlpha(0.20f), enemy.WithAlpha(0.20f), enemy.WithAlpha(0.20f), enemy.WithAlpha(0.20f));
-        AvStrokes.Diamond(b, 70f, cy, 5f, 1.5f, enemy);
-        DrawSolidRect(b, 69f, cy - 1f, 2f, 2f, enemy);
+        b.Add(43f, cy, 38f, cy + 5f, 33f, cy, 38f, cy - 5f,
+            enemy.WithAlpha(0.22f), enemy.WithAlpha(0.22f), enemy.WithAlpha(0.22f), enemy.WithAlpha(0.22f));
+        AvStrokes.Diamond(b, 38f, cy, 5f, 1.5f, enemy);
+        DrawSolidRect(b, 37f, cy - 1f, 2f, 2f, enemy);
 
         // Neutral: 10x10 green square with translucent fill + center pip
-        DrawSolidRect(b, 124f, cy - 5f, 10f, 10f, neutral.WithAlpha(0.20f));
-        DrawRectOutline(b, 124f, cy - 5f, 10f, 10f, 1.5f, neutral);
-        DrawSolidRect(b, 128f, cy - 1f, 2f, 2f, neutral);
+        DrawSolidRect(b, 52f, cy - 5f, 10f, 10f, neutral.WithAlpha(0.22f));
+        DrawRectOutline(b, 52f, cy - 5f, 10f, 10f, 1.5f, neutral);
+        DrawSolidRect(b, 56f, cy - 1f, 2f, 2f, neutral);
 
         // Unknown: dashed amber circle with translucent fill + center crosshair
-        AvStrokes.Ring(b, 192f, cy, 2.2f, 8, 4.4f, unknown.WithAlpha(0.20f));
-        AvStrokes.DashedRing(b, 192f, cy, 5f, 6, 0.55f, 1.5f, unknown);
-        AvStrokes.Line(b, 190f, cy, 194f, cy, 1f, unknown);
-        AvStrokes.Line(b, 192f, cy - 2f, 192f, cy + 2f, 1f, unknown);
+        AvStrokes.Ring(b, 76f, cy, 2.2f, 8, 4.4f, unknown.WithAlpha(0.22f));
+        AvStrokes.DashedRing(b, 76f, cy, 5f, 6, 0.55f, 1.5f, unknown);
+        AvStrokes.Line(b, 74f, cy, 78f, cy, 1f, unknown);
+        AvStrokes.Line(b, 76f, cy - 2f, 76f, cy + 2f, 1f, unknown);
 
         legendVector.Commit();
     }
@@ -706,74 +715,90 @@ internal static class ReliefMapHud
         AvLay.Fill(viewFrame.rectTransform);
         viewFrame.raycastTarget = true;
 
-        float x = 4f;
+        float x = 6f;
         float cy = -(ViewH - BtnH) * 0.5f;
 
-        northBtn = ToolbarBtn(viewRoot, "", AvIcon.ArrowUp, ReliefNavigator.North,
-            "Compass: points north. Click for North-Up; click again while North-Up for top-down.", ref x, cy, 26f);
+        northBtn = ToolbarIconBtn(viewRoot, AvIcon.ArrowUp, ReliefNavigator.North, ref x, cy, IconBtnW, 13f);
         needle = northBtn.Glyph;
         compassVector = AvVector.Create(northBtn.Rect, "CompassDial", 48);
         compassVector.rectTransform.SetSiblingIndex(1);
-        topBtn = ToolbarBtn(viewRoot, "Top", AvIcon.None, SetTopDown,
-            "Switch to straight top-down chart view.", ref x, cy, 38f);
-        fitBtn = ToolbarBtn(viewRoot, "Fit", AvIcon.Maximize, FitView,
-            "Fit the whole mission map (Home key).", ref x, cy, 46f);
+        MfdMapControls.BindToolbarTip(northBtn, () => "North Up / Compass",
+            () => "Align north up. Click again while North-Up for top-down.");
+
+        topBtn = ToolbarIconBtn(viewRoot, AvIcon.None, SetTopDown, ref x, cy, IconBtnW, 14f);
+        topVector = AvVector.Create(topBtn.Rect, "TopChart", 16);
+        topVector.rectTransform.SetSiblingIndex(1);
+        MfdMapControls.BindToolbarTip(topBtn, () => "Top-Down Chart",
+            () => "Switch to straight top-down orthographic chart.");
+
+        fitBtn = ToolbarIconBtn(viewRoot, AvIcon.Maximize, FitView, ref x, cy, IconBtnW, 15f);
+        MfdMapControls.BindToolbarTip(fitBtn, () => "Fit Map",
+            () => "Frame the entire mission theater (Home key).");
 
         sep1 = AvLay.Solid(viewRoot, "Sep1", Color.clear);
         sep1.raycastTarget = false;
-        MfdChromeLay.Place(sep1.rectTransform, new Rect(x + 3f, -(ViewH - 18f) * 0.5f, 1f, 18f));
-        x += 9f;
+        MfdChromeLay.Place(sep1.rectTransform, new Rect(x + 1f, -(ViewH - 18f) * 0.5f, 1f, 18f));
+        x += 6f;
 
-        zoomOutBtn = ToolbarBtn(viewRoot, "", AvIcon.Minus, () => StepZoom(1f / 1.35f),
-            "Zoom map out.", ref x, cy, 26f);
-        zoomLabel = AvText.Make(viewRoot, "Zoom", AvTextRole.DataSmall, "×1.0", TextAlignmentOptions.Center);
-        MfdChromeLay.Place(zoomLabel.rectTransform, new Rect(x, cy, 40f, BtnH));
+        zoomOutBtn = ToolbarIconBtn(viewRoot, AvIcon.Minus, () => StepZoom(1f / 1.35f), ref x, cy, IconBtnW, 14f);
+        MfdMapControls.BindToolbarTip(zoomOutBtn, () => "Zoom Out", () => "Step map zoom outward.");
+
+        zoomWell = AvFrame.Add(viewRoot, "ZoomWell", default);
+        zoomWell.Radius = 0f;
+        zoomWell.Stroke = 1f;
+        zoomWell.Bracket = 0f;
+        zoomWell.Recessed = true;
+        zoomWell.raycastTarget = false;
+        MfdChromeLay.Place(zoomWell.rectTransform, new Rect(x, -(ViewH - 24f) * 0.5f, ZoomWellW, 24f));
+        zoomLabel = AvText.Make(zoomWell.rectTransform, "Zoom", AvTextRole.DataSmall, "×1.0", TextAlignmentOptions.Center);
+        AvLay.Fill(zoomLabel.rectTransform);
         zoomLabel.raycastTarget = false;
         AvText.Fit(zoomLabel, false);
-        x += 42f;
-        zoomInBtn = ToolbarBtn(viewRoot, "", AvIcon.Plus, () => StepZoom(1.35f),
-            "Zoom map in.", ref x, cy, 26f);
+        x += ZoomWellW + IconGap;
+
+        zoomInBtn = ToolbarIconBtn(viewRoot, AvIcon.Plus, () => StepZoom(1.35f), ref x, cy, IconBtnW, 14f);
+        MfdMapControls.BindToolbarTip(zoomInBtn, () => "Zoom In", () => "Step map zoom inward.");
 
         sep2 = AvLay.Solid(viewRoot, "Sep2", Color.clear);
         sep2.raycastTarget = false;
-        MfdChromeLay.Place(sep2.rectTransform, new Rect(x + 3f, -(ViewH - 18f) * 0.5f, 1f, 18f));
-        x += 9f;
+        MfdChromeLay.Place(sep2.rectTransform, new Rect(x + 1f, -(ViewH - 18f) * 0.5f, 1f, 18f));
+        x += 6f;
 
         tiltStartX = x;
-        tiltBtn = ToolbarBtn(viewRoot, "3D", AvIcon.Eye, ToggleTilt,
-            "Toggle tilted 3D terrain relief.", ref x, cy, TiltW);
-        followBtn = ToolbarBtn(viewRoot, "Follow", AvIcon.CurrentLocation, ToggleFollow,
-            "Follow your aircraft on the map.", ref x, cy, FollowW);
-        helpBtn = ToolbarBtn(viewRoot, "", AvIcon.QuestionMark, ToggleHelp,
-            "Show or hide mouse and keyboard map shortcuts.", ref x, cy, HelpW);
+        tiltBtn = ToolbarIconBtn(viewRoot, AvIcon.None, ToggleTilt, ref x, cy, TiltW, 14f);
+        tiltVector = AvVector.Create(tiltBtn.Rect, "TiltMountains", 16);
+        tiltVector.rectTransform.SetSiblingIndex(1);
+        tiltPitchLabel = AvText.Make(tiltBtn.Rect, "Pitch", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+        tiltPitchLabel.fontSize = 11f;
+        tiltPitchLabel.raycastTarget = false;
+        AvText.Fit(tiltPitchLabel, false);
+        MfdChromeLay.Place(tiltPitchLabel.rectTransform, new Rect(24f, 0f, 30f, BtnH));
+        tiltPitchLabel.gameObject.SetActive(false);
+        MfdMapControls.BindToolbarTip(tiltBtn, () => "3D Terrain Tilt",
+            () => "Toggle 3D relief pitch (RMB drag or R/F).");
+
+        followBtn = ToolbarIconBtn(viewRoot, AvIcon.CurrentLocation, ToggleFollow, ref x, cy, FollowW, 15f);
+        MfdMapControls.BindToolbarTip(followBtn, () => "Follow Ownship",
+            () => lastOwnAlive ? "Lock camera onto player aircraft." : "Unavailable (no active ownship).");
+
+        helpBtn = ToolbarIconBtn(viewRoot, AvIcon.QuestionMark, ToggleHelp, ref x, cy, HelpW, 14f);
+        MfdMapControls.BindToolbarTip(helpBtn, () => "Map Controls",
+            () => "Show or hide mouse and keyboard quick reference.");
 
         lastTiltedLayout = false;
         LayoutRightToolbar(false);
     }
 
-    private static AvControl ToolbarBtn(RectTransform parent, string label, AvIcon icon, System.Action onClick,
-        string help, ref float x, float y, float width)
+    private static AvControl ToolbarIconBtn(RectTransform parent, AvIcon icon, System.Action onClick,
+        ref float x, float y, float width, float glyphSize)
     {
-        AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
+        AvControl c = AvControl.Make(parent, new AvControl.Spec("", onClick, AvButtonStyle.Quiet, icon));
         c.SetRadius(0f);
-        MfdChromeLay.Place(c.Rect, new Rect(x, y, width, BtnH));
-        c.SingleLine();
         c.Bracket = 0f;
-        c.SetLabelRole(AvTextRole.ProseSmall);
-        if (c.Glyph != null && !string.IsNullOrEmpty(label))
-        {
-            AvIcons.Set(c.Glyph, icon, 12f);
-            RectTransform g = c.Glyph.rectTransform;
-            g.sizeDelta = new Vector2(12f, 12f);
-            g.anchoredPosition = new Vector2(6f, 0f);
-            c.SetLabelInsets(21f, 0f, 5f, 0f);
-        }
-        else if (!string.IsNullOrEmpty(label))
-        {
-            c.SetLabelInsets(6f, 0f, 6f, 0f);
-        }
-        c.Help = help;
-        x += width + 2f;
+        c.SetGlyphSize(glyphSize);
+        if (icon != AvIcon.None) c.SetIcon(icon);
+        MfdChromeLay.Place(c.Rect, new Rect(x, y, width, BtnH));
+        x += width + IconGap;
         return c;
     }
 
@@ -835,22 +860,19 @@ internal static class ReliefMapHud
         legendFrame = MfdChromeLay.SmokedGlass(legendRoot, "Plate");
         AvLay.Fill(legendFrame.rectTransform);
         legendFrame.raycastTarget = true;
+        MfdMapControls.BindToolbarTip(legendFrame, () => "IFF & Map Scale",
+            () => "Box: Ours · Diamond: Enemy · Square: Neutral · Circle: Unknown");
 
         legendVector = AvVector.Create(legendRoot, "Shapes", 64);
 
-        oursLabel = LegendText("Ours", 29f, 36f);
-        enemyLabel = LegendText("Enemy", 79f, 40f);
-        neutralLabel = LegendText("Neutral", 138f, 44f);
-        unknownLabel = LegendText("Unknown", 201f, 54f);
-
         legendSep = AvLay.Solid(legendRoot, "Sep", Color.clear);
         legendSep.raycastTarget = false;
-        MfdChromeLay.Place(legendSep.rectTransform, new Rect(260f, -(LegendH - 22f) * 0.5f, 1f, 22f));
+        MfdChromeLay.Place(legendSep.rectTransform, new Rect(LegendShapesW, -(LegendH - 20f) * 0.5f, 1f, 20f));
 
         scaleVector = AvVector.Create(legendRoot, "ScaleBar", 24);
         RectTransform sv = scaleVector.rectTransform;
         sv.anchorMin = sv.anchorMax = sv.pivot = Vector2.zero;
-        sv.anchoredPosition = new Vector2(272f, 21f);
+        sv.anchoredPosition = new Vector2(LegendScaleX, 20f);
         sv.sizeDelta = new Vector2(84f, 10f);
 
         scaleLabel = AvText.Make(legendRoot, "ScaleText", AvTextRole.DataSmall, "5 km · --", TextAlignmentOptions.MidlineLeft);
@@ -881,15 +903,6 @@ internal static class ReliefMapHud
         telemetryRoot.gameObject.SetActive(false);
     }
 
-    private static TMP_Text LegendText(string label, float x, float width)
-    {
-        TMP_Text t = AvText.Make(legendRoot, label, AvTextRole.ProseSmall, label, TextAlignmentOptions.MidlineLeft);
-        MfdChromeLay.Place(t.rectTransform, new Rect(x, 0f, width, LegendH));
-        t.raycastTarget = false;
-        AvText.Fit(t, false);
-        return t;
-    }
-
     private static void LayoutLegend()
     {
         if (legendRoot == null || scaleLabel == null) return;
@@ -897,10 +910,10 @@ internal static class ReliefMapHud
         float blockW = Mathf.Max(lastBarPx > 0f ? lastBarPx : 56f, labelW);
         RectTransform sv = scaleVector.rectTransform;
         sv.anchorMin = sv.anchorMax = sv.pivot = Vector2.zero;
-        sv.anchoredPosition = new Vector2(272f, 21f);
+        sv.anchoredPosition = new Vector2(LegendScaleX, 20f);
         sv.sizeDelta = new Vector2(blockW, 10f);
-        MfdChromeLay.Place(scaleLabel.rectTransform, new Rect(272f, -18f, blockW, 16f));
-        float totalW = 272f + blockW + 12f;
+        MfdChromeLay.Place(scaleLabel.rectTransform, new Rect(LegendScaleX, -17f, blockW, 16f));
+        float totalW = LegendScaleX + blockW + 12f;
         legendRoot.sizeDelta = new Vector2(totalW, LegendH);
         if (telemetryRoot != null)
             telemetryRoot.sizeDelta = new Vector2(Mathf.Max(TelemetryMinW, totalW), TelemetryH);
@@ -915,6 +928,7 @@ internal static class ReliefMapHud
     private static void OpenHelp()
     {
         helpOpen = true;
+        MfdMapControls.HideToolbarTip(helpBtn != null ? helpBtn.Rect : null);
         if (helpPopover != null)
         {
             helpPopover.gameObject.SetActive(true);
@@ -965,11 +979,9 @@ internal static class ReliefMapHud
         if (sep1 != null) sep1.color = line2;
         if (sep2 != null) sep2.color = line2;
         if (legendSep != null) legendSep.color = line2;
-        if (zoomLabel != null) zoomLabel.color = dim;
-        if (oursLabel != null) oursLabel.color = dim;
-        if (enemyLabel != null) enemyLabel.color = dim;
-        if (neutralLabel != null) neutralLabel.color = dim;
-        if (unknownLabel != null) unknownLabel.color = dim;
+        if (zoomWell != null) zoomWell.Paint(sunken, line2.WithAlpha(0.75f));
+        if (zoomLabel != null) zoomLabel.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
+        if (tiltPitchLabel != null) tiltPitchLabel.color = Color.Lerp(Color.white, AvStyleHost.FuiColor("select", AvTheme.Accent), 0.25f);
         if (scaleLabel != null) scaleLabel.color = dim;
         if (telemetryLabel != null) telemetryLabel.color = dim;
         if (helpHeader != null) helpHeader.color = muted;
@@ -991,8 +1003,45 @@ internal static class ReliefMapHud
         if (helpBtn != null) helpBtn.Restyle();
 
         RedrawCompassDial();
+        RedrawTopVector(lastDrawing, lastTopDown);
+        RedrawTiltVector(lastDrawing, lastDrawing && !lastTopDown);
         RedrawLegendShapes();
         lastBarPx = -1f;
+    }
+
+    private static void RedrawTopVector(bool drawing, bool topDown)
+    {
+        if (topVector == null) return;
+        AvQuadBuffer b = topVector.Buffer;
+        b.Clear();
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color ink = drawing
+            ? (topDown ? Color.Lerp(Color.white, select, 0.28f) : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim))
+            : AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled).WithAlpha(0.55f);
+        Rgba rgba = ink.ToRgba();
+        DrawRectOutline(b, 8f, 7f, 12f, 12f, 1.4f, rgba);
+        AvStrokes.Line(b, 14f, 10.5f, 14f, 15.5f, 1.2f, rgba);
+        AvStrokes.Line(b, 11.5f, 13f, 16.5f, 13f, 1.2f, rgba);
+        topVector.Commit();
+    }
+
+    private static void RedrawTiltVector(bool drawing, bool tilted)
+    {
+        if (tiltVector == null) return;
+        AvQuadBuffer b = tiltVector.Buffer;
+        b.Clear();
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color ink = drawing
+            ? (tilted ? Color.Lerp(Color.white, select, 0.28f) : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim))
+            : AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled).WithAlpha(0.55f);
+        Rgba rgba = ink.ToRgba();
+        float ox = tilted ? 2f : 5f;
+        AvStrokes.Line(b, ox + 1f, 8f, ox + 17f, 8f, 1.2f, rgba.WithAlpha(0.65f));
+        AvStrokes.Line(b, ox + 2f, 8f, ox + 7f, 18f, 1.5f, rgba);
+        AvStrokes.Line(b, ox + 7f, 18f, ox + 11f, 12f, 1.4f, rgba);
+        AvStrokes.Line(b, ox + 11f, 12f, ox + 14f, 16f, 1.4f, rgba);
+        AvStrokes.Line(b, ox + 14f, 16f, ox + 17f, 8f, 1.5f, rgba);
+        tiltVector.Commit();
     }
 
     private static void RedrawCompassDial()
@@ -1001,7 +1050,7 @@ internal static class ReliefMapHud
         AvQuadBuffer b = compassVector.Buffer;
         b.Clear();
 
-        const float cx = 13f;
+        const float cx = 14f;
         const float cy = 13f;
         const float r = 10.5f;
         Rgba cardinalInk = Color.white.WithAlpha(0.28f).ToRgba();
@@ -1063,11 +1112,11 @@ internal static class ReliefMapHud
             Object.Destroy(helpPopover.gameObject);
         }
         viewRoot = legendRoot = telemetryRoot = helpPopover = null;
-        viewFrame = legendFrame = telemetryFrame = helpFrame = null;
+        viewFrame = zoomWell = legendFrame = telemetryFrame = helpFrame = null;
         northBtn = topBtn = fitBtn = zoomOutBtn = zoomInBtn = tiltBtn = followBtn = helpBtn = null;
         sep1 = sep2 = legendSep = null;
-        needle = zoomLabel = oursLabel = enemyLabel = neutralLabel = unknownLabel = scaleLabel = telemetryLabel = helpHeader = null;
-        compassVector = legendVector = scaleVector = null;
+        needle = zoomLabel = tiltPitchLabel = scaleLabel = telemetryLabel = helpHeader = null;
+        compassVector = topVector = tiltVector = legendVector = scaleVector = null;
         for (int i = 0; i < 8; i++) { helpKeys[i] = helpDescs[i] = null; helpKeyBoxes[i] = null; }
         lastBarPx = -1f;
         lastScaleKm = -1f;
